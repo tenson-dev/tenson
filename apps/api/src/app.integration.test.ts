@@ -20,8 +20,8 @@ describe("apps/api environment validation", () => {
       S3_ENDPOINT: "http://localhost:9000",
       S3_REGION: "us-east-1",
       S3_BUCKET: "tanstack-admin-uploads",
-      S3_ACCESS_KEY: "minioadmin",
-      S3_SECRET_KEY: "minioadmin_dev_password",
+      S3_ACCESS_KEY: "rustfsadmin",
+      S3_SECRET_KEY: "rustfsadmin_dev_password",
     });
 
     expect(env.API_PORT).toBe(3001);

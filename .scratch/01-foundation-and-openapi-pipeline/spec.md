@@ -10,11 +10,11 @@
 
 ## Solution
 
-在严格保持 `apps/web` 源码与配置不动的前提下，搭建完整、强约束的 Monorepo 工程底座：引入全仓 pnpm catalog 版本锁、Oxlint（含 `oxlint-tsgolint` 类型感知规则）+ Oxfmt + Lefthook 代码质量防线、一键本地开发基础设施（PostgreSQL 17、Redis 7、MinIO + 自动建桶、Caddy 同域反代）、独立 Hono 后端 `apps/api` 与全新 TanStack Start 管理后台 `apps/admin`，并贯通“后端 OpenAPI 导出 → 静态前端 SDK 生成 → 前端同域调用健康检查与 Scalar 在线文档”的端到端自动化契约流水线。
+在严格保持 `apps/web` 源码与配置不动的前提下，搭建完整、强约束的 Monorepo 工程底座：引入全仓 pnpm catalog 版本锁、Oxlint（含 `oxlint-tsgolint` 类型感知规则）+ Oxfmt + Lefthook 代码质量防线、一键本地开发基础设施（PostgreSQL 17、Redis 7、RustFS + 自动建桶、Caddy 同域反代）、独立 Hono 后端 `apps/api` 与全新 TanStack Start 管理后台 `apps/admin`，并贯通“后端 OpenAPI 导出 → 静态前端 SDK 生成 → 前端同域调用健康检查与 Scalar 在线文档”的端到端自动化契约流水线。
 
 ## User Stories
 
-1. 作为开发者，我希望通过一条命令一键启动本地 PostgreSQL 17、Redis 7、MinIO（含自动初始化 Bucket）与 Caddy 反向代理，以便零手工配置即可获得完整的本地开发环境。
+1. 作为开发者，我希望通过一条命令一键启动本地 PostgreSQL 17、Redis 7、RustFS（含自动初始化 Bucket）与 Caddy 反向代理，以便零手工配置即可获得完整的本地开发环境。
 2. 作为开发者，我希望 PostgreSQL 容器首次启动时自动启用 `ltree` 与 `pg_trgm` 扩展，以便后续 **Department** 树与模糊检索开箱即用。
 3. 作为开发者，我希望通过统一同域入口访问管理端页面、后端 API 与在线接口文档，以便本地开发和生产环境都不存在跨站 Cookie 拦截与 CORS 预检问题。
 4. 作为开发者，我希望新建的 `apps/admin` 与已有 `apps/web` 完全隔离且不改动 `apps/web` 的任何代码与配置，以便既有应用保持稳定。
@@ -33,7 +33,7 @@
 - **工作区与包划分**：保留现有 `apps/web` 不动，新增 `apps/admin`（TanStack Start + TanStack Router + TanStack Query v5，简体中文 zh-CN，`date-fns` 本地时区格式化）、`apps/api`（独立 Hono + `@hono/node-server` + `@hono/zod-openapi` v1+）、`@workspace/shared`（零框架依赖契约包：权限常量占位、Data Scope 枚举、通用分页/排序/统一错误响应 Zod v4 Schema）、`@workspace/db`（Drizzle ORM + `pg.Pool` + PostgreSQL `ltree` 自定义列类型与连接健康检查）、`@workspace/api-client`（`openapi-typescript` + `openapi-fetch` + `openapi-react-query` 封装，默认开启 `credentials: 'include'`），并复用扩充 `@workspace/ui`（保留 Tailwind v4 + `shadcn` + `@ui-sdk/react` + `@hugeicons/react` 基座）。
 - **依赖版本治理**：在根工作区配置中启用 `catalog` 统一管理跨包核心依赖，全仓统一使用 **Zod v4**（匹配现有 `@workspace/ui` 与 `@hono/zod-openapi` v1+）；精确锁定 Oxfmt 版本（去除 `^`）以避免 0.x 版本升级引发全仓无关 diff；所有共享 tsconfig 基线收口至工作区 `tooling` 配置包。
 - **代码质量与钩子分层**：在根目录引入 Oxlint（启用 `oxlint-tsgolint` 类型感知模式，强制开启 `no-floating-promises`、`no-misused-promises`、`await-thenable` 与 `consistent-type-imports`）、Oxfmt（统一覆盖 TS/TSX/CSS/JSON/YAML/Markdown 及 Import / `package.json` / Tailwind v4 类名排序）与 Lefthook（`pre-commit` 仅跑暂存区纯语法 Lint 与格式化；`pre-push` 跑全量格式校验、类型感知 Lint 与 Typecheck）。移除根目录原有的 ESLint/Prettier 配置，并在 Oxlint/Oxfmt 忽略列表中排除 `apps/web` 与所有生成产物目录（路由树、OpenAPI 生成文件、Drizzle 迁移目录）。
-- **本地基础设施与同域反代**：通过本地 Docker Compose 编排 PostgreSQL 17（挂载初始化 SQL 自动开启 `ltree` 与 `pg_trgm`）、Redis 7（AOF 持久化与密码保护）、MinIO（配合一次性初始化容器自动建默认私有 Bucket）及 Caddy 2 反代。端口统一约定为：Caddy 同域入口 `:8080`、管理端 `:3000`、独立后端 `:3001`、PostgreSQL `:5432`、Redis `:6379`、MinIO API/控制台 `:9000/:9001`。Caddy 按路径规则将事件流路径（禁用响应缓冲）、业务 API 与文档路径转发至 `apps/api`，其余路径转发至 `apps/admin`。注意确保环境模板文件不被忽略规则误排。
+- **本地基础设施与同域反代**：通过本地 Docker Compose 编排 PostgreSQL 17（挂载初始化 SQL 自动开启 `ltree` 与 `pg_trgm`）、Redis 7（AOF 持久化与密码保护）、RustFS（配合一次性初始化容器自动建默认私有 Bucket）及 Caddy 2 反代。端口统一约定为：Caddy 同域入口 `:8080`、管理端 `:3000`、独立后端 `:3001`、PostgreSQL `:5432`、Redis `:6379`、RustFS API/控制台 `:9000/:9001`。Caddy 按路径规则将事件流路径（禁用响应缓冲）、业务 API 与文档路径转发至 `apps/api`，其余路径转发至 `apps/admin`。注意确保环境模板文件不被忽略规则误排。
 - **OpenAPI 契约流水线（遵守 ADR-0001、ADR-0002）**：`apps/api` 提供无须启动 HTTP 端口即可离线导出 `openapi.json` 的导出脚本，并暴露健康检查接口（返回服务状态及 DB/Redis 连通性）与 Scalar 在线文档路由；Turborepo 将 `openapi:export` → `@workspace/api-client#generate` → `typecheck` / `build` 串成确定性 DAG，确保后端契约变动自动刷新前端 SDK 并触发编译校验。
 - **统一响应与错误契约**：在 `@workspace/shared` 明确标准分页请求/响应结构、统一业务错误码与错误体（`code`、`message`、`details`、`requestId`），`apps/api` 注册全局异常处理与 404 兜底中间件，确保校验错误与未捕获异常均返回结构一致的 JSON。
 

@@ -36,7 +36,7 @@
 - **现代代码生成器（Plop CLI）**：
   - 在仓库根目录集成 Plop 模板，交互式收集领域名、模块分组、权限前缀与核心字段（含是否启用 **Data Scope**），自动生成符合 `route` / `service` / `schema` 垂直切片规范的后端代码（默认接入 `requirePermission`、`auditLog`、`buildDataScopeFilter`）、`@workspace/shared` 权限常量占位以及 `apps/admin` 标准分页列表（URL Search Params + `DataTable` + `<Can>`）与弹窗表单。
 - **Playwright E2E 与 CI/CD 容器交付**：
-  - 建立 Playwright E2E 测试套件，以完整同域入口（Caddy `:8080` → `apps/admin` + `apps/api` + PG 17 + Redis 7 + MinIO）运行核心端到端主流程，验证页面渲染、鉴权拦截、数据隔离、导入导出与强退弹窗。
+  - 建立 Playwright E2E 测试套件，以完整同域入口（Caddy `:8080` → `apps/admin` + `apps/api` + PG 17 + Redis 7 + RustFS）运行核心端到端主流程，验证页面渲染、鉴权拦截、数据隔离、导入导出与强退弹窗。
   - 使用 `turbo prune --scope=@workspace/api --docker` 与 `turbo prune --scope=@workspace/admin --docker` 编写双服务多阶段生产 Dockerfile（非 root 用户运行、精简运行时镜像、内置健康检查），配套生产 Caddy 自动 HTTPS 模板。
   - 编写 GitHub Actions 工作流：强制按序执行 `format:check` → `lint`（含 `oxlint-tsgolint`）→ OpenAPI 零漂移校验（`openapi:sync` 后检验生成目录无未提交 diff）→ `typecheck` → Testcontainers 集成测试 → Playwright E2E → Docker 镜像构建验证。
 
