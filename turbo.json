@@ -4,13 +4,33 @@
   "globalDependencies": [".env", "tsconfig.json"],
   "globalPassThroughEnv": ["NODE_ENV", "CI"],
   "tasks": {
-    "build": {
+    "generate": {},
+    "@workspace/api#openapi:export": {
       "dependsOn": ["^build"],
+      "inputs": [
+        "src/modules/**",
+        "src/lib/openapi.ts",
+        "src/app.ts",
+        "src/scripts/export-openapi.ts"
+      ],
+      "outputs": ["dist/openapi.json"]
+    },
+    "@workspace/api-client#generate": {
+      "dependsOn": ["@workspace/api#openapi:export"],
+      "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
+      "outputs": ["src/generated/**"]
+    },
+    "@workspace/api-client#typecheck": {
+      "dependsOn": ["generate", "^build"],
+      "outputs": []
+    },
+    "build": {
+      "dependsOn": ["^build", "^generate"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".output/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "^generate"],
       "outputs": []
     },
     "test": {
@@ -20,6 +40,12 @@
     "dev": {
       "cache": false,
       "persistent": true
+    },
+    "db:migrate": {
+      "cache": false
+    },
+    "db:seed": {
+      "cache": false
     }
   }
 }

@@ -1,0 +1,36 @@
+{
+  "name": "@workspace/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "openapi:export": "tsx src/scripts/export-openapi.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@hono/zod-openapi": "^1.6.4",
+    "@scalar/hono-api-reference": "^0.12.30",
+    "@workspace/db": "workspace:*",
+    "@workspace/shared": "workspace:*",
+    "hono": "catalog:",
+    "ioredis": "catalog:",
+    "pg": "^8.23.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/redis": "^12.2.2",
+    "@types/node": "^22",
+    "@types/pg": "^8.23.1",
+    "@workspace/tsconfig": "workspace:*",
+    "testcontainers": "^12.2.2",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

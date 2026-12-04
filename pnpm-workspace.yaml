@@ -37,3 +37,9 @@ minimumReleaseAgeExclude:
   - lefthook-windows-arm64@2.3.1
   - lefthook-windows-x64@2.3.1
   - lefthook@2.3.1
+  - "@hono/zod-openapi@1.6.4"
+  - "@scalar/client-side-rendering@0.4.29"
+  - "@scalar/helpers@0.21.2"
+  - "@scalar/hono-api-reference@0.12.30"
+  - "@scalar/schemas@0.23.0"
+  - "@scalar/types@0.35.0"
