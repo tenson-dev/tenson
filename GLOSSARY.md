@@ -1,0 +1,83 @@
+# TanStack Admin
+
+An enterprise RBAC back-office platform providing hierarchical organization management, dynamic role-based permissions, five-level row-level data isolation, auditing, background scheduling, and operational monitoring.
+
+## Language
+
+### Identity & Access
+
+**User**:
+A back-office operator provisioned by an administrator and assigned to exactly one **Department**.
+_Avoid_: Account, member, employee, staff
+
+**Session**:
+An active authenticated login instance of a **User** that can be inspected or immediately revoked.
+_Avoid_: Token, login state
+
+**Super Admin**:
+A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins.
+_Avoid_: Root, admin, system user
+
+**Impersonation**:
+An audited **Session** in which an authorized **User** acts temporarily as another **User**, recording the acting operator alongside the target identity.
+_Avoid_: Proxy login, switch user, shadow login
+
+**Role**:
+A named authorization bundle linking a set of **Permissions** with one **Data Scope** rule, assignable to multiple **Users**.
+_Avoid_: Group, profile
+
+**Permission**:
+An atomic capability code representing access to a navigation section, view, or business action, defined in code as the single source of truth.
+_Avoid_: Privilege, right, menu item, ACL
+
+**Authorization Snapshot**:
+A cached, derived view of a **User**'s effective **Permissions**, **Department** hierarchy position, and unioned **Data Scope** rules, invalidated immediately when roles or assignments change without ending the **Session**.
+_Avoid_: Permission cache, session claims
+
+### Organization & Data Isolation
+
+**Department**:
+A node in the hierarchical organization tree that owns **Users** and scopes business records, with parent changes guaranteed to remain acyclic.
+_Avoid_: Org unit, team, branch, group
+
+**Data Scope**:
+The row-level visibility and mutation boundary granted by a **Role**—one of all records, custom **Departments**, own **Department**, own **Department** and descendants, or self-created records—combined by union across a **User**'s **Roles** and defaulting to deny-all when none apply.
+_Avoid_: Row permission, visibility filter, access level
+
+**Tenant**:
+An isolated customer organization owning its own **Departments**, **Roles**, **Users**, and business records in the multi-tenant SaaS edition.
+_Avoid_: Workspace, company, org
+
+### System Operations & Governance
+
+**Dictionary**:
+A named lookup catalog of typed **Dictionary Items** used for consistent status labels, selectable options, and tabular import/export value translation.
+_Avoid_: Enum table, lookup list, code table
+
+**Dictionary Item**:
+A single selectable value and display label belonging to a **Dictionary**.
+_Avoid_: Dict entry, option, code value
+
+**System Config**:
+A globally managed runtime key-value setting controllable by authorized **Users** without redeploying the application.
+_Avoid_: Env var, parameter, preference
+
+**Notice**:
+An internal announcement or notification published to back-office **Users**.
+_Avoid_: Bulletin, broadcast, post
+
+**Audit Log**:
+An immutable record of a state-changing back-office action—capturing actor, optional **Impersonation** actor, **Session**, and redacted change details—retained for traceability.
+_Avoid_: Operation log, activity log
+
+**Login Log**:
+An immutable record of a **User** authentication attempt—whether succeeded or failed—capturing network and client context.
+_Avoid_: Auth log, sign-in history
+
+**Scheduled Job**:
+A dynamically configurable recurring or on-demand background task with persisted execution history.
+_Avoid_: Cron, task, worker
+
+**Export Job**:
+An asynchronous background transfer that streams large tabular datasets into managed file storage and notifies the requesting **User** upon completion.
+_Avoid_: Download task, report job
