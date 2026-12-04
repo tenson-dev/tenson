@@ -1,0 +1,118 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Button } from "@workspace/ui/components/button";
+import { toast } from "sonner";
+
+import { $api } from "../lib/api";
+import { formatDateTime } from "../lib/date";
+
+export const Route = createFileRoute("/")({
+  component: AdminHomePage,
+});
+
+function StatusBadge({ ok }: { ok: boolean }) {
+  return (
+    <span
+      className={
+        ok
+          ? "inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700"
+          : "inline-flex items-center rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-700"
+      }
+    >
+      {ok ? "正常" : "异常"}
+    </span>
+  );
+}
+
+function AdminHomePage() {
+  const healthQuery = $api.useQuery("get", "/api/health");
+
+  const handleRefresh = async () => {
+    const result = await healthQuery.refetch();
+    if (result.isSuccess && result.data?.status === "ok") {
+      toast.success("后端健康检查通过");
+    } else {
+      toast.error("后端健康检查失败或服务降级");
+    }
+  };
+
+  const health = healthQuery.data;
+
+  return (
+    <main className="mx-auto flex min-h-svh max-w-3xl flex-col justify-center gap-6 p-6">
+      <header className="space-y-1">
+        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          TanStack Start + Hono OpenAPI
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">TanStack Admin 管理后台</h1>
+        <p className="text-sm text-muted-foreground">工程底座与同域 OpenAPI 静态契约链路已就绪。</p>
+      </header>
+
+      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-medium">同域 API 健康状态</h2>
+            <p className="text-xs text-muted-foreground">
+              请求路径：<code>/api/health</code>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              disabled={healthQuery.isFetching}
+              onClick={() => {
+                void handleRefresh();
+              }}
+              size="sm"
+              variant="outline"
+            >
+              {healthQuery.isFetching ? "检测中..." : "刷新检测"}
+            </Button>
+            <a
+              className="inline-flex h-8 items-center rounded-full border border-border px-3 text-xs font-medium transition-colors hover:bg-muted"
+              href="/reference"
+              rel="noreferrer"
+              target="_blank"
+            >
+              在线接口文档
+            </a>
+          </div>
+        </div>
+
+        {healthQuery.isPending ? (
+          <p className="text-sm text-muted-foreground">正在连接后端健康检查接口...</p>
+        ) : healthQuery.isError ? (
+          <p className="text-sm text-destructive">无法连接 /api/health，请确认后端服务已启动。</p>
+        ) : health ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
+              <span>整体状态</span>
+              <StatusBadge ok={health.status === "ok"} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
+                <div>
+                  <div className="font-medium">PostgreSQL</div>
+                  <div className="text-xs text-muted-foreground">
+                    延迟 {health.checks.database.latencyMs} ms
+                  </div>
+                </div>
+                <StatusBadge ok={health.checks.database.ok} />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
+                <div>
+                  <div className="font-medium">Redis</div>
+                  <div className="text-xs text-muted-foreground">
+                    延迟 {health.checks.redis.latencyMs} ms
+                  </div>
+                </div>
+                <StatusBadge ok={health.checks.redis.ok} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              检测时间（本地时区）：{formatDateTime(health.timestamp)}
+            </p>
+          </div>
+        ) : null}
+      </section>
+    </main>
+  );
+}
