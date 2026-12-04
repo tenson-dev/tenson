@@ -1,9 +1,36 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "tooling/*"
+
+catalog:
+  typescript: ^6.0.2
+  zod: ^4.6.7
+  hono: ^4.13.23
+  drizzle-orm: ^0.45.4
+  ioredis: ^6.1.1
+  react: ^19.3.1
+  react-dom: ^19.3.1
+  "@tanstack/react-query": ^5.108.4
+  vitest: ^5.1.2
 
 allowBuilds:
   esbuild: true
   lightningcss: true
   unrs-resolver: true
+  lefthook: true
   msw: false
+
+minimumReleaseAgeExclude:
+  - lefthook-android-arm64@2.3.1
+  - lefthook-darwin-arm64@2.3.1
+  - lefthook-darwin-x64@2.3.1
+  - lefthook-freebsd-arm64@2.3.1
+  - lefthook-freebsd-x64@2.3.1
+  - lefthook-linux-arm64@2.3.1
+  - lefthook-linux-x64@2.3.1
+  - lefthook-openbsd-arm64@2.3.1
+  - lefthook-openbsd-x64@2.3.1
+  - lefthook-windows-arm64@2.3.1
+  - lefthook-windows-x64@2.3.1
+  - lefthook@2.3.1

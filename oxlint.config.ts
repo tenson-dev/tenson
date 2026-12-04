@@ -1,0 +1,30 @@
+import { defineConfig } from "oxlint";
+
+export default defineConfig({
+  plugins: ["typescript", "react", "react-perf", "jsx-a11y", "import", "unicorn"],
+  options: {
+    typeAware: false,
+    typeCheck: false,
+  },
+  ignorePatterns: [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.output/**",
+    "**/.tanstack/**",
+    "**/.nitro/**",
+    "**/routeTree.gen.ts",
+    "apps/web/**",
+    "packages/api-client/src/generated/**",
+    "packages/db/drizzle/**",
+  ],
+  rules: {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/consistent-type-imports": [
+      "error",
+      { prefer: "type-imports", fixStyle: "inline-type-imports" },
+    ],
+    "typescript/no-explicit-any": "warn",
+  },
+});

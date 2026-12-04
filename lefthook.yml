@@ -1,0 +1,21 @@
+pre-commit:
+  piped: true
+  commands:
+    oxlint:
+      glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
+      run: pnpm exec oxlint --fix {staged_files}
+      stage_fixed: true
+    oxfmt:
+      glob: "*.{js,jsx,ts,tsx,json,jsonc,css,yml,yaml,md}"
+      run: pnpm exec oxfmt {staged_files}
+      stage_fixed: true
+
+pre-push:
+  parallel: true
+  commands:
+    format-check:
+      run: pnpm format:check
+    lint-all:
+      run: pnpm lint
+    typecheck:
+      run: pnpm typecheck

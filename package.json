@@ -2,21 +2,32 @@
   "name": "tanstack-admin",
   "version": "0.0.1",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "turbo build",
-    "dev": "turbo dev",
-    "lint": "turbo lint",
-    "format": "turbo format",
-    "typecheck": "turbo typecheck"
+    "prepare": "lefthook install",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "oxlint --type-aware",
+    "lint:fast": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck"
   },
   "devDependencies": {
-    "prettier": "^3.10.1",
-    "prettier-plugin-tailwindcss": "^0.8.1",
+    "lefthook": "^2.3.1",
+    "oxfmt": "0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "tsx": "^4.23.15",
     "turbo": "^2.11.13",
-    "typescript": "^6.0.2"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
-  "packageManager": "pnpm@11.25.0",
   "engines": {
-    "node": ">=22.12.0"
-  }
+    "node": ">=22.14.0"
+  },
+  "packageManager": "pnpm@11.25.0"
 }
