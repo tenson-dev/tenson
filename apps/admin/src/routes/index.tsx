@@ -1,13 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
+import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
 import { toast } from "sonner";
 
 import { $api } from "../lib/api";
 import { formatDateTime } from "../lib/date";
 
+type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
+
 export const Route = createFileRoute("/")({
   component: AdminHomePage,
 });
+
+function isHealthResponse(value: unknown): value is HealthResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<HealthResponse>;
+  return (
+    (candidate.status === "ok" || candidate.status === "degraded") &&
+    typeof candidate.timestamp === "string" &&
+    typeof candidate.checks?.database?.ok === "boolean" &&
+    typeof candidate.checks?.redis?.ok === "boolean"
+  );
+}
 
 function StatusBadge({ ok }: { ok: boolean }) {
   return (
@@ -30,12 +44,16 @@ function AdminHomePage() {
     const result = await healthQuery.refetch();
     if (result.isSuccess && result.data?.status === "ok") {
       toast.success("后端健康检查通过");
+    } else if (isHealthResponse(result.error)) {
+      toast.error("后端处于降级状态，请检查 PostgreSQL 或 Redis");
     } else {
-      toast.error("后端健康检查失败或服务降级");
+      toast.error("无法连接 /api/health");
     }
   };
 
-  const health = healthQuery.data;
+  // HTTP 503 degraded responses carry a typed HealthResponse body on healthQuery.error
+  const health: HealthResponse | undefined =
+    healthQuery.data ?? (isHealthResponse(healthQuery.error) ? healthQuery.error : undefined);
 
   return (
     <main className="mx-auto flex min-h-svh max-w-3xl flex-col justify-center gap-6 p-6">
@@ -79,8 +97,6 @@ function AdminHomePage() {
 
         {healthQuery.isPending ? (
           <p className="text-sm text-muted-foreground">正在连接后端健康检查接口...</p>
-        ) : healthQuery.isError ? (
-          <p className="text-sm text-destructive">无法连接 /api/health，请确认后端服务已启动。</p>
         ) : health ? (
           <div className="space-y-3">
             <div className="flex items-center justify-between rounded-lg border p-3 text-sm">
@@ -111,7 +127,9 @@ function AdminHomePage() {
               检测时间（本地时区）：{formatDateTime(health.timestamp)}
             </p>
           </div>
-        ) : null}
+        ) : (
+          <p className="text-sm text-destructive">无法连接 /api/health，请确认后端服务已启动。</p>
+        )}
       </section>
     </main>
   );

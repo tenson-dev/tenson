@@ -1,8 +1,7 @@
+import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
 import { Redis, type RedisOptions } from "ioredis";
 
-export type RedisHealthResult =
-  | { ok: true; latencyMs: number }
-  | { ok: false; latencyMs: number; error: string };
+export type RedisHealthResult = HealthCheckResult;
 
 export function createRedisClient(redisUrl: string, options?: RedisOptions): Redis {
   return new Redis(redisUrl, {
@@ -12,26 +11,11 @@ export function createRedisClient(redisUrl: string, options?: RedisOptions): Red
   });
 }
 
-export async function checkRedisHealth(redis: Redis): Promise<RedisHealthResult> {
-  const startedAt = performance.now();
-  try {
+export function checkRedisHealth(redis: Redis): Promise<RedisHealthResult> {
+  return measureHealthCheck(async () => {
     const response: string = await redis.ping();
     if (response !== "PONG") {
-      return {
-        ok: false,
-        latencyMs: Math.round(performance.now() - startedAt),
-        error: `Unexpected Redis PING response: ${response}`,
-      };
+      throw new Error(`Unexpected Redis PING response: ${response}`);
     }
-    return {
-      ok: true,
-      latencyMs: Math.round(performance.now() - startedAt),
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      latencyMs: Math.round(performance.now() - startedAt),
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
+  });
 }

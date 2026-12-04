@@ -13,10 +13,10 @@ export function createApiClient(options?: ClientOptions) {
     ...options,
   });
 
-  const queryClient = createQueryClient(fetchClient);
+  const apiQuery = createQueryClient(fetchClient);
 
   return {
     fetchClient,
-    queryClient,
+    apiQuery,
   };
 }

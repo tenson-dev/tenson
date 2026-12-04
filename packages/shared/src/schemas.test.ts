@@ -7,6 +7,7 @@ import {
   PERMISSIONS,
   createPaginatedResponseSchema,
   errorResponseSchema,
+  measureHealthCheck,
   paginationQuerySchema,
   sortOrderSchema,
 } from "./index";
@@ -73,5 +74,19 @@ describe("@workspace/shared contracts", () => {
       details: { field: "page" },
     });
     expect(error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("measures health probes for both healthy and failing checks", async () => {
+    const okResult = await measureHealthCheck(async () => {});
+    expect(okResult.ok).toBe(true);
+    expect(okResult.latencyMs).toBeGreaterThanOrEqual(0);
+
+    const failResult = await measureHealthCheck(async () => {
+      throw new Error("connection refused");
+    });
+    expect(failResult.ok).toBe(false);
+    if (!failResult.ok) {
+      expect(failResult.error).toBe("connection refused");
+    }
   });
 });

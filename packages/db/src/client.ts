@@ -1,11 +1,10 @@
+import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type PoolConfig } from "pg";
 
 import * as schema from "./schema/index";
 
-export type DatabaseHealthResult =
-  | { ok: true; latencyMs: number }
-  | { ok: false; latencyMs: number; error: string };
+export type DatabaseHealthResult = HealthCheckResult;
 
 export function createDbPool(
   connectionString: string,
@@ -26,19 +25,8 @@ export function createDb(pool: Pool) {
 
 export type Database = ReturnType<typeof createDb>;
 
-export async function checkDatabaseHealth(pool: Pool): Promise<DatabaseHealthResult> {
-  const startedAt = performance.now();
-  try {
+export function checkDatabaseHealth(pool: Pool): Promise<DatabaseHealthResult> {
+  return measureHealthCheck(async () => {
     await pool.query("SELECT 1");
-    return {
-      ok: true,
-      latencyMs: Math.round(performance.now() - startedAt),
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      latencyMs: Math.round(performance.now() - startedAt),
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
+  });
 }

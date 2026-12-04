@@ -3,11 +3,21 @@ pre-commit:
   commands:
     oxlint:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
-      run: pnpm exec oxlint --fix {staged_files}
+      exclude:
+        - "apps/web/**"
+        - "**/routeTree.gen.ts"
+        - "packages/api-client/src/generated/**"
+        - "packages/db/drizzle/**"
+      run: pnpm exec oxlint --fix --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
     oxfmt:
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css,yml,yaml,md}"
-      run: pnpm exec oxfmt {staged_files}
+      exclude:
+        - "apps/web/**"
+        - "**/routeTree.gen.ts"
+        - "packages/api-client/src/generated/**"
+        - "packages/db/drizzle/**"
+      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
 pre-push:
@@ -17,5 +27,7 @@ pre-push:
       run: pnpm format:check
     lint-all:
       run: pnpm lint
+    openapi-check:
+      run: pnpm openapi:check
     typecheck:
       run: pnpm typecheck
