@@ -1,5 +1,13 @@
 import { useRouter } from "@tanstack/react-router";
-import { Command } from "cmdk";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@workspace/ui/components/command";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAuthz } from "../lib/authz";
@@ -30,8 +38,6 @@ export function CommandMenu() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen((prev) => !prev);
-      } else if (event.key === "Escape") {
-        setOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -54,61 +60,37 @@ export function CommandMenu() {
         <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
       </button>
 
-      {open ? (
-        <dialog
-          aria-label="全局菜单快捷搜索"
-          aria-modal="true"
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-start justify-center border-0 bg-transparent px-4 pt-24"
-          open
-        >
-          <button
-            aria-label="关闭快捷搜索"
-            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
-            onClick={() => setOpen(false)}
-            tabIndex={-1}
-            type="button"
-          />
-          <div className="relative z-10 w-full max-w-lg overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl">
-            <Command label="全局菜单快捷搜索">
-              <div className="border-b px-3 py-2.5">
-                <Command.Input
-                  className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                  placeholder="输入菜单名称或关键词（如：用户、角色、部门）..."
-                />
-              </div>
-              <Command.List className="max-h-72 overflow-y-auto p-2">
-                <Command.Empty className="py-8 text-center text-xs text-muted-foreground">
-                  未找到匹配的有权菜单
-                </Command.Empty>
-                {grouped.map(([groupName, groupItems]) => (
-                  <Command.Group
-                    className="mb-2 last:mb-0"
-                    heading={
-                      <span className="block px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                        {groupName}
-                      </span>
-                    }
-                    key={groupName}
+      <CommandDialog
+        description="搜索并跳转至当前有权访问的后台页面"
+        onOpenChange={setOpen}
+        open={open}
+        title="全局菜单快捷搜索"
+      >
+        <Command>
+          <CommandInput placeholder="输入菜单名称或关键词（如：用户、角色、部门）..." />
+          <CommandList>
+            {grouped.map(([groupName, groupItems]) => (
+              <CommandGroup heading={groupName} key={groupName}>
+                {groupItems.map((item) => (
+                  <CommandItem
+                    key={item.id}
+                    keywords={[...item.keywords]}
+                    label={item.label}
+                    onSelect={() => handleSelect(item.to)}
+                    value={item.id}
                   >
-                    {groupItems.map((item) => (
-                      <Command.Item
-                        className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-sm aria-selected:bg-primary/10 aria-selected:text-primary"
-                        key={item.id}
-                        keywords={[...item.keywords]}
-                        onSelect={() => handleSelect(item.to)}
-                        value={`${item.label} ${item.keywords.join(" ")}`}
-                      >
-                        <span>{item.label}</span>
-                        <span className="font-mono text-xs text-muted-foreground">{item.to}</span>
-                      </Command.Item>
-                    ))}
-                  </Command.Group>
+                    <span>{item.label}</span>
+                    <span className="ml-auto font-mono text-xs text-muted-foreground">
+                      {item.to}
+                    </span>
+                  </CommandItem>
                 ))}
-              </Command.List>
-            </Command>
-          </div>
-        </dialog>
-      ) : null}
+              </CommandGroup>
+            ))}
+          </CommandList>
+          <CommandEmpty>未找到匹配的有权菜单</CommandEmpty>
+        </Command>
+      </CommandDialog>
     </>
   );
 }

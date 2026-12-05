@@ -14,6 +14,13 @@ import { cn } from "cn";
 import * as React from "react";
 
 import { Button } from "./button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "./dropdown-menu";
 
 export interface DataTablePagination {
   page: number;
@@ -75,7 +82,6 @@ export function DataTable<TData>({
     () => initialColumnPinning ?? { left: [], right: [] },
   );
   const [internalRowSelection, setInternalRowSelection] = React.useState<RowSelectionState>({});
-  const [columnMenuOpen, setColumnMenuOpen] = React.useState(false);
 
   const rowSelection = controlledRowSelection ?? internalRowSelection;
   const handleRowSelectionChange: OnChangeFn<RowSelectionState> = (updater) => {
@@ -176,45 +182,31 @@ export function DataTable<TData>({
         </div>
 
         {hideableColumns.length > 0 ? (
-          <div className="relative">
-            <Button
-              onClick={() => setColumnMenuOpen((prev) => !prev)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="sm" type="button" variant="outline" />}>
               列显示
-            </Button>
-            {columnMenuOpen ? (
-              <div className="absolute right-0 z-20 mt-1.5 w-48 rounded-lg border bg-popover p-2 shadow-md">
-                <div className="mb-1.5 px-1.5 text-xs font-medium text-muted-foreground">
-                  切换可见列
-                </div>
-                <div className="max-h-56 space-y-1 overflow-y-auto">
-                  {hideableColumns.map((column) => {
-                    const label =
-                      typeof column.columnDef.header === "string"
-                        ? column.columnDef.header
-                        : column.id;
-                    return (
-                      <label
-                        className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-muted"
-                        key={column.id}
-                      >
-                        <input
-                          checked={column.getIsVisible()}
-                          className="size-3.5 accent-primary"
-                          onChange={column.getToggleVisibilityHandler()}
-                          type="checkbox"
-                        />
-                        <span className="truncate">{label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-          </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuLabel>切换可见列</DropdownMenuLabel>
+              {hideableColumns.map((column) => {
+                const label =
+                  typeof column.columnDef.header === "string" ? column.columnDef.header : column.id;
+                return (
+                  <DropdownMenuCheckboxItem
+                    checked={column.getIsVisible()}
+                    closeOnSelect={false}
+                    key={column.id}
+                    onCheckedChange={(checked) => {
+                      column.toggleVisibility(Boolean(checked));
+                    }}
+                    value={column.id}
+                  >
+                    <span className="truncate">{label}</span>
+                  </DropdownMenuCheckboxItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
       </div>
 

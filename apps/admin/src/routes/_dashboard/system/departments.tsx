@@ -3,8 +3,15 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { buildDeptTree, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
-import { ModalDialog } from "@workspace/ui/components/modal-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog";
 import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -124,6 +131,10 @@ function DepartmentsPage() {
   const [moveTarget, setMoveTarget] = useState<DepartmentItem | null>(null);
   const [moveParentId, setMoveParentId] = useState<number | null>(null);
   const [moveSubmitting, setMoveSubmitting] = useState(false);
+
+  // Delete confirm dialog state
+  const [deleteTarget, setDeleteTarget] = useState<DepartmentItem | null>(null);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
 
   const treeOptions = useMemo(() => buildDeptTree(departments), [departments]);
   const visibleRows = useMemo(
@@ -257,19 +268,23 @@ function DepartmentsPage() {
     }
   };
 
-  const handleDelete = async (dept: DepartmentItem) => {
-    if (!window.confirm(`确认删除部门「${dept.name}」吗？`)) {
-      return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteSubmitting(true);
+    try {
+      const { response, error } = await apiFetchClient.DELETE("/api/departments/{id}", {
+        params: { path: { id: deleteTarget.id } },
+      });
+      if (!response.ok) {
+        toast.error(error?.message || "删除部门失败");
+        return;
+      }
+      toast.success(`已删除部门「${deleteTarget.name}」`);
+      setDeleteTarget(null);
+      await invalidateDepartments();
+    } finally {
+      setDeleteSubmitting(false);
     }
-    const { response, error } = await apiFetchClient.DELETE("/api/departments/{id}", {
-      params: { path: { id: dept.id } },
-    });
-    if (!response.ok) {
-      toast.error(error?.message || "删除部门失败");
-      return;
-    }
-    toast.success(`已删除部门「${dept.name}」`);
-    await invalidateDepartments();
   };
 
   return (
@@ -454,9 +469,7 @@ function DepartmentsPage() {
                         <Can permission={PERMISSIONS.SYSTEM_DEPT_DELETE}>
                           {!isRoot ? (
                             <Button
-                              onClick={() => {
-                                void handleDelete(dept);
-                              }}
+                              onClick={() => setDeleteTarget(dept)}
                               size="xs"
                               type="button"
                               variant="destructive"
@@ -475,156 +488,195 @@ function DepartmentsPage() {
         </table>
       </div>
 
-      <ModalDialog
-        description="选择上级部门并填写名称，系统将自动计算并写入 ltree 组织路径。"
-        onClose={() => setCreateOpen(false)}
-        open={createOpen}
-        title="新增部门"
+      <Dialog onOpenChange={setCreateOpen} open={createOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>新增部门</DialogTitle>
+            <DialogDescription>
+              选择上级部门并填写名称，系统将自动计算并写入 ltree 组织路径。
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleCreate(event);
+            }}
+          >
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium">上级部门</div>
+              <DeptTreeSelect
+                mode="single"
+                nodes={treeOptions}
+                onChange={setCreateParentId}
+                value={createParentId}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium" htmlFor="dept-create-name">
+                部门名称
+              </label>
+              <input
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                id="dept-create-name"
+                onChange={(event) => setCreateName(event.target.value)}
+                placeholder="例如：华东研发部"
+                required
+                value={createName}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium" htmlFor="dept-create-sort">
+                排序值（越小越靠前）
+              </label>
+              <input
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                id="dept-create-sort"
+                min={0}
+                onChange={(event) => setCreateSortOrder(event.target.value)}
+                type="number"
+                value={createSortOrder}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                onClick={() => setCreateOpen(false)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                取消
+              </Button>
+              <Button disabled={createSubmitting} size="sm" type="submit">
+                {createSubmitting ? "提交中..." : "确认新增"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEditTarget(null);
+        }}
+        open={Boolean(editTarget)}
       >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleCreate(event);
-          }}
-        >
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">上级部门</div>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{`编辑部门：${editTarget?.name ?? ""}`}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleEdit(event);
+            }}
+          >
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium" htmlFor="dept-edit-name">
+                部门名称
+              </label>
+              <input
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                id="dept-edit-name"
+                onChange={(event) => setEditName(event.target.value)}
+                required
+                value={editName}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium" htmlFor="dept-edit-sort">
+                排序值
+              </label>
+              <input
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                id="dept-edit-sort"
+                min={0}
+                onChange={(event) => setEditSortOrder(event.target.value)}
+                type="number"
+                value={editSortOrder}
+              />
+            </div>
+            {editTarget?.parentId !== null ? (
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="dept-edit-status">
+                  状态
+                </label>
+                <select
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="dept-edit-status"
+                  onChange={(event) => setEditStatus(event.target.value as "active" | "disabled")}
+                  value={editStatus}
+                >
+                  <option value="active">启用</option>
+                  <option value="disabled">停用</option>
+                </select>
+              </div>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setEditTarget(null)} size="sm" type="button" variant="outline">
+                取消
+              </Button>
+              <Button disabled={editSubmitting} size="sm" type="submit">
+                {editSubmitting ? "保存中..." : "保存修改"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setMoveTarget(null);
+        }}
+        open={Boolean(moveTarget)}
+      >
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{`调整上级部门：${moveTarget?.name ?? ""}`}</DialogTitle>
+            <DialogDescription>
+              选择新的上级部门（自身及全部后代节点已禁用，防止形成循环引用）。
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleMove(event);
+            }}
+          >
             <DeptTreeSelect
+              disabledIds={moveDisabledIds}
               mode="single"
               nodes={treeOptions}
-              onChange={setCreateParentId}
-              value={createParentId}
+              onChange={setMoveParentId}
+              value={moveParentId}
             />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-create-name">
-              部门名称
-            </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              id="dept-create-name"
-              onChange={(event) => setCreateName(event.target.value)}
-              placeholder="例如：华东研发部"
-              required
-              value={createName}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-create-sort">
-              排序值（越小越靠前）
-            </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              id="dept-create-sort"
-              min={0}
-              onChange={(event) => setCreateSortOrder(event.target.value)}
-              type="number"
-              value={createSortOrder}
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setCreateOpen(false)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={createSubmitting} size="sm" type="submit">
-              {createSubmitting ? "提交中..." : "确认新增"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
-
-      <ModalDialog
-        onClose={() => setEditTarget(null)}
-        open={Boolean(editTarget)}
-        title={`编辑部门：${editTarget?.name ?? ""}`}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleEdit(event);
-          }}
-        >
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-edit-name">
-              部门名称
-            </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              id="dept-edit-name"
-              onChange={(event) => setEditName(event.target.value)}
-              required
-              value={editName}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-edit-sort">
-              排序值
-            </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              id="dept-edit-sort"
-              min={0}
-              onChange={(event) => setEditSortOrder(event.target.value)}
-              type="number"
-              value={editSortOrder}
-            />
-          </div>
-          {editTarget?.parentId !== null ? (
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="dept-edit-status">
-                状态
-              </label>
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="dept-edit-status"
-                onChange={(event) => setEditStatus(event.target.value as "active" | "disabled")}
-                value={editStatus}
-              >
-                <option value="active">启用</option>
-                <option value="disabled">停用</option>
-              </select>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setMoveTarget(null)} size="sm" type="button" variant="outline">
+                取消
+              </Button>
+              <Button disabled={moveSubmitting} size="sm" type="submit">
+                {moveSubmitting ? "移动中..." : "确认移动"}
+              </Button>
             </div>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setEditTarget(null)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={editSubmitting} size="sm" type="submit">
-              {editSubmitting ? "保存中..." : "保存修改"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      <ModalDialog
-        description="选择新的上级部门（自身及全部后代节点已禁用，防止形成循环引用）。"
-        onClose={() => setMoveTarget(null)}
-        open={Boolean(moveTarget)}
-        title={`调整上级部门：${moveTarget?.name ?? ""}`}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleMove(event);
-          }}
-        >
-          <DeptTreeSelect
-            disabledIds={moveDisabledIds}
-            mode="single"
-            nodes={treeOptions}
-            onChange={setMoveParentId}
-            value={moveParentId}
-          />
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setMoveTarget(null)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={moveSubmitting} size="sm" type="submit">
-              {moveSubmitting ? "移动中..." : "确认移动"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
+      <ConfirmDialog
+        confirmText="确认删除"
+        description={
+          deleteTarget
+            ? `确认删除部门「${deleteTarget.name}」吗？若该部门下存在子部门或关联用户，操作将被拒绝。`
+            : undefined
+        }
+        loading={deleteSubmitting}
+        onConfirm={handleConfirmDelete}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setDeleteTarget(null);
+        }}
+        open={Boolean(deleteTarget)}
+        title="删除部门"
+        variant="destructive"
+      />
     </div>
   );
 }

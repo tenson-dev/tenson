@@ -15,7 +15,6 @@ catalog:
   "@tanstack/react-query": ^5.108.4
   "@tanstack/react-table": ^8.21.3
   "@tanstack/react-virtual": ^3.14.32
-  cmdk: ^1.1.1
   vitest: ^5.1.2
 
 allowBuilds:

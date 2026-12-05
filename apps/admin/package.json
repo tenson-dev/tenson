@@ -23,7 +23,6 @@
     "@workspace/auth": "workspace:*",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
-    "cmdk": "catalog:",
     "date-fns": "^4.4.0",
     "react": "catalog:",
     "react-dom": "catalog:",

@@ -4,9 +4,16 @@ import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { buildDeptTree, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
-import { ModalDialog } from "@workspace/ui/components/modal-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog";
 import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -107,6 +114,15 @@ function UsersPage() {
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [resetSubmitting, setResetSubmitting] = useState(false);
+
+  // Declarative confirm dialog state (status toggle / impersonate / delete)
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: "status"; user: UserItem }
+    | { kind: "impersonate"; user: UserItem }
+    | { kind: "delete"; user: UserItem }
+    | null
+  >(null);
+  const [confirmSubmitting, setConfirmSubmitting] = useState(false);
 
   const updateSearch = (patch: Partial<TableSearchParams>) => {
     void navigate({
@@ -214,28 +230,6 @@ function UsersPage() {
     }
   };
 
-  const handleToggleStatus = async (user: UserItem) => {
-    const nextBanned = !user.banned;
-    const actionText = nextBanned ? "停用并立即强制下线" : "重新启用";
-    if (!window.confirm(`确认${actionText}用户「${user.name}」吗？`)) return;
-
-    const { response, error } = await apiFetchClient.POST("/api/users/{id}/status", {
-      params: { path: { id: user.id } },
-      body: {
-        banned: nextBanned,
-        ...(nextBanned ? { banReason: "管理员停用" } : {}),
-      },
-    });
-    if (!response.ok) {
-      toast.error(error?.message || "状态更新失败");
-      return;
-    }
-    toast.success(
-      nextBanned ? `已停用用户「${user.name}」并吊销其所有活跃会话` : `已启用用户「${user.name}」`,
-    );
-    await invalidateUsers();
-  };
-
   const handleResetPassword = async (event: FormEvent) => {
     event.preventDefault();
     if (!resetTarget) return;
@@ -257,34 +251,65 @@ function UsersPage() {
     }
   };
 
-  const handleImpersonate = async (user: UserItem) => {
-    if (!window.confirm(`确认以「${user.name}」身份进入模拟登录模式吗？`)) return;
-    const { response, error } = await apiFetchClient.POST("/api/users/{id}/impersonate", {
-      params: { path: { id: user.id } },
-    });
-    if (!response.ok) {
-      toast.error(error?.message || "模拟登录失败");
-      return;
-    }
-    queryClient.clear();
-    toast.success(`已切换为「${user.name}」模拟会话`);
-    await router.invalidate();
-    await router.navigate({ to: "/" });
-  };
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
+    setConfirmSubmitting(true);
+    try {
+      if (confirmAction.kind === "status") {
+        const target = confirmAction.user;
+        const nextBanned = !target.banned;
+        const { response, error } = await apiFetchClient.POST("/api/users/{id}/status", {
+          params: { path: { id: target.id } },
+          body: {
+            banned: nextBanned,
+            ...(nextBanned ? { banReason: "管理员停用" } : {}),
+          },
+        });
+        if (!response.ok) {
+          toast.error(error?.message || "状态更新失败");
+          return;
+        }
+        toast.success(
+          nextBanned
+            ? `已停用用户「${target.name}」并吊销其所有活跃会话`
+            : `已启用用户「${target.name}」`,
+        );
+        setConfirmAction(null);
+        await invalidateUsers();
+        return;
+      }
 
-  const handleDeleteUser = async (user: UserItem) => {
-    if (!window.confirm(`确认永久删除用户「${user.name}」吗？该用户的全部活跃会话将被立即吊销。`)) {
-      return;
+      if (confirmAction.kind === "impersonate") {
+        const target = confirmAction.user;
+        const { response, error } = await apiFetchClient.POST("/api/users/{id}/impersonate", {
+          params: { path: { id: target.id } },
+        });
+        if (!response.ok) {
+          toast.error(error?.message || "模拟登录失败");
+          return;
+        }
+        setConfirmAction(null);
+        queryClient.clear();
+        toast.success(`已切换为「${target.name}」模拟会话`);
+        await router.invalidate();
+        await router.navigate({ to: "/" });
+        return;
+      }
+
+      const target = confirmAction.user;
+      const { response, error } = await apiFetchClient.DELETE("/api/users/{id}", {
+        params: { path: { id: target.id } },
+      });
+      if (!response.ok) {
+        toast.error(error?.message || "删除用户失败");
+        return;
+      }
+      toast.success(`已删除用户「${target.name}」`);
+      setConfirmAction(null);
+      await invalidateUsers();
+    } finally {
+      setConfirmSubmitting(false);
     }
-    const { response, error } = await apiFetchClient.DELETE("/api/users/{id}", {
-      params: { path: { id: user.id } },
-    });
-    if (!response.ok) {
-      toast.error(error?.message || "删除用户失败");
-      return;
-    }
-    toast.success(`已删除用户「${user.name}」`);
-    await invalidateUsers();
   };
 
   const sorting: SortingState = search.sortBy
@@ -387,9 +412,7 @@ function UsersPage() {
               </Button>
               {!isSelf ? (
                 <Button
-                  onClick={() => {
-                    void handleToggleStatus(user);
-                  }}
+                  onClick={() => setConfirmAction({ kind: "status", user })}
                   size="xs"
                   type="button"
                   variant={user.banned ? "outline" : "destructive"}
@@ -414,9 +437,7 @@ function UsersPage() {
             <Can permission={PERMISSIONS.SYSTEM_USER_IMPERSONATE}>
               {!user.isSuperAdmin && !user.banned && !isSelf ? (
                 <Button
-                  onClick={() => {
-                    void handleImpersonate(user);
-                  }}
+                  onClick={() => setConfirmAction({ kind: "impersonate", user })}
                   size="xs"
                   type="button"
                   variant="ghost"
@@ -428,9 +449,7 @@ function UsersPage() {
             <Can permission={PERMISSIONS.SYSTEM_USER_DELETE}>
               {!user.isSuperAdmin && !isSelf ? (
                 <Button
-                  onClick={() => {
-                    void handleDeleteUser(user);
-                  }}
+                  onClick={() => setConfirmAction({ kind: "delete", user })}
                   size="xs"
                   type="button"
                   variant="destructive"
@@ -539,227 +558,294 @@ function UsersPage() {
         </div>
       </div>
 
-      <ModalDialog
-        description="新用户必须归属于唯一部门，且仅允许分配当前操作者权限范围内的角色。"
-        maxWidthClass="max-w-xl"
-        onClose={() => setCreateOpen(false)}
-        open={createOpen}
-        title="新增用户"
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleCreate(event);
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-username">
-                用户名
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-create-username"
-                onChange={(event) => setCreateUsername(event.target.value)}
-                required
-                value={createUsername}
-              />
+      <Dialog onOpenChange={setCreateOpen} open={createOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>新增用户</DialogTitle>
+            <DialogDescription>
+              新用户必须归属于唯一部门，且仅允许分配当前操作者权限范围内的角色。
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleCreate(event);
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="user-create-username">
+                  用户名
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="user-create-username"
+                  onChange={(event) => setCreateUsername(event.target.value)}
+                  required
+                  value={createUsername}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="user-create-name">
+                  姓名
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="user-create-name"
+                  onChange={(event) => setCreateName(event.target.value)}
+                  required
+                  value={createName}
+                />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-name">
-                姓名
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-create-name"
-                onChange={(event) => setCreateName(event.target.value)}
-                required
-                value={createName}
-              />
-            </div>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="user-create-email">
+                  邮箱
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="user-create-email"
+                  onChange={(event) => setCreateEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={createEmail}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="user-create-password">
+                  初始密码（至少 8 位）
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="user-create-password"
+                  minLength={8}
+                  onChange={(event) => setCreatePassword(event.target.value)}
+                  required
+                  type="password"
+                  value={createPassword}
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-email">
-                邮箱
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-create-email"
-                onChange={(event) => setCreateEmail(event.target.value)}
-                required
-                type="email"
-                value={createEmail}
+              <div className="text-sm font-medium">归属部门（必选）</div>
+              <DeptTreeSelect
+                mode="single"
+                nodes={deptTreeOptions}
+                onChange={setCreateDeptId}
+                value={createDeptId}
               />
             </div>
+
             <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-password">
-                初始密码（至少 8 位）
+              <div className="text-sm font-medium">分配角色（可多选）</div>
+              <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+                {assignableRoles.map((role) => (
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
+                    <input
+                      checked={createRoleIds.includes(role.id)}
+                      className="size-3.5 accent-primary"
+                      onChange={() => toggleRoleSelection(createRoleIds, setCreateRoleIds, role.id)}
+                      type="checkbox"
+                    />
+                    <span>{role.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                onClick={() => setCreateOpen(false)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                取消
+              </Button>
+              <Button disabled={createSubmitting} size="sm" type="submit">
+                {createSubmitting ? "创建中..." : "确认新增"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEditTarget(null);
+        }}
+        open={Boolean(editTarget)}
+      >
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{`编辑用户：${editTarget?.name ?? ""}`}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleEdit(event);
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="user-edit-name">
+                  姓名
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="user-edit-name"
+                  onChange={(event) => setEditName(event.target.value)}
+                  required
+                  value={editName}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="user-edit-email">
+                  邮箱
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="user-edit-email"
+                  onChange={(event) => setEditEmail(event.target.value)}
+                  required
+                  type="email"
+                  value={editEmail}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium">归属部门（调岗将即时刷新权限快照）</div>
+              <DeptTreeSelect
+                mode="single"
+                nodes={deptTreeOptions}
+                onChange={setEditDeptId}
+                value={editDeptId}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium">分配角色</div>
+              <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+                {assignableRoles.map((role) => (
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
+                    <input
+                      checked={editRoleIds.includes(role.id)}
+                      className="size-3.5 accent-primary"
+                      onChange={() => toggleRoleSelection(editRoleIds, setEditRoleIds, role.id)}
+                      type="checkbox"
+                    />
+                    <span>{role.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setEditTarget(null)} size="sm" type="button" variant="outline">
+                取消
+              </Button>
+              <Button disabled={editSubmitting} size="sm" type="submit">
+                {editSubmitting ? "保存中..." : "保存修改"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setResetTarget(null);
+        }}
+        open={Boolean(resetTarget)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{`重置密码：${resetTarget?.name ?? ""}`}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleResetPassword(event);
+            }}
+          >
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium" htmlFor="user-reset-password">
+                新密码（至少 8 位）
               </label>
               <input
                 className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-create-password"
+                id="user-reset-password"
                 minLength={8}
-                onChange={(event) => setCreatePassword(event.target.value)}
+                onChange={(event) => setNewPassword(event.target.value)}
                 required
                 type="password"
-                value={createPassword}
+                value={newPassword}
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">归属部门（必选）</div>
-            <DeptTreeSelect
-              mode="single"
-              nodes={deptTreeOptions}
-              onChange={setCreateDeptId}
-              value={createDeptId}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">分配角色（可多选）</div>
-            <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-              {assignableRoles.map((role) => (
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
-                  <input
-                    checked={createRoleIds.includes(role.id)}
-                    className="size-3.5 accent-primary"
-                    onChange={() => toggleRoleSelection(createRoleIds, setCreateRoleIds, role.id)}
-                    type="checkbox"
-                  />
-                  <span>{role.name}</span>
-                </label>
-              ))}
+            <div className="flex justify-end gap-2">
+              <Button
+                onClick={() => setResetTarget(null)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                取消
+              </Button>
+              <Button disabled={resetSubmitting} size="sm" type="submit">
+                {resetSubmitting ? "提交中..." : "确认重置"}
+              </Button>
             </div>
-          </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setCreateOpen(false)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={createSubmitting} size="sm" type="submit">
-              {createSubmitting ? "创建中..." : "确认新增"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
-
-      <ModalDialog
-        maxWidthClass="max-w-xl"
-        onClose={() => setEditTarget(null)}
-        open={Boolean(editTarget)}
-        title={`编辑用户：${editTarget?.name ?? ""}`}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleEdit(event);
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-edit-name">
-                姓名
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-edit-name"
-                onChange={(event) => setEditName(event.target.value)}
-                required
-                value={editName}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-edit-email">
-                邮箱
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-edit-email"
-                onChange={(event) => setEditEmail(event.target.value)}
-                required
-                type="email"
-                value={editEmail}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">归属部门（调岗将即时刷新权限快照）</div>
-            <DeptTreeSelect
-              mode="single"
-              nodes={deptTreeOptions}
-              onChange={setEditDeptId}
-              value={editDeptId}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">分配角色</div>
-            <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-              {assignableRoles.map((role) => (
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
-                  <input
-                    checked={editRoleIds.includes(role.id)}
-                    className="size-3.5 accent-primary"
-                    onChange={() => toggleRoleSelection(editRoleIds, setEditRoleIds, role.id)}
-                    type="checkbox"
-                  />
-                  <span>{role.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setEditTarget(null)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={editSubmitting} size="sm" type="submit">
-              {editSubmitting ? "保存中..." : "保存修改"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
-
-      <ModalDialog
-        onClose={() => setResetTarget(null)}
-        open={Boolean(resetTarget)}
-        title={`重置密码：${resetTarget?.name ?? ""}`}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleResetPassword(event);
-          }}
-        >
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="user-reset-password">
-              新密码（至少 8 位）
-            </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-              id="user-reset-password"
-              minLength={8}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-              type="password"
-              value={newPassword}
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setResetTarget(null)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={resetSubmitting} size="sm" type="submit">
-              {resetSubmitting ? "提交中..." : "确认重置"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
+      <ConfirmDialog
+        confirmText={
+          confirmAction?.kind === "delete"
+            ? "确认删除"
+            : confirmAction?.kind === "impersonate"
+              ? "开始模拟登录"
+              : confirmAction?.user.banned
+                ? "确认启用"
+                : "确认停用"
+        }
+        description={
+          confirmAction?.kind === "delete"
+            ? `确认永久删除用户「${confirmAction.user.name}」吗？该用户的全部活跃会话将被立即吊销。`
+            : confirmAction?.kind === "impersonate"
+              ? `确认以「${confirmAction.user.name}」身份进入模拟登录模式吗？`
+              : confirmAction?.kind === "status"
+                ? confirmAction.user.banned
+                  ? `确认重新启用用户「${confirmAction.user.name}」吗？`
+                  : `确认停用用户「${confirmAction.user.name}」并立即强制下线吗？`
+                : undefined
+        }
+        loading={confirmSubmitting}
+        onConfirm={handleConfirmAction}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setConfirmAction(null);
+        }}
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.kind === "delete"
+            ? "删除用户"
+            : confirmAction?.kind === "impersonate"
+              ? "模拟登录"
+              : confirmAction?.user.banned
+                ? "启用用户"
+                : "停用用户"
+        }
+        variant={
+          confirmAction?.kind === "delete" ||
+          (confirmAction?.kind === "status" && !confirmAction.user.banned)
+            ? "destructive"
+            : "default"
+        }
+      />
     </div>
   );
 }

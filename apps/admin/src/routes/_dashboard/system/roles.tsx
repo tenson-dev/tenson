@@ -4,9 +4,16 @@ import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { DATA_SCOPES, type DataScope, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { buildDeptTree, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
-import { ModalDialog } from "@workspace/ui/components/modal-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog";
 import { type FormEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -130,6 +137,10 @@ function RolesPage() {
   const [formCustomDeptIds, setFormCustomDeptIds] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
+  // Delete confirm dialog state
+  const [deleteTarget, setDeleteTarget] = useState<RoleItem | null>(null);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+
   const updateSearch = (patch: Partial<TableSearchParams>) => {
     void navigate({
       search: serializeTableSearchParams({
@@ -227,17 +238,23 @@ function RolesPage() {
     }
   };
 
-  const handleDelete = async (role: RoleItem) => {
-    if (!window.confirm(`确认删除角色「${role.name}」吗？`)) return;
-    const { response, error } = await apiFetchClient.DELETE("/api/roles/{id}", {
-      params: { path: { id: role.id } },
-    });
-    if (!response.ok) {
-      toast.error(error?.message || "删除角色失败");
-      return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteSubmitting(true);
+    try {
+      const { response, error } = await apiFetchClient.DELETE("/api/roles/{id}", {
+        params: { path: { id: deleteTarget.id } },
+      });
+      if (!response.ok) {
+        toast.error(error?.message || "删除角色失败");
+        return;
+      }
+      toast.success(`已删除角色「${deleteTarget.name}」`);
+      setDeleteTarget(null);
+      await invalidateRoles();
+    } finally {
+      setDeleteSubmitting(false);
     }
-    toast.success(`已删除角色「${role.name}」`);
-    await invalidateRoles();
   };
 
   const sorting: SortingState = search.sortBy
@@ -343,9 +360,7 @@ function RolesPage() {
             </Can>
             <Can permission={PERMISSIONS.SYSTEM_ROLE_DELETE}>
               <Button
-                onClick={() => {
-                  void handleDelete(row.original);
-                }}
+                onClick={() => setDeleteTarget(row.original)}
                 size="xs"
                 type="button"
                 variant="destructive"
@@ -459,117 +474,139 @@ function RolesPage() {
         }
       />
 
-      <ModalDialog
-        description="非超级管理员仅可授予自身持有的权限码与数据范围。"
-        maxWidthClass="max-w-2xl"
-        onClose={() => setDialogOpen(false)}
-        open={dialogOpen}
-        title={editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-code">
-                角色编码
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-60"
-                disabled={Boolean(editingRole)}
-                id="role-code"
-                onChange={(event) => setFormCode(event.target.value)}
-                placeholder="例如：dept_manager"
-                required
-                value={formCode}
-              />
+      <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}</DialogTitle>
+            <DialogDescription>非超级管理员仅可授予自身持有的权限码与数据范围。</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              void handleSubmit(event);
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="role-code">
+                  角色编码
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-60"
+                  disabled={Boolean(editingRole)}
+                  id="role-code"
+                  onChange={(event) => setFormCode(event.target.value)}
+                  placeholder="例如：dept_manager"
+                  required
+                  value={formCode}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="role-name">
+                  角色名称
+                </label>
+                <input
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="role-name"
+                  onChange={(event) => setFormName(event.target.value)}
+                  placeholder="例如：部门经理"
+                  required
+                  value={formName}
+                />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-name">
-                角色名称
-              </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="role-name"
-                onChange={(event) => setFormName(event.target.value)}
-                placeholder="例如：部门经理"
-                required
-                value={formName}
-              />
-            </div>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="role-datascope">
+                  数据范围 (Data Scope)
+                </label>
+                <select
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="role-datascope"
+                  onChange={(event) => setFormDataScope(event.target.value as DataScope)}
+                  value={formDataScope}
+                >
+                  {Object.entries(DATA_SCOPE_LABELS).map(([scopeKey, label]) => (
+                    <option key={scopeKey} value={scopeKey}>
+                      {label} ({scopeKey})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium" htmlFor="role-status">
+                  状态
+                </label>
+                <select
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  id="role-status"
+                  onChange={(event) => setFormStatus(event.target.value as "active" | "disabled")}
+                  value={formStatus}
+                >
+                  <option value="active">启用</option>
+                  <option value="disabled">停用</option>
+                </select>
+              </div>
+            </div>
+
+            {formDataScope === DATA_SCOPES.CUSTOM ? (
+              <div className="space-y-1.5">
+                <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
+                <DeptTreeSelect
+                  mode="multiple"
+                  nodes={deptTreeOptions}
+                  onChange={setFormCustomDeptIds}
+                  value={formCustomDeptIds}
+                />
+              </div>
+            ) : null}
+
             <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-datascope">
-                数据范围 (Data Scope)
-              </label>
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="role-datascope"
-                onChange={(event) => setFormDataScope(event.target.value as DataScope)}
-                value={formDataScope}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">功能权限树</span>
+                <span className="text-xs text-muted-foreground">
+                  已勾选 {formPermCodes.length} 项
+                </span>
+              </div>
+              <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
+                {renderPermissionNodes(permissionTree, 0)}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                onClick={() => setDialogOpen(false)}
+                size="sm"
+                type="button"
+                variant="outline"
               >
-                {Object.entries(DATA_SCOPE_LABELS).map(([scopeKey, label]) => (
-                  <option key={scopeKey} value={scopeKey}>
-                    {label} ({scopeKey})
-                  </option>
-                ))}
-              </select>
+                取消
+              </Button>
+              <Button disabled={submitting} size="sm" type="submit">
+                {submitting ? "保存中..." : "保存角色"}
+              </Button>
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-status">
-                状态
-              </label>
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="role-status"
-                onChange={(event) => setFormStatus(event.target.value as "active" | "disabled")}
-                value={formStatus}
-              >
-                <option value="active">启用</option>
-                <option value="disabled">停用</option>
-              </select>
-            </div>
-          </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-          {formDataScope === DATA_SCOPES.CUSTOM ? (
-            <div className="space-y-1.5">
-              <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
-              <DeptTreeSelect
-                mode="multiple"
-                nodes={deptTreeOptions}
-                onChange={setFormCustomDeptIds}
-                value={formCustomDeptIds}
-              />
-            </div>
-          ) : null}
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">功能权限树</span>
-              <span className="text-xs text-muted-foreground">
-                已勾选 {formPermCodes.length} 项
-              </span>
-            </div>
-            <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
-              {renderPermissionNodes(permissionTree, 0)}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setDialogOpen(false)} size="sm" type="button" variant="outline">
-              取消
-            </Button>
-            <Button disabled={submitting} size="sm" type="submit">
-              {submitting ? "保存中..." : "保存角色"}
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
+      <ConfirmDialog
+        confirmText="确认删除"
+        description={
+          deleteTarget
+            ? `确认删除角色「${deleteTarget.name}」吗？若该角色仍绑定了用户，操作将被拒绝。`
+            : undefined
+        }
+        loading={deleteSubmitting}
+        onConfirm={handleConfirmDelete}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setDeleteTarget(null);
+        }}
+        open={Boolean(deleteTarget)}
+        title="删除角色"
+        variant="destructive"
+      />
     </div>
   );
 }
