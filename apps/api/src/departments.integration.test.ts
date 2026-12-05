@@ -8,7 +8,7 @@ import {
   migrateDatabase,
   schema,
 } from "@workspace/db";
-import { DATA_SCOPES, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { DATA_SCOPES, ERROR_CODES, errorResponseSchema, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -318,5 +318,165 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
         })
       ).status,
     ).toBe(200);
+  });
+
+  it("enforces DataScope on Department mutations, blocks disabled-parent writes, and invalidates CUSTOM-Role snapshots on delete", async () => {
+    const scopeEast = await createDept(rootDeptId, "权限隔离华东");
+    const scopeEastChild = await createDept(scopeEast.id, "华东子组");
+    const scopeWest = await createDept(rootDeptId, "权限隔离华西");
+    const scopeWestChild = await createDept(scopeWest.id, "华西待删叶子");
+
+    // 1. Create a DEPT_AND_CHILD operator anchored at scopeEast with all dept permissions
+    const [deptAdminRole] = await db
+      .insert(schema.sysRoles)
+      .values({
+        code: "east_dept_admin",
+        name: "华东部门管理员",
+        dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+      })
+      .returning();
+    const deptPerms = await db.select().from(schema.sysPermissions);
+    const wantedCodes = new Set<string>([
+      PERMISSIONS.SYSTEM_DEPT_LIST,
+      PERMISSIONS.SYSTEM_DEPT_CREATE,
+      PERMISSIONS.SYSTEM_DEPT_UPDATE,
+      PERMISSIONS.SYSTEM_DEPT_DELETE,
+    ]);
+    await db
+      .insert(schema.sysRolePermissions)
+      .values(
+        deptPerms
+          .filter((p) => wantedCodes.has(p.code))
+          .map((p) => ({ roleId: deptAdminRole!.id, permissionId: p.id })),
+      );
+
+    const eastDeptOp = await auth.api.createUser({
+      body: {
+        email: "eastdeptop@example.com",
+        password: "Password123!",
+        name: "East Dept Operator",
+        data: { username: "eastdeptop", deptId: scopeEast.id },
+      },
+    });
+    await db
+      .insert(schema.sysUserRoles)
+      .values({ userId: eastDeptOp.user.id, roleId: deptAdminRole!.id });
+
+    const eastOpSignIn = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "198.51.100.12",
+      },
+      body: JSON.stringify({ username: "eastdeptop", password: "Password123!" }),
+    });
+    expect(eastOpSignIn.status).toBe(200);
+    const eastOpCookie = extractCookieHeader(eastOpSignIn);
+
+    // Out-of-scope mutations MUST be rejected with 403 (prevents external subtree hijacking!)
+    expect(
+      (
+        await app.request("/api/departments", {
+          method: "POST",
+          headers: { cookie: eastOpCookie, "content-type": "application/json" },
+          body: JSON.stringify({ parentId: scopeWest.id, name: "越权建华西子部门" }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/api/departments/${scopeWest.id}`, {
+          method: "PATCH",
+          headers: { cookie: eastOpCookie, "content-type": "application/json" },
+          body: JSON.stringify({ name: "越权改华西" }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/api/departments/${scopeWest.id}/move`, {
+          method: "POST",
+          headers: { cookie: eastOpCookie, "content-type": "application/json" },
+          body: JSON.stringify({ targetParentId: scopeEast.id }),
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/api/departments/${scopeWestChild.id}`, {
+          method: "DELETE",
+          headers: { cookie: eastOpCookie },
+        })
+      ).status,
+    ).toBe(403);
+
+    // In-scope mutations under scopeEast succeed
+    const inScopeRes = await app.request("/api/departments", {
+      method: "POST",
+      headers: { cookie: eastOpCookie, "content-type": "application/json" },
+      body: JSON.stringify({ parentId: scopeEastChild.id, name: "华东合规孙部门" }),
+    });
+    expect(inScopeRes.status).toBe(201);
+    const inScopeDept = (await inScopeRes.json()) as DeptResponse;
+
+    // 2. Disabled parent blocks create & move (400)
+    expect(
+      (
+        await app.request(`/api/departments/${inScopeDept.id}`, {
+          method: "PATCH",
+          headers: { cookie: eastOpCookie, "content-type": "application/json" },
+          body: JSON.stringify({ status: "disabled" }),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request("/api/departments", {
+          method: "POST",
+          headers: { cookie: eastOpCookie, "content-type": "application/json" },
+          body: JSON.stringify({ parentId: inScopeDept.id, name: "停用父级下新建" }),
+        })
+      ).status,
+    ).toBe(400);
+
+    // 3. Deleting a Department referenced by a CUSTOM Role invalidates affected Users' Redis snapshots
+    const [customRole] = await db
+      .insert(schema.sysRoles)
+      .values({ code: "west_leaf_custom", name: "华西叶子自定义", dataScope: DATA_SCOPES.CUSTOM })
+      .returning();
+    await db
+      .insert(schema.sysRoleDepartments)
+      .values({ roleId: customRole!.id, deptId: scopeWestChild.id });
+
+    const customUser = await auth.api.createUser({
+      body: {
+        email: "customholder@example.com",
+        password: "Password123!",
+        name: "Custom Holder",
+        data: { username: "customholder", deptId: rootDeptId },
+      },
+    });
+    await db
+      .insert(schema.sysUserRoles)
+      .values({ userId: customUser.user.id, roleId: customRole!.id });
+
+    const beforeSnap = await authzService.getSnapshot(customUser.user.id);
+    expect(beforeSnap.dataScopes[0]?.customDeptIds).toEqual([scopeWestChild.id]);
+    expect(await redis.get(authzSnapshotKey(customUser.user.id))).toBeTruthy();
+
+    expect(
+      (
+        await app.request(`/api/departments/${scopeWestChild.id}`, {
+          method: "DELETE",
+          headers: { cookie: adminCookie },
+        })
+      ).status,
+    ).toBe(200);
+
+    // Redis snapshot was purged immediately and refreshed snapshot drops the deleted dept
+    expect(await redis.get(authzSnapshotKey(customUser.user.id))).toBeNull();
+    const afterSnap = await authzService.getSnapshot(customUser.user.id);
+    expect(afterSnap.dataScopes[0]?.customDeptIds).toEqual([]);
   });
 });

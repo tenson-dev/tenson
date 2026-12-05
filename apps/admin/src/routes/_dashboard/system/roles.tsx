@@ -85,8 +85,6 @@ function RolesPage() {
   const queryClient = useQueryClient();
   const authz = useAuthz();
 
-  const [keywordInput, setKeywordInput] = useState(search.keyword ?? "");
-
   const sortByParam =
     search.sortBy === "createdAt" ||
     search.sortBy === "name" ||
@@ -142,7 +140,10 @@ function RolesPage() {
   };
 
   const invalidateRoles = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["get", "/api/roles"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["get", "/api/roles"] }),
+      queryClient.invalidateQueries({ queryKey: ["authz"] }),
+    ]);
   };
 
   const openCreateModal = () => {
@@ -424,17 +425,20 @@ function RolesPage() {
         toolbar={
           <form
             className="flex flex-wrap items-center gap-2"
+            key={search.keyword ?? ""}
             onSubmit={(event) => {
               event.preventDefault();
-              updateSearch({ page: 1, keyword: keywordInput });
+              const formData = new FormData(event.currentTarget);
+              const value = formData.get("keyword");
+              updateSearch({ page: 1, keyword: typeof value === "string" ? value : "" });
             }}
           >
             <input
               className="h-8 w-56 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => setKeywordInput(event.target.value)}
+              defaultValue={search.keyword ?? ""}
+              name="keyword"
               placeholder="搜索角色名称或编码..."
               type="search"
-              value={keywordInput}
             />
             <select
               aria-label="按状态筛选"

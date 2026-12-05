@@ -6,7 +6,7 @@ import type { Pool } from "pg";
 
 import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
 import { createAuthMiddleware, requireAuthzContext } from "../../middlewares/auth";
-import { requirePermission } from "../../middlewares/permission";
+import { requireMethodPermission, requirePermission } from "../../middlewares/permission";
 import type { AuthzService } from "../authz/service";
 import {
   createRoleBodySchema,
@@ -74,6 +74,10 @@ const getRoleRoute = createRoute({
       description: "Role detail",
       content: { "application/json": { schema: roleItemSchema } },
     },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -103,6 +107,10 @@ const createRoleRoute = createRoute({
     },
     400: {
       description: "Validation error",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     403: {
@@ -137,6 +145,10 @@ const updateRoleRoute = createRoute({
       description: "Validation error",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden or escalation attempt rejected",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -158,6 +170,10 @@ const deleteRoleRoute = createRoute({
     200: {
       description: "Deleted Role",
       content: { "application/json": { schema: deleteRoleResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     403: {
       description: "Forbidden",
@@ -200,38 +216,30 @@ export function createRolesRoute(
   router.use("/api/roles", authMiddleware);
   router.use("/api/roles/*", authMiddleware);
 
-  router.use("/api/roles", async (c, next) => {
-    if (c.req.method === "GET") {
-      return requirePermission(
-        [
+  router.use(
+    "/api/roles",
+    requireMethodPermission({
+      GET: {
+        required: [
           PERMISSIONS.SYSTEM_ROLE_LIST,
           PERMISSIONS.SYSTEM_USER_LIST,
           PERMISSIONS.SYSTEM_USER_CREATE,
           PERMISSIONS.SYSTEM_USER_UPDATE,
         ],
-        "ANY",
-      )(c, next);
-    }
-    if (c.req.method === "POST") {
-      return requirePermission(PERMISSIONS.SYSTEM_ROLE_CREATE)(c, next);
-    }
-    await next();
-    return undefined;
-  });
+        mode: "ANY",
+      },
+      POST: { required: PERMISSIONS.SYSTEM_ROLE_CREATE },
+    }),
+  );
 
-  router.use("/api/roles/:id", async (c, next) => {
-    if (c.req.method === "GET") {
-      return requirePermission(PERMISSIONS.SYSTEM_ROLE_LIST)(c, next);
-    }
-    if (c.req.method === "PATCH") {
-      return requirePermission(PERMISSIONS.SYSTEM_ROLE_UPDATE)(c, next);
-    }
-    if (c.req.method === "DELETE") {
-      return requirePermission(PERMISSIONS.SYSTEM_ROLE_DELETE)(c, next);
-    }
-    await next();
-    return undefined;
-  });
+  router.use(
+    "/api/roles/:id",
+    requireMethodPermission({
+      GET: { required: PERMISSIONS.SYSTEM_ROLE_LIST },
+      PATCH: { required: PERMISSIONS.SYSTEM_ROLE_UPDATE },
+      DELETE: { required: PERMISSIONS.SYSTEM_ROLE_DELETE },
+    }),
+  );
 
   router.openapi(listPermissionsRoute, async (c) => {
     const items = await service.listPermissions();

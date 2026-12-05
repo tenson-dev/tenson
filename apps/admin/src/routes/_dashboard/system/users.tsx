@@ -118,7 +118,10 @@ function UsersPage() {
   };
 
   const invalidateUsers = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["get", "/api/users"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["get", "/api/users"] }),
+      queryClient.invalidateQueries({ queryKey: ["authz"] }),
+    ]);
   };
 
   const toggleRoleSelection = (
@@ -269,6 +272,21 @@ function UsersPage() {
     await router.navigate({ to: "/" });
   };
 
+  const handleDeleteUser = async (user: UserItem) => {
+    if (!window.confirm(`确认永久删除用户「${user.name}」吗？该用户的全部活跃会话将被立即吊销。`)) {
+      return;
+    }
+    const { response, error } = await apiFetchClient.DELETE("/api/users/{id}", {
+      params: { path: { id: user.id } },
+    });
+    if (!response.ok) {
+      toast.error(error?.message || "删除用户失败");
+      return;
+    }
+    toast.success(`已删除用户「${user.name}」`);
+    await invalidateUsers();
+  };
+
   const sorting: SortingState = search.sortBy
     ? [{ id: search.sortBy, desc: search.sortOrder === "desc" }]
     : [];
@@ -404,6 +422,20 @@ function UsersPage() {
                   variant="ghost"
                 >
                   模拟登录
+                </Button>
+              ) : null}
+            </Can>
+            <Can permission={PERMISSIONS.SYSTEM_USER_DELETE}>
+              {!user.isSuperAdmin && !isSelf ? (
+                <Button
+                  onClick={() => {
+                    void handleDeleteUser(user);
+                  }}
+                  size="xs"
+                  type="button"
+                  variant="destructive"
+                >
+                  删除
                 </Button>
               ) : null}
             </Can>

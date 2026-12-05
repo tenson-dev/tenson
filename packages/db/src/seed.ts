@@ -1,7 +1,8 @@
 import { PERMISSION_CATALOG, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import { eq, isNull } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
+import { DEPT_TREE_ADVISORY_LOCK_KEY } from "./data-scope";
 import { sysDepartments, type DepartmentRow } from "./schema/departments";
 import { sysPermissions, sysRoles, type RoleRow } from "./schema/rbac";
 
@@ -17,6 +18,8 @@ export interface SeedRbacCoreResult {
  */
 export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
   return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${DEPT_TREE_ADVISORY_LOCK_KEY})`);
+
     // 1. Ensure root Department exists
     const existingRoots = await tx
       .select()

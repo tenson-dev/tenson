@@ -68,16 +68,22 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     db = createDb(pool);
     await migrateDatabase(db);
 
-    const insertedDepts = await pool.query<{ id: string }>(
+    const insertedRoot = await pool.query<{ id: string }>(
       `INSERT INTO sys_departments (parent_id, name, path, sort_order, status)
-       VALUES (NULL, 'Root', '1', 0, 'active'),
-              (NULL, 'DeptA', '2', 1, 'active'),
-              (NULL, 'DeptB', '3', 2, 'active')
+       VALUES (NULL, 'Root', '1', 0, 'active')
        RETURNING id`,
     );
-    deptAliceId = Number(insertedDepts.rows[0]!.id);
-    deptBobId = Number(insertedDepts.rows[1]!.id);
-    deptTargetId = Number(insertedDepts.rows[2]!.id);
+    deptAliceId = Number(insertedRoot.rows[0]!.id);
+
+    const insertedChildren = await pool.query<{ id: string }>(
+      `INSERT INTO sys_departments (parent_id, name, path, sort_order, status)
+       VALUES ($1, 'DeptA', $2, 1, 'active'),
+              ($1, 'DeptB', $3, 2, 'active')
+       RETURNING id`,
+      [deptAliceId, `${deptAliceId}.2`, `${deptAliceId}.3`],
+    );
+    deptBobId = Number(insertedChildren.rows[0]!.id);
+    deptTargetId = Number(insertedChildren.rows[1]!.id);
 
     redis = createRedisClient(redisContainer.getConnectionUrl());
     auth = createAuth({

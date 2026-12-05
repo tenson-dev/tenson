@@ -282,8 +282,44 @@ export function DataTable<TData>({
                   {emptyText}
                 </td>
               </tr>
-            ) : shouldVirtualize ? (
+            ) : (
               (() => {
+                const renderDataRow = (row: (typeof rows)[number], virtualIndex?: number) => (
+                  <tr
+                    className={cn(
+                      "transition-colors hover:bg-muted/40",
+                      row.getIsSelected() ? "bg-primary/5" : "",
+                    )}
+                    data-index={virtualIndex}
+                    key={row.id}
+                  >
+                    {row.getVisibleCells().map((cell) => {
+                      const pinned = cell.column.getIsPinned();
+                      return (
+                        <td
+                          className={cn(
+                            "px-3.5 py-2.5 align-middle",
+                            pinned ? "sticky z-10 bg-card" : "",
+                          )}
+                          key={cell.id}
+                          style={{
+                            left:
+                              pinned === "left" ? `${cell.column.getStart("left")}px` : undefined,
+                            right:
+                              pinned === "right" ? `${cell.column.getAfter("right")}px` : undefined,
+                          }}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+
+                if (!shouldVirtualize) {
+                  return rows.map((row) => renderDataRow(row));
+                }
+
                 const virtualItems = rowVirtualizer.getVirtualItems();
                 const paddingTop = virtualItems.length > 0 ? (virtualItems[0]?.start ?? 0) : 0;
                 const paddingBottom =
@@ -302,44 +338,9 @@ export function DataTable<TData>({
                         </td>
                       </tr>
                     ) : null}
-                    {virtualItems.map((virtualRow) => {
-                      const row = rows[virtualRow.index]!;
-                      return (
-                        <tr
-                          className={cn(
-                            "transition-colors hover:bg-muted/40",
-                            row.getIsSelected() ? "bg-primary/5" : "",
-                          )}
-                          data-index={virtualRow.index}
-                          key={row.id}
-                        >
-                          {row.getVisibleCells().map((cell) => {
-                            const pinned = cell.column.getIsPinned();
-                            return (
-                              <td
-                                className={cn(
-                                  "px-3.5 py-2.5 align-middle",
-                                  pinned ? "sticky z-10 bg-card" : "",
-                                )}
-                                key={cell.id}
-                                style={{
-                                  left:
-                                    pinned === "left"
-                                      ? `${cell.column.getStart("left")}px`
-                                      : undefined,
-                                  right:
-                                    pinned === "right"
-                                      ? `${cell.column.getAfter("right")}px`
-                                      : undefined,
-                                }}
-                              >
-                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
+                    {virtualItems.map((virtualRow) =>
+                      renderDataRow(rows[virtualRow.index]!, virtualRow.index),
+                    )}
                     {paddingBottom > 0 ? (
                       <tr aria-hidden="true">
                         <td colSpan={colSpan} style={{ height: `${paddingBottom}px` }}>
@@ -350,36 +351,6 @@ export function DataTable<TData>({
                   </>
                 );
               })()
-            ) : (
-              rows.map((row) => (
-                <tr
-                  className={cn(
-                    "transition-colors hover:bg-muted/40",
-                    row.getIsSelected() ? "bg-primary/5" : "",
-                  )}
-                  key={row.id}
-                >
-                  {row.getVisibleCells().map((cell) => {
-                    const pinned = cell.column.getIsPinned();
-                    return (
-                      <td
-                        className={cn(
-                          "px-3.5 py-2.5 align-middle",
-                          pinned ? "sticky z-10 bg-card" : "",
-                        )}
-                        key={cell.id}
-                        style={{
-                          left: pinned === "left" ? `${cell.column.getStart("left")}px` : undefined,
-                          right:
-                            pinned === "right" ? `${cell.column.getAfter("right")}px` : undefined,
-                        }}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))
             )}
           </tbody>
         </table>

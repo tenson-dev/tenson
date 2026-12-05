@@ -10,9 +10,19 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./client";
 import { sysDepartments } from "./schema/departments";
 
+export const DEPT_TREE_ADVISORY_LOCK_KEY = 738201941;
+
+export type DbSelectable = Pick<Database, "select">;
+
 export interface DataScopeColumns {
   deptId: PgColumn;
   createdBy: PgColumn;
+}
+
+export interface TargetScopeAnchor {
+  targetDeptId?: number | null;
+  targetDeptPath?: string | null;
+  targetUserId?: string;
 }
 
 export class AuthorizationGuardError extends Error {
@@ -23,6 +33,37 @@ export class AuthorizationGuardError extends Error {
     this.name = "AuthorizationGuardError";
     this.code = code;
   }
+}
+
+/**
+ * Pure ltree containment check matching PostgreSQL `descendantPath::ltree <@ ancestorPath::ltree`
+ * for integer-ID ltree paths (`1`, `1.2`, `1.2.3`).
+ */
+export function isLtreeDescendantOrEqual(descendantPath: string, ancestorPath: string): boolean {
+  return descendantPath === ancestorPath || descendantPath.startsWith(`${ancestorPath}.`);
+}
+
+/**
+ * Checks whether an operator's Data Scope governs the ENTIRE Department subtree rooted at
+ * `targetRootPath` (including all existing and future descendants).
+ *
+ * Unlike `isDeptInDataScope` (which matches a single Department node via `DEPT`/`CUSTOM`),
+ * subtree governance requires `Super Admin`, `ALL`, or `DEPT_AND_CHILD` with `targetRootPath <@ actor.deptPath`.
+ */
+export function isSubtreeInDataScope(authz: AuthzSnapshot, targetRootPath: string): boolean {
+  if (authz.isSuperAdmin) {
+    return true;
+  }
+  if (authz.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.ALL)) {
+    return true;
+  }
+  const hasSubtreeScope = authz.dataScopes.some(
+    (rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD,
+  );
+  if (hasSubtreeScope && authz.deptPath && authz.deptPath.length > 0) {
+    return isLtreeDescendantOrEqual(targetRootPath, authz.deptPath);
+  }
+  return false;
 }
 
 /**
@@ -127,7 +168,7 @@ export function withDataScope(
  * (used when creating Users in a Department, transferring Users, or configuring `CUSTOM` Roles).
  */
 export async function isDeptInDataScope(
-  db: Database,
+  db: DbSelectable,
   authz: AuthzSnapshot,
   targetDeptId: number,
   options: { allowOwnDeptForSelf?: boolean } = {},
@@ -240,12 +281,18 @@ export function assertPermissionsWithinActorScope(
 /**
  * Anti-privilege-escalation guard: non-Super-Admins cannot configure or assign a Data Scope
  * broader than their own effective Data Scope.
+ *
+ * When `anchor` specifies the target User's Department (`targetDeptId` / `targetDeptPath`),
+ * `DEPT_AND_CHILD` and `DEPT` scopes are verified against the anchored subtree/node so an
+ * operator holding `DEPT_AND_CHILD` at a leaf + `CUSTOM([Root])` cannot escalate by assigning
+ * a `DEPT_AND_CHILD` Role to a User placed in `Root`.
  */
 export async function assertDataScopeWithinActorScope(
-  db: Database,
+  db: DbSelectable,
   actor: AuthzSnapshot,
   targetScope: DataScope,
   targetCustomDeptIds: readonly number[] = [],
+  anchor?: TargetScopeAnchor,
 ): Promise<void> {
   if (actor.isSuperAdmin) {
     return;
@@ -260,9 +307,18 @@ export async function assertDataScopeWithinActorScope(
     case DATA_SCOPES.ALL:
       throw new AuthorizationGuardError(
         "FORBIDDEN",
-        "Cannot grant ALL Data Scope without holding ALL Data Scope",
+        "Cannot grant or govern ALL Data Scope without holding ALL Data Scope",
       );
     case DATA_SCOPES.DEPT_AND_CHILD:
+      if (anchor?.targetDeptPath !== undefined) {
+        if (!anchor.targetDeptPath || !isSubtreeInDataScope(actor, anchor.targetDeptPath)) {
+          throw new AuthorizationGuardError(
+            "FORBIDDEN",
+            "Cannot grant or govern DEPT_AND_CHILD Data Scope anchored outside your governed Department subtree",
+          );
+        }
+        return;
+      }
       if (!actorScopes.has(DATA_SCOPES.DEPT_AND_CHILD)) {
         throw new AuthorizationGuardError(
           "FORBIDDEN",
@@ -271,6 +327,18 @@ export async function assertDataScopeWithinActorScope(
       }
       return;
     case DATA_SCOPES.DEPT:
+      if (anchor?.targetDeptId !== undefined) {
+        if (
+          anchor.targetDeptId === null ||
+          !(await isDeptInDataScope(db, actor, anchor.targetDeptId))
+        ) {
+          throw new AuthorizationGuardError(
+            "FORBIDDEN",
+            "Cannot grant or govern DEPT Data Scope anchored outside your Department Data Scope",
+          );
+        }
+        return;
+      }
       if (!actorScopes.has(DATA_SCOPES.DEPT) && !actorScopes.has(DATA_SCOPES.DEPT_AND_CHILD)) {
         throw new AuthorizationGuardError(
           "FORBIDDEN",
@@ -284,7 +352,7 @@ export async function assertDataScopeWithinActorScope(
         if (!allowed) {
           throw new AuthorizationGuardError(
             "FORBIDDEN",
-            `Cannot grant CUSTOM Data Scope for out-of-scope department ${deptId}`,
+            `Cannot grant or govern CUSTOM Data Scope for out-of-scope department ${deptId}`,
           );
         }
       }
@@ -294,6 +362,46 @@ export async function assertDataScopeWithinActorScope(
       if (actor.dataScopes.length === 0) {
         throw new AuthorizationGuardError("FORBIDDEN", "Actor has no active Data Scope");
       }
+      if (anchor?.targetUserId !== undefined && anchor.targetUserId !== actor.userId) {
+        const hasDeptAuthority =
+          anchor.targetDeptId !== undefined &&
+          anchor.targetDeptId !== null &&
+          (await isDeptInDataScope(db, actor, anchor.targetDeptId));
+        if (!hasDeptAuthority) {
+          throw new AuthorizationGuardError(
+            "FORBIDDEN",
+            "Cannot grant or govern another user's SELF Data Scope without department-level authority",
+          );
+        }
+      }
       return;
+  }
+}
+
+/**
+ * Anti-privilege-escalation guard for User governance mutations (`update`, `updateStatus`,
+ * `resetPassword`, `impersonate`, `remove`): ensures `actor` cannot govern a target User
+ * holding Super Admin status, broader Permissions, or broader effective Data Scope than `actor`.
+ */
+export async function assertCanGovernTargetUser(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  target: AuthzSnapshot,
+  options: { isImpersonation?: boolean } = {},
+): Promise<void> {
+  assertCanMutateTargetUser(actor, target.isSuperAdmin, options);
+
+  if (actor.isSuperAdmin) {
+    return;
+  }
+
+  assertPermissionsWithinActorScope(actor, target.permissions);
+
+  for (const rule of target.dataScopes) {
+    await assertDataScopeWithinActorScope(db, actor, rule.dataScope, rule.customDeptIds, {
+      targetDeptId: target.deptId,
+      targetDeptPath: target.deptPath,
+      targetUserId: target.userId,
+    });
   }
 }

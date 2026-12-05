@@ -7,14 +7,16 @@ import type { Pool } from "pg";
 import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
 import {
   createAuthMiddleware,
+  requireAuthContext,
   requireAuthzContext,
   toCurrentSessionDto,
 } from "../../middlewares/auth";
-import { requirePermission } from "../../middlewares/permission";
+import { requireMethodPermission, requirePermission } from "../../middlewares/permission";
 import type { AuthzService } from "../authz/service";
 import { currentSessionResponseSchema } from "../me/schema";
 import {
   createUserBodySchema,
+  deleteUserResponseSchema,
   resetUserPasswordBodySchema,
   resetUserPasswordResponseSchema,
   updateUserBodySchema,
@@ -59,6 +61,10 @@ const getUserRoute = createRoute({
       description: "User detail",
       content: { "application/json": { schema: userItemSchema } },
     },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden or out of Data Scope",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -88,6 +94,10 @@ const createUserRoute = createRoute({
     },
     400: {
       description: "Validation error",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     403: {
@@ -121,6 +131,10 @@ const updateUserRoute = createRoute({
     },
     400: {
       description: "Validation error",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     403: {
@@ -159,6 +173,10 @@ const updateUserStatusRoute = createRoute({
       description: "Invalid status change (e.g., banning self)",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden or out of Data Scope",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -187,6 +205,14 @@ const resetUserPasswordRoute = createRoute({
       description: "Password reset succeeded",
       content: { "application/json": { schema: resetUserPasswordResponseSchema } },
     },
+    400: {
+      description: "Validation error",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden or out of Data Scope",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -213,8 +239,13 @@ const impersonateUserRoute = createRoute({
       description: "Cannot impersonate self",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
-      description: "Forbidden, out of Data Scope, or target is Super Admin",
+      description:
+        "Forbidden, out of Data Scope, nested impersonation, or target authority exceeded",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     404: {
@@ -223,6 +254,36 @@ const impersonateUserRoute = createRoute({
     },
     409: {
       description: "Target User is disabled",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+  },
+});
+
+const deleteUserRoute = createRoute({
+  method: "delete",
+  path: "/api/users/{id}",
+  tags: ["Users"],
+  summary: "Delete a User within caller's Data Scope and immediately revoke Sessions",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: {
+      description: "Deleted User",
+      content: { "application/json": { schema: deleteUserResponseSchema } },
+    },
+    400: {
+      description: "Cannot delete self",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    403: {
+      description: "Forbidden, out of Data Scope, or target authority exceeded",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    404: {
+      description: "User not found",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
   },
@@ -241,27 +302,22 @@ export function createUsersRoute(
   router.use("/api/users", authMiddleware);
   router.use("/api/users/*", authMiddleware);
 
-  router.use("/api/users", async (c, next) => {
-    if (c.req.method === "GET") {
-      return requirePermission(PERMISSIONS.SYSTEM_USER_LIST)(c, next);
-    }
-    if (c.req.method === "POST") {
-      return requirePermission(PERMISSIONS.SYSTEM_USER_CREATE)(c, next);
-    }
-    await next();
-    return undefined;
-  });
+  router.use(
+    "/api/users",
+    requireMethodPermission({
+      GET: { required: PERMISSIONS.SYSTEM_USER_LIST },
+      POST: { required: PERMISSIONS.SYSTEM_USER_CREATE },
+    }),
+  );
 
-  router.use("/api/users/:id", async (c, next) => {
-    if (c.req.method === "GET") {
-      return requirePermission(PERMISSIONS.SYSTEM_USER_LIST)(c, next);
-    }
-    if (c.req.method === "PATCH") {
-      return requirePermission(PERMISSIONS.SYSTEM_USER_UPDATE)(c, next);
-    }
-    await next();
-    return undefined;
-  });
+  router.use(
+    "/api/users/:id",
+    requireMethodPermission({
+      GET: { required: PERMISSIONS.SYSTEM_USER_LIST },
+      PATCH: { required: PERMISSIONS.SYSTEM_USER_UPDATE },
+      DELETE: { required: PERMISSIONS.SYSTEM_USER_DELETE },
+    }),
+  );
 
   router.use("/api/users/:id/status", requirePermission(PERMISSIONS.SYSTEM_USER_UPDATE));
   router.use(
@@ -320,12 +376,27 @@ export function createUsersRoute(
 
   router.openapi(impersonateUserRoute, async (c) => {
     const { id } = c.req.valid("param");
+    const authCtx = requireAuthContext(c);
     const actor = requireAuthzContext(c);
-    const impersonated = await service.impersonate(id, c.req.raw.headers, actor);
+    const impersonated = await service.impersonate(
+      {
+        targetId: id,
+        headers: c.req.raw.headers,
+        currentImpersonatedBy: authCtx.impersonatedBy,
+      },
+      actor,
+    );
     for (const cookie of impersonated.setCookies) {
       c.header("Set-Cookie", cookie, { append: true });
     }
     return c.json(toCurrentSessionDto(impersonated), 200);
+  });
+
+  router.openapi(deleteUserRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const actor = requireAuthzContext(c);
+    const result = await service.remove({ targetId: id, headers: c.req.raw.headers }, actor);
+    return c.json(result, 200);
   });
 
   return router;

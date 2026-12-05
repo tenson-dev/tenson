@@ -1,9 +1,13 @@
 import { hasPermissions, type PermissionCode, PERMISSIONS } from "@workspace/shared";
 
+import type { FileRouteTypes } from "../routeTree.gen";
+
+export type AdminRoutePath = FileRouteTypes["to"];
+
 export interface AdminMenuItem {
   id: string;
   label: string;
-  to?: string;
+  to?: AdminRoutePath;
   keywords?: readonly string[];
   requiredPermission?: PermissionCode | readonly PermissionCode[];
   children?: readonly AdminMenuItem[];
@@ -13,7 +17,7 @@ export interface FlattenedMenuItem {
   id: string;
   label: string;
   group: string;
-  to: string;
+  to: AdminRoutePath;
   keywords: readonly string[];
 }
 

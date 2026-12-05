@@ -153,11 +153,12 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
       ).status,
     ).toBe(403);
 
-    // Super Admin adds system:dept:create to role -> bound User gets 201 immediately WITHOUT re-login!
+    // Super Admin adds system:dept:create and DEPT_AND_CHILD to role -> bound User gets 201 immediately WITHOUT re-login!
     const patchRes = await app.request(`/api/roles/${createdRole.id}`, {
       method: "PATCH",
       headers: { cookie: adminCookie, "content-type": "application/json" },
       body: JSON.stringify({
+        dataScope: DATA_SCOPES.DEPT_AND_CHILD,
         permissionCodes: [PERMISSIONS.SYSTEM_DEPT_LIST, PERMISSIONS.SYSTEM_DEPT_CREATE],
       }),
     });

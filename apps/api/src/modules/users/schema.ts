@@ -96,4 +96,11 @@ export const resetUserPasswordResponseSchema = z
   })
   .openapi("ResetUserPasswordResponse");
 
+export const deleteUserResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    id: z.string(),
+  })
+  .openapi("DeleteUserResponse");
+
 export type UserItemDto = z.infer<typeof userItemSchema>;

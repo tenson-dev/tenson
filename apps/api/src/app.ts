@@ -30,6 +30,52 @@ export interface AppDeps {
   captchaPublicConfig?: PublicCaptchaConfig;
 }
 
+function extractPgErrorCode(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const direct = (err as { code?: unknown }).code;
+  if (typeof direct === "string" && /^\d{5}$/.test(direct)) {
+    return direct;
+  }
+  const cause = (err as { cause?: unknown }).cause;
+  if (cause && typeof cause === "object") {
+    const causeCode = (cause as { code?: unknown }).code;
+    if (typeof causeCode === "string" && /^\d{5}$/.test(causeCode)) {
+      return causeCode;
+    }
+  }
+  return null;
+}
+
+function extractBetterAuthApiError(
+  err: unknown,
+): { status: ContentfulStatusCode; message: string } | null {
+  if (!err || typeof err !== "object") return null;
+  const candidate = err as {
+    name?: unknown;
+    statusCode?: unknown;
+    body?: { message?: unknown };
+    message?: unknown;
+  };
+  if (
+    candidate.name === "APIError" &&
+    typeof candidate.statusCode === "number" &&
+    candidate.statusCode >= 400 &&
+    candidate.statusCode < 500
+  ) {
+    const bodyMessage =
+      typeof candidate.body?.message === "string" && candidate.body.message.length > 0
+        ? candidate.body.message
+        : typeof candidate.message === "string" && candidate.message.length > 0
+          ? candidate.message
+          : "Authentication request failed";
+    return {
+      status: candidate.statusCode as ContentfulStatusCode,
+      message: bodyMessage,
+    };
+  }
+  return null;
+}
+
 function mapStatusToErrorCode(status: number): ErrorCode {
   switch (status) {
     case 400:
@@ -146,6 +192,40 @@ export function createApp(deps: AppDeps) {
           requestId: c.get("requestId"),
         },
         status,
+      );
+    }
+
+    const betterAuthError = extractBetterAuthApiError(err);
+    if (betterAuthError) {
+      return c.json(
+        {
+          code: mapStatusToErrorCode(betterAuthError.status),
+          message: betterAuthError.message,
+          requestId: c.get("requestId"),
+        },
+        betterAuthError.status,
+      );
+    }
+
+    const pgCode = extractPgErrorCode(err);
+    if (pgCode === "23505") {
+      return c.json(
+        {
+          code: ERROR_CODES.CONFLICT,
+          message: "资源已存在或违反唯一性约束",
+          requestId: c.get("requestId"),
+        },
+        409,
+      );
+    }
+    if (pgCode === "23503") {
+      return c.json(
+        {
+          code: ERROR_CODES.CONFLICT,
+          message: "存在关联数据约束，操作无法完成",
+          requestId: c.get("requestId"),
+        },
+        409,
       );
     }
 

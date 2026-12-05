@@ -1,5 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  redirect,
+  useLocation,
+  useRouter,
+} from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -53,7 +60,6 @@ function DashboardLayoutWrapper() {
 
 function SidebarNav({ items }: { items: readonly AdminMenuItem[] }) {
   const location = useLocation();
-  const router = useRouter();
 
   const renderItem = (item: AdminMenuItem) => {
     if (item.children && item.children.length > 0) {
@@ -74,22 +80,17 @@ function SidebarNav({ items }: { items: readonly AdminMenuItem[] }) {
         : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
 
     return (
-      <a
+      <Link
         className={
           isActive
             ? "flex items-center rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors"
             : "flex items-center rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         }
-        href={item.to}
         key={item.id}
-        onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          void router.navigate({ href: item.to! });
-        }}
+        to={item.to}
       >
         {item.label}
-      </a>
+      </Link>
     );
   };
 

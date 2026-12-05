@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createDb, createDbPool, type Database } from "./client";
 import {
+  assertCanGovernTargetUser,
   assertCanMutateTargetUser,
   assertDataScopeWithinActorScope,
   assertNotSuperAdminRole,
@@ -19,6 +20,7 @@ import {
   AuthorizationGuardError,
   buildDataScopeFilter,
   isDeptInDataScope,
+  isSubtreeInDataScope,
   withDataScope,
 } from "./data-scope";
 import { migrateDatabase } from "./migrate";
@@ -465,5 +467,109 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
     await expect(
       assertDataScopeWithinActorScope(db, superAdmin, DATA_SCOPES.ALL),
     ).resolves.toBeUndefined();
+
+    // 5. Subtree-anchor escalation guard: DEPT_AND_CHILD at leaf (eastDev) + CUSTOM([root])
+    //    must NOT grant DEPT_AND_CHILD anchored at root, while eastDev/eastDevFe are allowed.
+    const leafSubtreePlusRootCustom = makeSnapshot({
+      userId: "u_east_dev",
+      deptId: eastDev.id,
+      deptPath: eastDev.path,
+      permissions: [PERMISSIONS.SYSTEM_USER_CREATE, PERMISSIONS.SYSTEM_USER_UPDATE],
+      dataScopes: [
+        {
+          roleId: 41,
+          roleCode: "east_dev_subtree",
+          dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+          customDeptIds: [],
+        },
+        {
+          roleId: 42,
+          roleCode: "root_custom",
+          dataScope: DATA_SCOPES.CUSTOM,
+          customDeptIds: [root.id],
+        },
+      ],
+    });
+    expect(isSubtreeInDataScope(leafSubtreePlusRootCustom, root.path)).toBe(false);
+    expect(isSubtreeInDataScope(leafSubtreePlusRootCustom, eastDev.path)).toBe(true);
+    expect(isSubtreeInDataScope(leafSubtreePlusRootCustom, eastDevFe.path)).toBe(true);
+
+    await expect(
+      assertDataScopeWithinActorScope(
+        db,
+        leafSubtreePlusRootCustom,
+        DATA_SCOPES.DEPT_AND_CHILD,
+        [],
+        {
+          targetDeptId: root.id,
+          targetDeptPath: root.path,
+        },
+      ),
+    ).rejects.toThrow(AuthorizationGuardError);
+    await expect(
+      assertDataScopeWithinActorScope(
+        db,
+        leafSubtreePlusRootCustom,
+        DATA_SCOPES.DEPT_AND_CHILD,
+        [],
+        {
+          targetDeptId: eastDevFe.id,
+          targetDeptPath: eastDevFe.path,
+        },
+      ),
+    ).resolves.toBeUndefined();
+
+    // 6. Target-authority governance guard: co-located non-Super-Admin with ALL scope or higher permissions
+    const colocatedAllScopeUser = makeSnapshot({
+      userId: "u_east_all",
+      deptId: east.id,
+      deptPath: east.path,
+      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
+      dataScopes: [
+        { roleId: 43, roleCode: "global_reader", dataScope: DATA_SCOPES.ALL, customDeptIds: [] },
+      ],
+    });
+    const colocatedHigherPermUser = makeSnapshot({
+      userId: "u_east_role_admin",
+      deptId: east.id,
+      deptPath: east.path,
+      permissions: [PERMISSIONS.SYSTEM_ROLE_DELETE],
+      dataScopes: [
+        { roleId: 44, roleCode: "role_deleter", dataScope: DATA_SCOPES.DEPT, customDeptIds: [] },
+      ],
+    });
+    const colocatedLowerUser = makeSnapshot({
+      userId: "u_east_lower",
+      deptId: eastDev.id,
+      deptPath: eastDev.path,
+      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
+      dataScopes: [
+        { roleId: 45, roleCode: "basic", dataScope: DATA_SCOPES.DEPT, customDeptIds: [] },
+      ],
+    });
+
+    await expect(assertCanGovernTargetUser(db, deptManager, colocatedAllScopeUser)).rejects.toThrow(
+      AuthorizationGuardError,
+    );
+    await expect(
+      assertCanGovernTargetUser(db, deptManager, colocatedHigherPermUser),
+    ).rejects.toThrow(AuthorizationGuardError);
+    await expect(
+      assertCanGovernTargetUser(db, deptManager, colocatedLowerUser),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertCanGovernTargetUser(db, superAdmin, colocatedAllScopeUser),
+    ).resolves.toBeUndefined();
+
+    // 7. Database-level partial unique index enforces a single root Department
+    await expect(
+      db.insert(schema.sysDepartments).values({
+        parentId: null,
+        name: "非法第二根部门",
+        path: "999",
+        sortOrder: 0,
+        status: "active",
+      }),
+    ).rejects.toThrow();
   });
 });

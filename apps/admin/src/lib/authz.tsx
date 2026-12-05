@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import type { ApiComponents } from "@workspace/api-client";
@@ -6,22 +6,16 @@ import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@
 import * as React from "react";
 
 import { apiFetchClient } from "./api";
+import {
+  buildForwardedHeaders,
+  resolveInternalApiBaseUrl,
+  SSR_FETCH_TIMEOUT_MS,
+} from "./ssr-fetch";
 
 export type AuthzMe = ApiComponents["schemas"]["AuthzMeResponse"];
 
-const SSR_FETCH_TIMEOUT_MS = 5000;
-
 export function authzQueryKey(userId: string) {
   return ["authz", userId] as const;
-}
-
-function resolveInternalApiBaseUrl(): string {
-  const configured = process.env.API_INTERNAL_URL ?? process.env.API_PROXY_TARGET;
-  if (configured && configured.trim().length > 0) {
-    return configured.replace(/\/$/, "");
-  }
-  const port = process.env.API_PORT ?? "3001";
-  return `http://127.0.0.1:${port}`;
 }
 
 export const fetchCurrentAuthz = createIsomorphicFn()
@@ -31,18 +25,10 @@ export const fetchCurrentAuthz = createIsomorphicFn()
       return null;
     }
 
-    const headers: Record<string, string> = { cookie };
-    for (const name of ["x-forwarded-for", "x-real-ip", "user-agent", "x-request-id"] as const) {
-      const value = getRequestHeader(name);
-      if (value) {
-        headers[name] = value;
-      }
-    }
-
     try {
       const response = await fetch(`${resolveInternalApiBaseUrl()}/api/authz/me`, {
         method: "GET",
-        headers,
+        headers: buildForwardedHeaders(cookie),
         signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
       });
 
@@ -92,6 +78,12 @@ export function AuthzProvider({
   initialAuthz: AuthzMe;
   children: React.ReactNode;
 }) {
+  const queryClient = useQueryClient();
+
+  React.useEffect(() => {
+    queryClient.setQueryData(authzQueryKey(initialAuthz.userId), initialAuthz);
+  }, [queryClient, initialAuthz]);
+
   const query = useQuery({
     queryKey: authzQueryKey(initialAuthz.userId),
     queryFn: async () => {
@@ -99,7 +91,8 @@ export function AuthzProvider({
       return latest ?? initialAuthz;
     },
     initialData: initialAuthz,
-    staleTime: 60_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 
   return (

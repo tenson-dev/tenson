@@ -3,6 +3,7 @@ import {
   assertNotSuperAdminRole,
   assertPermissionsWithinActorScope,
   type Database,
+  type DbSelectable,
   schema,
 } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shared";
@@ -39,30 +40,63 @@ export interface UpdateRoleInput {
   customDeptIds?: number[];
 }
 
+export interface RoleBindingsDetail {
+  permissionCodes: string[];
+  customDeptIds: number[];
+}
+
+/**
+ * Batch-loads Permission codes and CUSTOM Department IDs grouped by `roleId` using Maps,
+ * shared between Role hydration and User role-assignment validation.
+ */
+export async function loadRoleBindingsByRoleId(
+  db: DbSelectable,
+  roleIds: readonly number[],
+): Promise<Map<number, RoleBindingsDetail>> {
+  const result = new Map<number, RoleBindingsDetail>();
+  if (roleIds.length === 0) return result;
+
+  const [permRows, deptRows] = await Promise.all([
+    db
+      .select({
+        roleId: schema.sysRolePermissions.roleId,
+        code: schema.sysPermissions.code,
+      })
+      .from(schema.sysRolePermissions)
+      .innerJoin(
+        schema.sysPermissions,
+        eq(schema.sysRolePermissions.permissionId, schema.sysPermissions.id),
+      )
+      .where(inArray(schema.sysRolePermissions.roleId, [...roleIds])),
+    db
+      .select({
+        roleId: schema.sysRoleDepartments.roleId,
+        deptId: schema.sysRoleDepartments.deptId,
+      })
+      .from(schema.sysRoleDepartments)
+      .where(inArray(schema.sysRoleDepartments.roleId, [...roleIds])),
+  ]);
+
+  for (const roleId of roleIds) {
+    result.set(roleId, { permissionCodes: [], customDeptIds: [] });
+  }
+  for (const row of permRows) {
+    result.get(row.roleId)?.permissionCodes.push(row.code);
+  }
+  for (const row of deptRows) {
+    result.get(row.roleId)?.customDeptIds.push(row.deptId);
+  }
+
+  return result;
+}
+
 export function createRoleService(db: Database, authzService: AuthzService) {
   async function hydrateRoles(roleRows: schema.RoleRow[]): Promise<RoleItemDto[]> {
     if (roleRows.length === 0) return [];
     const roleIds = roleRows.map((row) => row.id);
 
-    const [permRows, deptRows, userCountRows] = await Promise.all([
-      db
-        .select({
-          roleId: schema.sysRolePermissions.roleId,
-          code: schema.sysPermissions.code,
-        })
-        .from(schema.sysRolePermissions)
-        .innerJoin(
-          schema.sysPermissions,
-          eq(schema.sysRolePermissions.permissionId, schema.sysPermissions.id),
-        )
-        .where(inArray(schema.sysRolePermissions.roleId, roleIds)),
-      db
-        .select({
-          roleId: schema.sysRoleDepartments.roleId,
-          deptId: schema.sysRoleDepartments.deptId,
-        })
-        .from(schema.sysRoleDepartments)
-        .where(inArray(schema.sysRoleDepartments.roleId, roleIds)),
+    const [bindingsByRole, userCountRows] = await Promise.all([
+      loadRoleBindingsByRoleId(db, roleIds),
       db
         .select({
           roleId: schema.sysUserRoles.roleId,
@@ -73,37 +107,26 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         .groupBy(schema.sysUserRoles.roleId),
     ]);
 
-    const permsByRole = new Map<number, string[]>();
-    for (const row of permRows) {
-      const list = permsByRole.get(row.roleId);
-      if (list) list.push(row.code);
-      else permsByRole.set(row.roleId, [row.code]);
-    }
-
-    const deptsByRole = new Map<number, number[]>();
-    for (const row of deptRows) {
-      const list = deptsByRole.get(row.roleId);
-      if (list) list.push(row.deptId);
-      else deptsByRole.set(row.roleId, [row.deptId]);
-    }
-
     const userCountByRole = new Map<number, number>();
     for (const row of userCountRows) {
       userCountByRole.set(row.roleId, Number(row.userCount));
     }
 
-    return roleRows.map((role) => ({
-      id: role.id,
-      code: role.code,
-      name: role.name,
-      dataScope: role.dataScope,
-      status: role.status,
-      permissionCodes: (permsByRole.get(role.id) ?? []).sort(),
-      customDeptIds: (deptsByRole.get(role.id) ?? []).sort((a, b) => a - b),
-      userCount: userCountByRole.get(role.id) ?? 0,
-      createdAt: role.createdAt.toISOString(),
-      updatedAt: role.updatedAt.toISOString(),
-    }));
+    return roleRows.map((role) => {
+      const detail = bindingsByRole.get(role.id);
+      return {
+        id: role.id,
+        code: role.code,
+        name: role.name,
+        dataScope: role.dataScope,
+        status: role.status,
+        permissionCodes: [...(detail?.permissionCodes ?? [])].sort(),
+        customDeptIds: [...(detail?.customDeptIds ?? [])].sort((a, b) => a - b),
+        userCount: userCountByRole.get(role.id) ?? 0,
+        createdAt: role.createdAt.toISOString(),
+        updatedAt: role.updatedAt.toISOString(),
+      };
+    });
   }
 
   async function resolvePermissionIds(codes: readonly string[]): Promise<number[]> {

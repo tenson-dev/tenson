@@ -1,19 +1,23 @@
 import type { AuthInstance } from "@workspace/auth/server";
 import {
-  assertCanMutateTargetUser,
+  assertCanGovernTargetUser,
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
   buildDataScopeFilter,
   type Database,
+  type DbSelectable,
   isDeptInDataScope,
   schema,
+  type TargetScopeAnchor,
+  withDataScope,
 } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Pool } from "pg";
 
 import { DomainError } from "../../lib/errors";
-import type { AuthzService } from "../authz/service";
+import { type AuthzService, loadUserAuthzSnapshot } from "../authz/service";
+import { loadRoleBindingsByRoleId } from "../roles/service";
 import { createSessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
 
@@ -57,6 +61,17 @@ export interface ResetPasswordInput {
   headers: Headers;
 }
 
+export interface ImpersonateUserRequest {
+  targetId: string;
+  headers: Headers;
+  currentImpersonatedBy: string | null;
+}
+
+export interface DeleteUserRequest {
+  targetId: string;
+  headers: Headers;
+}
+
 const USER_SCOPE_COLS = {
   deptId: schema.user.deptId,
   createdBy: schema.user.createdBy,
@@ -84,11 +99,12 @@ export function createUserService(
       createdAt: Date;
       updatedAt: Date;
     }>,
+    source: DbSelectable = db,
   ): Promise<UserItemDto[]> {
     if (rows.length === 0) return [];
     const userIds = rows.map((row) => row.id);
 
-    const roleRows = await db
+    const roleRows = await source
       .select({
         userId: schema.sysUserRoles.userId,
         roleId: schema.sysRoles.id,
@@ -128,8 +144,8 @@ export function createUserService(
     });
   }
 
-  async function findRawUserById(id: string) {
-    const rows = await db
+  async function findRawUserById(id: string, source: DbSelectable = db) {
+    const rows = await source
       .select({
         id: schema.user.id,
         username: schema.user.username,
@@ -153,15 +169,16 @@ export function createUserService(
   async function assertTargetUserInScope(
     targetId: string,
     actor: AuthzSnapshot,
+    source: DbSelectable = db,
   ): Promise<UserItemDto> {
-    const existing = await findRawUserById(targetId);
+    const existing = await findRawUserById(targetId, source);
     if (!existing) {
       throw DomainError.notFound("用户不存在");
     }
 
     const scopeFilter = buildDataScopeFilter(USER_SCOPE_COLS, actor);
     if (scopeFilter) {
-      const visible = await db
+      const visible = await source
         .select({ id: schema.user.id })
         .from(schema.user)
         .where(and(eq(schema.user.id, targetId), scopeFilter))
@@ -171,18 +188,34 @@ export function createUserService(
       }
     }
 
-    const hydrated = await hydrateUsers([existing]);
+    const hydrated = await hydrateUsers([existing], source);
     return hydrated[0]!;
   }
 
+  async function assertTargetUserGovernable(
+    targetId: string,
+    actor: AuthzSnapshot,
+    options: { isImpersonation?: boolean; source?: DbSelectable } = {},
+  ): Promise<UserItemDto> {
+    const source = options.source ?? db;
+    const target = await assertTargetUserInScope(targetId, actor, source);
+    const targetSnapshot = await loadUserAuthzSnapshot(source, targetId);
+    await assertCanGovernTargetUser(source, actor, targetSnapshot, {
+      isImpersonation: options.isImpersonation,
+    });
+    return target;
+  }
+
   async function validateAssignableRoles(
+    source: DbSelectable,
     roleIds: readonly number[],
     actor: AuthzSnapshot,
+    anchor: TargetScopeAnchor,
   ): Promise<number[]> {
     const uniqueRoleIds = Array.from(new Set(roleIds));
     if (uniqueRoleIds.length === 0) return [];
 
-    const roles = await db
+    const roles = await source
       .select()
       .from(schema.sysRoles)
       .where(inArray(schema.sysRoles.id, uniqueRoleIds));
@@ -195,57 +228,50 @@ export function createUserService(
       return uniqueRoleIds;
     }
 
-    const [permRows, deptRows] = await Promise.all([
-      db
-        .select({
-          roleId: schema.sysRolePermissions.roleId,
-          code: schema.sysPermissions.code,
-        })
-        .from(schema.sysRolePermissions)
-        .innerJoin(
-          schema.sysPermissions,
-          eq(schema.sysRolePermissions.permissionId, schema.sysPermissions.id),
-        )
-        .where(inArray(schema.sysRolePermissions.roleId, uniqueRoleIds)),
-      db
-        .select({
-          roleId: schema.sysRoleDepartments.roleId,
-          deptId: schema.sysRoleDepartments.deptId,
-        })
-        .from(schema.sysRoleDepartments)
-        .where(inArray(schema.sysRoleDepartments.roleId, uniqueRoleIds)),
-    ]);
+    const bindingsByRole = await loadRoleBindingsByRoleId(source, uniqueRoleIds);
 
     for (const role of roles) {
       if (role.code === SUPER_ADMIN_ROLE_CODE) {
         throw DomainError.forbidden("非超级管理员不能分配 super_admin 角色");
       }
-      const rolePerms = permRows.filter((p) => p.roleId === role.id).map((p) => p.code);
+      const detail = bindingsByRole.get(role.id);
+      const rolePerms = detail?.permissionCodes ?? [];
       const roleCustomDepts =
-        role.dataScope === DATA_SCOPES.CUSTOM
-          ? deptRows.filter((d) => d.roleId === role.id).map((d) => d.deptId)
-          : [];
+        role.dataScope === DATA_SCOPES.CUSTOM ? (detail?.customDeptIds ?? []) : [];
       assertPermissionsWithinActorScope(actor, rolePerms);
-      await assertDataScopeWithinActorScope(db, actor, role.dataScope, roleCustomDepts);
+      await assertDataScopeWithinActorScope(source, actor, role.dataScope, roleCustomDepts, anchor);
     }
 
     return uniqueRoleIds;
   }
 
-  async function ensureDepartmentExistsAndWritable(deptId: number, actor: AuthzSnapshot) {
-    const [dept] = await db
-      .select({ id: schema.sysDepartments.id })
+  async function ensureDepartmentExistsAndWritable(
+    source: DbSelectable,
+    deptId: number,
+    actor: AuthzSnapshot,
+  ): Promise<{ id: number; path: string }> {
+    const [dept] = await source
+      .select({
+        id: schema.sysDepartments.id,
+        path: schema.sysDepartments.path,
+        status: schema.sysDepartments.status,
+      })
       .from(schema.sysDepartments)
       .where(eq(schema.sysDepartments.id, deptId))
       .limit(1);
     if (!dept) {
       throw DomainError.badRequest("归属部门不存在");
     }
+    if (dept.status === "disabled") {
+      throw DomainError.badRequest("不能将用户分配到已停用的部门");
+    }
 
-    const allowed = await isDeptInDataScope(db, actor, deptId, { allowOwnDeptForSelf: true });
+    const allowed = await isDeptInDataScope(source, actor, deptId, { allowOwnDeptForSelf: true });
     if (!allowed) {
       throw DomainError.forbidden("目标部门超出您的数据范围");
     }
+
+    return { id: dept.id, path: dept.path };
   }
 
   return {
@@ -341,8 +367,12 @@ export function createUserService(
       const normalizedUsername = input.username.trim().toLowerCase();
       const normalizedEmail = input.email.trim().toLowerCase();
 
-      await ensureDepartmentExistsAndWritable(input.deptId, actor);
-      const validRoleIds = await validateAssignableRoles(input.roleIds, actor);
+      const dept = await ensureDepartmentExistsAndWritable(db, input.deptId, actor);
+      const validRoleIds = await validateAssignableRoles(db, input.roleIds, actor, {
+        targetDeptId: dept.id,
+        targetDeptPath: dept.path,
+        targetUserId: "__new__",
+      });
 
       const [duplicate] = await db
         .select({ id: schema.user.id, username: schema.user.username, email: schema.user.email })
@@ -373,49 +403,96 @@ export function createUserService(
       });
 
       if (validRoleIds.length > 0) {
-        await db.insert(schema.sysUserRoles).values(
-          validRoleIds.map((roleId) => ({
-            userId: created.user.id,
-            roleId,
-          })),
-        );
+        try {
+          await db.insert(schema.sysUserRoles).values(
+            validRoleIds.map((roleId) => ({
+              userId: created.user.id,
+              roleId,
+            })),
+          );
+        } catch (error) {
+          // Compensate if role binding fails post-createUser so no orphaned role-less User remains.
+          await db.delete(schema.user).where(eq(schema.user.id, created.user.id));
+          throw error;
+        }
       }
 
       return this.getById(created.user.id, actor);
     },
 
     async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
-      const target = await assertTargetUserInScope(input.id, actor);
-      assertCanMutateTargetUser(actor, target.isSuperAdmin);
-
-      if (input.deptId !== undefined && input.deptId !== target.deptId) {
-        await ensureDepartmentExistsAndWritable(input.deptId, actor);
-      }
-
-      let validRoleIds: number[] | null = null;
-      if (input.roleIds !== undefined) {
-        validRoleIds = await validateAssignableRoles(input.roleIds, actor);
-      }
-
       const normalizedEmail = input.email?.trim().toLowerCase();
-      if (normalizedEmail && normalizedEmail !== target.email) {
-        const [dupEmail] = await db
-          .select({ id: schema.user.id })
-          .from(schema.user)
-          .where(eq(schema.user.email, normalizedEmail))
-          .limit(1);
-        if (dupEmail && dupEmail.id !== target.id) {
-          throw DomainError.conflict(`邮箱「${normalizedEmail}」已被其他用户使用`);
-        }
-      }
 
       await db.transaction(async (tx) => {
+        const [lockedUser] = await tx
+          .select({
+            id: schema.user.id,
+            email: schema.user.email,
+            deptId: schema.user.deptId,
+          })
+          .from(schema.user)
+          .where(eq(schema.user.id, input.id))
+          .for("update")
+          .limit(1);
+
+        if (!lockedUser) {
+          throw DomainError.notFound("用户不存在");
+        }
+
+        const target = await assertTargetUserGovernable(input.id, actor, { source: tx });
+
+        let effectiveDeptId = lockedUser.deptId;
+        let effectiveDeptPath: string | null = null;
+
+        if (input.deptId !== undefined && input.deptId !== lockedUser.deptId) {
+          const nextDept = await ensureDepartmentExistsAndWritable(tx, input.deptId, actor);
+          effectiveDeptId = nextDept.id;
+          effectiveDeptPath = nextDept.path;
+        } else if (lockedUser.deptId !== null) {
+          const [currentDept] = await tx
+            .select({ path: schema.sysDepartments.path })
+            .from(schema.sysDepartments)
+            .where(eq(schema.sysDepartments.id, lockedUser.deptId))
+            .limit(1);
+          effectiveDeptPath = currentDept?.path ?? null;
+        }
+
+        const rolesToValidate =
+          input.roleIds !== undefined
+            ? input.roleIds
+            : input.deptId !== undefined && input.deptId !== lockedUser.deptId
+              ? target.roleIds
+              : null;
+
+        let validRoleIds: number[] | null = null;
+        if (rolesToValidate !== null) {
+          const validated = await validateAssignableRoles(tx, rolesToValidate, actor, {
+            targetDeptId: effectiveDeptId,
+            targetDeptPath: effectiveDeptPath,
+            targetUserId: target.id,
+          });
+          if (input.roleIds !== undefined) {
+            validRoleIds = validated;
+          }
+        }
+
+        if (normalizedEmail && normalizedEmail !== lockedUser.email) {
+          const [dupEmail] = await tx
+            .select({ id: schema.user.id })
+            .from(schema.user)
+            .where(eq(schema.user.email, normalizedEmail))
+            .limit(1);
+          if (dupEmail && dupEmail.id !== target.id) {
+            throw DomainError.conflict(`邮箱「${normalizedEmail}」已被其他用户使用`);
+          }
+        }
+
         if (
           input.name !== undefined ||
           normalizedEmail !== undefined ||
           input.deptId !== undefined
         ) {
-          await tx
+          const updatedRows = await tx
             .update(schema.user)
             .set({
               ...(input.name !== undefined ? { name: input.name.trim() } : {}),
@@ -423,7 +500,12 @@ export function createUserService(
               ...(input.deptId !== undefined ? { deptId: input.deptId } : {}),
               updatedAt: new Date(),
             })
-            .where(eq(schema.user.id, target.id));
+            .where(withDataScope(USER_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
+            .returning({ id: schema.user.id });
+
+          if (updatedRows.length === 0) {
+            throw DomainError.forbidden("目标用户超出您的数据范围");
+          }
         }
 
         if (validRoleIds !== null) {
@@ -439,8 +521,8 @@ export function createUserService(
         }
       });
 
-      await authzService.invalidateUser(target.id);
-      return this.getById(target.id, actor);
+      await authzService.invalidateUser(input.id);
+      return this.getById(input.id, actor);
     },
 
     async updateStatus(input: UpdateUserStatusInput, actor: AuthzSnapshot): Promise<UserItemDto> {
@@ -448,8 +530,7 @@ export function createUserService(
         throw DomainError.badRequest("不能停用当前登录的自己");
       }
 
-      const target = await assertTargetUserInScope(input.id, actor);
-      assertCanMutateTargetUser(actor, target.isSuperAdmin);
+      const target = await assertTargetUserGovernable(input.id, actor);
 
       if (input.banned) {
         await sessionGovernance.banUser({
@@ -472,8 +553,7 @@ export function createUserService(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
     ): Promise<{ success: true }> {
-      const target = await assertTargetUserInScope(input.id, actor);
-      assertCanMutateTargetUser(actor, target.isSuperAdmin);
+      const target = await assertTargetUserGovernable(input.id, actor);
 
       await auth.api.setUserPassword({
         headers: input.headers,
@@ -486,20 +566,70 @@ export function createUserService(
       return { success: true };
     },
 
-    async impersonate(targetId: string, headers: Headers, actor: AuthzSnapshot) {
-      if (targetId === actor.userId) {
+    async impersonate(input: ImpersonateUserRequest, actor: AuthzSnapshot) {
+      if (input.currentImpersonatedBy !== null) {
+        throw DomainError.forbidden("当前已处于模拟登录状态，请先退出模拟登录再切换目标用户");
+      }
+      if (input.targetId === actor.userId) {
         throw DomainError.badRequest("不能模拟登录当前自己");
       }
-      const target = await assertTargetUserInScope(targetId, actor);
-      assertCanMutateTargetUser(actor, target.isSuperAdmin, { isImpersonation: true });
+      const target = await assertTargetUserGovernable(input.targetId, actor, {
+        isImpersonation: true,
+      });
       if (target.banned) {
         throw DomainError.conflict("无法模拟登录已停用的用户");
       }
 
       return sessionGovernance.impersonateUser({
-        headers,
+        headers: input.headers,
         userId: target.id,
       });
+    },
+
+    async remove(
+      input: DeleteUserRequest,
+      actor: AuthzSnapshot,
+    ): Promise<{ deleted: true; id: string }> {
+      if (input.targetId === actor.userId) {
+        throw DomainError.badRequest("不能删除当前登录的自己");
+      }
+
+      const target = await assertTargetUserGovernable(input.targetId, actor);
+
+      // Purge active Better Auth Sessions (including Redis secondary storage and operator impersonations) first.
+      await sessionGovernance.revokeUserSessions({
+        headers: input.headers,
+        userId: target.id,
+      });
+
+      await db.transaction(async (tx) => {
+        const [lockedUser] = await tx
+          .select({ id: schema.user.id })
+          .from(schema.user)
+          .where(eq(schema.user.id, target.id))
+          .for("update")
+          .limit(1);
+
+        if (!lockedUser) {
+          throw DomainError.notFound("用户不存在");
+        }
+
+        await assertTargetUserGovernable(target.id, actor, { source: tx });
+
+        await tx.delete(schema.sysUserRoles).where(eq(schema.sysUserRoles.userId, target.id));
+
+        const deletedRows = await tx
+          .delete(schema.user)
+          .where(withDataScope(USER_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
+          .returning({ id: schema.user.id });
+
+        if (deletedRows.length === 0) {
+          throw DomainError.forbidden("目标用户超出您的数据范围");
+        }
+      });
+
+      await authzService.invalidateUser(target.id);
+      return { deleted: true, id: target.id };
     },
   };
 }

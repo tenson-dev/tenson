@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
@@ -83,6 +83,10 @@ function flattenDepartmentTree(
 }
 
 export const Route = createFileRoute("/_dashboard/system/departments")({
+  validateSearch: (search: Record<string, unknown>): { keyword?: string } => {
+    const raw = typeof search.keyword === "string" ? search.keyword.trim() : "";
+    return raw.length > 0 ? { keyword: raw } : {};
+  },
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_DEPT_LIST);
     if (!decision.allowed) {
@@ -93,11 +97,13 @@ export const Route = createFileRoute("/_dashboard/system/departments")({
 });
 
 function DepartmentsPage() {
+  const search = Route.useSearch();
+  const keyword = search.keyword ?? "";
+  const navigate = useNavigate({ from: Route.fullPath });
   const queryClient = useQueryClient();
   const departmentsQuery = $api.useQuery("get", "/api/departments");
   const departments = departmentsQuery.data?.items ?? EMPTY_DEPARTMENTS;
 
-  const [keyword, setKeyword] = useState("");
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(() => new Set());
 
   // Create modal state
@@ -137,7 +143,10 @@ function DepartmentsPage() {
   }, [departments, moveTarget]);
 
   const invalidateDepartments = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["get", "/api/departments"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["get", "/api/departments"] }),
+      queryClient.invalidateQueries({ queryKey: ["authz"] }),
+    ]);
   };
 
   const toggleCollapse = (id: number) => {
@@ -282,13 +291,40 @@ function DepartmentsPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <input
-          className="h-9 w-72 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="搜索部门名称..."
-          type="search"
-          value={keyword}
-        />
+        <form
+          className="flex flex-wrap items-center gap-2"
+          key={keyword}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const formData = new FormData(event.currentTarget);
+            const value = formData.get("keyword");
+            const raw = typeof value === "string" ? value.trim() : "";
+            void navigate({ search: raw.length > 0 ? { keyword: raw } : {} });
+          }}
+        >
+          <input
+            className="h-9 w-72 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            defaultValue={keyword}
+            name="keyword"
+            placeholder="搜索部门名称..."
+            type="search"
+          />
+          <Button size="xs" type="submit" variant="outline">
+            搜索
+          </Button>
+          {keyword ? (
+            <Button
+              onClick={() => {
+                void navigate({ search: {} });
+              }}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              清空
+            </Button>
+          ) : null}
+        </form>
         <div className="flex items-center gap-2">
           <Button
             onClick={() => setCollapsedIds(new Set())}

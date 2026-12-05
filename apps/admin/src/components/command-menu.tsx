@@ -3,7 +3,7 @@ import { Command } from "cmdk";
 import { useEffect, useMemo, useState } from "react";
 
 import { useAuthz } from "../lib/authz";
-import { ADMIN_MENU_TREE, flattenAuthorizedMenus } from "../lib/menu";
+import { ADMIN_MENU_TREE, type AdminRoutePath, flattenAuthorizedMenus } from "../lib/menu";
 
 export function CommandMenu() {
   const authz = useAuthz();
@@ -38,9 +38,9 @@ export function CommandMenu() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handleSelect = (to: string) => {
+  const handleSelect = (to: AdminRoutePath) => {
     setOpen(false);
-    void router.navigate({ href: to });
+    void router.navigate({ to });
   };
 
   return (

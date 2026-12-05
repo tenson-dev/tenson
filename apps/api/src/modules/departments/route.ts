@@ -5,8 +5,8 @@ import { PERMISSIONS } from "@workspace/shared";
 import type { Pool } from "pg";
 
 import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
-import { createAuthMiddleware } from "../../middlewares/auth";
-import { requirePermission } from "../../middlewares/permission";
+import { createAuthMiddleware, requireAuthzContext } from "../../middlewares/auth";
+import { requireMethodPermission, requirePermission } from "../../middlewares/permission";
 import type { AuthzService } from "../authz/service";
 import {
   createDepartmentBodySchema,
@@ -61,7 +61,11 @@ const createDepartmentRoute = createRoute({
       content: { "application/json": { schema: departmentItemSchema } },
     },
     400: {
-      description: "Validation error",
+      description: "Validation error or disabled parent Department",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     403: {
@@ -96,6 +100,10 @@ const updateDepartmentRoute = createRoute({
       description: "Validation error",
       content: { "application/json": { schema: apiErrorResponseSchema } },
     },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -128,6 +136,14 @@ const moveDepartmentRoute = createRoute({
       description: "Moved Department",
       content: { "application/json": { schema: departmentItemSchema } },
     },
+    400: {
+      description: "Validation error or disabled target parent Department",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
     403: {
       description: "Forbidden",
       content: { "application/json": { schema: apiErrorResponseSchema } },
@@ -155,6 +171,14 @@ const deleteDepartmentRoute = createRoute({
     200: {
       description: "Deleted Department",
       content: { "application/json": { schema: deleteDepartmentResponseSchema } },
+    },
+    400: {
+      description: "Invalid Department ID",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    },
+    401: {
+      description: "Unauthenticated",
+      content: { "application/json": { schema: apiErrorResponseSchema } },
     },
     403: {
       description: "Forbidden",
@@ -185,10 +209,11 @@ export function createDepartmentsRoute(
   router.use("/api/departments/*", authMiddleware);
 
   // Reading the org tree is required by Department management as well as Role/User department pickers.
-  router.use("/api/departments", async (c, next) => {
-    if (c.req.method === "GET") {
-      return requirePermission(
-        [
+  router.use(
+    "/api/departments",
+    requireMethodPermission({
+      GET: {
+        required: [
           PERMISSIONS.SYSTEM_DEPT_LIST,
           PERMISSIONS.SYSTEM_ROLE_LIST,
           PERMISSIONS.SYSTEM_ROLE_CREATE,
@@ -197,26 +222,19 @@ export function createDepartmentsRoute(
           PERMISSIONS.SYSTEM_USER_CREATE,
           PERMISSIONS.SYSTEM_USER_UPDATE,
         ],
-        "ANY",
-      )(c, next);
-    }
-    if (c.req.method === "POST") {
-      return requirePermission(PERMISSIONS.SYSTEM_DEPT_CREATE)(c, next);
-    }
-    await next();
-    return undefined;
-  });
+        mode: "ANY",
+      },
+      POST: { required: PERMISSIONS.SYSTEM_DEPT_CREATE },
+    }),
+  );
 
-  router.use("/api/departments/:id", async (c, next) => {
-    if (c.req.method === "PATCH") {
-      return requirePermission(PERMISSIONS.SYSTEM_DEPT_UPDATE)(c, next);
-    }
-    if (c.req.method === "DELETE") {
-      return requirePermission(PERMISSIONS.SYSTEM_DEPT_DELETE)(c, next);
-    }
-    await next();
-    return undefined;
-  });
+  router.use(
+    "/api/departments/:id",
+    requireMethodPermission({
+      PATCH: { required: PERMISSIONS.SYSTEM_DEPT_UPDATE },
+      DELETE: { required: PERMISSIONS.SYSTEM_DEPT_DELETE },
+    }),
+  );
 
   router.use("/api/departments/:id/move", requirePermission(PERMISSIONS.SYSTEM_DEPT_UPDATE));
 
@@ -228,27 +246,31 @@ export function createDepartmentsRoute(
 
   router.openapi(createDepartmentRoute, async (c) => {
     const body = c.req.valid("json");
-    const created = await service.create(body);
+    const actor = requireAuthzContext(c);
+    const created = await service.create(body, actor);
     return c.json(created, 201);
   });
 
   router.openapi(updateDepartmentRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    const updated = await service.update({ id, ...body });
+    const actor = requireAuthzContext(c);
+    const updated = await service.update({ id, ...body }, actor);
     return c.json(updated, 200);
   });
 
   router.openapi(moveDepartmentRoute, async (c) => {
     const { id } = c.req.valid("param");
     const { targetParentId } = c.req.valid("json");
-    const moved = await service.move({ id, targetParentId });
+    const actor = requireAuthzContext(c);
+    const moved = await service.move({ id, targetParentId }, actor);
     return c.json(moved, 200);
   });
 
   router.openapi(deleteDepartmentRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const result = await service.remove(id);
+    const actor = requireAuthzContext(c);
+    const result = await service.remove(id, actor);
     return c.json(result, 200);
   });
 

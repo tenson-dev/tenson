@@ -7,6 +7,7 @@ export {
 } from "./client";
 export { ltree } from "./custom-types/ltree";
 export {
+  assertCanGovernTargetUser,
   assertCanMutateTargetUser,
   assertDataScopeWithinActorScope,
   assertNotSuperAdminRole,
@@ -14,7 +15,12 @@ export {
   AuthorizationGuardError,
   buildDataScopeFilter,
   type DataScopeColumns,
+  type DbSelectable,
+  DEPT_TREE_ADVISORY_LOCK_KEY,
   isDeptInDataScope,
+  isLtreeDescendantOrEqual,
+  isSubtreeInDataScope,
+  type TargetScopeAnchor,
   withDataScope,
 } from "./data-scope";
 export { migrateDatabase } from "./migrate";

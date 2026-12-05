@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
@@ -6,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { ltree } from "../custom-types/ltree";
@@ -30,6 +32,9 @@ export const sysDepartments = pgTable(
   (table) => [
     index("sys_departments_path_gist_idx").using("gist", table.path),
     index("sys_departments_parent_id_idx").on(table.parentId),
+    uniqueIndex("sys_departments_single_root_idx")
+      .on(sql`(1)`)
+      .where(sql`${table.parentId} IS NULL`),
   ],
 );
 
