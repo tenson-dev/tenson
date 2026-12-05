@@ -30,6 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
+    "@workspace/tsconfig": "workspace:*",
     "nitro": "3.0.261103-rc",
     "serve": "^14.2.8",
     "srvx": "^1.0.8",

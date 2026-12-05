@@ -7,14 +7,14 @@ description: TanStack Admin 的架构定位、核心能力、Monorepo 目录结�
 
 ## 技术栈总览
 
-| 分层                       | 技术选型                                                | 职责                                                              |
-| -------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------- |
-| 后端 API (`apps/api`)      | Hono + `@hono/zod-openapi` + Zod v4                     | 独立 REST API、参数/响应校验、Scalar `/reference` 文档            |
-| 身份认证 (`packages/auth`) | Better Auth (`./server` / `./client`)                   | 纯 HttpOnly Cookie 会话、封禁、限流、人机验证与模拟登录           |
-| 数据层 (`packages/db`)     | Drizzle ORM + PostgreSQL 17 (`ltree`) + Redis 7         | 关系建模、组织树索引、权限快照缓存与 `buildDataScopeFilter`       |
-| 后台工作台 (`apps/admin`)  | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui | 企业后台管理界面、静态路由权限守卫与强类型 API 调用               |
-| 官网与文档 (`apps/web`)    | Fumadocs + TanStack Start + Fumadocs MDX                | 静态预渲染官网、中文离线全文检索与 `/llms.txt` AI 文档输出        |
-| 工程质量                   | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest   | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试 |
+| 分层                       | 技术选型                                                | 职责                                                                              |
+| -------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 后端 API (`apps/api`)      | Hono + `@hono/zod-openapi` + Zod v4 + Redis 7           | 独立 REST API、参数/响应校验、Redis 权限快照缓存与 Scalar `/reference` 文档       |
+| 身份认证 (`packages/auth`) | Better Auth (`./server` / `./client`) + Redis 7         | 纯 HttpOnly Cookie 会话、Redis `secondaryStorage`、封禁、限流、人机验证与模拟登录 |
+| 数据层 (`packages/db`)     | Drizzle ORM + PostgreSQL 17 (`ltree`)                   | 关系建模、组织树 GiST 索引、权限数据约束与 `buildDataScopeFilter`                 |
+| 后台工作台 (`apps/admin`)  | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                               |
+| 官网与文档 (`apps/web`)    | Fumadocs + TanStack Start + Fumadocs MDX                | 静态预渲染官网、中文离线全文检索与 `/llms.txt` AI 文档输出                        |
+| 工程质量                   | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest   | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                 |
 
 ## Monorepo 目录结构
 

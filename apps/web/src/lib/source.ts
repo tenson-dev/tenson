@@ -25,3 +25,9 @@ export const docsLlms = llms(source, {
 
 ${await page.data.getText("processed")}`,
 });
+
+export async function serveLlmsDocument(request: Request): Promise<Response> {
+  return (
+    (await docsLlms.serve(new URL(request.url).pathname)) ?? new Response(null, { status: 404 })
+  );
+}

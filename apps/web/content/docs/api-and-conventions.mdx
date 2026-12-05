@@ -17,8 +17,8 @@ description: OpenAPI 3.1 静态生成管线、Scalar 交互文档入口、领域
 
 `apps/web` 与 `apps/api` 保持构建与运行时完全解耦（不内置 `fumadocs-openapi`）。如需在线浏览和调试实时 REST 接口，请启动 `apps/api` 后直接访问其内置的 Scalar 交互文档：
 
-- **本地直连 API**：`http://localhost:3001/reference`（原始 OpenAPI 3.1 JSON 位于 `/doc`）
-- **通过 Admin 同源代理**：`http://localhost:3000/reference`
+- **本地直连 API**：[http://localhost:3001/reference](http://localhost:3001/reference)（原始 OpenAPI 3.1 JSON 位于 [http://localhost:3001/doc](http://localhost:3001/doc)）
+- **通过 Admin 同源代理**：[http://localhost:3000/reference](http://localhost:3000/reference)
 - **生产环境**：`https://<你的后台域名>/reference`（由 `docker/caddy/Caddyfile.prod` 自动路由至 `api:3001`）
 
 ### 统一错误响应格式

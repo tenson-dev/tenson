@@ -5,6 +5,7 @@ import {
   BookOpen,
   Code2,
   Database,
+  ExternalLink,
   FileCode2,
   GitBranch,
   KeyRound,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { baseOptions } from "@/lib/layout.shared";
+import { localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -143,6 +145,11 @@ const QUICK_DOCS = [
     params: { _splat: "org-rbac-datascope" },
   },
   {
+    title: "API 契约、术语与开发规范",
+    description: "OpenAPI 3.1 静态生成管线、Scalar /reference 入口、领域术语与工程门禁。",
+    params: { _splat: "api-and-conventions" },
+  },
+  {
     title: "部署与托管指南",
     description: "apps/web 静态站点托管方案与 api + admin + Caddy 生产拓扑说明。",
     params: { _splat: "deployment" },
@@ -206,6 +213,15 @@ function HomePage() {
                   快速开始
                 </Link>
                 <a
+                  href={localAdminUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="border-fd-border bg-fd-card text-fd-foreground hover:bg-fd-accent inline-flex items-center gap-1.5 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors"
+                >
+                  进入后台工作台
+                  <ExternalLink className="text-fd-muted-foreground size-3.5" aria-hidden="true" />
+                </a>
+                <a
                   href="/llms.txt"
                   className="text-fd-muted-foreground hover:text-fd-foreground inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors"
                 >
@@ -232,7 +248,25 @@ function HomePage() {
                     默认 Super Admin：<code className="text-fd-foreground font-mono">admin</code> /{" "}
                     <code className="text-fd-foreground font-mono">Admin123!</code>
                   </span>
-                  <span className="font-mono">Admin :3000 · API :3001</span>
+                  <div className="flex items-center gap-3 font-mono">
+                    <a
+                      href={localAdminUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-fd-foreground hover:text-fd-primary hover:underline"
+                    >
+                      Admin :3000
+                    </a>
+                    <span aria-hidden="true">·</span>
+                    <a
+                      href={localApiReferenceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-fd-foreground hover:text-fd-primary hover:underline"
+                    >
+                      Scalar /reference
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -416,10 +450,26 @@ function HomePage() {
         <footer className="border-fd-border mt-auto border-t py-8">
           <div className="text-fd-muted-foreground mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-4 px-6 text-xs sm:flex-row">
             <p>TanStack Admin · 企业级 RBAC 后台管理平台文档站（Fumadocs on TanStack Start）</p>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
               <Link to="/docs/$" params={DOCS_ROOT_PARAMS} className="hover:text-fd-foreground">
                 技术文档
               </Link>
+              <a
+                href={localAdminUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-fd-foreground"
+              >
+                后台工作台
+              </a>
+              <a
+                href={localApiReferenceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-fd-foreground"
+              >
+                Scalar API
+              </a>
               <a href="/llms.txt" className="hover:text-fd-foreground">
                 llms.txt
               </a>

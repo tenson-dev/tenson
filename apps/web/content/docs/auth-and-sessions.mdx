@@ -29,7 +29,7 @@ description: Better Auth 双平面解耦、纯 HttpOnly Cookie 零窗口吊销�
 
 当拥有 `system:user:impersonate` 权限的管理员需要排查特定用户视角下的页面或权限问题时，可发起受审计的 **Impersonation** 会话：
 
-- **禁止模拟 Super Admin**：非 Super Admin 不得以任何方式修改、禁用或模拟 Super Admin 用户。
-- **越权范围校验**：被模拟目标用户必须处于当前操作者允许的 **Data Scope** 之内。
+- **禁止模拟 Super Admin**：任何操作者（包括 Super Admin 自身）均不得模拟 **Super Admin** 用户；非 Super Admin 亦不得修改或禁用 Super Admin 用户。
+- **越权范围校验**：被模拟目标用户必须处于当前操作者允许的 **Data Scope** 之内，且禁止在已处于模拟状态的会话中发起嵌套模拟。
 - **独立退出逃生通道**：退出模拟登录使用专用接口 `POST /api/sessions/stop-impersonating`（绑定 `impersonationEscapeGuard`），即使被模拟用户本身没有任何后台管理权限，操作者也能随时安全恢复原始 **Session**。
-- **完整审计留痕**：所有在模拟会话下执行的变更请求均同时记录当前目标用户与 `impersonatedBy` 真实操作者。
+- **操作者上下文追踪**：模拟会话的 `session.impersonatedBy` 实时记录真实发起操作者并透传至当前会话接口与后台顶栏横幅，为后续审计日志模块（`sys_audit_logs`）提供完整的双主体溯源依据。

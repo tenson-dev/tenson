@@ -1,42 +1,25 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { createSearchAPI } from "fumadocs-core/search/server";
-import { describe, expect, it } from "vitest";
+import { createFromSource } from "fumadocs-core/search/server";
+import { fumadocsMdx } from "fumadocs-mdx/vite";
+import { createServer, createServerModuleRunner, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { appDescription, appName, docsRoute, zhCnTranslations } from "./shared";
+import {
+  appDescription,
+  appName,
+  docsRoute,
+  localAdminUrl,
+  localApiReferenceUrl,
+  zhCnTranslations,
+} from "./shared";
+import type * as sourceModule from "./source";
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "../..");
 const CONTENT_DOCS_DIR = path.join(WEB_ROOT, "content/docs");
 const SRC_DIR = path.join(WEB_ROOT, "src");
 const PUBLIC_OUTPUT_DIR = path.join(WEB_ROOT, ".output/public");
-
-interface Frontmatter {
-  title?: string;
-  description?: string;
-}
-
-function parseFrontmatter(raw: string): { frontmatter: Frontmatter; body: string } {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
-  if (!match) {
-    return { frontmatter: {}, body: raw };
-  }
-
-  const frontmatter: Frontmatter = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const idx = line.indexOf(":");
-    if (idx === -1) continue;
-    const key = line.slice(0, idx).trim();
-    const value = line
-      .slice(idx + 1)
-      .trim()
-      .replace(/^["']|["']$/g, "");
-    if (key === "title") frontmatter.title = value;
-    if (key === "description") frontmatter.description = value;
-  }
-
-  return { frontmatter, body: match[2] };
-}
 
 function collectSourceFiles(dir: string): string[] {
   const files: string[] = [];
@@ -53,28 +36,6 @@ function collectSourceFiles(dir: string): string[] {
     }
   }
   return files;
-}
-
-function loadDocPages() {
-  const meta = JSON.parse(readFileSync(path.join(CONTENT_DOCS_DIR, "meta.json"), "utf8")) as {
-    title: string;
-    pages: string[];
-  };
-
-  const mdxFiles = readdirSync(CONTENT_DOCS_DIR)
-    .filter((name) => name.endsWith(".mdx"))
-    .map((name) => name.replace(/\.mdx$/, ""))
-    .sort();
-
-  const docs = meta.pages.map((slug) => {
-    const filePath = path.join(CONTENT_DOCS_DIR, `${slug}.mdx`);
-    const raw = readFileSync(filePath, "utf8");
-    const { frontmatter, body } = parseFrontmatter(raw);
-    const url = slug === "index" ? docsRoute : `${docsRoute}/${slug}`;
-    return { slug, filePath, url, raw, frontmatter, body };
-  });
-
-  return { meta, mdxFiles, docs };
 }
 
 describe("apps/web architecture boundaries (ADR-0001 / ADR-0007)", () => {
@@ -120,125 +81,201 @@ describe("apps/web architecture boundaries (ADR-0001 / ADR-0007)", () => {
   });
 });
 
-describe("apps/web Chinese branding, i18n, and docs content integrity", () => {
-  it("provides Chinese branding and essential Fumadocs UI translations", () => {
+describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI", () => {
+  let viteServer: ViteDevServer | undefined;
+  let moduleRunner: ReturnType<typeof createServerModuleRunner> | undefined;
+  let loadedSource: typeof sourceModule;
+
+  beforeAll(async () => {
+    viteServer = await createServer({
+      root: WEB_ROOT,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [fumadocsMdx()],
+      resolve: { tsconfigPaths: true },
+      server: { middlewareMode: true },
+      appType: "custom",
+    });
+    moduleRunner = createServerModuleRunner(viteServer.environments.ssr);
+    loadedSource = await moduleRunner.import<typeof sourceModule>(
+      path.join(WEB_ROOT, "src/lib/source.ts"),
+    );
+  });
+
+  afterAll(async () => {
+    await moduleRunner?.close();
+    await viteServer?.close();
+  });
+
+  it("provides Chinese branding, local links, and type-checked Fumadocs i18n keys", () => {
     expect(appName).toBe("TanStack Admin");
     expect(appDescription).toContain("RBAC");
     expect(docsRoute).toBe("/docs");
+    expect(localAdminUrl).toBe("http://localhost:3000");
+    expect(localApiReferenceUrl).toBe("http://localhost:3001/reference");
 
-    for (const key of [
-      "Search",
-      "No results found",
-      "On this page",
-      "Previous Page",
-      "Next Page",
-      "Copy Markdown",
-      "Page Not Found",
-      "Back to Home",
-    ]) {
-      expect(zhCnTranslations[key], `missing zh-CN translation for "${key}"`).toBeTruthy();
-    }
+    expect(zhCnTranslations["Search(search trigger)"]).toBe("搜索文档");
+    expect(zhCnTranslations["On this page(table of contents)"]).toBe("本页目录");
+    expect(zhCnTranslations["Copy Markdown(page actions)"]).toBe("复制 Markdown");
+    expect(zhCnTranslations["Skip to Content(skip link)"]).toBe("跳至正文");
+    expect(zhCnTranslations["Previous Page(pagination)"]).toBe("上一页");
+    expect(zhCnTranslations["Next Page(pagination)"]).toBe("下一页");
+    expect(zhCnTranslations["No results found(search dialog)"]).toBe("未找到匹配文档");
+    expect(zhCnTranslations["Page Not Found(404 not found page)"]).toBe("页面不存在");
   });
 
-  it("keeps meta.json pages synchronized 1-to-1 with MDX docs and valid frontmatter", () => {
-    const { meta, mdxFiles, docs } = loadDocPages();
+  it("loads all MDX pages via source.getPages() with valid links and GLOSSARY.md terminology", async () => {
+    const meta = JSON.parse(readFileSync(path.join(CONTENT_DOCS_DIR, "meta.json"), "utf8")) as {
+      title: string;
+      pages: string[];
+    };
 
-    expect([...meta.pages].sort()).toEqual(mdxFiles);
-    expect(docs.length).toBeGreaterThanOrEqual(7);
+    const pages = loadedSource.source.getPages();
+    const expectedUrls = meta.pages
+      .map((slug) => (slug === "index" ? docsRoute : `${docsRoute}/${slug}`))
+      .sort();
+    const actualUrls = pages.map((page) => page.url).sort();
 
-    const validUrls = new Set(docs.map((doc) => doc.url));
+    expect(actualUrls).toEqual(expectedUrls);
+    expect(pages.length).toBe(7);
 
-    for (const doc of docs) {
-      expect(doc.frontmatter.title, `${doc.slug}.mdx missing title`).toBeTruthy();
-      expect(doc.frontmatter.description, `${doc.slug}.mdx missing description`).toBeTruthy();
-      expect(doc.body.trim().length, `${doc.slug}.mdx has empty body`).toBeGreaterThan(100);
+    const validUrlSet = new Set(actualUrls);
 
-      for (const match of doc.body.matchAll(/\]\((\/docs(?:\/[a-z0-9-]+)?)\)/g)) {
+    for (const page of pages) {
+      expect(page.data.title, `${page.url} missing title`).toBeTruthy();
+      expect(page.data.description, `${page.url} missing description`).toBeTruthy();
+
+      const markdown = await page.data.getText("processed");
+      expect(markdown.trim().length, `${page.url} has empty markdown`).toBeGreaterThan(100);
+
+      for (const match of markdown.matchAll(/\]\((\/docs(?:\/[a-z0-9-]+)?)\)/g)) {
         const href = match[1];
-        expect(validUrls.has(href), `broken internal doc link "${href}" in ${doc.slug}.mdx`).toBe(
+        expect(href && validUrlSet.has(href), `broken internal link "${href}" in ${page.url}`).toBe(
           true,
         );
       }
 
       // Enforce GLOSSARY.md ("User" = 用户; avoid "账号" outside the explicit glossary avoid-list row).
-      const linesOutsideAvoidRow = doc.body
+      const linesOutsideAvoidRow = markdown
         .split(/\r?\n/)
         .filter((line) => !line.includes("Account / 账号"))
         .join("\n");
-      expect(linesOutsideAvoidRow, `${doc.slug}.mdx used forbidden term "账号"`).not.toContain(
-        "账号",
-      );
+      expect(linesOutsideAvoidRow, `${page.url} used forbidden term "账号"`).not.toContain("账号");
     }
   });
 
-  it("configures /api/search with multilingual tokenization and matches real Chinese + English doc queries", async () => {
+  it("generates /llms.txt, /llms-full.txt, and per-page .md covering every doc page", async () => {
+    const pages = loadedSource.source.getPages();
+    expect(pages.length).toBe(7);
+
+    const llmsFiles = await loadedSource.docsLlms.files();
+    expect(llmsFiles).toContain("/llms.txt");
+    expect(llmsFiles).toContain("/llms-full.txt");
+
+    const llmsTxtRes = await loadedSource.serveLlmsDocument(
+      new Request("http://localhost:3002/llms.txt"),
+    );
+    expect(llmsTxtRes.status).toBe(200);
+    const llmsTxt = await llmsTxtRes.text();
+
+    const llmsFullRes = await loadedSource.serveLlmsDocument(
+      new Request("http://localhost:3002/llms-full.txt"),
+    );
+    expect(llmsFullRes.status).toBe(200);
+    const llmsFullTxt = await llmsFullRes.text();
+
+    for (const page of pages) {
+      const mdPath = `${page.url}.md`;
+      expect(llmsFiles).toContain(mdPath);
+      expect(llmsTxt).toContain(mdPath);
+      expect(llmsFullTxt).toContain(page.data.title);
+
+      const mdRes = await loadedSource.serveLlmsDocument(
+        new Request(`http://localhost:3002${mdPath}`),
+      );
+      expect(mdRes.status, `expected 200 for ${mdPath}`).toBe(200);
+      expect(await mdRes.text()).toContain(page.data.title);
+    }
+
+    const notFoundRes = await loadedSource.serveLlmsDocument(
+      new Request("http://localhost:3002/docs/does-not-exist.md"),
+    );
+    expect(notFoundRes.status).toBe(404);
+  });
+
+  it("exports an advanced multilingual /api/search index matching real Chinese and English queries", async () => {
     const searchRouteSource = readFileSync(path.join(SRC_DIR, "routes/api/search.ts"), "utf8");
     expect(searchRouteSource).toContain('language: "multilingual"');
 
-    const { docs } = loadDocPages();
-    const searchApi = createSearchAPI("simple", {
+    const searchServer = createFromSource(loadedSource.source, {
       language: "multilingual",
-      indexes: docs.map((doc) => ({
-        title: doc.frontmatter.title ?? doc.slug,
-        description: doc.frontmatter.description ?? "",
-        url: doc.url,
-        content: doc.body,
-      })),
     });
 
+    const staticResponse = await searchServer.staticGET();
+    expect(staticResponse.status).toBe(200);
+    const exported = (await staticResponse.json()) as { type: string };
+    expect(exported.type).toBe("advanced");
+
     const queries = [
-      { term: "数据范围", expectedUrl: "/docs/org-rbac-datascope" },
-      { term: "权限快照", expectedUrl: "/docs/org-rbac-datascope" },
-      { term: "模拟登录", expectedUrl: "/docs/auth-and-sessions" },
-      { term: "ltree", expectedUrl: "/docs/org-rbac-datascope" },
-      { term: "Cloudflare", expectedUrl: "/docs/deployment" },
-      { term: "Scalar", expectedUrl: "/docs/api-and-conventions" },
+      { term: "数据范围", expectedUrlPrefix: "/docs/org-rbac-datascope" },
+      { term: "权限快照", expectedUrlPrefix: "/docs/org-rbac-datascope" },
+      { term: "模拟登录", expectedUrlPrefix: "/docs/auth-and-sessions" },
+      { term: "ltree", expectedUrlPrefix: "/docs/org-rbac-datascope" },
+      { term: "Cloudflare", expectedUrlPrefix: "/docs/deployment" },
+      { term: "Scalar", expectedUrlPrefix: "/docs/api-and-conventions" },
     ];
 
-    for (const { term, expectedUrl } of queries) {
-      const results = await searchApi.search(term);
+    for (const { term, expectedUrlPrefix } of queries) {
+      const results = await searchServer.search(term);
       expect(results.length, `expected search results for "${term}"`).toBeGreaterThan(0);
       expect(
-        results.some((item) => item.url === expectedUrl),
-        `expected "${term}" to match ${expectedUrl}, got ${results.map((r) => r.url).join(", ")}`,
+        results.some((item) => item.url.startsWith(expectedUrlPrefix)),
+        `expected "${term}" to match ${expectedUrlPrefix}, got ${results.map((r) => r.url).join(", ")}`,
       ).toBe(true);
     }
   });
 
-  it("verifies prerendered static HTML, search index, and llms.txt outputs when built", () => {
+  it("renders Simplified Chinese UI chrome and complete static assets when built", () => {
     if (!existsSync(PUBLIC_OUTPUT_DIR)) {
       return;
     }
 
-    const { docs } = loadDocPages();
+    const pages = loadedSource.source.getPages();
+    expect(pages.length).toBe(7);
 
     const homeHtml = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"), "utf8");
     expect(homeHtml).toContain('lang="zh-CN"');
     expect(homeHtml).toContain(appName);
+    expect(homeHtml).toContain("搜索文档");
+    expect(homeHtml).toContain(localAdminUrl);
+    expect(homeHtml).toContain(localApiReferenceUrl);
 
-    for (const doc of docs) {
-      const htmlPath =
-        doc.slug === "index"
-          ? path.join(PUBLIC_OUTPUT_DIR, "docs/index.html")
-          : path.join(PUBLIC_OUTPUT_DIR, "docs", doc.slug, "index.html");
-      const mdPath =
-        doc.slug === "index"
-          ? path.join(PUBLIC_OUTPUT_DIR, "docs.md")
-          : path.join(PUBLIC_OUTPUT_DIR, "docs", `${doc.slug}.md`);
+    const docsHomeHtml = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "docs/index.html"), "utf8");
+    expect(docsHomeHtml).toContain("跳至正文");
+    expect(docsHomeHtml).toContain("本页目录");
+    expect(docsHomeHtml).toContain("复制 Markdown");
+    expect(docsHomeHtml).toContain("搜索文档");
+    expect(docsHomeHtml).not.toContain(">On this page<");
+    expect(docsHomeHtml).not.toContain(">Copy Markdown<");
+    expect(docsHomeHtml).not.toContain(">Skip to Content<");
 
-      expect(existsSync(htmlPath), `missing prerendered HTML: ${htmlPath}`).toBe(true);
-      expect(existsSync(mdPath), `missing prerendered Markdown: ${mdPath}`).toBe(true);
-      expect(readFileSync(htmlPath, "utf8")).toContain(doc.frontmatter.title ?? "");
+    for (const page of pages) {
+      const relativeHtml =
+        page.url === docsRoute ? "docs/index.html" : path.join(page.url.slice(1), "index.html");
+      const relativeMd = `${page.url.slice(1)}.md`;
+
+      expect(
+        existsSync(path.join(PUBLIC_OUTPUT_DIR, relativeHtml)),
+        `missing ${relativeHtml}`,
+      ).toBe(true);
+      expect(existsSync(path.join(PUBLIC_OUTPUT_DIR, relativeMd)), `missing ${relativeMd}`).toBe(
+        true,
+      );
     }
 
-    const searchIndexRaw = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "api/search"), "utf8");
-    const searchIndex = JSON.parse(searchIndexRaw) as { type: string };
+    const searchIndex = JSON.parse(
+      readFileSync(path.join(PUBLIC_OUTPUT_DIR, "api/search"), "utf8"),
+    ) as { type: string };
     expect(searchIndex.type).toBe("advanced");
-
-    const llmsTxt = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "llms.txt"), "utf8");
-    const llmsFullTxt = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "llms-full.txt"), "utf8");
-    expect(llmsTxt).toContain("/docs/getting-started.md");
-    expect(llmsFullTxt).toContain("Data Scope");
-    expect(llmsFullTxt).toContain("Authorization Snapshot");
   });
 });
