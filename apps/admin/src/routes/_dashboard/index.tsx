@@ -4,6 +4,7 @@ import { Button } from "@workspace/ui/components/button";
 import { toast } from "sonner";
 
 import { $api } from "../../lib/api";
+import { useAuthz } from "../../lib/authz";
 import { formatDateTime } from "../../lib/date";
 
 type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
@@ -39,6 +40,7 @@ function StatusBadge({ ok }: { ok: boolean }) {
 
 function DashboardHomePage() {
   const { session } = Route.useRouteContext();
+  const authz = useAuthz();
   const healthQuery = $api.useQuery("get", "/api/health");
 
   const handleRefresh = async () => {
@@ -52,17 +54,16 @@ function DashboardHomePage() {
     }
   };
 
-  // HTTP 503 degraded responses carry a typed HealthResponse body on healthQuery.error
   const health: HealthResponse | undefined =
     healthQuery.data ?? (isHealthResponse(healthQuery.error) ? healthQuery.error : undefined);
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
       <section className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
         <div className="space-y-1">
-          <h1 className="text-lg font-semibold tracking-tight">当前会话信息</h1>
+          <h1 className="text-lg font-semibold tracking-tight">当前会话与权限快照</h1>
           <p className="text-xs text-muted-foreground">
-            以下身份上下文经由 SSR Cookie 透传与 Redis 零缓存会话校验获得。
+            身份会话与授权快照解耦托管在 Redis，权限变更无需重新登录即刻生效。
           </p>
         </div>
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -71,12 +72,16 @@ function DashboardHomePage() {
             <dd className="mt-1 font-medium">{session.username ?? "-"}</dd>
           </div>
           <div className="rounded-lg border p-3">
-            <dt className="text-xs text-muted-foreground">显示名称</dt>
-            <dd className="mt-1 font-medium">{session.name}</dd>
+            <dt className="text-xs text-muted-foreground">所属部门</dt>
+            <dd className="mt-1 font-medium">{authz?.deptName ?? session.deptId ?? "未分配"}</dd>
           </div>
           <div className="rounded-lg border p-3">
-            <dt className="text-xs text-muted-foreground">所属部门 ID</dt>
-            <dd className="mt-1 font-medium">{session.deptId ?? "未分配"}</dd>
+            <dt className="text-xs text-muted-foreground">有效权限数</dt>
+            <dd className="mt-1 font-medium">
+              {authz?.isSuperAdmin
+                ? "全部权限（超级管理员）"
+                : `${authz?.permissions.length ?? 0} 项`}
+            </dd>
           </div>
           <div className="rounded-lg border p-3">
             <dt className="text-xs text-muted-foreground">会话模式</dt>
@@ -153,6 +158,6 @@ function DashboardHomePage() {
           <p className="text-sm text-destructive">无法连接 /api/health，请确认后端服务已启动。</p>
         )}
       </section>
-    </main>
+    </div>
   );
 }

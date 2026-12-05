@@ -1,0 +1,113 @@
+import { hasPermissions, type PermissionCode, PERMISSIONS } from "@workspace/shared";
+
+export interface AdminMenuItem {
+  id: string;
+  label: string;
+  to?: string;
+  keywords?: readonly string[];
+  requiredPermission?: PermissionCode | readonly PermissionCode[];
+  children?: readonly AdminMenuItem[];
+}
+
+export interface FlattenedMenuItem {
+  id: string;
+  label: string;
+  group: string;
+  to: string;
+  keywords: readonly string[];
+}
+
+/**
+ * Static sidebar menu tree aligned with code-owned Permissions (ADR-0005).
+ */
+export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
+  {
+    id: "dashboard",
+    label: "工作台",
+    to: "/",
+    keywords: ["首页", "概览", "健康", "dashboard", "home"],
+  },
+  {
+    id: "system",
+    label: "系统管理",
+    children: [
+      {
+        id: "system-departments",
+        label: "部门管理",
+        to: "/system/departments",
+        requiredPermission: PERMISSIONS.SYSTEM_DEPT_LIST,
+        keywords: ["组织", "架构", "部门树", "department", "org"],
+      },
+      {
+        id: "system-roles",
+        label: "角色管理",
+        to: "/system/roles",
+        requiredPermission: PERMISSIONS.SYSTEM_ROLE_LIST,
+        keywords: ["权限", "角色", "数据范围", "role", "rbac"],
+      },
+      {
+        id: "system-users",
+        label: "用户管理",
+        to: "/system/users",
+        requiredPermission: PERMISSIONS.SYSTEM_USER_LIST,
+        keywords: ["人员", "用户", "封禁", "重置密码", "user"],
+      },
+    ],
+  },
+] as const;
+
+export function filterMenuTree(
+  items: readonly AdminMenuItem[],
+  authz: { permissions: readonly string[]; isSuperAdmin: boolean } | null | undefined,
+): AdminMenuItem[] {
+  if (!authz) return [];
+
+  const filtered: AdminMenuItem[] = [];
+  for (const item of items) {
+    if (
+      item.requiredPermission &&
+      !hasPermissions(authz.permissions, authz.isSuperAdmin, item.requiredPermission, "ALL")
+    ) {
+      continue;
+    }
+
+    if (item.children) {
+      const visibleChildren = filterMenuTree(item.children, authz);
+      if (visibleChildren.length === 0) {
+        continue;
+      }
+      filtered.push({ ...item, children: visibleChildren });
+      continue;
+    }
+
+    filtered.push(item);
+  }
+  return filtered;
+}
+
+export function flattenAuthorizedMenus(
+  items: readonly AdminMenuItem[],
+  authz: { permissions: readonly string[]; isSuperAdmin: boolean } | null | undefined,
+): FlattenedMenuItem[] {
+  const visibleTree = filterMenuTree(items, authz);
+  const flat: FlattenedMenuItem[] = [];
+
+  const walk = (nodes: readonly AdminMenuItem[], group: string) => {
+    for (const node of nodes) {
+      if (node.children && node.children.length > 0) {
+        walk(node.children, node.label);
+      } else if (node.to) {
+        flat.push({
+          id: node.id,
+          label: node.label,
+          group,
+          to: node.to,
+          keywords: node.keywords ?? [],
+        });
+      }
+    }
+  };
+
+  walk(visibleTree, "快捷导航");
+  return flat;
+}
