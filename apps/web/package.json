@@ -1,15 +1,13 @@
 {
-  "name": "web",
+  "name": "@workspace/web",
   "version": "0.0.1",
-  "type": "module",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3000",
+    "dev": "vite dev --port 3002 --host 0.0.0.0",
     "generate-routes": "tsr generate",
     "build": "vite build",
-    "preview": "vite preview",
-    "lint": "eslint",
-    "format": "prettier --write \"**/*.{ts,tsx}\"",
+    "preview": "vite preview --port 3002 --host 0.0.0.0",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -21,20 +19,19 @@
     "@tanstack/react-router-devtools": "latest",
     "@tanstack/react-start": "latest",
     "@workspace/ui": "workspace:*",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tailwindcss": "^4"
   },
   "devDependencies": {
     "@tanstack/devtools-vite": "latest",
-    "@tanstack/eslint-config": "latest",
     "@tanstack/router-cli": "^1.168.1",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
-    "eslint": "^10",
-    "typescript": "^6.0.2",
+    "@workspace/tsconfig": "workspace:*",
+    "typescript": "catalog:",
     "vite": "^8"
   }
 }

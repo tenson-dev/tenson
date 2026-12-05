@@ -19,7 +19,6 @@ export default defineConfig({
     "**/.tanstack/**",
     "**/.nitro/**",
     "**/routeTree.gen.ts",
-    "apps/web/**",
     "packages/api-client/src/generated/**",
     "packages/db/drizzle/**",
     "pnpm-lock.yaml",

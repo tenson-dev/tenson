@@ -4,7 +4,6 @@ pre-commit:
     oxlint:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
       exclude:
-        - "apps/web/**"
         - "**/routeTree.gen.ts"
         - "packages/api-client/src/generated/**"
         - "packages/db/drizzle/**"
@@ -13,7 +12,6 @@ pre-commit:
     oxfmt:
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css,yml,yaml,md}"
       exclude:
-        - "apps/web/**"
         - "**/routeTree.gen.ts"
         - "packages/api-client/src/generated/**"
         - "packages/db/drizzle/**"
