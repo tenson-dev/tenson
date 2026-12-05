@@ -1,6 +1,6 @@
 # Spec 03: 组织架构树、动态 RBAC 与五级 Data Scope 核心
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 02-auth-and-session-governance
 **Related ADRs:** ADR-0003, ADR-0004, ADR-0005, ADR-0006
 

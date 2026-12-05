@@ -1,6 +1,6 @@
 # Spec 01: 工程底座、本地基础设施与 OpenAPI 契约闭环
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** None
 **Related ADRs:** ADR-0001, ADR-0002
 

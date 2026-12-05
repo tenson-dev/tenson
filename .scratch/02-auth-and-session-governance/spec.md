@@ -1,6 +1,6 @@
 # Spec 02: 身份认证、会话治理与登录审计
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 01-foundation-and-openapi-pipeline
 **Related ADRs:** ADR-0001, ADR-0003
 
