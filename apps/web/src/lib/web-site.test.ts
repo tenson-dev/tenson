@@ -131,7 +131,8 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     };
 
     const pages = loadedSource.source.getPages();
-    const expectedUrls = meta.pages
+    const docSlugs = meta.pages.filter((entry) => !entry.startsWith("---"));
+    const expectedUrls = docSlugs
       .map((slug) => (slug === "index" ? docsRoute : `${docsRoute}/${slug}`))
       .sort();
     const actualUrls = pages.map((page) => page.url).sort();
@@ -255,6 +256,12 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     expect(docsHomeHtml).toContain("本页目录");
     expect(docsHomeHtml).toContain("复制 Markdown");
     expect(docsHomeHtml).toContain("搜索文档");
+    expect(docsHomeHtml).toContain("快速上手");
+    expect(docsHomeHtml).toContain("核心架构");
+    expect(docsHomeHtml).toContain("工程与部署");
+    // Sidebar must not duplicate top-level homepage nav links above the page tree.
+    expect(docsHomeHtml).not.toContain(">架构决策<");
+    expect(docsHomeHtml).not.toContain(">部署指南<");
     expect(docsHomeHtml).not.toContain(">On this page<");
     expect(docsHomeHtml).not.toContain(">Copy Markdown<");
     expect(docsHomeHtml).not.toContain(">Skip to Content<");

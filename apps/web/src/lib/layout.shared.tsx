@@ -15,11 +15,17 @@ export function baseOptions(): BaseLayoutProps {
         </span>
       ),
     },
+  };
+}
+
+export function homeOptions(): BaseLayoutProps {
+  return {
+    ...baseOptions(),
     links: [
       {
         text: "文档",
         url: docsRoute,
-        active: "nested-url",
+        active: "url",
       },
       {
         text: "快速开始",

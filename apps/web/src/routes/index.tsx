@@ -17,7 +17,7 @@ import {
   Terminal,
 } from "lucide-react";
 
-import { baseOptions } from "@/lib/layout.shared";
+import { homeOptions } from "@/lib/layout.shared";
 import { localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 export const Route = createFileRoute("/")({
@@ -170,7 +170,7 @@ const QUICK_START_COMMANDS = [
 
 function HomePage() {
   return (
-    <HomeLayout {...baseOptions()}>
+    <HomeLayout {...homeOptions()}>
       <main className="flex flex-1 flex-col">
         {/* Hero */}
         <section className="border-fd-border relative overflow-hidden border-b">

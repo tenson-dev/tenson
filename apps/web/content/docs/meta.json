@@ -1,11 +1,14 @@
 {
   "title": "文档",
   "pages": [
+    "---快速上手---",
     "index",
     "getting-started",
+    "---核心架构---",
     "architecture",
     "auth-and-sessions",
     "org-rbac-datascope",
+    "---工程与部署---",
     "api-and-conventions",
     "deployment"
   ]
