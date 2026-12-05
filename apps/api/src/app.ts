@@ -2,17 +2,19 @@ import { randomUUID } from "node:crypto";
 
 import { Scalar } from "@scalar/hono-api-reference";
 import type { AuthInstance } from "@workspace/auth/server";
-import { createDb, type Database } from "@workspace/db";
+import { AuthorizationGuardError, createDb, type Database } from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 
+import { DomainError } from "./lib/errors";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
+import { createDepartmentsRoute } from "./modules/departments/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
 import { createSessionsRoute } from "./modules/sessions/route";
@@ -83,6 +85,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createAuthConfigRoute(deps.captchaPublicConfig));
   app.route("/", createMeRoute(deps.auth, deps.pool, authzService));
   app.route("/", createAuthzRoute(deps.auth, deps.pool, authzService));
+  app.route("/", createDepartmentsRoute(deps.auth, deps.pool, db, authzService));
   app.route("/", createSessionsRoute(deps.auth, deps.pool, authzService));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
@@ -106,6 +109,30 @@ export function createApp(deps: AppDeps) {
   );
 
   app.onError((err, c) => {
+    if (err instanceof DomainError) {
+      return c.json(
+        {
+          code: err.code,
+          message: err.message,
+          requestId: c.get("requestId"),
+        },
+        err.status,
+      );
+    }
+
+    if (err instanceof AuthorizationGuardError) {
+      const status: ContentfulStatusCode =
+        err.code === "FORBIDDEN" ? 403 : err.code === "CONFLICT" ? 409 : 400;
+      return c.json(
+        {
+          code: err.code,
+          message: err.message,
+          requestId: c.get("requestId"),
+        },
+        status,
+      );
+    }
+
     if (err instanceof HTTPException) {
       const status = err.status as ContentfulStatusCode;
       return c.json(
