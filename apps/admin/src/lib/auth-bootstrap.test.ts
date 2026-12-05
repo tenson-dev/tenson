@@ -66,7 +66,7 @@ describe("Admin auth bootstrap & protected route guards", () => {
       },
       fetchAuthz: async () => {
         authzCalls += 1;
-        return impersonatedBootstrap.authz;
+        return { status: "ok", data: impersonatedBootstrap.authz };
       },
       fetchAuthConfig: async () => DEFAULT_AUTH_CONFIG,
     });
@@ -90,10 +90,10 @@ describe("Admin auth bootstrap & protected route guards", () => {
     });
   });
 
-  it("fails closed to /login when bootstrap returns null instead of letting empty permissions trigger /403", async () => {
+  it("fails closed to /login when bootstrap is null or malformed and preserves discriminated refresh states", async () => {
     const bootstrap = createAdminAuthBootstrap({
       fetchBootstrap: async () => null,
-      fetchAuthz: async () => null,
+      fetchAuthz: async () => ({ status: "unauthenticated" }),
       fetchAuthConfig: async () => DEFAULT_AUTH_CONFIG,
     });
 
@@ -103,6 +103,19 @@ describe("Admin auth bootstrap & protected route guards", () => {
       redirectTo: "/login",
       search: { redirect: "/system/roles" },
     });
+    expect(await bootstrap.refreshAuthz()).toEqual({ status: "unauthenticated" });
     expect(await bootstrap.getAuthConfig()).toEqual(DEFAULT_AUTH_CONFIG);
+
+    // Malformed payload missing authz must fail closed instead of crashing AuthzProvider
+    expect(
+      evaluateProtectedRoute(
+        { ...sampleBootstrap, authz: undefined as unknown as AdminBootstrap["authz"] },
+        "/system/users",
+      ),
+    ).toEqual({
+      allowed: false,
+      redirectTo: "/login",
+      search: { redirect: "/system/users" },
+    });
   });
 });

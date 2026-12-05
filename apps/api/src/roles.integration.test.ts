@@ -85,6 +85,7 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
       permissionCodes: [PERMISSIONS.SYSTEM_DEPT_LIST, PERMISSIONS.SYSTEM_DEPT_CREATE],
     });
     expect(patchRes.status).toBe(200);
+    expect(((await patchRes.json()) as { customDeptIds: number[] }).customDeptIds).toEqual([]);
 
     const allowedCreate = await userSession.json("/api/departments", "POST", {
       parentId: rootDeptId,
@@ -202,6 +203,12 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     });
     expect(validSubset.status).toBe(201);
     const subsetRole = (await validSubset.json()) as { id: number };
+
+    // Escalation 4: attempting to escalate own subset role's Data Scope via PATCH -> 403
+    expect(
+      (await junior.json(`/api/roles/${subsetRole.id}`, "PATCH", { dataScope: DATA_SCOPES.ALL }))
+        .status,
+    ).toBe(403);
 
     expect(
       (await junior.json(`/api/roles/${subsetRole.id}`, "PATCH", { name: "合规子集角色-已更新" }))

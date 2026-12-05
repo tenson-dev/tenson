@@ -39,8 +39,17 @@ export const Route = createFileRoute("/_dashboard")({
 
 function DashboardLayoutWrapper() {
   const { authz } = Route.useRouteContext();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
   return (
-    <AuthzProvider initialAuthz={authz}>
+    <AuthzProvider
+      initialAuthz={authz}
+      onUnauthenticated={() => {
+        queryClient.clear();
+        void router.invalidate();
+      }}
+    >
       <DashboardShell />
     </AuthzProvider>
   );

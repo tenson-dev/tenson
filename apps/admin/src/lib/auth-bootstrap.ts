@@ -27,9 +27,14 @@ export type ProtectedRouteDecision =
 
 export type PermissionGuardDecision = { allowed: true } | { allowed: false; redirectTo: "/403" };
 
+export type AuthzRefreshResult =
+  | { status: "ok"; data: AuthzMe }
+  | { status: "unauthenticated" }
+  | { status: "error" };
+
 export interface AuthBootstrapTransport {
   fetchBootstrap: () => Promise<AdminBootstrap | null>;
-  fetchAuthz: () => Promise<AuthzMe | null>;
+  fetchAuthz: () => Promise<AuthzRefreshResult>;
   fetchAuthConfig: () => Promise<AuthConfig>;
 }
 
@@ -70,11 +75,23 @@ export function buildLoginRedirectSearch(locationHref: string): { redirect?: str
   return safe === "/" ? {} : { redirect: safe };
 }
 
+function isAdminBootstrap(value: unknown): value is AdminBootstrap {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<AdminBootstrap>;
+  return (
+    typeof candidate.userId === "string" &&
+    typeof candidate.sessionId === "string" &&
+    candidate.authz !== null &&
+    typeof candidate.authz === "object" &&
+    typeof candidate.authz.userId === "string"
+  );
+}
+
 export function evaluateProtectedRoute(
   bootstrap: AdminBootstrap | null,
   locationHref: string,
 ): ProtectedRouteDecision {
-  if (!bootstrap) {
+  if (!isAdminBootstrap(bootstrap)) {
     return {
       allowed: false,
       redirectTo: "/login",
@@ -147,7 +164,13 @@ const fetchCurrentBootstrapHttp = createIsomorphicFn()
         return null;
       }
 
-      return (await response.json()) as AdminBootstrap;
+      const payload: unknown = await response.json();
+      if (!isAdminBootstrap(payload)) {
+        console.error("[admin:ssr] Malformed /api/me payload missing authz snapshot");
+        return null;
+      }
+
+      return payload;
     } catch (error) {
       console.error("[admin:ssr] Failed to fetch /api/me", error);
       return null;
@@ -156,7 +179,7 @@ const fetchCurrentBootstrapHttp = createIsomorphicFn()
   .client(async (): Promise<AdminBootstrap | null> => {
     try {
       const { data, response } = await apiFetchClient.GET("/api/me");
-      if (!response.ok || !data) {
+      if (!response.ok || !isAdminBootstrap(data)) {
         return null;
       }
       return data;
@@ -166,10 +189,10 @@ const fetchCurrentBootstrapHttp = createIsomorphicFn()
   });
 
 const fetchCurrentAuthzHttp = createIsomorphicFn()
-  .server(async (): Promise<AuthzMe | null> => {
+  .server(async (): Promise<AuthzRefreshResult> => {
     const cookie = getRequestHeader("cookie");
     if (!cookie) {
-      return null;
+      return { status: "unauthenticated" };
     }
 
     try {
@@ -179,24 +202,31 @@ const fetchCurrentAuthzHttp = createIsomorphicFn()
         signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
       });
 
-      if (!response.ok) {
-        return null;
+      if (response.status === 401 || response.status === 403) {
+        return { status: "unauthenticated" };
       }
 
-      return (await response.json()) as AuthzMe;
+      if (!response.ok) {
+        return { status: "error" };
+      }
+
+      return { status: "ok", data: (await response.json()) as AuthzMe };
     } catch {
-      return null;
+      return { status: "error" };
     }
   })
-  .client(async (): Promise<AuthzMe | null> => {
+  .client(async (): Promise<AuthzRefreshResult> => {
     try {
       const { data, response } = await apiFetchClient.GET("/api/authz/me");
-      if (!response.ok || !data) {
-        return null;
+      if (response.status === 401 || response.status === 403) {
+        return { status: "unauthenticated" };
       }
-      return data;
+      if (!response.ok || !data) {
+        return { status: "error" };
+      }
+      return { status: "ok", data };
     } catch {
-      return null;
+      return { status: "error" };
     }
   });
 

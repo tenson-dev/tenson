@@ -29,7 +29,15 @@ export interface RoleBindingsDetail {
 export interface AuthzInvalidationQueue {
   user: (userId: string) => void;
   users: (userIds: readonly string[]) => void;
+  /**
+   * Resolves affected Users bound to `roleId` against **post-commit** database state.
+   * If a transaction deletes `sys_user_roles` rows, capture those `userId`s pre-delete and call `users(...)`.
+   */
   role: (roleId: number) => void;
+  /**
+   * Resolves affected Users inside `deptPath` against **post-commit** database state.
+   * For subtree moves, pass the post-move `ltree` path; for deletions that cascade bindings, capture pre-delete `userId`s via `users(...)`.
+   */
   deptSubtree: (deptPath: string) => void;
 }
 

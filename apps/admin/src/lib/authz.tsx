@@ -19,12 +19,19 @@ const AuthzReactContext = React.createContext<AuthzMe | null>(null);
 
 export function AuthzProvider({
   initialAuthz,
+  onUnauthenticated,
   children,
 }: {
   initialAuthz: AuthzMe;
+  onUnauthenticated?: () => void;
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const onUnauthenticatedRef = React.useRef(onUnauthenticated);
+
+  React.useEffect(() => {
+    onUnauthenticatedRef.current = onUnauthenticated;
+  }, [onUnauthenticated]);
 
   React.useEffect(() => {
     queryClient.setQueryData(authzQueryKey(initialAuthz.userId), initialAuthz);
@@ -33,10 +40,20 @@ export function AuthzProvider({
   const query = useQuery({
     queryKey: authzQueryKey(initialAuthz.userId),
     queryFn: async () => {
-      const latest = await adminAuth.refreshAuthz();
-      return latest ?? initialAuthz;
+      const result = await adminAuth.refreshAuthz();
+      if (result.status === "ok") {
+        return result.data;
+      }
+      if (result.status === "unauthenticated") {
+        onUnauthenticatedRef.current?.();
+        throw new Error("Session expired or unauthorized");
+      }
+      // Throw on transient network/5xx failures so TanStack Query retains the latest
+      // cached query.data rather than reverting to an older initialAuthz closure.
+      throw new Error("Failed to refresh Authorization Snapshot");
     },
     initialData: initialAuthz,
+    retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
   });

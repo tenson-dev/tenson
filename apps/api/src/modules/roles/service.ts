@@ -41,16 +41,13 @@ export interface UpdateRoleInput {
 }
 
 export function createRoleService(db: Database, authzService: AuthzService) {
-  async function hydrateRoles(
-    roleRows: schema.RoleRow[],
-    source: DbSelectable = db,
-  ): Promise<RoleItemDto[]> {
+  async function hydrateRoles(roleRows: schema.RoleRow[]): Promise<RoleItemDto[]> {
     if (roleRows.length === 0) return [];
     const roleIds = roleRows.map((row) => row.id);
 
     const [bindingsByRole, userCountRows] = await Promise.all([
-      loadRoleBindingsByRoleId(source, roleIds),
-      source
+      loadRoleBindingsByRoleId(db, roleIds),
+      db
         .select({
           roleId: schema.sysUserRoles.roleId,
           userCount: count(schema.sysUserRoles.userId),
@@ -215,10 +212,8 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           throw DomainError.conflict(`角色编码「${normalizedCode}」已存在`);
         }
 
-        const [permissionIds, validDeptIds] = await Promise.all([
-          resolvePermissionIds(tx, uniquePermCodes),
-          validateCustomDepartmentIds(tx, effectiveCustomDeptIds),
-        ]);
+        const permissionIds = await resolvePermissionIds(tx, uniquePermCodes);
+        const validDeptIds = await validateCustomDepartmentIds(tx, effectiveCustomDeptIds);
 
         const [role] = await tx
           .insert(schema.sysRoles)
@@ -301,14 +296,14 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         assertPermissionsWithinActorScope(actor, nextPermCodes);
         await assertDataScopeWithinActorScope(tx, actor, nextDataScope, nextCustomDeptIds);
 
-        const [permissionIds, validDeptIds] = await Promise.all([
+        const permissionIds =
           input.permissionCodes !== undefined
-            ? resolvePermissionIds(tx, nextPermCodes)
-            : Promise.resolve(null),
+            ? await resolvePermissionIds(tx, nextPermCodes)
+            : null;
+        const validDeptIds =
           input.dataScope !== undefined || input.customDeptIds !== undefined
-            ? validateCustomDepartmentIds(tx, nextCustomDeptIds)
-            : Promise.resolve(null),
-        ]);
+            ? await validateCustomDepartmentIds(tx, nextCustomDeptIds)
+            : null;
 
         await tx
           .update(schema.sysRoles)
