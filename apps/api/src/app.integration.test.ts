@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
+import type { AuthInstance } from "@workspace/auth/server";
 import { createDbPool } from "@workspace/db";
 import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -63,7 +64,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
 
     pool = createDbPool(pgContainer.getConnectionUri());
     redis = createRedisClient(redisContainer.getConnectionUrl());
-    app = createApp({ pool, redis });
+    app = createApp({ pool, redis, auth: {} as AuthInstance });
   });
 
   afterAll(async () => {
@@ -94,7 +95,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       connectionTimeoutMillis: 1000,
     });
     try {
-      const degradedApp = createApp({ pool: brokenPool, redis });
+      const degradedApp = createApp({ pool: brokenPool, redis, auth: {} as AuthInstance });
       const res = await degradedApp.request("/api/health");
       expect(res.status).toBe(503);
       const body = (await res.json()) as {
@@ -116,7 +117,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(notFoundBody.code).toBe(ERROR_CODES.NOT_FOUND);
     expect(notFoundBody.requestId).toBeTruthy();
 
-    const failingApp = createApp({ pool, redis });
+    const failingApp = createApp({ pool, redis, auth: {} as AuthInstance });
     failingApp.get("/api/test-boom", () => {
       throw new Error("unexpected boom");
     });

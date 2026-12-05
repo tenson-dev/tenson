@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+import type { AuthInstance } from "@workspace/auth/server";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 
@@ -10,6 +11,7 @@ import { OPENAPI_DOCUMENT_CONFIG } from "../lib/openapi";
 const app = createApp({
   pool: {} as Pool,
   redis: {} as Redis,
+  auth: {} as AuthInstance,
 });
 
 const document = app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

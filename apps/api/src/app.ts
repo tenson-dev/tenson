@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Scalar } from "@scalar/hono-api-reference";
+import type { AuthInstance } from "@workspace/auth/server";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -9,10 +10,12 @@ import type { Pool } from "pg";
 
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createHealthRoute } from "./modules/health/route";
+import { createMeRoute } from "./modules/me/route";
 
 export interface AppDeps {
   pool: Pool;
   redis: Redis;
+  auth: AuthInstance;
 }
 
 function mapStatusToErrorCode(status: number): ErrorCode {
@@ -46,7 +49,23 @@ export function createApp(deps: AppDeps) {
     await next();
   });
 
+  // Block external direct calls to Better Auth admin endpoints (ADR-0003).
+  app.all("/api/auth/admin/*", (c) =>
+    c.json(
+      {
+        code: ERROR_CODES.FORBIDDEN,
+        message: "Direct access to Better Auth admin endpoints is forbidden",
+        requestId: c.get("requestId"),
+      },
+      403,
+    ),
+  );
+
+  // Mount Better Auth handler for sign-in, sign-out, session, etc.
+  app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
+
   app.route("/", createHealthRoute(deps));
+  app.route("/", createMeRoute(deps.auth));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(

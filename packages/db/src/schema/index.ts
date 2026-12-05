@@ -1,2 +1,1 @@
-// Domain schemas are added incrementally in Specs 02+.
-export {};
+export { account, session, user, verification } from "./auth";

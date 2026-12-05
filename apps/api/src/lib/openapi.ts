@@ -1,9 +1,22 @@
-import { OpenAPIHono } from "@hono/zod-openapi";
-import { ERROR_CODES } from "@workspace/shared";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
+import type { ErrorResponse } from "@workspace/shared";
+
+import type { AuthContext } from "../middlewares/auth";
+
+export const apiErrorResponseSchema = z
+  .object({
+    code: z.enum(ERROR_CODE_VALUES),
+    message: z.string(),
+    requestId: z.string().optional(),
+    details: z.unknown().optional(),
+  })
+  .openapi("ErrorResponse") satisfies z.ZodType<ErrorResponse>;
 
 export interface AppBindings {
   Variables: {
     requestId: string;
+    auth?: AuthContext;
   };
 }
 
