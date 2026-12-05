@@ -1,11 +1,9 @@
-name: tanstack-admin-dev
+name: tanstack-admin
 
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_dev_password}
@@ -23,8 +21,6 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
     command:
       - redis-server
       - --appendonly
@@ -53,9 +49,6 @@ services:
     depends_on:
       rustfs-perm-init:
         condition: service_completed_successfully
-    ports:
-      - "${RUSTFS_API_PORT:-9000}:9000"
-      - "${RUSTFS_CONSOLE_PORT:-9001}:9001"
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
@@ -93,21 +86,7 @@ services:
       rc mb --ignore-existing local/$${S3_BUCKET}
       "
 
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "${CADDY_PORT:-8080}:8080"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
 volumes:
   pg_data:
   redis_data:
   rustfs_data:
-  caddy_data:
-  caddy_config:

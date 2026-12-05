@@ -27,7 +27,7 @@
 - **SSE 实时推送与多副本广播（`apps/api` & `apps/admin`）**：
   - 在 `apps/api` 使用原生 Hono `streamSSE` 暴露实时事件流端点（`/api/events/stream`），必须经过 `authMiddleware` 鉴权，连接建立后按当前 `userId` / `sessionId` 以及全局广播频道订阅 Redis Pub/Sub，并定时发送心跳注释帧防止代理超时断连；连接断开或客户端 abort 时严格释放订阅监听器防止内存泄漏。
   - 利用独立于常规命令连接的 ioredis 订阅客户端承载 Pub/Sub，确保多副本部署下任意实例发布的事件（`session.revoked`、`notice.published`、`export.completed`）都能跨实例实时送达目标浏览器。
-  - 验证经由 Caddy `flush_interval -1` 规则实时透传事件流无代理层缓冲积压。
+  - 验证本地 Vite 代理与生产 Caddy `flush_interval -1` 规则均可实时透传事件流无代理层缓冲积压。
   - 统一规范事件契约类型定义于 `@workspace/shared`；`apps/admin` 在受保护布局挂载单一全局 SSE 订阅管理，收到对应事件后分别触发强退弹窗并清理本地态、刷新公告未读 Query 缓存或弹出 Toast 下载提醒。
 - **在线用户管理模块（`monitor/online`）**：
   - 后端在 `apps/api` 经过 `requirePermission` 校验后，在服务端内部聚合查询 Better Auth 活跃会话与关联 **User** / **Department** 信息；强退接口调用 Better Auth 吊销目标 **Session**，写入 **Audit Log**，并立即向被踢 **Session** 推送 `session.revoked` SSE 事件。
@@ -48,7 +48,7 @@
     - 在线用户查询与强退：强退后目标 **Session** 立即失效（下次请求 `401`）、写入 **Audit Log** 且目标 SSE 通道收到强退事件；非 **Super Admin** 强退 **Super Admin** 返回 `403`。
     - 缓存监控：向 Redis 写入多批测试键后验证基于 `SCAN` 的分页遍历与 `UNLINK` 清理，校验敏感会话键的值预览已脱敏且无权用户返回 `403`。
     - 服务监控：验证返回结构符合 OpenAPI 契约且非授权用户被拒绝。
-  - 代理透传验证：经由 Caddy `:8080` 验证 SSE 事件无缓冲即时抵达客户端。
+  - 代理透传验证：经由本地 Vite 同源代理与生产 Caddy 配置验证 SSE 事件无缓冲即时抵达客户端。
 
 ## Out of Scope
 

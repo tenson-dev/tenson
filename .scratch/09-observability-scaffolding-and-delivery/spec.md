@@ -36,7 +36,7 @@
 - **现代代码生成器（Plop CLI）**：
   - 在仓库根目录集成 Plop 模板，交互式收集领域名、模块分组、权限前缀与核心字段（含是否启用 **Data Scope**），自动生成符合 `route` / `service` / `schema` 垂直切片规范的后端代码（默认接入 `requirePermission`、`auditLog`、`buildDataScopeFilter`）、`@workspace/shared` 权限常量占位以及 `apps/admin` 标准分页列表（URL Search Params + `DataTable` + `<Can>`）与弹窗表单。
 - **Playwright E2E 与 CI/CD 容器交付**：
-  - 建立 Playwright E2E 测试套件，以完整同域入口（Caddy `:8080` → `apps/admin` + `apps/api` + PG 17 + Redis 7 + RustFS）运行核心端到端主流程，验证页面渲染、鉴权拦截、数据隔离、导入导出与强退弹窗。
+  - 建立 Playwright E2E 测试套件，以完整同域入口（开发 Vite `:3000` 或生产编排 `docker-compose.prod.yml` Caddy → `apps/admin` + `apps/api` + PG 17 + Redis 7 + RustFS）运行核心端到端主流程，验证页面渲染、鉴权拦截、数据隔离、导入导出与强退弹窗。
   - 使用 `turbo prune --scope=@workspace/api --docker` 与 `turbo prune --scope=@workspace/admin --docker` 编写双服务多阶段生产 Dockerfile（非 root 用户运行、精简运行时镜像、内置健康检查），配套生产 Caddy 自动 HTTPS 模板。
   - 编写 GitHub Actions 工作流：强制按序执行 `format:check` → `lint`（含 `oxlint-tsgolint`）→ OpenAPI 零漂移校验（`openapi:sync` 后检验生成目录无未提交 diff）→ `typecheck` → Testcontainers 集成测试 → Playwright E2E → Docker 镜像构建验证。
 
@@ -45,7 +45,7 @@
 - **测试原则**：以真实进程信号、真实容器镜像与真实浏览器驱动作为验证接缝，确保生产运维行为（优雅停机、迁移隔离、零漂移 CI、脚手架生成可编译通过）经过自动化实测而非停留在文档假设。
 - **测试接缝与覆盖模块**：
   - 优雅停机测试：启动 `apps/api` 进程并触发一个运行中的 BullMQ 任务与一个活跃 SSE 连接，发送 `SIGTERM` 后验证活跃任务正常完成写入日志、SSE 收到关闭并断开、进程最终以退出码 `0` 退出。
-  - Playwright E2E 回归套件（经由 Caddy `:8080` 入口）：覆盖登录与登录失败提示、新建部门与角色并配置 Data Scope、普通用户登录验证跨部门隔离、列表筛选刷新还原、触发 Excel 导出、管理员强退在线用户后浏览器立即弹出下线提示并拦截后续请求。
+  - Playwright E2E 回归套件（经由同域入口）：覆盖登录与登录失败提示、新建部门与角色并配置 Data Scope、普通用户登录验证跨部门隔离、列表筛选刷新还原、触发 Excel 导出、管理员强退在线用户后浏览器立即弹出下线提示并拦截后续请求。
   - 脚手架生成验证：使用 Plop 生成一个示例业务模块后，执行 `openapi:sync`、`lint` 与 `typecheck` 验证生成代码开箱即全绿。
   - 容器构建验证：验证双服务 Dockerfile 可成功完成多阶段构建并正常通过健康检查。
 
