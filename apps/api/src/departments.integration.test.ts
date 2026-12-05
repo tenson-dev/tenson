@@ -1,31 +1,10 @@
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { RedisContainer } from "@testcontainers/redis";
-import { createAuth } from "@workspace/auth/server";
-import {
-  buildDataScopeFilter,
-  createDb,
-  createDbPool,
-  migrateDatabase,
-  schema,
-} from "@workspace/db";
+import { buildDataScopeFilter, schema } from "@workspace/db";
 import { DATA_SCOPES, ERROR_CODES, errorResponseSchema, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createApp } from "./app";
-import { createRedisClient } from "./lib/redis";
-import { seedSystem } from "./lib/seed";
-import { authzSnapshotKey, createAuthzService } from "./modules/authz/service";
-
-const TEST_BASE_URL = "http://localhost:3000";
-const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_auth";
-
-function extractCookieHeader(response: Response): string {
-  return response.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(";")[0])
-    .join("; ");
-}
+import { authzSnapshotKey } from "./modules/authz/service";
+import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 
 interface DeptResponse {
   id: number;
@@ -37,78 +16,30 @@ interface DeptResponse {
 }
 
 describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz invalidation (Testcontainers PG 17 + Redis 7)", () => {
-  let pgContainer: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
-  let redisContainer: Awaited<ReturnType<RedisContainer["start"]>>;
-  let pool: ReturnType<typeof createDbPool>;
-  let db: ReturnType<typeof createDb>;
-  let redis: ReturnType<typeof createRedisClient>;
-  let auth: ReturnType<typeof createAuth>;
-  let authzService: ReturnType<typeof createAuthzService>;
-  let app: ReturnType<typeof createApp>;
-  let adminCookie: string;
+  let harness: ApiTestHarness;
+  let admin: TestSession;
   let rootDeptId: number;
   let rootDeptPath: string;
 
   async function createDept(parentId: number, name: string, sortOrder = 0): Promise<DeptResponse> {
-    const res = await app.request("/api/departments", {
-      method: "POST",
-      headers: {
-        cookie: adminCookie,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ parentId, name, sortOrder }),
-    });
+    const res = await admin.json("/api/departments", "POST", { parentId, name, sortOrder });
     expect(res.status).toBe(201);
     return (await res.json()) as DeptResponse;
   }
 
   beforeAll(async () => {
-    [pgContainer, redisContainer] = await Promise.all([
-      new PostgreSqlContainer("postgres:17-alpine").start(),
-      new RedisContainer("redis:7-alpine").start(),
-    ]);
-
-    pool = createDbPool(pgContainer.getConnectionUri());
-    db = createDb(pool);
-    await migrateDatabase(db);
-
-    redis = createRedisClient(redisContainer.getConnectionUrl());
-    auth = createAuth({
-      db,
-      redis,
-      secret: TEST_SECRET,
-      baseURL: TEST_BASE_URL,
-    });
-    authzService = createAuthzService(db, redis);
-    app = createApp({ pool, db, redis, auth, authzService });
-
-    const seeded = await seedSystem({ db, auth });
-    rootDeptId = seeded.rootDepartment.id;
-    rootDeptPath = seeded.rootDepartment.path;
-
-    const signIn = await app.request("/api/auth/sign-in/username", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: TEST_BASE_URL,
-        "x-forwarded-for": "198.51.100.10",
-      },
-      body: JSON.stringify({ username: "admin", password: "Admin123!" }),
-    });
-    expect(signIn.status).toBe(200);
-    adminCookie = extractCookieHeader(signIn);
+    harness = await createApiTestHarness({ seed: true });
+    rootDeptId = harness.seeded!.rootDepartment.id;
+    rootDeptPath = harness.seeded!.rootDepartment.path;
+    admin = await harness.signIn("admin", "Admin123!");
   });
 
   afterAll(async () => {
-    await Promise.allSettled([
-      redis?.quit(),
-      pool?.end(),
-      pgContainer?.stop(),
-      redisContainer?.stop(),
-    ]);
+    await harness?.dispose();
   });
 
   it("atomically moves a multi-level subtree, updates descendant ltree paths, invalidates subtree authz snapshots, and reflects new DEPT_AND_CHILD scope immediately", async () => {
+    const { auth, authzService, db, redis } = harness;
     const east = await createDept(rootDeptId, "华东区", 1);
     const west = await createDept(rootDeptId, "华西区", 2);
     const eastDev = await createDept(east.id, "华东研发部", 1);
@@ -153,19 +84,9 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     ]);
 
     // Warm FE user's Redis Authorization Snapshot by signing in and hitting /api/authz/me
-    const feSignIn = await app.request("/api/auth/sign-in/username", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: TEST_BASE_URL,
-        "x-forwarded-for": "198.51.100.11",
-      },
-      body: JSON.stringify({ username: "feuser", password: "Password123!" }),
-    });
-    expect(feSignIn.status).toBe(200);
-    const feCookie = extractCookieHeader(feSignIn);
+    const feSession = await harness.signIn("feuser", "Password123!");
 
-    const beforeAuthzRes = await app.request("/api/authz/me", { headers: { cookie: feCookie } });
+    const beforeAuthzRes = await feSession.request("/api/authz/me");
     expect(((await beforeAuthzRes.json()) as { deptPath: string }).deptPath).toBe(eastFe.path);
     expect(await redis.get(authzSnapshotKey(feUser.user.id))).toBeTruthy();
 
@@ -189,13 +110,8 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(westVisibleBefore).not.toContain(feUser.user.id);
 
     // Move EastDev (carrying EastFe) under West
-    const moveRes = await app.request(`/api/departments/${eastDev.id}/move`, {
-      method: "POST",
-      headers: {
-        cookie: adminCookie,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ targetParentId: west.id }),
+    const moveRes = await admin.json(`/api/departments/${eastDev.id}/move`, "POST", {
+      targetParentId: west.id,
     });
     expect(moveRes.status).toBe(200);
     const movedEastDev = (await moveRes.json()) as DeptResponse;
@@ -212,7 +128,7 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
 
     // FE user's Redis snapshot was invalidated (must be null until re-fetched) while Session stays alive
     expect(await redis.get(authzSnapshotKey(feUser.user.id))).toBeNull();
-    const afterAuthzRes = await app.request("/api/authz/me", { headers: { cookie: feCookie } });
+    const afterAuthzRes = await feSession.request("/api/authz/me");
     expect(afterAuthzRes.status).toBe(200);
     expect(((await afterAuthzRes.json()) as { deptPath: string }).deptPath).toBe(expectedNewFePath);
 
@@ -239,25 +155,21 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     const grandChild = await createDept(child.id, "孙部门");
 
     for (const targetParentId of [branch.id, child.id, grandChild.id]) {
-      const res = await app.request(`/api/departments/${branch.id}/move`, {
-        method: "POST",
-        headers: { cookie: adminCookie, "content-type": "application/json" },
-        body: JSON.stringify({ targetParentId }),
+      const res = await admin.json(`/api/departments/${branch.id}/move`, "POST", {
+        targetParentId,
       });
       expect(res.status).toBe(409);
       expect(errorResponseSchema.parse(await res.json()).code).toBe(ERROR_CODES.CONFLICT);
     }
 
     // Root move is also rejected
-    const rootMove = await app.request(`/api/departments/${rootDeptId}/move`, {
-      method: "POST",
-      headers: { cookie: adminCookie, "content-type": "application/json" },
-      body: JSON.stringify({ targetParentId: branch.id }),
+    const rootMove = await admin.json(`/api/departments/${rootDeptId}/move`, "POST", {
+      targetParentId: branch.id,
     });
     expect(rootMove.status).toBe(409);
 
     // Tree paths remain completely intact
-    const [refreshedGrandChild] = await db
+    const [refreshedGrandChild] = await harness.db
       .select()
       .from(schema.sysDepartments)
       .where(eq(schema.sysDepartments.id, grandChild.id));
@@ -268,24 +180,18 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
 
   it("rejects deleting root, parent with children, or department with assigned Users, and allows deleting empty leaf", async () => {
     // Root delete blocked
-    const delRoot = await app.request(`/api/departments/${rootDeptId}`, {
-      method: "DELETE",
-      headers: { cookie: adminCookie },
-    });
+    const delRoot = await admin.json(`/api/departments/${rootDeptId}`, "DELETE");
     expect(delRoot.status).toBe(409);
 
     const parent = await createDept(rootDeptId, "待删父部门");
     const leaf = await createDept(parent.id, "待删叶子部门");
 
     // Parent with child blocked
-    const delParent = await app.request(`/api/departments/${parent.id}`, {
-      method: "DELETE",
-      headers: { cookie: adminCookie },
-    });
+    const delParent = await admin.json(`/api/departments/${parent.id}`, "DELETE");
     expect(delParent.status).toBe(409);
 
     // Assign user to leaf -> delete blocked
-    const u = await auth.api.createUser({
+    const u = await harness.auth.api.createUser({
       body: {
         email: "leafuser@example.com",
         password: "Password123!",
@@ -293,34 +199,21 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
         data: { username: "leafuser", deptId: leaf.id },
       },
     });
-    const delOccupiedLeaf = await app.request(`/api/departments/${leaf.id}`, {
-      method: "DELETE",
-      headers: { cookie: adminCookie },
-    });
+    const delOccupiedLeaf = await admin.json(`/api/departments/${leaf.id}`, "DELETE");
     expect(delOccupiedLeaf.status).toBe(409);
 
     // Move user out of leaf -> deleting leaf and then parent succeeds
-    await db.update(schema.user).set({ deptId: rootDeptId }).where(eq(schema.user.id, u.user.id));
+    await harness.db
+      .update(schema.user)
+      .set({ deptId: rootDeptId })
+      .where(eq(schema.user.id, u.user.id));
 
-    expect(
-      (
-        await app.request(`/api/departments/${leaf.id}`, {
-          method: "DELETE",
-          headers: { cookie: adminCookie },
-        })
-      ).status,
-    ).toBe(200);
-    expect(
-      (
-        await app.request(`/api/departments/${parent.id}`, {
-          method: "DELETE",
-          headers: { cookie: adminCookie },
-        })
-      ).status,
-    ).toBe(200);
+    expect((await admin.json(`/api/departments/${leaf.id}`, "DELETE")).status).toBe(200);
+    expect((await admin.json(`/api/departments/${parent.id}`, "DELETE")).status).toBe(200);
   });
 
   it("enforces DataScope on Department mutations, blocks disabled-parent writes, and invalidates CUSTOM-Role snapshots on delete", async () => {
+    const { auth, authzService, db, redis } = harness;
     const scopeEast = await createDept(rootDeptId, "权限隔离华东");
     const scopeEastChild = await createDept(scopeEast.id, "华东子组");
     const scopeWest = await createDept(rootDeptId, "权限隔离华西");
@@ -362,80 +255,48 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
       .insert(schema.sysUserRoles)
       .values({ userId: eastDeptOp.user.id, roleId: deptAdminRole!.id });
 
-    const eastOpSignIn = await app.request("/api/auth/sign-in/username", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: TEST_BASE_URL,
-        "x-forwarded-for": "198.51.100.12",
-      },
-      body: JSON.stringify({ username: "eastdeptop", password: "Password123!" }),
-    });
-    expect(eastOpSignIn.status).toBe(200);
-    const eastOpCookie = extractCookieHeader(eastOpSignIn);
+    const eastOp = await harness.signIn("eastdeptop", "Password123!");
 
     // Out-of-scope mutations MUST be rejected with 403 (prevents external subtree hijacking!)
     expect(
       (
-        await app.request("/api/departments", {
-          method: "POST",
-          headers: { cookie: eastOpCookie, "content-type": "application/json" },
-          body: JSON.stringify({ parentId: scopeWest.id, name: "越权建华西子部门" }),
+        await eastOp.json("/api/departments", "POST", {
+          parentId: scopeWest.id,
+          name: "越权建华西子部门",
         })
       ).status,
     ).toBe(403);
     expect(
-      (
-        await app.request(`/api/departments/${scopeWest.id}`, {
-          method: "PATCH",
-          headers: { cookie: eastOpCookie, "content-type": "application/json" },
-          body: JSON.stringify({ name: "越权改华西" }),
-        })
-      ).status,
+      (await eastOp.json(`/api/departments/${scopeWest.id}`, "PATCH", { name: "越权改华西" }))
+        .status,
     ).toBe(403);
     expect(
       (
-        await app.request(`/api/departments/${scopeWest.id}/move`, {
-          method: "POST",
-          headers: { cookie: eastOpCookie, "content-type": "application/json" },
-          body: JSON.stringify({ targetParentId: scopeEast.id }),
+        await eastOp.json(`/api/departments/${scopeWest.id}/move`, "POST", {
+          targetParentId: scopeEast.id,
         })
       ).status,
     ).toBe(403);
-    expect(
-      (
-        await app.request(`/api/departments/${scopeWestChild.id}`, {
-          method: "DELETE",
-          headers: { cookie: eastOpCookie },
-        })
-      ).status,
-    ).toBe(403);
+    expect((await eastOp.json(`/api/departments/${scopeWestChild.id}`, "DELETE")).status).toBe(403);
 
     // In-scope mutations under scopeEast succeed
-    const inScopeRes = await app.request("/api/departments", {
-      method: "POST",
-      headers: { cookie: eastOpCookie, "content-type": "application/json" },
-      body: JSON.stringify({ parentId: scopeEastChild.id, name: "华东合规孙部门" }),
+    const inScopeRes = await eastOp.json("/api/departments", "POST", {
+      parentId: scopeEastChild.id,
+      name: "华东合规孙部门",
     });
     expect(inScopeRes.status).toBe(201);
     const inScopeDept = (await inScopeRes.json()) as DeptResponse;
 
     // 2. Disabled parent blocks create & move (400)
     expect(
-      (
-        await app.request(`/api/departments/${inScopeDept.id}`, {
-          method: "PATCH",
-          headers: { cookie: eastOpCookie, "content-type": "application/json" },
-          body: JSON.stringify({ status: "disabled" }),
-        })
-      ).status,
+      (await eastOp.json(`/api/departments/${inScopeDept.id}`, "PATCH", { status: "disabled" }))
+        .status,
     ).toBe(200);
     expect(
       (
-        await app.request("/api/departments", {
-          method: "POST",
-          headers: { cookie: eastOpCookie, "content-type": "application/json" },
-          body: JSON.stringify({ parentId: inScopeDept.id, name: "停用父级下新建" }),
+        await eastOp.json("/api/departments", "POST", {
+          parentId: inScopeDept.id,
+          name: "停用父级下新建",
         })
       ).status,
     ).toBe(400);
@@ -465,14 +326,7 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(beforeSnap.dataScopes[0]?.customDeptIds).toEqual([scopeWestChild.id]);
     expect(await redis.get(authzSnapshotKey(customUser.user.id))).toBeTruthy();
 
-    expect(
-      (
-        await app.request(`/api/departments/${scopeWestChild.id}`, {
-          method: "DELETE",
-          headers: { cookie: adminCookie },
-        })
-      ).status,
-    ).toBe(200);
+    expect((await admin.json(`/api/departments/${scopeWestChild.id}`, "DELETE")).status).toBe(200);
 
     // Redis snapshot was purged immediately and refreshed snapshot drops the deleted dept
     expect(await redis.get(authzSnapshotKey(customUser.user.id))).toBeNull();

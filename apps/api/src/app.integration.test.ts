@@ -1,6 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { RedisContainer } from "@testcontainers/redis";
 import type { AuthInstance } from "@workspace/auth/server";
 import { createDbPool } from "@workspace/db";
 import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
@@ -8,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createApp } from "./app";
 import { parseEnv } from "./env";
-import { createRedisClient } from "./lib/redis";
+import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("apps/api environment validation", () => {
   it("parses valid environment configuration with defaults", () => {
@@ -78,34 +76,18 @@ describe("apps/api environment validation", () => {
 });
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {
-  let pgContainer: Awaited<ReturnType<PostgreSqlContainer["start"]>>;
-  let redisContainer: Awaited<ReturnType<RedisContainer["start"]>>;
-  let pool: ReturnType<typeof createDbPool>;
-  let redis: ReturnType<typeof createRedisClient>;
-  let app: ReturnType<typeof createApp>;
+  let harness: ApiTestHarness;
 
   beforeAll(async () => {
-    [pgContainer, redisContainer] = await Promise.all([
-      new PostgreSqlContainer("postgres:17-alpine").start(),
-      new RedisContainer("redis:7-alpine").start(),
-    ]);
-
-    pool = createDbPool(pgContainer.getConnectionUri());
-    redis = createRedisClient(redisContainer.getConnectionUrl());
-    app = createApp({ pool, redis, auth: {} as AuthInstance });
+    harness = await createApiTestHarness({ migrate: false, stubAuth: true });
   });
 
   afterAll(async () => {
-    await Promise.allSettled([
-      redis?.quit(),
-      pool?.end(),
-      pgContainer?.stop(),
-      redisContainer?.stop(),
-    ]);
+    await harness?.dispose();
   });
 
   it("returns 200 healthy from /api/health with real DB and Redis checks", async () => {
-    const res = await app.request("/api/health");
+    const res = await harness.app.request("/api/health");
     expect(res.status).toBe(200);
     expect(res.headers.get("x-request-id")).toBeTruthy();
 
@@ -123,7 +105,11 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       connectionTimeoutMillis: 1000,
     });
     try {
-      const degradedApp = createApp({ pool: brokenPool, redis, auth: {} as AuthInstance });
+      const degradedApp = createApp({
+        pool: brokenPool,
+        redis: harness.redis,
+        auth: {} as AuthInstance,
+      });
       const res = await degradedApp.request("/api/health");
       expect(res.status).toBe(503);
       const body = (await res.json()) as {
@@ -139,13 +125,17 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
   });
 
   it("returns unified error JSON for 404 routes and unhandled 500 errors", async () => {
-    const notFoundRes = await app.request("/api/does-not-exist");
+    const notFoundRes = await harness.app.request("/api/does-not-exist");
     expect(notFoundRes.status).toBe(404);
     const notFoundBody = errorResponseSchema.parse(await notFoundRes.json());
     expect(notFoundBody.code).toBe(ERROR_CODES.NOT_FOUND);
     expect(notFoundBody.requestId).toBeTruthy();
 
-    const failingApp = createApp({ pool, redis, auth: {} as AuthInstance });
+    const failingApp = createApp({
+      pool: harness.pool,
+      redis: harness.redis,
+      auth: {} as AuthInstance,
+    });
     failingApp.get("/api/test-boom", () => {
       throw new Error("unexpected boom");
     });
@@ -186,7 +176,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
   });
 
   it("exposes OpenAPI 3.1 JSON at /doc and Scalar API docs HTML at /reference", async () => {
-    const docRes = await app.request("/doc");
+    const docRes = await harness.app.request("/doc");
     expect(docRes.status).toBe(200);
     const doc = (await docRes.json()) as {
       openapi: string;
@@ -195,7 +185,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(doc.openapi).toMatch(/^3\.1\./);
     expect(doc.paths["/api/health"]).toBeDefined();
 
-    const refRes = await app.request("/reference");
+    const refRes = await harness.app.request("/reference");
     expect(refRes.status).toBe(200);
     const html = await refRes.text();
     expect(html.toLowerCase()).toContain("scalar");
