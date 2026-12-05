@@ -29,7 +29,10 @@ export const envSchema = z.object({
   S3_SECRET_KEY: z.string().min(1),
   S3_FORCE_PATH_STYLE: booleanStringSchema,
 
+  CAPTCHA_PROVIDER: z.enum(["none", "turnstile", "altcha"]).default("turnstile"),
   TURNSTILE_SECRET_KEY: z.string().optional().default(""),
+  ALTCHA_HMAC_KEY: z.string().optional().default(""),
+  TRUSTED_PROXIES: z.string().optional().default(""),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;

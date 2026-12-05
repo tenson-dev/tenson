@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { serve } from "@hono/node-server";
-import { createAuth } from "@workspace/auth/server";
+import { type CaptchaConfig, createAuth } from "@workspace/auth/server";
 import { createDb, createDbPool } from "@workspace/db";
 
 import { createApp } from "./app";
-import { parseEnv } from "./env";
+import { type ApiEnv, parseEnv } from "./env";
 import { createRedisClient } from "./lib/redis";
 
 function loadWorkspaceEnvFile() {
@@ -16,18 +16,43 @@ function loadWorkspaceEnvFile() {
   }
 }
 
+function resolveCaptchaConfig(env: ApiEnv): CaptchaConfig | null {
+  if (env.CAPTCHA_PROVIDER === "none") {
+    return null;
+  }
+  if (env.CAPTCHA_PROVIDER === "altcha") {
+    return env.ALTCHA_HMAC_KEY.trim()
+      ? { provider: "altcha", hmacKey: env.ALTCHA_HMAC_KEY.trim() }
+      : null;
+  }
+  return env.TURNSTILE_SECRET_KEY.trim()
+    ? { provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET_KEY.trim() }
+    : null;
+}
+
+function parseTrustedProxies(raw: string): string[] | undefined {
+  const entries = raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return entries.length > 0 ? entries : undefined;
+}
+
 loadWorkspaceEnvFile();
 
 const env = parseEnv(process.env);
 const pool = createDbPool(env.DATABASE_URL);
 const db = createDb(pool);
 const redis = createRedisClient(env.REDIS_URL);
+const trustedProxies = parseTrustedProxies(env.TRUSTED_PROXIES);
 const auth = createAuth({
   db,
   redis,
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: Array.from(new Set([env.APP_URL, env.BETTER_AUTH_URL])),
+  ...(trustedProxies ? { trustedProxies } : {}),
+  captcha: resolveCaptchaConfig(env),
 });
 const app = createApp({ pool, redis, auth });
 
