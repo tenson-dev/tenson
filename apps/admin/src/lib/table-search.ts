@@ -25,19 +25,26 @@ function parseOptionalPositiveInt(raw: unknown): number | undefined {
   return Number.isInteger(num) && num >= 1 ? num : undefined;
 }
 
-export function parseTableSearchParams(raw: Record<string, unknown>): TableSearchParams {
-  const page = parsePositiveInt(raw.page, DEFAULT_PAGE);
-  const pageSize = parsePositiveInt(raw.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+export function parseTableSearchParams(
+  raw: Record<string, unknown> | SerializedTableSearchParams,
+): TableSearchParams {
+  const record = raw as Record<string, unknown>;
+  const page = parsePositiveInt(record.page, DEFAULT_PAGE);
+  const pageSize = parsePositiveInt(record.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
   const keyword =
-    typeof raw.keyword === "string" && raw.keyword.trim().length > 0
-      ? raw.keyword.trim()
+    typeof record.keyword === "string" && record.keyword.trim().length > 0
+      ? record.keyword.trim()
       : undefined;
   const sortBy =
-    typeof raw.sortBy === "string" && raw.sortBy.trim().length > 0 ? raw.sortBy.trim() : undefined;
-  const sortOrder: "asc" | "desc" = raw.sortOrder === "asc" ? "asc" : "desc";
-  const deptId = parseOptionalPositiveInt(raw.deptId);
+    typeof record.sortBy === "string" && record.sortBy.trim().length > 0
+      ? record.sortBy.trim()
+      : undefined;
+  const sortOrder: "asc" | "desc" = record.sortOrder === "asc" ? "asc" : "desc";
+  const deptId = parseOptionalPositiveInt(record.deptId);
   const status =
-    typeof raw.status === "string" && raw.status.trim().length > 0 ? raw.status.trim() : undefined;
+    typeof record.status === "string" && record.status.trim().length > 0
+      ? record.status.trim()
+      : undefined;
 
   return {
     page,
@@ -50,10 +57,20 @@ export function parseTableSearchParams(raw: Record<string, unknown>): TableSearc
   };
 }
 
+export interface SerializedTableSearchParams {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  deptId?: number;
+  status?: string;
+}
+
 export function serializeTableSearchParams(
   params: Partial<TableSearchParams>,
-): Record<string, string | number | undefined> {
-  const result: Record<string, string | number | undefined> = {};
+): SerializedTableSearchParams {
+  const result: SerializedTableSearchParams = {};
   if (params.page && params.page > 1) {
     result.page = params.page;
   }

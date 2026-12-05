@@ -15,6 +15,7 @@ import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
+import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 
 const AuthRouteRoute = AuthRouteRouteImport.update({
   id: '/_auth',
@@ -45,18 +46,25 @@ const DashboardSystemDepartmentsRoute =
     path: '/system/departments',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSystemRolesRoute = DashboardSystemRolesRouteImport.update({
+  id: '/system/roles',
+  path: '/system/roles',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
   '/system/departments': typeof DashboardSystemDepartmentsRoute
+  '/system/roles': typeof DashboardSystemRolesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
   '/system/departments': typeof DashboardSystemDepartmentsRoute
+  '/system/roles': typeof DashboardSystemRolesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -66,12 +74,13 @@ export interface FileRoutesById {
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
+  '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/403' | '/system/departments'
+  fullPaths: '/' | '/login' | '/403' | '/system/departments' | '/system/roles'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/403' | '/system/departments'
+  to: '/' | '/login' | '/403' | '/system/departments' | '/system/roles'
   id:
     | '__root__'
     | '/_auth'
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/_dashboard/403'
     | '/_dashboard/'
     | '/_dashboard/system/departments'
+    | '/_dashboard/system/roles'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -131,6 +141,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemDepartmentsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/roles': {
+      id: '/_dashboard/system/roles'
+      path: '/system/roles'
+      fullPath: '/system/roles'
+      preLoaderRoute: typeof DashboardSystemRolesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
   }
 }
 
@@ -150,12 +167,14 @@ interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
+  DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
+  DashboardSystemRolesRoute: DashboardSystemRolesRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(

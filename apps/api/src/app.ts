@@ -17,6 +17,7 @@ import { type AuthzService, createAuthzService } from "./modules/authz/service";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
+import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 
 export interface AppDeps {
@@ -86,6 +87,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createMeRoute(deps.auth, deps.pool, authzService));
   app.route("/", createAuthzRoute(deps.auth, deps.pool, authzService));
   app.route("/", createDepartmentsRoute(deps.auth, deps.pool, db, authzService));
+  app.route("/", createRolesRoute(deps.auth, deps.pool, db, authzService));
   app.route("/", createSessionsRoute(deps.auth, deps.pool, authzService));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
