@@ -7,13 +7,40 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createApp } from "./app";
 import { createRedisClient } from "./lib/redis";
+import { createSessionGovernanceService } from "./modules/sessions/service";
 
 const TEST_BASE_URL = "http://localhost:3000";
 const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_auth";
 
+function applySetCookies(jar: Map<string, string>, setCookies: string[]): void {
+  for (const raw of setCookies) {
+    const parts = raw.split(";").map((part) => part.trim());
+    const [pair, ...attrs] = parts;
+    if (!pair) continue;
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const name = pair.slice(0, eqIndex);
+    const value = pair.slice(eqIndex + 1);
+    const isExpired = value === "" || attrs.some((attr) => attr.toLowerCase() === "max-age=0");
+
+    if (isExpired) {
+      jar.delete(name);
+    } else {
+      jar.set(name, value);
+    }
+  }
+}
+
+function serializeCookieJar(jar: Map<string, string>): string {
+  return Array.from(jar.entries())
+    .map(([name, value]) => `${name}=${value}`)
+    .join("; ");
+}
+
 function extractCookieHeader(response: Response): string {
-  const setCookies = response.headers.getSetCookie();
-  return setCookies.map((cookie) => cookie.split(";")[0]).join("; ");
+  const jar = new Map<string, string>();
+  applySetCookies(jar, response.headers.getSetCookie());
+  return serializeCookieJar(jar);
 }
 
 describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)", () => {
@@ -460,5 +487,252 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(missingTokenRes.status).toBe(400);
     const body = (await missingTokenRes.json()) as { code?: string };
     expect(body.code).toBe("MISSING_RESPONSE");
+  });
+
+  it("revokes sessions with zero cache delay on banUser and single/all session revocation", async () => {
+    const sessionGovernance = createSessionGovernanceService(auth);
+
+    const operator = await auth.api.createUser({
+      body: {
+        email: "operator@example.com",
+        password: "Password123!",
+        name: "Operator",
+        role: "admin",
+        data: { username: "operator" },
+      },
+    });
+    const bob = await auth.api.createUser({
+      body: {
+        email: "bob@example.com",
+        password: "Password123!",
+        name: "Bob",
+        data: { username: "bob", deptId: 20 },
+      },
+    });
+
+    const opSignIn = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.60",
+      },
+      body: JSON.stringify({ username: "operator", password: "Password123!" }),
+    });
+    expect(opSignIn.status).toBe(200);
+    const opHeaders = new Headers({ cookie: extractCookieHeader(opSignIn) });
+
+    // Bob creates two concurrent sessions
+    const bobSignIn1 = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.61",
+      },
+      body: JSON.stringify({ username: "bob", password: "Password123!" }),
+    });
+    const bobSignIn2 = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.62",
+      },
+      body: JSON.stringify({ username: "bob", password: "Password123!" }),
+    });
+    expect(bobSignIn1.status).toBe(200);
+    expect(bobSignIn2.status).toBe(200);
+    const bobCookie1 = extractCookieHeader(bobSignIn1);
+    const bobCookie2 = extractCookieHeader(bobSignIn2);
+
+    const bobMe1 = await app.request("/api/me", { headers: { cookie: bobCookie1 } });
+    const bobMe2 = await app.request("/api/me", { headers: { cookie: bobCookie2 } });
+    expect(bobMe1.status).toBe(200);
+    expect(bobMe2.status).toBe(200);
+    const bobMe1Body = (await bobMe1.json()) as { sessionId: string };
+
+    const bobSessions = await sessionGovernance.listUserSessions({
+      headers: opHeaders,
+      userId: bob.user.id,
+    });
+    expect(bobSessions.length).toBeGreaterThanOrEqual(2);
+
+    const session1 = bobSessions.find((s) => s.id === bobMe1Body.sessionId);
+    expect(session1).toBeDefined();
+
+    // Revoke only session1 -> cookie1 fails immediately on very next request, cookie2 stays active
+    await sessionGovernance.revokeUserSession({
+      headers: opHeaders,
+      sessionToken: session1!.token,
+    });
+
+    const afterRevoke1 = await app.request("/api/me", { headers: { cookie: bobCookie1 } });
+    const stillActive2 = await app.request("/api/me", { headers: { cookie: bobCookie2 } });
+    expect(afterRevoke1.status).toBe(401);
+    expect(stillActive2.status).toBe(200);
+
+    // Ban Bob -> remaining cookie2 immediately fails on very next request (zero cache window)
+    await sessionGovernance.banUser({
+      headers: opHeaders,
+      userId: bob.user.id,
+      banReason: "Account disabled by admin",
+    });
+
+    const afterBan2 = await app.request("/api/me", { headers: { cookie: bobCookie2 } });
+    expect([401, 403]).toContain(afterBan2.status);
+
+    // Banned user cannot sign in again
+    const blockedSignIn = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.63",
+      },
+      body: JSON.stringify({ username: "bob", password: "Password123!" }),
+    });
+    expect(blockedSignIn.status).toBe(403);
+
+    // Unban restores login ability and revokeUserSessions works cleanly
+    await sessionGovernance.unbanUser({
+      headers: opHeaders,
+      userId: bob.user.id,
+    });
+    const unbannedSignIn = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.64",
+      },
+      body: JSON.stringify({ username: "bob", password: "Password123!" }),
+    });
+    expect(unbannedSignIn.status).toBe(200);
+    const freshCookie = extractCookieHeader(unbannedSignIn);
+    expect((await app.request("/api/me", { headers: { cookie: freshCookie } })).status).toBe(200);
+
+    await sessionGovernance.revokeUserSessions({
+      headers: opHeaders,
+      userId: bob.user.id,
+    });
+    expect((await app.request("/api/me", { headers: { cookie: freshCookie } })).status).toBe(401);
+    expect(operator.user.id).toBeTruthy();
+  });
+
+  it("propagates impersonatedBy during Impersonation and restores operator session via POST /api/sessions/stop-impersonating", async () => {
+    const sessionGovernance = createSessionGovernanceService(auth);
+
+    const superAdmin = await auth.api.createUser({
+      body: {
+        email: "superop@example.com",
+        password: "Password123!",
+        name: "Super Operator",
+        role: "admin",
+        data: { username: "superop", deptId: 1 },
+      },
+    });
+    const targetUser = await auth.api.createUser({
+      body: {
+        email: "employee@example.com",
+        password: "Password123!",
+        name: "Employee",
+        data: { username: "employee", deptId: 42 },
+      },
+    });
+
+    const jar = new Map<string, string>();
+    const signInRes = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.70",
+      },
+      body: JSON.stringify({ username: "superop", password: "Password123!" }),
+    });
+    expect(signInRes.status).toBe(200);
+    applySetCookies(jar, signInRes.headers.getSetCookie());
+
+    // Calling stop-impersonating while NOT impersonating returns 400
+    const notImpersonatingRes = await app.request("/api/sessions/stop-impersonating", {
+      method: "POST",
+      headers: { cookie: serializeCookieJar(jar) },
+    });
+    expect(notImpersonatingRes.status).toBe(400);
+    expect(errorResponseSchema.parse(await notImpersonatingRes.json()).code).toBe(
+      ERROR_CODES.VALIDATION_ERROR,
+    );
+
+    const loginLogsBefore = await pool.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM sys_login_logs",
+    );
+
+    // Start impersonation through server-side governance service
+    const imp = await sessionGovernance.impersonateUser({
+      headers: new Headers({ cookie: serializeCookieJar(jar) }),
+      userId: targetUser.user.id,
+    });
+    applySetCookies(jar, imp.setCookies);
+    const impersonatedCookieHeader = serializeCookieJar(jar);
+
+    // Impersonation must NOT pollute sys_login_logs
+    const loginLogsAfter = await pool.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM sys_login_logs",
+    );
+    expect(loginLogsAfter.rows[0]?.count).toBe(loginLogsBefore.rows[0]?.count);
+
+    // /api/me shows target user identity + operator impersonatedBy trace
+    const impMeRes = await app.request("/api/me", {
+      headers: { cookie: impersonatedCookieHeader },
+    });
+    expect(impMeRes.status).toBe(200);
+    const impMe = (await impMeRes.json()) as {
+      userId: string;
+      username: string | null;
+      deptId: number | null;
+      impersonatedBy: string | null;
+    };
+    expect(impMe.userId).toBe(targetUser.user.id);
+    expect(impMe.username).toBe("employee");
+    expect(impMe.deptId).toBe(42);
+    expect(impMe.impersonatedBy).toBe(superAdmin.user.id);
+
+    // Stop impersonating via public authenticated OpenAPI endpoint
+    const stopRes = await app.request("/api/sessions/stop-impersonating", {
+      method: "POST",
+      headers: { cookie: impersonatedCookieHeader },
+    });
+    expect(stopRes.status).toBe(200);
+    const stopBody = (await stopRes.json()) as {
+      userId: string;
+      username: string | null;
+      impersonatedBy: string | null;
+    };
+    expect(stopBody.userId).toBe(superAdmin.user.id);
+    expect(stopBody.username).toBe("superop");
+    expect(stopBody.impersonatedBy).toBeNull();
+
+    applySetCookies(jar, stopRes.headers.getSetCookie());
+
+    // Restored cookies resolve back to original operator with impersonatedBy === null
+    const restoredMeRes = await app.request("/api/me", {
+      headers: { cookie: serializeCookieJar(jar) },
+    });
+    expect(restoredMeRes.status).toBe(200);
+    const restoredMe = (await restoredMeRes.json()) as {
+      userId: string;
+      username: string | null;
+      impersonatedBy: string | null;
+    };
+    expect(restoredMe.userId).toBe(superAdmin.user.id);
+    expect(restoredMe.username).toBe("superop");
+    expect(restoredMe.impersonatedBy).toBeNull();
+
+    // Old impersonation session token is immediately invalid
+    const staleImpMeRes = await app.request("/api/me", {
+      headers: { cookie: impersonatedCookieHeader },
+    });
+    expect(staleImpMeRes.status).toBe(401);
   });
 });

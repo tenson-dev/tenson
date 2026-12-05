@@ -11,6 +11,7 @@ import type { Pool } from "pg";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
+import { createSessionsRoute } from "./modules/sessions/route";
 
 export interface AppDeps {
   pool: Pool;
@@ -66,6 +67,7 @@ export function createApp(deps: AppDeps) {
 
   app.route("/", createHealthRoute(deps));
   app.route("/", createMeRoute(deps.auth));
+  app.route("/", createSessionsRoute(deps.auth));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(
