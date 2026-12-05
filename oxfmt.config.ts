@@ -18,6 +18,7 @@ export default defineConfig({
     "**/.output/**",
     "**/.tanstack/**",
     "**/.nitro/**",
+    "**/.source/**",
     "**/routeTree.gen.ts",
     "packages/api-client/src/generated/**",
     "packages/db/drizzle/**",

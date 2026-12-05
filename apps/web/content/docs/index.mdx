@@ -1,0 +1,49 @@
+---
+title: 项目概览
+description: TanStack Admin 的架构定位、核心能力、Monorepo 目录结构与演进路线。
+---
+
+**TanStack Admin** 是一个面向中大型团队的企业级 RBAC 后台管理平台 Monorepo，围绕 **层级组织树（Department）**、**动态角色权限（Role / Permission）**、**五级行级数据范围（Data Scope）** 与 **强治理会话（Session）** 构建，兼顾类型安全、工程规范与生产可运维性。
+
+## 技术栈总览
+
+| 分层                       | 技术选型                                                | 职责                                                              |
+| -------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------- |
+| 后端 API (`apps/api`)      | Hono + `@hono/zod-openapi` + Zod v4                     | 独立 REST API、参数/响应校验、Scalar `/reference` 文档            |
+| 身份认证 (`packages/auth`) | Better Auth (`./server` / `./client`)                   | 纯 HttpOnly Cookie 会话、封禁、限流、人机验证与模拟登录           |
+| 数据层 (`packages/db`)     | Drizzle ORM + PostgreSQL 17 (`ltree`) + Redis 7         | 关系建模、组织树索引、权限快照缓存与 `buildDataScopeFilter`       |
+| 后台工作台 (`apps/admin`)  | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui | 企业后台管理界面、静态路由权限守卫与强类型 API 调用               |
+| 官网与文档 (`apps/web`)    | Fumadocs + TanStack Start + Fumadocs MDX                | 静态预渲染官网、中文离线全文检索与 `/llms.txt` AI 文档输出        |
+| 工程质量                   | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest   | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试 |
+
+## Monorepo 目录结构
+
+```text
+tanstack-admin/
+├── apps/
+│   ├── admin/               # TanStack Start 后台工作台 (:3000)
+│   ├── api/                 # 独立 Hono + Better Auth REST API (:3001)
+│   └── web/                 # Fumadocs 项目官网与中文文档站 (:3002)
+├── packages/
+│   ├── shared/              # Zod v4 校验、错误码、PERMISSION_CATALOG、DataScope 枚举
+│   ├── db/                  # Drizzle Schema、迁移、ltree 工具与 buildDataScopeFilter
+│   ├── auth/                # Better Auth 服务端工厂 (./server) 与浏览器客户端 (./client)
+│   ├── api-client/          # 基于 OpenAPI 3.1 静态生成的强类型前端 SDK
+│   └── ui/                  # apps/admin 专用的 shadcn/ui 组件库
+├── docker/                  # PostgreSQL 初始化脚本与生产 Caddyfile
+├── docs/adr/                # 正式架构决策记录 (ADR-0001 ~ ADR-0007)
+└── GLOSSARY.md              # 项目统一领域术语表
+```
+
+## 单租户优先与演进路线
+
+依据 **ADR-0006**，平台采用清晰的两阶段交付策略，不在单租户代码路径中混入条件化的多租户分支：
+
+1. **单租户企业版（核心底座）**：优先交付基础设施与契约骨架、认证与会话治理、组织树与 RBAC / Data Scope、审计与系统运维模块（字典、系统配置、通知公告、定时任务、异步导出任务等）。
+2. **多租户 SaaS 版（独立演进阶段）**：在所有业务读写已统一收口于 Repository 与 `buildDataScopeFilter` 之后，再引入 Better Auth `organization()` 插件、`organization_id` 外键与 PostgreSQL RLS 作为租户级隔离底线。
+
+## 下一步阅读
+
+- 想要立刻在本地拉起环境？前往 [快速开始](/docs/getting-started)。
+- 想了解各模块背后的架构取舍？阅读 [系统架构与 ADR 导读](/docs/architecture)。
+- 想深入权限与数据安全边界？查看 [认证与会话治理](/docs/auth-and-sessions) 与 [组织树与 RBAC / Data Scope](/docs/org-rbac-datascope)。

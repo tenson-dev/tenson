@@ -1,0 +1,74 @@
+---
+title: 部署与托管指南
+description: apps/web 独立静态预渲染产物托管方案（Cloudflare Pages / Vercel / Nginx）与 api + admin + Caddy 生产部署拓扑。
+---
+
+遵循 **ADR-0007**，项目官网与文档站（`apps/web`）与后台生产拓扑（`api` + `admin` + `caddy`）彻底解耦，可按静态站点独立构建与发布。
+
+## 托管官网与文档站（`apps/web`）
+
+### 1. 构建静态预渲染产物
+
+`apps/web` 使用 TanStack Start 静态预渲染与 Nitro 预渲染管线，构建过程**不需要**连接 `apps/api`、PostgreSQL 或 Redis：
+
+```bash
+pnpm --filter web build
+```
+
+构建完成后，全部可托管静态资源输出在 `apps/web/.output/public/` 目录，包含：
+
+- 首页与文档页面完整预渲染 HTML（`index.html`、`docs/index.html`、`docs/*/index.html`）
+- 客户端静态搜索索引 `/api/search`（支持中文与英文分词）
+- 面向 AI 工具的文档清单与全文输出：`/llms.txt`、`/llms-full.txt`、`/docs.md` 与 `/docs/*.md`
+
+本地可直接预览生产静态产物：
+
+```bash
+pnpm --filter web start
+```
+
+### 2. 部署至 Cloudflare Pages / Vercel
+
+推荐将 `apps/web/.output/public` 直接部署至静态边缘托管平台：
+
+- **构建命令**：`pnpm --filter web build`
+- **输出目录**：`apps/web/.output/public`
+- **路由与静态资源**：所有首页与文档路由均已输出为目录 `index.html`，配合平台默认的 Clean URLs 即可直接访问（仓库内 `apps/web/serve.json` 提供了本地静态预览参考配置）。
+
+### 3. 自建 Nginx 静态托管示例
+
+若部署在自有服务器，可使用如下最小 Nginx 配置：
+
+```nginx
+server {
+    listen 80;
+    server_name docs.example.com;
+
+    root /var/www/tanstack-admin-web;
+    index index.html;
+
+    location = /api/search {
+        default_type application/json;
+        try_files /api/search =404;
+    }
+
+    location / {
+        try_files $uri $uri/ $uri/index.html =404;
+    }
+}
+```
+
+## 生产后台部署（`api` + `admin` + `caddy`）
+
+仓库根目录的 `docker-compose.yml` 与 `docker-compose.prod.yml` 专门面向后台生产服务编排，不耦合 `apps/web`：
+
+1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
+2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`，其余路径转发至 `admin:3000`。
+3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码。
+
+校验并启动生产编排：
+
+```bash
+pnpm prod:config
+pnpm prod:up
+```

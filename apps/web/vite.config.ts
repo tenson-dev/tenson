@@ -1,22 +1,56 @@
 import tailwindcss from "@tailwindcss/vite";
-import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import viteReact from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { fumadocsMdx } from "fumadocs-mdx/vite";
+import { nitro } from "nitro/vite";
+import { defineConfig, runnerImport } from "vite";
 
-const apiTarget =
-  process.env.API_PROXY_TARGET ?? `http://127.0.0.1:${process.env.API_PORT ?? "3001"}`;
+import type * as sourceModule from "./src/lib/source";
+
+const { docsLlms } = (
+  await runnerImport<typeof sourceModule>("./src/lib/source.ts", {
+    plugins: [fumadocsMdx()],
+    resolve: { tsconfigPaths: true },
+  })
+).module;
+
+const nitroRoutes: string[] = [...(await docsLlms.files())];
 
 export default defineConfig({
-  resolve: { tsconfigPaths: true },
   server: {
-    proxy: {
-      "/api": {
-        target: apiTarget,
-        changeOrigin: false,
-        xfwd: true,
+    port: 3002,
+  },
+  plugins: [
+    fumadocsMdx(),
+    tailwindcss(),
+    tanstackStart({
+      prerender: {
+        enabled: true,
+        crawlLinks: true,
+        failOnError: true,
       },
+
+      pages: [
+        {
+          path: "/",
+        },
+        {
+          path: "/docs",
+        },
+        {
+          path: "/api/search",
+        },
+      ],
+    }),
+    react(),
+    nitro({
+      prerender: { routes: nitroRoutes },
+    }),
+  ],
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      tslib: "tslib/tslib.es6.js",
     },
   },
-  plugins: [devtools(), tailwindcss(), tanstackStart(), viteReact()],
 });

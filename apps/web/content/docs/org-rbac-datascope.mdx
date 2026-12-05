@@ -1,0 +1,46 @@
+---
+title: 组织树与 RBAC / Data Scope
+description: PostgreSQL ltree 无限级部门树、五级行级数据范围、Redis 权限快照精准失效以及代码即权限目录。
+---
+
+本页汇总 **ADR-0004** 与 **ADR-0005** 落地的核心权限模型：从组织树存储、五级行级数据隔离，到事务提交后的 Redis **Authorization Snapshot** 失效与防提权校验。
+
+## PostgreSQL `ltree` 无限级组织树
+
+传统后台常使用逗号拼接的祖先字符串或递归 CTE 处理多级部门，既难索引也易在移动节点时产生数据漂移。TanStack Admin 采用 PostgreSQL 原生 `ltree` 类型：
+
+- **主键边界**：`sys_departments.id` 使用 `BIGINT` 保证 `ltree` 路径紧凑（例如 `1.12.48`），而 Better Auth `user.id` 保持 `TEXT`，所有用户外键（`sys_user_roles.user_id`、`created_by` 等）统一为 `TEXT`。
+- **GiST 索引子树查询**：查找某部门及全部子孙部门仅需单条 `ltree <@` 谓词，无需递归 CTE。
+- **事务级防循环原子移动**：部门变更父节点时通过 `DEPT_TREE_ADVISORY_LOCK_KEY` 获取 PostgreSQL 事务级 Advisory Lock，阻止并发移动交错，校验目标父节点不在当前子树内，并原子更新整个子树的 `ltree` 路径。
+
+## 五级 Data Scope 行级隔离
+
+每个 **Role** 绑定一条 **Data Scope** 规则；当一个 **User** 持有多个角色时，系统在应用层通过集中式的 `buildDataScopeFilter` 将全部有效规则做 **逻辑并集（OR Union）**，并且统一覆盖 **查询、更新、删除与管理变更**。
+
+| 枚举值           | 含义         | 说明                                                    |
+| ---------------- | ------------ | ------------------------------------------------------- |
+| `ALL`            | 全部数据     | 不附加部门或创建人过滤条件                              |
+| `CUSTOM`         | 自定义部门   | 仅允许访问角色在关联表中显式勾选的 `Department` 集合    |
+| `DEPT`           | 本部门数据   | 仅允许访问当前用户所属 `dept_id` 的记录                 |
+| `DEPT_AND_CHILD` | 本部门及以下 | 基于当前用户部门的 `ltree` 路径匹配本部门及全部子孙部门 |
+| `SELF`           | 仅本人数据   | 仅允许访问 `created_by` 等于当前 `user.id` 的记录       |
+
+### 安全底线（Fail-Closed）
+
+- **默认拒绝**：若用户未分配任何有效角色，或所有规则均为空（例如 `CUSTOM` 未绑定任何部门），`buildDataScopeFilter` 直接返回永假条件（`1 = 0`），绝不降级为全量可见。
+- **标准数据列约定**：所有需要行级隔离的业务表必须包含 `dept_id BIGINT NOT NULL` 与 `created_by TEXT NOT NULL`。
+- **Super Admin 绕过与保护**：持有内置 `super_admin` 角色的 **Super Admin** 绕过权限与数据范围限制；同时系统在服务层强制防提权——非 Super Admin 不能授予超出自身集合的权限，也不能修改、禁用或模拟 Super Admin。
+
+## Redis 权限快照（Authorization Snapshot）
+
+为避免每次 API 请求都多次联表查询角色、权限与部门路径，服务端将每个用户的有效授权信息聚合为 **Authorization Snapshot** 并缓存在 Redis：
+
+- **Key 规则**：`authz:user:{userId}`，默认 TTL `3600` 秒（`AUTHZ_SNAPSHOT_TTL_SECONDS`）。
+- **事务提交后精准失效**：所有角色权限变更、用户角色绑定调整与部门子树移动均通过 `AuthzInvalidationQueue` 收集受影响的 `userId`、`roleId` 或 `deptPath`，在数据库事务 **commit 之后** 批量删除对应快照键，既避免回滚导致的误删，也避免读写竞态下的脏缓存。
+- **无感刷新**：失效快照不会终止用户当前 **Session**，下一次请求会自动从数据库重建最新授权快照。
+
+## 代码即权限与静态路由（ADR-0005）
+
+- **单一真相源**：全部权限码统一声明在 `@workspace/shared` 的 `PERMISSIONS` 与 `PERMISSION_CATALOG` 中（按 `DIR` / `MENU` / `ACTION` 分层并保持父节点在前），由幂等种子脚本同步至 `sys_permissions` 供后台角色授权界面勾选。
+- **静态路由优势**：`apps/admin` 使用 TanStack Router 静态文件路由与前端菜单树，保障编译期路径类型推导、自动补全与 Tree-Shaking，不提供运行时动态拼装组件路径的“菜单管理 CRUD”。
+- **前后端职责划分**：前端 `beforeLoad` 路由守卫与 `<Can>` 按钮组件仅负责界面体验裁剪，`apps/api` 的 `requirePermission(...)` 与 `buildDataScopeFilter` 才是唯一可信的安全边界。

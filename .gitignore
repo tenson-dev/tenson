@@ -8,6 +8,7 @@ dist-ssr
 !.env.example
 .nitro
 .tanstack
+.source
 .wrangler
 .output
 .vinxi

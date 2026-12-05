@@ -5,6 +5,7 @@ pre-commit:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
       exclude:
         - "**/routeTree.gen.ts"
+        - "**/.source/**"
         - "packages/api-client/src/generated/**"
         - "packages/db/drizzle/**"
       run: pnpm exec oxlint --fix --no-error-on-unmatched-pattern {staged_files}
@@ -13,6 +14,7 @@ pre-commit:
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css,yml,yaml,md}"
       exclude:
         - "**/routeTree.gen.ts"
+        - "**/.source/**"
         - "packages/api-client/src/generated/**"
         - "packages/db/drizzle/**"
       run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}

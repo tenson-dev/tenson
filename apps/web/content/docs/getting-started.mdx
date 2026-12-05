@@ -1,0 +1,82 @@
+---
+title: 快速开始
+description: 5 分钟内完成本地依赖安装、Docker 基础设施启动、数据库迁移、默认 Super Admin 初始化与三端开发服务器启动。
+---
+
+本指南帮助你在本地完整运行 **TanStack Admin**，包括后端 API（`:3001`）、后台工作台（`:3000`）与独立文档站（`:3002`）。
+
+## 环境要求
+
+- **Node.js**：`>= 22.14.0`（支持原生 `process.loadEnvFile`）
+- **pnpm**：`11.25.0`（推荐通过 `corepack enable` 自动对齐 `packageManager`）
+- **Docker & Docker Compose**：用于本地启动 PostgreSQL 17、Redis 7、RustFS，以及运行 Testcontainers 集成测试
+
+## 1. 准备环境变量与依赖
+
+复制环境变量模板并安装工作区依赖：
+
+```bash
+cp .env.example .env
+pnpm install
+```
+
+默认 `.env.example` 已提供本地开箱即用的 PostgreSQL、Redis、RustFS 与开发密钥配置：
+
+- `APP_URL=http://localhost:3000`（本地由 Vite 同源代理 `/api` 至 `http://localhost:3001`）
+- `ADMIN_PORT=3000`、`API_PORT=3001`
+- `CAPTCHA_PROVIDER=turnstile`（本地当 `TURNSTILE_SECRET_KEY` 留空时自动跳过人机校验，便于开发联调）
+
+## 2. 启动基础设施并初始化数据库
+
+拉起本地 Docker 基础设施（PostgreSQL 17 + `ltree` 扩展、Redis 7、RustFS 对象存储及默认存储桶），再执行 Drizzle 迁移与幂等种子脚本：
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+`pnpm db:seed` 具有完全幂等性，会按顺序完成三项初始化：
+
+1. 创建根 **Department**（默认总部门）。
+2. 将 `@workspace/shared` 中的 `PERMISSION_CATALOG` 同步至 `sys_permissions`，并确保内置 `super_admin` 角色存在。
+3. 创建默认 **Super Admin** 用户（如已存在则跳过）：
+   - **用户名**：`admin`（可通过 `SEED_SUPER_ADMIN_USERNAME` 覆盖）
+   - **邮箱**：`admin@example.com`（可通过 `SEED_SUPER_ADMIN_EMAIL` 覆盖）
+   - **密码**：`Admin123!`（生产环境执行种子脚本必须显式提供 `SEED_SUPER_ADMIN_PASSWORD`）
+
+## 3. 启动本地开发服务
+
+日常开发后台业务时，启动 API 与 Admin 工作台：
+
+```bash
+pnpm dev
+```
+
+需要编辑或预览项目官网与文档站时，可单独启动 `apps/web`（不依赖 Docker、数据库或 Redis）：
+
+```bash
+pnpm dev:web
+```
+
+如需同时启动全部三个应用，运行 `pnpm dev:all`。
+
+## 本地服务入口速查
+
+| 服务                          | 本地地址                          | 说明                                                               |
+| ----------------------------- | --------------------------------- | ------------------------------------------------------------------ |
+| 后台工作台 (`apps/admin`)     | `http://localhost:3000`           | 日常访问入口，同源代理 `/api`、`/doc`、`/reference`                |
+| 后端服务 (`apps/api`)         | `http://localhost:3001`           | 独立 Hono REST API 与健康检查 `/api/health`                        |
+| Scalar 交互式 API 文档        | `http://localhost:3001/reference` | 基于 OpenAPI 3.1 `/doc` 渲染的实时接口调试界面                     |
+| 项目官网与文档站 (`apps/web`) | `http://localhost:3002`           | Fumadocs 首页 `/`、文档 `/docs`、搜索 `/api/search` 与 `/llms.txt` |
+
+## 4. 验证环境健康状态
+
+启动后可通过以下命令验证健康检查与全工作区工程门禁：
+
+```bash
+curl -s http://localhost:3001/api/health
+pnpm check
+pnpm test
+pnpm openapi:check
+```

@@ -1,6 +1,19 @@
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { RootProvider } from "fumadocs-ui/provider/tanstack";
 
-import appCss from "@workspace/ui/globals.css?url";
+import SearchDialog from "@/components/search";
+import { appDescription, appName, zhCnTranslations } from "@/lib/shared";
+
+import appCss from "@/styles/app.css?url";
+
+const i18nConfig = {
+  locale: "zh-CN",
+  translations: zhCnTranslations,
+};
+
+const searchConfig = {
+  SearchDialog,
+};
 
 export const Route = createRootRoute({
   head: () => ({
@@ -13,33 +26,31 @@ export const Route = createRootRoute({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "TanStack Start Starter",
+        title: `${appName} — 企业级 RBAC 后台管理平台`,
+      },
+      {
+        name: "description",
+        content: appDescription,
       },
     ],
     links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
+      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "stylesheet", href: appCss },
     ],
   }),
-  notFoundComponent: () => (
-    <main className="container mx-auto p-4 pt-16">
-      <h1>404</h1>
-      <p>The requested page could not be found.</p>
-    </main>
-  ),
-  shellComponent: RootDocument,
+  component: RootComponent,
 });
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootComponent() {
   return (
-    <html lang="en">
+    <html lang="zh-CN" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
-      <body>
-        {children}
+      <body className="flex min-h-screen flex-col">
+        <RootProvider i18n={i18nConfig} search={searchConfig}>
+          <Outlet />
+        </RootProvider>
         <Scripts />
       </body>
     </html>

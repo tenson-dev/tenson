@@ -1,0 +1,66 @@
+---
+title: API 契约、术语与开发规范
+description: OpenAPI 3.1 静态生成管线、Scalar 交互文档入口、领域术语约定以及全工作区测试与质量门禁。
+---
+
+本页说明 TanStack Admin 的接口契约流程、统一领域术语以及每次提交前必须通过的工程门禁。
+
+## OpenAPI 3.1 静态契约与前端 SDK（ADR-0002）
+
+为在大规模后台接口场景下兼顾类型安全与 TypeScript 编译速度，前后端采用 **静态 OpenAPI 契约生成** 而非 Hono RPC 链式泛型或 tRPC：
+
+1. **后端显式声明契约**：`apps/api` 的业务路由统一使用 `@hono/zod-openapi` + Zod v4 声明请求参数、请求体与响应 DTO，避免不小心把数据库敏感列直接透出。
+2. **导出与生成 SDK**：运行 `pnpm openapi:sync` 会从 `apps/api` 导出静态 `openapi.json`，并经由 `openapi-typescript` 生成扁平的 `.d.ts` 契约，供 `packages/api-client`（`openapi-fetch` + `openapi-react-query`）在 `apps/admin` 中消费。
+3. **零漂移检查**：CI 与本地提交前通过 `pnpm openapi:check` 校验生成的客户端文件与后端路由定义完全一致。
+
+### 交互式 API 文档（Scalar）
+
+`apps/web` 与 `apps/api` 保持构建与运行时完全解耦（不内置 `fumadocs-openapi`）。如需在线浏览和调试实时 REST 接口，请启动 `apps/api` 后直接访问其内置的 Scalar 交互文档：
+
+- **本地直连 API**：`http://localhost:3001/reference`（原始 OpenAPI 3.1 JSON 位于 `/doc`）
+- **通过 Admin 同源代理**：`http://localhost:3000/reference`
+- **生产环境**：`https://<你的后台域名>/reference`（由 `docker/caddy/Caddyfile.prod` 自动路由至 `api:3001`）
+
+### 统一错误响应格式
+
+所有 `apps/api` 错误响应均携带 `X-Request-Id` 响应头，并返回结构化 JSON：
+
+```json
+{
+  "code": "FORBIDDEN",
+  "message": "错误描述信息",
+  "requestId": "c1f8a92b-..."
+}
+```
+
+常见错误码统一定义在 `@workspace/shared` 的 `ERROR_CODES` 中（包括 `VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`SERVICE_UNAVAILABLE`、`INTERNAL_ERROR`）。
+
+## 统一领域术语（GLOSSARY.md）
+
+为了保证代码、数据库表、API 契约与文档表达一致，所有贡献均应遵循根目录 `GLOSSARY.md` 的术语规范：
+
+| 规范术语                   | 推荐中文                 | 应避免的混用词                     |
+| -------------------------- | ------------------------ | ---------------------------------- |
+| **User**                   | 用户                     | Account / 账号 / Member / Employee |
+| **Session**                | 会话                     | Token / Login state                |
+| **Super Admin**            | 超级管理员 / Super Admin | Root / System user                 |
+| **Impersonation**          | 模拟登录                 | Proxy login / Switch user          |
+| **Role**                   | 角色                     | Group / Profile                    |
+| **Permission**             | 权限                     | Privilege / ACL / Menu item        |
+| **Authorization Snapshot** | 权限快照                 | Permission cache / Session claims  |
+| **Department**             | 部门                     | Org unit / Team / Branch           |
+| **Data Scope**             | 数据范围 / Data Scope    | Row permission / Visibility filter |
+| **Tenant**                 | 租户（多租户版预留）     | Workspace / Company                |
+
+## 测试与工程质量门禁
+
+- **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）与 Redis 7 容器运行集成测试，验证组织树防循环移动、五级 Data Scope、防提权、封禁与模拟登录等核心安全不变量。
+- **前端组件库维护**：新增 shadcn/ui 组件请针对 `apps/admin` 执行 `pnpm dlx shadcn@latest add <component> -c apps/admin`，生成的组件位于 `packages/ui/src/components`；`apps/web` 独立使用 `fumadocs-ui`。
+- **提交前全量门禁**：
+
+```bash
+pnpm check          # Oxfmt 格式检查 + Oxlint (type-aware) + 全工作区 tsc --noEmit
+pnpm test           # 全工作区单元测试与集成测试
+pnpm build          # 全工作区构建（含 apps/web 静态预渲染）
+pnpm openapi:check  # OpenAPI 静态契约零漂移校验
+```
