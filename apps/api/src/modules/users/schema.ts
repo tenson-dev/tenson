@@ -1,0 +1,99 @@
+import { z } from "@hono/zod-openapi";
+
+export const userStatusFilterSchema = z.enum(["active", "disabled"]);
+
+export const userItemSchema = z
+  .object({
+    id: z.string(),
+    username: z.string().nullable(),
+    name: z.string(),
+    email: z.string(),
+    deptId: z.number().int().nullable(),
+    deptName: z.string().nullable(),
+    banned: z.boolean(),
+    banReason: z.string().nullable(),
+    isSuperAdmin: z.boolean(),
+    roleIds: z.array(z.number().int()),
+    roleNames: z.array(z.string()),
+    createdBy: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .openapi("UserItem");
+
+export const userListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  keyword: z.string().trim().optional(),
+  deptId: z.coerce.number().int().positive().optional(),
+  status: userStatusFilterSchema.optional(),
+  sortBy: z.enum(["createdAt", "name", "username"]).default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export const userListResponseSchema = z
+  .object({
+    items: z.array(userItemSchema),
+    total: z.number().int().min(0),
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1),
+  })
+  .openapi("UserListResponse");
+
+export const userIdParamSchema = z.object({
+  id: z.string().trim().min(1),
+});
+
+export const createUserBodySchema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .min(3, "用户名至少 3 个字符")
+      .max(30)
+      .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符"),
+    name: z.string().trim().min(1, "姓名不能为空").max(100),
+    email: z.email("请输入合法的邮箱地址"),
+    password: z.string().min(8, "初始密码至少 8 位").max(128),
+    deptId: z.number().int().positive("请选择归属部门"),
+    roleIds: z.array(z.number().int().positive()).default([]),
+  })
+  .openapi("CreateUserBody");
+
+export const updateUserBodySchema = z
+  .object({
+    name: z.string().trim().min(1, "姓名不能为空").max(100).optional(),
+    email: z.email("请输入合法的邮箱地址").optional(),
+    deptId: z.number().int().positive().optional(),
+    roleIds: z.array(z.number().int().positive()).optional(),
+  })
+  .refine(
+    (data) =>
+      data.name !== undefined ||
+      data.email !== undefined ||
+      data.deptId !== undefined ||
+      data.roleIds !== undefined,
+    { message: "至少提供一项待修改字段" },
+  )
+  .openapi("UpdateUserBody");
+
+export const updateUserStatusBodySchema = z
+  .object({
+    banned: z.boolean(),
+    banReason: z.string().trim().max(200).optional(),
+  })
+  .openapi("UpdateUserStatusBody");
+
+export const resetUserPasswordBodySchema = z
+  .object({
+    newPassword: z.string().min(8, "新密码至少 8 位").max(128),
+  })
+  .openapi("ResetUserPasswordBody");
+
+export const resetUserPasswordResponseSchema = z
+  .object({
+    success: z.boolean(),
+  })
+  .openapi("ResetUserPasswordResponse");
+
+export type UserItemDto = z.infer<typeof userItemSchema>;

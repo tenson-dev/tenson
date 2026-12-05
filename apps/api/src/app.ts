@@ -19,6 +19,7 @@ import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
+import { createUsersRoute } from "./modules/users/route";
 
 export interface AppDeps {
   pool: Pool;
@@ -88,6 +89,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createAuthzRoute(deps.auth, deps.pool, authzService));
   app.route("/", createDepartmentsRoute(deps.auth, deps.pool, db, authzService));
   app.route("/", createRolesRoute(deps.auth, deps.pool, db, authzService));
+  app.route("/", createUsersRoute(deps.auth, deps.pool, db, authzService));
   app.route("/", createSessionsRoute(deps.auth, deps.pool, authzService));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
