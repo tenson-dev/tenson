@@ -11,10 +11,13 @@ describe("sanitizeRedirectTarget", () => {
     expect(sanitizeRedirectTarget("/settings/profile#security")).toBe("/settings/profile#security");
   });
 
-  it("rejects external origins, protocol-relative URLs, backslash tricks, and schemes", () => {
+  it("rejects external origins, protocol-relative URLs, dot-segment bypasses, backslash tricks, and schemes", () => {
     expect(sanitizeRedirectTarget("https://evil.com/phish")).toBe("/");
     expect(sanitizeRedirectTarget("http://evil.com")).toBe("/");
     expect(sanitizeRedirectTarget("//evil.com/steal")).toBe("/");
+    expect(sanitizeRedirectTarget("/..//evil.com")).toBe("/");
+    expect(sanitizeRedirectTarget("/.//evil.com")).toBe("/");
+    expect(sanitizeRedirectTarget("/a/..//evil.com")).toBe("/");
     expect(sanitizeRedirectTarget("/\\evil.com")).toBe("/");
     expect(sanitizeRedirectTarget("javascript:alert(1)")).toBe("/");
     expect(sanitizeRedirectTarget("data:text/html,<script>alert(1)</script>")).toBe("/");
@@ -26,6 +29,9 @@ describe("sanitizeRedirectTarget", () => {
     expect(sanitizeRedirectTarget(undefined)).toBe("/");
     expect(sanitizeRedirectTarget(null)).toBe("/");
     expect(sanitizeRedirectTarget("/login")).toBe("/");
+    expect(sanitizeRedirectTarget("/login/")).toBe("/");
+    expect(sanitizeRedirectTarget("/LOGIN")).toBe("/");
+    expect(sanitizeRedirectTarget("/login/callback")).toBe("/");
     expect(sanitizeRedirectTarget("/login?redirect=/users")).toBe("/");
   });
 });

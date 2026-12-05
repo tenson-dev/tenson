@@ -1,9 +1,9 @@
 import { createRoute } from "@hono/zod-openapi";
 import type { AuthInstance } from "@workspace/auth/server";
-import { ERROR_CODES } from "@workspace/shared";
+import type { Pool } from "pg";
 
 import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
-import { createAuthMiddleware } from "../../middlewares/auth";
+import { createAuthMiddleware, requireAuthContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema } from "./schema";
 
 const getCurrentSessionRoute = createRoute({
@@ -39,24 +39,14 @@ const getCurrentSessionRoute = createRoute({
   },
 });
 
-export function createMeRoute(auth: AuthInstance) {
+export function createMeRoute(auth: AuthInstance, pool: Pool) {
   const router = createOpenAPIApp();
-  const authMiddleware = createAuthMiddleware(auth);
+  const authMiddleware = createAuthMiddleware({ auth, pool });
 
   router.use("/api/me", authMiddleware);
 
   router.openapi(getCurrentSessionRoute, (c) => {
-    const authCtx = c.get("auth");
-    if (!authCtx) {
-      return c.json(
-        {
-          code: ERROR_CODES.UNAUTHORIZED,
-          message: "Unauthorized",
-          requestId: c.get("requestId"),
-        },
-        401,
-      );
-    }
+    const authCtx = requireAuthContext(c);
 
     return c.json(
       {

@@ -9,6 +9,7 @@ import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
+import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
 import { createSessionsRoute } from "./modules/sessions/route";
@@ -17,6 +18,7 @@ export interface AppDeps {
   pool: Pool;
   redis: Redis;
   auth: AuthInstance;
+  captchaPublicConfig?: PublicCaptchaConfig;
 }
 
 function mapStatusToErrorCode(status: number): ErrorCode {
@@ -50,24 +52,30 @@ export function createApp(deps: AppDeps) {
     await next();
   });
 
-  // Block external direct calls to Better Auth admin endpoints (ADR-0003).
-  app.all("/api/auth/admin/*", (c) =>
-    c.json(
-      {
-        code: ERROR_CODES.FORBIDDEN,
-        message: "Direct access to Better Auth admin endpoints is forbidden",
-        requestId: c.get("requestId"),
-      },
-      403,
-    ),
-  );
+  // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
+  app.use("/api/auth/*", async (c, next) => {
+    const normalizedPath = c.req.path.replace(/\/{2,}/g, "/").toLowerCase();
+    if (normalizedPath === "/api/auth/admin" || normalizedPath.startsWith("/api/auth/admin/")) {
+      return c.json(
+        {
+          code: ERROR_CODES.FORBIDDEN,
+          message: "Direct access to Better Auth admin endpoints is forbidden",
+          requestId: c.get("requestId"),
+        },
+        403,
+      );
+    }
+    await next();
+    return undefined;
+  });
 
   // Mount Better Auth handler for sign-in, sign-out, session, etc.
   app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
 
   app.route("/", createHealthRoute(deps));
-  app.route("/", createMeRoute(deps.auth));
-  app.route("/", createSessionsRoute(deps.auth));
+  app.route("/", createAuthConfigRoute(deps.captchaPublicConfig));
+  app.route("/", createMeRoute(deps.auth, deps.pool));
+  app.route("/", createSessionsRoute(deps.auth, deps.pool));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(

@@ -1,16 +1,16 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-function listSourceFiles(dir: string): string[] {
+function listFiles(dir: string, extensionPattern: RegExp): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
     const fullPath = resolve(dir, entry);
     const stat = statSync(fullPath);
     if (stat.isDirectory()) {
-      results.push(...listSourceFiles(fullPath));
-    } else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry)) {
+      results.push(...listFiles(fullPath, extensionPattern));
+    } else if (extensionPattern.test(entry)) {
       results.push(fullPath);
     }
   }
@@ -37,9 +37,9 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
   it("never imports server-only auth, database, or redis modules in apps/admin/src", () => {
     const srcDir = resolve(import.meta.dirname, "..");
     const forbiddenImport =
-      /(?:from|import)\s+["'](?:@workspace\/auth\/server|@workspace\/db|pg|ioredis|better-auth\/adapters)(?:\/|["'])/;
+      /(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["'](?:@workspace\/auth\/server|@workspace\/db|pg|ioredis|better-auth\/adapters|better-auth(?:\/(?!client|react))?)(?:\/|["'])/;
 
-    for (const filePath of listSourceFiles(srcDir)) {
+    for (const filePath of listFiles(srcDir, /\.(ts|tsx|js|jsx|mjs|cjs)$/)) {
       if (filePath.endsWith(".test.ts") || filePath.endsWith(".test.tsx")) {
         continue;
       }
@@ -59,5 +59,31 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
     expect(authPkg.exports?.["."]).toBeUndefined();
     expect(authPkg.exports?.["./server"]).toBeDefined();
     expect(authPkg.exports?.["./client"]).toBeDefined();
+  });
+
+  it("verifies compiled apps/admin/dist contains zero server auth, database, or redis leaks when built", () => {
+    const distDir = resolve(import.meta.dirname, "../../dist");
+    if (!existsSync(distDir)) {
+      return;
+    }
+
+    const forbiddenBundleToken =
+      /@workspace\/auth\/server|better-auth\/adapters|drizzle-orm|pg-pool|ioredis/;
+    for (const filePath of listFiles(distDir, /\.(js|mjs|cjs)$/)) {
+      const content = readFileSync(filePath, "utf8");
+      expect(content, `Server-only code leaked into bundle ${filePath}`).not.toMatch(
+        forbiddenBundleToken,
+      );
+    }
+
+    const clientDistDir = resolve(distDir, "client");
+    if (existsSync(clientDistDir)) {
+      for (const filePath of listFiles(clientDistDir, /\.(js|mjs|cjs)$/)) {
+        const content = readFileSync(filePath, "utf8");
+        expect(content, `SSR-only helper leaked into client bundle ${filePath}`).not.toContain(
+          "getRequestHeader",
+        );
+      }
+    }
   });
 });

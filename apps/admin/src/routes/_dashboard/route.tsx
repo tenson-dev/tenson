@@ -37,7 +37,11 @@ function DashboardLayout() {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
-      await authClient.signOut();
+      const result = await authClient.signOut();
+      if (result.error) {
+        toast.error(result.error.message || "退出登录失败，请稍后重试");
+        return;
+      }
       queryClient.clear();
       toast.success("已安全退出登录");
       await router.navigate({ to: "/login", replace: true });
@@ -57,7 +61,7 @@ function DashboardLayout() {
         return;
       }
       queryClient.clear();
-      toast.success("已结束模拟登录，恢复原管理员会话");
+      toast.success("已结束模拟登录，恢复原用户会话");
       await router.invalidate();
     } catch {
       toast.error("无法连接服务端，请稍后重试");

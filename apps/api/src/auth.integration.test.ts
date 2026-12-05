@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { createAuth } from "@workspace/auth/server";
@@ -69,7 +72,12 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       secret: TEST_SECRET,
       baseURL: TEST_BASE_URL,
     });
-    app = createApp({ pool, redis, auth });
+    app = createApp({
+      pool,
+      redis,
+      auth,
+      captchaPublicConfig: { provider: "none", siteKey: null },
+    });
 
     await auth.api.createUser({
       body: {
@@ -98,11 +106,18 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(anonRes.status).toBe(401);
     expect(errorResponseSchema.parse(await anonRes.json()).code).toBe(ERROR_CODES.UNAUTHORIZED);
 
+    const configRes = await app.request("/api/auth-config");
+    expect(configRes.status).toBe(200);
+    expect(await configRes.json()).toEqual({
+      captcha: { provider: "none", siteKey: null },
+    });
+
     const signInRes = await app.request("/api/auth/sign-in/username", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.1",
       },
       body: JSON.stringify({
         username: "alice",
@@ -145,12 +160,13 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(afterSignOutRes.status).toBe(401);
   });
 
-  it("rejects public sign-up attempts", async () => {
+  it("rejects public sign-up and unauthenticated username enumeration attempts", async () => {
     const signUpRes = await app.request("/api/auth/sign-up/email", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.2",
       },
       body: JSON.stringify({
         email: "intruder@example.com",
@@ -161,14 +177,26 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     expect(signUpRes.status).toBeGreaterThanOrEqual(400);
     expect(signUpRes.status).toBeLessThan(500);
+
+    const enumRes = await app.request("/api/auth/is-username-available", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.2",
+      },
+      body: JSON.stringify({ username: "alice" }),
+    });
+    expect([403, 404]).toContain(enumRes.status);
   });
 
-  it("blocks external direct calls to /api/auth/admin/* with 403", async () => {
+  it("blocks external direct calls to /api/auth/admin/* (including normalized slash/case variants) with unified 403", async () => {
     const signInRes = await app.request("/api/auth/sign-in/username", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.3",
       },
       body: JSON.stringify({
         username: "alice",
@@ -177,12 +205,18 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     const cookie = extractCookieHeader(signInRes);
 
-    const adminRes = await app.request("/api/auth/admin/list-users", {
-      method: "GET",
-      headers: { cookie, origin: TEST_BASE_URL },
-    });
-    expect(adminRes.status).toBe(403);
-    expect(errorResponseSchema.parse(await adminRes.json()).code).toBe(ERROR_CODES.FORBIDDEN);
+    for (const path of [
+      "/api/auth/admin/list-users",
+      "/api/auth//admin/list-users",
+      "/api/auth/ADMIN/list-users",
+    ]) {
+      const adminRes = await app.request(path, {
+        method: "GET",
+        headers: { cookie, origin: TEST_BASE_URL },
+      });
+      expect(adminRes.status).toBe(403);
+      expect(errorResponseSchema.parse(await adminRes.json()).code).toBe(ERROR_CODES.FORBIDDEN);
+    }
 
     const banRes = await app.request("/api/auth/admin/ban-user", {
       method: "POST",
@@ -202,6 +236,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       headers: {
         "content-type": "application/json",
         origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.4",
       },
       body: JSON.stringify({
         username: "alice",
@@ -210,20 +245,21 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     const cookie = extractCookieHeader(signInRes);
 
-    const updateRes = await app.request("/api/auth/update-user", {
-      method: "POST",
-      headers: {
-        cookie,
-        origin: TEST_BASE_URL,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        name: "Alice Updated",
-        deptId: 999,
-      }),
-    });
-    // Better Auth either rejects disallowed input:false fields (400) or ignores them; either way deptId must stay 10.
-    expect([200, 400]).toContain(updateRes.status);
+    for (const tamperedDeptId of [999, 0, null]) {
+      const updateRes = await app.request("/api/auth/update-user", {
+        method: "POST",
+        headers: {
+          cookie,
+          origin: TEST_BASE_URL,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "Alice Updated",
+          deptId: tamperedDeptId,
+        }),
+      });
+      expect([200, 400]).toContain(updateRes.status);
+    }
 
     const meRes = await app.request("/api/me", {
       headers: { cookie },
@@ -250,6 +286,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       headers: {
         "content-type": "application/json",
         origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.5",
       },
       body: JSON.stringify({
         username: "bannedcheck",
@@ -259,7 +296,6 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(signInRes.status).toBe(200);
     const cookie = extractCookieHeader(signInRes);
 
-    // Simulate a session payload whose user is marked banned (e.g., before session purge).
     await pool.query('UPDATE "user" SET banned = true, ban_reason = $1 WHERE id = $2', [
       "Policy violation",
       created.user.id,
@@ -281,10 +317,12 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       headers: { cookie },
     });
     expect(meRes.status).toBe(403);
-    expect(errorResponseSchema.parse(await meRes.json()).code).toBe(ERROR_CODES.FORBIDDEN);
+    const meErr = errorResponseSchema.parse(await meRes.json());
+    expect(meErr.code).toBe(ERROR_CODES.FORBIDDEN);
+    expect(meErr.message).toBe("User disabled");
   });
 
-  it("writes Login Logs for success, wrong password, unknown username, and banned user with proxied IP and UA", async () => {
+  it("writes Login Logs accurately and blocks cross-field identifier forgery on email sign-in", async () => {
     await pool.query("DELETE FROM sys_login_logs");
 
     const aliceRow = await pool.query<{ id: string }>('SELECT id FROM "user" WHERE username = $1', [
@@ -353,7 +391,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       },
     });
     await pool.query('UPDATE "user" SET banned = true, ban_reason = $1 WHERE id = $2', [
-      "Account suspended",
+      "User suspended",
       bannedUser.user.id,
     ]);
 
@@ -372,6 +410,23 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     expect(bannedRes.status).toBe(403);
 
+    // 5. Email sign-in with forged extra `username` field must log the email, NOT alice
+    const forgedEmailRes = await app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.13",
+        "user-agent": "ForgeryAttempt/1.0",
+      },
+      body: JSON.stringify({
+        email: "nobody@example.com",
+        username: "alice",
+        password: "WrongPassword!",
+      }),
+    });
+    expect(forgedEmailRes.status).toBe(401);
+
     const logsResult = await pool.query<{
       username: string;
       user_id: string | null;
@@ -383,7 +438,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       "SELECT username, user_id, status, fail_reason, ip, user_agent FROM sys_login_logs ORDER BY id ASC",
     );
 
-    expect(logsResult.rows).toHaveLength(4);
+    expect(logsResult.rows).toHaveLength(5);
 
     expect(logsResult.rows[0]).toMatchObject({
       username: "alice",
@@ -420,9 +475,18 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       user_agent: "BannedClient/3.0",
     });
     expect(logsResult.rows[3]?.fail_reason).toContain("BANNED_USER");
+
+    expect(logsResult.rows[4]).toMatchObject({
+      username: "nobody@example.com",
+      user_id: null,
+      status: "failure",
+      ip: "203.0.113.13",
+      user_agent: "ForgeryAttempt/1.0",
+    });
+    expect(logsResult.rows[4]?.fail_reason).toContain("INVALID_EMAIL_OR_PASSWORD");
   });
 
-  it("enforces Redis-backed rateLimit and returns 429 on repeated login failures from the same IP", async () => {
+  it("enforces Redis-backed per-IP rateLimit and returns 429 without blocking other IPs", async () => {
     const strictAuth = createAuth({
       db,
       redis,
@@ -436,6 +500,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     const strictApp = createApp({ pool, redis, auth: strictAuth });
     const attackerIp = "203.0.113.99";
+    const innocentIp = "203.0.113.100";
 
     const statuses: number[] = [];
     for (let i = 0; i < 4; i++) {
@@ -456,41 +521,141 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
 
     expect(statuses.slice(0, 3)).toEqual([401, 401, 401]);
     expect(statuses[3]).toBe(429);
-  });
 
-  it("enforces Cloudflare Turnstile CAPTCHA when secretKey is configured and skips when omitted", async () => {
-    const captchaAuth = createAuth({
-      db,
-      redis,
-      secret: TEST_SECRET,
-      baseURL: TEST_BASE_URL,
-      captcha: {
-        provider: "cloudflare-turnstile",
-        secretKey: "1x0000000000000000000000000000000AA",
-      },
-    });
-    const captchaApp = createApp({ pool, redis, auth: captchaAuth });
-
-    const missingTokenRes = await captchaApp.request("/api/auth/sign-in/username", {
+    // Another IP remains unblocked
+    const innocentRes = await strictApp.request("/api/auth/sign-in/username", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: TEST_BASE_URL,
-        "x-forwarded-for": "203.0.113.55",
+        "x-forwarded-for": innocentIp,
       },
       body: JSON.stringify({
         username: "alice",
-        password: "Password123!",
+        password: "WrongPassword!",
       }),
     });
+    expect(innocentRes.status).toBe(401);
+  });
 
-    expect(missingTokenRes.status).toBe(400);
-    const body = (await missingTokenRes.json()) as { code?: string };
-    expect(body.code).toBe("MISSING_RESPONSE");
+  it("enforces Turnstile CAPTCHA verification (missing/invalid/valid tokens) and fails fast on reserved ALTCHA", async () => {
+    expect(() =>
+      createAuth({
+        db,
+        redis,
+        secret: TEST_SECRET,
+        baseURL: TEST_BASE_URL,
+        captcha: { provider: "altcha", hmacKey: "reserved-hmac-key" },
+      }),
+    ).toThrow(/ALTCHA/);
+
+    const mockTurnstile = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const rawBody = Buffer.concat(chunks).toString("utf8");
+        let token: string | null = null;
+        try {
+          const parsed = JSON.parse(rawBody) as { response?: unknown };
+          token = typeof parsed.response === "string" ? parsed.response : null;
+        } catch {
+          token = new URLSearchParams(rawBody).get("response");
+        }
+        const ok = token === "valid-turnstile-token";
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify(
+            ok ? { success: true } : { success: false, "error-codes": ["invalid-input-response"] },
+          ),
+        );
+      });
+    });
+
+    await new Promise<void>((resolvePromise) => {
+      mockTurnstile.listen(0, "127.0.0.1", () => resolvePromise());
+    });
+
+    try {
+      const address = mockTurnstile.address() as AddressInfo;
+      const verifyUrl = `http://127.0.0.1:${address.port}/siteverify`;
+
+      const captchaAuth = createAuth({
+        db,
+        redis,
+        secret: TEST_SECRET,
+        baseURL: TEST_BASE_URL,
+        captcha: {
+          provider: "cloudflare-turnstile",
+          secretKey: "1x0000000000000000000000000000000AA",
+          siteVerifyURLOverride: verifyUrl,
+        },
+      });
+      const captchaApp = createApp({
+        pool,
+        redis,
+        auth: captchaAuth,
+        captchaPublicConfig: {
+          provider: "cloudflare-turnstile",
+          siteKey: "1x00000000000000000000AA",
+        },
+      });
+
+      const cfgRes = await captchaApp.request("/api/auth-config");
+      expect(cfgRes.status).toBe(200);
+      expect(await cfgRes.json()).toEqual({
+        captcha: {
+          provider: "cloudflare-turnstile",
+          siteKey: "1x00000000000000000000AA",
+        },
+      });
+
+      // Missing token -> 400
+      const missingRes = await captchaApp.request("/api/auth/sign-in/username", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: TEST_BASE_URL,
+          "x-forwarded-for": "203.0.113.55",
+        },
+        body: JSON.stringify({ username: "alice", password: "Password123!" }),
+      });
+      expect(missingRes.status).toBe(400);
+      expect(((await missingRes.json()) as { code?: string }).code).toBe("MISSING_RESPONSE");
+
+      // Invalid token -> 403
+      const invalidRes = await captchaApp.request("/api/auth/sign-in/username", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: TEST_BASE_URL,
+          "x-forwarded-for": "203.0.113.56",
+          "x-captcha-response": "bad-token",
+        },
+        body: JSON.stringify({ username: "alice", password: "Password123!" }),
+      });
+      expect(invalidRes.status).toBe(403);
+
+      // Valid token -> 200
+      const validRes = await captchaApp.request("/api/auth/sign-in/username", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: TEST_BASE_URL,
+          "x-forwarded-for": "203.0.113.57",
+          "x-captcha-response": "valid-turnstile-token",
+        },
+        body: JSON.stringify({ username: "alice", password: "Password123!" }),
+      });
+      expect(validRes.status).toBe(200);
+    } finally {
+      await new Promise<void>((resolvePromise) => {
+        mockTurnstile.close(() => resolvePromise());
+      });
+    }
   });
 
   it("revokes sessions with zero cache delay on banUser and single/all session revocation", async () => {
-    const sessionGovernance = createSessionGovernanceService(auth);
+    const sessionGovernance = createSessionGovernanceService(auth, pool);
 
     const operator = await auth.api.createUser({
       body: {
@@ -522,7 +687,6 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(opSignIn.status).toBe(200);
     const opHeaders = new Headers({ cookie: extractCookieHeader(opSignIn) });
 
-    // Bob creates two concurrent sessions
     const bobSignIn1 = await app.request("/api/auth/sign-in/username", {
       method: "POST",
       headers: {
@@ -561,7 +725,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     const session1 = bobSessions.find((s) => s.id === bobMe1Body.sessionId);
     expect(session1).toBeDefined();
 
-    // Revoke only session1 -> cookie1 fails immediately on very next request, cookie2 stays active
+    // Revoke only session1 -> cookie1 fails immediately, cookie2 stays active
     await sessionGovernance.revokeUserSession({
       headers: opHeaders,
       sessionToken: session1!.token,
@@ -576,7 +740,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     await sessionGovernance.banUser({
       headers: opHeaders,
       userId: bob.user.id,
-      banReason: "Account disabled by admin",
+      banReason: "User disabled by operator",
     });
 
     const afterBan2 = await app.request("/api/me", { headers: { cookie: bobCookie2 } });
@@ -620,8 +784,8 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(operator.user.id).toBeTruthy();
   });
 
-  it("propagates impersonatedBy during Impersonation and restores operator session via POST /api/sessions/stop-impersonating", async () => {
-    const sessionGovernance = createSessionGovernanceService(auth);
+  it("propagates impersonatedBy, handles target ban escape, and immediately kills impersonation if operator is banned", async () => {
+    const sessionGovernance = createSessionGovernanceService(auth, pool);
 
     const superAdmin = await auth.api.createUser({
       body: {
@@ -632,12 +796,21 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
         data: { username: "superop", deptId: 1 },
       },
     });
+    const delegateOp = await auth.api.createUser({
+      body: {
+        email: "delegateop@example.com",
+        password: "Password123!",
+        name: "Delegate Operator",
+        role: "admin",
+        data: { username: "delegateop", deptId: 2 },
+      },
+    });
     const targetUser = await auth.api.createUser({
       body: {
-        email: "employee@example.com",
+        email: "targetuser@example.com",
         password: "Password123!",
-        name: "Employee",
-        data: { username: "employee", deptId: 42 },
+        name: "Target User",
+        data: { username: "targetuser", deptId: 42 },
       },
     });
 
@@ -694,11 +867,12 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       impersonatedBy: string | null;
     };
     expect(impMe.userId).toBe(targetUser.user.id);
-    expect(impMe.username).toBe("employee");
+    expect(impMe.username).toBe("targetuser");
     expect(impMe.deptId).toBe(42);
     expect(impMe.impersonatedBy).toBe(superAdmin.user.id);
 
-    // Stop impersonating via public authenticated OpenAPI endpoint
+    // Even if target user becomes banned mid-impersonation, operator can still stop impersonating
+    await pool.query('UPDATE "user" SET banned = true WHERE id = $1', [targetUser.user.id]);
     const stopRes = await app.request("/api/sessions/stop-impersonating", {
       method: "POST",
       headers: { cookie: impersonatedCookieHeader },
@@ -712,7 +886,6 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(stopBody.userId).toBe(superAdmin.user.id);
     expect(stopBody.username).toBe("superop");
     expect(stopBody.impersonatedBy).toBeNull();
-
     applySetCookies(jar, stopRes.headers.getSetCookie());
 
     // Restored cookies resolve back to original operator with impersonatedBy === null
@@ -720,19 +893,47 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       headers: { cookie: serializeCookieJar(jar) },
     });
     expect(restoredMeRes.status).toBe(200);
-    const restoredMe = (await restoredMeRes.json()) as {
-      userId: string;
-      username: string | null;
-      impersonatedBy: string | null;
-    };
-    expect(restoredMe.userId).toBe(superAdmin.user.id);
-    expect(restoredMe.username).toBe("superop");
-    expect(restoredMe.impersonatedBy).toBeNull();
+    expect(((await restoredMeRes.json()) as { userId: string }).userId).toBe(superAdmin.user.id);
 
     // Old impersonation session token is immediately invalid
-    const staleImpMeRes = await app.request("/api/me", {
-      headers: { cookie: impersonatedCookieHeader },
+    expect(
+      (await app.request("/api/me", { headers: { cookie: impersonatedCookieHeader } })).status,
+    ).toBe(401);
+
+    // Unban targetUser, then test B2: banning an operator immediately kills their active Impersonation session
+    await pool.query('UPDATE "user" SET banned = false WHERE id = $1', [targetUser.user.id]);
+
+    const delegateJar = new Map<string, string>();
+    const delSignIn = await app.request("/api/auth/sign-in/username", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: TEST_BASE_URL,
+        "x-forwarded-for": "203.0.113.71",
+      },
+      body: JSON.stringify({ username: "delegateop", password: "Password123!" }),
     });
-    expect(staleImpMeRes.status).toBe(401);
+    expect(delSignIn.status).toBe(200);
+    applySetCookies(delegateJar, delSignIn.headers.getSetCookie());
+
+    const delImp = await sessionGovernance.impersonateUser({
+      headers: new Headers({ cookie: serializeCookieJar(delegateJar) }),
+      userId: targetUser.user.id,
+    });
+    applySetCookies(delegateJar, delImp.setCookies);
+    const delImpCookie = serializeCookieJar(delegateJar);
+    expect((await app.request("/api/me", { headers: { cookie: delImpCookie } })).status).toBe(200);
+
+    // Super Admin bans delegateOp -> delegateOp's active impersonation session dies immediately
+    await sessionGovernance.banUser({
+      headers: new Headers({ cookie: serializeCookieJar(jar) }),
+      userId: delegateOp.user.id,
+      banReason: "Compromised operator",
+    });
+
+    const afterOpBanMe = await app.request("/api/me", {
+      headers: { cookie: delImpCookie },
+    });
+    expect([401, 403]).toContain(afterOpBanMe.status);
   });
 });

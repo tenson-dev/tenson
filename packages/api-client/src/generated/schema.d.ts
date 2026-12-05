@@ -49,6 +49,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get public runtime authentication UI configuration */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Non-secret runtime authentication settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthConfigResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -131,7 +167,7 @@ export interface paths {
                         "application/json": components["schemas"]["CurrentSessionResponse"];
                     };
                 };
-                /** @description Current Session is not impersonating any User */
+                /** @description Current Session is not impersonating any User or operator cookie is invalid */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -149,7 +185,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User disabled */
+                /** @description Impersonating operator disabled */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -186,6 +222,13 @@ export interface components {
                     latencyMs: number;
                     error?: string;
                 };
+            };
+        };
+        AuthConfigResponse: {
+            captcha: {
+                /** @enum {string} */
+                provider: "none" | "cloudflare-turnstile";
+                siteKey: string | null;
             };
         };
         CurrentSessionResponse: {

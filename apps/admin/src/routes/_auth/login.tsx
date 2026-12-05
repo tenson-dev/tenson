@@ -7,9 +7,9 @@ import { toast } from "sonner";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { authClient } from "../../lib/auth-client";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
-import { fetchCurrentSession } from "../../lib/session";
+import { fetchAuthConfig, fetchCurrentSession } from "../../lib/session";
 
-const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
+const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
 
 interface LoginSearch {
   redirect?: string;
@@ -25,7 +25,7 @@ function mapLoginErrorMessage(error: { status?: number; code?: string; message?:
     case "INVALID_EMAIL_OR_PASSWORD":
       return "用户名或密码错误，请核对后重试。";
     case "BANNED_USER":
-      return "该账号已被停用，请联系系统管理员。";
+      return "该用户已被停用，请联系系统管理员。";
     case "MISSING_RESPONSE":
     case "VERIFICATION_FAILED":
       return "人机验证未通过，请完成验证后重试。";
@@ -48,13 +48,22 @@ export const Route = createFileRoute("/_auth/login")({
       throw redirect({ href: sanitizeRedirectTarget(search.redirect, "/") });
     }
   },
+  loader: async () => {
+    return fetchAuthConfig();
+  },
   component: LoginPage,
 });
 
 function LoginPage() {
   const search = Route.useSearch();
+  const authConfig = Route.useLoaderData();
   const router = useRouter();
   const queryClient = useQueryClient();
+
+  const turnstileSiteKey =
+    authConfig.captcha.provider === "cloudflare-turnstile"
+      ? (authConfig.captcha.siteKey ?? BUILD_TIME_TURNSTILE_SITE_KEY)
+      : BUILD_TIME_TURNSTILE_SITE_KEY;
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -73,7 +82,7 @@ function LoginPage() {
       return;
     }
 
-    if (TURNSTILE_SITE_KEY && !captchaToken) {
+    if (turnstileSiteKey && !captchaToken) {
       setErrorMessage("请先完成人机安全验证。");
       return;
     }
@@ -97,7 +106,7 @@ function LoginPage() {
       if (result.error) {
         const message = mapLoginErrorMessage(result.error);
         setErrorMessage(message);
-        if (TURNSTILE_SITE_KEY) {
+        if (turnstileSiteKey) {
           setCaptchaResetNonce((value) => value + 1);
         }
         return;
@@ -109,7 +118,7 @@ function LoginPage() {
       await router.navigate({ href: target, replace: true });
     } catch {
       setErrorMessage("无法连接到认证服务，请确认后端服务运行正常。");
-      if (TURNSTILE_SITE_KEY) {
+      if (turnstileSiteKey) {
         setCaptchaResetNonce((value) => value + 1);
       }
     } finally {
@@ -161,11 +170,11 @@ function LoginPage() {
           />
         </div>
 
-        {TURNSTILE_SITE_KEY ? (
+        {turnstileSiteKey ? (
           <TurnstileWidget
             onTokenChange={setCaptchaToken}
             resetNonce={captchaResetNonce}
-            siteKey={TURNSTILE_SITE_KEY}
+            siteKey={turnstileSiteKey}
           />
         ) : null}
 
@@ -183,7 +192,7 @@ function LoginPage() {
         </Button>
 
         <p className="text-center text-xs text-muted-foreground">
-          本系统已关闭自助注册，如需开通账号请联系管理员。
+          本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
         </p>
       </form>
     </section>

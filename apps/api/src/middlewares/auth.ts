@@ -1,6 +1,9 @@
 import type { AuthInstance } from "@workspace/auth/server";
 import { ERROR_CODES } from "@workspace/shared";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
+import type { Pool } from "pg";
 
 import type { AppBindings } from "../lib/openapi";
 
@@ -15,12 +18,70 @@ export interface AuthContext {
   impersonatedBy: string | null;
 }
 
-export function createAuthMiddleware(auth: AuthInstance) {
+export interface CurrentSessionDto {
+  userId: string;
+  sessionId: string;
+  username: string | null;
+  name: string;
+  email: string;
+  deptId: number | null;
+  impersonatedBy: string | null;
+}
+
+export interface AuthMiddlewareOptions {
+  auth: AuthInstance;
+  pool: Pool;
+  /**
+   * Allow an active Impersonation session to escape via stop-impersonating even if the target
+   * User is disabled. A disabled impersonating operator is ALWAYS rejected.
+   */
+  allowBannedWhenImpersonating?: boolean;
+}
+
+export function toCurrentSessionDto(source: {
+  user: {
+    id: string;
+    username?: string | null;
+    name: string;
+    email: string;
+    deptId?: unknown;
+  };
+  session: {
+    id: string;
+    impersonatedBy?: string | null;
+  };
+}): CurrentSessionDto {
+  return {
+    userId: source.user.id,
+    sessionId: source.session.id,
+    username: source.user.username ?? null,
+    name: source.user.name,
+    email: source.user.email,
+    deptId: typeof source.user.deptId === "number" ? source.user.deptId : null,
+    impersonatedBy: source.session.impersonatedBy ?? null,
+  };
+}
+
+export function requireAuthContext(c: Context<AppBindings>): AuthContext {
+  const authCtx = c.get("auth");
+  if (!authCtx) {
+    throw new HTTPException(401, { message: "Unauthorized" });
+  }
+  return authCtx;
+}
+
+export function createAuthMiddleware(options: AuthMiddlewareOptions) {
   return createMiddleware<AppBindings>(async (c, next) => {
-    const sessionData = await auth.api.getSession({
+    const result = await options.auth.api.getSession({
       headers: c.req.raw.headers,
+      returnHeaders: true,
     });
 
+    for (const cookie of result.headers?.getSetCookie() ?? []) {
+      c.header("Set-Cookie", cookie, { append: true });
+    }
+
+    const sessionData = result.response;
     if (!sessionData) {
       return c.json(
         {
@@ -32,26 +93,42 @@ export function createAuthMiddleware(auth: AuthInstance) {
       );
     }
 
-    if (sessionData.user.banned) {
+    const impersonatedBy = sessionData.session.impersonatedBy ?? null;
+
+    // Defense-in-depth (ADR-0003): verify an impersonating operator has not been disabled.
+    if (impersonatedBy) {
+      const operatorResult = await options.pool.query<{ banned: boolean | null }>(
+        'SELECT banned FROM "user" WHERE id = $1',
+        [impersonatedBy],
+      );
+      const operatorRow = operatorResult.rows[0];
+      if (!operatorRow || operatorRow.banned) {
+        return c.json(
+          {
+            code: ERROR_CODES.FORBIDDEN,
+            message: "Impersonating operator disabled",
+            requestId: c.get("requestId"),
+          },
+          403,
+        );
+      }
+    }
+
+    if (sessionData.user.banned && !(options.allowBannedWhenImpersonating && impersonatedBy)) {
       return c.json(
         {
           code: ERROR_CODES.FORBIDDEN,
-          message: "Account disabled",
+          message: "User disabled",
           requestId: c.get("requestId"),
         },
         403,
       );
     }
 
+    const dto = toCurrentSessionDto(sessionData);
     c.set("auth", {
-      userId: sessionData.user.id,
-      sessionId: sessionData.session.id,
+      ...dto,
       sessionToken: sessionData.session.token,
-      username: sessionData.user.username ?? null,
-      name: sessionData.user.name,
-      email: sessionData.user.email,
-      deptId: typeof sessionData.user.deptId === "number" ? sessionData.user.deptId : null,
-      impersonatedBy: sessionData.session.impersonatedBy ?? null,
     });
 
     await next();

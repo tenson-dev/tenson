@@ -15,6 +15,13 @@
       "when": 1796449248604,
       "tag": "0001_dear_deadpool",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796450724352,
+      "tag": "0002_reflective_bucky",
+      "breakpoints": true
     }
   ]
 }

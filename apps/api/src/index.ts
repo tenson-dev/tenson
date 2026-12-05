@@ -8,6 +8,7 @@ import { createDb, createDbPool } from "@workspace/db";
 import { createApp } from "./app";
 import { type ApiEnv, parseEnv } from "./env";
 import { createRedisClient } from "./lib/redis";
+import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 
 function loadWorkspaceEnvFile() {
   const envPath = resolve(import.meta.dirname, "../../../.env");
@@ -16,18 +17,28 @@ function loadWorkspaceEnvFile() {
   }
 }
 
-function resolveCaptchaConfig(env: ApiEnv): CaptchaConfig | null {
+function resolveCaptchaConfig(env: ApiEnv): {
+  server: CaptchaConfig | null;
+  publicConfig: PublicCaptchaConfig;
+} {
   if (env.CAPTCHA_PROVIDER === "none") {
-    return null;
+    return { server: null, publicConfig: { provider: "none", siteKey: null } };
   }
   if (env.CAPTCHA_PROVIDER === "altcha") {
-    return env.ALTCHA_HMAC_KEY.trim()
-      ? { provider: "altcha", hmacKey: env.ALTCHA_HMAC_KEY.trim() }
-      : null;
+    return {
+      server: { provider: "altcha", hmacKey: env.ALTCHA_HMAC_KEY.trim() },
+      publicConfig: { provider: "none", siteKey: null },
+    };
   }
-  return env.TURNSTILE_SECRET_KEY.trim()
-    ? { provider: "cloudflare-turnstile", secretKey: env.TURNSTILE_SECRET_KEY.trim() }
-    : null;
+  const secretKey = env.TURNSTILE_SECRET_KEY.trim();
+  if (!secretKey) {
+    return { server: null, publicConfig: { provider: "none", siteKey: null } };
+  }
+  const siteKey = env.TURNSTILE_SITE_KEY.trim() || null;
+  return {
+    server: { provider: "cloudflare-turnstile", secretKey },
+    publicConfig: { provider: "cloudflare-turnstile", siteKey },
+  };
 }
 
 function parseTrustedProxies(raw: string): string[] | undefined {
@@ -45,6 +56,7 @@ const pool = createDbPool(env.DATABASE_URL);
 const db = createDb(pool);
 const redis = createRedisClient(env.REDIS_URL);
 const trustedProxies = parseTrustedProxies(env.TRUSTED_PROXIES);
+const captcha = resolveCaptchaConfig(env);
 const auth = createAuth({
   db,
   redis,
@@ -52,9 +64,14 @@ const auth = createAuth({
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: Array.from(new Set([env.APP_URL, env.BETTER_AUTH_URL])),
   ...(trustedProxies ? { trustedProxies } : {}),
-  captcha: resolveCaptchaConfig(env),
+  captcha: captcha.server,
 });
-const app = createApp({ pool, redis, auth });
+const app = createApp({
+  pool,
+  redis,
+  auth,
+  captchaPublicConfig: captcha.publicConfig,
+});
 
 serve(
   {

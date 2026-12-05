@@ -1,4 +1,5 @@
 import type { AuthInstance } from "@workspace/auth/server";
+import type { Pool } from "pg";
 
 export interface BanUserInput {
   headers: Headers;
@@ -47,10 +48,29 @@ function getSetCookies(headers: Headers | undefined): string[] {
  * External HTTP access to `/api/auth/admin/*` is hard-blocked. Future RBAC business routes
  * (Specs 03, 05, 06) invoke these methods in-process only after passing custom Permission checks.
  */
-export function createSessionGovernanceService(auth: AuthInstance) {
+export function createSessionGovernanceService(auth: AuthInstance, pool: Pool) {
+  /**
+   * Revokes any active Impersonation sessions initiated by `operatorUserId` so banning or kicking
+   * an operator immediately terminates sessions they are currently impersonating (ADR-0003).
+   */
+  async function revokeImpersonationSessionsByOperator(headers: Headers, operatorUserId: string) {
+    const result = await pool.query<{ token: string }>(
+      "SELECT token FROM session WHERE impersonated_by = $1",
+      [operatorUserId],
+    );
+    await Promise.all(
+      result.rows.map((row) =>
+        auth.api.revokeUserSession({
+          headers,
+          body: { sessionToken: row.token },
+        }),
+      ),
+    );
+  }
+
   return {
     async banUser(input: BanUserInput) {
-      return auth.api.banUser({
+      const banned = await auth.api.banUser({
         headers: input.headers,
         body: {
           userId: input.userId,
@@ -58,6 +78,8 @@ export function createSessionGovernanceService(auth: AuthInstance) {
           ...(input.banExpiresIn !== undefined ? { banExpiresIn: input.banExpiresIn } : {}),
         },
       });
+      await revokeImpersonationSessionsByOperator(input.headers, input.userId);
+      return banned;
     },
 
     async unbanUser(input: UnbanUserInput) {
@@ -83,10 +105,12 @@ export function createSessionGovernanceService(auth: AuthInstance) {
     },
 
     async revokeUserSessions(input: RevokeUserSessionsInput) {
-      return auth.api.revokeUserSessions({
+      const revoked = await auth.api.revokeUserSessions({
         headers: input.headers,
         body: { userId: input.userId },
       });
+      await revokeImpersonationSessionsByOperator(input.headers, input.userId);
+      return revoked;
     },
 
     async impersonateUser(input: ImpersonateUserInput) {

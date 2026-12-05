@@ -34,15 +34,26 @@ export function sanitizeRedirectTarget(raw: unknown, fallback = "/"): string {
 
   try {
     const parsed = new URL(trimmed, INTERNAL_DUMMY_ORIGIN);
-    if (parsed.origin !== INTERNAL_DUMMY_ORIGIN || !parsed.pathname.startsWith("/")) {
+    if (
+      parsed.origin !== INTERNAL_DUMMY_ORIGIN ||
+      !parsed.pathname.startsWith("/") ||
+      parsed.pathname.startsWith("//")
+    ) {
       return fallback;
     }
 
-    if (parsed.pathname === "/login") {
+    const normalizedPath = parsed.pathname.toLowerCase();
+    if (normalizedPath === "/login" || normalizedPath.startsWith("/login/")) {
       return fallback;
     }
 
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    const result = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    const verified = new URL(result, INTERNAL_DUMMY_ORIGIN);
+    if (verified.origin !== INTERNAL_DUMMY_ORIGIN || verified.pathname.startsWith("//")) {
+      return fallback;
+    }
+
+    return result;
   } catch {
     return fallback;
   }

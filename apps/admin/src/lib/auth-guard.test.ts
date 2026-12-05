@@ -38,7 +38,7 @@ describe("evaluateProtectedRoute", () => {
   it("allows authenticated sessions and preserves impersonatedBy metadata", () => {
     const impersonated: CurrentSession = {
       ...sampleSession,
-      impersonatedBy: "admin_root",
+      impersonatedBy: "super_admin_1",
     };
 
     expect(evaluateProtectedRoute(impersonated, "/")).toEqual({

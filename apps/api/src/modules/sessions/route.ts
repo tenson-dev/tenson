@@ -1,11 +1,30 @@
 import { createRoute } from "@hono/zod-openapi";
 import type { AuthInstance } from "@workspace/auth/server";
 import { ERROR_CODES } from "@workspace/shared";
+import type { Pool } from "pg";
 
 import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
-import { createAuthMiddleware } from "../../middlewares/auth";
+import {
+  createAuthMiddleware,
+  requireAuthContext,
+  toCurrentSessionDto,
+} from "../../middlewares/auth";
 import { currentSessionResponseSchema } from "../me/schema";
 import { createSessionGovernanceService } from "./service";
+
+function isRecoverableImpersonationError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: unknown; statusCode?: unknown; message?: unknown };
+  if (candidate.name !== "APIError") return false;
+  if (typeof candidate.statusCode === "number" && candidate.statusCode < 500) {
+    return true;
+  }
+  const message = typeof candidate.message === "string" ? candidate.message : "";
+  return (
+    message.includes("Failed to find admin session") ||
+    message.includes("You are not impersonating anyone")
+  );
+}
 
 const stopImpersonatingRoute = createRoute({
   method: "post",
@@ -22,7 +41,7 @@ const stopImpersonatingRoute = createRoute({
       },
     },
     400: {
-      description: "Current Session is not impersonating any User",
+      description: "Current Session is not impersonating any User or operator cookie is invalid",
       content: {
         "application/json": {
           schema: apiErrorResponseSchema,
@@ -38,7 +57,7 @@ const stopImpersonatingRoute = createRoute({
       },
     },
     403: {
-      description: "User disabled",
+      description: "Impersonating operator disabled",
       content: {
         "application/json": {
           schema: apiErrorResponseSchema,
@@ -48,25 +67,19 @@ const stopImpersonatingRoute = createRoute({
   },
 });
 
-export function createSessionsRoute(auth: AuthInstance) {
+export function createSessionsRoute(auth: AuthInstance, pool: Pool) {
   const router = createOpenAPIApp();
-  const authMiddleware = createAuthMiddleware(auth);
-  const sessionGovernance = createSessionGovernanceService(auth);
+  const authMiddleware = createAuthMiddleware({
+    auth,
+    pool,
+    allowBannedWhenImpersonating: true,
+  });
+  const sessionGovernance = createSessionGovernanceService(auth, pool);
 
   router.use("/api/sessions/stop-impersonating", authMiddleware);
 
   router.openapi(stopImpersonatingRoute, async (c) => {
-    const authCtx = c.get("auth");
-    if (!authCtx) {
-      return c.json(
-        {
-          code: ERROR_CODES.UNAUTHORIZED,
-          message: "Unauthorized",
-          requestId: c.get("requestId"),
-        },
-        401,
-      );
-    }
+    const authCtx = requireAuthContext(c);
 
     if (!authCtx.impersonatedBy) {
       return c.json(
@@ -84,45 +97,25 @@ export function createSessionsRoute(auth: AuthInstance) {
       restored = await sessionGovernance.stopImpersonating({
         headers: c.req.raw.headers,
       });
-    } catch {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "Unable to restore original operator session",
-          requestId: c.get("requestId"),
-        },
-        400,
-      );
+    } catch (error) {
+      if (isRecoverableImpersonationError(error)) {
+        return c.json(
+          {
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: "Unable to restore original operator session",
+            requestId: c.get("requestId"),
+          },
+          400,
+        );
+      }
+      throw error;
     }
 
     for (const cookie of restored.setCookies) {
       c.header("Set-Cookie", cookie, { append: true });
     }
 
-    const restoredUser = restored.user as {
-      id: string;
-      username?: string | null;
-      name: string;
-      email: string;
-      deptId?: number | null;
-    };
-    const restoredSession = restored.session as {
-      id: string;
-      impersonatedBy?: string | null;
-    };
-
-    return c.json(
-      {
-        userId: restoredUser.id,
-        sessionId: restoredSession.id,
-        username: restoredUser.username ?? null,
-        name: restoredUser.name,
-        email: restoredUser.email,
-        deptId: typeof restoredUser.deptId === "number" ? restoredUser.deptId : null,
-        impersonatedBy: restoredSession.impersonatedBy ?? null,
-      },
-      200,
-    );
+    return c.json(toCurrentSessionDto(restored), 200);
   });
 
   return router;

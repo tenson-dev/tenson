@@ -1,0 +1,45 @@
+import { createRoute, z } from "@hono/zod-openapi";
+
+import { createOpenAPIApp } from "../../lib/openapi";
+
+export const authConfigResponseSchema = z
+  .object({
+    captcha: z.object({
+      provider: z.enum(["none", "cloudflare-turnstile"]),
+      siteKey: z.string().nullable(),
+    }),
+  })
+  .openapi("AuthConfigResponse");
+
+export type PublicCaptchaConfig = z.infer<typeof authConfigResponseSchema>["captcha"];
+
+const getAuthConfigRoute = createRoute({
+  method: "get",
+  path: "/api/auth-config",
+  tags: ["Auth"],
+  summary: "Get public runtime authentication UI configuration",
+  responses: {
+    200: {
+      description: "Non-secret runtime authentication settings",
+      content: {
+        "application/json": {
+          schema: authConfigResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+export function createAuthConfigRoute(captchaConfig?: PublicCaptchaConfig) {
+  const router = createOpenAPIApp();
+  const resolved: PublicCaptchaConfig = captchaConfig ?? {
+    provider: "none",
+    siteKey: null,
+  };
+
+  router.openapi(getAuthConfigRoute, (c) => {
+    return c.json({ captcha: resolved }, 200);
+  });
+
+  return router;
+}

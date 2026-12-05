@@ -8,7 +8,13 @@ import { captcha } from "better-auth/plugins/captcha";
 import { username } from "better-auth/plugins/username";
 import type { Redis } from "ioredis";
 
-import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./client-ip";
+import {
+  DEFAULT_TRUSTED_PROXIES,
+  extractClientIp,
+  findInvalidTrustedProxyCidrs,
+} from "./client-ip";
+
+export { DEFAULT_TRUSTED_PROXIES, extractClientIp, findInvalidTrustedProxyCidrs };
 
 export type CaptchaConfig =
   | {
@@ -45,7 +51,7 @@ const SIGN_IN_PATHS = new Set(["/sign-in/username", "/sign-in/email"]);
 
 const FIXED_WINDOW_INCR_LUA = `
 local current = redis.call("INCR", KEYS[1])
-if current == 1 then
+if current == 1 or redis.call("TTL", KEYS[1]) == -1 then
   redis.call("EXPIRE", KEYS[1], ARGV[1])
 end
 return current
@@ -70,8 +76,8 @@ function createRedisSecondaryStorage(redis: Redis) {
     },
     set: async (key: string, value: string, ttl?: number): Promise<void> => {
       const fullKey = `${REDIS_AUTH_PREFIX}${key}`;
-      if (ttl && ttl > 0) {
-        await redis.set(fullKey, value, "EX", ttl);
+      if (ttl !== undefined && ttl > 0) {
+        await redis.set(fullKey, value, "EX", Math.max(1, Math.ceil(ttl)));
       } else {
         await redis.set(fullKey, value);
       }
@@ -129,6 +135,11 @@ function createCaptchaPlugins(config: CaptchaConfig | null | undefined) {
 
 export function createAuth(options: CreateAuthOptions) {
   const trustedProxies = options.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
+  const invalidCidrs = findInvalidTrustedProxyCidrs(trustedProxies);
+  if (invalidCidrs.length > 0) {
+    throw new Error(`Invalid TRUSTED_PROXIES CIDR entries: ${invalidCidrs.join(", ")}`);
+  }
+
   const captchaPlugins = createCaptchaPlugins(options.captcha);
 
   return betterAuth({
@@ -136,6 +147,7 @@ export function createAuth(options: CreateAuthOptions) {
     baseURL: options.baseURL,
     secret: options.secret,
     trustedOrigins: options.trustedOrigins ?? [options.baseURL],
+    disabledPaths: ["/is-username-available"],
     database: drizzleAdapter(options.db, {
       provider: "pg",
       schema: {
@@ -192,28 +204,32 @@ export function createAuth(options: CreateAuthOptions) {
               return;
             }
 
-            const headers = ctx?.headers ?? ctx?.request?.headers;
-            const ip = extractClientIp(headers, trustedProxies) ?? session.ipAddress ?? null;
-            const userAgent = headers?.get("user-agent") ?? session.userAgent ?? null;
+            try {
+              const headers = ctx?.headers ?? ctx?.request?.headers;
+              const ip = extractClientIp(headers, trustedProxies) ?? (session.ipAddress || null);
+              const userAgent = headers?.get("user-agent") ?? (session.userAgent || null);
 
-            const foundUser = await ctx?.context.internalAdapter.findUserById(session.userId);
-            const usernameValue =
-              (foundUser && "username" in foundUser && typeof foundUser.username === "string"
-                ? foundUser.username
-                : null) ??
-              foundUser?.email ??
-              readStringField(ctx?.body, "username") ??
-              readStringField(ctx?.body, "email") ??
-              session.userId;
+              const foundUser = await ctx?.context.internalAdapter.findUserById(session.userId);
+              const usernameValue =
+                (foundUser && "username" in foundUser && typeof foundUser.username === "string"
+                  ? foundUser.username
+                  : null) ??
+                foundUser?.email ??
+                readStringField(ctx?.body, "username") ??
+                readStringField(ctx?.body, "email") ??
+                session.userId;
 
-            await options.db.insert(schema.sysLoginLogs).values({
-              username: usernameValue,
-              userId: session.userId,
-              status: "success",
-              failReason: null,
-              ip,
-              userAgent,
-            });
+              await options.db.insert(schema.sysLoginLogs).values({
+                username: usernameValue,
+                userId: session.userId,
+                status: "success",
+                failReason: null,
+                ip,
+                userAgent,
+              });
+            } catch (error) {
+              ctx?.context.logger.error("Failed to record successful Login Log", error);
+            }
           },
         },
       },
@@ -227,6 +243,12 @@ export function createAuth(options: CreateAuthOptions) {
             message: "Direct access to Better Auth admin endpoints is forbidden",
           });
         }
+        // Public self-signup is disabled; block unauthenticated username enumeration.
+        if (ctx.request && ctx.path === "/is-username-available") {
+          throw new APIError("FORBIDDEN", {
+            message: "Username availability lookup is disabled",
+          });
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (!SIGN_IN_PATHS.has(ctx.path)) {
@@ -238,34 +260,42 @@ export function createAuth(options: CreateAuthOptions) {
           return;
         }
 
-        const rawUsername = readStringField(ctx.body, "username");
-        const rawEmail = readStringField(ctx.body, "email");
-        const identifier = rawUsername ?? rawEmail ?? "unknown";
+        try {
+          // Branch strictly on route path so a request body cannot forge cross-field identifiers.
+          const isUsernameSignIn = ctx.path === "/sign-in/username";
+          const identifier = isUsernameSignIn
+            ? (readStringField(ctx.body, "username") ?? "unknown")
+            : (readStringField(ctx.body, "email") ?? "unknown");
 
-        let matchedUserId: string | null = null;
-        if (rawUsername) {
-          const found = await ctx.context.adapter.findOne<{ id: string }>({
-            model: "user",
-            where: [{ field: "username", value: rawUsername.toLowerCase() }],
+          let matchedUserId: string | null = null;
+          if (isUsernameSignIn && identifier !== "unknown") {
+            const found = await ctx.context.adapter.findOne<{ id: string }>({
+              model: "user",
+              where: [{ field: "username", value: identifier.toLowerCase() }],
+            });
+            matchedUserId = found?.id ?? null;
+          } else if (!isUsernameSignIn && identifier !== "unknown") {
+            const found = await ctx.context.internalAdapter.findUserByEmail(
+              identifier.toLowerCase(),
+            );
+            matchedUserId = found?.user.id ?? null;
+          }
+
+          const headers = ctx.headers ?? ctx.request?.headers;
+          const ip = extractClientIp(headers, trustedProxies);
+          const userAgent = headers?.get("user-agent") ?? null;
+
+          await options.db.insert(schema.sysLoginLogs).values({
+            username: identifier,
+            userId: matchedUserId,
+            status: "failure",
+            failReason,
+            ip,
+            userAgent,
           });
-          matchedUserId = found?.id ?? null;
-        } else if (rawEmail) {
-          const found = await ctx.context.internalAdapter.findUserByEmail(rawEmail);
-          matchedUserId = found?.user.id ?? null;
+        } catch (error) {
+          ctx.context.logger.error("Failed to record failed Login Log", error);
         }
-
-        const headers = ctx.headers ?? ctx.request?.headers;
-        const ip = extractClientIp(headers, trustedProxies);
-        const userAgent = headers?.get("user-agent") ?? null;
-
-        await options.db.insert(schema.sysLoginLogs).values({
-          username: identifier,
-          userId: matchedUserId,
-          status: "failure",
-          failReason,
-          ip,
-          userAgent,
-        });
       }),
     },
     plugins: [
