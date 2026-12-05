@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -61,6 +61,14 @@ export function RoleFormDialog({
     ...(editingRole?.customDeptIds ?? []),
   ]);
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const togglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
     const affected = collectSubtreeValues(node, (item) => item.code).filter(
@@ -120,7 +128,7 @@ export function RoleFormDialog({
           },
         );
 
-    if (ok) {
+    if (ok && mountedRef.current) {
       onOpenChange(false);
     }
   };
@@ -151,7 +159,12 @@ export function RoleFormDialog({
     });
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog
+      onOpenChange={(nextOpen) => {
+        if (!action.pending) onOpenChange(nextOpen);
+      }}
+      open={open}
+    >
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}</DialogTitle>
@@ -250,7 +263,13 @@ export function RoleFormDialog({
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button onClick={() => onOpenChange(false)} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={() => onOpenChange(false)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">

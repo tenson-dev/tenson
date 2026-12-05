@@ -100,12 +100,22 @@ function UsersPage() {
   );
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
   const [confirmAction, setConfirmAction] = useState<UserConfirmAction | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const confirmApiAction = useApiAction();
 
-  const defaultCreateDeptId = search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null;
+  const openCreateModal = () => {
+    setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
+    setCreateOpen(true);
+  };
+
+  const openConfirmModal = (action: UserConfirmAction) => {
+    setConfirmAction(action);
+    setConfirmOpen(true);
+  };
 
   const handleConfirmAction = async () => {
     if (!confirmAction) return;
@@ -130,13 +140,13 @@ function UsersPage() {
           invalidateKeys: USER_INVALIDATE_KEYS,
         },
       );
-      if (ok) setConfirmAction(null);
+      if (ok) setConfirmOpen(false);
       return;
     }
 
     if (confirmAction.kind === "impersonate") {
       const target = confirmAction.user;
-      const ok = await confirmApiAction.run(
+      await confirmApiAction.run(
         () =>
           apiFetchClient.POST("/api/users/{id}/impersonate", {
             params: { path: { id: target.id } },
@@ -145,14 +155,13 @@ function UsersPage() {
           fallbackError: "模拟登录失败",
           successMessage: `已切换为「${target.name}」模拟会话`,
           onSuccess: async () => {
-            setConfirmAction(null);
+            setConfirmOpen(false);
             queryClient.clear();
             await router.invalidate();
             await router.navigate({ to: "/" });
           },
         },
       );
-      if (!ok) return;
       return;
     }
 
@@ -168,7 +177,7 @@ function UsersPage() {
         invalidateKeys: USER_INVALIDATE_KEYS,
       },
     );
-    if (ok) setConfirmAction(null);
+    if (ok) setConfirmOpen(false);
   };
 
   const columns: ColumnDef<UserItem, unknown>[] = [
@@ -267,7 +276,7 @@ function UsersPage() {
               </Button>
               {!isSelf ? (
                 <Button
-                  onClick={() => setConfirmAction({ kind: "status", user })}
+                  onClick={() => openConfirmModal({ kind: "status", user })}
                   size="xs"
                   type="button"
                   variant={user.banned ? "outline" : "destructive"}
@@ -284,7 +293,7 @@ function UsersPage() {
             <Can permission={PERMISSIONS.SYSTEM_USER_IMPERSONATE}>
               {!user.isSuperAdmin && !user.banned && !isSelf ? (
                 <Button
-                  onClick={() => setConfirmAction({ kind: "impersonate", user })}
+                  onClick={() => openConfirmModal({ kind: "impersonate", user })}
                   size="xs"
                   type="button"
                   variant="ghost"
@@ -296,7 +305,7 @@ function UsersPage() {
             <Can permission={PERMISSIONS.SYSTEM_USER_DELETE}>
               {!user.isSuperAdmin && !isSelf ? (
                 <Button
-                  onClick={() => setConfirmAction({ kind: "delete", user })}
+                  onClick={() => openConfirmModal({ kind: "delete", user })}
                   size="xs"
                   type="button"
                   variant="destructive"
@@ -323,7 +332,7 @@ function UsersPage() {
         </div>
 
         <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
-          <Button onClick={() => setCreateOpen(true)} size="sm">
+          <Button onClick={openCreateModal} size="sm">
             新增用户
           </Button>
         </Can>
@@ -379,7 +388,7 @@ function UsersPage() {
                   type="search"
                 />
                 <select
-                  aria-label="按账号状态筛选"
+                  aria-label="按用户状态筛选"
                   className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
                   onChange={(event) =>
                     updateSearch({ page: 1, status: event.target.value || undefined })
@@ -401,9 +410,9 @@ function UsersPage() {
 
       <CreateUserDialog
         assignableRoles={assignableRoles}
-        defaultDeptId={defaultCreateDeptId}
+        defaultDeptId={createDefaultDeptId}
         deptTreeOptions={deptTreeOptions}
-        key={createOpen ? `create-${defaultCreateDeptId ?? 0}` : "create-closed"}
+        key={createOpen ? `create-${createDefaultDeptId ?? 0}` : "create-closed"}
         onOpenChange={setCreateOpen}
         open={createOpen}
       />
@@ -445,10 +454,8 @@ function UsersPage() {
         }
         loading={confirmApiAction.pending}
         onConfirm={handleConfirmAction}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setConfirmAction(null);
-        }}
-        open={Boolean(confirmAction)}
+        onOpenChange={setConfirmOpen}
+        open={confirmOpen}
         title={
           confirmAction?.kind === "delete"
             ? "删除用户"

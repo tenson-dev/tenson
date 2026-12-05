@@ -7,6 +7,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from "@workspace/ui/components/command";
 import { useEffect, useMemo, useState } from "react";
 
@@ -74,15 +75,15 @@ export function CommandMenu() {
                 {groupItems.map((item) => (
                   <CommandItem
                     key={item.id}
-                    keywords={[...item.keywords]}
+                    keywords={[item.to, ...item.keywords]}
                     label={item.label}
                     onSelect={() => handleSelect(item.to)}
                     value={item.id}
                   >
                     <span>{item.label}</span>
-                    <span className="ml-auto font-mono text-xs text-muted-foreground">
+                    <CommandShortcut className="font-mono tracking-normal">
                       {item.to}
-                    </span>
+                    </CommandShortcut>
                   </CommandItem>
                 ))}
               </CommandGroup>

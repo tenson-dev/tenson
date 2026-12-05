@@ -18,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
@@ -187,24 +188,28 @@ export function DataTable<TData>({
               列显示
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>切换可见列</DropdownMenuLabel>
-              {hideableColumns.map((column) => {
-                const label =
-                  typeof column.columnDef.header === "string" ? column.columnDef.header : column.id;
-                return (
-                  <DropdownMenuCheckboxItem
-                    checked={column.getIsVisible()}
-                    closeOnSelect={false}
-                    key={column.id}
-                    onCheckedChange={(checked) => {
-                      column.toggleVisibility(Boolean(checked));
-                    }}
-                    value={column.id}
-                  >
-                    <span className="truncate">{label}</span>
-                  </DropdownMenuCheckboxItem>
-                );
-              })}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>切换可见列</DropdownMenuLabel>
+                {hideableColumns.map((column) => {
+                  const label =
+                    typeof column.columnDef.header === "string"
+                      ? column.columnDef.header
+                      : column.id;
+                  return (
+                    <DropdownMenuCheckboxItem
+                      checked={column.getIsVisible()}
+                      closeOnSelect={false}
+                      key={column.id}
+                      onCheckedChange={(checked) => {
+                        column.toggleVisibility(Boolean(checked));
+                      }}
+                      value={column.id}
+                    >
+                      <span className="truncate">{label}</span>
+                    </DropdownMenuCheckboxItem>
+                  );
+                })}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}

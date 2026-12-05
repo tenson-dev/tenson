@@ -18,6 +18,7 @@ export interface FlattenedTreeRow<T extends FlatTreeRecord> {
  * for integer-ID ltree paths (`1`, `1.2`, `1.2.3`).
  */
 export function isLtreeDescendantOrEqual(descendantPath: string, ancestorPath: string): boolean {
+  if (!descendantPath || !ancestorPath) return false;
   return descendantPath === ancestorPath || descendantPath.startsWith(`${ancestorPath}.`);
 }
 
@@ -35,7 +36,7 @@ export function buildTree<T extends FlatTreeRecord>(flat: readonly T[]): TreeNod
 
   for (const item of flat) {
     const node = byId.get(item.id)!;
-    if (item.parentId !== null) {
+    if (item.parentId !== null && item.parentId !== item.id) {
       const parent = byId.get(item.parentId);
       if (parent) {
         parent.children.push(node);
@@ -79,7 +80,10 @@ export function flattenTreeWithFilter<T extends FlatTreeRecord & { name: string 
 
   const childrenMap = new Map<number | null, T[]>();
   for (const item of items) {
-    const parentKey = item.parentId !== null && byId.has(item.parentId) ? item.parentId : null;
+    const parentKey =
+      item.parentId !== null && item.parentId !== item.id && byId.has(item.parentId)
+        ? item.parentId
+        : null;
     const list = childrenMap.get(parentKey);
     if (list) {
       list.push(item);

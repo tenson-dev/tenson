@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildSortingState,
   createUrlTableControls,
   parseTableSearchParams,
   type SerializedTableSearchParams,
@@ -75,18 +76,31 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
   });
 
   it("bridges DataTable sorting and pagination updates back to serialized URL params", () => {
-    const history: SerializedTableSearchParams[] = [];
-    const controls = createUrlTableControls({ page: 3, keyword: "alice" }, (next) => {
-      history.push(next);
-    });
+    expect(buildSortingState({ sortOrder: "desc" })).toEqual([]);
+    expect(buildSortingState({ sortBy: "createdAt", sortOrder: "desc" })).toEqual([
+      { id: "createdAt", desc: true },
+    ]);
+    expect(buildSortingState({ sortBy: "name", sortOrder: "asc" })).toEqual([
+      { id: "name", desc: false },
+    ]);
 
-    expect(controls.sorting).toEqual([]);
+    const history: SerializedTableSearchParams[] = [];
+    const controls = createUrlTableControls(
+      { page: 3, keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      (next) => {
+        history.push(next);
+      },
+    );
+
+    expect(controls.sorting).toEqual([{ id: "name", desc: false }]);
     controls.onPaginationChange({ page: 4, pageSize: 50 });
-    controls.onSortingChange([{ id: "name", desc: false }]);
+    controls.onSortingChange((prev) => [{ id: prev[0]!.id, desc: !prev[0]!.desc }]);
+    controls.onSortingChange([]);
 
     expect(history).toEqual([
-      { page: 4, pageSize: 50, keyword: "alice" },
-      { keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      { page: 4, pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      { keyword: "alice", sortBy: "name", sortOrder: "desc" },
+      { keyword: "alice" },
     ]);
   });
 });

@@ -46,6 +46,7 @@ function DepartmentsPage() {
   const [editTarget, setEditTarget] = useState<DepartmentItem | null>(null);
   const [moveTarget, setMoveTarget] = useState<DepartmentItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DepartmentItem | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteAction = useApiAction();
 
   const treeOptions = useMemo(() => buildTree(departments), [departments]);
@@ -82,7 +83,7 @@ function DepartmentsPage() {
       },
     );
     if (ok) {
-      setDeleteTarget(null);
+      setDeleteOpen(false);
     }
   };
 
@@ -268,7 +269,10 @@ function DepartmentsPage() {
                         <Can permission={PERMISSIONS.SYSTEM_DEPT_DELETE}>
                           {!isRoot ? (
                             <Button
-                              onClick={() => setDeleteTarget(dept)}
+                              onClick={() => {
+                                setDeleteTarget(dept);
+                                setDeleteOpen(true);
+                              }}
                               size="xs"
                               type="button"
                               variant="destructive"
@@ -318,10 +322,8 @@ function DepartmentsPage() {
         }
         loading={deleteAction.pending}
         onConfirm={handleConfirmDelete}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setDeleteTarget(null);
-        }}
-        open={Boolean(deleteTarget)}
+        onOpenChange={setDeleteOpen}
+        open={deleteOpen}
         title="删除部门"
         variant="destructive"
       />

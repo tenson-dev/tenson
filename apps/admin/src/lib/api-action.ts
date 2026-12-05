@@ -1,5 +1,5 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 export interface ApiFetchResult<TData = unknown> {
@@ -33,44 +33,69 @@ export async function executeApiAction<TData = unknown>(
   options: ApiActionOptions<TData>,
   ports: ApiActionPorts,
 ): Promise<{ ok: true; data: TData | undefined } | { ok: false }> {
+  let result: ApiFetchResult<TData>;
   try {
-    const result = await run();
-    if (!result.response.ok) {
-      ports.notifyError(result.error?.message || options.fallbackError);
-      return { ok: false };
-    }
-
-    if (options.successMessage) {
-      const message =
-        typeof options.successMessage === "function"
-          ? options.successMessage(result.data)
-          : options.successMessage;
-      ports.notifySuccess(message);
-    }
-
-    if (options.invalidateKeys && options.invalidateKeys.length > 0) {
-      await ports.invalidateQueryKeys(options.invalidateKeys);
-    }
-
-    if (options.onSuccess) {
-      await options.onSuccess(result.data);
-    }
-
-    return { ok: true, data: result.data };
+    result = await run();
   } catch {
     ports.notifyError(options.networkError ?? DEFAULT_NETWORK_ERROR);
     return { ok: false };
   }
+
+  if (!result.response.ok) {
+    ports.notifyError(result.error?.message || options.fallbackError);
+    return { ok: false };
+  }
+
+  if (options.successMessage) {
+    const message =
+      typeof options.successMessage === "function"
+        ? options.successMessage(result.data)
+        : options.successMessage;
+    ports.notifySuccess(message);
+  }
+
+  // Post-success cache invalidation and hooks must never misreport an already-committed
+  // 2xx write as a network failure or flip `ok` to `false`.
+  if (options.invalidateKeys && options.invalidateKeys.length > 0) {
+    try {
+      await ports.invalidateQueryKeys(options.invalidateKeys);
+    } catch {
+      // Cache refresh failures are non-fatal once the server write succeeded.
+    }
+  }
+
+  if (options.onSuccess) {
+    try {
+      await options.onSuccess(result.data);
+    } catch {
+      // Preserve `{ ok: true }` so dialogs do not invite duplicate submissions.
+    }
+  }
+
+  return { ok: true, data: result.data };
 }
 
 export function useApiAction() {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const run = async <TData = unknown>(
     action: () => Promise<ApiFetchResult<TData>>,
     options: ApiActionOptions<TData>,
   ): Promise<boolean> => {
+    if (pendingRef.current) {
+      return false;
+    }
+    pendingRef.current = true;
     setPending(true);
     try {
       const outcome = await executeApiAction(action, options, {
@@ -82,7 +107,10 @@ export function useApiAction() {
       });
       return outcome.ok;
     } finally {
-      setPending(false);
+      pendingRef.current = false;
+      if (mountedRef.current) {
+        setPending(false);
+      }
     }
   };
 

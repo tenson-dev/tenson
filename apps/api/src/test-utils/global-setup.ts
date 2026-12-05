@@ -21,12 +21,25 @@ function withPgDatabase(connectionUri: string, databaseName: string): string {
 }
 
 export async function setup(project: TestProject) {
-  const [pgContainer, redisContainer] = await Promise.all([
+  const [pgResult, redisResult] = await Promise.allSettled([
     new PostgreSqlContainer("postgres:17-alpine").start(),
     new RedisContainer("redis:7-alpine")
       .withCommand(["redis-server", "--databases", String(TEST_REDIS_DATABASES)])
       .start(),
   ]);
+
+  if (pgResult.status === "rejected" || redisResult.status === "rejected") {
+    await Promise.allSettled([
+      pgResult.status === "fulfilled" ? pgResult.value.stop() : undefined,
+      redisResult.status === "fulfilled" ? redisResult.value.stop() : undefined,
+    ]);
+    throw pgResult.status === "rejected"
+      ? pgResult.reason
+      : (redisResult as PromiseRejectedResult).reason;
+  }
+
+  const pgContainer = pgResult.value;
+  const redisContainer = redisResult.value;
 
   const adminUri = pgContainer.getConnectionUri();
   const redisUrl = redisContainer.getConnectionUrl();

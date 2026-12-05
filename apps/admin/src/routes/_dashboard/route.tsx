@@ -13,6 +13,7 @@ import { toast } from "sonner";
 
 import { CommandMenu } from "../../components/command-menu";
 import { apiFetchClient } from "../../lib/api";
+import { useApiAction } from "../../lib/api-action";
 import { authClient } from "../../lib/auth-client";
 import { evaluateProtectedRoute } from "../../lib/auth-guard";
 import { type AuthzMe, AuthzProvider, fetchCurrentAuthz, useAuthz } from "../../lib/authz";
@@ -104,7 +105,7 @@ function DashboardShell() {
   const queryClient = useQueryClient();
 
   const [signingOut, setSigningOut] = useState(false);
-  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
+  const stopImpersonationAction = useApiAction();
 
   const visibleMenus = useMemo(() => filterMenuTree(ADMIN_MENU_TREE, authz), [authz]);
 
@@ -127,21 +128,17 @@ function DashboardShell() {
   };
 
   const handleStopImpersonating = async () => {
-    setStoppingImpersonation(true);
-    try {
-      const { response, error } = await apiFetchClient.POST("/api/sessions/stop-impersonating");
-      if (!response.ok) {
-        toast.error(error?.message || "结束模拟登录失败");
-        return;
-      }
-      queryClient.clear();
-      toast.success("已结束模拟登录，恢复原用户会话");
-      await router.invalidate();
-    } catch {
-      toast.error("无法连接服务端，请稍后重试");
-    } finally {
-      setStoppingImpersonation(false);
-    }
+    await stopImpersonationAction.run(
+      () => apiFetchClient.POST("/api/sessions/stop-impersonating"),
+      {
+        fallbackError: "结束模拟登录失败",
+        successMessage: "已结束模拟登录，恢复原用户会话",
+        onSuccess: async () => {
+          queryClient.clear();
+          await router.invalidate();
+        },
+      },
+    );
   };
 
   const displayTarget = session.username ? `${session.name} (@${session.username})` : session.name;
@@ -160,14 +157,14 @@ function DashboardShell() {
             </div>
             <Button
               className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
-              disabled={stoppingImpersonation}
+              disabled={stopImpersonationAction.pending}
               onClick={() => {
                 void handleStopImpersonating();
               }}
               size="sm"
               variant="outline"
             >
-              {stoppingImpersonation ? "正在恢复..." : "结束模拟"}
+              {stopImpersonationAction.pending ? "正在恢复..." : "结束模拟"}
             </Button>
           </div>
         </div>

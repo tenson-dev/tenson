@@ -9,26 +9,6 @@ export interface DeptTreeNode {
   children?: DeptTreeNode[];
 }
 
-export function buildDeptTree(flat: readonly DeptTreeNode[]): DeptTreeNode[] {
-  const byId = new Map<number, DeptTreeNode>();
-  const roots: DeptTreeNode[] = [];
-
-  for (const item of flat) {
-    byId.set(item.id, { ...item, children: [] });
-  }
-
-  for (const item of flat) {
-    const node = byId.get(item.id)!;
-    if (item.parentId !== null && byId.has(item.parentId)) {
-      byId.get(item.parentId)!.children!.push(node);
-    } else {
-      roots.push(node);
-    }
-  }
-
-  return roots;
-}
-
 function filterTreeByKeyword(nodes: readonly DeptTreeNode[], keyword: string): DeptTreeNode[] {
   const trimmed = keyword.trim().toLowerCase();
   if (!trimmed) return [...nodes];

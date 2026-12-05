@@ -19,6 +19,7 @@ export const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_a
 
 const PG_CREATE_DB_ADVISORY_LOCK = 84729103;
 const REDIS_DB_SEQUENCE_KEY = "__test:redis_db_seq";
+const REDIS_DB_FREE_POOL_KEY = "__test:redis_free_dbs";
 const MAX_REDIS_WORKER_DBS = 63;
 
 /**
@@ -102,12 +103,13 @@ export function createTestSession(
       return Promise.resolve(app.request(path, { ...init, headers }));
     },
     json(path, method, body, extraHeaders) {
-      const headers: Record<string, string> = {
-        cookie: serializeCookieJar(jar),
-        ...extraHeaders,
-      };
-      if (body !== undefined) {
-        headers["content-type"] = "application/json";
+      const headers = new Headers(extraHeaders);
+      const cookie = serializeCookieJar(jar);
+      if (cookie && !headers.has("cookie")) {
+        headers.set("cookie", cookie);
+      }
+      if (body !== undefined && !headers.has("content-type")) {
+        headers.set("content-type", "application/json");
       }
       return Promise.resolve(
         app.request(path, {
@@ -187,7 +189,9 @@ async function createIsolatedDatabase(adminUri: string, templateDb?: string): Pr
       const templateClause = templateDb ? ` TEMPLATE "${templateDb}"` : "";
       await client.query(`CREATE DATABASE "${dbName}"${templateClause}`);
     } finally {
-      await client.query("SELECT pg_advisory_unlock($1)", [PG_CREATE_DB_ADVISORY_LOCK]);
+      await client
+        .query("SELECT pg_advisory_unlock($1)", [PG_CREATE_DB_ADVISORY_LOCK])
+        .catch(() => undefined);
     }
   } finally {
     client.release();
@@ -214,8 +218,30 @@ async function dropIsolatedDatabase(adminUri: string, dbName: string): Promise<v
 async function allocateRedisDbIndex(redisUrl: string): Promise<number> {
   const allocator = createRedisClient(redisUrl);
   try {
+    const recycled = await allocator.rpop(REDIS_DB_FREE_POOL_KEY);
+    if (recycled !== null) {
+      const parsed = Number.parseInt(recycled, 10);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= MAX_REDIS_WORKER_DBS) {
+        return parsed;
+      }
+    }
+
     const seq = await allocator.incr(REDIS_DB_SEQUENCE_KEY);
-    return ((seq - 1) % MAX_REDIS_WORKER_DBS) + 1;
+    if (seq > MAX_REDIS_WORKER_DBS) {
+      throw new Error(
+        `Exhausted ${MAX_REDIS_WORKER_DBS} isolated Redis test databases; increase --databases in global-setup.ts`,
+      );
+    }
+    return seq;
+  } finally {
+    await allocator.quit();
+  }
+}
+
+async function releaseRedisDbIndex(redisUrl: string, dbIndex: number): Promise<void> {
+  const allocator = createRedisClient(redisUrl);
+  try {
+    await allocator.lpush(REDIS_DB_FREE_POOL_KEY, String(dbIndex));
   } finally {
     await allocator.quit();
   }
@@ -232,6 +258,7 @@ export async function createApiTestHarness(
   let standalonePg: Awaited<ReturnType<PostgreSqlContainer["start"]>> | null = null;
   let standaloneRedis: Awaited<ReturnType<RedisContainer["start"]>> | null = null;
   let isolatedDbName: string | null = null;
+  let allocatedRedisDbIndex: number | null = null;
 
   let pgUri: string;
   let redisUri: string;
@@ -239,19 +266,44 @@ export async function createApiTestHarness(
 
   if (provided) {
     const useTemplate = shouldMigrate && Boolean(provided.templateDb);
-    const [dbName, redisDbIndex] = await Promise.all([
+    const [dbResult, redisIndexResult] = await Promise.allSettled([
       createIsolatedDatabase(provided.adminUri, useTemplate ? provided.templateDb : undefined),
       allocateRedisDbIndex(provided.redisUrl),
     ]);
-    isolatedDbName = dbName;
-    pgUri = withPgDatabase(provided.adminUri, dbName);
-    redisUri = withRedisDatabase(provided.redisUrl, redisDbIndex);
+    if (dbResult.status === "rejected" || redisIndexResult.status === "rejected") {
+      await Promise.allSettled([
+        dbResult.status === "fulfilled"
+          ? dropIsolatedDatabase(provided.adminUri, dbResult.value).catch(() => undefined)
+          : undefined,
+        redisIndexResult.status === "fulfilled"
+          ? releaseRedisDbIndex(provided.redisUrl, redisIndexResult.value).catch(() => undefined)
+          : undefined,
+      ]);
+      throw dbResult.status === "rejected"
+        ? dbResult.reason
+        : (redisIndexResult as PromiseRejectedResult).reason;
+    }
+    isolatedDbName = dbResult.value;
+    allocatedRedisDbIndex = redisIndexResult.value;
+    pgUri = withPgDatabase(provided.adminUri, isolatedDbName);
+    redisUri = withRedisDatabase(provided.redisUrl, allocatedRedisDbIndex);
     needsMigration = shouldMigrate && !useTemplate;
   } else {
-    [standalonePg, standaloneRedis] = await Promise.all([
+    const [pgResult, redisResult] = await Promise.allSettled([
       new PostgreSqlContainer("postgres:17-alpine").start(),
       new RedisContainer("redis:7-alpine").start(),
     ]);
+    if (pgResult.status === "rejected" || redisResult.status === "rejected") {
+      await Promise.allSettled([
+        pgResult.status === "fulfilled" ? pgResult.value.stop() : undefined,
+        redisResult.status === "fulfilled" ? redisResult.value.stop() : undefined,
+      ]);
+      throw pgResult.status === "rejected"
+        ? pgResult.reason
+        : (redisResult as PromiseRejectedResult).reason;
+    }
+    standalonePg = pgResult.value;
+    standaloneRedis = redisResult.value;
     pgUri = standalonePg.getConnectionUri();
     redisUri = standaloneRedis.getConnectionUrl();
   }
@@ -268,6 +320,9 @@ export async function createApiTestHarness(
     await Promise.allSettled([redis.quit(), pool.end()]);
     if (provided && isolatedDbName) {
       await dropIsolatedDatabase(provided.adminUri, isolatedDbName).catch(() => undefined);
+    }
+    if (provided && allocatedRedisDbIndex !== null) {
+      await releaseRedisDbIndex(provided.redisUrl, allocatedRedisDbIndex).catch(() => undefined);
     }
     if (standalonePg || standaloneRedis) {
       await Promise.allSettled([standalonePg?.stop(), standaloneRedis?.stop()]);

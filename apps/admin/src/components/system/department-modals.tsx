@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { apiFetchClient } from "../../lib/api";
@@ -34,6 +34,14 @@ export function CreateDepartmentDialog({
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState("0");
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -57,13 +65,18 @@ export function CreateDepartmentDialog({
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       onOpenChange(false);
     }
   };
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog
+      onOpenChange={(nextOpen) => {
+        if (!action.pending) onOpenChange(nextOpen);
+      }}
+      open={open}
+    >
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>新增部门</DialogTitle>
@@ -113,7 +126,13 @@ export function CreateDepartmentDialog({
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button onClick={() => onOpenChange(false)} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={() => onOpenChange(false)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">
@@ -137,6 +156,14 @@ export function EditDepartmentDialog({
   const [sortOrder, setSortOrder] = useState(String(target?.sortOrder ?? 0));
   const [status, setStatus] = useState<"active" | "disabled">(target?.status ?? "active");
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -157,7 +184,7 @@ export function EditDepartmentDialog({
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       onClose();
     }
   };
@@ -165,7 +192,7 @@ export function EditDepartmentDialog({
   return (
     <Dialog
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen && !action.pending) onClose();
       }}
       open={Boolean(target)}
     >
@@ -221,7 +248,13 @@ export function EditDepartmentDialog({
             </div>
           ) : null}
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">
@@ -247,6 +280,14 @@ export function MoveDepartmentDialog({
 }) {
   const [targetParentId, setTargetParentId] = useState<number | null>(target?.parentId ?? null);
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const disabledIds = useMemo(() => {
     if (!target) return new Set<number>();
@@ -277,7 +318,7 @@ export function MoveDepartmentDialog({
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       onClose();
     }
   };
@@ -285,7 +326,7 @@ export function MoveDepartmentDialog({
   return (
     <Dialog
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen && !action.pending) onClose();
       }}
       open={Boolean(target)}
     >
@@ -310,7 +351,13 @@ export function MoveDepartmentDialog({
             value={targetParentId}
           />
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">

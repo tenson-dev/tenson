@@ -87,4 +87,30 @@ describe("executeApiAction", () => {
     expect(spy.errors).toEqual(["无法连接服务端，请检查网络后重试"]);
     expect(spy.invalidated).toEqual([]);
   });
+
+  it("does not misreport post-success hook or invalidation errors as network failures", async () => {
+    const spy = createTestPorts();
+
+    const outcome = await executeApiAction(
+      async () => ({ response: { ok: true }, data: { id: 7 } }),
+      {
+        fallbackError: "保存失败",
+        successMessage: "保存成功",
+        invalidateKeys: [["get", "/api/users"]],
+        onSuccess: () => {
+          throw new Error("Router navigation aborted");
+        },
+      },
+      {
+        ...spy.ports,
+        invalidateQueryKeys: async () => {
+          throw new Error("Query cancelled");
+        },
+      },
+    );
+
+    expect(outcome).toEqual({ ok: true, data: { id: 7 } });
+    expect(spy.successes).toEqual(["保存成功"]);
+    expect(spy.errors).toEqual([]);
+  });
 });

@@ -90,6 +90,7 @@ function RolesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoleItem | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteAction = useApiAction();
 
   const handleConfirmDelete = async () => {
@@ -106,7 +107,7 @@ function RolesPage() {
       },
     );
     if (ok) {
-      setDeleteTarget(null);
+      setDeleteOpen(false);
     }
   };
 
@@ -212,7 +213,10 @@ function RolesPage() {
             </Can>
             <Can permission={PERMISSIONS.SYSTEM_ROLE_DELETE}>
               <Button
-                onClick={() => setDeleteTarget(row.original)}
+                onClick={() => {
+                  setDeleteTarget(row.original);
+                  setDeleteOpen(true);
+                }}
                 size="xs"
                 type="button"
                 variant="destructive"
@@ -319,10 +323,8 @@ function RolesPage() {
         }
         loading={deleteAction.pending}
         onConfirm={handleConfirmDelete}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setDeleteTarget(null);
-        }}
-        open={Boolean(deleteTarget)}
+        onOpenChange={setDeleteOpen}
+        open={deleteOpen}
         title="删除角色"
         variant="destructive"
       />

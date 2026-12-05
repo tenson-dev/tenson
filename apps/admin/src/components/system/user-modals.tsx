@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { apiFetchClient } from "../../lib/api";
@@ -43,6 +43,14 @@ export function CreateUserDialog({
   const [deptId, setDeptId] = useState<number | null>(defaultDeptId);
   const [roleIds, setRoleIds] = useState<number[]>([]);
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -68,13 +76,18 @@ export function CreateUserDialog({
         invalidateKeys: USER_INVALIDATE_KEYS,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       onOpenChange(false);
     }
   };
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog
+      onOpenChange={(nextOpen) => {
+        if (!action.pending) onOpenChange(nextOpen);
+      }}
+      open={open}
+    >
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>新增用户</DialogTitle>
@@ -173,7 +186,13 @@ export function CreateUserDialog({
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button onClick={() => onOpenChange(false)} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={() => onOpenChange(false)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">
@@ -202,6 +221,14 @@ export function EditUserDialog({
   const [deptId, setDeptId] = useState<number | null>(target?.deptId ?? null);
   const [roleIds, setRoleIds] = useState<number[]>(() => [...(target?.roleIds ?? [])]);
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -227,7 +254,7 @@ export function EditUserDialog({
         invalidateKeys: USER_INVALIDATE_KEYS,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       onClose();
     }
   };
@@ -235,7 +262,7 @@ export function EditUserDialog({
   return (
     <Dialog
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen && !action.pending) onClose();
       }}
       open={Boolean(target)}
     >
@@ -305,7 +332,13 @@ export function EditUserDialog({
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">
@@ -327,6 +360,14 @@ export function ResetPasswordDialog({
 }) {
   const [newPassword, setNewPassword] = useState("");
   const action = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -342,7 +383,7 @@ export function ResetPasswordDialog({
         successMessage: `已重置用户「${target.name}」的登录密码`,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       onClose();
     }
   };
@@ -350,7 +391,7 @@ export function ResetPasswordDialog({
   return (
     <Dialog
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
+        if (!nextOpen && !action.pending) onClose();
       }}
       open={Boolean(target)}
     >
@@ -379,7 +420,13 @@ export function ResetPasswordDialog({
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button onClick={onClose} size="sm" type="button" variant="outline">
+            <Button
+              disabled={action.pending}
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               取消
             </Button>
             <Button disabled={action.pending} size="sm" type="submit">
