@@ -1,5 +1,5 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
+import { type AuthzSnapshot, ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
 import type { ErrorResponse } from "@workspace/shared";
 
 import type { AuthContext } from "../middlewares/auth";
@@ -17,6 +17,7 @@ export interface AppBindings {
   Variables: {
     requestId: string;
     auth?: AuthContext;
+    authz?: AuthzSnapshot;
   };
 }
 

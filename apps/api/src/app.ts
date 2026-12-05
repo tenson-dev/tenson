@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { Scalar } from "@scalar/hono-api-reference";
 import type { AuthInstance } from "@workspace/auth/server";
+import { createDb, type Database } from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -10,14 +11,18 @@ import type { Pool } from "pg";
 
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
+import { createAuthzRoute } from "./modules/authz/route";
+import { type AuthzService, createAuthzService } from "./modules/authz/service";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 
 export interface AppDeps {
   pool: Pool;
+  db?: Database;
   redis: Redis;
   auth: AuthInstance;
+  authzService?: AuthzService;
   captchaPublicConfig?: PublicCaptchaConfig;
 }
 
@@ -44,6 +49,8 @@ function mapStatusToErrorCode(status: number): ErrorCode {
 
 export function createApp(deps: AppDeps) {
   const app = createOpenAPIApp();
+  const db = deps.db ?? createDb(deps.pool);
+  const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
 
   app.use("*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? randomUUID();
@@ -74,8 +81,9 @@ export function createApp(deps: AppDeps) {
 
   app.route("/", createHealthRoute(deps));
   app.route("/", createAuthConfigRoute(deps.captchaPublicConfig));
-  app.route("/", createMeRoute(deps.auth, deps.pool));
-  app.route("/", createSessionsRoute(deps.auth, deps.pool));
+  app.route("/", createMeRoute(deps.auth, deps.pool, authzService));
+  app.route("/", createAuthzRoute(deps.auth, deps.pool, authzService));
+  app.route("/", createSessionsRoute(deps.auth, deps.pool, authzService));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(

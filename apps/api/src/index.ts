@@ -68,6 +68,7 @@ const auth = createAuth({
 });
 const app = createApp({
   pool,
+  db,
   redis,
   auth,
   captchaPublicConfig: captcha.publicConfig,

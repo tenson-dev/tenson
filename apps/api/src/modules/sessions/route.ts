@@ -9,6 +9,7 @@ import {
   requireAuthContext,
   toCurrentSessionDto,
 } from "../../middlewares/auth";
+import type { AuthzService } from "../authz/service";
 import { currentSessionResponseSchema } from "../me/schema";
 import { createSessionGovernanceService } from "./service";
 
@@ -67,11 +68,12 @@ const stopImpersonatingRoute = createRoute({
   },
 });
 
-export function createSessionsRoute(auth: AuthInstance, pool: Pool) {
+export function createSessionsRoute(auth: AuthInstance, pool: Pool, authzService?: AuthzService) {
   const router = createOpenAPIApp();
   const authMiddleware = createAuthMiddleware({
     auth,
     pool,
+    authzService,
     allowBannedWhenImpersonating: true,
   });
   const sessionGovernance = createSessionGovernanceService(auth, pool);

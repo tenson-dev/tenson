@@ -9,6 +9,7 @@
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "db:seed": "tsx src/scripts/seed.ts",
     "openapi:export": "tsx src/scripts/export-openapi.ts"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
     "@workspace/auth": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/shared": "workspace:*",
+    "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "ioredis": "catalog:",
     "pg": "^8.23.1",

@@ -1,11 +1,12 @@
 import type { AuthInstance } from "@workspace/auth/server";
-import { ERROR_CODES } from "@workspace/shared";
+import { type AuthzSnapshot, ERROR_CODES } from "@workspace/shared";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { Pool } from "pg";
 
 import type { AppBindings } from "../lib/openapi";
+import type { AuthzService } from "../modules/authz/service";
 
 export interface AuthContext {
   userId: string;
@@ -31,6 +32,7 @@ export interface CurrentSessionDto {
 export interface AuthMiddlewareOptions {
   auth: AuthInstance;
   pool: Pool;
+  authzService?: AuthzService;
   /**
    * Allow an active Impersonation session to escape via stop-impersonating even if the target
    * User is disabled. A disabled impersonating operator is ALWAYS rejected.
@@ -68,6 +70,14 @@ export function requireAuthContext(c: Context<AppBindings>): AuthContext {
     throw new HTTPException(401, { message: "Unauthorized" });
   }
   return authCtx;
+}
+
+export function requireAuthzContext(c: Context<AppBindings>): AuthzSnapshot {
+  const authz = c.get("authz");
+  if (!authz) {
+    throw new HTTPException(401, { message: "Unauthorized" });
+  }
+  return authz;
 }
 
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
@@ -130,6 +140,11 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       ...dto,
       sessionToken: sessionData.session.token,
     });
+
+    if (options.authzService) {
+      const snapshot = await options.authzService.getSnapshot(sessionData.user.id);
+      c.set("authz", snapshot);
+    }
 
     await next();
     return undefined;

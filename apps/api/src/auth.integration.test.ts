@@ -54,6 +54,9 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
   let redis: ReturnType<typeof createRedisClient>;
   let auth: ReturnType<typeof createAuth>;
   let app: ReturnType<typeof createApp>;
+  let deptAliceId: number;
+  let deptBobId: number;
+  let deptTargetId: number;
 
   beforeAll(async () => {
     [pgContainer, redisContainer] = await Promise.all([
@@ -65,6 +68,17 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     db = createDb(pool);
     await migrateDatabase(db);
 
+    const insertedDepts = await pool.query<{ id: string }>(
+      `INSERT INTO sys_departments (parent_id, name, path, sort_order, status)
+       VALUES (NULL, 'Root', '1', 0, 'active'),
+              (NULL, 'DeptA', '2', 1, 'active'),
+              (NULL, 'DeptB', '3', 2, 'active')
+       RETURNING id`,
+    );
+    deptAliceId = Number(insertedDepts.rows[0]!.id);
+    deptBobId = Number(insertedDepts.rows[1]!.id);
+    deptTargetId = Number(insertedDepts.rows[2]!.id);
+
     redis = createRedisClient(redisContainer.getConnectionUrl());
     auth = createAuth({
       db,
@@ -74,6 +88,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     app = createApp({
       pool,
+      db,
       redis,
       auth,
       captchaPublicConfig: { provider: "none", siteKey: null },
@@ -86,7 +101,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
         name: "Alice",
         data: {
           username: "alice",
-          deptId: 10,
+          deptId: deptAliceId,
         },
       },
     });
@@ -142,7 +157,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       impersonatedBy: string | null;
     };
     expect(me.username).toBe("alice");
-    expect(me.deptId).toBe(10);
+    expect(me.deptId).toBe(deptAliceId);
     expect(me.impersonatedBy).toBeNull();
 
     const signOutRes = await app.request("/api/auth/sign-out", {
@@ -266,7 +281,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     });
     expect(meRes.status).toBe(200);
     const me = (await meRes.json()) as { deptId: number | null };
-    expect(me.deptId).toBe(10);
+    expect(me.deptId).toBe(deptAliceId);
   });
 
   it("returns 403 from authMiddleware when the authenticated user has banned=true", async () => {
@@ -671,7 +686,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
         email: "bob@example.com",
         password: "Password123!",
         name: "Bob",
-        data: { username: "bob", deptId: 20 },
+        data: { username: "bob", deptId: deptBobId },
       },
     });
 
@@ -793,7 +808,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
         password: "Password123!",
         name: "Super Operator",
         role: "admin",
-        data: { username: "superop", deptId: 1 },
+        data: { username: "superop", deptId: deptAliceId },
       },
     });
     const delegateOp = await auth.api.createUser({
@@ -802,7 +817,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
         password: "Password123!",
         name: "Delegate Operator",
         role: "admin",
-        data: { username: "delegateop", deptId: 2 },
+        data: { username: "delegateop", deptId: deptBobId },
       },
     });
     const targetUser = await auth.api.createUser({
@@ -810,7 +825,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
         email: "targetuser@example.com",
         password: "Password123!",
         name: "Target User",
-        data: { username: "targetuser", deptId: 42 },
+        data: { username: "targetuser", deptId: deptTargetId },
       },
     });
 
@@ -868,7 +883,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     };
     expect(impMe.userId).toBe(targetUser.user.id);
     expect(impMe.username).toBe("targetuser");
-    expect(impMe.deptId).toBe(42);
+    expect(impMe.deptId).toBe(deptTargetId);
     expect(impMe.impersonatedBy).toBe(superAdmin.user.id);
 
     // Even if target user becomes banned mid-impersonation, operator can still stop impersonating

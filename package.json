@@ -20,6 +20,7 @@
     "openapi:check": "pnpm openapi:sync && git diff --exit-code packages/api-client/src/generated",
     "db:generate": "pnpm --filter @workspace/db db:generate",
     "db:migrate": "pnpm --filter @workspace/db db:migrate",
+    "db:seed": "pnpm --filter api db:seed",
     "lint": "oxlint --type-aware",
     "lint:fast": "oxlint",
     "lint:fix": "oxlint --fix",

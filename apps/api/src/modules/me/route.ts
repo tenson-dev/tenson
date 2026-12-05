@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 
 import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
 import { createAuthMiddleware, requireAuthContext } from "../../middlewares/auth";
+import type { AuthzService } from "../authz/service";
 import { currentSessionResponseSchema } from "./schema";
 
 const getCurrentSessionRoute = createRoute({
@@ -39,9 +40,9 @@ const getCurrentSessionRoute = createRoute({
   },
 });
 
-export function createMeRoute(auth: AuthInstance, pool: Pool) {
+export function createMeRoute(auth: AuthInstance, pool: Pool, authzService?: AuthzService) {
   const router = createOpenAPIApp();
-  const authMiddleware = createAuthMiddleware({ auth, pool });
+  const authMiddleware = createAuthMiddleware({ auth, pool, authzService });
 
   router.use("/api/me", authMiddleware);
 

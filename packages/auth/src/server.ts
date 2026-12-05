@@ -187,6 +187,11 @@ export function createAuth(options: CreateAuthOptions) {
           required: false,
           input: false,
         },
+        createdBy: {
+          type: "string",
+          required: false,
+          input: false,
+        },
       },
     },
     advanced: {

@@ -139,6 +139,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/authz/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get current authenticated User's effective Authorization Snapshot */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Effective Permissions, Department summary, and Data Scope rules */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthzMeResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description User disabled */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/stop-impersonating": {
         parameters: {
             query?: never;
@@ -246,6 +300,22 @@ export interface components {
             message: string;
             requestId?: string;
             details?: unknown;
+        };
+        AuthzMeResponse: {
+            userId: string;
+            deptId: number | null;
+            deptPath: string | null;
+            deptName: string | null;
+            isSuperAdmin: boolean;
+            roleCodes: string[];
+            permissions: string[];
+            dataScopes: {
+                roleId: number;
+                roleCode: string;
+                /** @enum {string} */
+                dataScope: "ALL" | "CUSTOM" | "DEPT" | "DEPT_AND_CHILD" | "SELF";
+                customDeptIds: number[];
+            }[];
         };
     };
     responses: never;
