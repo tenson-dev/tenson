@@ -211,5 +211,22 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(403);
     // Session is untouched!
     expect((await viewerSession.request("/api/me")).status).toBe(200);
+
+    // Rolled-back withTransaction must NOT purge Redis Authorization Snapshot, while committed tx does
+    await harness.authzService.getSnapshot(regularUser.user.id);
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.user.id))).toBeTruthy();
+
+    await expect(
+      harness.authzService.withTransaction(async (_tx, invalidate) => {
+        invalidate.user(regularUser.user.id);
+        throw new Error("Simulated rollback");
+      }),
+    ).rejects.toThrow("Simulated rollback");
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.user.id))).toBeTruthy();
+
+    await harness.authzService.withTransaction(async (_tx, invalidate) => {
+      invalidate.user(regularUser.user.id);
+    });
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.user.id))).toBeNull();
   });
 });

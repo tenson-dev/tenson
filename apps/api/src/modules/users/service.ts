@@ -14,8 +14,11 @@ import { type AuthzSnapshot, DATA_SCOPES, SUPER_ADMIN_ROLE_CODE } from "@workspa
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { type AuthzService, loadUserAuthzSnapshot } from "../authz/service";
-import { loadRoleBindingsByRoleId } from "../roles/service";
+import {
+  type AuthzService,
+  loadRoleBindingsByRoleId,
+  loadUserAuthzSnapshot,
+} from "../authz/service";
 import type { SessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
 
@@ -413,7 +416,7 @@ export function createUserService(
     async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       const normalizedEmail = input.email?.trim().toLowerCase();
 
-      await db.transaction(async (tx) => {
+      await authzService.withTransaction(async (tx, invalidate) => {
         const [lockedUser] = await tx
           .select({
             id: schema.user.id,
@@ -509,9 +512,10 @@ export function createUserService(
             );
           }
         }
+
+        invalidate.user(target.id);
       });
 
-      await authzService.invalidateUser(input.id);
       return this.getById(input.id, actor);
     },
 
@@ -590,7 +594,7 @@ export function createUserService(
         userId: target.id,
       });
 
-      await db.transaction(async (tx) => {
+      await authzService.withTransaction(async (tx, invalidate) => {
         const [lockedUser] = await tx
           .select({ id: schema.user.id })
           .from(schema.user)
@@ -614,9 +618,10 @@ export function createUserService(
         if (deletedRows.length === 0) {
           throw DomainError.forbidden("目标用户超出您的数据范围");
         }
+
+        invalidate.user(target.id);
       });
 
-      await authzService.invalidateUser(target.id);
       return { deleted: true, id: target.id };
     },
   };

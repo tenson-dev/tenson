@@ -128,7 +128,7 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     ).toBe(403);
     expect((await admin.json(`/api/roles/${superAdminRoleId}`, "DELETE")).status).toBe(403);
 
-    // Create a limited Role Manager (DEPT scope, only role:list/create/update + user:list)
+    // Create a limited Role Manager (DEPT scope, only role:list/create/update/delete + user:list)
     const limitedRoleRes = await admin.json("/api/roles", "POST", {
       code: "junior_role_mgr",
       name: "初级角色管理员",
@@ -137,11 +137,22 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
         PERMISSIONS.SYSTEM_ROLE_LIST,
         PERMISSIONS.SYSTEM_ROLE_CREATE,
         PERMISSIONS.SYSTEM_ROLE_UPDATE,
+        PERMISSIONS.SYSTEM_ROLE_DELETE,
         PERMISSIONS.SYSTEM_USER_LIST,
       ],
     });
     expect(limitedRoleRes.status).toBe(201);
     const limitedRole = (await limitedRoleRes.json()) as { id: number };
+
+    // Create a broader Role (ALL scope + user:delete) that junior must not be allowed to modify or delete
+    const seniorRoleRes = await admin.json("/api/roles", "POST", {
+      code: "senior_auditor",
+      name: "高级全局角色",
+      dataScope: DATA_SCOPES.ALL,
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_DELETE],
+    });
+    expect(seniorRoleRes.status).toBe(201);
+    const seniorRole = (await seniorRoleRes.json()) as { id: number };
 
     const juniorUser = await auth.api.createUser({
       body: {
@@ -176,7 +187,13 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     });
     expect(scopeEscalation.status).toBe(403);
 
-    // Valid subset role creation succeeds -> 201
+    // Escalation 3: attempting to update or delete an existing broader Role -> 403 (row-locked inside tx)
+    expect(
+      (await junior.json(`/api/roles/${seniorRole.id}`, "PATCH", { name: "降权篡改" })).status,
+    ).toBe(403);
+    expect((await junior.json(`/api/roles/${seniorRole.id}`, "DELETE")).status).toBe(403);
+
+    // Valid subset role creation succeeds -> 201, and junior can update/delete their own subset role
     const validSubset = await junior.json("/api/roles", "POST", {
       code: "valid_subset_role",
       name: "合规子集角色",
@@ -184,5 +201,12 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
       permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST],
     });
     expect(validSubset.status).toBe(201);
+    const subsetRole = (await validSubset.json()) as { id: number };
+
+    expect(
+      (await junior.json(`/api/roles/${subsetRole.id}`, "PATCH", { name: "合规子集角色-已更新" }))
+        .status,
+    ).toBe(200);
+    expect((await junior.json(`/api/roles/${subsetRole.id}`, "DELETE")).status).toBe(200);
   });
 });
