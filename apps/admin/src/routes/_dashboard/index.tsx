@@ -3,13 +3,13 @@ import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
 import { toast } from "sonner";
 
-import { $api } from "../lib/api";
-import { formatDateTime } from "../lib/date";
+import { $api } from "../../lib/api";
+import { formatDateTime } from "../../lib/date";
 
 type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 
-export const Route = createFileRoute("/")({
-  component: AdminHomePage,
+export const Route = createFileRoute("/_dashboard/")({
+  component: DashboardHomePage,
 });
 
 function isHealthResponse(value: unknown): value is HealthResponse {
@@ -37,7 +37,8 @@ function StatusBadge({ ok }: { ok: boolean }) {
   );
 }
 
-function AdminHomePage() {
+function DashboardHomePage() {
+  const { session } = Route.useRouteContext();
   const healthQuery = $api.useQuery("get", "/api/health");
 
   const handleRefresh = async () => {
@@ -56,14 +57,35 @@ function AdminHomePage() {
     healthQuery.data ?? (isHealthResponse(healthQuery.error) ? healthQuery.error : undefined);
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-3xl flex-col justify-center gap-6 p-6">
-      <header className="space-y-1">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          TanStack Start + Hono OpenAPI
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight">TanStack Admin 管理后台</h1>
-        <p className="text-sm text-muted-foreground">工程底座与同域 OpenAPI 静态契约链路已就绪。</p>
-      </header>
+    <main className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+      <section className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
+        <div className="space-y-1">
+          <h1 className="text-lg font-semibold tracking-tight">当前会话信息</h1>
+          <p className="text-xs text-muted-foreground">
+            以下身份上下文经由 SSR Cookie 透传与 Redis 零缓存会话校验获得。
+          </p>
+        </div>
+        <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">用户名</dt>
+            <dd className="mt-1 font-medium">{session.username ?? "-"}</dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">显示名称</dt>
+            <dd className="mt-1 font-medium">{session.name}</dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">所属部门 ID</dt>
+            <dd className="mt-1 font-medium">{session.deptId ?? "未分配"}</dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">会话模式</dt>
+            <dd className="mt-1 font-medium">
+              {session.impersonatedBy ? "模拟登录态" : "常规会话"}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
         <div className="flex items-center justify-between gap-4">
