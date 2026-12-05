@@ -1,5 +1,7 @@
 import { z } from "@hono/zod-openapi";
 
+import { authzMeResponseSchema } from "../authz/schema";
+
 export const currentSessionResponseSchema = z
   .object({
     userId: z.string(),
@@ -11,3 +13,9 @@ export const currentSessionResponseSchema = z
     impersonatedBy: z.string().nullable(),
   })
   .openapi("CurrentSessionResponse");
+
+export const meResponseSchema = currentSessionResponseSchema
+  .extend({
+    authz: authzMeResponseSchema,
+  })
+  .openapi("MeResponse");

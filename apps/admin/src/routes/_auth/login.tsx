@@ -5,9 +5,9 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { TurnstileWidget } from "../../components/turnstile-widget";
+import { adminAuth } from "../../lib/auth-bootstrap";
 import { authClient } from "../../lib/auth-client";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
-import { fetchAuthConfig, fetchCurrentSession } from "../../lib/session";
 
 const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
 
@@ -43,13 +43,13 @@ export const Route = createFileRoute("/_auth/login")({
     return safe === "/" ? {} : { redirect: safe };
   },
   beforeLoad: async ({ search }) => {
-    const session = await fetchCurrentSession();
-    if (session) {
+    const bootstrap = await adminAuth.getBootstrap();
+    if (bootstrap) {
       throw redirect({ href: sanitizeRedirectTarget(search.redirect, "/") });
     }
   },
   loader: async () => {
-    return fetchAuthConfig();
+    return adminAuth.getAuthConfig();
   },
   component: LoginPage,
 });

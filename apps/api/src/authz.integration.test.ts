@@ -102,6 +102,18 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(authz.deptPath).toBeTruthy();
     expect(authz.dataScopes[0]?.dataScope).toBe("ALL");
 
+    // GET /api/me returns the exact same Authorization Snapshot in 1 RTT alongside Session metadata
+    const meRes = await adminSession.request("/api/me");
+    expect(meRes.status).toBe(200);
+    const me = (await meRes.json()) as {
+      userId: string;
+      username: string | null;
+      authz: typeof authz;
+    };
+    expect(me.userId).toBe(authz.userId);
+    expect(me.username).toBe("admin");
+    expect(me.authz).toEqual(authz);
+
     // Verify Redis holds authz:user:{userId} snapshot
     expect(await harness.redis.get(authzSnapshotKey(authz.userId))).toBeTruthy();
 

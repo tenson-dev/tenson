@@ -92,7 +92,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current authenticated User and Session context */
+        /** Get current authenticated User, Session, and Authorization Snapshot */
         get: {
             parameters: {
                 query?: never;
@@ -102,13 +102,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Authenticated User and Session context */
+                /** @description Authenticated User, Session, and effective Authorization Snapshot */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["CurrentSessionResponse"];
+                        "application/json": components["schemas"]["MeResponse"];
                     };
                 };
                 /** @description Unauthenticated */
@@ -1558,21 +1558,8 @@ export interface components {
                 siteKey: string | null;
             };
         };
-        CurrentSessionResponse: {
-            userId: string;
-            sessionId: string;
-            username: string | null;
-            name: string;
-            email: string;
-            deptId: number | null;
-            impersonatedBy: string | null;
-        };
-        ErrorResponse: {
-            /** @enum {string} */
-            code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
-            message: string;
-            requestId?: string;
-            details?: unknown;
+        MeResponse: components["schemas"]["CurrentSessionResponse"] & {
+            authz: components["schemas"]["AuthzMeResponse"];
         };
         AuthzMeResponse: {
             userId: string;
@@ -1589,6 +1576,22 @@ export interface components {
                 dataScope: "ALL" | "CUSTOM" | "DEPT" | "DEPT_AND_CHILD" | "SELF";
                 customDeptIds: number[];
             }[];
+        };
+        CurrentSessionResponse: {
+            userId: string;
+            sessionId: string;
+            username: string | null;
+            name: string;
+            email: string;
+            deptId: number | null;
+            impersonatedBy: string | null;
+        };
+        ErrorResponse: {
+            /** @enum {string} */
+            code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
+            message: string;
+            requestId?: string;
+            details?: unknown;
         };
         DepartmentListResponse: {
             items: components["schemas"]["DepartmentItem"][];

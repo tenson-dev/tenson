@@ -2,8 +2,9 @@ import { createRoute } from "@hono/zod-openapi";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { requireAuthContext } from "../../middlewares/auth";
-import { currentSessionResponseSchema } from "./schema";
+import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
+import { toAuthzMeResponseDto } from "../authz/schema";
+import { meResponseSchema } from "./schema";
 
 export function createMeRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
@@ -12,14 +13,14 @@ export function createMeRoute(runtime: ApiRuntime) {
     method: "get",
     path: "/api/me",
     tags: ["Auth"],
-    summary: "Get current authenticated User and Session context",
+    summary: "Get current authenticated User, Session, and Authorization Snapshot",
     middleware: runtime.guard(),
     responses: {
       200: {
-        description: "Authenticated User and Session context",
+        description: "Authenticated User, Session, and effective Authorization Snapshot",
         content: {
           "application/json": {
-            schema: currentSessionResponseSchema,
+            schema: meResponseSchema,
           },
         },
       },
@@ -29,6 +30,7 @@ export function createMeRoute(runtime: ApiRuntime) {
 
   router.openapi(getCurrentSessionRoute, (c) => {
     const authCtx = requireAuthContext(c);
+    const authz = requireAuthzContext(c);
 
     return c.json(
       {
@@ -39,6 +41,7 @@ export function createMeRoute(runtime: ApiRuntime) {
         email: authCtx.email,
         deptId: authCtx.deptId,
         impersonatedBy: authCtx.impersonatedBy,
+        authz: toAuthzMeResponseDto(authz),
       },
       200,
     );

@@ -14,16 +14,14 @@ import { toast } from "sonner";
 import { CommandMenu } from "../../components/command-menu";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
+import { adminAuth } from "../../lib/auth-bootstrap";
 import { authClient } from "../../lib/auth-client";
-import { evaluateProtectedRoute } from "../../lib/auth-guard";
-import { type AuthzMe, AuthzProvider, fetchCurrentAuthz, useAuthz } from "../../lib/authz";
+import { AuthzProvider, useAuthz } from "../../lib/authz";
 import { ADMIN_MENU_TREE, type AdminMenuItem, filterMenuTree } from "../../lib/menu";
-import { fetchCurrentSession } from "../../lib/session";
 
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: async ({ location }) => {
-    const session = await fetchCurrentSession();
-    const decision = evaluateProtectedRoute(session, location.href);
+    const decision = await adminAuth.loadSessionAndAuthz(location.href);
     if (!decision.allowed) {
       throw redirect({
         to: decision.redirectTo,
@@ -31,20 +29,9 @@ export const Route = createFileRoute("/_dashboard")({
       });
     }
 
-    const authz: AuthzMe = (await fetchCurrentAuthz()) ?? {
-      userId: decision.session.userId,
-      deptId: decision.session.deptId,
-      deptPath: null,
-      deptName: null,
-      isSuperAdmin: false,
-      roleCodes: [],
-      permissions: [],
-      dataScopes: [],
-    };
-
     return {
       session: decision.session,
-      authz,
+      authz: decision.authz,
     };
   },
   component: DashboardLayoutWrapper,

@@ -3,7 +3,7 @@ import { createRoute } from "@hono/zod-openapi";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
-import { authzMeResponseSchema } from "./schema";
+import { authzMeResponseSchema, toAuthzMeResponseDto } from "./schema";
 
 export function createAuthzRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
@@ -30,19 +30,7 @@ export function createAuthzRoute(runtime: ApiRuntime) {
   router.openapi(getAuthzMeRoute, (c) => {
     const authz = requireAuthzContext(c);
 
-    return c.json(
-      {
-        userId: authz.userId,
-        deptId: authz.deptId,
-        deptPath: authz.deptPath,
-        deptName: authz.deptName,
-        isSuperAdmin: authz.isSuperAdmin,
-        roleCodes: authz.roleCodes,
-        permissions: authz.permissions,
-        dataScopes: authz.dataScopes,
-      },
-      200,
-    );
+    return c.json(toAuthzMeResponseDto(authz), 200);
   });
 
   return router;

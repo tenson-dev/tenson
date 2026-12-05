@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { DATA_SCOPE_VALUES } from "@workspace/shared";
+import { type AuthzSnapshot, DATA_SCOPE_VALUES } from "@workspace/shared";
 
 export const authzDataScopeRuleSchema = z.object({
   roleId: z.number().int(),
@@ -20,3 +20,18 @@ export const authzMeResponseSchema = z
     dataScopes: z.array(authzDataScopeRuleSchema),
   })
   .openapi("AuthzMeResponse");
+
+export type AuthzMeResponseDto = z.infer<typeof authzMeResponseSchema>;
+
+export function toAuthzMeResponseDto(authz: AuthzSnapshot): AuthzMeResponseDto {
+  return {
+    userId: authz.userId,
+    deptId: authz.deptId,
+    deptPath: authz.deptPath,
+    deptName: authz.deptName,
+    isSuperAdmin: authz.isSuperAdmin,
+    roleCodes: authz.roleCodes,
+    permissions: authz.permissions,
+    dataScopes: authz.dataScopes,
+  };
+}
