@@ -5,7 +5,7 @@
   "globalPassThroughEnv": ["NODE_ENV", "CI"],
   "tasks": {
     "generate": {},
-    "@workspace/api#openapi:export": {
+    "api#openapi:export": {
       "dependsOn": ["^build"],
       "inputs": [
         "src/modules/**",
@@ -16,7 +16,7 @@
       "outputs": ["dist/openapi.json"]
     },
     "@workspace/api-client#generate": {
-      "dependsOn": ["@workspace/api#openapi:export"],
+      "dependsOn": ["api#openapi:export"],
       "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
       "outputs": ["src/generated/**"]
     },

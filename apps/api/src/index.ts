@@ -28,6 +28,6 @@ serve(
     port: env.API_PORT,
   },
   (info) => {
-    console.info(`@workspace/api listening on http://localhost:${info.port}`);
+    console.info(`api listening on http://localhost:${info.port}`);
   },
 );

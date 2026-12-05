@@ -5,7 +5,7 @@ Although TanStack Start supports Server Functions, we keep `apps/admin` as a pur
 ## Considered Options
 
 - **TanStack Start full-stack Server Functions (direct DB access)**: Simpler initial setup, but couples data access to the web frontend runtime and forces duplicating endpoints once non-web clients arrive.
-- **Keep admin inside existing `apps/web`**: Rejected so `apps/web` remains a separate public/frontend app (`@workspace/web`) while `apps/admin` owns the dedicated RBAC back-office experience.
+- **Keep admin inside existing `apps/web`**: Rejected so `apps/web` remains a separate public/frontend app (`web`) while `apps/admin` (`admin`) owns the dedicated RBAC back-office experience.
 
 ## Consequences
 
