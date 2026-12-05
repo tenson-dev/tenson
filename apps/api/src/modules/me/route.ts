@@ -1,50 +1,31 @@
 import { createRoute } from "@hono/zod-openapi";
-import type { AuthInstance } from "@workspace/auth/server";
-import type { Pool } from "pg";
 
-import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
-import { createAuthMiddleware, requireAuthContext } from "../../middlewares/auth";
-import type { AuthzService } from "../authz/service";
+import { createOpenAPIApp } from "../../lib/openapi";
+import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { requireAuthContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema } from "./schema";
 
-const getCurrentSessionRoute = createRoute({
-  method: "get",
-  path: "/api/me",
-  tags: ["Auth"],
-  summary: "Get current authenticated User and Session context",
-  responses: {
-    200: {
-      description: "Authenticated User and Session context",
-      content: {
-        "application/json": {
-          schema: currentSessionResponseSchema,
-        },
-      },
-    },
-    401: {
-      description: "Unauthenticated",
-      content: {
-        "application/json": {
-          schema: apiErrorResponseSchema,
-        },
-      },
-    },
-    403: {
-      description: "User disabled",
-      content: {
-        "application/json": {
-          schema: apiErrorResponseSchema,
-        },
-      },
-    },
-  },
-});
-
-export function createMeRoute(auth: AuthInstance, pool: Pool, authzService?: AuthzService) {
+export function createMeRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const authMiddleware = createAuthMiddleware({ auth, pool, authzService });
 
-  router.use("/api/me", authMiddleware);
+  const getCurrentSessionRoute = createRoute({
+    method: "get",
+    path: "/api/me",
+    tags: ["Auth"],
+    summary: "Get current authenticated User and Session context",
+    middleware: runtime.guard(),
+    responses: {
+      200: {
+        description: "Authenticated User and Session context",
+        content: {
+          "application/json": {
+            schema: currentSessionResponseSchema,
+          },
+        },
+      },
+      ...errorResponses(401, 403),
+    },
+  });
 
   router.openapi(getCurrentSessionRoute, (c) => {
     const authCtx = requireAuthContext(c);

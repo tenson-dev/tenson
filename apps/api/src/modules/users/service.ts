@@ -1,4 +1,3 @@
-import type { AuthInstance } from "@workspace/auth/server";
 import {
   assertCanGovernTargetUser,
   assertDataScopeWithinActorScope,
@@ -13,12 +12,11 @@ import {
 } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
-import type { Pool } from "pg";
 
 import { DomainError } from "../../lib/errors";
 import { type AuthzService, loadUserAuthzSnapshot } from "../authz/service";
 import { loadRoleBindingsByRoleId } from "../roles/service";
-import { createSessionGovernanceService } from "../sessions/service";
+import type { SessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
 
 export interface ListUsersInput {
@@ -79,12 +77,9 @@ const USER_SCOPE_COLS = {
 
 export function createUserService(
   db: Database,
-  pool: Pool,
-  auth: AuthInstance,
   authzService: AuthzService,
+  sessionGovernance: SessionGovernanceService,
 ) {
-  const sessionGovernance = createSessionGovernanceService(auth, pool);
-
   async function hydrateUsers(
     rows: Array<{
       id: string;
@@ -388,18 +383,13 @@ export function createUserService(
         throw DomainError.conflict(`邮箱「${normalizedEmail}」已被占用`);
       }
 
-      const created = await auth.api.createUser({
-        body: {
-          email: normalizedEmail,
-          password: input.password,
-          name: input.name.trim(),
-          role: "user",
-          data: {
-            username: normalizedUsername,
-            deptId: input.deptId,
-            createdBy: actor.userId,
-          },
-        },
+      const created = await sessionGovernance.createUser({
+        email: normalizedEmail,
+        password: input.password,
+        name: input.name.trim(),
+        username: normalizedUsername,
+        deptId: input.deptId,
+        createdBy: actor.userId,
       });
 
       if (validRoleIds.length > 0) {
@@ -555,12 +545,10 @@ export function createUserService(
     ): Promise<{ success: true }> {
       const target = await assertTargetUserGovernable(input.id, actor);
 
-      await auth.api.setUserPassword({
+      await sessionGovernance.setUserPassword({
         headers: input.headers,
-        body: {
-          userId: target.id,
-          newPassword: input.newPassword,
-        },
+        userId: target.id,
+        newPassword: input.newPassword,
       });
 
       return { success: true };

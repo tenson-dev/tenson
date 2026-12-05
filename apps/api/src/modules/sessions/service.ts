@@ -1,5 +1,23 @@
 import type { AuthInstance } from "@workspace/auth/server";
-import type { Pool } from "pg";
+import { type Database, schema } from "@workspace/db";
+import { eq } from "drizzle-orm";
+
+import { DomainError } from "../../lib/errors";
+
+export interface CreateManagedUserInput {
+  email: string;
+  password: string;
+  name: string;
+  username: string;
+  deptId: number;
+  createdBy: string;
+}
+
+export interface SetUserPasswordInput {
+  headers: Headers;
+  userId: string;
+  newPassword: string;
+}
 
 export interface BanUserInput {
   headers: Headers;
@@ -42,24 +60,39 @@ function getSetCookies(headers: Headers | undefined): string[] {
   return headers.getSetCookie();
 }
 
+function isRecoverableImpersonationError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: unknown; statusCode?: unknown; message?: unknown };
+  if (candidate.name !== "APIError") return false;
+  if (typeof candidate.statusCode === "number" && candidate.statusCode < 500) {
+    return true;
+  }
+  const message = typeof candidate.message === "string" ? candidate.message : "";
+  return (
+    message.includes("Failed to find admin session") ||
+    message.includes("You are not impersonating anyone")
+  );
+}
+
 /**
- * Controlled server-side session governance boundary (ADR-0003).
+ * Controlled server-side identity & Session governance adapter over Better Auth (ADR-0003).
  *
- * External HTTP access to `/api/auth/admin/*` is hard-blocked. Future RBAC business routes
- * (Specs 03, 05, 06) invoke these methods in-process only after passing custom Permission checks.
+ * External HTTP access to `/api/auth/admin/*` is hard-blocked. RBAC business routes invoke these
+ * methods in-process only after passing custom Permission and Data Scope checks.
  */
-export function createSessionGovernanceService(auth: AuthInstance, pool: Pool) {
+export function createSessionGovernanceService(auth: AuthInstance, db: Database) {
   /**
-   * Revokes any active Impersonation sessions initiated by `operatorUserId` so banning or kicking
-   * an operator immediately terminates sessions they are currently impersonating (ADR-0003).
+   * Revokes any active Impersonation Sessions initiated by `operatorUserId` so banning or kicking
+   * an operator immediately terminates Sessions they are currently impersonating (ADR-0003).
    */
   async function revokeImpersonationSessionsByOperator(headers: Headers, operatorUserId: string) {
-    const result = await pool.query<{ token: string }>(
-      "SELECT token FROM session WHERE impersonated_by = $1",
-      [operatorUserId],
-    );
+    const rows = await db
+      .select({ token: schema.session.token })
+      .from(schema.session)
+      .where(eq(schema.session.impersonatedBy, operatorUserId));
+
     await Promise.all(
-      result.rows.map((row) =>
+      rows.map((row) =>
         auth.api.revokeUserSession({
           headers,
           body: { sessionToken: row.token },
@@ -69,6 +102,32 @@ export function createSessionGovernanceService(auth: AuthInstance, pool: Pool) {
   }
 
   return {
+    async createUser(input: CreateManagedUserInput) {
+      return auth.api.createUser({
+        body: {
+          email: input.email,
+          password: input.password,
+          name: input.name,
+          role: "user",
+          data: {
+            username: input.username,
+            deptId: input.deptId,
+            createdBy: input.createdBy,
+          },
+        },
+      });
+    },
+
+    async setUserPassword(input: SetUserPasswordInput) {
+      return auth.api.setUserPassword({
+        headers: input.headers,
+        body: {
+          userId: input.userId,
+          newPassword: input.newPassword,
+        },
+      });
+    },
+
     async banUser(input: BanUserInput) {
       const banned = await auth.api.banUser({
         headers: input.headers,
@@ -128,16 +187,23 @@ export function createSessionGovernanceService(auth: AuthInstance, pool: Pool) {
     },
 
     async stopImpersonating(input: StopImpersonatingInput) {
-      const result = await auth.api.stopImpersonating({
-        headers: input.headers,
-        returnHeaders: true,
-      });
+      try {
+        const result = await auth.api.stopImpersonating({
+          headers: input.headers,
+          returnHeaders: true,
+        });
 
-      return {
-        session: result.response.session,
-        user: result.response.user,
-        setCookies: getSetCookies(result.headers),
-      };
+        return {
+          session: result.response.session,
+          user: result.response.user,
+          setCookies: getSetCookies(result.headers),
+        };
+      } catch (error) {
+        if (isRecoverableImpersonationError(error)) {
+          throw DomainError.badRequest("Unable to restore original operator session");
+        }
+        throw error;
+      }
     },
   };
 }

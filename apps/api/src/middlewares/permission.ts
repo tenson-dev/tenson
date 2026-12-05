@@ -45,23 +45,3 @@ export function requirePermission(
     return undefined;
   });
 }
-
-export interface MethodPermissionRule {
-  required: PermissionCode | readonly PermissionCode[];
-  mode?: PermissionCheckMode;
-}
-
-/**
- * Dispatches `requirePermission` per HTTP method on a shared path pattern without
- * repeating inline `if (c.req.method === ...)` boilerplate across route modules.
- */
-export function requireMethodPermission(rules: Partial<Record<string, MethodPermissionRule>>) {
-  return createMiddleware<AppBindings>(async (c, next) => {
-    const rule = rules[c.req.method.toUpperCase()];
-    if (!rule) {
-      await next();
-      return undefined;
-    }
-    return requirePermission(rule.required, rule.mode ?? "ALL")(c, next);
-  });
-}

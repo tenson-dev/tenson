@@ -1,0 +1,101 @@
+import type { AuthInstance } from "@workspace/auth/server";
+import type { Database } from "@workspace/db";
+import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
+import type { MiddlewareHandler } from "hono";
+
+import { createAuthMiddleware } from "../middlewares/auth";
+import { requirePermission } from "../middlewares/permission";
+import type { AuthzService } from "../modules/authz/service";
+import {
+  createSessionGovernanceService,
+  type SessionGovernanceService,
+} from "../modules/sessions/service";
+import { apiErrorResponseSchema, type AppBindings } from "./openapi";
+
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409;
+
+const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
+  400: "Validation or domain rule error",
+  401: "Unauthenticated",
+  403: "Forbidden",
+  404: "Resource not found",
+  409: "Conflict",
+};
+
+type ErrorResponseEntry = {
+  description: string;
+  content: { "application/json": { schema: typeof apiErrorResponseSchema } };
+};
+
+/**
+ * Generates typed OpenAPI error response entries for standard 4xx status codes so routes do not
+ * duplicate `apiErrorResponseSchema` blocks across every endpoint (ADR-0002).
+ */
+export function errorResponses<const T extends readonly ApiErrorStatus[]>(
+  ...statuses: T
+): Record<T[number], ErrorResponseEntry> {
+  const entries = {} as Record<T[number], ErrorResponseEntry>;
+  for (const status of statuses) {
+    entries[status as T[number]] = {
+      description: STANDARD_ERROR_DESCRIPTIONS[status],
+      content: { "application/json": { schema: apiErrorResponseSchema } },
+    };
+  }
+  return entries;
+}
+
+export interface ApiRuntime {
+  db: Database;
+  auth: AuthInstance;
+  authzService: AuthzService;
+  sessionGovernance: SessionGovernanceService;
+  /**
+   * Builds route-local middleware (`RouteConfig.middleware`) that runs Session auth followed by
+   * optional declarative Permission enforcement strictly before Zod validation, eliminating
+   * detached `router.use` path/method duplication and `{id}`/`:id` drift.
+   */
+  guard: (
+    permission?: PermissionCode | readonly PermissionCode[],
+    mode?: PermissionCheckMode,
+  ) => MiddlewareHandler<AppBindings>[];
+  /**
+   * Auth middleware allowing an active Impersonation Session to escape via stop-impersonating
+   * even if the impersonated target User has been disabled.
+   */
+  impersonationEscapeGuard: () => MiddlewareHandler<AppBindings>[];
+}
+
+export function createApiRuntime(deps: {
+  db: Database;
+  auth: AuthInstance;
+  authzService: AuthzService;
+}): ApiRuntime {
+  const authMiddleware = createAuthMiddleware({
+    auth: deps.auth,
+    db: deps.db,
+    authzService: deps.authzService,
+  });
+  const impersonationEscapeAuthMiddleware = createAuthMiddleware({
+    auth: deps.auth,
+    db: deps.db,
+    authzService: deps.authzService,
+    allowBannedWhenImpersonating: true,
+  });
+  const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db);
+
+  return {
+    db: deps.db,
+    auth: deps.auth,
+    authzService: deps.authzService,
+    sessionGovernance,
+    guard(permission, mode = "ALL") {
+      if (!permission) {
+        return [authMiddleware];
+      }
+      return [authMiddleware, requirePermission(permission, mode)];
+    },
+    impersonationEscapeGuard() {
+      return [impersonationEscapeAuthMiddleware];
+    },
+  };
+}

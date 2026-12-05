@@ -1,9 +1,10 @@
 import type { AuthInstance } from "@workspace/auth/server";
+import { type Database, schema } from "@workspace/db";
 import { type AuthzSnapshot, ERROR_CODES } from "@workspace/shared";
+import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import type { Pool } from "pg";
 
 import type { AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
@@ -31,7 +32,7 @@ export interface CurrentSessionDto {
 
 export interface AuthMiddlewareOptions {
   auth: AuthInstance;
-  pool: Pool;
+  db: Database;
   authzService?: AuthzService;
   /**
    * Allow an active Impersonation session to escape via stop-impersonating even if the target
@@ -107,11 +108,11 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
 
     // Defense-in-depth (ADR-0003): verify an impersonating operator has not been disabled.
     if (impersonatedBy) {
-      const operatorResult = await options.pool.query<{ banned: boolean | null }>(
-        'SELECT banned FROM "user" WHERE id = $1',
-        [impersonatedBy],
-      );
-      const operatorRow = operatorResult.rows[0];
+      const [operatorRow] = await options.db
+        .select({ banned: schema.user.banned })
+        .from(schema.user)
+        .where(eq(schema.user.id, impersonatedBy))
+        .limit(1);
       if (!operatorRow || operatorRow.banned) {
         return c.json(
           {

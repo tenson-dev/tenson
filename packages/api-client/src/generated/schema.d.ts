@@ -120,7 +120,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User disabled */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -174,7 +174,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User disabled */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -266,7 +266,7 @@ export interface paths {
                         "application/json": components["schemas"]["DepartmentItem"];
                     };
                 };
-                /** @description Validation error or disabled parent Department */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -293,7 +293,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Parent Department not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -341,7 +341,7 @@ export interface paths {
                         "application/json": components["schemas"]["DeleteDepartmentResponse"];
                     };
                 };
-                /** @description Invalid Department ID */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -368,7 +368,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Department not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -377,7 +377,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Cannot delete root, parent, or non-empty Department */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -415,7 +415,7 @@ export interface paths {
                         "application/json": components["schemas"]["DepartmentItem"];
                     };
                 };
-                /** @description Validation error */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -442,7 +442,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Department not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -498,7 +498,7 @@ export interface paths {
                         "application/json": components["schemas"]["DepartmentItem"];
                     };
                 };
-                /** @description Validation error or disabled target parent Department */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -525,7 +525,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Department or target parent not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -534,7 +534,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Cycle or root move rejected */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -682,7 +682,7 @@ export interface paths {
                         "application/json": components["schemas"]["RoleItem"];
                     };
                 };
-                /** @description Validation error */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -700,7 +700,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden or escalation attempt rejected */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -709,7 +709,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Duplicate Role code */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -772,7 +772,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Role not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -824,7 +824,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Role not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -833,7 +833,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Role is still assigned to Users */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -871,7 +871,7 @@ export interface paths {
                         "application/json": components["schemas"]["RoleItem"];
                     };
                 };
-                /** @description Validation error */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -889,7 +889,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden or escalation attempt rejected */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -898,7 +898,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Role not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -989,7 +989,7 @@ export interface paths {
                         "application/json": components["schemas"]["UserItem"];
                     };
                 };
-                /** @description Validation error */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1007,7 +1007,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden, out of Data Scope, or escalation rejected */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1016,7 +1016,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Duplicate username or email */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1070,7 +1070,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden or out of Data Scope */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1079,7 +1079,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1113,7 +1113,7 @@ export interface paths {
                         "application/json": components["schemas"]["DeleteUserResponse"];
                     };
                 };
-                /** @description Cannot delete self */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1131,7 +1131,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden, out of Data Scope, or target authority exceeded */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1140,7 +1140,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1178,7 +1178,7 @@ export interface paths {
                         "application/json": components["schemas"]["UserItem"];
                     };
                 };
-                /** @description Validation error */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1196,7 +1196,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden, out of Data Scope, or escalation rejected */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1205,7 +1205,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1214,7 +1214,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Duplicate email */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1261,7 +1261,7 @@ export interface paths {
                         "application/json": components["schemas"]["UserItem"];
                     };
                 };
-                /** @description Invalid status change (e.g., banning self) */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1279,7 +1279,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden or out of Data Scope */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1288,7 +1288,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1339,7 +1339,7 @@ export interface paths {
                         "application/json": components["schemas"]["ResetUserPasswordResponse"];
                     };
                 };
-                /** @description Validation error */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1357,7 +1357,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden or out of Data Scope */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1366,7 +1366,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1413,7 +1413,7 @@ export interface paths {
                         "application/json": components["schemas"]["CurrentSessionResponse"];
                     };
                 };
-                /** @description Cannot impersonate self */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1431,7 +1431,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Forbidden, out of Data Scope, nested impersonation, or target authority exceeded */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1440,7 +1440,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description User not found */
+                /** @description Resource not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1449,7 +1449,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Target User is disabled */
+                /** @description Conflict */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1494,7 +1494,7 @@ export interface paths {
                         "application/json": components["schemas"]["CurrentSessionResponse"];
                     };
                 };
-                /** @description Current Session is not impersonating any User or operator cookie is invalid */
+                /** @description Validation or domain rule error */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1512,7 +1512,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Impersonating operator disabled */
+                /** @description Forbidden */
                 403: {
                     headers: {
                         [name: string]: unknown;

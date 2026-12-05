@@ -59,7 +59,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     authzService = createAuthzService(db, redis);
     app = createApp({ pool, db, redis, auth, authzService });
 
-    const authMiddleware = createAuthMiddleware({ auth, pool, authzService });
+    const authMiddleware = createAuthMiddleware({ auth, db, authzService });
     app.get(
       "/api/test/perm-all",
       authMiddleware,

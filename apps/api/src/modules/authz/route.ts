@@ -1,50 +1,31 @@
 import { createRoute } from "@hono/zod-openapi";
-import type { AuthInstance } from "@workspace/auth/server";
-import type { Pool } from "pg";
 
-import { apiErrorResponseSchema, createOpenAPIApp } from "../../lib/openapi";
-import { createAuthMiddleware, requireAuthzContext } from "../../middlewares/auth";
+import { createOpenAPIApp } from "../../lib/openapi";
+import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { requireAuthzContext } from "../../middlewares/auth";
 import { authzMeResponseSchema } from "./schema";
-import type { AuthzService } from "./service";
 
-const getAuthzMeRoute = createRoute({
-  method: "get",
-  path: "/api/authz/me",
-  tags: ["Authz"],
-  summary: "Get current authenticated User's effective Authorization Snapshot",
-  responses: {
-    200: {
-      description: "Effective Permissions, Department summary, and Data Scope rules",
-      content: {
-        "application/json": {
-          schema: authzMeResponseSchema,
-        },
-      },
-    },
-    401: {
-      description: "Unauthenticated",
-      content: {
-        "application/json": {
-          schema: apiErrorResponseSchema,
-        },
-      },
-    },
-    403: {
-      description: "User disabled",
-      content: {
-        "application/json": {
-          schema: apiErrorResponseSchema,
-        },
-      },
-    },
-  },
-});
-
-export function createAuthzRoute(auth: AuthInstance, pool: Pool, authzService: AuthzService) {
+export function createAuthzRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const authMiddleware = createAuthMiddleware({ auth, pool, authzService });
 
-  router.use("/api/authz/me", authMiddleware);
+  const getAuthzMeRoute = createRoute({
+    method: "get",
+    path: "/api/authz/me",
+    tags: ["Authz"],
+    summary: "Get current authenticated User's effective Authorization Snapshot",
+    middleware: runtime.guard(),
+    responses: {
+      200: {
+        description: "Effective Permissions, Department summary, and Data Scope rules",
+        content: {
+          "application/json": {
+            schema: authzMeResponseSchema,
+          },
+        },
+      },
+      ...errorResponses(401, 403),
+    },
+  });
 
   router.openapi(getAuthzMeRoute, (c) => {
     const authz = requireAuthzContext(c);

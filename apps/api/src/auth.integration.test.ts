@@ -676,7 +676,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
   });
 
   it("revokes sessions with zero cache delay on banUser and single/all session revocation", async () => {
-    const sessionGovernance = createSessionGovernanceService(auth, pool);
+    const sessionGovernance = createSessionGovernanceService(auth, db);
 
     const operator = await auth.api.createUser({
       body: {
@@ -806,7 +806,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
   });
 
   it("propagates impersonatedBy, handles target ban escape, and immediately kills impersonation if operator is banned", async () => {
-    const sessionGovernance = createSessionGovernanceService(auth, pool);
+    const sessionGovernance = createSessionGovernanceService(auth, db);
 
     const superAdmin = await auth.api.createUser({
       body: {
