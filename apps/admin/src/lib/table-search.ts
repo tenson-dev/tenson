@@ -1,3 +1,5 @@
+import type { OnChangeFn, SortingState } from "@tanstack/react-table";
+
 export interface TableSearchParams {
   page: number;
   pageSize: number;
@@ -91,4 +93,53 @@ export function serializeTableSearchParams(
     result.status = params.status.trim();
   }
   return result;
+}
+
+export function buildSortingState(
+  search: Pick<TableSearchParams, "sortBy" | "sortOrder">,
+): SortingState {
+  return search.sortBy ? [{ id: search.sortBy, desc: search.sortOrder === "desc" }] : [];
+}
+
+/**
+ * Bridges TanStack Router URL Search Params with `DataTable` pagination and sorting state so
+ * every server-paginated CRUD page shares identical URL-persistence behavior.
+ */
+export function createUrlTableControls(
+  rawSearch: SerializedTableSearchParams,
+  navigateSearch: (next: SerializedTableSearchParams) => void,
+) {
+  const search = parseTableSearchParams(rawSearch);
+  const sorting = buildSortingState(search);
+
+  const updateSearch = (patch: Partial<TableSearchParams>) => {
+    navigateSearch(
+      serializeTableSearchParams({
+        ...search,
+        ...patch,
+      }),
+    );
+  };
+
+  const onPaginationChange = ({ page, pageSize }: { page: number; pageSize: number }) => {
+    updateSearch({ page, pageSize });
+  };
+
+  const onSortingChange: OnChangeFn<SortingState> = (updater) => {
+    const next = typeof updater === "function" ? updater(sorting) : updater;
+    const first = next[0];
+    updateSearch({
+      page: 1,
+      sortBy: first?.id,
+      sortOrder: first ? (first.desc ? "desc" : "asc") : "desc",
+    });
+  };
+
+  return {
+    search,
+    sorting,
+    updateSearch,
+    onPaginationChange,
+    onSortingChange,
+  };
 }

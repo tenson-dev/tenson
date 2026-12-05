@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { parseTableSearchParams, serializeTableSearchParams } from "./table-search";
+import {
+  createUrlTableControls,
+  parseTableSearchParams,
+  type SerializedTableSearchParams,
+  serializeTableSearchParams,
+} from "./table-search";
 
 describe("URL Search Params serialization & restoration for DataTable views", () => {
   it("parses valid pagination, keyword, department, status, and sort parameters", () => {
@@ -67,5 +72,21 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
       sortBy: "name",
       sortOrder: "asc",
     });
+  });
+
+  it("bridges DataTable sorting and pagination updates back to serialized URL params", () => {
+    const history: SerializedTableSearchParams[] = [];
+    const controls = createUrlTableControls({ page: 3, keyword: "alice" }, (next) => {
+      history.push(next);
+    });
+
+    expect(controls.sorting).toEqual([]);
+    controls.onPaginationChange({ page: 4, pageSize: 50 });
+    controls.onSortingChange([{ id: "name", desc: false }]);
+
+    expect(history).toEqual([
+      { page: 4, pageSize: 50, keyword: "alice" },
+      { keyword: "alice", sortBy: "name", sortOrder: "asc" },
+    ]);
   });
 });

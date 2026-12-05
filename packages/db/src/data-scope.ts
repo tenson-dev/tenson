@@ -2,6 +2,7 @@ import {
   type AuthzSnapshot,
   DATA_SCOPES,
   type DataScope,
+  isLtreeDescendantOrEqual,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
 import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
@@ -35,13 +36,7 @@ export class AuthorizationGuardError extends Error {
   }
 }
 
-/**
- * Pure ltree containment check matching PostgreSQL `descendantPath::ltree <@ ancestorPath::ltree`
- * for integer-ID ltree paths (`1`, `1.2`, `1.2.3`).
- */
-export function isLtreeDescendantOrEqual(descendantPath: string, ancestorPath: string): boolean {
-  return descendantPath === ancestorPath || descendantPath.startsWith(`${ancestorPath}.`);
-}
+export { isLtreeDescendantOrEqual };
 
 /**
  * Checks whether an operator's Data Scope governs the ENTIRE Department subtree rooted at
