@@ -1,7 +1,6 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTableRowActions } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Input } from "@workspace/ui/components/input";
@@ -16,7 +15,10 @@ import {
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DictTag } from "../../../components/dict-tag";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage } from "../../../components/server-data-table";
 import {
   type DictDataItem,
   DictItemFormDialog,
@@ -25,7 +27,8 @@ import {
 } from "../../../components/system/dictionary-modals";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
@@ -44,12 +47,7 @@ export const Route = createFileRoute("/_dashboard/system/dictionaries")({
       ...(Number.isInteger(rawTypeId) && rawTypeId > 0 ? { typeId: rawTypeId } : {}),
     };
   },
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_DICT_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_DICT_LIST),
   component: DictionariesPage,
 });
 
@@ -90,10 +88,8 @@ function DictionariesPage() {
   const [editingType, setEditingType] = useState<DictTypeItem | null>(null);
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DictDataItem | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DictDeleteTarget | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const deleteAction = useApiAction();
+  const deleteConfirm = useConfirmAction<DictDeleteTarget>();
   const refreshAction = useApiAction();
 
   const handleRefreshCache = async () => {
@@ -104,57 +100,10 @@ function DictionariesPage() {
     });
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-
-    if (deleteTarget.kind === "type") {
-      const target = deleteTarget.target;
-      await deleteAction.run(
-        (api) =>
-          api.DELETE("/api/dictionaries/{id}", {
-            params: { path: { id: target.id } },
-          }),
-        {
-          fallbackError: "删除字典失败",
-          successMessage: `已删除字典「${target.name}」`,
-          invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
-          onSuccess: () => {
-            setDeleteOpen(false);
-            if (search.typeId === target.id) {
-              void navigate({ search: keyword ? { keyword } : {} });
-            }
-          },
-        },
-      );
-      return;
-    }
-
-    const { dictTypeId, target } = deleteTarget;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/dictionaries/{typeId}/items/{itemId}", {
-          params: { path: { typeId: dictTypeId, itemId: target.id } },
-        }),
-      {
-        fallbackError: "删除字典项失败",
-        successMessage: `已删除字典项「${target.label}」`,
-        invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
-        onSuccess: () => setDeleteOpen(false),
-      },
-    );
-  };
-
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">数据字典</h1>
-          <p className="text-xs text-muted-foreground">
-            统一管理系统枚举分类与状态标签，写操作自动精准失效 Redis <code>dict:type:*</code> 缓存。
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <AdminPage
+      actions={
+        <>
           <Can permission={PERMISSIONS.SYSTEM_DICT_REFRESH}>
             <Button
               disabled={refreshAction.pending}
@@ -179,9 +128,15 @@ function DictionariesPage() {
               新增字典
             </Button>
           </Can>
-        </div>
-      </div>
-
+        </>
+      }
+      description={
+        <>
+          统一管理系统枚举分类与状态标签，写操作自动精准失效 Redis <code>dict:type:*</code> 缓存。
+        </>
+      }
+      title="数据字典"
+    >
       <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-3 rounded-xl border bg-card p-4">
           <form
@@ -214,17 +169,10 @@ function DictionariesPage() {
                 正在加载字典列表...
               </div>
             ) : typesQuery.isError ? (
-              <div className="space-y-2 py-8 text-center text-xs text-destructive">
-                <p>加载字典列表失败</p>
-                <Button
-                  onClick={() => void typesQuery.refetch()}
-                  size="xs"
-                  type="button"
-                  variant="outline"
-                >
-                  重试
-                </Button>
-              </div>
+              <QueryErrorAlert
+                message="加载字典列表失败，请稍后重试。"
+                onRetry={() => void typesQuery.refetch()}
+              />
             ) : dictTypes.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">暂无匹配字典</div>
             ) : (
@@ -283,10 +231,7 @@ function DictionariesPage() {
                       <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
                         <Button
                           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => {
-                            setDeleteTarget({ kind: "type", target: dict });
-                            setDeleteOpen(true);
-                          }}
+                          onClick={() => deleteConfirm.request({ kind: "type", target: dict })}
                           size="xs"
                           type="button"
                           variant="ghost"
@@ -358,22 +303,11 @@ function DictionariesPage() {
                       </TableRow>
                     ) : itemsQuery.isError ? (
                       <TableRow>
-                        <TableCell
-                          aria-label="加载字典项失败"
-                          className="px-4 py-10 text-center text-sm text-destructive"
-                          colSpan={7}
-                        >
-                          加载字典项失败
-                          <div className="mt-2">
-                            <Button
-                              onClick={() => void itemsQuery.refetch()}
-                              size="xs"
-                              type="button"
-                              variant="outline"
-                            >
-                              重试
-                            </Button>
-                          </div>
+                        <TableCell aria-label="加载字典项失败" className="p-4" colSpan={7}>
+                          <QueryErrorAlert
+                            message="加载字典项失败，请稍后重试。"
+                            onRetry={() => void itemsQuery.refetch()}
+                          />
                         </TableCell>
                       </TableRow>
                     ) : dictItems.length === 0 ? (
@@ -430,14 +364,12 @@ function DictionariesPage() {
                                   label: "删除",
                                   hidden: !canDeleteDict,
                                   destructive: true,
-                                  onSelect: (target) => {
-                                    setDeleteTarget({
+                                  onSelect: (target) =>
+                                    deleteConfirm.request({
                                       kind: "item",
                                       dictTypeId: selectedType.id,
                                       target,
-                                    });
-                                    setDeleteOpen(true);
-                                  },
+                                    }),
                                 },
                               ]}
                               maxInline={1}
@@ -461,7 +393,6 @@ function DictionariesPage() {
 
       <DictTypeFormDialog
         editing={editingType}
-        key={typeDialogOpen ? `dict-type-${editingType?.id ?? "create"}` : "dict-type-closed"}
         onOpenChange={setTypeDialogOpen}
         open={typeDialogOpen}
       />
@@ -469,31 +400,53 @@ function DictionariesPage() {
       <DictItemFormDialog
         dictType={selectedType}
         editing={editingItem}
-        key={
-          itemDialogOpen
-            ? `dict-item-${selectedType?.id ?? 0}-${editingItem?.id ?? "create"}`
-            : "dict-item-closed"
-        }
         onOpenChange={setItemDialogOpen}
         open={itemDialogOpen}
       />
 
-      <ConfirmDialog
+      <ConfirmActionDialog
         confirmText="确认删除"
-        description={
-          deleteTarget?.kind === "type"
-            ? `确认删除字典「${deleteTarget.target.name}」吗？若该字典下仍包含字典项，操作将被拒绝。`
-            : deleteTarget?.kind === "item"
-              ? `确认删除字典项「${deleteTarget.target.label}（${deleteTarget.target.value}）」吗？删除后对应缓存将立即失效。`
-              : undefined
+        controller={deleteConfirm}
+        description={(target) =>
+          target.kind === "type"
+            ? `确认删除字典「${target.target.name}」吗？若该字典下仍包含字典项，操作将被拒绝。`
+            : `确认删除字典项「${target.target.label}（${target.target.value}）」吗？删除后对应缓存将立即失效。`
         }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setDeleteOpen}
-        open={deleteOpen}
-        title={deleteTarget?.kind === "type" ? "删除字典" : "删除字典项"}
-        variant="destructive"
+        onConfirm={(target, run) => {
+          if (target.kind === "type") {
+            const item = target.target;
+            return run(
+              (api) =>
+                api.DELETE("/api/dictionaries/{id}", {
+                  params: { path: { id: item.id } },
+                }),
+              {
+                fallbackError: "删除字典失败",
+                successMessage: `已删除字典「${item.name}」`,
+                invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
+                onSuccess: () => {
+                  if (search.typeId === item.id) {
+                    void navigate({ search: keyword ? { keyword } : {} });
+                  }
+                },
+              },
+            );
+          }
+
+          return run(
+            (api) =>
+              api.DELETE("/api/dictionaries/{typeId}/items/{itemId}", {
+                params: { path: { typeId: target.dictTypeId, itemId: target.target.id } },
+              }),
+            {
+              fallbackError: "删除字典项失败",
+              successMessage: `已删除字典项「${target.target.label}」`,
+              invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
+            },
+          );
+        }}
+        title={(target) => (target.kind === "type" ? "删除字典" : "删除字典项")}
       />
-    </div>
+    </AdminPage>
   );
 }

@@ -1,17 +1,9 @@
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, isLtreeDescendantOrEqual } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
-import { type SubmitEvent, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
@@ -20,35 +12,37 @@ import {
   DEPARTMENT_SORT_ORDER_MAX,
   INTEGER_NUMBER_FORMAT,
   normalizeSortOrder,
+  useSyncedNumberInput,
 } from "../../lib/sort-order";
 import { DictSelect } from "../dict-tag";
+import { FormDialog } from "../form-dialog";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 
-export function CreateDepartmentDialog({
-  open,
-  defaultParentId,
-  treeOptions,
-  onOpenChange,
-}: {
+export interface CreateDepartmentDialogProps {
   open: boolean;
   defaultParentId: number | null;
   treeOptions: readonly DeptTreeNode[];
   onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function CreateDepartmentDialog(props: CreateDepartmentDialogProps) {
+  if (!props.open) return null;
+  return <CreateDepartmentDialogBody {...props} key={`create-${props.defaultParentId ?? 0}`} />;
+}
+
+function CreateDepartmentDialogBody({
+  open,
+  defaultParentId,
+  treeOptions,
+  onOpenChange,
+}: CreateDepartmentDialogProps) {
   const [parentId, setParentId] = useState<number | null>(defaultParentId);
   const [name, setName] = useState("");
-  const [sortOrder, setSortOrder] = useState<number | null>(0);
-  const sortOrderRef = useRef<number | null>(0);
+  const sortOrder = useSyncedNumberInput(0);
   const action = useApiAction();
 
-  const handleSortOrderChange = (next: number | null) => {
-    sortOrderRef.current = next;
-    setSortOrder(next);
-  };
-
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     if (!parentId) {
       toast.error("请选择上级部门");
       return;
@@ -59,7 +53,7 @@ export function CreateDepartmentDialog({
           body: {
             parentId,
             name: name.trim(),
-            sortOrder: normalizeSortOrder(sortOrderRef.current, DEPARTMENT_SORT_ORDER_MAX),
+            sortOrder: normalizeSortOrder(sortOrder.latestRef.current, DEPARTMENT_SORT_ORDER_MAX),
             status: "active",
           },
         }),
@@ -73,109 +67,84 @@ export function CreateDepartmentDialog({
   };
 
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!action.pending) onOpenChange(nextOpen);
-      }}
+    <FormDialog
+      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+      description="选择上级部门并填写名称，系统将自动计算并写入 ltree 组织路径。"
+      onOpenChange={onOpenChange}
+      onSubmit={handleSubmit}
       open={open}
+      pending={action.pending}
+      submitLabel="确认新增"
+      submitPendingLabel="提交中..."
+      title="新增部门"
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>新增部门</DialogTitle>
-          <DialogDescription>
-            选择上级部门并填写名称，系统将自动计算并写入 ltree 组织路径。
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">上级部门</div>
-            <DeptTreeSelect
-              mode="single"
-              nodes={treeOptions}
-              onChange={setParentId}
-              value={parentId}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-create-name">
-              部门名称
-            </label>
-            <Input
-              id="dept-create-name"
-              onChange={(event) => setName(event.target.value)}
-              placeholder="例如：华东研发部"
-              required
-              value={name}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-create-sort">
-              排序值（越小越靠前）
-            </label>
-            <NumberInput
-              controls="stacked"
-              format={INTEGER_NUMBER_FORMAT}
-              inputId="dept-create-sort"
-              max={DEPARTMENT_SORT_ORDER_MAX}
-              min={0}
-              onValueChange={handleSortOrderChange}
-              smallStep={1}
-              value={sortOrder}
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={() => onOpenChange(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "提交中..." : "确认新增"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <div className="text-sm font-medium">上级部门</div>
+        <DeptTreeSelect mode="single" nodes={treeOptions} onChange={setParentId} value={parentId} />
+      </div>
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium" htmlFor="dept-create-name">
+          部门名称
+        </label>
+        <Input
+          id="dept-create-name"
+          onChange={(event) => setName(event.target.value)}
+          placeholder="例如：华东研发部"
+          required
+          value={name}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium" htmlFor="dept-create-sort">
+          排序值（越小越靠前）
+        </label>
+        <NumberInput
+          controls="stacked"
+          format={INTEGER_NUMBER_FORMAT}
+          inputId="dept-create-sort"
+          max={DEPARTMENT_SORT_ORDER_MAX}
+          min={0}
+          onValueChange={sortOrder.onValueChange}
+          smallStep={1}
+          value={sortOrder.value}
+        />
+      </div>
+    </FormDialog>
   );
 }
 
-export function EditDepartmentDialog({
+export interface EditDepartmentDialogProps {
+  target: DepartmentItem | null;
+  onClose: () => void;
+}
+
+export function EditDepartmentDialog(props: EditDepartmentDialogProps) {
+  if (!props.target) return null;
+  return (
+    <EditDepartmentDialogBody key={props.target.id} onClose={props.onClose} target={props.target} />
+  );
+}
+
+function EditDepartmentDialogBody({
   target,
   onClose,
 }: {
-  target: DepartmentItem | null;
+  target: DepartmentItem;
   onClose: () => void;
 }) {
-  const [name, setName] = useState(target?.name ?? "");
-  const [sortOrder, setSortOrder] = useState<number | null>(target?.sortOrder ?? 0);
-  const sortOrderRef = useRef<number | null>(target?.sortOrder ?? 0);
-  const [status, setStatus] = useState<"active" | "disabled">(target?.status ?? "active");
+  const [name, setName] = useState(target.name);
+  const sortOrder = useSyncedNumberInput(target.sortOrder);
+  const [status, setStatus] = useState<"active" | "disabled">(target.status);
   const action = useApiAction();
 
-  const handleSortOrderChange = (next: number | null) => {
-    sortOrderRef.current = next;
-    setSortOrder(next);
-  };
-
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!target) return;
+  const handleSubmit = async () => {
     await action.run(
       (api) =>
         api.PATCH("/api/departments/{id}", {
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
-            sortOrder: normalizeSortOrder(sortOrderRef.current, DEPARTMENT_SORT_ORDER_MAX),
+            sortOrder: normalizeSortOrder(sortOrder.latestRef.current, DEPARTMENT_SORT_ORDER_MAX),
             ...(target.parentId !== null ? { status } : {}),
           },
         }),
@@ -189,102 +158,100 @@ export function EditDepartmentDialog({
   };
 
   return (
-    <Dialog
+    <FormDialog
+      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-lg"
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !action.pending) onClose();
+        if (!nextOpen) onClose();
       }}
-      open={Boolean(target)}
+      onSubmit={handleSubmit}
+      open
+      pending={action.pending}
+      submitLabel="保存修改"
+      title={`编辑部门：${target.name}`}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{`编辑部门：${target?.name ?? ""}`}</DialogTitle>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-edit-name">
-              部门名称
-            </label>
-            <Input
-              id="dept-edit-name"
-              onChange={(event) => setName(event.target.value)}
-              required
-              value={name}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="dept-edit-sort">
-              排序值
-            </label>
-            <NumberInput
-              controls="stacked"
-              format={INTEGER_NUMBER_FORMAT}
-              inputId="dept-edit-sort"
-              max={DEPARTMENT_SORT_ORDER_MAX}
-              min={0}
-              onValueChange={handleSortOrderChange}
-              smallStep={1}
-              value={sortOrder}
-            />
-          </div>
-          {target?.parentId !== null ? (
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="dept-edit-status">
-                状态
-              </label>
-              <DictSelect
-                className="text-sm"
-                code={DICT_CODES.COMMON_STATUS}
-                id="dept-edit-status"
-                onChange={(nextStatus) => {
-                  if (nextStatus === "active" || nextStatus === "disabled") {
-                    setStatus(nextStatus);
-                  }
-                }}
-                value={status}
-              />
-            </div>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={onClose}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "保存中..." : "保存修改"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium" htmlFor="dept-edit-name">
+          部门名称
+        </label>
+        <Input
+          id="dept-edit-name"
+          onChange={(event) => setName(event.target.value)}
+          required
+          value={name}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium" htmlFor="dept-edit-sort">
+          排序值
+        </label>
+        <NumberInput
+          controls="stacked"
+          format={INTEGER_NUMBER_FORMAT}
+          inputId="dept-edit-sort"
+          max={DEPARTMENT_SORT_ORDER_MAX}
+          min={0}
+          onValueChange={sortOrder.onValueChange}
+          smallStep={1}
+          value={sortOrder.value}
+        />
+      </div>
+      {target.parentId !== null ? (
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="dept-edit-status">
+            状态
+          </label>
+          <DictSelect
+            className="text-sm"
+            code={DICT_CODES.COMMON_STATUS}
+            id="dept-edit-status"
+            onChange={(nextStatus) => {
+              if (nextStatus === "active" || nextStatus === "disabled") {
+                setStatus(nextStatus);
+              }
+            }}
+            value={status}
+          />
+        </div>
+      ) : null}
+    </FormDialog>
   );
 }
 
-export function MoveDepartmentDialog({
+export interface MoveDepartmentDialogProps {
+  target: DepartmentItem | null;
+  departments: readonly DepartmentItem[];
+  treeOptions: readonly DeptTreeNode[];
+  onClose: () => void;
+}
+
+export function MoveDepartmentDialog(props: MoveDepartmentDialogProps) {
+  if (!props.target) return null;
+  return (
+    <MoveDepartmentDialogBody
+      departments={props.departments}
+      key={props.target.id}
+      onClose={props.onClose}
+      target={props.target}
+      treeOptions={props.treeOptions}
+    />
+  );
+}
+
+function MoveDepartmentDialogBody({
   target,
   departments,
   treeOptions,
   onClose,
 }: {
-  target: DepartmentItem | null;
+  target: DepartmentItem;
   departments: readonly DepartmentItem[];
   treeOptions: readonly DeptTreeNode[];
   onClose: () => void;
 }) {
-  const [targetParentId, setTargetParentId] = useState<number | null>(target?.parentId ?? null);
+  const [targetParentId, setTargetParentId] = useState<number | null>(target.parentId);
   const action = useApiAction();
 
   const disabledIds = useMemo(() => {
-    if (!target) return new Set<number>();
     const set = new Set<number>();
     for (const dept of departments) {
       if (isLtreeDescendantOrEqual(dept.path, target.path)) {
@@ -294,9 +261,8 @@ export function MoveDepartmentDialog({
     return set;
   }, [departments, target]);
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!target || !targetParentId) {
+  const handleSubmit = async () => {
+    if (!targetParentId) {
       toast.error("请选择新的上级部门");
       return;
     }
@@ -316,48 +282,26 @@ export function MoveDepartmentDialog({
   };
 
   return (
-    <Dialog
+    <FormDialog
+      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+      description="选择新的上级部门（自身及全部后代节点已禁用，防止形成循环引用）。"
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !action.pending) onClose();
+        if (!nextOpen) onClose();
       }}
-      open={Boolean(target)}
+      onSubmit={handleSubmit}
+      open
+      pending={action.pending}
+      submitLabel="确认移动"
+      submitPendingLabel="移动中..."
+      title={`调整上级部门：${target.name}`}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{`调整上级部门：${target?.name ?? ""}`}</DialogTitle>
-          <DialogDescription>
-            选择新的上级部门（自身及全部后代节点已禁用，防止形成循环引用）。
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <DeptTreeSelect
-            disabledIds={disabledIds}
-            mode="single"
-            nodes={treeOptions}
-            onChange={setTargetParentId}
-            value={targetParentId}
-          />
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={onClose}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "移动中..." : "确认移动"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <DeptTreeSelect
+        disabledIds={disabledIds}
+        mode="single"
+        nodes={treeOptions}
+        onChange={setTargetParentId}
+        value={targetParentId}
+      />
+    </FormDialog>
   );
 }

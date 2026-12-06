@@ -24,25 +24,29 @@ import {
   RichTextEditor,
   RichTextViewer,
 } from "@workspace/ui/components/rich-text-editor";
-import { type SubmitEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
+import { FormDialog } from "../form-dialog";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
-export function NoticeFormDialog({
-  open,
-  editing,
-  onOpenChange,
-}: {
+export interface NoticeFormDialogProps {
   open: boolean;
   editing: NoticeItem | null;
   onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function NoticeFormDialog(props: NoticeFormDialogProps) {
+  if (!props.open) return null;
+  return <NoticeFormDialogBody {...props} key={props.editing?.id ?? "create"} />;
+}
+
+function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogProps) {
   const [title, setTitle] = useState(editing?.title ?? "");
   const [noticeType, setNoticeType] = useState<NoticeType>(
     editing?.noticeType ?? NOTICE_TYPES.NOTICE,
@@ -50,8 +54,7 @@ export function NoticeFormDialog({
   const [content, setContent] = useState<JSONContent>(editing?.content ?? EMPTY_RICH_TEXT_DOC);
   const action = useApiAction();
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     let document: RichTextDoc;
     try {
       document = validateAndSanitizeRichTextDoc(content);
@@ -96,83 +99,59 @@ export function NoticeFormDialog({
   };
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next && action.pending) return;
-        onOpenChange(next);
-      }}
+    <FormDialog
+      contentClassName="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
+      description="支持标题、列表、粗斜体、链接、代码块与表格；正文以结构化 Tiptap JSON 存储并经服务端严格 AST 白名单校验。"
+      onOpenChange={onOpenChange}
+      onSubmit={handleSubmit}
       open={open}
+      pending={action.pending}
+      submitLabel={editing ? "保存修改" : "保存为草稿"}
+      title={editing ? "编辑通知公告" : "起草通知公告"}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑通知公告" : "起草通知公告"}</DialogTitle>
-          <DialogDescription>
-            支持标题、列表、粗斜体、链接、代码块与表格；正文以结构化 Tiptap JSON 存储并经服务端严格
-            AST 白名单校验。
-          </DialogDescription>
-        </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium" htmlFor="notice-title">
+            标题 *
+          </label>
+          <Input
+            id="notice-title"
+            maxLength={200}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="例如：系统本周六凌晨例行维护通知"
+            required
+            value={title}
+          />
+        </div>
 
-        <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium" htmlFor="notice-title">
-                标题 *
-              </label>
-              <Input
-                id="notice-title"
-                maxLength={200}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="例如：系统本周六凌晨例行维护通知"
-                required
-                value={title}
-              />
-            </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium" htmlFor="notice-type">
+            公告类型 *
+          </label>
+          <DictSelect
+            code={DICT_CODES.NOTICE_TYPE}
+            id="notice-type"
+            onChange={(nextType) => {
+              if (nextType === NOTICE_TYPES.NOTICE || nextType === NOTICE_TYPES.ANNOUNCEMENT) {
+                setNoticeType(nextType);
+              }
+            }}
+            value={noticeType}
+          />
+        </div>
+      </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium" htmlFor="notice-type">
-                公告类型 *
-              </label>
-              <DictSelect
-                code={DICT_CODES.NOTICE_TYPE}
-                id="notice-type"
-                onChange={(nextType) => {
-                  if (nextType === NOTICE_TYPES.NOTICE || nextType === NOTICE_TYPES.ANNOUNCEMENT) {
-                    setNoticeType(nextType);
-                  }
-                }}
-                value={noticeType}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium">公告正文</span>
-            <RichTextEditor
-              disabled={action.pending}
-              label="公告正文富文本编辑器"
-              onChange={setContent}
-              placeholder="输入正文，或键入 / 插入内容…"
-              value={content}
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              disabled={action.pending}
-              onClick={() => onOpenChange(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "保存中..." : editing ? "保存修改" : "保存为草稿"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <span className="text-xs font-medium">公告正文</span>
+        <RichTextEditor
+          disabled={action.pending}
+          label="公告正文富文本编辑器"
+          onChange={setContent}
+          placeholder="输入正文，或键入 / 插入内容…"
+          value={content}
+        />
+      </div>
+    </FormDialog>
   );
 }
 

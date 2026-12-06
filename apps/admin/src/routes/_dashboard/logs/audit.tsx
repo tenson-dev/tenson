@@ -1,18 +1,12 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { AUDIT_ACTION_MODULES, PERMISSIONS } from "@workspace/shared";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
   DataTableFacetedFilter,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
@@ -22,9 +16,9 @@ import {
   getHttpStatusBadgeVariant,
 } from "../../../components/logs/audit-diff-sheet";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   booleanStringFilter,
@@ -35,7 +29,6 @@ import {
 } from "../../../lib/table-search";
 
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
-const EMPTY_AUDIT_LOGS: AuditLogItem[] = [];
 
 const statusCodeFilter = intRangeFilter(100, 599);
 const AUDIT_STATUS_CODES = [
@@ -64,19 +57,14 @@ const auditTableSearch = defineTableSearch({
 
 export const Route = createFileRoute("/_dashboard/logs/audit")({
   validateSearch: auditTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.LOG_AUDIT_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.LOG_AUDIT_LIST),
   component: AuditLogsPage,
 });
 
 function AuditLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, tableState, updateSearch } = auditTableSearch.createControls(
+  const { search, query, tableState, updateSearch } = auditTableSearch.createControls(
     rawSearch,
     (update) => {
       void navigate({ search: update });
@@ -84,22 +72,9 @@ function AuditLogsPage() {
   );
 
   const auditQuery = $api.useQuery("get", "/api/logs/audit", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.action ? { action: search.action } : {}),
-        ...(search.impersonatedOnly ? { impersonatedOnly: search.impersonatedOnly } : {}),
-        ...(search.statusCode !== undefined ? { statusCode: search.statusCode } : {}),
-        ...(search.startAt ? { startAt: search.startAt } : {}),
-        ...(search.endAt ? { endAt: search.endAt } : {}),
-        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
-      },
-    },
+    params: { query },
   });
 
-  const items = auditQuery.data?.items ?? EMPTY_AUDIT_LOGS;
   const [selectedLogId, setSelectedLogId] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -116,7 +91,7 @@ function AuditLogsPage() {
     },
     {
       id: "actor",
-      header: "操作用户",
+      header: "操作人",
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
@@ -212,42 +187,16 @@ function AuditLogsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">操作日志</h1>
-        <p className="text-xs text-muted-foreground">
-          只读审计系统所有写操作与敏感查看记录，支持追溯模拟登录（Impersonation）操作人归属与核心实体
-          Before / After Diff。
-        </p>
-      </div>
-
-      {auditQuery.isError ? (
-        <QueryErrorAlert
-          message="加载操作日志失败，请稍后重试。"
-          onRetry={() => void auditQuery.refetch()}
-        />
-      ) : null}
-
-      <DataTable
+    <AdminPage
+      description="只读审计系统所有写操作与敏感查看记录，支持追溯模拟登录（Impersonation）操作人归属与核心实体 Before / After Diff。"
+      title="操作日志"
+    >
+      <ServerDataTable
         columns={columns}
-        data={items}
-        enableMultiSort={false}
-        enablePagination
-        getRowId={(row) => String(row.id)}
-        loading={auditQuery.isPending}
-        manualFiltering
-        manualPagination
-        manualSorting
-        rowCount={auditQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch
-              aria-label="搜索操作人、动作编码、路径或 IP"
-              className="min-w-56"
-              placeholder="搜索操作人、动作、路径或 IP…"
-            />
+        data={auditQuery.data?.items}
+        errorMessage="加载操作日志失败，请稍后重试。"
+        filters={
+          <>
             <DataTableFacetedFilter
               columnId="action"
               options={AUDIT_ACTION_MODULES}
@@ -280,14 +229,19 @@ function AuditLogsPage() {
               onChange={(patch) => updateSearch({ page: 1, ...patch })}
               startAt={search.startAt}
             />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
+          </>
+        }
+        getRowId={(row) => String(row.id)}
+        isError={auditQuery.isError}
+        loading={auditQuery.isPending}
+        onRetry={() => void auditQuery.refetch()}
+        searchAriaLabel="搜索操作人、动作编码、路径或 IP"
+        searchPlaceholder="搜索操作人、动作、路径或 IP…"
+        tableState={tableState}
+        total={auditQuery.data?.total}
+      />
 
       <AuditDiffSheet logId={selectedLogId} onOpenChange={setSheetOpen} open={sheetOpen} />
-    </div>
+    </AdminPage>
   );
 }

@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Can } from "../components/can";
-import { type AuthzMe, AuthzProvider, evaluatePermissionGuard } from "./authz";
+import { type AuthzMe, AuthzProvider, evaluatePermissionGuard, requirePermission } from "./authz";
 import {
   ADMIN_MENU_TREE,
   filterMenuTree,
@@ -145,5 +145,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     expect(
       evaluatePermissionGuard(makeAuthz({ isSuperAdmin: true }), PERMISSIONS.SYSTEM_ROLE_DELETE),
     ).toEqual({ allowed: true });
+
+    const guard = requirePermission(PERMISSIONS.SYSTEM_ROLE_LIST);
+    expect(() => guard({ context: { authz: makeAuthz() } })).toThrow();
+    expect(() =>
+      guard({ context: { authz: makeAuthz({ permissions: [PERMISSIONS.SYSTEM_ROLE_LIST] }) } }),
+    ).not.toThrow();
   });
 });

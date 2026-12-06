@@ -1,33 +1,28 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PERMISSIONS, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
   DataTableFacetedFilter,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import {
   type JobHandlerDescriptor,
   JobFormDialog,
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
 import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
@@ -46,14 +41,13 @@ const jobsTableSearch = defineTableSearch({
   },
 });
 
+type JobConfirmAction =
+  | { kind: "run"; job: ScheduledJobItem }
+  | { kind: "delete"; job: ScheduledJobItem };
+
 export const Route = createFileRoute("/_dashboard/monitor/jobs")({
   validateSearch: jobsTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.MONITOR_JOB_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LIST),
   component: ScheduledJobsPage,
 });
 
@@ -65,23 +59,13 @@ function ScheduledJobsPage() {
   const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN);
   const canViewJobLogs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
 
-  const { search, tableState } = jobsTableSearch.createControls(rawSearch, (update) => {
+  const { search, query, tableState } = jobsTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
 
   const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers");
   const jobsQuery = $api.useQuery("get", "/api/monitor/jobs", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.jobGroup ? { jobGroup: search.jobGroup } : {}),
-        ...(search.status ? { status: search.status } : {}),
-        ...(search.handlerKey ? { handlerKey: search.handlerKey } : {}),
-        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
-      },
-    },
+    params: { query },
   });
 
   const jobs = jobsQuery.data?.items ?? EMPTY_JOBS;
@@ -89,14 +73,8 @@ function ScheduledJobsPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<ScheduledJobItem | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ScheduledJobItem | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
   const statusAction = useApiAction();
-  const runAction = useApiAction();
-  const deleteAction = useApiAction();
-  const [runTarget, setRunTarget] = useState<ScheduledJobItem | null>(null);
-  const [runConfirmOpen, setRunConfirmOpen] = useState(false);
+  const jobConfirm = useConfirmAction<JobConfirmAction>();
 
   const handlerFilterOptions = useMemo(
     () =>
@@ -136,38 +114,6 @@ function ScheduledJobsPage() {
             ? `已恢复定时任务「${job.name}」并同步至 BullMQ 调度器`
             : `已暂停定时任务「${job.name}」并从 BullMQ 调度器移除`,
         invalidateKeys: INVALIDATE_SCOPES.jobs,
-      },
-    );
-  };
-
-  const handleConfirmRun = async () => {
-    if (!runTarget) return;
-    await runAction.run(
-      (api) =>
-        api.POST("/api/monitor/jobs/{id}/run", {
-          params: { path: { id: runTarget.id } },
-        }),
-      {
-        fallbackError: "立即执行定时任务失败",
-        successMessage: `已投递「${runTarget.name}」立即执行一次，稍后可在任务日志中查看结果`,
-        invalidateKeys: INVALIDATE_SCOPES.jobLogs,
-        onSuccess: () => setRunConfirmOpen(false),
-      },
-    );
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/monitor/jobs/{id}", {
-          params: { path: { id: deleteTarget.id } },
-        }),
-      {
-        fallbackError: "删除定时任务失败",
-        successMessage: `已删除定时任务「${deleteTarget.name}」并清理对应调度器`,
-        invalidateKeys: INVALIDATE_SCOPES.jobs,
-        onSuccess: () => setDeleteOpen(false),
       },
     );
   };
@@ -298,11 +244,8 @@ function ScheduledJobsPage() {
           id: "run-now",
           label: "立即执行",
           hidden: !canRunJob,
-          disabled: runAction.pending,
-          onSelect: (targetRow) => {
-            setRunTarget(targetRow.original);
-            setRunConfirmOpen(true);
-          },
+          disabled: jobConfirm.pending,
+          onSelect: (targetRow) => jobConfirm.request({ kind: "run", job: targetRow.original }),
         },
         {
           id: "pause",
@@ -350,26 +293,16 @@ function ScheduledJobsPage() {
           label: "删除",
           hidden: !canDeleteJob,
           destructive: true,
-          onSelect: (targetRow) => {
-            setDeleteTarget(targetRow.original);
-            setDeleteOpen(true);
-          },
+          onSelect: (targetRow) => jobConfirm.request({ kind: "delete", job: targetRow.original }),
         },
       ],
     }),
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">定时任务</h1>
-          <p className="text-xs text-muted-foreground">
-            基于 BullMQ Job Scheduler 实现多副本防重调度；仅允许执行后端显式注册的白名单处理器。
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <AdminPage
+      actions={
+        <>
           <QueueBoardLink />
           <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
             <Button
@@ -383,35 +316,17 @@ function ScheduledJobsPage() {
               新增定时任务
             </Button>
           </Can>
-        </div>
-      </div>
-
-      {jobsQuery.isError ? (
-        <QueryErrorAlert
-          message="加载定时任务列表失败，请稍后重试。"
-          onRetry={() => void jobsQuery.refetch()}
-        />
-      ) : null}
-
-      <DataTable
+        </>
+      }
+      description="基于 BullMQ Job Scheduler 实现多副本防重调度；仅允许执行后端显式注册的白名单处理器。"
+      title="定时任务"
+    >
+      <ServerDataTable
         columns={columns}
         data={jobs}
-        enableMultiSort={false}
-        enablePagination
-        getRowId={(row) => String(row.id)}
-        loading={jobsQuery.isPending}
-        manualFiltering
-        manualPagination
-        manualSorting
-        rowCount={jobsQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch
-              aria-label="搜索定时任务"
-              placeholder="搜索任务名称、分组、处理器或备注…"
-            />
+        errorMessage="加载定时任务列表失败，请稍后重试。"
+        filters={
+          <>
             <DataTableFacetedFilter
               columnId="status"
               options={[
@@ -438,51 +353,63 @@ function ScheduledJobsPage() {
               showCounts={false}
               title="分组"
             />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
-
-      {dialogOpen ? (
-        <JobFormDialog
-          editing={editingJob}
-          handlers={handlers}
-          key={editingJob ? `edit-${editingJob.id}` : "create"}
-          onOpenChange={setDialogOpen}
-          open={dialogOpen}
-        />
-      ) : null}
-
-      <ConfirmDialog
-        confirmText="立即执行"
-        description={
-          runTarget
-            ? `确定立即手动触发一次定时任务「${runTarget.name}」(${runTarget.handlerKey}) 吗？本次执行将标记为手动触发并写入任务日志。`
-            : undefined
+          </>
         }
-        loading={runAction.pending}
-        onConfirm={handleConfirmRun}
-        onOpenChange={setRunConfirmOpen}
-        open={runConfirmOpen}
-        title="立即执行定时任务"
+        getRowId={(row) => String(row.id)}
+        isError={jobsQuery.isError}
+        loading={jobsQuery.isPending}
+        onRetry={() => void jobsQuery.refetch()}
+        searchAriaLabel="搜索定时任务"
+        searchPlaceholder="搜索任务名称、分组、处理器或备注…"
+        tableState={tableState}
+        total={jobsQuery.data?.total}
       />
 
-      <ConfirmDialog
-        confirmText="确认删除"
-        description={
-          deleteTarget
-            ? `确定删除定时任务「${deleteTarget.name}」吗？删除后将立即从 BullMQ 调度器移除且不可恢复。`
-            : undefined
-        }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setDeleteOpen}
-        open={deleteOpen}
-        title="删除定时任务"
-        variant="destructive"
+      <JobFormDialog
+        editing={editingJob}
+        handlers={handlers}
+        onOpenChange={setDialogOpen}
+        open={dialogOpen}
       />
-    </div>
+
+      <ConfirmActionDialog
+        confirmText={(action) => (action.kind === "run" ? "立即执行" : "确认删除")}
+        controller={jobConfirm}
+        description={(action) =>
+          action.kind === "run"
+            ? `确定立即手动触发一次定时任务「${action.job.name}」(${action.job.handlerKey}) 吗？本次执行将标记为手动触发并写入任务日志。`
+            : `确定删除定时任务「${action.job.name}」吗？删除后将立即从 BullMQ 调度器移除且不可恢复。`
+        }
+        onConfirm={(action, run) => {
+          if (action.kind === "run") {
+            return run(
+              (api) =>
+                api.POST("/api/monitor/jobs/{id}/run", {
+                  params: { path: { id: action.job.id } },
+                }),
+              {
+                fallbackError: "立即执行定时任务失败",
+                successMessage: `已投递「${action.job.name}」立即执行一次，稍后可在任务日志中查看结果`,
+                invalidateKeys: INVALIDATE_SCOPES.jobLogs,
+              },
+            );
+          }
+
+          return run(
+            (api) =>
+              api.DELETE("/api/monitor/jobs/{id}", {
+                params: { path: { id: action.job.id } },
+              }),
+            {
+              fallbackError: "删除定时任务失败",
+              successMessage: `已删除定时任务「${action.job.name}」并清理对应调度器`,
+              invalidateKeys: INVALIDATE_SCOPES.jobs,
+            },
+          );
+        }}
+        title={(action) => (action.kind === "run" ? "立即执行定时任务" : "删除定时任务")}
+        variant={(action) => (action.kind === "delete" ? "destructive" : "default")}
+      />
+    </AdminPage>
   );
 }

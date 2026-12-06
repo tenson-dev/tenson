@@ -1,8 +1,7 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTableRowActions } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Input } from "@workspace/ui/components/input";
@@ -24,10 +23,12 @@ import {
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatBytes, formatDuration, formatTtl } from "../../../lib/format";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
@@ -35,13 +36,12 @@ type CacheNamespaceDescriptor = ApiComponents["schemas"]["CacheNamespaceDescript
 type CacheKeyItem = ApiComponents["schemas"]["CacheKeyItem"];
 type CacheNamespaceId = CacheNamespaceDescriptor["id"];
 
+type CacheConfirmAction =
+  | { kind: "key"; item: CacheKeyItem }
+  | { kind: "namespace"; spec: CacheNamespaceDescriptor };
+
 export const Route = createFileRoute("/_dashboard/monitor/cache")({
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.MONITOR_CACHE_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.MONITOR_CACHE_LIST),
   component: CacheMonitorPage,
 });
 
@@ -54,13 +54,7 @@ function CacheMonitorPage() {
   const [draftKeyword, setDraftKeyword] = useState("");
   const [inspectTarget, setInspectTarget] = useState<CacheKeyItem | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-
-  const [confirmAction, setConfirmAction] = useState<
-    | { kind: "key"; item: CacheKeyItem }
-    | { kind: "namespace"; spec: CacheNamespaceDescriptor }
-    | null
-  >(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const deleteConfirm = useConfirmAction<CacheConfirmAction>();
 
   const overviewQuery = $api.useQuery("get", "/api/monitor/cache/overview");
   const keysQuery = $api.useQuery("get", "/api/monitor/cache/keys", {
@@ -84,8 +78,6 @@ function CacheMonitorPage() {
     },
   );
 
-  const deleteAction = useApiAction();
-
   const overview = overviewQuery.data;
   const namespaces = overview?.namespaces ?? [];
   const activeNamespaceSpec =
@@ -100,62 +92,9 @@ function CacheMonitorPage() {
     setDraftKeyword("");
   };
 
-  const handleConfirmDelete = async () => {
-    if (!confirmAction) return;
-
-    if (confirmAction.kind === "key") {
-      const target = confirmAction.item;
-      await deleteAction.run(
-        (api) =>
-          api.DELETE("/api/monitor/cache/key", {
-            params: { query: { key: target.key } },
-          }),
-        {
-          fallbackError: "清理缓存键失败",
-          successMessage: `已通过 UNLINK 清理缓存键「${target.displayKey}」`,
-          invalidateKeys: INVALIDATE_SCOPES.cache,
-          onSuccess: () => {
-            setConfirmOpen(false);
-            if (inspectTarget?.key === target.key) {
-              setSheetOpen(false);
-              setInspectTarget(null);
-            }
-          },
-        },
-      );
-      return;
-    }
-
-    const spec = confirmAction.spec;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/monitor/cache/namespace/{namespace}", {
-          params: { path: { namespace: spec.id } },
-        }),
-      {
-        fallbackError: "清空命名空间缓存失败",
-        successMessage: (data) =>
-          `已清理命名空间「${spec.label}」下 ${data?.clearedKeys ?? 0} 个缓存键`,
-        invalidateKeys: INVALIDATE_SCOPES.cache,
-        onSuccess: () => {
-          setConfirmOpen(false);
-          setCursor("0");
-          setCursorHistory([]);
-        },
-      },
-    );
-  };
-
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">缓存监控</h1>
-          <p className="text-xs text-muted-foreground">
-            严格基于非阻塞游标 SCAN 巡检受控业务命名空间、通过 UNLINK
-            安全清理，并对认证会话与敏感参数值自动脱敏预览。
-          </p>
-        </div>
+    <AdminPage
+      actions={
         <Button
           onClick={() => {
             void overviewQuery.refetch();
@@ -167,7 +106,16 @@ function CacheMonitorPage() {
         >
           刷新状态
         </Button>
-      </div>
+      }
+      description="严格基于非阻塞游标 SCAN 巡检受控业务命名空间、通过 UNLINK 安全清理，并对认证会话与敏感参数值自动脱敏预览。"
+      title="缓存监控"
+    >
+      {overviewQuery.isError ? (
+        <QueryErrorAlert
+          message="加载 Redis 运行概览失败，请稍后重试。"
+          onRetry={() => void overviewQuery.refetch()}
+        />
+      ) : null}
 
       {/* Redis runtime KPI cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -283,10 +231,9 @@ function CacheMonitorPage() {
               <Can permission={PERMISSIONS.MONITOR_CACHE_DELETE}>
                 {activeNamespaceSpec && !activeNamespaceSpec.readOnly ? (
                   <Button
-                    onClick={() => {
-                      setConfirmAction({ kind: "namespace", spec: activeNamespaceSpec });
-                      setConfirmOpen(true);
-                    }}
+                    onClick={() =>
+                      deleteConfirm.request({ kind: "namespace", spec: activeNamespaceSpec })
+                    }
                     size="xs"
                     type="button"
                     variant="destructive"
@@ -363,10 +310,8 @@ function CacheMonitorPage() {
                               label: "删除",
                               hidden: !canDeleteCache || Boolean(activeNamespaceSpec?.readOnly),
                               destructive: true,
-                              onSelect: (target) => {
-                                setConfirmAction({ kind: "key", item: target });
-                                setConfirmOpen(true);
-                              },
+                              onSelect: (target) =>
+                                deleteConfirm.request({ kind: "key", item: target }),
                             },
                           ]}
                           maxInline={1}
@@ -480,24 +425,58 @@ function CacheMonitorPage() {
         </SheetContent>
       </Sheet>
 
-      <ConfirmDialog
-        confirmText={confirmAction?.kind === "namespace" ? "确认清空命名空间" : "确认删除"}
-        description={
-          confirmAction?.kind === "namespace"
-            ? confirmAction.spec.id === "auth"
-              ? `高风险提示：清空「${confirmAction.spec.label}」(${confirmAction.spec.prefix}*) 将导致所有在线用户认证会话缓存失效并触发重校验/下线，确认继续吗？`
-              : `确认通过 SCAN + UNLINK 清空命名空间「${confirmAction.spec.label}」(${confirmAction.spec.prefix}*) 下的全部缓存键吗？`
-            : confirmAction
-              ? `确认通过非阻塞 UNLINK 删除缓存键「${confirmAction.item.displayKey}」吗？`
-              : undefined
+      <ConfirmActionDialog
+        confirmText={(action) => (action.kind === "namespace" ? "确认清空命名空间" : "确认删除")}
+        controller={deleteConfirm}
+        description={(action) =>
+          action.kind === "namespace"
+            ? action.spec.id === "auth"
+              ? `高风险提示：清空「${action.spec.label}」(${action.spec.prefix}*) 将导致所有在线用户认证会话缓存失效并触发重校验/下线，确认继续吗？`
+              : `确认通过 SCAN + UNLINK 清空命名空间「${action.spec.label}」(${action.spec.prefix}*) 下的全部缓存键吗？`
+            : `确认通过非阻塞 UNLINK 删除缓存键「${action.item.displayKey}」吗？`
         }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setConfirmOpen}
-        open={confirmOpen}
-        title={confirmAction?.kind === "namespace" ? "清空命名空间缓存" : "删除缓存键"}
-        variant="destructive"
+        onConfirm={(action, run) => {
+          if (action.kind === "key") {
+            const target = action.item;
+            return run(
+              (api) =>
+                api.DELETE("/api/monitor/cache/key", {
+                  params: { query: { key: target.key } },
+                }),
+              {
+                fallbackError: "清理缓存键失败",
+                successMessage: `已通过 UNLINK 清理缓存键「${target.displayKey}」`,
+                invalidateKeys: INVALIDATE_SCOPES.cache,
+                onSuccess: () => {
+                  if (inspectTarget?.key === target.key) {
+                    setSheetOpen(false);
+                    setInspectTarget(null);
+                  }
+                },
+              },
+            );
+          }
+
+          const spec = action.spec;
+          return run(
+            (api) =>
+              api.DELETE("/api/monitor/cache/namespace/{namespace}", {
+                params: { path: { namespace: spec.id } },
+              }),
+            {
+              fallbackError: "清空命名空间缓存失败",
+              successMessage: (data) =>
+                `已清理命名空间「${spec.label}」下 ${data?.clearedKeys ?? 0} 个缓存键`,
+              invalidateKeys: INVALIDATE_SCOPES.cache,
+              onSuccess: () => {
+                setCursor("0");
+                setCursorHistory([]);
+              },
+            },
+          );
+        }}
+        title={(action) => (action.kind === "namespace" ? "清空命名空间缓存" : "删除缓存键")}
       />
-    </div>
+    </AdminPage>
   );
 }

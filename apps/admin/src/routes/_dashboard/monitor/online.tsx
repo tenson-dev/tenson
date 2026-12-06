@@ -1,28 +1,24 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { buildTree, PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
-import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useMemo, useState } from "react";
 
-import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import {
+  DepartmentFilterSidebar,
+  useDepartmentTree,
+} from "../../../components/department-filter-sidebar";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
@@ -33,13 +29,10 @@ import {
 } from "../../../lib/table-search";
 
 type OnlineSessionItem = ApiComponents["schemas"]["OnlineSessionItem"];
-type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
-
-const EMPTY_SESSIONS: OnlineSessionItem[] = [];
-const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 
 const onlineTableSearch = defineTableSearch({
   sortBy: ["createdAt", "expiresAt", "updatedAt"] as const,
+  defaultSortBy: "createdAt",
   filters: {
     keyword: stringFilter,
     deptId: positiveIntFilter,
@@ -53,12 +46,7 @@ type RevokeConfirmAction =
 
 export const Route = createFileRoute("/_dashboard/monitor/online")({
   validateSearch: onlineTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.MONITOR_ONLINE_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.MONITOR_ONLINE_LIST),
   component: OnlineSessionsPage,
 });
 
@@ -68,7 +56,7 @@ function OnlineSessionsPage() {
   const authz = useAuthz();
   const canRevokeOnline = useHasPermission(PERMISSIONS.MONITOR_ONLINE_REVOKE);
 
-  const { search, tableState, updateSearch } = onlineTableSearch.createControls(
+  const { search, query, tableState, updateSearch } = onlineTableSearch.createControls(
     rawSearch,
     (update) => {
       void navigate({ search: update });
@@ -76,63 +64,11 @@ function OnlineSessionsPage() {
   );
 
   const onlineQuery = $api.useQuery("get", "/api/monitor/online", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.deptId !== undefined ? { deptId: search.deptId } : {}),
-        ...(search.impersonatedOnly ? { impersonatedOnly: search.impersonatedOnly } : {}),
-        sortBy: search.sortBy ?? "createdAt",
-        sortOrder: search.sortOrder,
-      },
-    },
+    params: { query },
   });
 
-  const departmentsQuery = $api.useQuery("get", "/api/departments");
-  const departments = departmentsQuery.data?.items ?? EMPTY_DEPARTMENTS;
-  const deptTreeOptions = useMemo(() => buildTree(departments), [departments]);
-  const items = onlineQuery.data?.items ?? EMPTY_SESSIONS;
-
-  const [confirmAction, setConfirmAction] = useState<RevokeConfirmAction | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const revokeAction = useApiAction();
-
-  const handleConfirmRevoke = async () => {
-    if (!confirmAction) return;
-
-    if (confirmAction.kind === "session") {
-      const target = confirmAction.item;
-      await revokeAction.run(
-        (api) =>
-          api.DELETE("/api/monitor/online/sessions/{sessionId}", {
-            params: { path: { sessionId: target.sessionId } },
-          }),
-        {
-          fallbackError: "强退会话失败",
-          successMessage: `已强制下线用户「${target.name}」的该会话`,
-          invalidateKeys: INVALIDATE_SCOPES.online,
-          onSuccess: () => setConfirmOpen(false),
-        },
-      );
-      return;
-    }
-
-    const target = confirmAction.item;
-    await revokeAction.run(
-      (api) =>
-        api.DELETE("/api/monitor/online/users/{userId}/sessions", {
-          params: { path: { userId: target.userId } },
-        }),
-      {
-        fallbackError: "强退用户全部会话失败",
-        successMessage: (data) =>
-          `已强制下线用户「${target.name}」的全部 ${data?.revokedCount ?? 0} 个活跃会话`,
-        invalidateKeys: INVALIDATE_SCOPES.online,
-        onSuccess: () => setConfirmOpen(false),
-      },
-    );
-  };
+  const { tree: deptTreeOptions } = useDepartmentTree();
+  const revokeConfirm = useConfirmAction<RevokeConfirmAction>();
 
   const columns: DataTableColumnDefList<OnlineSessionItem> = [
     {
@@ -239,20 +175,16 @@ function OnlineSessionsPage() {
             label: "强退会话",
             hidden: !canRevokeOnline,
             destructive: true,
-            onSelect: (targetRow) => {
-              setConfirmAction({ kind: "session", item: targetRow.original });
-              setConfirmOpen(true);
-            },
+            onSelect: (targetRow) =>
+              revokeConfirm.request({ kind: "session", item: targetRow.original }),
           },
           {
             id: "revoke-user",
             label: "强退全部",
             hidden: !canRevokeOnline || isSelfUser,
             destructive: true,
-            onSelect: (targetRow) => {
-              setConfirmAction({ kind: "user", item: targetRow.original });
-              setConfirmOpen(true);
-            },
+            onSelect: (targetRow) =>
+              revokeConfirm.request({ kind: "user", item: targetRow.original }),
           },
         ];
       },
@@ -260,15 +192,8 @@ function OnlineSessionsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">在线用户</h1>
-          <p className="text-xs text-muted-foreground">
-            实时巡检数据范围内的活跃会话（Session），强退后将立即吊销目标会话并通过 SSE
-            推送下线弹窗提醒。
-          </p>
-        </div>
+    <AdminPage
+      actions={
         <Button
           onClick={() => void onlineQuery.refetch()}
           size="sm"
@@ -277,91 +202,90 @@ function OnlineSessionsPage() {
         >
           刷新列表
         </Button>
-      </div>
-
+      }
+      description="实时巡检数据范围内的活跃会话（Session），强退后将立即吊销目标会话并通过 SSE 推送下线弹窗提醒。"
+      title="在线用户"
+    >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="space-y-2">
-          <div className="text-xs font-medium text-muted-foreground">
-            按组织部门筛选（含子部门）
-          </div>
-          <DeptTreeSelect
-            allowClear
-            mode="single"
-            nodes={deptTreeOptions}
-            onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
-            value={search.deptId ?? null}
-          />
-        </aside>
+        <DepartmentFilterSidebar
+          nodes={deptTreeOptions}
+          onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
+          value={search.deptId ?? null}
+        />
 
-        <div className="min-w-0 space-y-3">
-          {onlineQuery.isError ? (
-            <QueryErrorAlert
-              message="加载在线会话失败，请稍后重试。"
-              onRetry={() => void onlineQuery.refetch()}
-            />
-          ) : null}
-
-          <DataTable
-            columns={columns}
-            data={items}
-            defaultColumnPinning={{ start: [], end: ["actions"] }}
-            enableMultiSort={false}
-            enablePagination
-            getRowId={(row) => row.sessionId}
-            loading={onlineQuery.isPending}
-            manualFiltering
-            manualPagination
-            manualSorting
-            rowCount={onlineQuery.data?.total ?? 0}
-            {...tableState}
-          >
-            <DataTableToolbar>
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                <DataTableSearch
-                  aria-label="搜索用户名、姓名、邮箱或来源 IP"
-                  placeholder="搜索用户名、姓名或来源 IP…"
-                />
-                <label
-                  className="inline-flex h-8 items-center gap-2 text-xs"
-                  htmlFor="online-impersonated-only"
-                >
-                  <Checkbox
-                    checked={search.impersonatedOnly === "true"}
-                    id="online-impersonated-only"
-                    onCheckedChange={(checked) =>
-                      updateSearch({
-                        page: 1,
-                        impersonatedOnly: checked === true ? "true" : undefined,
-                      })
-                    }
-                  />
-                  仅看模拟登录
-                </label>
-              </div>
-              <DataTableViewOptions />
-            </DataTableToolbar>
-            <DataTableContent />
-            <DataTablePagination />
-          </DataTable>
-        </div>
+        <ServerDataTable
+          columns={columns}
+          data={onlineQuery.data?.items}
+          defaultColumnPinning={{ start: [], end: ["actions"] }}
+          errorMessage="加载在线会话失败，请稍后重试。"
+          filters={
+            <label
+              className="inline-flex h-8 items-center gap-2 text-xs"
+              htmlFor="online-impersonated-only"
+            >
+              <Checkbox
+                checked={search.impersonatedOnly === "true"}
+                id="online-impersonated-only"
+                onCheckedChange={(checked) =>
+                  updateSearch({
+                    page: 1,
+                    impersonatedOnly: checked === true ? "true" : undefined,
+                  })
+                }
+              />
+              仅看模拟登录
+            </label>
+          }
+          getRowId={(row) => row.sessionId}
+          isError={onlineQuery.isError}
+          loading={onlineQuery.isPending}
+          onRetry={() => void onlineQuery.refetch()}
+          searchAriaLabel="搜索用户名、姓名、邮箱或来源 IP"
+          searchPlaceholder="搜索用户名、姓名或来源 IP…"
+          tableState={tableState}
+          total={onlineQuery.data?.total}
+        />
       </div>
 
-      <ConfirmDialog
-        confirmText={confirmAction?.kind === "user" ? "强退全部会话" : "确认强退"}
-        description={
-          confirmAction?.kind === "user"
-            ? `确认强制下线用户「${confirmAction.item.name}」的全部活跃会话吗？对方浏览器将立即收到下线提示。`
-            : confirmAction
-              ? `确认强制下线用户「${confirmAction.item.name}」的该会话（IP: ${confirmAction.item.ipAddress ?? "-"}）吗？`
-              : undefined
+      <ConfirmActionDialog
+        confirmText={(action) => (action.kind === "user" ? "强退全部会话" : "确认强退")}
+        controller={revokeConfirm}
+        description={(action) =>
+          action.kind === "user"
+            ? `确认强制下线用户「${action.item.name}」的全部活跃会话吗？对方浏览器将立即收到下线提示。`
+            : `确认强制下线用户「${action.item.name}」的该会话（IP: ${action.item.ipAddress ?? "-"}）吗？`
         }
-        loading={revokeAction.pending}
-        onConfirm={handleConfirmRevoke}
-        onOpenChange={setConfirmOpen}
-        open={confirmOpen}
-        title={confirmAction?.kind === "user" ? "强退用户全部会话" : "强制下线会话"}
-        variant="destructive"
+        onConfirm={(action, run) => {
+          const target = action.item;
+          if (action.kind === "session") {
+            return run(
+              (api) =>
+                api.DELETE("/api/monitor/online/sessions/{sessionId}", {
+                  params: { path: { sessionId: target.sessionId } },
+                }),
+              {
+                fallbackError: "强退会话失败",
+                successMessage: `已强制下线用户「${target.name}」的该会话`,
+                invalidateKeys: INVALIDATE_SCOPES.online,
+              },
+            );
+          }
+
+          return run(
+            (api) =>
+              api.DELETE("/api/monitor/online/users/{userId}/sessions", {
+                params: { path: { userId: target.userId } },
+              }),
+            {
+              fallbackError: "强退用户全部会话失败",
+              successMessage: (data) =>
+                `已强制下线用户「${target.name}」的全部 ${data?.revokedCount ?? 0} 个活跃会话`,
+              invalidateKeys: INVALIDATE_SCOPES.online,
+            },
+          );
+        }}
+        title={(action) => (action.kind === "user" ? "强退用户全部会话" : "强制下线会话")}
       />
-    </div>
+    </AdminPage>
   );
 }

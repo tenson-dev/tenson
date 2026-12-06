@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { redirect } from "@tanstack/react-router";
 import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
 import * as React from "react";
 
@@ -10,6 +11,21 @@ import {
 } from "./auth-bootstrap";
 
 export { type AuthzMe, evaluatePermissionGuard, type PermissionGuardDecision };
+
+/**
+ * Reusable TanStack Router `beforeLoad` permission guard redirecting unauthorized users to `/403`.
+ */
+export function requirePermission(
+  required: PermissionCode | readonly PermissionCode[],
+  mode: PermissionCheckMode = "ALL",
+) {
+  return ({ context }: { context: { authz: AuthzMe | null } }) => {
+    const decision = evaluatePermissionGuard(context.authz, required, mode);
+    if (!decision.allowed) {
+      throw redirect({ to: decision.redirectTo });
+    }
+  };
+}
 
 export function authzQueryKey(userId: string) {
   return ["authz", userId] as const;

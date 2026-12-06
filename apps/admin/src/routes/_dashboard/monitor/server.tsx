@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
@@ -23,7 +23,7 @@ import { useMemo, useState } from "react";
 import { EChartsPanel } from "../../../components/monitor/echarts-panel";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   formatBytes,
@@ -84,12 +84,7 @@ function resolveUsageAccent(percent: number): string {
 }
 
 export const Route = createFileRoute("/_dashboard/monitor/server")({
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.MONITOR_SERVER_VIEW);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.MONITOR_SERVER_VIEW),
   component: ServerMonitorPage,
 });
 

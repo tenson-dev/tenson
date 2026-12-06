@@ -1,26 +1,20 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, NOTICE_STATUSES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
   DataTableFacetedFilter,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   NoticeFormDialog,
   type NoticeItem,
@@ -28,12 +22,11 @@ import {
 } from "../../../components/system/notice-modals";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
-
-const EMPTY_NOTICES: NoticeItem[] = [];
 
 const noticeTypeFilter = enumFilter(["notice", "announcement"] as const);
 const noticeStatusFilter = enumFilter(["draft", "published"] as const);
@@ -50,12 +43,7 @@ const noticesTableSearch = defineTableSearch({
 
 export const Route = createFileRoute("/_dashboard/system/notices")({
   validateSearch: noticesTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_NOTICE_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_NOTICE_LIST),
   component: NoticesPage,
 });
 
@@ -65,50 +53,21 @@ function NoticesPage() {
   const canUpdateNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_UPDATE);
   const canPublishNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_PUBLISH);
   const canDeleteNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_DELETE);
-  const { search, tableState } = noticesTableSearch.createControls(rawSearch, (update) => {
+  const { query, tableState } = noticesTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
 
   const noticesQuery = $api.useQuery("get", "/api/notices", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.noticeType ? { noticeType: search.noticeType } : {}),
-        ...(search.status ? { status: search.status } : {}),
-        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
-      },
-    },
+    params: { query },
   });
-
-  const notices = noticesQuery.data?.items ?? EMPTY_NOTICES;
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingNotice, setEditingNotice] = useState<NoticeItem | null>(null);
   const [previewTarget, setPreviewTarget] = useState<NoticeItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<NoticeItem | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const deleteAction = useApiAction();
+  const deleteConfirm = useConfirmAction<NoticeItem>();
   const publishAction = useApiAction();
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/notices/{id}", {
-          params: { path: { id: deleteTarget.id } },
-        }),
-      {
-        fallbackError: "删除通知公告失败",
-        successMessage: `已删除通知公告「${deleteTarget.title}」`,
-        invalidateKeys: INVALIDATE_SCOPES.notices,
-        onSuccess: () => setDeleteOpen(false),
-      },
-    );
-  };
 
   const handleTogglePublish = async (notice: NoticeItem) => {
     if (notice.status === NOTICE_STATUSES.PUBLISHED) {
@@ -236,10 +195,7 @@ function NoticesPage() {
             label: "删除",
             hidden: !canDeleteNotice,
             destructive: true,
-            onSelect: () => {
-              setDeleteTarget(notice);
-              setDeleteOpen(true);
-            },
+            onSelect: () => deleteConfirm.request(notice),
           },
         ];
       },
@@ -247,16 +203,8 @@ function NoticesPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">通知公告</h1>
-          <p className="text-xs text-muted-foreground">
-            使用富文本编辑器起草、发布与撤回内部通知和系统公告，正文以结构化 Tiptap JSON
-            经服务端严格 AST 白名单校验后持久化。
-          </p>
-        </div>
-
+    <AdminPage
+      actions={
         <Can permission={PERMISSIONS.SYSTEM_NOTICE_CREATE}>
           <Button
             onClick={() => {
@@ -269,32 +217,16 @@ function NoticesPage() {
             新增公告
           </Button>
         </Can>
-      </div>
-
-      {noticesQuery.isError ? (
-        <QueryErrorAlert
-          className="text-sm"
-          message="加载通知公告列表失败，请稍后重试。"
-          onRetry={() => void noticesQuery.refetch()}
-        />
-      ) : null}
-
-      <DataTable
+      }
+      description="使用富文本编辑器起草、发布与撤回内部通知和系统公告，正文以结构化 Tiptap JSON 经服务端严格 AST 白名单校验后持久化。"
+      title="通知公告"
+    >
+      <ServerDataTable
         columns={columns}
-        data={notices}
-        enableMultiSort={false}
-        enablePagination
-        getRowId={(row) => String(row.id)}
-        loading={noticesQuery.isPending}
-        manualFiltering
-        manualPagination
-        manualSorting
-        rowCount={noticesQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch aria-label="搜索通知公告标题" placeholder="搜索公告标题…" />
+        data={noticesQuery.data?.items}
+        errorMessage="加载通知公告列表失败，请稍后重试。"
+        filters={
+          <>
             <DataTableDictionaryFilter
               code={DICT_CODES.NOTICE_TYPE}
               columnId="noticeType"
@@ -310,19 +242,19 @@ function NoticesPage() {
               showCounts={false}
               title="发布状态"
             />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
-
-      <NoticeFormDialog
-        editing={editingNotice}
-        key={formOpen ? `notice-${editingNotice?.id ?? "create"}` : "notice-closed"}
-        onOpenChange={setFormOpen}
-        open={formOpen}
+          </>
+        }
+        getRowId={(row) => String(row.id)}
+        isError={noticesQuery.isError}
+        loading={noticesQuery.isPending}
+        onRetry={() => void noticesQuery.refetch()}
+        searchAriaLabel="搜索通知公告标题"
+        searchPlaceholder="搜索公告标题…"
+        tableState={tableState}
+        total={noticesQuery.data?.total}
       />
+
+      <NoticeFormDialog editing={editingNotice} onOpenChange={setFormOpen} open={formOpen} />
 
       <NoticePreviewDialog
         notice={previewTarget}
@@ -330,20 +262,27 @@ function NoticesPage() {
         open={previewOpen}
       />
 
-      <ConfirmDialog
+      <ConfirmActionDialog
         confirmText="确认删除"
-        description={
-          deleteTarget
-            ? `确认删除通知公告「${deleteTarget.title}」吗？删除后对应的已读记录也会一并清除。`
-            : undefined
+        controller={deleteConfirm}
+        description={(target) =>
+          `确认删除通知公告「${target.title}」吗？删除后对应的已读记录也会一并清除。`
         }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setDeleteOpen}
-        open={deleteOpen}
+        onConfirm={(target, run) =>
+          run(
+            (api) =>
+              api.DELETE("/api/notices/{id}", {
+                params: { path: { id: target.id } },
+              }),
+            {
+              fallbackError: "删除通知公告失败",
+              successMessage: `已删除通知公告「${target.title}」`,
+              invalidateKeys: INVALIDATE_SCOPES.notices,
+            },
+          )
+        }
         title="删除通知公告"
-        variant="destructive"
       />
-    </div>
+    </AdminPage>
   );
 }

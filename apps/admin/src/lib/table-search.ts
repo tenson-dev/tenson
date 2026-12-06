@@ -42,6 +42,27 @@ export type SerializedTableSearch<
   sortOrder?: "asc" | "desc";
 };
 
+export type TableQueryParams<
+  TSortBy extends string,
+  TFilters extends FilterCodecMap,
+> = ParsedFilterValues<TFilters> & {
+  page: number;
+  pageSize: number;
+  sortBy?: TSortBy;
+  sortOrder?: "asc" | "desc";
+};
+
+export interface TableSearchTableState {
+  columnFilters: ColumnFiltersState;
+  globalFilter: string;
+  pagination: PaginationState;
+  sorting: SortingState;
+  onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
+  onGlobalFilterChange: OnChangeFn<string>;
+  onPaginationChange: OnChangeFn<PaginationState>;
+  onSortingChange: OnChangeFn<SortingState>;
+}
+
 function parsePositiveInt(raw: unknown, fallback: number, max?: number): number {
   const num = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
   if (!Number.isInteger(num) || num < 1) {
@@ -125,6 +146,7 @@ export interface TableSearchDefinition<TSortBy extends string, TFilters extends 
   serialize: (
     params: Partial<TableSearchState<TSortBy, TFilters>>,
   ) => SerializedTableSearch<TSortBy, TFilters>;
+  toQuery: (search: TableSearchState<TSortBy, TFilters>) => TableQueryParams<TSortBy, TFilters>;
   validateSearch: (raw: Record<string, unknown>) => SerializedTableSearch<TSortBy, TFilters>;
   createControls: (
     rawSearch: Record<string, unknown>,
@@ -135,38 +157,35 @@ export interface TableSearchDefinition<TSortBy extends string, TFilters extends 
     ) => void,
   ) => {
     search: TableSearchState<TSortBy, TFilters>;
+    query: TableQueryParams<TSortBy, TFilters>;
     updateSearch: (patch: Partial<TableSearchState<TSortBy, TFilters>>) => void;
-    tableState: {
-      columnFilters: ColumnFiltersState;
-      globalFilter: string;
-      pagination: PaginationState;
-      sorting: SortingState;
-      onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
-      onGlobalFilterChange: OnChangeFn<string>;
-      onPaginationChange: OnChangeFn<PaginationState>;
-      onSortingChange: OnChangeFn<SortingState>;
-    };
+    tableState: TableSearchTableState;
   };
 }
 
 /**
  * Declares a per-route, schema-driven URL Search Params codec for server-paginated `DataTable`
- * views. Enforces strict `sortBy` and filter whitelists symmetrically on both parse and serialize,
- * eliminating route-local type narrowing and preventing foreign URL params from leaking across pages.
+ * views. Enforces strict `sortBy` and filter whitelists symmetrically on parse, serialize, and API
+ * query projection (`toQuery`), eliminating per-route query-building boilerplate.
  */
 export function defineTableSearch<
   const TSortBy extends readonly string[] = readonly [],
   TFilters extends FilterCodecMap = Record<never, never>,
 >(config: {
   sortBy?: TSortBy;
+  defaultSortBy?: TSortBy[number];
+  defaultSortOrder?: "asc" | "desc";
   filters?: TFilters;
   columnFilters?: readonly (keyof TFilters & string)[];
 }): TableSearchDefinition<TSortBy[number], TFilters> {
   type SortKey = TSortBy[number];
   type State = TableSearchState<SortKey, TFilters>;
   type Serialized = SerializedTableSearch<SortKey, TFilters>;
+  type QueryParams = TableQueryParams<SortKey, TFilters>;
 
   const allowedSortBy = new Set<string>(config.sortBy ?? []);
+  const defaultSortBy = config.defaultSortBy;
+  const defaultSortOrder: "asc" | "desc" = config.defaultSortOrder ?? "desc";
   const columnFilterKeys = config.columnFilters ?? [];
   const filterEntries = Object.entries(config.filters ?? {}) as Array<
     [keyof TFilters & string, SearchFieldCodec<unknown>]
@@ -182,7 +201,8 @@ export function defineTableSearch<
     const page = parsePositiveInt(raw.page, DEFAULT_PAGE);
     const pageSize = parsePositiveInt(raw.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     const sortBy = parseSortBy(raw.sortBy);
-    const sortOrder: "asc" | "desc" = raw.sortOrder === "asc" ? "asc" : "desc";
+    const sortOrder: "asc" | "desc" =
+      raw.sortOrder === "asc" ? "asc" : raw.sortOrder === "desc" ? "desc" : defaultSortOrder;
 
     const state: Record<string, unknown> = {
       page,
@@ -232,6 +252,28 @@ export function defineTableSearch<
     }
 
     return result as Serialized;
+  }
+
+  function toQuery(search: State): QueryParams {
+    const result: Record<string, unknown> = {
+      page: search.page,
+      pageSize: search.pageSize,
+    };
+
+    for (const [key] of filterEntries) {
+      const value = search[key];
+      if (value !== undefined) {
+        result[key] = value;
+      }
+    }
+
+    const effectiveSortBy = search.sortBy ?? defaultSortBy;
+    if (effectiveSortBy !== undefined) {
+      result.sortBy = effectiveSortBy;
+      result.sortOrder = search.sortOrder;
+    }
+
+    return result as QueryParams;
   }
 
   function validateSearch(raw: Record<string, unknown>): Serialized {
@@ -306,6 +348,7 @@ export function defineTableSearch<
 
     return {
       search,
+      query: toQuery(search),
       updateSearch,
       tableState: {
         columnFilters: buildColumnFilters(search),
@@ -323,6 +366,7 @@ export function defineTableSearch<
   return {
     parse,
     serialize,
+    toQuery,
     validateSearch,
     createControls,
   };

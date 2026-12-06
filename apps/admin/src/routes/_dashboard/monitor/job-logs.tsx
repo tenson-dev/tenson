@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   DICT_CODES,
@@ -11,14 +11,8 @@ import {
 import { Button } from "@workspace/ui/components/button";
 import {
   createActionsColumn,
-  DataTable,
   type DataTableColumnDefList,
-  DataTableContent,
   DataTableFacetedFilter,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
@@ -42,8 +36,9 @@ import { DataTableDictionaryFilter } from "../../../components/data-table-dictio
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   defineTableSearch,
@@ -54,7 +49,6 @@ import {
 } from "../../../lib/table-search";
 
 type JobLogItem = ApiComponents["schemas"]["JobLogItem"];
-const EMPTY_JOB_LOGS: JobLogItem[] = [];
 const ALL_JOBS_SENTINEL = "__all__";
 
 const TRIGGER_TYPE_LABELS: Record<JobTriggerType, string> = {
@@ -83,12 +77,7 @@ const jobLogsTableSearch = defineTableSearch({
 
 export const Route = createFileRoute("/_dashboard/monitor/job-logs")({
   validateSearch: jobLogsTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.MONITOR_JOB_LOG_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LOG_LIST),
   component: JobLogsPage,
 });
 
@@ -102,7 +91,7 @@ function JobLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
-  const { search, tableState, updateSearch } = jobLogsTableSearch.createControls(
+  const { search, query, tableState, updateSearch } = jobLogsTableSearch.createControls(
     rawSearch,
     (update) => {
       void navigate({ search: update });
@@ -145,19 +134,7 @@ function JobLogsPage() {
   }, [jobsDirectoryQuery.data?.items, search.jobId]);
 
   const logsQuery = $api.useQuery("get", "/api/monitor/job-logs", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.jobId !== undefined ? { jobId: search.jobId } : {}),
-        ...(search.handlerKey ? { handlerKey: search.handlerKey } : {}),
-        ...(search.status ? { status: search.status } : {}),
-        ...(search.triggerType ? { triggerType: search.triggerType } : {}),
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.startedFrom ? { startedFrom: search.startedFrom } : {}),
-        ...(search.startedTo ? { startedTo: search.startedTo } : {}),
-      },
-    },
+    params: { query },
   });
 
   const detailQuery = $api.useQuery(
@@ -171,7 +148,6 @@ function JobLogsPage() {
     },
   );
 
-  const logs = logsQuery.data?.items ?? EMPTY_JOB_LOGS;
   const detail = detailQuery.data;
 
   const handleCopyStack = async (stack: string) => {
@@ -281,16 +257,9 @@ function JobLogsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">任务日志</h1>
-          <p className="text-xs text-muted-foreground">
-            记录全部定时调度与手工触发的执行耗时、输出摘要与脱敏错误堆栈，便于快速定位失败原因。
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <AdminPage
+      actions={
+        <>
           {search.jobId !== undefined ? (
             <Button
               onClick={() => updateSearch({ jobId: undefined, page: 1 })}
@@ -309,34 +278,18 @@ function JobLogsPage() {
           >
             刷新日志
           </Button>
-        </div>
-      </div>
-
-      {logsQuery.isError ? (
-        <QueryErrorAlert
-          message="加载任务执行日志失败，请稍后重试。"
-          onRetry={() => void logsQuery.refetch()}
-        />
-      ) : null}
-
-      <DataTable
+        </>
+      }
+      description="记录全部定时调度与手工触发的执行耗时、输出摘要与脱敏错误堆栈，便于快速定位失败原因。"
+      title="任务日志"
+    >
+      <ServerDataTable
         columns={columns}
-        data={logs}
-        enableMultiSort={false}
-        enablePagination
-        getRowId={(row) => String(row.id)}
-        loading={logsQuery.isPending}
-        manualFiltering
-        manualPagination
-        rowCount={logsQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch
-              aria-label="搜索任务名称、处理器或执行摘要"
-              placeholder="搜索任务名称、处理器或执行摘要…"
-            />
+        data={logsQuery.data?.items}
+        enableSorting={false}
+        errorMessage="加载任务执行日志失败，请稍后重试。"
+        filters={
+          <>
             {canListJobs ? (
               <Select
                 items={jobSelectItems}
@@ -387,12 +340,17 @@ function JobLogsPage() {
               }}
               startAt={search.startedFrom}
             />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
+          </>
+        }
+        getRowId={(row) => String(row.id)}
+        isError={logsQuery.isError}
+        loading={logsQuery.isPending}
+        onRetry={() => void logsQuery.refetch()}
+        searchAriaLabel="搜索任务名称、处理器或执行摘要"
+        searchPlaceholder="搜索任务名称、处理器或执行摘要…"
+        tableState={tableState}
+        total={logsQuery.data?.total}
+      />
 
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
@@ -475,6 +433,6 @@ function JobLogsPage() {
           </div>
         </SheetContent>
       </Sheet>
-    </div>
+    </AdminPage>
   );
 }

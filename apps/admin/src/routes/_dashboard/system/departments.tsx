@@ -1,10 +1,9 @@
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { buildTree, DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ButtonGroup } from "@workspace/ui/components/button-group";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
   DataTable,
@@ -18,35 +17,30 @@ import {
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { useDepartmentTree } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage } from "../../../components/server-data-table";
 import {
   CreateDepartmentDialog,
   type DepartmentItem,
   EditDepartmentDialog,
   MoveDepartmentDialog,
 } from "../../../components/system/department-modals";
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 type DepartmentTreeNode = TreeNode<DepartmentItem>;
-
-const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 
 export const Route = createFileRoute("/_dashboard/system/departments")({
   validateSearch: (search: Record<string, unknown>): { keyword?: string } => {
     const raw = typeof search.keyword === "string" ? search.keyword.trim() : "";
     return raw.length > 0 ? { keyword: raw } : {};
   },
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_DEPT_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_DEPT_LIST),
   component: DepartmentsPage,
 });
 
@@ -57,19 +51,15 @@ function DepartmentsPage() {
   const canCreateDept = useHasPermission(PERMISSIONS.SYSTEM_DEPT_CREATE);
   const canUpdateDept = useHasPermission(PERMISSIONS.SYSTEM_DEPT_UPDATE);
   const canDeleteDept = useHasPermission(PERMISSIONS.SYSTEM_DEPT_DELETE);
-  const departmentsQuery = $api.useQuery("get", "/api/departments");
-  const departments = departmentsQuery.data?.items ?? EMPTY_DEPARTMENTS;
+  const { departments, tree: treeOptions, query: departmentsQuery } = useDepartmentTree();
 
   const [expanded, setExpanded] = useState<ExpandedState>(true);
   const [createParentId, setCreateParentId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<DepartmentItem | null>(null);
   const [moveTarget, setMoveTarget] = useState<DepartmentItem | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DepartmentItem | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const deleteAction = useApiAction();
+  const deleteConfirm = useConfirmAction<DepartmentItem>();
 
-  const treeOptions = useMemo(() => buildTree(departments), [departments]);
   const filteredTree = useMemo(() => {
     const normalized = keyword.trim().toLowerCase();
     if (!normalized) return treeOptions;
@@ -90,22 +80,6 @@ function DepartmentsPage() {
   const openCreateModal = (defaultParentId: number | null) => {
     setCreateParentId(defaultParentId ?? departments[0]?.id ?? null);
     setCreateOpen(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/departments/{id}", {
-          params: { path: { id: deleteTarget.id } },
-        }),
-      {
-        fallbackError: "删除部门失败",
-        successMessage: `已删除部门「${deleteTarget.name}」`,
-        invalidateKeys: INVALIDATE_SCOPES.departments,
-        onSuccess: () => setDeleteOpen(false),
-      },
-    );
   };
 
   const columns: DataTableColumnDefList<DepartmentTreeNode> = [
@@ -221,10 +195,7 @@ function DepartmentsPage() {
             label: "删除",
             hidden: !canDeleteDept || isRoot,
             destructive: true,
-            onSelect: () => {
-              setDeleteTarget(dept);
-              setDeleteOpen(true);
-            },
+            onSelect: () => deleteConfirm.request(dept),
           },
         ];
       },
@@ -232,23 +203,22 @@ function DepartmentsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">部门管理</h1>
-          <p className="text-xs text-muted-foreground">
-            基于 PostgreSQL <code>ltree</code>{" "}
-            的无限级组织架构树，支持防循环原子移动与权限快照联动刷新。
-          </p>
-        </div>
-
+    <AdminPage
+      actions={
         <Can permission={PERMISSIONS.SYSTEM_DEPT_CREATE}>
           <Button onClick={() => openCreateModal(null)} size="sm">
             新增部门
           </Button>
         </Can>
-      </div>
-
+      }
+      description={
+        <>
+          基于 PostgreSQL <code>ltree</code>{" "}
+          的无限级组织架构树，支持防循环原子移动与权限快照联动刷新。
+        </>
+      }
+      title="部门管理"
+    >
       {departmentsQuery.isError ? (
         <QueryErrorAlert
           message="加载部门树失败，请稍后重试。"
@@ -293,40 +263,41 @@ function DepartmentsPage() {
 
       <CreateDepartmentDialog
         defaultParentId={createParentId}
-        key={createOpen ? `create-${createParentId ?? 0}` : "create-closed"}
         onOpenChange={setCreateOpen}
         open={createOpen}
         treeOptions={treeOptions}
       />
 
-      <EditDepartmentDialog
-        key={editTarget ? `edit-${editTarget.id}` : "edit-closed"}
-        onClose={() => setEditTarget(null)}
-        target={editTarget}
-      />
+      <EditDepartmentDialog onClose={() => setEditTarget(null)} target={editTarget} />
 
       <MoveDepartmentDialog
         departments={departments}
-        key={moveTarget ? `move-${moveTarget.id}` : "move-closed"}
         onClose={() => setMoveTarget(null)}
         target={moveTarget}
         treeOptions={treeOptions}
       />
 
-      <ConfirmDialog
+      <ConfirmActionDialog
         confirmText="确认删除"
-        description={
-          deleteTarget
-            ? `确认删除部门「${deleteTarget.name}」吗？若该部门下存在子部门或关联用户，操作将被拒绝。`
-            : undefined
+        controller={deleteConfirm}
+        description={(target) =>
+          `确认删除部门「${target.name}」吗？若该部门下存在子部门或关联用户，操作将被拒绝。`
         }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setDeleteOpen}
-        open={deleteOpen}
+        onConfirm={(target, run) =>
+          run(
+            (api) =>
+              api.DELETE("/api/departments/{id}", {
+                params: { path: { id: target.id } },
+              }),
+            {
+              fallbackError: "删除部门失败",
+              successMessage: `已删除部门「${target.name}」`,
+              invalidateKeys: INVALIDATE_SCOPES.departments,
+            },
+          )
+        }
         title="删除部门"
-        variant="destructive"
       />
-    </div>
+    </AdminPage>
   );
 }

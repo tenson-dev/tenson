@@ -224,4 +224,33 @@ describe("Schema-driven URL Search Params codec for DataTable views", () => {
     tableState.onColumnFiltersChange([{ id: "statusCode", value: "999" }]);
     expect(current).toEqual({ impersonatedOnly: "true" });
   });
+
+  it("projects clean API query params via toQuery, omitting sortOrder when sortBy is unset and honoring defaultSortBy", () => {
+    const plain = usersSearch.createControls({ page: 2, keyword: "bob" }, () => {});
+    expect(plain.query).toEqual({
+      page: 2,
+      pageSize: 20,
+      keyword: "bob",
+    });
+
+    const sorted = usersSearch.createControls({ sortBy: "name", sortOrder: "asc" }, () => {});
+    expect(sorted.query).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: "name",
+      sortOrder: "asc",
+    });
+
+    const defaulted = defineTableSearch({
+      sortBy: ["createdAt", "name"] as const,
+      defaultSortBy: "createdAt",
+      filters: { keyword: stringFilter },
+    });
+    expect(defaulted.createControls({}, () => {}).query).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: "createdAt",
+      sortOrder: "desc",
+    });
+  });
 });

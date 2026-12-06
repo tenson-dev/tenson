@@ -1,27 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
-import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
-import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import {
+  DepartmentFilterSidebar,
+  useDepartmentTree,
+} from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   type AssignableRole,
   CreateUserDialog,
@@ -31,8 +27,8 @@ import {
   type UserItem,
 } from "../../../components/system/user-modals";
 import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
@@ -42,16 +38,13 @@ import {
   stringFilter,
 } from "../../../lib/table-search";
 
-type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
-
-const EMPTY_USERS: UserItem[] = [];
-const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 const EMPTY_ROLES: AssignableRole[] = [];
 
 const userStatusFilter = enumFilter(["active", "disabled"] as const);
 
 const usersTableSearch = defineTableSearch({
   sortBy: ["name", "username", "createdAt"] as const,
+  defaultSortBy: "createdAt",
   columnFilters: ["status"],
   filters: {
     keyword: stringFilter,
@@ -68,12 +61,7 @@ type UserConfirmAction =
 
 export const Route = createFileRoute("/_dashboard/system/users")({
   validateSearch: usersTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_USER_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_USER_LIST),
   component: UsersPage,
 });
 
@@ -87,7 +75,7 @@ function UsersPage() {
   const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
   const canImpersonate = useHasPermission(PERMISSIONS.SYSTEM_USER_IMPERSONATE);
   const canDeleteUser = useHasPermission(PERMISSIONS.SYSTEM_USER_DELETE);
-  const { search, tableState, updateSearch } = usersTableSearch.createControls(
+  const { search, query, tableState, updateSearch } = usersTableSearch.createControls(
     rawSearch,
     (update) => {
       void navigate({ search: update });
@@ -95,30 +83,15 @@ function UsersPage() {
   );
 
   const usersQuery = $api.useQuery("get", "/api/users", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.deptId !== undefined ? { deptId: search.deptId } : {}),
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.phone ? { phone: search.phone } : {}),
-        ...(search.status ? { status: search.status } : {}),
-        sortBy: search.sortBy ?? "createdAt",
-        sortOrder: search.sortOrder,
-      },
-    },
+    params: { query },
   });
 
-  const departmentsQuery = $api.useQuery("get", "/api/departments");
+  const { departments, tree: deptTreeOptions } = useDepartmentTree();
   const rolesQuery = $api.useQuery("get", "/api/roles", {
     params: { query: { page: 1, pageSize: 100 } },
   });
 
-  const users = usersQuery.data?.items ?? EMPTY_USERS;
-  const departments = departmentsQuery.data?.items ?? EMPTY_DEPARTMENTS;
   const roles = rolesQuery.data?.items ?? EMPTY_ROLES;
-
-  const deptTreeOptions = useMemo(() => buildTree(departments), [departments]);
   const assignableRoles = useMemo(
     () => roles.filter((role) => authz?.isSuperAdmin || role.code !== SUPER_ADMIN_ROLE_CODE),
     [roles, authz?.isSuperAdmin],
@@ -129,81 +102,11 @@ function UsersPage() {
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
   const [revealPhoneTarget, setRevealPhoneTarget] = useState<UserItem | null>(null);
-  const [confirmAction, setConfirmAction] = useState<UserConfirmAction | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const confirmApiAction = useApiAction();
+  const userConfirm = useConfirmAction<UserConfirmAction>();
 
   const openCreateModal = () => {
     setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
     setCreateOpen(true);
-  };
-
-  const openConfirmModal = (action: UserConfirmAction) => {
-    setConfirmAction(action);
-    setConfirmOpen(true);
-  };
-
-  const handleConfirmAction = async () => {
-    if (!confirmAction) return;
-
-    if (confirmAction.kind === "status") {
-      const target = confirmAction.user;
-      const nextBanned = !target.banned;
-      await confirmApiAction.run(
-        (api) =>
-          api.POST("/api/users/{id}/status", {
-            params: { path: { id: target.id } },
-            body: {
-              banned: nextBanned,
-              ...(nextBanned ? { banReason: "管理员停用" } : {}),
-            },
-          }),
-        {
-          fallbackError: "状态更新失败",
-          successMessage: nextBanned
-            ? `已停用用户「${target.name}」并吊销其所有活跃会话`
-            : `已启用用户「${target.name}」`,
-          invalidateKeys: INVALIDATE_SCOPES.users,
-          onSuccess: () => setConfirmOpen(false),
-        },
-      );
-      return;
-    }
-
-    if (confirmAction.kind === "impersonate") {
-      const target = confirmAction.user;
-      await confirmApiAction.run(
-        (api) =>
-          api.POST("/api/users/{id}/impersonate", {
-            params: { path: { id: target.id } },
-          }),
-        {
-          fallbackError: "模拟登录失败",
-          successMessage: `已切换为「${target.name}」模拟会话`,
-          onSuccess: async () => {
-            setConfirmOpen(false);
-            queryClient.clear();
-            await router.invalidate();
-            await router.navigate({ to: "/" });
-          },
-        },
-      );
-      return;
-    }
-
-    const target = confirmAction.user;
-    await confirmApiAction.run(
-      (api) =>
-        api.DELETE("/api/users/{id}", {
-          params: { path: { id: target.id } },
-        }),
-      {
-        fallbackError: "删除用户失败",
-        successMessage: `已删除用户「${target.name}」`,
-        invalidateKeys: INVALIDATE_SCOPES.users,
-        onSuccess: () => setConfirmOpen(false),
-      },
-    );
   };
 
   const columns: DataTableColumnDefList<UserItem> = [
@@ -333,7 +236,8 @@ function UsersPage() {
             label: user.banned ? "启用" : "停用",
             hidden: !canUpdateUser || isSelf,
             destructive: !user.banned,
-            onSelect: (targetRow) => openConfirmModal({ kind: "status", user: targetRow.original }),
+            onSelect: (targetRow) =>
+              userConfirm.request({ kind: "status", user: targetRow.original }),
           },
           {
             id: "reset-password",
@@ -346,7 +250,7 @@ function UsersPage() {
             label: "模拟登录",
             hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
             onSelect: (targetRow) =>
-              openConfirmModal({ kind: "impersonate", user: targetRow.original }),
+              userConfirm.request({ kind: "impersonate", user: targetRow.original }),
           },
           { type: "separator" },
           {
@@ -354,7 +258,8 @@ function UsersPage() {
             label: "删除",
             hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
             destructive: true,
-            onSelect: (targetRow) => openConfirmModal({ kind: "delete", user: targetRow.original }),
+            onSelect: (targetRow) =>
+              userConfirm.request({ kind: "delete", user: targetRow.original }),
           },
         ];
       },
@@ -362,82 +267,50 @@ function UsersPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">用户管理</h1>
-          <p className="text-xs text-muted-foreground">
-            读写全链路强制受五级 Data Scope
-            隔离保护；选中左侧部门自动包含其全部子部门，筛选条件持久化在 URL 中。
-          </p>
-        </div>
-
+    <AdminPage
+      actions={
         <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
           <Button onClick={openCreateModal} size="sm">
             新增用户
           </Button>
         </Can>
-      </div>
-
+      }
+      description="读写全链路强制受五级 Data Scope 隔离保护；选中左侧部门自动包含其全部子部门，筛选条件持久化在 URL 中。"
+      title="用户管理"
+    >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="space-y-2">
-          <div className="text-xs font-medium text-muted-foreground">
-            按组织部门筛选（含子部门）
-          </div>
-          <DeptTreeSelect
-            allowClear
-            mode="single"
-            nodes={deptTreeOptions}
-            onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
-            value={search.deptId ?? null}
-          />
-        </aside>
+        <DepartmentFilterSidebar
+          nodes={deptTreeOptions}
+          onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
+          value={search.deptId ?? null}
+        />
 
-        <div className="min-w-0 space-y-3">
-          {usersQuery.isError ? (
-            <QueryErrorAlert
-              message="加载用户列表失败，请稍后重试。"
-              onRetry={() => void usersQuery.refetch()}
+        <ServerDataTable
+          columns={columns}
+          data={usersQuery.data?.items}
+          errorMessage="加载用户列表失败，请稍后重试。"
+          filters={
+            <DataTableDictionaryFilter
+              code={DICT_CODES.USER_STATUS}
+              columnId="status"
+              title="状态"
             />
-          ) : null}
-          <DataTable
-            columns={columns}
-            data={users}
-            enableMultiSort={false}
-            enablePagination
-            getRowId={(row) => row.id}
-            loading={usersQuery.isPending}
-            manualFiltering
-            manualPagination
-            manualSorting
-            rowCount={usersQuery.data?.total ?? 0}
-            {...tableState}
-          >
-            <DataTableToolbar>
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                <DataTableSearch
-                  aria-label="搜索用户名、姓名、邮箱或完整手机号"
-                  placeholder="搜索用户名、姓名、邮箱或完整手机号…"
-                />
-                <DataTableDictionaryFilter
-                  code={DICT_CODES.USER_STATUS}
-                  columnId="status"
-                  title="状态"
-                />
-              </div>
-              <DataTableViewOptions />
-            </DataTableToolbar>
-            <DataTableContent />
-            <DataTablePagination />
-          </DataTable>
-        </div>
+          }
+          getRowId={(row) => row.id}
+          isError={usersQuery.isError}
+          loading={usersQuery.isPending}
+          onRetry={() => void usersQuery.refetch()}
+          searchAriaLabel="搜索用户名、姓名、邮箱或完整手机号"
+          searchPlaceholder="搜索用户名、姓名、邮箱或完整手机号…"
+          tableState={tableState}
+          total={usersQuery.data?.total}
+        />
       </div>
 
       <CreateUserDialog
         assignableRoles={assignableRoles}
         defaultDeptId={createDefaultDeptId}
         deptTreeOptions={deptTreeOptions}
-        key={createOpen ? `create-${createDefaultDeptId ?? 0}` : "create-closed"}
         onOpenChange={setCreateOpen}
         open={createOpen}
       />
@@ -445,64 +318,104 @@ function UsersPage() {
       <EditUserDialog
         assignableRoles={assignableRoles}
         deptTreeOptions={deptTreeOptions}
-        key={editTarget ? `edit-${editTarget.id}` : "edit-closed"}
         onClose={() => setEditTarget(null)}
         target={editTarget}
       />
 
-      <ResetPasswordDialog
-        key={resetTarget ? `reset-${resetTarget.id}` : "reset-closed"}
-        onClose={() => setResetTarget(null)}
-        target={resetTarget}
-      />
+      <ResetPasswordDialog onClose={() => setResetTarget(null)} target={resetTarget} />
 
-      <RevealPhoneDialog
-        key={revealPhoneTarget ? `phone-${revealPhoneTarget.id}` : "phone-closed"}
-        onClose={() => setRevealPhoneTarget(null)}
-        target={revealPhoneTarget}
-      />
+      <RevealPhoneDialog onClose={() => setRevealPhoneTarget(null)} target={revealPhoneTarget} />
 
-      <ConfirmDialog
-        confirmText={
-          confirmAction?.kind === "delete"
+      <ConfirmActionDialog
+        confirmText={(action) =>
+          action.kind === "delete"
             ? "确认删除"
-            : confirmAction?.kind === "impersonate"
+            : action.kind === "impersonate"
               ? "开始模拟登录"
-              : confirmAction?.user.banned
+              : action.user.banned
                 ? "确认启用"
                 : "确认停用"
         }
-        description={
-          confirmAction?.kind === "delete"
-            ? `确认永久删除用户「${confirmAction.user.name}」吗？该用户的全部活跃会话将被立即吊销。`
-            : confirmAction?.kind === "impersonate"
-              ? `确认以「${confirmAction.user.name}」身份进入模拟登录模式吗？`
-              : confirmAction?.kind === "status"
-                ? confirmAction.user.banned
-                  ? `确认重新启用用户「${confirmAction.user.name}」吗？`
-                  : `确认停用用户「${confirmAction.user.name}」并立即强制下线吗？`
-                : undefined
+        controller={userConfirm}
+        description={(action) =>
+          action.kind === "delete"
+            ? `确认永久删除用户「${action.user.name}」吗？该用户的全部活跃会话将被立即吊销。`
+            : action.kind === "impersonate"
+              ? `确认以「${action.user.name}」身份进入模拟登录模式吗？`
+              : action.user.banned
+                ? `确认重新启用用户「${action.user.name}」吗？`
+                : `确认停用用户「${action.user.name}」并立即强制下线吗？`
         }
-        loading={confirmApiAction.pending}
-        onConfirm={handleConfirmAction}
-        onOpenChange={setConfirmOpen}
-        open={confirmOpen}
-        title={
-          confirmAction?.kind === "delete"
+        onConfirm={(action, run) => {
+          if (action.kind === "status") {
+            const target = action.user;
+            const nextBanned = !target.banned;
+            return run(
+              (api) =>
+                api.POST("/api/users/{id}/status", {
+                  params: { path: { id: target.id } },
+                  body: {
+                    banned: nextBanned,
+                    ...(nextBanned ? { banReason: "管理员停用" } : {}),
+                  },
+                }),
+              {
+                fallbackError: "状态更新失败",
+                successMessage: nextBanned
+                  ? `已停用用户「${target.name}」并吊销其所有活跃会话`
+                  : `已启用用户「${target.name}」`,
+                invalidateKeys: INVALIDATE_SCOPES.users,
+              },
+            );
+          }
+
+          if (action.kind === "impersonate") {
+            const target = action.user;
+            return run(
+              (api) =>
+                api.POST("/api/users/{id}/impersonate", {
+                  params: { path: { id: target.id } },
+                }),
+              {
+                fallbackError: "模拟登录失败",
+                successMessage: `已切换为「${target.name}」模拟会话`,
+                onSuccess: async () => {
+                  queryClient.clear();
+                  await router.invalidate();
+                  await router.navigate({ to: "/" });
+                },
+              },
+            );
+          }
+
+          const target = action.user;
+          return run(
+            (api) =>
+              api.DELETE("/api/users/{id}", {
+                params: { path: { id: target.id } },
+              }),
+            {
+              fallbackError: "删除用户失败",
+              successMessage: `已删除用户「${target.name}」`,
+              invalidateKeys: INVALIDATE_SCOPES.users,
+            },
+          );
+        }}
+        title={(action) =>
+          action.kind === "delete"
             ? "删除用户"
-            : confirmAction?.kind === "impersonate"
+            : action.kind === "impersonate"
               ? "模拟登录"
-              : confirmAction?.user.banned
+              : action.user.banned
                 ? "启用用户"
                 : "停用用户"
         }
-        variant={
-          confirmAction?.kind === "delete" ||
-          (confirmAction?.kind === "status" && !confirmAction.user.banned)
+        variant={(action) =>
+          action.kind === "delete" || (action.kind === "status" && !action.user.banned)
             ? "destructive"
             : "default"
         }
       />
-    </div>
+    </AdminPage>
   );
 }

@@ -1,24 +1,19 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ApiComponents } from "@workspace/api-client";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import { useDepartmentTree } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   DATA_SCOPE_LABELS,
   type PermissionCatalogItem,
@@ -26,22 +21,19 @@ import {
   type RoleItem,
 } from "../../../components/system/role-form-dialog";
 import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
-type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
-
-const EMPTY_ROLES: RoleItem[] = [];
 const EMPTY_PERMISSIONS: PermissionCatalogItem[] = [];
-const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 
 const roleStatusFilter = enumFilter(["active", "disabled"] as const);
 
 const rolesTableSearch = defineTableSearch({
   sortBy: ["createdAt", "name", "code", "id"] as const,
+  defaultSortBy: "id",
   columnFilters: ["status"],
   filters: {
     keyword: stringFilter,
@@ -51,12 +43,7 @@ const rolesTableSearch = defineTableSearch({
 
 export const Route = createFileRoute("/_dashboard/system/roles")({
   validateSearch: rolesTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_ROLE_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_ROLE_LIST),
   component: RolesPage,
 });
 
@@ -66,55 +53,24 @@ function RolesPage() {
   const authz = useAuthz();
   const canUpdateRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_UPDATE);
   const canDeleteRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_DELETE);
-  const { search, tableState } = rolesTableSearch.createControls(rawSearch, (update) => {
+  const { query, tableState } = rolesTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
 
   const rolesQuery = $api.useQuery("get", "/api/roles", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.status ? { status: search.status } : {}),
-        sortBy: search.sortBy ?? "id",
-        sortOrder: search.sortOrder,
-      },
-    },
+    params: { query },
   });
 
   const permissionsQuery = $api.useQuery("get", "/api/permissions");
-  const departmentsQuery = $api.useQuery("get", "/api/departments");
+  const { tree: deptTreeOptions } = useDepartmentTree();
 
-  const roles = rolesQuery.data?.items ?? EMPTY_ROLES;
   const permissions = permissionsQuery.data?.items ?? EMPTY_PERMISSIONS;
-  const departments = departmentsQuery.data?.items ?? EMPTY_DEPARTMENTS;
-
   const permissionTree = useMemo(() => buildTree(permissions), [permissions]);
-  const deptTreeOptions = useMemo(() => buildTree(departments), [departments]);
   const heldPermSet = useMemo(() => new Set(authz?.permissions ?? []), [authz]);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<RoleItem | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const deleteAction = useApiAction();
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/roles/{id}", {
-          params: { path: { id: deleteTarget.id } },
-        }),
-      {
-        fallbackError: "删除角色失败",
-        successMessage: `已删除角色「${deleteTarget.name}」`,
-        invalidateKeys: INVALIDATE_SCOPES.roles,
-        onSuccess: () => setDeleteOpen(false),
-      },
-    );
-  };
+  const deleteConfirm = useConfirmAction<RoleItem>();
 
   const columns: DataTableColumnDefList<RoleItem> = [
     {
@@ -213,10 +169,7 @@ function RolesPage() {
             label: "删除",
             hidden: !canDeleteRole,
             destructive: true,
-            onSelect: (targetRow) => {
-              setDeleteTarget(targetRow.original);
-              setDeleteOpen(true);
-            },
+            onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
           },
         ];
       },
@@ -224,15 +177,8 @@ function RolesPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">角色管理</h1>
-          <p className="text-xs text-muted-foreground">
-            动态配置功能权限与五级数据范围（Data Scope），变更后无需重新登录即刻生效。
-          </p>
-        </div>
-
+    <AdminPage
+      actions={
         <Can permission={PERMISSIONS.SYSTEM_ROLE_CREATE}>
           <Button
             onClick={() => {
@@ -244,61 +190,62 @@ function RolesPage() {
             新增角色
           </Button>
         </Can>
-      </div>
-
-      <DataTable
+      }
+      description="动态配置功能权限与五级数据范围（Data Scope），变更后无需重新登录即刻生效。"
+      title="角色管理"
+    >
+      <ServerDataTable
         columns={columns}
-        data={roles}
-        enableMultiSort={false}
-        enablePagination
+        data={rolesQuery.data?.items}
+        errorMessage="加载角色列表失败，请稍后重试。"
+        filters={
+          <DataTableDictionaryFilter
+            code={DICT_CODES.COMMON_STATUS}
+            columnId="status"
+            title="状态"
+          />
+        }
         getRowId={(row) => String(row.id)}
+        isError={rolesQuery.isError}
         loading={rolesQuery.isPending}
-        manualFiltering
-        manualPagination
-        manualSorting
-        rowCount={rolesQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch aria-label="搜索角色名称或编码" placeholder="搜索角色名称或编码…" />
-            <DataTableDictionaryFilter
-              code={DICT_CODES.COMMON_STATUS}
-              columnId="status"
-              title="状态"
-            />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
+        onRetry={() => void rolesQuery.refetch()}
+        searchAriaLabel="搜索角色名称或编码"
+        searchPlaceholder="搜索角色名称或编码…"
+        tableState={tableState}
+        total={rolesQuery.data?.total}
+      />
 
       <RoleFormDialog
         deptTreeOptions={deptTreeOptions}
         editingRole={editingRole}
         heldPermSet={heldPermSet}
         isSuperAdmin={Boolean(authz?.isSuperAdmin)}
-        key={dialogOpen ? `role-${editingRole?.id ?? "create"}` : "role-closed"}
         onOpenChange={setDialogOpen}
         open={dialogOpen}
         permissionTree={permissionTree}
       />
 
-      <ConfirmDialog
+      <ConfirmActionDialog
         confirmText="确认删除"
-        description={
-          deleteTarget
-            ? `确认删除角色「${deleteTarget.name}」吗？若该角色仍绑定了用户，操作将被拒绝。`
-            : undefined
+        controller={deleteConfirm}
+        description={(target) =>
+          `确认删除角色「${target.name}」吗？若该角色仍绑定了用户，操作将被拒绝。`
         }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setDeleteOpen}
-        open={deleteOpen}
+        onConfirm={(target, run) =>
+          run(
+            (api) =>
+              api.DELETE("/api/roles/{id}", {
+                params: { path: { id: target.id } },
+              }),
+            {
+              fallbackError: "删除角色失败",
+              successMessage: `已删除角色「${target.name}」`,
+              invalidateKeys: INVALIDATE_SCOPES.roles,
+            },
+          )
+        }
         title="删除角色"
-        variant="destructive"
       />
-    </div>
+    </AdminPage>
   );
 }

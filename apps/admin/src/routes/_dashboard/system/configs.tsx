@@ -1,35 +1,29 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   createActionsColumn,
-  DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  DataTableContent,
   DataTableFacetedFilter,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { booleanStringFilter, defineTableSearch, stringFilter } from "../../../lib/table-search";
-
-const EMPTY_CONFIGS: SystemConfigItem[] = [];
 
 const configsTableSearch = defineTableSearch({
   sortBy: ["updatedAt", "name", "configKey", "id"] as const,
@@ -42,12 +36,7 @@ const configsTableSearch = defineTableSearch({
 
 export const Route = createFileRoute("/_dashboard/system/configs")({
   validateSearch: configsTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_CONFIG_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_CONFIG_LIST),
   component: SystemConfigsPage,
 });
 
@@ -56,47 +45,18 @@ function SystemConfigsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdateConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
   const canDeleteConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_DELETE);
-  const { search, tableState } = configsTableSearch.createControls(rawSearch, (update) => {
+  const { query, tableState } = configsTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
 
   const configsQuery = $api.useQuery("get", "/api/configs", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.isBuiltin ? { isBuiltin: search.isBuiltin } : {}),
-        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
-      },
-    },
+    params: { query },
   });
-
-  const configs = configsQuery.data?.items ?? EMPTY_CONFIGS;
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<SystemConfigItem | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<SystemConfigItem | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-
-  const deleteAction = useApiAction();
+  const deleteConfirm = useConfirmAction<SystemConfigItem>();
   const refreshAction = useApiAction();
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    await deleteAction.run(
-      (api) =>
-        api.DELETE("/api/configs/{id}", {
-          params: { path: { id: deleteTarget.id } },
-        }),
-      {
-        fallbackError: "删除系统参数失败",
-        successMessage: `已删除系统参数「${deleteTarget.name}」`,
-        invalidateKeys: INVALIDATE_SCOPES.configs,
-        onSuccess: () => setDeleteOpen(false),
-      },
-    );
-  };
 
   const handleRefreshCache = async () => {
     await refreshAction.run((api) => api.POST("/api/configs/refresh-cache"), {
@@ -191,26 +151,16 @@ function SystemConfigsPage() {
           hidden: !canDeleteConfig,
           disabled: (targetRow) => targetRow.original.isBuiltin,
           destructive: true,
-          onSelect: (targetRow) => {
-            setDeleteTarget(targetRow.original);
-            setDeleteOpen(true);
-          },
+          onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
         },
       ],
     }),
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">系统参数</h1>
-          <p className="text-xs text-muted-foreground">
-            管理全局运行期配置项（Redis 按键缓存，变更即刻失效）；内置系统参数受保护禁止删除。
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <AdminPage
+      actions={
+        <>
           <Can permission={PERMISSIONS.SYSTEM_CONFIG_UPDATE}>
             <Button
               disabled={refreshAction.pending}
@@ -234,66 +184,60 @@ function SystemConfigsPage() {
               新增参数
             </Button>
           </Can>
-        </div>
-      </div>
-
-      <DataTable
+        </>
+      }
+      description="管理全局运行期配置项（Redis 按键缓存，变更即刻失效）；内置系统参数受保护禁止删除。"
+      title="系统参数"
+    >
+      <ServerDataTable
         columns={columns}
-        data={configs}
-        enableMultiSort={false}
-        enablePagination
-        getRowId={(row) => String(row.id)}
-        loading={configsQuery.isPending}
-        manualFiltering
-        manualPagination
-        manualSorting
-        rowCount={configsQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch
-              aria-label="搜索参数名称或参数键"
-              placeholder="搜索参数名称或参数键…"
-            />
-            <DataTableFacetedFilter
-              columnId="isBuiltin"
-              options={[
-                { label: "内置参数", value: "true" },
-                { label: "自定义参数", value: "false" },
-              ]}
-              selectionMode="single"
-              showCounts={false}
-              title="参数类型"
-            />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
-
-      <ConfigFormDialog
-        editing={editingConfig}
-        key={dialogOpen ? `cfg-${editingConfig?.id ?? "create"}` : "cfg-closed"}
-        onOpenChange={setDialogOpen}
-        open={dialogOpen}
-      />
-
-      <ConfirmDialog
-        confirmText="确认删除"
-        description={
-          deleteTarget
-            ? `确认删除系统参数「${deleteTarget.name}」(${deleteTarget.configKey}) 吗？删除后对应 Redis 缓存将立即清空。`
-            : undefined
+        data={configsQuery.data?.items}
+        errorMessage="加载系统参数列表失败，请稍后重试。"
+        filters={
+          <DataTableFacetedFilter
+            columnId="isBuiltin"
+            options={[
+              { label: "内置参数", value: "true" },
+              { label: "自定义参数", value: "false" },
+            ]}
+            selectionMode="single"
+            showCounts={false}
+            title="参数类型"
+          />
         }
-        loading={deleteAction.pending}
-        onConfirm={handleConfirmDelete}
-        onOpenChange={setDeleteOpen}
-        open={deleteOpen}
-        title="删除系统参数"
-        variant="destructive"
+        getRowId={(row) => String(row.id)}
+        isError={configsQuery.isError}
+        loading={configsQuery.isPending}
+        onRetry={() => void configsQuery.refetch()}
+        searchAriaLabel="搜索参数名称或参数键"
+        searchPlaceholder="搜索参数名称或参数键…"
+        tableState={tableState}
+        total={configsQuery.data?.total}
       />
-    </div>
+
+      <ConfigFormDialog editing={editingConfig} onOpenChange={setDialogOpen} open={dialogOpen} />
+
+      <ConfirmActionDialog
+        confirmText="确认删除"
+        controller={deleteConfirm}
+        description={(target) =>
+          `确认删除系统参数「${target.name}」(${target.configKey}) 吗？删除后对应 Redis 缓存将立即清空。`
+        }
+        onConfirm={(target, run) =>
+          run(
+            (api) =>
+              api.DELETE("/api/configs/{id}", {
+                params: { path: { id: target.id } },
+              }),
+            {
+              fallbackError: "删除系统参数失败",
+              successMessage: `已删除系统参数「${target.name}」`,
+              invalidateKeys: INVALIDATE_SCOPES.configs,
+            },
+          )
+        }
+        title="删除系统参数"
+      />
+    </AdminPage>
   );
 }

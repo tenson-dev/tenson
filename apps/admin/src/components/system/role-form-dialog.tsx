@@ -6,16 +6,8 @@ import {
   DICT_CODES,
   type TreeNode,
 } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import {
   Select,
@@ -24,11 +16,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
-import { type SubmitEvent, useState } from "react";
+import { useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect } from "../dict-tag";
+import { FormDialog } from "../form-dialog";
 
 export type RoleItem = ApiComponents["schemas"]["RoleItem"];
 export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
@@ -49,15 +42,7 @@ const DATA_SCOPE_SELECT_ITEMS = (
   label: `${label} (${value})`,
 }));
 
-export function RoleFormDialog({
-  open,
-  editingRole,
-  permissionTree,
-  deptTreeOptions,
-  isSuperAdmin,
-  heldPermSet,
-  onOpenChange,
-}: {
+export interface RoleFormDialogProps {
   open: boolean;
   editingRole: RoleItem | null;
   permissionTree: readonly PermissionTreeNode[];
@@ -65,7 +50,22 @@ export function RoleFormDialog({
   isSuperAdmin: boolean;
   heldPermSet: ReadonlySet<string>;
   onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function RoleFormDialog(props: RoleFormDialogProps) {
+  if (!props.open) return null;
+  return <RoleFormDialogBody {...props} key={props.editingRole?.id ?? "create"} />;
+}
+
+function RoleFormDialogBody({
+  open,
+  editingRole,
+  permissionTree,
+  deptTreeOptions,
+  isSuperAdmin,
+  heldPermSet,
+  onOpenChange,
+}: RoleFormDialogProps) {
   const [code, setCode] = useState(editingRole?.code ?? "");
   const [name, setName] = useState(editingRole?.name ?? "");
   const [status, setStatus] = useState<"active" | "disabled">(editingRole?.status ?? "active");
@@ -95,8 +95,7 @@ export function RoleFormDialog({
     });
   };
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     const effectiveCustomDepts = dataScope === DATA_SCOPES.CUSTOM ? customDeptIds : [];
     if (editingRole) {
       await action.run(
@@ -146,15 +145,18 @@ export function RoleFormDialog({
     nodes.map((node) => {
       const checked = permCodes.includes(node.code);
       const disabled = !isSuperAdmin && !heldPermSet.has(node.code);
+      const checkboxId = `role-perm-${node.id}`;
       return (
         <div key={node.id}>
           <label
             className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted"
+            htmlFor={checkboxId}
             style={{ paddingLeft: `${depth * 18 + 8}px` }}
           >
             <Checkbox
               checked={checked}
               disabled={disabled}
+              id={checkboxId}
               onCheckedChange={(next) => togglePermissionNode(node, next === true)}
             />
             <span className="font-medium">{node.name}</span>
@@ -166,130 +168,106 @@ export function RoleFormDialog({
     });
 
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!action.pending) onOpenChange(nextOpen);
-      }}
+    <FormDialog
+      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
+      description="非超级管理员仅可授予自身持有的权限码与数据范围。"
+      onOpenChange={onOpenChange}
+      onSubmit={handleSubmit}
       open={open}
+      pending={action.pending}
+      submitLabel="保存角色"
+      title={editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}</DialogTitle>
-          <DialogDescription>非超级管理员仅可授予自身持有的权限码与数据范围。</DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-code">
-                角色编码
-              </label>
-              <Input
-                disabled={Boolean(editingRole)}
-                id="role-code"
-                onChange={(event) => setCode(event.target.value)}
-                placeholder="例如：dept_manager"
-                required
-                value={code}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-name">
-                角色名称
-              </label>
-              <Input
-                id="role-name"
-                onChange={(event) => setName(event.target.value)}
-                placeholder="例如：部门经理"
-                required
-                value={name}
-              />
-            </div>
-          </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="role-code">
+            角色编码
+          </label>
+          <Input
+            disabled={Boolean(editingRole)}
+            id="role-code"
+            onChange={(event) => setCode(event.target.value)}
+            placeholder="例如：dept_manager"
+            required
+            value={code}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="role-name">
+            角色名称
+          </label>
+          <Input
+            id="role-name"
+            onChange={(event) => setName(event.target.value)}
+            placeholder="例如：部门经理"
+            required
+            value={name}
+          />
+        </div>
+      </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-datascope">
-                数据范围 (Data Scope)
-              </label>
-              <Select<DataScope>
-                items={DATA_SCOPE_SELECT_ITEMS}
-                onValueChange={(next) => {
-                  if (next) setDataScope(next);
-                }}
-                value={dataScope}
-              >
-                <SelectTrigger className="w-full" id="role-datascope">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DATA_SCOPE_SELECT_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="role-status">
-                状态
-              </label>
-              <DictSelect
-                code={DICT_CODES.COMMON_STATUS}
-                id="role-status"
-                onChange={(nextStatus) => {
-                  if (nextStatus === "active" || nextStatus === "disabled") {
-                    setStatus(nextStatus);
-                  }
-                }}
-                value={status}
-              />
-            </div>
-          </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="role-datascope">
+            数据范围 (Data Scope)
+          </label>
+          <Select<DataScope>
+            items={DATA_SCOPE_SELECT_ITEMS}
+            onValueChange={(next) => {
+              if (next) setDataScope(next);
+            }}
+            value={dataScope}
+          >
+            <SelectTrigger className="w-full" id="role-datascope">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DATA_SCOPE_SELECT_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="role-status">
+            状态
+          </label>
+          <DictSelect
+            code={DICT_CODES.COMMON_STATUS}
+            id="role-status"
+            onChange={(nextStatus) => {
+              if (nextStatus === "active" || nextStatus === "disabled") {
+                setStatus(nextStatus);
+              }
+            }}
+            value={status}
+          />
+        </div>
+      </div>
 
-          {dataScope === DATA_SCOPES.CUSTOM ? (
-            <div className="space-y-1.5">
-              <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
-              <DeptTreeSelect
-                mode="multiple"
-                nodes={deptTreeOptions}
-                onChange={setCustomDeptIds}
-                value={customDeptIds}
-              />
-            </div>
-          ) : null}
+      {dataScope === DATA_SCOPES.CUSTOM ? (
+        <div className="space-y-1.5">
+          <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
+          <DeptTreeSelect
+            mode="multiple"
+            nodes={deptTreeOptions}
+            onChange={setCustomDeptIds}
+            value={customDeptIds}
+          />
+        </div>
+      ) : null}
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">功能权限树</span>
-              <span className="text-xs text-muted-foreground">已勾选 {permCodes.length} 项</span>
-            </div>
-            <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
-              {renderPermissionNodes(permissionTree, 0)}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={() => onOpenChange(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "保存中..." : "保存角色"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium">功能权限树</span>
+          <span className="text-xs text-muted-foreground">已勾选 {permCodes.length} 项</span>
+        </div>
+        <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
+          {renderPermissionNodes(permissionTree, 0)}
+        </div>
+      </div>
+    </FormDialog>
   );
 }

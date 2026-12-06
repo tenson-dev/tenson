@@ -1,31 +1,27 @@
 import type { ApiComponents } from "@workspace/api-client";
-import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { Textarea } from "@workspace/ui/components/textarea";
-import { type SubmitEvent, useState } from "react";
+import { useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { FormDialog } from "../form-dialog";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 
-export function ConfigFormDialog({
-  open,
-  editing,
-  onOpenChange,
-}: {
+export interface ConfigFormDialogProps {
   open: boolean;
   editing: SystemConfigItem | null;
   onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function ConfigFormDialog(props: ConfigFormDialogProps) {
+  if (!props.open) return null;
+  return <ConfigFormDialogBody {...props} key={props.editing?.id ?? "create"} />;
+}
+
+function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogProps) {
   const [configKey, setConfigKey] = useState(editing?.configKey ?? "");
   const [name, setName] = useState(editing?.name ?? "");
   const [configValue, setConfigValue] = useState(editing?.configValue ?? "");
@@ -35,8 +31,7 @@ export function ConfigFormDialog({
 
   const isLockedBuiltin = Boolean(editing?.isBuiltin);
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     if (editing) {
       await action.run(
         (api) =>
@@ -80,124 +75,102 @@ export function ConfigFormDialog({
   };
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next && action.pending) return;
-        onOpenChange(next);
-      }}
+    <FormDialog
+      description={
+        isLockedBuiltin
+          ? "内置系统参数仅允许修改参数名称、参数值与备注，参数键和内置标识受保护不可变更。"
+          : "维护运行期全局参数；提交后对应 Redis 缓存将立即失效。"
+      }
+      onOpenChange={onOpenChange}
+      onSubmit={handleSubmit}
       open={open}
+      pending={action.pending}
+      submitLabel="保存"
+      title={editing ? "编辑系统参数" : "新增系统参数"}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑系统参数" : "新增系统参数"}</DialogTitle>
-          <DialogDescription>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium" htmlFor="cfg-key">
+          参数键 (configKey) *
+        </label>
+        <Input
+          className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
+          disabled={isLockedBuiltin}
+          id="cfg-key"
+          maxLength={100}
+          minLength={2}
+          onChange={(event) => setConfigKey(event.target.value)}
+          pattern="^[a-zA-Z][a-zA-Z0-9._-]*$"
+          placeholder="例如 sys.export.retentionDays"
+          required
+          title="长度 2–100，须以字母开头，仅允许字母、数字、点、下划线和连字符"
+          value={configKey}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium" htmlFor="cfg-name">
+          参数名称 *
+        </label>
+        <Input
+          className="text-xs"
+          id="cfg-name"
+          onChange={(event) => setName(event.target.value)}
+          placeholder="例如 导出文件保留天数"
+          required
+          value={name}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium" htmlFor="cfg-value">
+          参数值 (configValue)
+        </label>
+        <Textarea
+          className="min-h-24 p-2.5 font-mono text-xs"
+          id="cfg-value"
+          maxLength={4000}
+          onChange={(event) => setConfigValue(event.target.value)}
+          placeholder="输入参数配置值（文本、数字或 JSON 字符串，允许留空）"
+          value={configValue}
+        />
+      </div>
+
+      <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
+        <div>
+          <p className="text-xs font-medium">系统内置参数</p>
+          <p className="text-[11px] text-muted-foreground">
             {isLockedBuiltin
-              ? "内置系统参数仅允许修改参数名称、参数值与备注，参数键和内置标识受保护不可变更。"
-              : "维护运行期全局参数；提交后对应 Redis 缓存将立即失效。"}
-          </DialogDescription>
-        </DialogHeader>
+              ? "当前参数为受保护内置项，不可取消内置标识或删除。"
+              : "开启后该参数将受到保护，禁止在后台删除或修改参数键。"}
+          </p>
+        </div>
+        <label
+          className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
+          htmlFor="cfg-builtin"
+        >
+          <Checkbox
+            checked={isBuiltin}
+            disabled={isLockedBuiltin}
+            id="cfg-builtin"
+            onCheckedChange={(checked) => setIsBuiltin(checked === true)}
+          />
+          内置
+        </label>
+      </div>
 
-        <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)}>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium" htmlFor="cfg-key">
-              参数键 (configKey) *
-            </label>
-            <Input
-              className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
-              disabled={isLockedBuiltin}
-              id="cfg-key"
-              maxLength={100}
-              minLength={2}
-              onChange={(event) => setConfigKey(event.target.value)}
-              pattern="^[a-zA-Z][a-zA-Z0-9._-]*$"
-              placeholder="例如 sys.export.retentionDays"
-              required
-              title="长度 2–100，须以字母开头，仅允许字母、数字、点、下划线和连字符"
-              value={configKey}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium" htmlFor="cfg-name">
-              参数名称 *
-            </label>
-            <Input
-              className="text-xs"
-              id="cfg-name"
-              onChange={(event) => setName(event.target.value)}
-              placeholder="例如 导出文件保留天数"
-              required
-              value={name}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium" htmlFor="cfg-value">
-              参数值 (configValue)
-            </label>
-            <Textarea
-              className="min-h-24 p-2.5 font-mono text-xs"
-              id="cfg-value"
-              maxLength={4000}
-              onChange={(event) => setConfigValue(event.target.value)}
-              placeholder="输入参数配置值（文本、数字或 JSON 字符串，允许留空）"
-              value={configValue}
-            />
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <div>
-              <p className="text-xs font-medium">系统内置参数</p>
-              <p className="text-[11px] text-muted-foreground">
-                {isLockedBuiltin
-                  ? "当前参数为受保护内置项，不可取消内置标识或删除。"
-                  : "开启后该参数将受到保护，禁止在后台删除或修改参数键。"}
-              </p>
-            </div>
-            <label
-              className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
-              htmlFor="cfg-builtin"
-            >
-              <Checkbox
-                checked={isBuiltin}
-                disabled={isLockedBuiltin}
-                id="cfg-builtin"
-                onCheckedChange={(checked) => setIsBuiltin(checked === true)}
-              />
-              内置
-            </label>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium" htmlFor="cfg-remark">
-              备注
-            </label>
-            <Textarea
-              className="min-h-16 p-2.5 text-xs"
-              id="cfg-remark"
-              maxLength={500}
-              onChange={(event) => setRemark(event.target.value)}
-              placeholder="说明参数作用范围与默认值约束"
-              value={remark}
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              disabled={action.pending}
-              onClick={() => onOpenChange(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "保存中..." : "保存"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium" htmlFor="cfg-remark">
+          备注
+        </label>
+        <Textarea
+          className="min-h-16 p-2.5 text-xs"
+          id="cfg-remark"
+          maxLength={500}
+          onChange={(event) => setRemark(event.target.value)}
+          placeholder="说明参数作用范围与默认值约束"
+          value={remark}
+        />
+      </div>
+    </FormDialog>
   );
 }

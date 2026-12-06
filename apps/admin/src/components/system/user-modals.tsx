@@ -11,12 +11,13 @@ import {
 } from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
-import { type SubmitEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { FormDialog } from "../form-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
@@ -26,19 +27,26 @@ function toggleId(list: number[], id: number): number[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 }
 
-export function CreateUserDialog({
-  open,
-  defaultDeptId,
-  deptTreeOptions,
-  assignableRoles,
-  onOpenChange,
-}: {
+export interface CreateUserDialogProps {
   open: boolean;
   defaultDeptId: number | null;
   deptTreeOptions: readonly DeptTreeNode[];
   assignableRoles: readonly AssignableRole[];
   onOpenChange: (open: boolean) => void;
-}) {
+}
+
+export function CreateUserDialog(props: CreateUserDialogProps) {
+  if (!props.open) return null;
+  return <CreateUserDialogBody {...props} key={`create-${props.defaultDeptId ?? 0}`} />;
+}
+
+function CreateUserDialogBody({
+  open,
+  defaultDeptId,
+  deptTreeOptions,
+  assignableRoles,
+  onOpenChange,
+}: CreateUserDialogProps) {
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -48,8 +56,7 @@ export function CreateUserDialog({
   const [roleIds, setRoleIds] = useState<number[]>([]);
   const action = useApiAction();
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleSubmit = async () => {
     if (!deptId) {
       toast.error("新增用户必须选择归属部门");
       return;
@@ -77,158 +84,154 @@ export function CreateUserDialog({
   };
 
   return (
-    <Dialog
-      onOpenChange={(nextOpen) => {
-        if (!action.pending) onOpenChange(nextOpen);
-      }}
+    <FormDialog
+      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-xl"
+      description="新用户必须归属于唯一部门，且仅允许分配当前操作者权限范围内的角色。"
+      onOpenChange={onOpenChange}
+      onSubmit={handleSubmit}
       open={open}
+      pending={action.pending}
+      submitLabel="确认新增"
+      submitPendingLabel="创建中..."
+      title="新增用户"
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>新增用户</DialogTitle>
-          <DialogDescription>
-            新用户必须归属于唯一部门，且仅允许分配当前操作者权限范围内的角色。
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-username">
-                用户名
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="user-create-username">
+            用户名
+          </label>
+          <Input
+            id="user-create-username"
+            onChange={(event) => setUsername(event.target.value)}
+            required
+            value={username}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="user-create-name">
+            姓名
+          </label>
+          <Input
+            id="user-create-name"
+            onChange={(event) => setName(event.target.value)}
+            required
+            value={name}
+          />
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="user-create-email">
+            邮箱
+          </label>
+          <Input
+            id="user-create-email"
+            onChange={(event) => setEmail(event.target.value)}
+            required
+            type="email"
+            value={email}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="user-create-password">
+            初始密码（至少 8 位）
+          </label>
+          <PasswordInput
+            autoComplete="new-password"
+            inputId="user-create-password"
+            minLength={8}
+            onValueChange={setPassword}
+            required
+            value={password}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium" htmlFor="user-create-phone">
+          手机号（可选，AES-256-GCM 加密存储）
+        </label>
+        <Input
+          id="user-create-phone"
+          onChange={(event) => setPhone(event.target.value)}
+          placeholder="例如 13812348888"
+          type="tel"
+          value={phone}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-sm font-medium">归属部门（必选）</div>
+        <DeptTreeSelect mode="single" nodes={deptTreeOptions} onChange={setDeptId} value={deptId} />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-sm font-medium">分配角色（可多选）</div>
+        <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+          {assignableRoles.map((role) => {
+            const checkboxId = `user-create-role-${role.id}`;
+            return (
+              <label
+                className="flex cursor-pointer items-center gap-1.5 text-xs"
+                htmlFor={checkboxId}
+                key={role.id}
+              >
+                <Checkbox
+                  checked={roleIds.includes(role.id)}
+                  id={checkboxId}
+                  onCheckedChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
+                />
+                <span>{role.name}</span>
               </label>
-              <Input
-                id="user-create-username"
-                onChange={(event) => setUsername(event.target.value)}
-                required
-                value={username}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-name">
-                姓名
-              </label>
-              <Input
-                id="user-create-name"
-                onChange={(event) => setName(event.target.value)}
-                required
-                value={name}
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-email">
-                邮箱
-              </label>
-              <Input
-                id="user-create-email"
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                type="email"
-                value={email}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-create-password">
-                初始密码（至少 8 位）
-              </label>
-              <PasswordInput
-                autoComplete="new-password"
-                inputId="user-create-password"
-                minLength={8}
-                onValueChange={setPassword}
-                required
-                value={password}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="user-create-phone">
-              手机号（可选，AES-256-GCM 加密存储）
-            </label>
-            <Input
-              id="user-create-phone"
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="例如 13812348888"
-              type="tel"
-              value={phone}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">归属部门（必选）</div>
-            <DeptTreeSelect
-              mode="single"
-              nodes={deptTreeOptions}
-              onChange={setDeptId}
-              value={deptId}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">分配角色（可多选）</div>
-            <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-              {assignableRoles.map((role) => (
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
-                  <Checkbox
-                    checked={roleIds.includes(role.id)}
-                    onCheckedChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
-                  />
-                  <span>{role.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={() => onOpenChange(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "创建中..." : "确认新增"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+            );
+          })}
+        </div>
+      </div>
+    </FormDialog>
   );
 }
 
-export function EditUserDialog({
+export interface EditUserDialogProps {
+  target: UserItem | null;
+  deptTreeOptions: readonly DeptTreeNode[];
+  assignableRoles: readonly AssignableRole[];
+  onClose: () => void;
+}
+
+export function EditUserDialog(props: EditUserDialogProps) {
+  if (!props.target) return null;
+  return (
+    <EditUserDialogBody
+      assignableRoles={props.assignableRoles}
+      deptTreeOptions={props.deptTreeOptions}
+      key={props.target.id}
+      onClose={props.onClose}
+      target={props.target}
+    />
+  );
+}
+
+function EditUserDialogBody({
   target,
   deptTreeOptions,
   assignableRoles,
   onClose,
 }: {
-  target: UserItem | null;
+  target: UserItem;
   deptTreeOptions: readonly DeptTreeNode[];
   assignableRoles: readonly AssignableRole[];
   onClose: () => void;
 }) {
-  const [name, setName] = useState(target?.name ?? "");
-  const [email, setEmail] = useState(target?.email ?? "");
+  const [name, setName] = useState(target.name);
+  const [email, setEmail] = useState(target.email);
   const [phone, setPhone] = useState("");
   const [clearPhone, setClearPhone] = useState(false);
-  const [deptId, setDeptId] = useState<number | null>(target?.deptId ?? null);
-  const [roleIds, setRoleIds] = useState<number[]>(() => [...(target?.roleIds ?? [])]);
+  const [deptId, setDeptId] = useState<number | null>(target.deptId);
+  const [roleIds, setRoleIds] = useState<number[]>(() => [...target.roleIds]);
   const action = useApiAction();
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!target) return;
+  const handleSubmit = async () => {
     if (!deptId) {
       toast.error("归属部门不能为空");
       return;
@@ -255,143 +258,128 @@ export function EditUserDialog({
   };
 
   return (
-    <Dialog
+    <FormDialog
+      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-xl"
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !action.pending) onClose();
+        if (!nextOpen) onClose();
       }}
-      open={Boolean(target)}
+      onSubmit={handleSubmit}
+      open
+      pending={action.pending}
+      submitLabel="保存修改"
+      title={`编辑用户：${target.name}`}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{`编辑用户：${target?.name ?? ""}`}</DialogTitle>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-edit-name">
-                姓名
-              </label>
-              <Input
-                id="user-edit-name"
-                onChange={(event) => setName(event.target.value)}
-                required
-                value={name}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium" htmlFor="user-edit-email">
-                邮箱
-              </label>
-              <Input
-                id="user-edit-email"
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                type="email"
-                value={email}
-              />
-            </div>
-          </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="user-edit-name">
+            姓名
+          </label>
+          <Input
+            id="user-edit-name"
+            onChange={(event) => setName(event.target.value)}
+            required
+            value={name}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium" htmlFor="user-edit-email">
+            邮箱
+          </label>
+          <Input
+            id="user-edit-email"
+            onChange={(event) => setEmail(event.target.value)}
+            required
+            type="email"
+            value={email}
+          />
+        </div>
+      </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label className="block text-sm font-medium" htmlFor="user-edit-phone">
-                手机号（可选，留空保持不变）
-              </label>
-              {target?.phoneMasked ? (
-                <label
-                  className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground"
-                  htmlFor="user-edit-clear-phone"
-                >
-                  <Checkbox
-                    checked={clearPhone}
-                    id="user-edit-clear-phone"
-                    onCheckedChange={(checked) => {
-                      const next = checked === true;
-                      setClearPhone(next);
-                      if (next) setPhone("");
-                    }}
-                  />
-                  <span>清空手机号</span>
-                </label>
-              ) : null}
-            </div>
-            <Input
-              disabled={clearPhone}
-              id="user-edit-phone"
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder={
-                target?.phoneMasked
-                  ? `当前 ${target.phoneMasked}，输入新手机号以覆盖`
-                  : "例如 13812348888"
-              }
-              type="tel"
-              value={phone}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">归属部门（调岗将即时刷新权限快照）</div>
-            <DeptTreeSelect
-              mode="single"
-              nodes={deptTreeOptions}
-              onChange={setDeptId}
-              value={deptId}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-sm font-medium">分配角色</div>
-            <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-              {assignableRoles.map((role) => (
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
-                  <Checkbox
-                    checked={roleIds.includes(role.id)}
-                    onCheckedChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
-                  />
-                  <span>{role.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={onClose}
-              size="sm"
-              type="button"
-              variant="outline"
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label className="block text-sm font-medium" htmlFor="user-edit-phone">
+            手机号（可选，留空保持不变）
+          </label>
+          {target.phoneMasked ? (
+            <label
+              className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground"
+              htmlFor="user-edit-clear-phone"
             >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "保存中..." : "保存修改"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+              <Checkbox
+                checked={clearPhone}
+                id="user-edit-clear-phone"
+                onCheckedChange={(checked) => {
+                  const next = checked === true;
+                  setClearPhone(next);
+                  if (next) setPhone("");
+                }}
+              />
+              <span>清空手机号</span>
+            </label>
+          ) : null}
+        </div>
+        <Input
+          disabled={clearPhone}
+          id="user-edit-phone"
+          onChange={(event) => setPhone(event.target.value)}
+          placeholder={
+            target.phoneMasked
+              ? `当前 ${target.phoneMasked}，输入新手机号以覆盖`
+              : "例如 13812348888"
+          }
+          type="tel"
+          value={phone}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-sm font-medium">归属部门（调岗将即时刷新权限快照）</div>
+        <DeptTreeSelect mode="single" nodes={deptTreeOptions} onChange={setDeptId} value={deptId} />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-sm font-medium">分配角色</div>
+        <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+          {assignableRoles.map((role) => {
+            const checkboxId = `user-edit-role-${role.id}`;
+            return (
+              <label
+                className="flex cursor-pointer items-center gap-1.5 text-xs"
+                htmlFor={checkboxId}
+                key={role.id}
+              >
+                <Checkbox
+                  checked={roleIds.includes(role.id)}
+                  id={checkboxId}
+                  onCheckedChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
+                />
+                <span>{role.name}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    </FormDialog>
   );
 }
 
-export function ResetPasswordDialog({
-  target,
-  onClose,
-}: {
+export interface ResetPasswordDialogProps {
   target: UserItem | null;
   onClose: () => void;
-}) {
+}
+
+export function ResetPasswordDialog(props: ResetPasswordDialogProps) {
+  if (!props.target) return null;
+  return (
+    <ResetPasswordDialogBody key={props.target.id} onClose={props.onClose} target={props.target} />
+  );
+}
+
+function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClose: () => void }) {
   const [newPassword, setNewPassword] = useState("");
   const action = useApiAction();
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!target) return;
+  const handleSubmit = async () => {
     await action.run(
       (api) =>
         api.POST("/api/users/{id}/reset-password", {
@@ -407,52 +395,32 @@ export function ResetPasswordDialog({
   };
 
   return (
-    <Dialog
+    <FormDialog
+      contentClassName="sm:max-w-md"
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && !action.pending) onClose();
+        if (!nextOpen) onClose();
       }}
-      open={Boolean(target)}
+      onSubmit={handleSubmit}
+      open
+      pending={action.pending}
+      submitLabel="确认重置"
+      submitPendingLabel="提交中..."
+      title={`重置密码：${target.name}`}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{`重置密码：${target?.name ?? ""}`}</DialogTitle>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-        >
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium" htmlFor="user-reset-password">
-              新密码（至少 8 位）
-            </label>
-            <PasswordInput
-              autoComplete="new-password"
-              inputId="user-reset-password"
-              minLength={8}
-              onValueChange={setNewPassword}
-              required
-              value={newPassword}
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              disabled={action.pending}
-              onClick={onClose}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              取消
-            </Button>
-            <Button disabled={action.pending} size="sm" type="submit">
-              {action.pending ? "提交中..." : "确认重置"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <label className="block text-sm font-medium" htmlFor="user-reset-password">
+          新密码（至少 8 位）
+        </label>
+        <PasswordInput
+          autoComplete="new-password"
+          inputId="user-reset-password"
+          minLength={8}
+          onValueChange={setNewPassword}
+          required
+          value={newPassword}
+        />
+      </div>
+    </FormDialog>
   );
 }
 

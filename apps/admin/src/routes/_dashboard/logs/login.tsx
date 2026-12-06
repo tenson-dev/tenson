@@ -1,23 +1,17 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import {
-  DataTable,
   DataTableColumnHeader,
-  DataTableContent,
-  DataTablePagination,
-  DataTableSearch,
-  DataTableToolbar,
-  DataTableViewOptions,
   type DataTableColumnDefList,
 } from "@workspace/ui/components/data-table";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   defineTableSearch,
@@ -27,7 +21,6 @@ import {
 } from "../../../lib/table-search";
 
 type LoginLogItem = ApiComponents["schemas"]["LoginLogItem"];
-const EMPTY_LOGIN_LOGS: LoginLogItem[] = [];
 
 const loginStatusFilter = enumFilter(["success", "failure"] as const);
 
@@ -44,19 +37,14 @@ const loginTableSearch = defineTableSearch({
 
 export const Route = createFileRoute("/_dashboard/logs/login")({
   validateSearch: loginTableSearch.validateSearch,
-  beforeLoad: ({ context }) => {
-    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.LOG_LOGIN_LIST);
-    if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
-    }
-  },
+  beforeLoad: requirePermission(PERMISSIONS.LOG_LOGIN_LIST),
   component: LoginLogsPage,
 });
 
 function LoginLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, tableState, updateSearch } = loginTableSearch.createControls(
+  const { search, query, tableState, updateSearch } = loginTableSearch.createControls(
     rawSearch,
     (update) => {
       void navigate({ search: update });
@@ -64,20 +52,8 @@ function LoginLogsPage() {
   );
 
   const loginLogsQuery = $api.useQuery("get", "/api/logs/login", {
-    params: {
-      query: {
-        page: search.page,
-        pageSize: search.pageSize,
-        ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.status ? { status: search.status } : {}),
-        ...(search.startAt ? { startAt: search.startAt } : {}),
-        ...(search.endAt ? { endAt: search.endAt } : {}),
-        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
-      },
-    },
+    params: { query },
   });
-
-  const items = loginLogsQuery.data?.items ?? EMPTY_LOGIN_LOGS;
 
   const columns: DataTableColumnDefList<LoginLogItem> = [
     {
@@ -146,40 +122,16 @@ function LoginLogsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <div className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">登录日志</h1>
-        <p className="text-xs text-muted-foreground">
-          只读查看用户认证成功与失败审计记录（含失败原因、来源 IP 与客户端信息）。
-        </p>
-      </div>
-
-      {loginLogsQuery.isError ? (
-        <QueryErrorAlert
-          message="加载登录日志失败，请稍后重试。"
-          onRetry={() => void loginLogsQuery.refetch()}
-        />
-      ) : null}
-
-      <DataTable
+    <AdminPage
+      description="只读查看用户认证成功与失败审计记录（含失败原因、来源 IP 与客户端信息）。"
+      title="登录日志"
+    >
+      <ServerDataTable
         columns={columns}
-        data={items}
-        enableMultiSort={false}
-        enablePagination
-        getRowId={(row) => String(row.id)}
-        loading={loginLogsQuery.isPending}
-        manualFiltering
-        manualPagination
-        manualSorting
-        rowCount={loginLogsQuery.data?.total ?? 0}
-        {...tableState}
-      >
-        <DataTableToolbar>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <DataTableSearch
-              aria-label="搜索用户名、IP 或失败原因"
-              placeholder="搜索用户名、IP 或失败原因…"
-            />
+        data={loginLogsQuery.data?.items}
+        errorMessage="加载登录日志失败，请稍后重试。"
+        filters={
+          <>
             <DataTableDictionaryFilter
               code={DICT_CODES.LOGIN_STATUS}
               columnId="status"
@@ -190,12 +142,17 @@ function LoginLogsPage() {
               onChange={(patch) => updateSearch({ page: 1, ...patch })}
               startAt={search.startAt}
             />
-          </div>
-          <DataTableViewOptions />
-        </DataTableToolbar>
-        <DataTableContent />
-        <DataTablePagination />
-      </DataTable>
-    </div>
+          </>
+        }
+        getRowId={(row) => String(row.id)}
+        isError={loginLogsQuery.isError}
+        loading={loginLogsQuery.isPending}
+        onRetry={() => void loginLogsQuery.refetch()}
+        searchAriaLabel="搜索用户名、IP 或失败原因"
+        searchPlaceholder="搜索用户名、IP 或失败原因…"
+        tableState={tableState}
+        total={loginLogsQuery.data?.total}
+      />
+    </AdminPage>
   );
 }
