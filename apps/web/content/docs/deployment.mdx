@@ -64,7 +64,7 @@ server {
 
 1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
 2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`，其余路径转发至 `admin:3000`。
-3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码。
+3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`（生产环境与密钥轮换期必填，禁止使用 `.env.example` 占位值；密钥轮换时同步配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`）、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码。
 
 校验并启动生产编排：
 

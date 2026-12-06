@@ -107,9 +107,12 @@ const WORKSPACE_LAYERS = [
 const SHARED_PACKAGES = [
   {
     name: "@workspace/shared",
-    summary: "Zod v4 契约、错误码、PERMISSION_CATALOG、DataScope 与 Tiptap JSON AST 校验",
+    summary: "Zod v4 契约、错误码、PERMISSION_CATALOG、递归敏感脱敏与 Tiptap JSON AST 校验",
   },
-  { name: "@workspace/db", summary: "Drizzle Schema、ltree 部门树辅助函数与 buildDataScopeFilter" },
+  {
+    name: "@workspace/db",
+    summary: "Drizzle Schema、ltree 组织树、AES-256-GCM 字段加解密/盲索引与 buildDataScopeFilter",
+  },
   { name: "@workspace/auth", summary: "严格拆分的 ./server 认证工厂与 ./client 浏览器客户端" },
   {
     name: "@workspace/api-client",
@@ -149,6 +152,12 @@ const QUICK_DOCS = [
     description:
       "Redis 按键缓存与精准失效、内置参数保护、Tiptap 3 JSON 编辑器与工作台未读公告中心。",
     params: { _splat: "system-config-and-notices" },
+  },
+  {
+    title: "操作审计日志、字段加密与接口安全",
+    description:
+      "双层 Audit Log 与 Diff 抽屉、模拟登录归属、AES-256-GCM 手机号加密盲索引、安全头、Redis 限流与幂等防重。",
+    params: { _splat: "audit-and-api-security" },
   },
   {
     title: "API 契约、术语与开发规范",

@@ -1,6 +1,6 @@
 # TanStack Admin
 
-企业级 RBAC 后台管理平台 Monorepo，提供层级组织树（PostgreSQL `ltree`）、动态角色权限、五级行级 Data Scope 隔离、Better Auth 会话治理、Redis 缓存字典/系统参数、Tiptap 3 JSON 通知公告与 OpenAPI 3.1 静态契约。
+企业级 RBAC 后台管理平台 Monorepo，提供层级组织树（PostgreSQL `ltree`）、动态角色权限、五级行级 Data Scope 隔离、Better Auth 会话治理、Redis 缓存字典/系统参数、Tiptap 3 JSON 通知公告、双层操作审计与 AES-256-GCM 字段加密/盲索引、Redis 分级限流与幂等防重，以及 OpenAPI 3.1 静态契约。
 
 ## 工作区结构
 
@@ -9,8 +9,8 @@
 | `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                                  |
 | `apps/api`            | `3001` | 独立 Hono + `@hono/zod-openapi` REST API、Better Auth 与 Scalar `/reference` 文档                |
 | `apps/web`            | `3002` | Fumadocs（TanStack Start + MDX）项目官网与中文文档站，支持静态预渲染、离线全文搜索与 `/llms.txt` |
-| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope` 枚举与 Tiptap JSON AST 校验      |
-| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree` / `jsonb` 与 `buildDataScopeFilter`                 |
+| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope`、敏感脱敏与 Tiptap AST 校验      |
+| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 字段加解密与 Data Scope        |
 | `packages/auth`       | —      | Better Auth 服务端工厂（`./server`）与浏览器客户端（`./client`）                                 |
 | `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                              |
 | `packages/ui`         | —      | `apps/admin` 使用的 shadcn/ui 与 Tiptap 3 共享组件库                                             |
