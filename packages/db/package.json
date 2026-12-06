@@ -20,9 +20,9 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "^12.2.2",
-    "@testcontainers/redis": "^12.2.2",
-    "@types/node": "^22",
+    "@testcontainers/postgresql": "catalog:",
+    "@testcontainers/redis": "catalog:",
+    "@types/node": "catalog:",
     "@types/pg": "^8.23.1",
     "@workspace/tsconfig": "workspace:*",
     "drizzle-kit": "^0.31.11",

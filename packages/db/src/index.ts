@@ -37,6 +37,7 @@ export {
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "./data-scope";
+export { escapeLikePattern, toContainsLikePattern } from "./like";
 export { migrateDatabase } from "./migrate";
 export type { AuditLogPayload } from "./schema/audit-logs";
 export * as schema from "./schema/index";
