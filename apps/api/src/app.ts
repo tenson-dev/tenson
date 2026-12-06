@@ -20,6 +20,7 @@ import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
+import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import { createUsersRoute } from "./modules/users/route";
@@ -140,6 +141,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createDepartmentsRoute(runtime));
   app.route("/", createDictionariesRoute(runtime));
   app.route("/", createConfigsRoute(runtime));
+  app.route("/", createNoticesRoute(runtime));
   app.route("/", createRolesRoute(runtime));
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));

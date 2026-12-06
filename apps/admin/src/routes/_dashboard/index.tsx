@@ -3,6 +3,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
 import { toast } from "sonner";
 
+import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
 import { $api } from "../../lib/api";
 import { useAuthz } from "../../lib/authz";
 import { formatDateTime } from "../../lib/date";
@@ -91,6 +92,8 @@ function DashboardHomePage() {
           </div>
         </dl>
       </section>
+
+      <NoticeInboxCard />
 
       <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
         <div className="flex items-center justify-between gap-4">

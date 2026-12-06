@@ -1,6 +1,6 @@
 # Spec 04: 数据字典、全局参数与通知公告
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 03-org-tree-and-rbac-datascope
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0005
 

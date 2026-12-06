@@ -70,6 +70,13 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
         requiredPermission: PERMISSIONS.SYSTEM_CONFIG_LIST,
         keywords: ["参数", "配置", "全局设置", "config", "setting"],
       },
+      {
+        id: "system-notices",
+        label: "通知公告",
+        to: "/system/notices",
+        requiredPermission: PERMISSIONS.SYSTEM_NOTICE_LIST,
+        keywords: ["公告", "通知", "富文本", "notice", "announcement"],
+      },
     ],
   },
 ] as const;

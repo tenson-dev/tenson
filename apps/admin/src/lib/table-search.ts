@@ -9,6 +9,7 @@ export interface TableSearchParams {
   deptId?: number;
   status?: string;
   isBuiltin?: "true" | "false";
+  noticeType?: "notice" | "announcement";
 }
 
 const DEFAULT_PAGE = 1;
@@ -54,6 +55,10 @@ export function parseTableSearchParams(
       : record.isBuiltin === "false" || record.isBuiltin === false
         ? ("false" as const)
         : undefined;
+  const noticeType =
+    record.noticeType === "notice" || record.noticeType === "announcement"
+      ? record.noticeType
+      : undefined;
 
   return {
     page,
@@ -64,6 +69,7 @@ export function parseTableSearchParams(
     ...(deptId !== undefined ? { deptId } : {}),
     ...(status ? { status } : {}),
     ...(isBuiltin ? { isBuiltin } : {}),
+    ...(noticeType ? { noticeType } : {}),
   };
 }
 
@@ -76,6 +82,7 @@ export interface SerializedTableSearchParams {
   deptId?: number;
   status?: string;
   isBuiltin?: "true" | "false";
+  noticeType?: "notice" | "announcement";
 }
 
 export function serializeTableSearchParams(
@@ -103,6 +110,9 @@ export function serializeTableSearchParams(
   }
   if (params.isBuiltin === "true" || params.isBuiltin === "false") {
     result.isBuiltin = params.isBuiltin;
+  }
+  if (params.noticeType === "notice" || params.noticeType === "announcement") {
+    result.noticeType = params.noticeType;
   }
   return result;
 }
