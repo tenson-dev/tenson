@@ -11,6 +11,7 @@
     "system-config-and-notices",
     "audit-and-api-security",
     "realtime-sse-and-monitor",
+    "async-jobs-and-scheduler",
     "---工程与部署---",
     "api-and-conventions",
     "deployment"

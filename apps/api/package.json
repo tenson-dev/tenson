@@ -19,6 +19,8 @@
     "@workspace/auth": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/shared": "workspace:*",
+    "bullmq": "^6.7.12",
+    "cron-parser": "^5.10.7",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "ioredis": "catalog:",

@@ -234,7 +234,10 @@ function CacheMonitorPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">{spec.label}</span>
-                    {spec.sensitive ? <DictBadge variant="warning">脱敏</DictBadge> : null}
+                    <div className="flex items-center gap-1">
+                      {spec.readOnly ? <DictBadge variant="secondary">只读</DictBadge> : null}
+                      {spec.sensitive ? <DictBadge variant="warning">脱敏</DictBadge> : null}
+                    </div>
                   </div>
                   <code className="mt-1 block font-mono text-[11px] text-muted-foreground">
                     {spec.prefix}*
@@ -282,7 +285,7 @@ function CacheMonitorPage() {
               </form>
 
               <Can permission={PERMISSIONS.MONITOR_CACHE_DELETE}>
-                {activeNamespaceSpec ? (
+                {activeNamespaceSpec && !activeNamespaceSpec.readOnly ? (
                   <Button
                     onClick={() => {
                       setConfirmAction({ kind: "namespace", spec: activeNamespaceSpec });
@@ -294,6 +297,8 @@ function CacheMonitorPage() {
                   >
                     清空命名空间
                   </Button>
+                ) : activeNamespaceSpec?.readOnly ? (
+                  <DictBadge variant="secondary">系统只读保护</DictBadge>
                 ) : null}
               </Can>
             </div>
@@ -360,7 +365,7 @@ function CacheMonitorPage() {
                             {
                               id: "delete",
                               label: "删除",
-                              hidden: !canDeleteCache,
+                              hidden: !canDeleteCache || Boolean(activeNamespaceSpec?.readOnly),
                               destructive: true,
                               onSelect: (target) => {
                                 setConfirmAction({ kind: "key", item: target });

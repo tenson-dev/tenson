@@ -1,0 +1,202 @@
+import type { Database } from "@workspace/db";
+import type { JobTriggerType } from "@workspace/shared";
+import { sql } from "drizzle-orm";
+import type { Redis } from "ioredis";
+import { z } from "zod";
+
+import { DomainError } from "../../lib/errors";
+
+const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
+
+export const BUILTIN_JOB_HANDLER_KEYS = {
+  SYSTEM_HEALTH_CHECK: "system.health-check",
+  CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
+} as const;
+
+export interface JobHandlerContext {
+  readonly signal: AbortSignal;
+  readonly jobId: number;
+  readonly jobName: string;
+  readonly triggerType: JobTriggerType;
+  readonly attempt: number;
+  readonly db: Database;
+  readonly redis: Redis;
+}
+
+export interface JobHandlerExecutionResult {
+  readonly summary: string;
+}
+
+export interface JobHandlerDefinition<
+  TPayload extends Record<string, unknown> = Record<string, unknown>,
+> {
+  readonly handlerKey: string;
+  readonly name: string;
+  readonly description: string;
+  readonly payloadSchema: z.ZodType<TPayload>;
+  readonly defaultPayload: TPayload | null;
+  readonly payloadHint: string;
+  readonly execute: (
+    payload: TPayload,
+    ctx: JobHandlerContext,
+  ) => Promise<JobHandlerExecutionResult | void>;
+}
+
+export interface JobHandlerDescriptor {
+  readonly handlerKey: string;
+  readonly name: string;
+  readonly description: string;
+  readonly defaultPayload: Record<string, unknown> | null;
+  readonly payloadHint: string;
+}
+
+export interface JobHandlerRegistry {
+  register: <TPayload extends Record<string, unknown>>(
+    definition: JobHandlerDefinition<TPayload>,
+  ) => void;
+  has: (handlerKey: string) => boolean;
+  get: (handlerKey: string) => JobHandlerDefinition | undefined;
+  listDescriptors: () => JobHandlerDescriptor[];
+  validatePayload: (handlerKey: string, rawPayload: unknown) => Record<string, unknown> | null;
+}
+
+export function defineJobHandler<TPayload extends Record<string, unknown>>(
+  definition: JobHandlerDefinition<TPayload>,
+): JobHandlerDefinition<Record<string, unknown>> {
+  return definition as unknown as JobHandlerDefinition<Record<string, unknown>>;
+}
+
+/**
+ * Explicit allowlist registry for Scheduled Job handlers.
+ * Eliminates dynamic string reflection / arbitrary shell execution by requiring every executable
+ * handler to be registered in code with a Zod v4 payload schema.
+ */
+export function createJobHandlerRegistry(
+  initialHandlers: readonly JobHandlerDefinition[] = [],
+): JobHandlerRegistry {
+  const handlers = new Map<string, JobHandlerDefinition>();
+
+  function register<TPayload extends Record<string, unknown>>(
+    definition: JobHandlerDefinition<TPayload>,
+  ): void {
+    const key = definition.handlerKey.trim();
+    if (!HANDLER_KEY_PATTERN.test(key)) {
+      throw new Error(`Invalid Scheduled Job handlerKey "${definition.handlerKey}"`);
+    }
+    if (handlers.has(key)) {
+      throw new Error(`Scheduled Job handler "${key}" is already registered`);
+    }
+    handlers.set(key, definition as unknown as JobHandlerDefinition);
+  }
+
+  for (const handler of initialHandlers) {
+    register(handler);
+  }
+
+  return {
+    register,
+
+    has(handlerKey: string): boolean {
+      return handlers.has(handlerKey);
+    },
+
+    get(handlerKey: string): JobHandlerDefinition | undefined {
+      return handlers.get(handlerKey);
+    },
+
+    listDescriptors(): JobHandlerDescriptor[] {
+      return Array.from(handlers.values()).map((handler) => ({
+        handlerKey: handler.handlerKey,
+        name: handler.name,
+        description: handler.description,
+        defaultPayload: handler.defaultPayload ? { ...handler.defaultPayload } : null,
+        payloadHint: handler.payloadHint,
+      }));
+    },
+
+    validatePayload(handlerKey: string, rawPayload: unknown): Record<string, unknown> | null {
+      const handler = handlers.get(handlerKey);
+      if (!handler) {
+        throw DomainError.badRequest(`未注册的处理器标识：${handlerKey}`);
+      }
+
+      if (
+        rawPayload !== null &&
+        rawPayload !== undefined &&
+        (typeof rawPayload !== "object" || Array.isArray(rawPayload))
+      ) {
+        throw DomainError.badRequest("任务参数载荷必须为 JSON 对象或留空");
+      }
+
+      const candidate = rawPayload === null || rawPayload === undefined ? {} : rawPayload;
+      const parsed = handler.payloadSchema.safeParse(candidate);
+      if (!parsed.success) {
+        const reason = parsed.error.issues
+          .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+          .join("; ");
+        throw DomainError.badRequest(`任务参数校验失败：${reason}`);
+      }
+
+      return parsed.data;
+    },
+  };
+}
+
+const healthCheckPayloadSchema = z
+  .object({
+    includeDatabase: z.boolean().default(true),
+    includeRedis: z.boolean().default(true),
+  })
+  .strict();
+
+const cleanupExpiredExportsPayloadSchema = z
+  .object({
+    retentionDays: z.number().int().min(1).max(365).default(7),
+    dryRun: z.boolean().default(false),
+  })
+  .strict();
+
+export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
+  return createJobHandlerRegistry([
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+      name: "系统健康巡检",
+      description: "检查 PostgreSQL 与 Redis 连通性并输出巡检摘要，适合周期性探活与调度验证",
+      payloadSchema: healthCheckPayloadSchema,
+      defaultPayload: { includeDatabase: true, includeRedis: true },
+      payloadHint: '{"includeDatabase": true, "includeRedis": true}',
+      async execute(payload, ctx) {
+        const checks: string[] = [];
+        if (payload.includeDatabase) {
+          await ctx.db.execute(sql`SELECT 1`);
+          checks.push("PostgreSQL=ok");
+        }
+        if (payload.includeRedis) {
+          const pong: string = await ctx.redis.ping();
+          if (pong !== "PONG") {
+            throw new Error(`Unexpected Redis PING response: ${pong}`);
+          }
+          checks.push("Redis=ok");
+        }
+        return {
+          summary:
+            checks.length > 0 ? `巡检通过：${checks.join(", ")}` : "巡检跳过（未启用检查项）",
+        };
+      },
+    }),
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS,
+      name: "清理过期导出文件（Spec 08 预留）",
+      description:
+        "按保留天数清理对象存储中已过期的异步 Export Job 产物（Spec 08 接入对象存储后生效）",
+      payloadSchema: cleanupExpiredExportsPayloadSchema,
+      defaultPayload: { retentionDays: 7, dryRun: false },
+      payloadHint: '{"retentionDays": 7, "dryRun": false}',
+      async execute(payload) {
+        return {
+          summary: `过期导出文件清理占位执行完成（retentionDays=${payload.retentionDays}, dryRun=${payload.dryRun}，等待 Spec 08 绑定对象存储）`,
+        };
+      },
+    }),
+  ]);
+}

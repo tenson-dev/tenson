@@ -51,6 +51,7 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       "monitor-online",
       "monitor-cache",
       "monitor-server",
+      "monitor-jobs",
     ]);
     expect(
       flattenAuthorizedMenus(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true })).map((i) => i.to),
@@ -67,7 +68,15 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       "/monitor/online",
       "/monitor/cache",
       "/monitor/server",
+      "/monitor/jobs",
     ]);
+
+    const jobOnlyTree = filterMenuTree(
+      ADMIN_MENU_TREE,
+      makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LIST] }),
+    );
+    expect(jobOnlyTree.map((item) => item.id)).toEqual(["dashboard", "monitor"]);
+    expect(jobOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-jobs"]);
   });
 
   it("renders <Can> children strictly according to effective permissions and mode", () => {

@@ -124,6 +124,13 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
         requiredPermission: PERMISSIONS.MONITOR_SERVER_VIEW,
         keywords: ["服务", "宿主机", "cpu", "内存", "磁盘", "echarts", "server", "monitor"],
       },
+      {
+        id: "monitor-jobs",
+        label: "定时任务",
+        to: "/monitor/jobs",
+        requiredPermission: PERMISSIONS.MONITOR_JOB_LIST,
+        keywords: ["定时任务", "调度", "作业", "bullmq", "cron", "job", "monitor"],
+      },
     ],
   },
 ] as const;

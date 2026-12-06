@@ -1,0 +1,233 @@
+import { schema } from "@workspace/db";
+import { DATA_SCOPES, PERMISSIONS, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
+import { desc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { formatJobSchedulerId } from "./modules/jobs/queue";
+import { BUILTIN_JOB_HANDLER_KEYS } from "./modules/jobs/registry";
+import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
+
+describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Scheduler sync & RBAC", () => {
+  let harness: ApiTestHarness;
+
+  beforeAll(async () => {
+    harness = await createApiTestHarness({ seed: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    await harness?.dispose();
+  });
+
+  it("syncs Scheduled Job CRUD/pause/resume with BullMQ Job Scheduler, enforces allowlist & RBAC, and writes Audit Logs", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+
+    // Create a read-only viewer and an unprivileged User
+    const viewerRoleRes = await admin.json("/api/roles", "POST", {
+      name: "定时任务只读员",
+      code: "job_viewer",
+      dataScope: DATA_SCOPES.SELF,
+      status: "active",
+      permissionCodes: [PERMISSIONS.MONITOR_JOB_LIST],
+      customDeptIds: [],
+    });
+    expect(viewerRoleRes.status).toBe(201);
+    const viewerRole = (await viewerRoleRes.json()) as { id: number };
+
+    const createUser = async (username: string, roleIds: number[]) => {
+      const res = await admin.json("/api/users", "POST", {
+        username,
+        name: username,
+        email: `${username}@example.com`,
+        password: "Password123!",
+        deptId: harness.seeded!.rootDepartment.id,
+        roleIds,
+      });
+      expect(res.status).toBe(201);
+    };
+
+    await createUser("job_viewer", [viewerRole.id]);
+    await createUser("job_none", []);
+
+    const viewer = await harness.signIn("job_viewer", "Password123!");
+    const noPerm = await harness.signIn("job_none", "Password123!");
+
+    // 1. AuthN & AuthZ enforcement
+    expect((await harness.app.request("/api/monitor/jobs")).status).toBe(401);
+    expect((await noPerm.request("/api/monitor/jobs")).status).toBe(403);
+    expect((await noPerm.request("/api/monitor/jobs/handlers")).status).toBe(403);
+    expect(
+      (
+        await viewer.json("/api/monitor/jobs", "POST", {
+          name: "无权创建",
+          handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+          cronExpression: "*/5 * * * *",
+        })
+      ).status,
+    ).toBe(403);
+
+    // 2. Allowlisted handlers catalog & Cron preview
+    const handlersRes = await viewer.request("/api/monitor/jobs/handlers");
+    expect(handlersRes.status).toBe(200);
+    const handlersBody = (await handlersRes.json()) as {
+      items: Array<{ handlerKey: string; name: string }>;
+    };
+    const handlerKeys = handlersBody.items.map((item) => item.handlerKey);
+    expect(handlerKeys).toContain(BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK);
+    expect(handlerKeys).toContain(BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS);
+
+    const previewRes = await viewer.request(
+      `/api/monitor/jobs/cron-preview?expression=${encodeURIComponent("*/15 * * * *")}&count=3`,
+    );
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as {
+      valid: boolean;
+      nextRuns: string[];
+    };
+    expect(previewBody.valid).toBe(true);
+    expect(previewBody.nextRuns).toHaveLength(3);
+
+    // 3. Reject unregistered handlerKey, invalid Cron expression, and invalid payload with 400
+    const badHandlerRes = await admin.json("/api/monitor/jobs", "POST", {
+      name: "非法处理器",
+      handlerKey: "os.exec",
+      cronExpression: "*/5 * * * *",
+    });
+    expect(badHandlerRes.status).toBe(400);
+
+    const badCronRes = await admin.json("/api/monitor/jobs", "POST", {
+      name: "非法表达式",
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+      cronExpression: "not-a-cron",
+    });
+    expect(badCronRes.status).toBe(400);
+
+    const badPayloadRes = await admin.json("/api/monitor/jobs", "POST", {
+      name: "非法参数",
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS,
+      cronExpression: "0 2 * * *",
+      payload: { retentionDays: 9999 },
+    });
+    expect(badPayloadRes.status).toBe(400);
+
+    // 4. Create enabled Scheduled Job -> synced immediately to BullMQ Job Scheduler in Redis
+    const createRes = await admin.json("/api/monitor/jobs", "POST", {
+      name: "健康巡检_100%",
+      jobGroup: "ops",
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+      cronExpression: "*/10 * * * *",
+      payload: { includeDatabase: true, includeRedis: true },
+      status: SCHEDULED_JOB_STATUSES.ENABLED,
+      retryAttempts: 4,
+      timeoutMs: 15_000,
+      remark: "每 10 分钟巡检依赖连通性",
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      id: number;
+      name: string;
+      status: string;
+      cronExpression: string;
+      nextRunAt: string | null;
+      retryAttempts: number;
+      timeoutMs: number | null;
+    };
+    expect(created.id).toBeGreaterThan(0);
+    expect(created.status).toBe(SCHEDULED_JOB_STATUSES.ENABLED);
+    expect(created.nextRunAt).toBeTruthy();
+
+    const schedulerId = formatJobSchedulerId(created.id);
+    const queue = harness.scheduledJobsQueue.getQueue();
+
+    let schedulers = await queue.getJobSchedulers();
+    expect(
+      schedulers.some((entry) => entry.key === schedulerId && entry.pattern === "*/10 * * * *"),
+    ).toBe(true);
+
+    // Verify ILIKE wildcard escaping on list search
+    const literalPercentRes = await viewer.request(
+      `/api/monitor/jobs?keyword=${encodeURIComponent("100%")}`,
+    );
+    expect(literalPercentRes.status).toBe(200);
+    const literalPercentBody = (await literalPercentRes.json()) as {
+      items: Array<{ id: number }>;
+      total: number;
+    };
+    expect(literalPercentBody.total).toBe(1);
+    expect(literalPercentBody.items[0]?.id).toBe(created.id);
+
+    const wildcardOnlyRes = await viewer.request(
+      `/api/monitor/jobs?keyword=${encodeURIComponent("%")}`,
+    );
+    expect(wildcardOnlyRes.status).toBe(200);
+    const wildcardOnlyBody = (await wildcardOnlyRes.json()) as { total: number };
+    expect(wildcardOnlyBody.total).toBe(1);
+
+    // 5. Update Cron expression -> BullMQ Job Scheduler pattern updated immediately
+    const updateRes = await admin.json(`/api/monitor/jobs/${created.id}`, "PATCH", {
+      cronExpression: "0 */2 * * *",
+      retryAttempts: 5,
+    });
+    expect(updateRes.status).toBe(200);
+    schedulers = await queue.getJobSchedulers();
+    expect(
+      schedulers.some((entry) => entry.key === schedulerId && entry.pattern === "0 */2 * * *"),
+    ).toBe(true);
+
+    // 6. Pause Scheduled Job -> removed from BullMQ Job Scheduler, nextRunAt becomes null
+    const pauseRes = await admin.json(`/api/monitor/jobs/${created.id}/status`, "PATCH", {
+      status: SCHEDULED_JOB_STATUSES.PAUSED,
+    });
+    expect(pauseRes.status).toBe(200);
+    const paused = (await pauseRes.json()) as { status: string; nextRunAt: string | null };
+    expect(paused.status).toBe(SCHEDULED_JOB_STATUSES.PAUSED);
+    expect(paused.nextRunAt).toBeNull();
+
+    schedulers = await queue.getJobSchedulers();
+    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(false);
+
+    // 7. Resume Scheduled Job -> restored to BullMQ Job Scheduler
+    const resumeRes = await admin.json(`/api/monitor/jobs/${created.id}/status`, "PATCH", {
+      status: SCHEDULED_JOB_STATUSES.ENABLED,
+    });
+    expect(resumeRes.status).toBe(200);
+    schedulers = await queue.getJobSchedulers();
+    expect(
+      schedulers.some((entry) => entry.key === schedulerId && entry.pattern === "0 */2 * * *"),
+    ).toBe(true);
+
+    // 8. Startup idempotent reconciliation removes stale orphan schedulers and restores missing enabled jobs
+    const orphanId = formatJobSchedulerId(999_999);
+    await queue.upsertJobScheduler(
+      orphanId,
+      { pattern: "0 1 * * *", tz: "UTC" },
+      { name: "orphan" },
+    );
+    await queue.removeJobScheduler(schedulerId);
+
+    const reconcileResult = await harness.reconcileJobSchedulers();
+    expect(reconcileResult.upsertedCount).toBeGreaterThanOrEqual(1);
+    expect(reconcileResult.removedCount).toBeGreaterThanOrEqual(1);
+
+    schedulers = await queue.getJobSchedulers();
+    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(true);
+    expect(schedulers.some((entry) => entry.key === orphanId)).toBe(false);
+
+    // 9. Delete Scheduled Job -> removed from both DB and BullMQ Job Scheduler
+    const deleteRes = await admin.json(`/api/monitor/jobs/${created.id}`, "DELETE");
+    expect(deleteRes.status).toBe(200);
+
+    schedulers = await queue.getJobSchedulers();
+    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(false);
+
+    // 10. Verify Audit Logs recorded all mutations with diffs
+    const auditRows = await harness.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.action, "monitor:job:update"))
+      .orderBy(desc(schema.sysAuditLogs.id))
+      .limit(5);
+    expect(auditRows.length).toBeGreaterThanOrEqual(1);
+    expect(auditRows[0]?.payload?.before).toBeTruthy();
+    expect(auditRows[0]?.payload?.after).toBeTruthy();
+  });
+});

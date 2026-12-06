@@ -32,8 +32,10 @@ describe("redis-namespaces registry", () => {
     expect(resolveRedisNamespaceForRawKey("rl:general:ip:127.0.0.1")?.id).toBe("rateLimit");
     expect(resolveRedisNamespaceForRawKey("idemp:abc123")?.id).toBe("idempotency");
     expect(resolveRedisNamespaceForRawKey("ba:token-value")?.id).toBe("auth");
+    expect(resolveRedisNamespaceForRawKey("bull:scheduled-jobs:meta")?.id).toBe("bull");
 
     expect(resolveRedisNamespaceForRawKey("ba:")).toBeNull();
+    expect(resolveRedisNamespaceForRawKey("bull:")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("authz:user:")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("uncontrolled:secret")).toBeNull();
   });
@@ -105,5 +107,15 @@ describe("redis-namespaces registry", () => {
     );
     expect(publicConfig.redacted).toBe(false);
     expect(publicConfig.preview).toContain("TanStack Admin");
+  });
+
+  it("marks bull namespace as read-only while keeping cache namespaces writable", () => {
+    const bull = getRedisNamespace("bull");
+    expect(bull).toBeDefined();
+    expect(bull?.prefix).toBe("bull:");
+    expect(bull?.readOnly).toBe(true);
+
+    const dict = getRedisNamespace("dict");
+    expect(dict?.readOnly).toBe(false);
   });
 });

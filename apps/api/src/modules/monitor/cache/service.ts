@@ -141,6 +141,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
           prefix: spec.prefix,
           description: spec.description,
           sensitive: spec.sensitive,
+          readOnly: spec.readOnly,
         })),
       };
     },
@@ -254,6 +255,11 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
 
     async deleteKey(inputKey: string, onAuditDiff?: AuditDiffRecorder) {
       const { rawKey, displayKey, namespace } = decodeAndAuthorizeKey(inputKey);
+      if (namespace.readOnly) {
+        throw DomainError.forbidden(
+          `命名空间「${namespace.label}」受系统保护为只读，禁止通过缓存监控清理`,
+        );
+      }
       const unlinked = await redis.unlink(rawKey);
 
       onAuditDiff?.({
@@ -275,6 +281,11 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       const spec = getRedisNamespace(namespaceId);
       if (!spec) {
         throw DomainError.badRequest("未知的缓存命名空间");
+      }
+      if (spec.readOnly) {
+        throw DomainError.forbidden(
+          `命名空间「${spec.label}」受系统保护为只读，禁止通过缓存监控批量清理`,
+        );
       }
 
       const clearedKeys = await deleteRedisKeysByPrefix(redis, spec.prefix);

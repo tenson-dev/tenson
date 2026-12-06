@@ -15,6 +15,7 @@ export const cacheNamespaceDescriptorSchema = z
     prefix: z.string(),
     description: z.string(),
     sensitive: z.boolean(),
+    readOnly: z.boolean(),
   })
   .openapi("CacheNamespaceDescriptor");
 

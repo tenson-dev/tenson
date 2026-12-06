@@ -15,6 +15,7 @@ export {
   type NewDictItemRow,
   type NewDictTypeRow,
 } from "./dictionaries";
+export { sysJobs, type NewScheduledJobRow, type ScheduledJobRow } from "./jobs";
 export { sysLoginLogs, type LoginLogRow, type NewLoginLogRow } from "./login-logs";
 export {
   sysNoticeReads,

@@ -22,6 +22,14 @@ import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import {
+  createQueueRegistry,
+  createScheduledJobsQueueHandle,
+  type QueueRegistry,
+  type ScheduledJobsQueueHandle,
+} from "../modules/jobs/queue";
+import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "../modules/jobs/registry";
+import { createScheduledJobService, type ReconcileSchedulersResult } from "../modules/jobs/service";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
 export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
@@ -157,6 +165,8 @@ export interface ApiTestHarnessOptions {
   rateLimit?: ApiRateLimitConfig;
   /** Optional SSE heartbeat interval override in milliseconds. */
   sseHeartbeatMs?: number;
+  /** Optional custom Scheduled Job handler registry override. */
+  jobHandlerRegistry?: JobHandlerRegistry;
 }
 
 export interface ApiTestHarness {
@@ -168,6 +178,10 @@ export interface ApiTestHarness {
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
+  queueRegistry: QueueRegistry;
+  jobHandlerRegistry: JobHandlerRegistry;
+  scheduledJobsQueue: ScheduledJobsQueueHandle;
+  reconcileJobSchedulers: () => Promise<ReconcileSchedulersResult>;
   app: ReturnType<typeof createApp>;
   seeded: SeedSystemResult | null;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
@@ -339,12 +353,22 @@ export async function createApiTestHarness(
   const db = createDb(pool);
   const redis = createRedisClient(redisUri);
   const eventHub = createRealtimeEventHub({ redis });
+  const queueRegistry = createQueueRegistry();
+  const jobHandlerRegistry = options.jobHandlerRegistry ?? createBuiltinJobHandlerRegistry();
+  const scheduledJobsQueue = createScheduledJobsQueueHandle(redis, { queueRegistry });
+  const scheduledJobService = createScheduledJobService({
+    db,
+    registry: jobHandlerRegistry,
+    queueHandle: scheduledJobsQueue,
+  });
 
   let disposed = false;
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
     await eventHub.close().catch(() => undefined);
+    await scheduledJobsQueue.close().catch(() => undefined);
+    await queueRegistry.closeAll().catch(() => undefined);
     await redis.flushdb().catch(() => undefined);
     await Promise.allSettled([redis.quit(), pool.end()]);
     if (provided && isolatedDbName) {
@@ -389,6 +413,10 @@ export async function createApiTestHarness(
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       eventHub,
+      queueRegistry,
+      jobHandlerRegistry,
+      scheduledJobsQueue,
+      scheduledJobService,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
     });
@@ -424,6 +452,10 @@ export async function createApiTestHarness(
       authzService,
       fieldCryptoKeyRing,
       eventHub,
+      queueRegistry,
+      jobHandlerRegistry,
+      scheduledJobsQueue,
+      reconcileJobSchedulers: () => scheduledJobService.reconcileSchedulers(),
       app,
       seeded,
       signIn,

@@ -3735,7 +3735,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -3947,7 +3947,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
                 };
                 cookie?: never;
             };
@@ -4048,6 +4048,463 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/jobs/handlers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List allowlisted Scheduled Job handlers and payload schemas */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Allowlisted Scheduled Job handlers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListJobHandlersResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/jobs/cron-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Validate a Cron expression and preview upcoming trigger times (UTC) */
+        get: {
+            parameters: {
+                query: {
+                    expression: string;
+                    count?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cron validation and upcoming schedule preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CronPreviewResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scheduled Jobs with pagination, filtering, and next trigger times */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    jobGroup?: string;
+                    status?: "enabled" | "paused";
+                    handlerKey?: string;
+                    sortBy?: "id" | "name" | "updatedAt" | "createdAt";
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated Scheduled Jobs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListScheduledJobsResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a Scheduled Job and sync it to BullMQ Job Scheduler */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateScheduledJobBody"];
+                };
+            };
+            responses: {
+                /** @description Created Scheduled Job */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledJobItem"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a Scheduled Job and remove it from BullMQ Job Scheduler */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted Scheduled Job */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteScheduledJobResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Update a Scheduled Job and sync changes to BullMQ Job Scheduler */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateScheduledJobBody"];
+                };
+            };
+            responses: {
+                /** @description Updated Scheduled Job */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledJobItem"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/monitor/jobs/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ToggleScheduledJobStatusBody"];
+                };
+            };
+            responses: {
+                /** @description Updated Scheduled Job status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduledJobItem"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/events/stream": {
@@ -4689,15 +5146,16 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            id: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             label: string;
             prefix: string;
             description: string;
             sensitive: boolean;
+            readOnly: boolean;
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -4707,7 +5165,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             type: string;
             ttlSeconds: number;
         };
@@ -4715,7 +5173,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -4727,11 +5185,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             prefix: string;
             clearedKeys: number;
         };
@@ -4790,6 +5248,93 @@ export interface components {
             usedBytes: number;
             availableBytes: number;
             usagePercent: number;
+        };
+        ListJobHandlersResponse: {
+            items: components["schemas"]["JobHandlerDescriptor"][];
+        };
+        JobHandlerDescriptor: {
+            handlerKey: string;
+            name: string;
+            description: string;
+            defaultPayload: {
+                [key: string]: unknown;
+            } | null;
+            payloadHint: string;
+        };
+        CronPreviewResponse: {
+            valid: boolean;
+            normalized: string | null;
+            timezone: string;
+            nextRuns: string[];
+            error: string | null;
+        };
+        ListScheduledJobsResponse: {
+            items: components["schemas"]["ScheduledJobItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ScheduledJobItem: {
+            id: number;
+            name: string;
+            jobGroup: string;
+            handlerKey: string;
+            handlerName: string | null;
+            cronExpression: string;
+            payload: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string} */
+            status: "enabled" | "paused";
+            retryAttempts: number;
+            timeoutMs: number | null;
+            nextRunAt: string | null;
+            remark: string | null;
+            createdBy: string | null;
+            createdByName: string | null;
+            createdAt: string;
+            updatedAt: string;
+        };
+        CreateScheduledJobBody: {
+            name: string;
+            /** @default default */
+            jobGroup: string;
+            handlerKey: string;
+            cronExpression: string;
+            payload?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @default enabled
+             * @enum {string}
+             */
+            status: "enabled" | "paused";
+            /** @default 3 */
+            retryAttempts: number;
+            timeoutMs?: number | null;
+            remark?: string | null;
+        };
+        UpdateScheduledJobBody: {
+            name?: string;
+            jobGroup?: string;
+            handlerKey?: string;
+            cronExpression?: string;
+            payload?: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string} */
+            status?: "enabled" | "paused";
+            retryAttempts?: number;
+            timeoutMs?: number | null;
+            remark?: string | null;
+        };
+        ToggleScheduledJobStatusBody: {
+            /** @enum {string} */
+            status: "enabled" | "paused";
+        };
+        DeleteScheduledJobResponse: {
+            deleted: boolean;
+            id: number;
         };
     };
     responses: never;

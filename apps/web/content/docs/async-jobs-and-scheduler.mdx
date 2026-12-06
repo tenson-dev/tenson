@@ -1,0 +1,32 @@
+---
+title: 动态定时任务与异步作业调度（BullMQ）
+description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名单处理器注册表、动态 Cron 校验同步与只读 Redis 队列命名空间保护。
+---
+
+本页说明 TanStack Admin 基于 Redis 7 与 BullMQ 构建的 **Scheduled Job**（定时任务）持久化模型、零反射白名单处理器注册表及动态调度同步机制。
+
+## 持久化模型与队列基础设施
+
+- **`sys_jobs`（`@workspace/db`）**：持久化每个 **Scheduled Job** 的元数据（`id`、`name`、`job_group`、`handler_key`、`cron_expression`、`payload`、`status`、`retry_attempts`、`timeout_ms`、`remark`、`created_by`、`created_at`、`updated_at`），并对 `(job_group, name)` 建立唯一约束。
+- **共享队列注册表（`apps/api/src/modules/jobs/queue.ts`）**：基于现有 Redis 基础设施构造带 `maxRetriesPerRequest: null` 的独立 BullMQ 连接配置，按需懒加载 `scheduled-jobs` 队列（避免静态 OpenAPI 导出阶段打开 Redis 连接），并预留统一队列注册表供后续 Spec 08 异步 **Export Job** 队列直接接入。
+- **只读 `bull:` Redis 命名空间**：`bull:` 前缀已登记至统一 Redis 命名空间注册表（`apps/api/src/lib/redis-namespaces.ts`）并标记为 `readOnly: true`——允许在 `/monitor/cache` 中经非阻塞 `SCAN` 只读巡检，但禁止经缓存监控执行单键或整前缀 `UNLINK` 清理，防止误删活跃调度元数据。
+
+## 零反射白名单处理器注册表
+
+为根治动态反射执行或任意 Shell 注入漏洞，后台禁止由页面输入脚本命令或反射类名，所有可执行处理器必须在 `apps/api/src/modules/jobs/registry.ts` 中显式注册：
+
+- 每个处理器声明唯一 `handlerKey`、中文名称、描述、参数 Zod v4 Schema、默认参数模板与异步执行函数。
+- 首批内置处理器：
+  - `system.health-check`（系统健康巡检）：校验 PostgreSQL 与 Redis 连通性并输出摘要。
+  - `cleanup-expired-exports`（清理过期导出文件）：面向 Spec 08 的过期 **Export Job** 产物清理预留处理器。
+- 创建、更新或恢复 **Scheduled Job** 时，后端同时校验 `handlerKey` 是否在白名单内、Cron 表达式是否符合 5/6 段标准格式（统一按 `UTC` 解析计算触发时间），以及 `payload` 是否满足对应处理器的 Zod v4 Schema；任意不合法输入直接返回 `400`。
+
+## 动态调度同步与启动幂等对账
+
+- **提交后同步（post-commit）**：新增、编辑、暂停/恢复与删除操作在 PostgreSQL 事务提交后立即同步 BullMQ Job Scheduler（启用态执行 `upsertJobScheduler`，暂停或删除态执行 `removeJobScheduler`），无需重启 API 进程即可实时生效。
+- **启动幂等对账**：`apps/api` 启动时执行 `reconcileSchedulers()`，将数据库中所有启用态任务补齐至 Redis 调度器，并自动清理 Redis 中已暂停或已删除的孤儿调度器。
+- **全量权限与审计**：所有接口经 `runtime.protect()` 统一挂载 `monitor:job:list` / `monitor:job:create` / `monitor:job:update` / `monitor:job:delete` 守卫，写操作记录含 `before`/`after` 差异的脱敏 **Audit Log**。
+
+## 后台管理界面（`/monitor/jobs`）
+
+「系统监控 -> 定时任务」页严格基于 `@workspace/ui` 原语构建，支持按关键字、调度状态与白名单处理器筛选分页查看下次触发时间，并提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与实时触发预览、JSON 参数模板填充、重试与超时配置）及一键暂停/恢复与删除确认。

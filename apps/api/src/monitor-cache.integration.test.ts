@@ -230,5 +230,37 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       .limit(1);
     expect(auditRows.length).toBe(1);
     expect(auditRows[0]!.statusCode).toBe(200);
+
+    // 7. Read-only `bull:` namespace allows SCAN & preview, but blocks single-key and prefix UNLINK with 403
+    await harness.redis.set(
+      "bull:scheduled-jobs:meta",
+      JSON.stringify({ paused: false, version: "bullmq:6" }),
+      "EX",
+      600,
+    );
+    const overviewAfterRes = await admin.request("/api/monitor/cache/overview");
+    expect(overviewAfterRes.status).toBe(200);
+    const overviewAfterBody = (await overviewAfterRes.json()) as {
+      namespaces: Array<{ id: string; readOnly: boolean }>;
+    };
+    expect(overviewAfterBody.namespaces.find((ns) => ns.id === "bull")?.readOnly).toBe(true);
+
+    const bullKeysRes = await admin.request("/api/monitor/cache/keys?namespace=bull");
+    expect(bullKeysRes.status).toBe(200);
+    const bullKeysBody = (await bullKeysRes.json()) as { items: Array<{ displayKey: string }> };
+    expect(bullKeysBody.items.some((item) => item.displayKey === "bull:scheduled-jobs:meta")).toBe(
+      true,
+    );
+
+    expect(
+      (
+        await admin.json(
+          `/api/monitor/cache/key?key=${encodeURIComponent("bull:scheduled-jobs:meta")}`,
+          "DELETE",
+        )
+      ).status,
+    ).toBe(403);
+    expect((await admin.json("/api/monitor/cache/namespace/bull", "DELETE")).status).toBe(403);
+    expect(await harness.redis.get("bull:scheduled-jobs:meta")).toContain("bullmq:6");
   });
 });

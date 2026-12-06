@@ -74,6 +74,7 @@ API Replica B (RealtimeEventHub)
 | `rateLimit`   | `rl:`         | 否       | API 分级限流固定窗口计数器                                                                      |
 | `idempotency` | `idemp:`      | 是       | 强制脱敏并二次解析嵌套 JSON `body` 字符串，非 JSON 响应体 fail-closed 遮蔽                      |
 | `auth`        | `ba:`         | 是       | Better Auth 二级缓存；键名掩码展示、值强制脱敏，且所有查看/删除必须通过 AES-256-GCM `ref:` 句柄 |
+| `bull`        | `bull:`       | 否       | BullMQ 调度队列元数据；标记为只读受保护，允许只读 `SCAN` 巡检但禁止经缓存监控 `UNLINK` 清理     |
 
 ### 生产级非阻塞与零越权红线
 
