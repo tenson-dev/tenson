@@ -60,8 +60,9 @@ export function CreateUserDialog({
       return;
     }
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.POST("/api/users", {
+          headers: { "Idempotency-Key": idempotencyKey },
           body: {
             username: username.trim(),
             name: name.trim(),

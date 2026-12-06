@@ -18,6 +18,7 @@ import { inject } from "vitest";
 import { createApp } from "../app";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem, type SeedSystemResult } from "../lib/seed";
+import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 
@@ -144,6 +145,8 @@ export interface ApiTestHarnessOptions {
   captchaPublicConfig?: PublicCaptchaConfig;
   /** Optional field crypto key ring override forwarded to `createApp`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
+  /** Optional API rate-limit tier overrides forwarded to `createApp`. */
+  rateLimit?: ApiRateLimitConfig;
 }
 
 export interface ApiTestHarness {
@@ -371,6 +374,7 @@ export async function createApiTestHarness(
       authzService,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
+      rateLimit: options.rateLimit,
     });
 
     const seeded = shouldSeed ? await seedSystem({ db, auth }) : null;

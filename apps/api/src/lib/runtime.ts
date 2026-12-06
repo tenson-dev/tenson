@@ -6,7 +6,9 @@ import type { Redis } from "ioredis";
 
 import { createAuditMiddlewareFactory } from "../middlewares/audit";
 import { createAuthMiddleware } from "../middlewares/auth";
+import { createIdempotencyMiddleware } from "../middlewares/idempotency";
 import { requirePermission } from "../middlewares/permission";
+import { type ApiRateLimitConfig, createRateLimitMiddleware } from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
 import {
   createSessionGovernanceService,
@@ -81,6 +83,7 @@ export function createApiRuntime(deps: {
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   trustedProxies?: string[];
+  rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
     auth: deps.auth,
@@ -92,6 +95,15 @@ export function createApiRuntime(deps: {
     db: deps.db,
     authzService: deps.authzService,
     allowBannedWhenImpersonating: true,
+  });
+  const rateLimitMiddleware = createRateLimitMiddleware({
+    redis: deps.redis,
+    config: deps.rateLimit,
+    trustedProxies: deps.trustedProxies,
+  });
+  const idempotencyMiddleware = createIdempotencyMiddleware({
+    redis: deps.redis,
+    trustedProxies: deps.trustedProxies,
   });
   const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db);
   const auditFactory = createAuditMiddlewareFactory({
@@ -108,12 +120,17 @@ export function createApiRuntime(deps: {
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     guard(permission, mode = "ALL") {
       if (!permission) {
-        return [authMiddleware];
+        return [authMiddleware, rateLimitMiddleware, idempotencyMiddleware];
       }
-      return [authMiddleware, requirePermission(permission, mode)];
+      return [
+        authMiddleware,
+        rateLimitMiddleware,
+        requirePermission(permission, mode),
+        idempotencyMiddleware,
+      ];
     },
     impersonationEscapeGuard() {
-      return [impersonationEscapeAuthMiddleware];
+      return [impersonationEscapeAuthMiddleware, rateLimitMiddleware, idempotencyMiddleware];
     },
     audit(action) {
       return auditFactory(action);

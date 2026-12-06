@@ -1,7 +1,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { executeApiAction } from "./api-action";
+import { createIdempotencyKeyTracker, executeApiAction } from "./api-action";
 
 function createTestPorts() {
   const errors: string[] = [];
@@ -112,5 +112,75 @@ describe("executeApiAction", () => {
     expect(outcome).toEqual({ ok: true, data: { id: 7 } });
     expect(spy.successes).toEqual(["保存成功"]);
     expect(spy.errors).toEqual([]);
+  });
+
+  it("reuses the same Idempotency-Key across network/5xx retries and rotates after 2xx or 4xx", async () => {
+    const spy = createTestPorts();
+    let seq = 0;
+    const tracker = createIdempotencyKeyTracker(() => `idem-key-${++seq}`);
+    const seenKeys: string[] = [];
+
+    // 1. Network failure preserves key
+    await executeApiAction(
+      async ({ idempotencyKey }) => {
+        seenKeys.push(idempotencyKey);
+        throw new TypeError("Failed to fetch");
+      },
+      { fallbackError: "提交失败" },
+      spy.ports,
+      tracker,
+    );
+
+    // 2. Retry after network failure reuses idem-key-1; 503 preserves key
+    await executeApiAction(
+      async ({ idempotencyKey }) => {
+        seenKeys.push(idempotencyKey);
+        return { response: { ok: false, status: 503 }, error: { message: "服务暂不可用" } };
+      },
+      { fallbackError: "提交失败" },
+      spy.ports,
+      tracker,
+    );
+
+    // 3. Retry after 503 reuses idem-key-1; 201 clears key
+    const okOutcome = await executeApiAction(
+      async ({ idempotencyKey }) => {
+        seenKeys.push(idempotencyKey);
+        return { response: { ok: true, status: 201 }, data: { id: 1 } };
+      },
+      { fallbackError: "提交失败", successMessage: "成功" },
+      spy.ports,
+      tracker,
+    );
+    expect(okOutcome.ok).toBe(true);
+
+    // 4. Next submission allocates fresh idem-key-2; 400 clears key so edited submit rotates to idem-key-3
+    await executeApiAction(
+      async ({ idempotencyKey }) => {
+        seenKeys.push(idempotencyKey);
+        return { response: { ok: false, status: 400 }, error: { message: "参数错误" } };
+      },
+      { fallbackError: "提交失败" },
+      spy.ports,
+      tracker,
+    );
+
+    await executeApiAction(
+      async ({ idempotencyKey }) => {
+        seenKeys.push(idempotencyKey);
+        return { response: { ok: true, status: 201 }, data: { id: 2 } };
+      },
+      { fallbackError: "提交失败" },
+      spy.ports,
+      tracker,
+    );
+
+    expect(seenKeys).toEqual([
+      "idem-key-1",
+      "idem-key-1",
+      "idem-key-1",
+      "idem-key-2",
+      "idem-key-3",
+    ]);
   });
 });

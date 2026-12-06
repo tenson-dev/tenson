@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
+import { secureHeaders } from "hono/secure-headers";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
@@ -18,6 +19,7 @@ import type { Pool } from "pg";
 import { DomainError } from "./lib/errors";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createApiRuntime } from "./lib/runtime";
+import { type ApiRateLimitConfig, createRateLimitMiddleware } from "./middlewares/rate-limit";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
@@ -44,6 +46,7 @@ export interface AppDeps {
   captchaPublicConfig?: PublicCaptchaConfig;
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
+  rateLimit?: ApiRateLimitConfig;
 }
 
 function extractPgErrorCode(err: unknown): string | null {
@@ -135,6 +138,42 @@ export function createApp(deps: AppDeps) {
     authzService,
     fieldCryptoKeyRing,
     trustedProxies: deps.trustedProxies,
+    rateLimit: deps.rateLimit,
+  });
+  const publicRateLimit = createRateLimitMiddleware({
+    redis: deps.redis,
+    config: deps.rateLimit,
+    trustedProxies: deps.trustedProxies,
+  });
+
+  const apiSecureHeaders = secureHeaders({
+    xContentTypeOptions: "nosniff",
+    xFrameOptions: "DENY",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xXssProtection: "0",
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      objectSrc: ["'none'"],
+    },
+  });
+
+  const scalarSecureHeaders = secureHeaders({
+    xContentTypeOptions: "nosniff",
+    xFrameOptions: "DENY",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xXssProtection: "0",
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+      imgSrc: ["'self'", "data:", "https:"],
+      fontSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
   });
 
   app.use("*", async (c, next) => {
@@ -143,6 +182,15 @@ export function createApp(deps: AppDeps) {
     c.header("X-Request-Id", requestId);
     await next();
   });
+
+  app.use("*", async (c, next) => {
+    if (c.req.path === "/reference" || c.req.path.startsWith("/reference/")) {
+      return scalarSecureHeaders(c, next);
+    }
+    return apiSecureHeaders(c, next);
+  });
+
+  app.use("/api/auth/config", publicRateLimit);
 
   // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
   app.use("/api/auth/*", async (c, next) => {

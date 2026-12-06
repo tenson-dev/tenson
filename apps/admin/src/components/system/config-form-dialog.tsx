@@ -66,8 +66,9 @@ export function ConfigFormDialog({
           },
         )
       : await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.POST("/api/configs", {
+              headers: { "Idempotency-Key": idempotencyKey },
               body: {
                 configKey: configKey.trim(),
                 name: name.trim(),
