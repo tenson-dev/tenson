@@ -1,0 +1,18 @@
+import { bigint, boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { user } from "./auth";
+
+export const sysConfigs = pgTable("sys_configs", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  configKey: text("config_key").notNull().unique(),
+  name: text("name").notNull(),
+  configValue: text("config_value").notNull(),
+  isBuiltin: boolean("is_builtin").notNull().default(false),
+  remark: text("remark"),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type SystemConfigRow = typeof sysConfigs.$inferSelect;
+export type NewSystemConfigRow = typeof sysConfigs.$inferInsert;
