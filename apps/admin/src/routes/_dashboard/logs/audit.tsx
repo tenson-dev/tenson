@@ -1,10 +1,21 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { DataTable } from "@workspace/ui/components/data-table";
+import { Checkbox } from "@workspace/ui/components/checkbox";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTableFacetedFilter,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Input } from "@workspace/ui/components/input";
 import { useState } from "react";
 
 import {
@@ -26,9 +37,20 @@ type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
 const EMPTY_AUDIT_LOGS: AuditLogItem[] = [];
 
 const statusCodeFilter = intRangeFilter(100, 599);
+const AUDIT_STATUS_CODES = [
+  { label: "200 成功", value: "200" },
+  { label: "201 创建成功", value: "201" },
+  { label: "400 参数错误", value: "400" },
+  { label: "403 拒绝访问", value: "403" },
+  { label: "404 不存在", value: "404" },
+  { label: "409 冲突", value: "409" },
+  { label: "429 限流", value: "429" },
+  { label: "500 服务异常", value: "500" },
+] as const;
 
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
+  columnFilters: ["action", "statusCode"],
   filters: {
     keyword: stringFilter,
     action: stringFilter,
@@ -53,10 +75,12 @@ export const Route = createFileRoute("/_dashboard/logs/audit")({
 function AuditLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    auditTableSearch.createControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState, updateSearch } = auditTableSearch.createControls(
+    rawSearch,
+    (update) => {
+      void navigate({ search: update });
+    },
+  );
 
   const auditQuery = $api.useQuery("get", "/api/logs/audit", {
     params: {
@@ -78,10 +102,11 @@ function AuditLogsPage() {
   const [selectedLogId, setSelectedLogId] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const columns: ColumnDef<AuditLogItem, unknown>[] = [
+  const columns: DataTableColumnDefList<AuditLogItem> = [
     {
       accessorKey: "createdAt",
-      header: "操作时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="操作时间" />,
+      meta: { label: "操作时间" },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -143,7 +168,8 @@ function AuditLogsPage() {
     },
     {
       accessorKey: "statusCode",
-      header: "状态码",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态码" />,
+      meta: { label: "状态码" },
       cell: ({ row }) => (
         <DictBadge variant={getHttpStatusBadgeVariant(row.original.statusCode)}>
           {row.original.statusCode}
@@ -152,7 +178,8 @@ function AuditLogsPage() {
     },
     {
       accessorKey: "durationMs",
-      header: "耗时",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="耗时" />,
+      meta: { label: "耗时" },
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
           {row.original.durationMs} ms
@@ -215,115 +242,72 @@ function AuditLogsPage() {
       <DataTable
         columns={columns}
         data={items}
+        enableMultiSort={false}
+        enablePagination
         getRowId={(row) => String(row.id)}
         loading={auditQuery.isPending}
-        onPaginationChange={onPaginationChange}
-        onSortingChange={onSortingChange}
-        pagination={{
-          page: auditQuery.data?.page ?? search.page,
-          pageSize: auditQuery.data?.pageSize ?? search.pageSize,
-          total: auditQuery.data?.total ?? 0,
-        }}
-        sorting={sorting}
-        toolbar={
-          <form
-            className="flex flex-wrap items-center gap-2"
-            key={`${search.keyword ?? ""}|${search.action ?? ""}`}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const formData = new FormData(event.currentTarget);
-              const keyword = formData.get("keyword");
-              const action = formData.get("action");
-              updateSearch({
-                page: 1,
-                keyword: typeof keyword === "string" ? keyword : "",
-                action: typeof action === "string" ? action : "",
-              });
-            }}
-          >
-            <input
+        manualFiltering
+        manualPagination
+        manualSorting
+        rowCount={auditQuery.data?.total ?? 0}
+        {...tableState}
+      >
+        <DataTableToolbar>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <DataTableSearch
               aria-label="搜索操作人、路径或 IP"
-              className="h-8 w-52 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              defaultValue={search.keyword ?? ""}
-              name="keyword"
-              placeholder="搜索操作人、路径或 IP..."
-              type="search"
+              placeholder="搜索操作人、路径或 IP…"
             />
-            <input
+            <DataTableSearch
               aria-label="按动作编码筛选"
-              className="h-8 w-44 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              defaultValue={search.action ?? ""}
-              name="action"
+              className="max-w-48"
+              columnId="action"
               placeholder="动作编码（如 system:user）"
-              type="search"
             />
-            <select
-              aria-label="按响应状态码筛选"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                updateSearch({
-                  page: 1,
-                  statusCode: statusCodeFilter.parse(event.target.value),
-                });
-              }}
-              value={search.statusCode !== undefined ? String(search.statusCode) : ""}
+            <DataTableFacetedFilter
+              columnId="statusCode"
+              options={AUDIT_STATUS_CODES}
+              selectionMode="single"
+              showCounts={false}
+              title="状态码"
+            />
+            <label
+              className="inline-flex h-8 items-center gap-2 text-xs"
+              htmlFor="audit-impersonated-only"
             >
-              <option value="">全部状态码</option>
-              <option value="200">200 成功</option>
-              <option value="201">201 创建成功</option>
-              <option value="400">400 参数错误</option>
-              <option value="403">403 拒绝访问</option>
-              <option value="404">404 不存在</option>
-              <option value="409">409 冲突</option>
-              <option value="429">429 限流</option>
-              <option value="500">500 服务异常</option>
-            </select>
-            <select
-              aria-label="是否仅看模拟登录操作"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                updateSearch({
-                  page: 1,
-                  impersonatedOnly: booleanStringFilter.parse(event.target.value),
-                });
-              }}
-              value={search.impersonatedOnly ?? ""}
-            >
-              <option value="">全部操作</option>
-              <option value="true">仅看模拟登录</option>
-            </select>
-            <input
+              <Checkbox
+                checked={search.impersonatedOnly === "true"}
+                id="audit-impersonated-only"
+                onCheckedChange={(checked) =>
+                  updateSearch({ page: 1, impersonatedOnly: checked === true ? "true" : undefined })
+                }
+              />
+              仅看模拟登录
+            </label>
+            <Input
               aria-label="开始日期"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                const value = event.target.value;
-                updateSearch({
-                  page: 1,
-                  startAt: value ? toLocalDayBoundaryIso(value, "start") : undefined,
-                });
-              }}
+              className="h-8 w-auto text-xs md:text-xs"
+              onValueChange={(value) =>
+                updateSearch({ page: 1, startAt: toLocalDayBoundaryIso(value, "start") })
+              }
               type="date"
               value={toLocalDateInputValue(search.startAt)}
             />
-            <input
+            <Input
               aria-label="结束日期"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                const value = event.target.value;
-                updateSearch({
-                  page: 1,
-                  endAt: value ? toLocalDayBoundaryIso(value, "end") : undefined,
-                });
-              }}
+              className="h-8 w-auto text-xs md:text-xs"
+              onValueChange={(value) =>
+                updateSearch({ page: 1, endAt: toLocalDayBoundaryIso(value, "end") })
+              }
               type="date"
               value={toLocalDateInputValue(search.endAt)}
             />
-            <Button size="xs" type="submit" variant="outline">
-              搜索
-            </Button>
-          </form>
-        }
-      />
+          </div>
+          <DataTableViewOptions />
+        </DataTableToolbar>
+        <DataTableContent />
+        <DataTablePagination />
+      </DataTable>
 
       <AuditDiffSheet logId={selectedLogId} onOpenChange={setSheetOpen} open={sheetOpen} />
     </div>

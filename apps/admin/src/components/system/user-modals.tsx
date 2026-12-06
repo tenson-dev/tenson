@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { PasswordInput } from "@workspace/ui/components/password-input";
 import { type SubmitEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -138,13 +139,11 @@ export function CreateUserDialog({
               <label className="block text-sm font-medium" htmlFor="user-create-password">
                 初始密码（至少 8 位）
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="user-create-password"
+              <PasswordInput
+                inputId="user-create-password"
                 minLength={8}
-                onChange={(event) => setPassword(event.target.value)}
+                onValueChange={setPassword}
                 required
-                type="password"
                 value={password}
               />
             </div>
@@ -433,13 +432,11 @@ export function ResetPasswordDialog({
             <label className="block text-sm font-medium" htmlFor="user-reset-password">
               新密码（至少 8 位）
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-              id="user-reset-password"
+            <PasswordInput
+              inputId="user-reset-password"
               minLength={8}
-              onChange={(event) => setNewPassword(event.target.value)}
+              onValueChange={setNewPassword}
               required
-              type="password"
               value={newPassword}
             />
           </div>

@@ -2,6 +2,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { buildTree, DICT_CODES, flattenTreeWithFilter, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { DataTableSearchInput, DataTableToolbar } from "@workspace/ui/components/data-table";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
@@ -56,6 +57,11 @@ function DepartmentsPage() {
     [departments, collapsedIds, keyword],
   );
 
+  const updateKeyword = (value: string) => {
+    const nextKeyword = value.trim();
+    void navigate({ search: nextKeyword ? { keyword: nextKeyword } : {} });
+  };
+
   const toggleCollapse = (id: number) => {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
@@ -104,60 +110,14 @@ function DepartmentsPage() {
         </Can>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <form
-          className="flex flex-wrap items-center gap-2"
-          key={keyword}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const formData = new FormData(event.currentTarget);
-            const value = formData.get("keyword");
-            const raw = typeof value === "string" ? value.trim() : "";
-            void navigate({ search: raw.length > 0 ? { keyword: raw } : {} });
-          }}
-        >
-          <input
-            className="h-9 w-72 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-            defaultValue={keyword}
-            name="keyword"
-            placeholder="搜索部门名称..."
-            type="search"
-          />
-          <Button size="xs" type="submit" variant="outline">
-            搜索
-          </Button>
-          {keyword ? (
-            <Button
-              onClick={() => {
-                void navigate({ search: {} });
-              }}
-              size="xs"
-              type="button"
-              variant="ghost"
-            >
-              清空
-            </Button>
-          ) : null}
-        </form>
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={() => setCollapsedIds(new Set())}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            全部展开
-          </Button>
-          <Button
-            onClick={() => setCollapsedIds(new Set(departments.map((d) => d.id)))}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            全部折叠
-          </Button>
-        </div>
-      </div>
+      <DataTableToolbar>
+        <DataTableSearchInput
+          aria-label="搜索部门名称"
+          onValueChange={updateKeyword}
+          placeholder="搜索部门名称…"
+          value={keyword}
+        />
+      </DataTableToolbar>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full border-collapse text-left text-sm">

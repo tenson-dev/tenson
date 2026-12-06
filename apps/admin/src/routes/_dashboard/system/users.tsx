@@ -1,16 +1,25 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
-import { DataTable } from "@workspace/ui/components/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
 import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
-import { DictSelect, DictTag } from "../../../components/dict-tag";
+import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import { DictTag } from "../../../components/dict-tag";
 import {
   type AssignableRole,
   CreateUserDialog,
@@ -41,6 +50,7 @@ const userStatusFilter = enumFilter(["active", "disabled"] as const);
 
 const usersTableSearch = defineTableSearch({
   sortBy: ["name", "username", "createdAt"] as const,
+  columnFilters: ["status"],
   filters: {
     keyword: stringFilter,
     phone: stringFilter,
@@ -71,10 +81,12 @@ function UsersPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const authz = useAuthz();
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    usersTableSearch.createControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState, updateSearch } = usersTableSearch.createControls(
+    rawSearch,
+    (update) => {
+      void navigate({ search: update });
+    },
+  );
 
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: {
@@ -188,10 +200,11 @@ function UsersPage() {
     );
   };
 
-  const columns: ColumnDef<UserItem, unknown>[] = [
+  const columns: DataTableColumnDefList<UserItem> = [
     {
       accessorKey: "username",
-      header: "用户名",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="用户名" />,
+      meta: { label: "用户名" },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 font-medium">
@@ -208,7 +221,8 @@ function UsersPage() {
     },
     {
       accessorKey: "name",
-      header: "姓名",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="姓名" />,
+      meta: { label: "姓名" },
     },
     {
       accessorKey: "phoneMasked",
@@ -265,6 +279,7 @@ function UsersPage() {
     },
     {
       accessorKey: "banned",
+      id: "status",
       header: "状态",
       enableSorting: false,
       cell: ({ row }) => (
@@ -276,7 +291,8 @@ function UsersPage() {
     },
     {
       accessorKey: "createdAt",
-      header: "创建时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
+      meta: { label: "创建时间" },
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -398,54 +414,33 @@ function UsersPage() {
           <DataTable
             columns={columns}
             data={users}
+            enableMultiSort={false}
+            enablePagination
             getRowId={(row) => row.id}
             loading={usersQuery.isPending}
-            onPaginationChange={onPaginationChange}
-            onSortingChange={onSortingChange}
-            pagination={{
-              page: usersQuery.data?.page ?? search.page,
-              pageSize: usersQuery.data?.pageSize ?? search.pageSize,
-              total: usersQuery.data?.total ?? 0,
-            }}
-            sorting={sorting}
-            toolbar={
-              <form
-                className="flex flex-wrap items-center gap-2"
-                key={search.keyword ?? ""}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const formData = new FormData(event.currentTarget);
-                  const raw = formData.get("keyword");
-                  updateSearch({
-                    page: 1,
-                    keyword: typeof raw === "string" ? raw : "",
-                  });
-                }}
-              >
-                <input
-                  aria-label="搜索用户名、姓名、邮箱或完整手机号"
-                  className="h-8 w-64 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                  defaultValue={search.keyword ?? ""}
-                  name="keyword"
-                  placeholder="搜索用户名、姓名、邮箱或完整手机号..."
-                  type="search"
+            manualFiltering
+            manualPagination
+            manualSorting
+            rowCount={usersQuery.data?.total ?? 0}
+            {...tableState}
+          >
+            <DataTableToolbar>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <DataTableSearch
+                  aria-label="搜索用户名、姓名或邮箱"
+                  placeholder="搜索用户名、姓名或邮箱…"
                 />
-                <DictSelect
-                  allLabel="全部状态"
-                  ariaLabel="按用户状态筛选"
+                <DataTableDictionaryFilter
                   code={DICT_CODES.USER_STATUS}
-                  includeAll
-                  onChange={(nextStatus) =>
-                    updateSearch({ page: 1, status: userStatusFilter.parse(nextStatus) })
-                  }
-                  value={search.status ?? ""}
+                  columnId="status"
+                  title="状态"
                 />
-                <Button size="xs" type="submit" variant="outline">
-                  搜索
-                </Button>
-              </form>
-            }
-          />
+              </div>
+              <DataTableViewOptions />
+            </DataTableToolbar>
+            <DataTableContent />
+            <DataTablePagination />
+          </DataTable>
         </div>
       </div>
 

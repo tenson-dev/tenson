@@ -14,6 +14,7 @@ import {
 describe("Schema-driven URL Search Params codec for DataTable views", () => {
   const usersSearch = defineTableSearch({
     sortBy: ["name", "username", "createdAt"] as const,
+    columnFilters: ["status"],
     filters: {
       keyword: stringFilter,
       deptId: positiveIntFilter,
@@ -23,6 +24,7 @@ describe("Schema-driven URL Search Params codec for DataTable views", () => {
 
   const auditSearch = defineTableSearch({
     sortBy: ["createdAt", "durationMs", "statusCode"] as const,
+    columnFilters: ["statusCode"],
     filters: {
       keyword: stringFilter,
       action: stringFilter,
@@ -140,25 +142,86 @@ describe("Schema-driven URL Search Params codec for DataTable views", () => {
       { id: "name", desc: false },
     ]);
 
-    const history: Array<Record<string, unknown>> = [];
-    const controls = usersSearch.createControls(
-      { page: 3, keyword: "alice", sortBy: "name", sortOrder: "asc" },
-      (next) => {
-        history.push(next);
-      },
-    );
+    let current = usersSearch.validateSearch({
+      page: 3,
+      keyword: "alice",
+      sortBy: "name",
+      sortOrder: "asc",
+    });
+    const history: Array<typeof current> = [];
+    const { tableState } = usersSearch.createControls(current, (update) => {
+      current = update(current);
+      history.push(current);
+    });
 
-    expect(controls.sorting).toEqual([{ id: "name", desc: false }]);
-    controls.onPaginationChange({ page: 4, pageSize: 50 });
-    controls.onSortingChange((prev) => [{ id: prev[0]!.id, desc: !prev[0]!.desc }]);
-    controls.onSortingChange([{ id: "invalidColumn", desc: true }]);
-    controls.onSortingChange([]);
+    expect(tableState.sorting).toEqual([{ id: "name", desc: false }]);
+    expect(tableState.pagination).toEqual({ pageIndex: 2, pageSize: 20 });
+    tableState.onPaginationChange((previous) => ({
+      ...previous,
+      pageIndex: previous.pageIndex + 1,
+    }));
+    tableState.onPaginationChange({ pageIndex: 3, pageSize: 50 });
+    tableState.onSortingChange((previous) =>
+      previous.map((sort) => ({ ...sort, desc: !sort.desc })),
+    );
+    tableState.onSortingChange([{ id: "invalidColumn", desc: true }]);
 
     expect(history).toEqual([
-      { page: 4, pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "asc" },
-      { keyword: "alice", sortBy: "name", sortOrder: "desc" },
-      { keyword: "alice" },
-      { keyword: "alice" },
+      { page: 4, keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      { pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      { pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "desc" },
+      { pageSize: 50, keyword: "alice" },
     ]);
+  });
+
+  it("preserves a recent filter and a department scope when typing or clearing toolbar filters", () => {
+    let current = usersSearch.validateSearch({
+      page: 4,
+      pageSize: 50,
+      deptId: 12,
+      status: "disabled",
+      sortBy: "name",
+      sortOrder: "desc",
+    });
+    const { tableState } = usersSearch.createControls(current, (update) => {
+      current = update(current);
+    });
+
+    expect(tableState.globalFilter).toBe("");
+    expect(tableState.columnFilters).toEqual([{ id: "status", value: "disabled" }]);
+    tableState.onColumnFiltersChange([
+      { id: "status", value: "active" },
+      { id: "deptId", value: "13" },
+    ]);
+    tableState.onGlobalFilterChange("  alice  ");
+    expect(current).toEqual({
+      deptId: 12,
+      keyword: "alice",
+      pageSize: 50,
+      sortBy: "name",
+      sortOrder: "desc",
+      status: "active",
+    });
+
+    tableState.onGlobalFilterChange("");
+    tableState.onColumnFiltersChange([]);
+    expect(current).toEqual({ deptId: 12, pageSize: 50, sortBy: "name", sortOrder: "desc" });
+  });
+
+  it("uses string facet values while keeping numeric status codes in the URL query", () => {
+    let current = auditSearch.validateSearch({
+      page: 3,
+      statusCode: 200,
+      impersonatedOnly: "true",
+    });
+    const { tableState } = auditSearch.createControls(current, (update) => {
+      current = update(current);
+    });
+
+    expect(tableState.columnFilters).toEqual([{ id: "statusCode", value: "200" }]);
+    tableState.onColumnFiltersChange([{ id: "statusCode", value: "403" }]);
+    expect(current).toEqual({ statusCode: 403, impersonatedOnly: "true" });
+    tableState.onColumnFiltersChange([{ id: "statusCode", value: "999" }]);
+    expect(current).toEqual({ impersonatedOnly: "true" });
   });
 });

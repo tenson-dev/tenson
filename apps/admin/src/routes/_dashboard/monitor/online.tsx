@@ -1,10 +1,19 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { buildTree, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
-import { DataTable } from "@workspace/ui/components/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
 import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useMemo, useState } from "react";
@@ -57,10 +66,12 @@ function OnlineSessionsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
 
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    onlineTableSearch.createControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState, updateSearch } = onlineTableSearch.createControls(
+    rawSearch,
+    (update) => {
+      void navigate({ search: update });
+    },
+  );
 
   const onlineQuery = $api.useQuery("get", "/api/monitor/online", {
     params: {
@@ -121,7 +132,7 @@ function OnlineSessionsPage() {
     );
   };
 
-  const columns: ColumnDef<OnlineSessionItem, unknown>[] = [
+  const columns: DataTableColumnDefList<OnlineSessionItem> = [
     {
       id: "user",
       header: "在线用户",
@@ -183,7 +194,8 @@ function OnlineSessionsPage() {
     },
     {
       accessorKey: "createdAt",
-      header: "登录时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="登录时间" />,
+      meta: { label: "登录时间" },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -192,7 +204,8 @@ function OnlineSessionsPage() {
     },
     {
       accessorKey: "expiresAt",
-      header: "过期时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="过期时间" />,
+      meta: { label: "过期时间" },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.expiresAt)}
@@ -302,55 +315,44 @@ function OnlineSessionsPage() {
           <DataTable
             columns={columns}
             data={items}
+            enableMultiSort={false}
+            enablePagination
             getRowId={(row) => row.sessionId}
             loading={onlineQuery.isPending}
-            onPaginationChange={onPaginationChange}
-            onSortingChange={onSortingChange}
-            pagination={{
-              page: onlineQuery.data?.page ?? search.page,
-              pageSize: onlineQuery.data?.pageSize ?? search.pageSize,
-              total: onlineQuery.data?.total ?? 0,
-            }}
-            sorting={sorting}
-            toolbar={
-              <form
-                className="flex flex-wrap items-center gap-2"
-                key={search.keyword ?? ""}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const formData = new FormData(event.currentTarget);
-                  const raw = formData.get("keyword");
-                  updateSearch({ page: 1, keyword: typeof raw === "string" ? raw : "" });
-                }}
-              >
-                <input
+            manualFiltering
+            manualPagination
+            manualSorting
+            rowCount={onlineQuery.data?.total ?? 0}
+            {...tableState}
+          >
+            <DataTableToolbar>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <DataTableSearch
                   aria-label="搜索用户名、姓名、邮箱或来源 IP"
-                  className="h-8 w-64 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                  defaultValue={search.keyword ?? ""}
-                  name="keyword"
-                  placeholder="搜索用户名、姓名或来源 IP..."
-                  type="search"
+                  placeholder="搜索用户名、姓名或来源 IP…"
                 />
-                <select
-                  aria-label="是否仅看模拟登录会话"
-                  className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                  onChange={(event) => {
-                    updateSearch({
-                      page: 1,
-                      impersonatedOnly: booleanStringFilter.parse(event.target.value),
-                    });
-                  }}
-                  value={search.impersonatedOnly ?? ""}
+                <label
+                  className="inline-flex h-8 items-center gap-2 text-xs"
+                  htmlFor="online-impersonated-only"
                 >
-                  <option value="">全部会话</option>
-                  <option value="true">仅看模拟登录</option>
-                </select>
-                <Button size="xs" type="submit" variant="outline">
-                  搜索
-                </Button>
-              </form>
-            }
-          />
+                  <Checkbox
+                    checked={search.impersonatedOnly === "true"}
+                    id="online-impersonated-only"
+                    onCheckedChange={(checked) =>
+                      updateSearch({
+                        page: 1,
+                        impersonatedOnly: checked === true ? "true" : undefined,
+                      })
+                    }
+                  />
+                  仅看模拟登录
+                </label>
+              </div>
+              <DataTableViewOptions />
+            </DataTableToolbar>
+            <DataTableContent />
+            <DataTablePagination />
+          </DataTable>
         </div>
       </div>
 

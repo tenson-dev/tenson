@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
+import { PasswordInput } from "@workspace/ui/components/password-input";
 import { type SubmitEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -156,16 +157,15 @@ function LoginPage() {
           <label className="block text-sm font-medium" htmlFor="login-password">
             密码
           </label>
-          <input
+          <PasswordInput
             autoComplete="current-password"
-            className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
             disabled={submitting}
-            id="login-password"
+            inputId="login-password"
             name="password"
-            onChange={(event) => setPassword(event.target.value)}
+            onValueChange={setPassword}
             placeholder="请输入密码"
             required
-            type="password"
+            size="lg"
             value={password}
           />
         </div>

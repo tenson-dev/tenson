@@ -1,14 +1,23 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
-import { DataTable } from "@workspace/ui/components/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
-import { DictSelect, DictTag } from "../../../components/dict-tag";
+import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import { DictTag } from "../../../components/dict-tag";
 import {
   DATA_SCOPE_LABELS,
   type PermissionCatalogItem,
@@ -32,6 +41,7 @@ const roleStatusFilter = enumFilter(["active", "disabled"] as const);
 
 const rolesTableSearch = defineTableSearch({
   sortBy: ["createdAt", "name", "code", "id"] as const,
+  columnFilters: ["status"],
   filters: {
     keyword: stringFilter,
     status: roleStatusFilter,
@@ -53,10 +63,9 @@ function RolesPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    rolesTableSearch.createControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState } = rolesTableSearch.createControls(rawSearch, (update) => {
+    void navigate({ search: update });
+  });
 
   const rolesQuery = $api.useQuery("get", "/api/roles", {
     params: {
@@ -104,10 +113,11 @@ function RolesPage() {
     );
   };
 
-  const columns: ColumnDef<RoleItem, unknown>[] = [
+  const columns: DataTableColumnDefList<RoleItem> = [
     {
       accessorKey: "name",
-      header: "角色名称",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="角色名称" />,
+      meta: { label: "角色名称" },
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           <span className="font-medium">{row.original.name}</span>
@@ -121,7 +131,8 @@ function RolesPage() {
     },
     {
       accessorKey: "code",
-      header: "角色编码",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="角色编码" />,
+      meta: { label: "角色编码" },
       cell: ({ row }) => <code className="text-xs text-muted-foreground">{row.original.code}</code>,
     },
     {
@@ -163,7 +174,8 @@ function RolesPage() {
     },
     {
       accessorKey: "createdAt",
-      header: "创建时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
+      meta: { label: "创建时间" },
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -239,50 +251,30 @@ function RolesPage() {
       <DataTable
         columns={columns}
         data={roles}
+        enableMultiSort={false}
+        enablePagination
         getRowId={(row) => String(row.id)}
         loading={rolesQuery.isPending}
-        onPaginationChange={onPaginationChange}
-        onSortingChange={onSortingChange}
-        pagination={{
-          page: rolesQuery.data?.page ?? search.page,
-          pageSize: rolesQuery.data?.pageSize ?? search.pageSize,
-          total: rolesQuery.data?.total ?? 0,
-        }}
-        sorting={sorting}
-        toolbar={
-          <form
-            className="flex flex-wrap items-center gap-2"
-            key={search.keyword ?? ""}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const formData = new FormData(event.currentTarget);
-              const value = formData.get("keyword");
-              updateSearch({ page: 1, keyword: typeof value === "string" ? value : "" });
-            }}
-          >
-            <input
-              className="h-8 w-56 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              defaultValue={search.keyword ?? ""}
-              name="keyword"
-              placeholder="搜索角色名称或编码..."
-              type="search"
-            />
-            <DictSelect
-              allLabel="全部状态"
-              ariaLabel="按状态筛选"
+        manualFiltering
+        manualPagination
+        manualSorting
+        rowCount={rolesQuery.data?.total ?? 0}
+        {...tableState}
+      >
+        <DataTableToolbar>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <DataTableSearch aria-label="搜索角色名称或编码" placeholder="搜索角色名称或编码…" />
+            <DataTableDictionaryFilter
               code={DICT_CODES.COMMON_STATUS}
-              includeAll
-              onChange={(nextStatus) =>
-                updateSearch({ page: 1, status: roleStatusFilter.parse(nextStatus) })
-              }
-              value={search.status ?? ""}
+              columnId="status"
+              title="状态"
             />
-            <Button size="xs" type="submit" variant="outline">
-              搜索
-            </Button>
-          </form>
-        }
-      />
+          </div>
+          <DataTableViewOptions />
+        </DataTableToolbar>
+        <DataTableContent />
+        <DataTablePagination />
+      </DataTable>
 
       <RoleFormDialog
         deptTreeOptions={deptTreeOptions}

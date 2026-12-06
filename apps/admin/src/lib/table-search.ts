@@ -1,4 +1,10 @@
-import type { OnChangeFn, SortingState } from "@tanstack/react-table";
+import {
+  type ColumnFiltersState,
+  functionalUpdate,
+  type OnChangeFn,
+  type PaginationState,
+  type SortingState,
+} from "@tanstack/react-table";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 20;
@@ -122,13 +128,24 @@ export interface TableSearchDefinition<TSortBy extends string, TFilters extends 
   validateSearch: (raw: Record<string, unknown>) => SerializedTableSearch<TSortBy, TFilters>;
   createControls: (
     rawSearch: Record<string, unknown>,
-    navigateSearch: (next: SerializedTableSearch<TSortBy, TFilters>) => void,
+    navigateSearch: (
+      update: (
+        current: SerializedTableSearch<TSortBy, TFilters>,
+      ) => SerializedTableSearch<TSortBy, TFilters>,
+    ) => void,
   ) => {
     search: TableSearchState<TSortBy, TFilters>;
-    sorting: SortingState;
     updateSearch: (patch: Partial<TableSearchState<TSortBy, TFilters>>) => void;
-    onPaginationChange: (next: { page: number; pageSize: number }) => void;
-    onSortingChange: OnChangeFn<SortingState>;
+    tableState: {
+      columnFilters: ColumnFiltersState;
+      globalFilter: string;
+      pagination: PaginationState;
+      sorting: SortingState;
+      onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
+      onGlobalFilterChange: OnChangeFn<string>;
+      onPaginationChange: OnChangeFn<PaginationState>;
+      onSortingChange: OnChangeFn<SortingState>;
+    };
   };
 }
 
@@ -143,12 +160,14 @@ export function defineTableSearch<
 >(config: {
   sortBy?: TSortBy;
   filters?: TFilters;
+  columnFilters?: readonly (keyof TFilters & string)[];
 }): TableSearchDefinition<TSortBy[number], TFilters> {
   type SortKey = TSortBy[number];
   type State = TableSearchState<SortKey, TFilters>;
   type Serialized = SerializedTableSearch<SortKey, TFilters>;
 
   const allowedSortBy = new Set<string>(config.sortBy ?? []);
+  const columnFilterKeys = config.columnFilters ?? [];
   const filterEntries = Object.entries(config.filters ?? {}) as Array<
     [keyof TFilters & string, SearchFieldCodec<unknown>]
   >;
@@ -219,42 +238,85 @@ export function defineTableSearch<
     return serialize(parse(raw));
   }
 
+  function buildColumnFilters(search: State): ColumnFiltersState {
+    return columnFilterKeys.flatMap((id) => {
+      const value = search[id];
+      return value === undefined ? [] : [{ id, value: String(value) }];
+    });
+  }
+
+  function buildPaginationState(search: State): PaginationState {
+    return { pageIndex: search.page - 1, pageSize: search.pageSize };
+  }
+
   function createControls(
     rawSearch: Record<string, unknown>,
-    navigateSearch: (next: Serialized) => void,
+    navigateSearch: (update: (current: Serialized) => Serialized) => void,
   ) {
     const search = parse(rawSearch);
-    const sorting = buildSortingState(search);
 
-    const updateSearch = (patch: Partial<State>) => {
-      navigateSearch(
-        serialize({
-          ...search,
-          ...patch,
-        }),
-      );
+    const updateSearch = (
+      patch: Partial<State> | ((current: State) => Record<string, unknown>),
+    ) => {
+      // A debounced search must preserve filters changed after the input event.
+      navigateSearch((raw) => {
+        const current = parse(raw);
+        const next = typeof patch === "function" ? patch(current) : patch;
+        return serialize({ ...current, ...next });
+      });
     };
 
-    const onPaginationChange = ({ page, pageSize }: { page: number; pageSize: number }) => {
-      updateSearch({ page, pageSize } as Partial<State>);
+    const onGlobalFilterChange: OnChangeFn<string> = (updater) => {
+      updateSearch((current) => ({
+        keyword: functionalUpdate(updater, stringFilter.parse(current.keyword) ?? ""),
+        page: 1,
+      }));
+    };
+
+    const onColumnFiltersChange: OnChangeFn<ColumnFiltersState> = (updater) => {
+      updateSearch((current) => {
+        const next = functionalUpdate(updater, buildColumnFilters(current));
+        const values = new Map(next.map(({ id, value }) => [id, value]));
+        const filters = Object.fromEntries(columnFilterKeys.map((id) => [id, values.get(id)]));
+        return { ...filters, page: 1 };
+      });
+    };
+
+    const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
+      updateSearch((current) => {
+        const pagination = buildPaginationState(current);
+        const { pageIndex, pageSize } = functionalUpdate(updater, pagination);
+        return {
+          page: pageSize === pagination.pageSize ? pageIndex + 1 : 1,
+          pageSize,
+        };
+      });
     };
 
     const onSortingChange: OnChangeFn<SortingState> = (updater) => {
-      const next = typeof updater === "function" ? updater(sorting) : updater;
-      const first = next[0];
-      updateSearch({
-        page: 1,
-        sortBy: parseSortBy(first?.id),
-        sortOrder: first ? (first.desc ? "desc" : "asc") : "desc",
-      } as Partial<State>);
+      updateSearch((current) => {
+        const [first] = functionalUpdate(updater, buildSortingState(current));
+        return {
+          page: 1,
+          sortBy: parseSortBy(first?.id),
+          sortOrder: first?.desc === false ? "asc" : "desc",
+        };
+      });
     };
 
     return {
       search,
-      sorting,
       updateSearch,
-      onPaginationChange,
-      onSortingChange,
+      tableState: {
+        columnFilters: buildColumnFilters(search),
+        globalFilter: stringFilter.parse(search.keyword) ?? "",
+        pagination: buildPaginationState(search),
+        sorting: buildSortingState(search),
+        onColumnFiltersChange,
+        onGlobalFilterChange,
+        onPaginationChange,
+        onSortingChange,
+      },
     };
   }
 

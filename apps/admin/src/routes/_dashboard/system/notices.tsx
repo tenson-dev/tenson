@@ -1,14 +1,24 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import { DICT_CODES, NOTICE_STATUSES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
-import { DataTable } from "@workspace/ui/components/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTableFacetedFilter,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
-import { DictSelect, DictTag } from "../../../components/dict-tag";
+import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import { DictTag } from "../../../components/dict-tag";
 import {
   NOTICE_INVALIDATE_KEYS,
   NoticeFormDialog,
@@ -28,6 +38,7 @@ const noticeStatusFilter = enumFilter(["draft", "published"] as const);
 
 const noticesTableSearch = defineTableSearch({
   sortBy: ["title", "publishedAt", "createdAt", "updatedAt", "id"] as const,
+  columnFilters: ["noticeType", "status"],
   filters: {
     keyword: stringFilter,
     noticeType: noticeTypeFilter,
@@ -49,10 +60,9 @@ export const Route = createFileRoute("/_dashboard/system/notices")({
 function NoticesPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    noticesTableSearch.createControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState } = noticesTableSearch.createControls(rawSearch, (update) => {
+    void navigate({ search: update });
+  });
 
   const noticesQuery = $api.useQuery("get", "/api/notices", {
     params: {
@@ -124,10 +134,11 @@ function NoticesPage() {
     );
   };
 
-  const columns: ColumnDef<NoticeItem, unknown>[] = [
+  const columns: DataTableColumnDefList<NoticeItem> = [
     {
       accessorKey: "title",
-      header: "标题",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="标题" />,
+      meta: { label: "标题" },
       cell: ({ row }) => (
         <button
           className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
@@ -170,7 +181,8 @@ function NoticesPage() {
     },
     {
       accessorKey: "publishedAt",
-      header: "发布时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="发布时间" />,
+      meta: { label: "发布时间" },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>
@@ -291,69 +303,40 @@ function NoticesPage() {
       <DataTable
         columns={columns}
         data={notices}
+        enableMultiSort={false}
+        enablePagination
         getRowId={(row) => String(row.id)}
         loading={noticesQuery.isPending}
-        onPaginationChange={onPaginationChange}
-        onSortingChange={onSortingChange}
-        pagination={{
-          page: noticesQuery.data?.page ?? search.page,
-          pageSize: noticesQuery.data?.pageSize ?? search.pageSize,
-          total: noticesQuery.data?.total ?? 0,
-        }}
-        sorting={sorting}
-        toolbar={
-          <form
-            className="flex flex-wrap items-center gap-2"
-            key={search.keyword ?? ""}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const formData = new FormData(event.currentTarget);
-              const value = formData.get("keyword");
-              updateSearch({ page: 1, keyword: typeof value === "string" ? value : "" });
-            }}
-          >
-            <input
-              aria-label="搜索通知公告标题"
-              className="h-8 w-60 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              defaultValue={search.keyword ?? ""}
-              name="keyword"
-              placeholder="搜索公告标题..."
-              type="search"
-            />
-            <DictSelect
-              allLabel="全部类型"
-              ariaLabel="按公告类型筛选"
+        manualFiltering
+        manualPagination
+        manualSorting
+        rowCount={noticesQuery.data?.total ?? 0}
+        {...tableState}
+      >
+        <DataTableToolbar>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <DataTableSearch aria-label="搜索通知公告标题" placeholder="搜索公告标题…" />
+            <DataTableDictionaryFilter
               code={DICT_CODES.NOTICE_TYPE}
-              includeAll
-              onChange={(nextType) =>
-                updateSearch({
-                  page: 1,
-                  noticeType: noticeTypeFilter.parse(nextType),
-                })
-              }
-              value={search.noticeType ?? ""}
+              columnId="noticeType"
+              title="公告类型"
             />
-            <select
-              aria-label="按发布状态筛选"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                updateSearch({
-                  page: 1,
-                  status: noticeStatusFilter.parse(event.target.value),
-                });
-              }}
-              value={search.status ?? ""}
-            >
-              <option value="">全部状态</option>
-              <option value="draft">草稿</option>
-              <option value="published">已发布</option>
-            </select>
-            <Button size="xs" type="submit" variant="outline">
-              搜索
-            </Button>
-          </form>
-        }
-      />
+            <DataTableFacetedFilter
+              columnId="status"
+              options={[
+                { label: "草稿", value: NOTICE_STATUSES.DRAFT },
+                { label: "已发布", value: NOTICE_STATUSES.PUBLISHED },
+              ]}
+              selectionMode="single"
+              showCounts={false}
+              title="发布状态"
+            />
+          </div>
+          <DataTableViewOptions />
+        </DataTableToolbar>
+        <DataTableContent />
+        <DataTablePagination />
+      </DataTable>
 
       <NoticeFormDialog
         editing={editingNotice}

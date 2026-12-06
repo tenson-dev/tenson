@@ -1,11 +1,21 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { DataTable } from "@workspace/ui/components/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
+import { Input } from "@workspace/ui/components/input";
 
-import { DictSelect, DictTag } from "../../../components/dict-tag";
+import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import { DictTag } from "../../../components/dict-tag";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime, toLocalDateInputValue, toLocalDayBoundaryIso } from "../../../lib/date";
@@ -23,6 +33,7 @@ const loginStatusFilter = enumFilter(["success", "failure"] as const);
 
 const loginTableSearch = defineTableSearch({
   sortBy: ["createdAt", "status"] as const,
+  columnFilters: ["status"],
   filters: {
     keyword: stringFilter,
     status: loginStatusFilter,
@@ -45,10 +56,12 @@ export const Route = createFileRoute("/_dashboard/logs/login")({
 function LoginLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    loginTableSearch.createControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState, updateSearch } = loginTableSearch.createControls(
+    rawSearch,
+    (update) => {
+      void navigate({ search: update });
+    },
+  );
 
   const loginLogsQuery = $api.useQuery("get", "/api/logs/login", {
     params: {
@@ -66,10 +79,11 @@ function LoginLogsPage() {
 
   const items = loginLogsQuery.data?.items ?? EMPTY_LOGIN_LOGS;
 
-  const columns: ColumnDef<LoginLogItem, unknown>[] = [
+  const columns: DataTableColumnDefList<LoginLogItem> = [
     {
       accessorKey: "createdAt",
-      header: "登录时间",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="登录时间" />,
+      meta: { label: "登录时间" },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -91,7 +105,8 @@ function LoginLogsPage() {
     },
     {
       accessorKey: "status",
-      header: "结果",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="结果" />,
+      meta: { label: "结果" },
       cell: ({ row }) => <DictTag code={DICT_CODES.LOGIN_STATUS} value={row.original.status} />,
     },
     {
@@ -156,83 +171,51 @@ function LoginLogsPage() {
       <DataTable
         columns={columns}
         data={items}
+        enableMultiSort={false}
+        enablePagination
         getRowId={(row) => String(row.id)}
         loading={loginLogsQuery.isPending}
-        onPaginationChange={onPaginationChange}
-        onSortingChange={onSortingChange}
-        pagination={{
-          page: loginLogsQuery.data?.page ?? search.page,
-          pageSize: loginLogsQuery.data?.pageSize ?? search.pageSize,
-          total: loginLogsQuery.data?.total ?? 0,
-        }}
-        sorting={sorting}
-        toolbar={
-          <form
-            className="flex flex-wrap items-center gap-2"
-            key={search.keyword ?? ""}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const formData = new FormData(event.currentTarget);
-              const keyword = formData.get("keyword");
-              updateSearch({
-                page: 1,
-                keyword: typeof keyword === "string" ? keyword : "",
-              });
-            }}
-          >
-            <input
+        manualFiltering
+        manualPagination
+        manualSorting
+        rowCount={loginLogsQuery.data?.total ?? 0}
+        {...tableState}
+      >
+        <DataTableToolbar>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <DataTableSearch
               aria-label="搜索用户名、IP 或失败原因"
-              className="h-8 w-56 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              defaultValue={search.keyword ?? ""}
-              name="keyword"
-              placeholder="搜索用户名、IP 或失败原因..."
-              type="search"
+              placeholder="搜索用户名、IP 或失败原因…"
             />
-            <DictSelect
-              allLabel="全部结果"
-              ariaLabel="按登录结果筛选"
+            <DataTableDictionaryFilter
               code={DICT_CODES.LOGIN_STATUS}
-              includeAll
-              onChange={(value) => {
-                updateSearch({
-                  page: 1,
-                  status: loginStatusFilter.parse(value),
-                });
-              }}
-              value={search.status ?? ""}
+              columnId="status"
+              title="登录结果"
             />
-            <input
+            <Input
               aria-label="开始日期"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                const value = event.target.value;
-                updateSearch({
-                  page: 1,
-                  startAt: value ? toLocalDayBoundaryIso(value, "start") : undefined,
-                });
-              }}
+              className="h-8 w-auto text-xs md:text-xs"
+              onValueChange={(value) =>
+                updateSearch({ page: 1, startAt: toLocalDayBoundaryIso(value, "start") })
+              }
               type="date"
               value={toLocalDateInputValue(search.startAt)}
             />
-            <input
+            <Input
               aria-label="结束日期"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                const value = event.target.value;
-                updateSearch({
-                  page: 1,
-                  endAt: value ? toLocalDayBoundaryIso(value, "end") : undefined,
-                });
-              }}
+              className="h-8 w-auto text-xs md:text-xs"
+              onValueChange={(value) =>
+                updateSearch({ page: 1, endAt: toLocalDayBoundaryIso(value, "end") })
+              }
               type="date"
               value={toLocalDateInputValue(search.endAt)}
             />
-            <Button size="xs" type="submit" variant="outline">
-              搜索
-            </Button>
-          </form>
-        }
-      />
+          </div>
+          <DataTableViewOptions />
+        </DataTableToolbar>
+        <DataTableContent />
+        <DataTablePagination />
+      </DataTable>
     </div>
   );
 }

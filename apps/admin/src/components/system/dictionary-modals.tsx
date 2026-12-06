@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { NumberInput } from "@workspace/ui/components/number-input";
 import { type SubmitEvent, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
@@ -204,7 +205,7 @@ export function DictItemFormDialog({
   const [label, setLabel] = useState(editing?.label ?? "");
   const [value, setValue] = useState(editing?.value ?? "");
   const [tagVariant, setTagVariant] = useState<DictTagVariant>(editing?.tagVariant ?? "default");
-  const [sortOrder, setSortOrder] = useState(String(editing?.sortOrder ?? 0));
+  const [sortOrder, setSortOrder] = useState<number | null>(editing?.sortOrder ?? 0);
   const [isDefault, setIsDefault] = useState(editing?.isDefault ?? false);
   const [status, setStatus] = useState<"active" | "disabled">(editing?.status ?? "active");
   const [remark, setRemark] = useState(editing?.remark ?? "");
@@ -220,7 +221,7 @@ export function DictItemFormDialog({
       DICT_LOOKUP_INVALIDATE_KEY,
     ] as const;
 
-    const parsedSort = Number.parseInt(sortOrder, 10) || 0;
+    const parsedSort = sortOrder ?? 0;
     if (editing) {
       await action.run(
         (api) =>
@@ -351,13 +352,13 @@ export function DictItemFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-item-sort">
                 排序值
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="dict-item-sort"
+              <NumberInput
+                controls="stacked"
+                inputId="dict-item-sort"
                 max={999999}
                 min={0}
-                onChange={(event) => setSortOrder(event.target.value)}
-                type="number"
+                onValueChange={setSortOrder}
+                smallStep={1}
                 value={sortOrder}
               />
             </div>

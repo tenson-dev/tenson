@@ -17,7 +17,7 @@ describe("Spec 04-04 — Shared @workspace/ui Tiptap 3 JSON RichTextEditor & Ric
       <RichTextEditor onChange={() => {}} placeholder="请输入公告正文..." value={SAMPLE_DOC} />,
     );
     expect(html).toContain('data-slot="rich-text-editor"');
-    expect(html).toContain('role="toolbar"');
+    expect(html).toContain('aria-busy="true"');
     expect(html).toContain("请输入公告正文...");
     expect(html).not.toContain('type="url"');
   });
