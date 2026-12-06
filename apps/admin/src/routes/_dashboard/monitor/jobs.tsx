@@ -61,6 +61,8 @@ function ScheduledJobsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdateJob = useHasPermission(PERMISSIONS.MONITOR_JOB_UPDATE);
   const canDeleteJob = useHasPermission(PERMISSIONS.MONITOR_JOB_DELETE);
+  const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN);
+  const canViewJobLogs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
 
   const { search, tableState } = jobsTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
@@ -90,7 +92,10 @@ function ScheduledJobsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const statusAction = useApiAction();
+  const runAction = useApiAction();
   const deleteAction = useApiAction();
+  const [runTarget, setRunTarget] = useState<ScheduledJobItem | null>(null);
+  const [runConfirmOpen, setRunConfirmOpen] = useState(false);
 
   const handlerFilterOptions = useMemo(
     () =>
@@ -130,6 +135,22 @@ function ScheduledJobsPage() {
             ? `已恢复定时任务「${job.name}」并同步至 BullMQ 调度器`
             : `已暂停定时任务「${job.name}」并从 BullMQ 调度器移除`,
         invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
+      },
+    );
+  };
+
+  const handleConfirmRun = async () => {
+    if (!runTarget) return;
+    await runAction.run(
+      (api) =>
+        api.POST("/api/monitor/jobs/{id}/run", {
+          params: { path: { id: runTarget.id } },
+        }),
+      {
+        fallbackError: "立即执行定时任务失败",
+        successMessage: `已投递「${runTarget.name}」立即执行一次，稍后可在任务日志中查看结果`,
+        invalidateKeys: [["get", "/api/monitor/job-logs"]],
+        onSuccess: () => setRunConfirmOpen(false),
       },
     );
   };
@@ -273,6 +294,16 @@ function ScheduledJobsPage() {
       maxInline: 2,
       actions: [
         {
+          id: "run-now",
+          label: "立即执行",
+          hidden: !canRunJob,
+          disabled: runAction.pending,
+          onSelect: (targetRow) => {
+            setRunTarget(targetRow.original);
+            setRunConfirmOpen(true);
+          },
+        },
+        {
           id: "pause",
           label: "暂停",
           hidden: (targetRow) =>
@@ -290,6 +321,17 @@ function ScheduledJobsPage() {
           disabled: statusAction.pending,
           onSelect: (targetRow) => {
             void handleToggleStatus(targetRow.original);
+          },
+        },
+        {
+          id: "logs",
+          label: "查看日志",
+          hidden: !canViewJobLogs,
+          onSelect: (targetRow) => {
+            void navigate({
+              to: "/monitor/job-logs",
+              search: { jobId: targetRow.original.id, page: 1 },
+            });
           },
         },
         {
@@ -408,6 +450,20 @@ function ScheduledJobsPage() {
           open={dialogOpen}
         />
       ) : null}
+
+      <ConfirmDialog
+        confirmText="立即执行"
+        description={
+          runTarget
+            ? `确定立即手动触发一次定时任务「${runTarget.name}」(${runTarget.handlerKey}) 吗？本次执行将标记为手动触发并写入任务日志。`
+            : undefined
+        }
+        loading={runAction.pending}
+        onConfirm={handleConfirmRun}
+        onOpenChange={setRunConfirmOpen}
+        open={runConfirmOpen}
+        title="立即执行定时任务"
+      />
 
       <ConfirmDialog
         confirmText="确认删除"

@@ -2,6 +2,8 @@ import { z } from "@hono/zod-openapi";
 import {
   DEFAULT_JOB_GROUP,
   DEFAULT_JOB_RETRY_ATTEMPTS,
+  JOB_LOG_STATUS_VALUES,
+  JOB_TRIGGER_TYPE_VALUES,
   MAX_JOB_RETRY_ATTEMPTS,
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
@@ -10,6 +12,8 @@ import {
 } from "@workspace/shared";
 
 export const scheduledJobStatusSchema = z.enum(SCHEDULED_JOB_STATUS_VALUES);
+export const jobTriggerTypeSchema = z.enum(JOB_TRIGGER_TYPE_VALUES);
+export const jobLogStatusSchema = z.enum(JOB_LOG_STATUS_VALUES);
 
 export const jobHandlerDescriptorSchema = z
   .object({
@@ -136,3 +140,65 @@ export const deleteScheduledJobResponseSchema = z
     id: z.number().int().positive(),
   })
   .openapi("DeleteScheduledJobResponse");
+
+export const triggerJobRunResponseSchema = z
+  .object({
+    queued: z.boolean(),
+    jobId: z.number().int().positive(),
+    bullJobId: z.string(),
+    triggerType: jobTriggerTypeSchema,
+  })
+  .openapi("TriggerJobRunResponse");
+
+export const jobLogIdParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const jobLogItemSchema = z
+  .object({
+    id: z.number().int().positive(),
+    jobId: z.number().int().positive(),
+    jobName: z.string().nullable(),
+    jobGroup: z.string().nullable(),
+    handlerKey: z.string(),
+    triggerType: jobTriggerTypeSchema,
+    status: jobLogStatusSchema,
+    durationMs: z.number().int().nonnegative().nullable(),
+    resultSummary: z.string().nullable(),
+    startedAt: z.string(),
+    finishedAt: z.string().nullable(),
+  })
+  .openapi("JobLogItem");
+
+export type JobLogItemDto = z.infer<typeof jobLogItemSchema>;
+
+export const jobLogDetailSchema = jobLogItemSchema
+  .extend({
+    errorStack: z.string().nullable(),
+  })
+  .openapi("JobLogDetail");
+
+export type JobLogDetailDto = z.infer<typeof jobLogDetailSchema>;
+
+export const listJobLogsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  jobId: z.coerce.number().int().positive().optional(),
+  handlerKey: z.string().trim().max(64).optional(),
+  triggerType: jobTriggerTypeSchema.optional(),
+  status: jobLogStatusSchema.optional(),
+  keyword: z.string().trim().max(100).optional(),
+  startedFrom: z.iso.datetime({ offset: true }).optional(),
+  startedTo: z.iso.datetime({ offset: true }).optional(),
+});
+
+export type ListJobLogsInput = z.infer<typeof listJobLogsQuerySchema>;
+
+export const listJobLogsResponseSchema = z
+  .object({
+    items: z.array(jobLogItemSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+  })
+  .openapi("ListJobLogsResponse");

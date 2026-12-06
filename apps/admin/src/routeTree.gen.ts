@@ -17,6 +17,7 @@ import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
 import { Route as DashboardMonitorCacheRouteImport } from './routes/_dashboard/monitor/cache'
+import { Route as DashboardMonitorJobLogsRouteImport } from './routes/_dashboard/monitor/job-logs'
 import { Route as DashboardMonitorJobsRouteImport } from './routes/_dashboard/monitor/jobs'
 import { Route as DashboardMonitorOnlineRouteImport } from './routes/_dashboard/monitor/online'
 import { Route as DashboardMonitorServerRouteImport } from './routes/_dashboard/monitor/server'
@@ -63,6 +64,11 @@ const DashboardLogsLoginRoute = DashboardLogsLoginRouteImport.update({
 const DashboardMonitorCacheRoute = DashboardMonitorCacheRouteImport.update({
   id: '/monitor/cache',
   path: '/monitor/cache',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardMonitorJobLogsRoute = DashboardMonitorJobLogsRouteImport.update({
+  id: '/monitor/job-logs',
+  path: '/monitor/job-logs',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardMonitorJobsRoute = DashboardMonitorJobsRouteImport.update({
@@ -120,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
+  '/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
+  '/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
@@ -157,6 +165,7 @@ export interface FileRoutesById {
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
   '/_dashboard/monitor/cache': typeof DashboardMonitorCacheRoute
+  '/_dashboard/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/_dashboard/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/_dashboard/monitor/online': typeof DashboardMonitorOnlineRoute
   '/_dashboard/monitor/server': typeof DashboardMonitorServerRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
+    | '/monitor/job-logs'
     | '/monitor/jobs'
     | '/monitor/online'
     | '/monitor/server'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
+    | '/monitor/job-logs'
     | '/monitor/jobs'
     | '/monitor/online'
     | '/monitor/server'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
     | '/_dashboard/monitor/cache'
+    | '/_dashboard/monitor/job-logs'
     | '/_dashboard/monitor/jobs'
     | '/_dashboard/monitor/online'
     | '/_dashboard/monitor/server'
@@ -284,6 +296,13 @@ declare module '@tanstack/react-router' {
       path: '/monitor/cache'
       fullPath: '/monitor/cache'
       preLoaderRoute: typeof DashboardMonitorCacheRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/monitor/job-logs': {
+      id: '/_dashboard/monitor/job-logs'
+      path: '/monitor/job-logs'
+      fullPath: '/monitor/job-logs'
+      preLoaderRoute: typeof DashboardMonitorJobLogsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/monitor/jobs': {
@@ -370,6 +389,7 @@ interface DashboardRouteRouteChildren {
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
   DashboardLogsLoginRoute: typeof DashboardLogsLoginRoute
   DashboardMonitorCacheRoute: typeof DashboardMonitorCacheRoute
+  DashboardMonitorJobLogsRoute: typeof DashboardMonitorJobLogsRoute
   DashboardMonitorJobsRoute: typeof DashboardMonitorJobsRoute
   DashboardMonitorOnlineRoute: typeof DashboardMonitorOnlineRoute
   DashboardMonitorServerRoute: typeof DashboardMonitorServerRoute
@@ -387,6 +407,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,
   DashboardLogsLoginRoute: DashboardLogsLoginRoute,
   DashboardMonitorCacheRoute: DashboardMonitorCacheRoute,
+  DashboardMonitorJobLogsRoute: DashboardMonitorJobLogsRoute,
   DashboardMonitorJobsRoute: DashboardMonitorJobsRoute,
   DashboardMonitorOnlineRoute: DashboardMonitorOnlineRoute,
   DashboardMonitorServerRoute: DashboardMonitorServerRoute,

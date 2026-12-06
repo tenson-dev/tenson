@@ -136,6 +136,7 @@ export interface ScheduledJobsQueueHandle {
   /** Lazily instantiates and registers the BullMQ Queue so static OpenAPI export never opens a Redis socket. */
   getQueue: () => Queue<ScheduledJobQueuePayload>;
   upsertJob: (job: ScheduledJobSyncTarget) => Promise<void>;
+  enqueueManualRun: (job: ScheduledJobSyncTarget) => Promise<{ bullJobId: string }>;
   removeJob: (jobId: number) => Promise<boolean>;
   listSchedulerKeys: () => Promise<string[]>;
   removeSchedulerByKey: (schedulerKey: string) => Promise<boolean>;
@@ -196,6 +197,28 @@ export function createScheduledJobsQueueHandle(
           },
         },
       );
+    },
+
+    async enqueueManualRun(job: ScheduledJobSyncTarget): Promise<{ bullJobId: string }> {
+      const queue = getQueue();
+      const added = await queue.add(
+        job.handlerKey,
+        {
+          jobId: job.id,
+          jobName: job.name,
+          handlerKey: job.handlerKey,
+          payload: job.payload ?? null,
+          triggerType: JOB_TRIGGER_TYPES.MANUAL,
+          timeoutMs: job.timeoutMs ?? null,
+        },
+        {
+          attempts: Math.max(1, job.retryAttempts),
+          backoff: { type: "exponential", delay: 1_000 },
+          removeOnComplete: 500,
+          removeOnFail: 500,
+        },
+      );
+      return { bullJobId: String(added.id ?? "") };
     },
 
     async removeJob(jobId: number): Promise<boolean> {

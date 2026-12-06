@@ -1,10 +1,11 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import {
+  JOB_TRIGGER_TYPES,
   redactSensitiveData,
   SCHEDULED_JOB_STATUSES,
   type ScheduledJobStatus,
 } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
@@ -24,6 +25,9 @@ import {
 import type { JobHandlerRegistry } from "./registry";
 import type {
   CreateScheduledJobInput,
+  JobLogDetailDto,
+  JobLogItemDto,
+  ListJobLogsInput,
   ListScheduledJobsInput,
   ScheduledJobItemDto,
   UpdateScheduledJobInput,
@@ -434,6 +438,170 @@ export function createScheduledJobService(deps: {
       onAuditDiff?.({ before: toJobAuditSnapshot(deleted) });
       await syncJobFromAuthoritativeDb(deleted.id);
       return { deleted: true, id: deleted.id };
+    },
+
+    async triggerManualRun(id: number, onAuditDiff?: AuditDiffRecorder) {
+      const [job] = await db
+        .select()
+        .from(schema.sysJobs)
+        .where(eq(schema.sysJobs.id, id))
+        .limit(1);
+      if (!job) {
+        throw DomainError.notFound("定时任务不存在");
+      }
+
+      const validatedPayload = registry.validatePayload(job.handlerKey, job.payload);
+      const { bullJobId } = await queueHandle.enqueueManualRun({
+        ...job,
+        payload: validatedPayload,
+      });
+
+      onAuditDiff?.({
+        meta: {
+          jobId: job.id,
+          name: job.name,
+          jobGroup: job.jobGroup,
+          handlerKey: job.handlerKey,
+          triggerType: JOB_TRIGGER_TYPES.MANUAL,
+          bullJobId,
+        },
+      });
+
+      return {
+        queued: true,
+        jobId: job.id,
+        bullJobId,
+        triggerType: JOB_TRIGGER_TYPES.MANUAL,
+      };
+    },
+
+    async listJobLogs(input: ListJobLogsInput): Promise<{
+      items: JobLogItemDto[];
+      total: number;
+      page: number;
+      pageSize: number;
+    }> {
+      const filters: SQL[] = [];
+      if (input.jobId !== undefined) {
+        filters.push(eq(schema.sysJobLogs.jobId, input.jobId));
+      }
+      if (input.handlerKey) {
+        filters.push(eq(schema.sysJobLogs.handlerKey, input.handlerKey));
+      }
+      if (input.triggerType) {
+        filters.push(eq(schema.sysJobLogs.triggerType, input.triggerType));
+      }
+      if (input.status) {
+        filters.push(eq(schema.sysJobLogs.status, input.status));
+      }
+      if (input.startedFrom) {
+        filters.push(gte(schema.sysJobLogs.startedAt, new Date(input.startedFrom)));
+      }
+      if (input.startedTo) {
+        filters.push(lte(schema.sysJobLogs.startedAt, new Date(input.startedTo)));
+      }
+      if (input.keyword) {
+        const pattern = toContainsLikePattern(input.keyword);
+        const searchCondition = or(
+          ilike(schema.sysJobs.name, pattern),
+          ilike(schema.sysJobLogs.handlerKey, pattern),
+          ilike(schema.sysJobLogs.resultSummary, pattern),
+        );
+        if (searchCondition) {
+          filters.push(searchCondition);
+        }
+      }
+
+      const whereClause = filters.length > 0 ? and(...filters) : undefined;
+      const offset = (input.page - 1) * input.pageSize;
+
+      const [totalRows, rows] = await Promise.all([
+        db
+          .select({ value: count() })
+          .from(schema.sysJobLogs)
+          .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
+          .where(whereClause),
+        db
+          .select({
+            id: schema.sysJobLogs.id,
+            jobId: schema.sysJobLogs.jobId,
+            jobName: schema.sysJobs.name,
+            jobGroup: schema.sysJobs.jobGroup,
+            handlerKey: schema.sysJobLogs.handlerKey,
+            triggerType: schema.sysJobLogs.triggerType,
+            status: schema.sysJobLogs.status,
+            durationMs: schema.sysJobLogs.durationMs,
+            resultSummary: schema.sysJobLogs.resultSummary,
+            startedAt: schema.sysJobLogs.startedAt,
+            finishedAt: schema.sysJobLogs.finishedAt,
+          })
+          .from(schema.sysJobLogs)
+          .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
+          .where(whereClause)
+          .orderBy(desc(schema.sysJobLogs.startedAt), desc(schema.sysJobLogs.id))
+          .limit(input.pageSize)
+          .offset(offset),
+      ]);
+
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          jobId: row.jobId,
+          jobName: row.jobName ?? null,
+          jobGroup: row.jobGroup ?? null,
+          handlerKey: row.handlerKey,
+          triggerType: row.triggerType,
+          status: row.status,
+          durationMs: row.durationMs,
+          resultSummary: row.resultSummary,
+          startedAt: row.startedAt.toISOString(),
+          finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+        })),
+        total: Number(totalRows[0]?.value ?? 0),
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    },
+
+    async getJobLogById(id: number): Promise<JobLogDetailDto> {
+      const [row] = await db
+        .select({
+          id: schema.sysJobLogs.id,
+          jobId: schema.sysJobLogs.jobId,
+          jobName: schema.sysJobs.name,
+          jobGroup: schema.sysJobs.jobGroup,
+          handlerKey: schema.sysJobLogs.handlerKey,
+          triggerType: schema.sysJobLogs.triggerType,
+          status: schema.sysJobLogs.status,
+          durationMs: schema.sysJobLogs.durationMs,
+          resultSummary: schema.sysJobLogs.resultSummary,
+          errorStack: schema.sysJobLogs.errorStack,
+          startedAt: schema.sysJobLogs.startedAt,
+          finishedAt: schema.sysJobLogs.finishedAt,
+        })
+        .from(schema.sysJobLogs)
+        .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
+        .where(eq(schema.sysJobLogs.id, id))
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("任务执行日志不存在");
+      }
+
+      return {
+        id: row.id,
+        jobId: row.jobId,
+        jobName: row.jobName ?? null,
+        jobGroup: row.jobGroup ?? null,
+        handlerKey: row.handlerKey,
+        triggerType: row.triggerType,
+        status: row.status,
+        durationMs: row.durationMs,
+        resultSummary: row.resultSummary,
+        errorStack: row.errorStack,
+        startedAt: row.startedAt.toISOString(),
+        finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+      };
     },
 
     /**

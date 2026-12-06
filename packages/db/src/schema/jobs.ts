@@ -1,6 +1,8 @@
 import {
   DEFAULT_JOB_GROUP,
   DEFAULT_JOB_RETRY_ATTEMPTS,
+  JOB_LOG_STATUS_VALUES,
+  JOB_TRIGGER_TYPE_VALUES,
   SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
@@ -45,3 +47,28 @@ export const sysJobs = pgTable(
 
 export type ScheduledJobRow = typeof sysJobs.$inferSelect;
 export type NewScheduledJobRow = typeof sysJobs.$inferInsert;
+
+export const sysJobLogs = pgTable(
+  "sys_job_logs",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    jobId: bigint("job_id", { mode: "number" })
+      .notNull()
+      .references(() => sysJobs.id, { onDelete: "cascade" }),
+    handlerKey: text("handler_key").notNull(),
+    triggerType: text("trigger_type", { enum: JOB_TRIGGER_TYPE_VALUES }).notNull(),
+    status: text("status", { enum: JOB_LOG_STATUS_VALUES }).notNull(),
+    durationMs: integer("duration_ms"),
+    resultSummary: text("result_summary"),
+    errorStack: text("error_stack"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("sys_job_logs_job_id_started_at_idx").on(table.jobId, table.startedAt),
+    index("sys_job_logs_status_started_at_idx").on(table.status, table.startedAt),
+  ],
+);
+
+export type JobLogRow = typeof sysJobLogs.$inferSelect;
+export type NewJobLogRow = typeof sysJobLogs.$inferInsert;

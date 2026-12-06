@@ -11,11 +11,16 @@ import {
   cronPreviewResponseSchema,
   deleteScheduledJobResponseSchema,
   jobIdParamSchema,
+  jobLogDetailSchema,
+  jobLogIdParamSchema,
   listJobHandlersResponseSchema,
+  listJobLogsQuerySchema,
+  listJobLogsResponseSchema,
   listScheduledJobsQuerySchema,
   listScheduledJobsResponseSchema,
   scheduledJobItemSchema,
   toggleScheduledJobStatusBodySchema,
+  triggerJobRunResponseSchema,
   updateScheduledJobBodySchema,
 } from "./schema";
 import type { ScheduledJobService } from "./service";
@@ -164,6 +169,58 @@ export function createJobsRoute(runtime: ApiRuntime, service: ScheduledJobServic
     },
   });
 
+  const runJobNowRoute = createRoute({
+    method: "post",
+    path: "/api/monitor/jobs/{id}/run",
+    tags: ["Monitor"],
+    summary: "Enqueue an immediate one-off MANUAL execution of a Scheduled Job",
+    middleware: runtime.protect({
+      permission: PERMISSIONS.MONITOR_JOB_RUN,
+      rateTier: "sensitive",
+      audit: "monitor:job:run",
+    }),
+    request: { params: jobIdParamSchema },
+    responses: {
+      202: {
+        description: "Manual execution job enqueued",
+        content: { "application/json": { schema: triggerJobRunResponseSchema } },
+      },
+      ...errorResponses(400, 401, 403, 404),
+    },
+  });
+
+  const listJobLogsRoute = createRoute({
+    method: "get",
+    path: "/api/monitor/job-logs",
+    tags: ["Monitor"],
+    summary: "Paginated query of Scheduled Job execution logs",
+    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
+    request: { query: listJobLogsQuerySchema },
+    responses: {
+      200: {
+        description: "Paginated Scheduled Job execution logs",
+        content: { "application/json": { schema: listJobLogsResponseSchema } },
+      },
+      ...errorResponses(400, 401, 403),
+    },
+  });
+
+  const getJobLogDetailRoute = createRoute({
+    method: "get",
+    path: "/api/monitor/job-logs/{id}",
+    tags: ["Monitor"],
+    summary: "Read a single Scheduled Job execution log including full error stack",
+    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
+    request: { params: jobLogIdParamSchema },
+    responses: {
+      200: {
+        description: "Scheduled Job execution log detail",
+        content: { "application/json": { schema: jobLogDetailSchema } },
+      },
+      ...errorResponses(401, 403, 404),
+    },
+  });
+
   router.openapi(listHandlersRoute, (c) => {
     return c.json(service.listHandlers(), 200);
   });
@@ -203,6 +260,22 @@ export function createJobsRoute(runtime: ApiRuntime, service: ScheduledJobServic
     const { id } = c.req.valid("param");
     const result = await service.deleteJob(id, (diff) => setAuditDiff(c, diff));
     return c.json(result, 200);
+  });
+
+  router.openapi(runJobNowRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const result = await service.triggerManualRun(id, (diff) => setAuditDiff(c, diff));
+    return c.json(result, 202);
+  });
+
+  router.openapi(listJobLogsRoute, async (c) => {
+    const query = c.req.valid("query");
+    return c.json(await service.listJobLogs(query), 200);
+  });
+
+  router.openapi(getJobLogDetailRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    return c.json(await service.getJobLogById(id), 200);
   });
 
   return router;

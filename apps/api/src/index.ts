@@ -83,6 +83,8 @@ try {
   console.error("[jobs:reconcile] failed to reconcile Scheduled Jobs on startup", error);
 }
 
+jobsModule.startWorker();
+
 const server = serve(
   {
     fetch: app.fetch,

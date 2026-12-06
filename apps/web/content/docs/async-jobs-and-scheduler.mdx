@@ -27,6 +27,12 @@ description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名
 - **启动幂等对账**：`apps/api` 启动时执行 `reconcileSchedulers()`，将数据库中所有启用态任务补齐至 Redis 调度器，并自动清理 Redis 中已暂停或已删除的孤儿调度器。
 - **全量权限与审计**：所有接口经 `runtime.protect()` 统一挂载 `monitor:job:list` / `monitor:job:create` / `monitor:job:update` / `monitor:job:delete` 守卫，写操作记录含 `before`/`after` 差异的脱敏 **Audit Log**。
 
-## 后台管理界面（`/monitor/jobs`）
+## 后台管理界面（`/monitor/jobs` 与 `/monitor/job-logs`）
 
-「系统监控 -> 定时任务」页严格基于 `@workspace/ui` 原语构建，支持按关键字、调度状态与白名单处理器筛选分页查看下次触发时间，并提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与实时触发预览、JSON 参数模板填充、重试与超时配置）及一键暂停/恢复与删除确认。
+- **定时任务（`/monitor/jobs`）**：严格基于 `@workspace/ui` 原语构建，支持按关键字、分组、调度状态与白名单处理器筛选分页查看参数载荷与下次触发时间；提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与防抖触发预览、JSON 参数模板填充、重试与超时配置）、一键暂停/恢复、手工「立即执行一次」（`POST /api/monitor/jobs/{id}/run`）与「查看日志」联动跳转。
+- **任务日志（`/monitor/job-logs`）**：基于 `sys_job_logs`（按 `(job_id, started_at)` 建立索引，状态复用既有 `sys_job_status` **Dictionary**）提供按任务、字典状态、触发方式（定时/手动）与日期区间筛选检索，并支持在详情抽屉查看完整输出摘要与脱敏错误堆栈。
+
+## 统一 Worker 执行管线与独立进程形态
+
+- **统一消费与安全边界（`apps/api/src/modules/jobs/worker.ts`）**：同一 BullMQ Worker 统一消费 `SCHEDULED` 与 `MANUAL` 作业，强制经白名单注册表查找处理器（未知标识直接以 `UnrecoverableError` 不可重试失败）、按单任务 `timeout_ms` 通过 `AbortController` 超时中止、按 `retry_attempts` 执行指数退避重试，并在写入 `sys_job_logs` 前自动脱敏日志摘要与错误堆栈中的敏感凭据。
+- **多副本防重与独立运行**：基于 Redis BullMQ Job Scheduler 保障多副本部署下同一触发时刻全集群仅消费一次；提供独立进程启动脚本 `pnpm --filter api worker`（`apps/api/src/worker.ts`），同时暴露幂等 `close()` 排空方法供优雅停机编排复用。

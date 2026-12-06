@@ -138,11 +138,14 @@ export async function openTestSseStream(
   };
 }
 
-export async function waitForCondition(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
+export async function waitForCondition(
+  predicate: () => boolean | Promise<boolean>,
+  timeoutMs = 3_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (predicate()) return;
+    if (await predicate()) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  expect(predicate()).toBe(true);
+  expect(await predicate()).toBe(true);
 }

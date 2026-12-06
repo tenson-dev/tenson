@@ -13,6 +13,11 @@ import {
   type ReconcileSchedulersResult,
   type ScheduledJobService,
 } from "./service";
+import {
+  createScheduledJobsWorker,
+  type JobFinalFailureCallback,
+  type ScheduledJobsWorkerHandle,
+} from "./worker";
 
 export interface JobsModule {
   readonly queueRegistry: QueueRegistry;
@@ -20,12 +25,16 @@ export interface JobsModule {
   readonly scheduledJobsQueue: ScheduledJobsQueueHandle;
   readonly service: ScheduledJobService;
   readonly reconcileSchedulers: () => Promise<ReconcileSchedulersResult>;
+  readonly startWorker: (options?: {
+    concurrency?: number;
+    onFinalFailure?: JobFinalFailureCallback;
+  }) => ScheduledJobsWorkerHandle;
   readonly close: () => Promise<void>;
 }
 
 /**
  * Single assembly point for Scheduled Job infrastructure (queue registry, allowlisted handlers,
- * BullMQ scheduler handle, and service), avoiding scattered 4-object wiring across entrypoints.
+ * BullMQ scheduler handle, worker lifecycle, and service).
  */
 export function createJobsModule(deps: {
   db: Database;
@@ -43,6 +52,7 @@ export function createJobsModule(deps: {
     registry: jobHandlerRegistry,
     queueHandle: scheduledJobsQueue,
   });
+  let activeWorker: ScheduledJobsWorkerHandle | null = null;
 
   return {
     queueRegistry,
@@ -50,7 +60,27 @@ export function createJobsModule(deps: {
     scheduledJobsQueue,
     service,
     reconcileSchedulers: () => service.reconcileSchedulers(),
+    startWorker(options) {
+      if (!activeWorker) {
+        activeWorker = createScheduledJobsWorker({
+          db: deps.db,
+          redis: deps.redis,
+          registry: jobHandlerRegistry,
+          queueName: scheduledJobsQueue.queueName,
+          prefix: scheduledJobsQueue.prefix,
+          concurrency: options?.concurrency,
+          onFinalFailure: options?.onFinalFailure,
+        });
+      }
+      return activeWorker;
+    },
     async close() {
+      // Drain active worker executions BEFORE closing queues and underlying Redis connections.
+      if (activeWorker) {
+        const target = activeWorker;
+        activeWorker = null;
+        await target.close().catch(() => undefined);
+      }
       await scheduledJobsQueue.close().catch(() => undefined);
       await queueRegistry.closeAll().catch(() => undefined);
     },
