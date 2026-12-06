@@ -207,10 +207,28 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     const reconcileResult = await harness.reconcileJobSchedulers();
     expect(reconcileResult.upsertedCount).toBeGreaterThanOrEqual(1);
     expect(reconcileResult.removedCount).toBeGreaterThanOrEqual(1);
+    expect(harness.queueRegistry.list().some((q) => q.name === "scheduled-jobs")).toBe(true);
 
     schedulers = await queue.getJobSchedulers();
     expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(true);
     expect(schedulers.some((entry) => entry.key === orphanId)).toBe(false);
+
+    // 8b. Concurrent update + pause stays serialized between PG and BullMQ without leaving a paused job scheduled
+    await Promise.all([
+      admin.json(`/api/monitor/jobs/${created.id}`, "PATCH", { remark: "并发更新备注" }),
+      admin.json(`/api/monitor/jobs/${created.id}/status`, "PATCH", {
+        status: SCHEDULED_JOB_STATUSES.PAUSED,
+      }),
+    ]);
+    const [latestRow] = await harness.db
+      .select()
+      .from(schema.sysJobs)
+      .where(eq(schema.sysJobs.id, created.id))
+      .limit(1);
+    schedulers = await queue.getJobSchedulers();
+    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(
+      latestRow?.status === SCHEDULED_JOB_STATUSES.ENABLED,
+    );
 
     // 9. Delete Scheduled Job -> removed from both DB and BullMQ Job Scheduler
     const deleteRes = await admin.json(`/api/monitor/jobs/${created.id}`, "DELETE");

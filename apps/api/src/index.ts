@@ -8,9 +8,7 @@ import { loadWorkspaceEnvFile } from "./lib/env-loader";
 import { createRedisClient } from "./lib/redis";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createRealtimeEventHub } from "./modules/events/hub";
-import { createQueueRegistry, createScheduledJobsQueueHandle } from "./modules/jobs/queue";
-import { createBuiltinJobHandlerRegistry } from "./modules/jobs/registry";
-import { createScheduledJobService } from "./modules/jobs/service";
+import { createJobsModule } from "./modules/jobs";
 
 function resolveCaptchaConfig(env: ApiEnv): {
   server: CaptchaConfig | null;
@@ -63,14 +61,7 @@ const auth = createAuth({
 });
 const fieldCryptoKeyRing = createFieldCryptoKeyRingFromEnv(env);
 const eventHub = createRealtimeEventHub({ redis });
-const queueRegistry = createQueueRegistry();
-const jobHandlerRegistry = createBuiltinJobHandlerRegistry();
-const scheduledJobsQueue = createScheduledJobsQueueHandle(redis, { queueRegistry });
-const scheduledJobService = createScheduledJobService({
-  db,
-  registry: jobHandlerRegistry,
-  queueHandle: scheduledJobsQueue,
-});
+const jobsModule = createJobsModule({ db, redis });
 const app = createApp({
   pool,
   db,
@@ -79,23 +70,18 @@ const app = createApp({
   captchaPublicConfig: captcha.publicConfig,
   fieldCryptoKeyRing,
   eventHub,
-  queueRegistry,
-  jobHandlerRegistry,
-  scheduledJobsQueue,
-  scheduledJobService,
+  jobsModule,
   ...(trustedProxies ? { trustedProxies } : {}),
 });
 
-void scheduledJobService
-  .reconcileSchedulers()
-  .then((result) => {
-    console.info(
-      `[jobs:reconcile] synced ${result.upsertedCount} enabled Scheduled Job(s), pruned ${result.removedCount} stale scheduler(s)`,
-    );
-  })
-  .catch((error) => {
-    console.error("[jobs:reconcile] failed to reconcile Scheduled Jobs on startup", error);
-  });
+try {
+  const result = await jobsModule.reconcileSchedulers();
+  console.info(
+    `[jobs:reconcile] synced ${result.upsertedCount} enabled Scheduled Job(s), pruned ${result.removedCount} stale scheduler(s)`,
+  );
+} catch (error) {
+  console.error("[jobs:reconcile] failed to reconcile Scheduled Jobs on startup", error);
+}
 
 const server = serve(
   {
@@ -112,8 +98,7 @@ const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
   await eventHub.close().catch(() => undefined);
-  await scheduledJobsQueue.close().catch(() => undefined);
-  await queueRegistry.closeAll().catch(() => undefined);
+  await jobsModule.close();
   server.close();
   await Promise.allSettled([redis.quit(), pool.end()]);
   process.exit(0);

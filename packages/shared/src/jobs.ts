@@ -22,22 +22,6 @@ export const JOB_TRIGGER_TYPE_VALUES = [
 
 export type JobTriggerType = (typeof JOB_TRIGGER_TYPE_VALUES)[number];
 
-export const JOB_LOG_STATUSES = {
-  PENDING: "pending",
-  RUNNING: "running",
-  SUCCESS: "success",
-  FAILED: "failed",
-} as const;
-
-export const JOB_LOG_STATUS_VALUES = [
-  JOB_LOG_STATUSES.PENDING,
-  JOB_LOG_STATUSES.RUNNING,
-  JOB_LOG_STATUSES.SUCCESS,
-  JOB_LOG_STATUSES.FAILED,
-] as const;
-
-export type JobLogStatus = (typeof JOB_LOG_STATUS_VALUES)[number];
-
 export const DEFAULT_JOB_GROUP = "default" as const;
 export const DEFAULT_JOB_RETRY_ATTEMPTS = 3;
 export const MAX_JOB_RETRY_ATTEMPTS = 10;

@@ -6,7 +6,7 @@ import {
 } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
 import {
   assertValidCronExpression,
@@ -18,16 +18,16 @@ import {
 import {
   formatJobSchedulerId,
   JOB_SCHEDULER_ID_PREFIX,
+  parseJobIdFromSchedulerKey,
   type ScheduledJobsQueueHandle,
 } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
-import type { ScheduledJobItemDto } from "./schema";
-
-function isUniqueConstraintError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const candidate = error as { code?: string; cause?: { code?: string } };
-  return candidate.code === "23505" || candidate.cause?.code === "23505";
-}
+import type {
+  CreateScheduledJobInput,
+  ListScheduledJobsInput,
+  ScheduledJobItemDto,
+  UpdateScheduledJobInput,
+} from "./schema";
 
 function toJobAuditSnapshot(row: schema.ScheduledJobRow) {
   return {
@@ -44,41 +44,6 @@ function toJobAuditSnapshot(row: schema.ScheduledJobRow) {
   };
 }
 
-export interface ListScheduledJobsInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  jobGroup?: string;
-  status?: ScheduledJobStatus;
-  handlerKey?: string;
-  sortBy: "id" | "name" | "updatedAt" | "createdAt";
-  sortOrder: "asc" | "desc";
-}
-
-export interface CreateScheduledJobInput {
-  name: string;
-  jobGroup: string;
-  handlerKey: string;
-  cronExpression: string;
-  payload?: Record<string, unknown> | null;
-  status: ScheduledJobStatus;
-  retryAttempts: number;
-  timeoutMs?: number | null;
-  remark?: string | null;
-}
-
-export interface UpdateScheduledJobInput {
-  name?: string;
-  jobGroup?: string;
-  handlerKey?: string;
-  cronExpression?: string;
-  payload?: Record<string, unknown> | null;
-  status?: ScheduledJobStatus;
-  retryAttempts?: number;
-  timeoutMs?: number | null;
-  remark?: string | null;
-}
-
 export interface ReconcileSchedulersResult {
   upsertedCount: number;
   removedCount: number;
@@ -90,6 +55,7 @@ export function createScheduledJobService(deps: {
   queueHandle: ScheduledJobsQueueHandle;
 }) {
   const { db, registry, queueHandle } = deps;
+  const syncChainsByJobId = new Map<number, Promise<void>>();
 
   function resolveNextRunIso(row: schema.ScheduledJobRow): string | null {
     if (row.status !== SCHEDULED_JOB_STATUSES.ENABLED) {
@@ -145,12 +111,88 @@ export function createScheduledJobService(deps: {
     return dto;
   }
 
-  async function syncJobToScheduler(row: schema.ScheduledJobRow): Promise<void> {
-    if (row.status === SCHEDULED_JOB_STATUSES.ENABLED) {
-      await queueHandle.upsertJob(row);
-    } else {
-      await queueHandle.removeJob(row.id);
+  /**
+   * Serializes post-commit BullMQ Job Scheduler synchronization per `jobId` and always
+   * reconciles against the authoritative committed PostgreSQL row so concurrent
+   * updates/pauses/deletes can never complete out of order in Redis.
+   */
+  async function syncJobFromAuthoritativeDb(
+    jobId: number,
+  ): Promise<"upserted" | "removed" | "noop"> {
+    const previous = syncChainsByJobId.get(jobId) ?? Promise.resolve();
+    let outcome: "upserted" | "removed" | "noop" = "noop";
+
+    const current = previous
+      .catch(() => undefined)
+      .then(async () => {
+        const [row] = await db
+          .select()
+          .from(schema.sysJobs)
+          .where(eq(schema.sysJobs.id, jobId))
+          .limit(1);
+
+        if (!row || row.status !== SCHEDULED_JOB_STATUSES.ENABLED) {
+          const removed = await queueHandle.removeJob(jobId);
+          outcome = removed ? "removed" : "noop";
+          return;
+        }
+
+        const cronCheck = validateCronExpression(row.cronExpression);
+        if (!cronCheck.valid) {
+          console.warn("[jobs:sync] Skipping scheduler sync for job with invalid cronExpression", {
+            jobId: row.id,
+            cronExpression: row.cronExpression,
+          });
+          const removed = await queueHandle.removeJob(jobId);
+          outcome = removed ? "removed" : "noop";
+          return;
+        }
+
+        let validatedPayload: Record<string, unknown> | null;
+        try {
+          validatedPayload = registry.validatePayload(row.handlerKey, row.payload);
+        } catch (error) {
+          console.warn("[jobs:sync] Skipping scheduler sync for job with invalid handler/payload", {
+            jobId: row.id,
+            handlerKey: row.handlerKey,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          const removed = await queueHandle.removeJob(jobId);
+          outcome = removed ? "removed" : "noop";
+          return;
+        }
+
+        await queueHandle.upsertJob({
+          ...row,
+          cronExpression: cronCheck.normalized,
+          payload: validatedPayload,
+        });
+        outcome = "upserted";
+      });
+
+    syncChainsByJobId.set(jobId, current);
+    try {
+      await current;
+      return outcome;
+    } finally {
+      if (syncChainsByJobId.get(jobId) === current) {
+        syncChainsByJobId.delete(jobId);
+      }
     }
+  }
+
+  async function finalizeJobMutation(
+    before: schema.ScheduledJobRow | null,
+    after: schema.ScheduledJobRow,
+    onAuditDiff?: AuditDiffRecorder,
+  ): Promise<ScheduledJobItemDto> {
+    // Record committed DB diff immediately so Audit Log reflects persisted state even if Redis hiccups.
+    onAuditDiff?.({
+      ...(before ? { before: toJobAuditSnapshot(before) } : {}),
+      after: toJobAuditSnapshot(after),
+    });
+    await syncJobFromAuthoritativeDb(after.id);
+    return hydrateSingle(after);
   }
 
   return {
@@ -261,7 +303,7 @@ export function createScheduledJobService(deps: {
             .returning();
         });
       } catch (error) {
-        if (isUniqueConstraintError(error)) {
+        if (extractPgErrorCode(error) === "23505") {
           throw DomainError.conflict(`分组「${input.jobGroup}」下已存在同名定时任务`);
         }
         throw error;
@@ -271,10 +313,7 @@ export function createScheduledJobService(deps: {
         throw new Error("Failed to insert Scheduled Job");
       }
 
-      // Post-commit BullMQ Job Scheduler synchronization
-      await syncJobToScheduler(created);
-      onAuditDiff?.({ after: toJobAuditSnapshot(created) });
-      return hydrateSingle(created);
+      return finalizeJobMutation(null, created, onAuditDiff);
     },
 
     async updateJob(
@@ -282,27 +321,32 @@ export function createScheduledJobService(deps: {
       input: UpdateScheduledJobInput,
       onAuditDiff?: AuditDiffRecorder,
     ): Promise<ScheduledJobItemDto> {
-      const [existing] = await db
-        .select()
-        .from(schema.sysJobs)
-        .where(eq(schema.sysJobs.id, id))
-        .limit(1);
-      if (!existing) {
-        throw DomainError.notFound("定时任务不存在");
-      }
+      let existingRow: schema.ScheduledJobRow | undefined;
+      let updatedRow: schema.ScheduledJobRow | undefined;
+      let targetGroupForError = input.jobGroup;
 
-      const nextHandlerKey = input.handlerKey ?? existing.handlerKey;
-      const nextCron =
-        input.cronExpression !== undefined
-          ? assertValidCronExpression(input.cronExpression)
-          : existing.cronExpression;
-      const nextRawPayload = input.payload !== undefined ? input.payload : existing.payload;
-      const validatedPayload = registry.validatePayload(nextHandlerKey, nextRawPayload);
-
-      let updated: schema.ScheduledJobRow | undefined;
       try {
-        [updated] = await db.transaction(async (tx) => {
-          return tx
+        const txResult = await db.transaction(async (tx) => {
+          const [existing] = await tx
+            .select()
+            .from(schema.sysJobs)
+            .where(eq(schema.sysJobs.id, id))
+            .for("update")
+            .limit(1);
+          if (!existing) {
+            throw DomainError.notFound("定时任务不存在");
+          }
+          targetGroupForError = input.jobGroup ?? existing.jobGroup;
+
+          const nextHandlerKey = input.handlerKey ?? existing.handlerKey;
+          const nextCron =
+            input.cronExpression !== undefined
+              ? assertValidCronExpression(input.cronExpression)
+              : existing.cronExpression;
+          const nextRawPayload = input.payload !== undefined ? input.payload : existing.payload;
+          const validatedPayload = registry.validatePayload(nextHandlerKey, nextRawPayload);
+
+          const [updated] = await tx
             .update(schema.sysJobs)
             .set({
               name: input.name ?? existing.name,
@@ -318,27 +362,25 @@ export function createScheduledJobService(deps: {
             })
             .where(eq(schema.sysJobs.id, id))
             .returning();
+
+          if (!updated) {
+            throw DomainError.notFound("定时任务不存在");
+          }
+          return { existing, updated };
         });
+
+        existingRow = txResult.existing;
+        updatedRow = txResult.updated;
       } catch (error) {
-        if (isUniqueConstraintError(error)) {
+        if (extractPgErrorCode(error) === "23505") {
           throw DomainError.conflict(
-            `分组「${input.jobGroup ?? existing.jobGroup}」下已存在同名定时任务`,
+            `分组「${targetGroupForError ?? "default"}」下已存在同名定时任务`,
           );
         }
         throw error;
       }
 
-      if (!updated) {
-        throw DomainError.notFound("定时任务不存在");
-      }
-
-      // Post-commit BullMQ Job Scheduler synchronization
-      await syncJobToScheduler(updated);
-      onAuditDiff?.({
-        before: toJobAuditSnapshot(existing),
-        after: toJobAuditSnapshot(updated),
-      });
-      return hydrateSingle(updated);
+      return finalizeJobMutation(existingRow, updatedRow, onAuditDiff);
     },
 
     async setJobStatus(
@@ -346,22 +388,23 @@ export function createScheduledJobService(deps: {
       status: ScheduledJobStatus,
       onAuditDiff?: AuditDiffRecorder,
     ): Promise<ScheduledJobItemDto> {
-      const [existing] = await db
-        .select()
-        .from(schema.sysJobs)
-        .where(eq(schema.sysJobs.id, id))
-        .limit(1);
-      if (!existing) {
-        throw DomainError.notFound("定时任务不存在");
-      }
+      const { existing, updated } = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysJobs)
+          .where(eq(schema.sysJobs.id, id))
+          .for("update")
+          .limit(1);
+        if (!locked) {
+          throw DomainError.notFound("定时任务不存在");
+        }
 
-      if (status === SCHEDULED_JOB_STATUSES.ENABLED) {
-        assertValidCronExpression(existing.cronExpression);
-        registry.validatePayload(existing.handlerKey, existing.payload);
-      }
+        if (status === SCHEDULED_JOB_STATUSES.ENABLED) {
+          assertValidCronExpression(locked.cronExpression);
+          registry.validatePayload(locked.handlerKey, locked.payload);
+        }
 
-      const [updated] = await db.transaction(async (tx) => {
-        return tx
+        const [next] = await tx
           .update(schema.sysJobs)
           .set({
             status,
@@ -369,19 +412,14 @@ export function createScheduledJobService(deps: {
           })
           .where(eq(schema.sysJobs.id, id))
           .returning();
+
+        if (!next) {
+          throw DomainError.notFound("定时任务不存在");
+        }
+        return { existing: locked, updated: next };
       });
 
-      if (!updated) {
-        throw DomainError.notFound("定时任务不存在");
-      }
-
-      // Post-commit BullMQ Job Scheduler synchronization
-      await syncJobToScheduler(updated);
-      onAuditDiff?.({
-        before: toJobAuditSnapshot(existing),
-        after: toJobAuditSnapshot(updated),
-      });
-      return hydrateSingle(updated);
+      return finalizeJobMutation(existing, updated, onAuditDiff);
     },
 
     async deleteJob(id: number, onAuditDiff?: AuditDiffRecorder) {
@@ -393,57 +431,46 @@ export function createScheduledJobService(deps: {
         throw DomainError.notFound("定时任务不存在");
       }
 
-      // Post-commit removal from BullMQ Job Scheduler
-      await queueHandle.removeJob(deleted.id);
       onAuditDiff?.({ before: toJobAuditSnapshot(deleted) });
+      await syncJobFromAuthoritativeDb(deleted.id);
       return { deleted: true, id: deleted.id };
     },
 
     /**
      * Idempotently reconciles PostgreSQL `sys_jobs` against Redis BullMQ Job Schedulers:
-     * upserts every enabled valid job and prunes paused or orphaned schedulers.
+     * ensures the queue is registered, syncs every enabled valid job, and re-verifies each
+     * candidate orphan scheduler against authoritative DB state to avoid TOCTOU races.
      */
     async reconcileSchedulers(): Promise<ReconcileSchedulersResult> {
-      const allJobs = await db.select().from(schema.sysJobs);
-      const activeSchedulerKeys = new Set<string>();
+      // Ensure the scheduled-jobs queue is instantiated and registered in QueueRegistry on startup.
+      queueHandle.getQueue();
+
+      const allJobs = await db.select({ id: schema.sysJobs.id }).from(schema.sysJobs);
+      const syncedKeys = new Set<string>();
       let upsertedCount = 0;
+      let removedCount = 0;
 
-      for (const job of allJobs) {
-        if (job.status !== SCHEDULED_JOB_STATUSES.ENABLED) {
-          continue;
-        }
-        if (!registry.has(job.handlerKey)) {
-          console.warn("[jobs:reconcile] Skipping job with unregistered handlerKey", {
-            jobId: job.id,
-            handlerKey: job.handlerKey,
-          });
-          continue;
-        }
-        const cronCheck = validateCronExpression(job.cronExpression);
-        if (!cronCheck.valid) {
-          console.warn("[jobs:reconcile] Skipping job with invalid cronExpression", {
-            jobId: job.id,
-            cronExpression: job.cronExpression,
-          });
-          continue;
-        }
-
-        await queueHandle.upsertJob({
-          ...job,
-          cronExpression: cronCheck.normalized,
-        });
-        activeSchedulerKeys.add(formatJobSchedulerId(job.id));
-        upsertedCount += 1;
+      for (const { id } of allJobs) {
+        const outcome = await syncJobFromAuthoritativeDb(id);
+        syncedKeys.add(formatJobSchedulerId(id));
+        if (outcome === "upserted") upsertedCount += 1;
+        if (outcome === "removed") removedCount += 1;
       }
 
       const existingKeys = await queueHandle.listSchedulerKeys();
-      let removedCount = 0;
       for (const key of existingKeys) {
-        if (key.startsWith(JOB_SCHEDULER_ID_PREFIX) && !activeSchedulerKeys.has(key)) {
+        if (!key.startsWith(JOB_SCHEDULER_ID_PREFIX) || syncedKeys.has(key)) {
+          continue;
+        }
+        const parsedId = parseJobIdFromSchedulerKey(key);
+        if (parsedId !== null) {
+          // Re-verify against authoritative DB inside per-job lock so jobs created mid-reconcile are preserved.
+          const outcome = await syncJobFromAuthoritativeDb(parsedId);
+          if (outcome === "upserted") upsertedCount += 1;
+          if (outcome === "removed") removedCount += 1;
+        } else {
           const removed = await queueHandle.removeSchedulerByKey(key);
-          if (removed) {
-            removedCount += 1;
-          }
+          if (removed) removedCount += 1;
         }
       }
 

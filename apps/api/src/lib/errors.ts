@@ -37,7 +37,7 @@ export interface ResolvedHttpError {
   message: string;
 }
 
-function extractPgErrorCode(err: unknown): string | null {
+export function extractPgErrorCode(err: unknown): string | null {
   if (!err || typeof err !== "object") return null;
   const direct = (err as { code?: unknown }).code;
   if (typeof direct === "string" && /^\d{5}$/.test(direct)) {

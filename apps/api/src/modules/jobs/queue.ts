@@ -1,5 +1,5 @@
 import { JOB_TRIGGER_TYPES, type JobTriggerType } from "@workspace/shared";
-import { type ConnectionOptions, Queue } from "bullmq";
+import { type ConnectionOptions, type JobsOptions, Queue } from "bullmq";
 import type { Redis } from "ioredis";
 
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
@@ -19,6 +19,18 @@ export const JOB_SCHEDULER_ID_PREFIX = "scheduled-job:";
 
 export function formatJobSchedulerId(jobId: number): string {
   return `${JOB_SCHEDULER_ID_PREFIX}${jobId}`;
+}
+
+export function parseJobIdFromSchedulerKey(schedulerKey: string): number | null {
+  if (!schedulerKey.startsWith(JOB_SCHEDULER_ID_PREFIX)) {
+    return null;
+  }
+  const raw = schedulerKey.slice(JOB_SCHEDULER_ID_PREFIX.length);
+  if (!/^[1-9]\d*$/.test(raw)) {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 export interface ScheduledJobQueuePayload {
@@ -90,10 +102,38 @@ export function createQueueRegistry(): QueueRegistry {
   };
 }
 
+export interface CreateBullMQQueueOptions {
+  prefix?: string;
+  queueRegistry?: QueueRegistry;
+  defaultJobOptions?: JobsOptions;
+}
+
+/**
+ * Generic BullMQ Queue factory reusable across Scheduled Jobs (Spec 07) and Export Jobs (Spec 08).
+ * Automatically registers created queues into `queueRegistry` when provided.
+ */
+export function createBullMQQueue<TData = unknown>(
+  redis: Redis,
+  queueName: string,
+  options?: CreateBullMQQueueOptions,
+): Queue<TData> {
+  const queue = new Queue<TData>(queueName, {
+    connection: createBullMQConnectionOptions(redis),
+    prefix: options?.prefix ?? BULLMQ_KEY_PREFIX,
+    defaultJobOptions: {
+      removeOnComplete: 500,
+      removeOnFail: 500,
+      ...options?.defaultJobOptions,
+    },
+  });
+  options?.queueRegistry?.register(queue);
+  return queue;
+}
+
 export interface ScheduledJobsQueueHandle {
   readonly queueName: string;
   readonly prefix: string;
-  /** Lazily instantiates the BullMQ Queue so static OpenAPI export never opens a Redis socket. */
+  /** Lazily instantiates and registers the BullMQ Queue so static OpenAPI export never opens a Redis socket. */
   getQueue: () => Queue<ScheduledJobQueuePayload>;
   upsertJob: (job: ScheduledJobSyncTarget) => Promise<void>;
   removeJob: (jobId: number) => Promise<boolean>;
@@ -116,15 +156,10 @@ export function createScheduledJobsQueueHandle(
 
   function getQueue(): Queue<ScheduledJobQueuePayload> {
     if (!queueInstance) {
-      queueInstance = new Queue<ScheduledJobQueuePayload>(queueName, {
-        connection: createBullMQConnectionOptions(redis),
+      queueInstance = createBullMQQueue<ScheduledJobQueuePayload>(redis, queueName, {
         prefix,
-        defaultJobOptions: {
-          removeOnComplete: 500,
-          removeOnFail: 500,
-        },
+        queueRegistry: options?.queueRegistry,
       });
-      options?.queueRegistry?.register(queueInstance);
     }
     return queueInstance;
   }

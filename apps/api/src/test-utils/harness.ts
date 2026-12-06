@@ -22,14 +22,10 @@ import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
-import {
-  createQueueRegistry,
-  createScheduledJobsQueueHandle,
-  type QueueRegistry,
-  type ScheduledJobsQueueHandle,
-} from "../modules/jobs/queue";
-import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "../modules/jobs/registry";
-import { createScheduledJobService, type ReconcileSchedulersResult } from "../modules/jobs/service";
+import { createJobsModule, type JobsModule } from "../modules/jobs";
+import type { QueueRegistry, ScheduledJobsQueueHandle } from "../modules/jobs/queue";
+import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import type { ReconcileSchedulersResult } from "../modules/jobs/service";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
 export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
@@ -178,6 +174,7 @@ export interface ApiTestHarness {
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
+  jobsModule: JobsModule;
   queueRegistry: QueueRegistry;
   jobHandlerRegistry: JobHandlerRegistry;
   scheduledJobsQueue: ScheduledJobsQueueHandle;
@@ -353,13 +350,10 @@ export async function createApiTestHarness(
   const db = createDb(pool);
   const redis = createRedisClient(redisUri);
   const eventHub = createRealtimeEventHub({ redis });
-  const queueRegistry = createQueueRegistry();
-  const jobHandlerRegistry = options.jobHandlerRegistry ?? createBuiltinJobHandlerRegistry();
-  const scheduledJobsQueue = createScheduledJobsQueueHandle(redis, { queueRegistry });
-  const scheduledJobService = createScheduledJobService({
+  const jobsModule = createJobsModule({
     db,
-    registry: jobHandlerRegistry,
-    queueHandle: scheduledJobsQueue,
+    redis,
+    jobHandlerRegistry: options.jobHandlerRegistry,
   });
 
   let disposed = false;
@@ -367,8 +361,7 @@ export async function createApiTestHarness(
     if (disposed) return;
     disposed = true;
     await eventHub.close().catch(() => undefined);
-    await scheduledJobsQueue.close().catch(() => undefined);
-    await queueRegistry.closeAll().catch(() => undefined);
+    await jobsModule.close();
     await redis.flushdb().catch(() => undefined);
     await Promise.allSettled([redis.quit(), pool.end()]);
     if (provided && isolatedDbName) {
@@ -413,10 +406,7 @@ export async function createApiTestHarness(
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       eventHub,
-      queueRegistry,
-      jobHandlerRegistry,
-      scheduledJobsQueue,
-      scheduledJobService,
+      jobsModule,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
     });
@@ -452,10 +442,11 @@ export async function createApiTestHarness(
       authzService,
       fieldCryptoKeyRing,
       eventHub,
-      queueRegistry,
-      jobHandlerRegistry,
-      scheduledJobsQueue,
-      reconcileJobSchedulers: () => scheduledJobService.reconcileSchedulers(),
+      jobsModule,
+      queueRegistry: jobsModule.queueRegistry,
+      jobHandlerRegistry: jobsModule.jobHandlerRegistry,
+      scheduledJobsQueue: jobsModule.scheduledJobsQueue,
+      reconcileJobSchedulers: () => jobsModule.reconcileSchedulers(),
       app,
       seeded,
       signIn,

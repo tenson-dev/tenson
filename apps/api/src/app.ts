@@ -25,15 +25,8 @@ import { createDictionariesRoute } from "./modules/dictionaries/route";
 import type { RealtimeEventHub } from "./modules/events/hub";
 import { createEventsRoute } from "./modules/events/route";
 import { createHealthRoute } from "./modules/health/route";
-import {
-  createQueueRegistry,
-  createScheduledJobsQueueHandle,
-  type QueueRegistry,
-  type ScheduledJobsQueueHandle,
-} from "./modules/jobs/queue";
-import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "./modules/jobs/registry";
+import { createJobsModule, type JobsModule } from "./modules/jobs";
 import { createJobsRoute } from "./modules/jobs/route";
-import { createScheduledJobService, type ScheduledJobService } from "./modules/jobs/service";
 import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
 import { createCacheMonitorRoute } from "./modules/monitor/cache/route";
@@ -56,10 +49,7 @@ export interface AppDeps {
   eventHub?: RealtimeEventHub;
   sseHeartbeatMs?: number;
   rateLimit?: ApiRateLimitConfig;
-  queueRegistry?: QueueRegistry;
-  jobHandlerRegistry?: JobHandlerRegistry;
-  scheduledJobsQueue?: ScheduledJobsQueueHandle;
-  scheduledJobService?: ScheduledJobService;
+  jobsModule?: JobsModule;
 }
 
 export function createApp(deps: AppDeps) {
@@ -68,17 +58,7 @@ export function createApp(deps: AppDeps) {
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
-  const queueRegistry = deps.queueRegistry ?? createQueueRegistry();
-  const jobHandlerRegistry = deps.jobHandlerRegistry ?? createBuiltinJobHandlerRegistry();
-  const scheduledJobsQueue =
-    deps.scheduledJobsQueue ?? createScheduledJobsQueueHandle(deps.redis, { queueRegistry });
-  const scheduledJobService =
-    deps.scheduledJobService ??
-    createScheduledJobService({
-      db,
-      registry: jobHandlerRegistry,
-      queueHandle: scheduledJobsQueue,
-    });
+  const jobsModule = deps.jobsModule ?? createJobsModule({ db, redis: deps.redis });
   const runtime = createApiRuntime({
     db,
     redis: deps.redis,
@@ -175,7 +155,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createOnlineMonitorRoute(runtime));
   app.route("/", createCacheMonitorRoute(runtime));
   app.route("/", createServerMonitorRoute(runtime));
-  app.route("/", createJobsRoute(runtime, scheduledJobService));
+  app.route("/", createJobsRoute(runtime, jobsModule.service));
   app.route("/", createEventsRoute(runtime, { heartbeatMs: deps.sseHeartbeatMs }));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);

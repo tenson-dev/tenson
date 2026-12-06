@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
-import { type SubmitEvent, useMemo, useState } from "react";
+import { type SubmitEvent, useEffect, useMemo, useState } from "react";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -79,7 +79,7 @@ export function JobFormDialog({
   const [retryAttempts, setRetryAttempts] = useState<number>(
     editing?.retryAttempts ?? DEFAULT_JOB_RETRY_ATTEMPTS,
   );
-  const [timeoutMs, setTimeoutMs] = useState<number | null>(editing?.timeoutMs ?? 60_000);
+  const [timeoutMs, setTimeoutMs] = useState<number | null>(editing ? editing.timeoutMs : 60_000);
   const [remark, setRemark] = useState(editing?.remark ?? "");
 
   const action = useApiAction();
@@ -99,19 +99,28 @@ export function JobFormDialog({
   );
 
   const trimmedCron = cronExpression.trim();
+  const [debouncedCron, setDebouncedCron] = useState(trimmedCron);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedCron(trimmedCron);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [trimmedCron]);
+
   const cronPreviewQuery = $api.useQuery(
     "get",
     "/api/monitor/jobs/cron-preview",
     {
       params: {
         query: {
-          expression: trimmedCron,
+          expression: debouncedCron,
           count: 3,
         },
       },
     },
     {
-      enabled: open && trimmedCron.length > 0,
+      enabled: open && debouncedCron.length > 0,
     },
   );
 
@@ -143,55 +152,44 @@ export function JobFormDialog({
         ? Math.min(MAX_JOB_TIMEOUT_MS, Math.max(MIN_JOB_TIMEOUT_MS, Math.round(timeoutMs)))
         : null;
 
+    const body = {
+      name: name.trim(),
+      jobGroup: jobGroup.trim() || DEFAULT_JOB_GROUP,
+      handlerKey,
+      cronExpression: trimmedCron,
+      payload: parsedPayload.value,
+      status,
+      retryAttempts: normalizedRetry,
+      timeoutMs: normalizedTimeout,
+      remark: remark.trim() || null,
+    };
+
+    const actionOptions = {
+      invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
+      onSuccess: () => onOpenChange(false),
+    };
+
     if (editing) {
       await action.run(
         (api) =>
           api.PATCH("/api/monitor/jobs/{id}", {
             params: { path: { id: editing.id } },
-            body: {
-              name: name.trim(),
-              jobGroup: jobGroup.trim() || DEFAULT_JOB_GROUP,
-              handlerKey,
-              cronExpression: trimmedCron,
-              payload: parsedPayload.value,
-              status,
-              retryAttempts: normalizedRetry,
-              timeoutMs: normalizedTimeout,
-              remark: remark.trim() || null,
-            },
+            body,
           }),
         {
+          ...actionOptions,
           fallbackError: "更新定时任务失败",
           successMessage: "定时任务已更新并同步至 BullMQ 调度器",
-          invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
-          onSuccess: () => onOpenChange(false),
         },
       );
       return;
     }
 
-    await action.run(
-      (api) =>
-        api.POST("/api/monitor/jobs", {
-          body: {
-            name: name.trim(),
-            jobGroup: jobGroup.trim() || DEFAULT_JOB_GROUP,
-            handlerKey,
-            cronExpression: trimmedCron,
-            payload: parsedPayload.value,
-            status,
-            retryAttempts: normalizedRetry,
-            timeoutMs: normalizedTimeout,
-            remark: remark.trim() || null,
-          },
-        }),
-      {
-        fallbackError: "创建定时任务失败",
-        successMessage: "定时任务创建成功并已同步调度",
-        invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
-        onSuccess: () => onOpenChange(false),
-      },
-    );
+    await action.run((api) => api.POST("/api/monitor/jobs", { body }), {
+      ...actionOptions,
+      fallbackError: "创建定时任务失败",
+      successMessage: "定时任务创建成功并已同步调度",
+    });
   };
 
   const cronPreview = cronPreviewQuery.data;

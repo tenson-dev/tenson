@@ -76,6 +76,8 @@ export const listScheduledJobsQuerySchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 
+export type ListScheduledJobsInput = z.infer<typeof listScheduledJobsQuerySchema>;
+
 export const listScheduledJobsResponseSchema = z
   .object({
     items: z.array(scheduledJobItemSchema),
@@ -114,25 +116,13 @@ export const createScheduledJobBodySchema = z
   })
   .openapi("CreateScheduledJobBody");
 
-export const updateScheduledJobBodySchema = z
-  .object({
-    name: z.string().trim().min(1).max(100).optional(),
-    jobGroup: z.string().trim().min(1).max(50).optional(),
-    handlerKey: z.string().trim().min(1).max(64).optional(),
-    cronExpression: z.string().trim().min(1).max(100).optional(),
-    payload: z.record(z.string(), z.unknown()).nullable().optional(),
-    status: scheduledJobStatusSchema.optional(),
-    retryAttempts: z.number().int().min(1).max(MAX_JOB_RETRY_ATTEMPTS).optional(),
-    timeoutMs: z
-      .number()
-      .int()
-      .min(MIN_JOB_TIMEOUT_MS)
-      .max(MAX_JOB_TIMEOUT_MS)
-      .nullable()
-      .optional(),
-    remark: z.string().trim().max(500).nullable().optional(),
-  })
+export type CreateScheduledJobInput = z.infer<typeof createScheduledJobBodySchema>;
+
+export const updateScheduledJobBodySchema = createScheduledJobBodySchema
+  .partial()
   .openapi("UpdateScheduledJobBody");
+
+export type UpdateScheduledJobInput = z.infer<typeof updateScheduledJobBodySchema>;
 
 export const toggleScheduledJobStatusBodySchema = z
   .object({

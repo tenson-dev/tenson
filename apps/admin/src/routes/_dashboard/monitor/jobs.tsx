@@ -36,9 +36,10 @@ const EMPTY_HANDLERS: JobHandlerDescriptor[] = [];
 
 const jobsTableSearch = defineTableSearch({
   sortBy: ["updatedAt", "name", "createdAt", "id"] as const,
-  columnFilters: ["status", "handlerKey"],
+  columnFilters: ["status", "handlerKey", "jobGroup"],
   filters: {
     keyword: stringFilter,
+    jobGroup: stringFilter,
     status: enumFilter([SCHEDULED_JOB_STATUSES.ENABLED, SCHEDULED_JOB_STATUSES.PAUSED] as const),
     handlerKey: stringFilter,
   },
@@ -72,6 +73,7 @@ function ScheduledJobsPage() {
         page: search.page,
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
+        ...(search.jobGroup ? { jobGroup: search.jobGroup } : {}),
         ...(search.status ? { status: search.status } : {}),
         ...(search.handlerKey ? { handlerKey: search.handlerKey } : {}),
         ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
@@ -98,6 +100,17 @@ function ScheduledJobsPage() {
       })),
     [handlers],
   );
+
+  const groupFilterOptions = useMemo(() => {
+    const groups = new Set<string>(["default"]);
+    if (search.jobGroup) groups.add(search.jobGroup);
+    for (const job of jobs) {
+      groups.add(job.jobGroup);
+    }
+    return Array.from(groups)
+      .sort()
+      .map((group) => ({ label: group, value: group }));
+  }, [jobs, search.jobGroup]);
 
   const handleToggleStatus = async (job: ScheduledJobItem) => {
     const nextStatus =
@@ -144,10 +157,7 @@ function ScheduledJobsPage() {
       meta: { label: "任务名称" },
       cell: ({ row }) => (
         <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5">
-            <span className="font-medium">{row.original.name}</span>
-            <DictBadge variant="secondary">{row.original.jobGroup}</DictBadge>
-          </div>
+          <div className="font-medium">{row.original.name}</div>
           {row.original.remark ? (
             <div
               className="max-w-xs truncate text-[11px] text-muted-foreground"
@@ -158,6 +168,13 @@ function ScheduledJobsPage() {
           ) : null}
         </div>
       ),
+    },
+    {
+      accessorKey: "jobGroup",
+      header: "分组",
+      enableSorting: false,
+      meta: { label: "分组" },
+      cell: ({ row }) => <DictBadge variant="secondary">{row.original.jobGroup}</DictBadge>,
     },
     {
       accessorKey: "handlerKey",
@@ -172,6 +189,26 @@ function ScheduledJobsPage() {
           </code>
         </div>
       ),
+    },
+    {
+      accessorKey: "payload",
+      header: "参数载荷",
+      enableSorting: false,
+      meta: { label: "参数载荷" },
+      cell: ({ row }) => {
+        if (!row.original.payload || Object.keys(row.original.payload).length === 0) {
+          return <span className="text-xs text-muted-foreground">—</span>;
+        }
+        const compact = JSON.stringify(row.original.payload);
+        return (
+          <code
+            className="block max-w-44 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+            title={JSON.stringify(row.original.payload, null, 2)}
+          >
+            {compact}
+          </code>
+        );
+      },
     },
     {
       accessorKey: "cronExpression",
@@ -348,6 +385,13 @@ function ScheduledJobsPage() {
                 title="处理器"
               />
             ) : null}
+            <DataTableFacetedFilter
+              columnId="jobGroup"
+              options={groupFilterOptions}
+              selectionMode="single"
+              showCounts={false}
+              title="分组"
+            />
           </div>
           <DataTableViewOptions />
         </DataTableToolbar>
