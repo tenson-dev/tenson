@@ -1,5 +1,10 @@
-import { NOTICE_STATUS_VALUES, NOTICE_TYPE_VALUES } from "@workspace/shared";
-import { bigint, index, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  EMPTY_RICH_TEXT_DOC,
+  NOTICE_STATUS_VALUES,
+  NOTICE_TYPE_VALUES,
+  type RichTextDoc,
+} from "@workspace/shared";
+import { bigint, index, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
 
@@ -9,7 +14,7 @@ export const sysNotices = pgTable(
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
     title: text("title").notNull(),
     noticeType: text("notice_type", { enum: NOTICE_TYPE_VALUES }).notNull().default("notice"),
-    content: text("content").notNull().default(""),
+    content: jsonb("content").$type<RichTextDoc>().notNull().default(EMPTY_RICH_TEXT_DOC),
     status: text("status", { enum: NOTICE_STATUS_VALUES }).notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),

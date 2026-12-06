@@ -267,8 +267,8 @@ function NoticesPage() {
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight">通知公告</h1>
           <p className="text-xs text-muted-foreground">
-            使用富文本编辑器起草、发布与撤回内部通知和系统公告，正文经服务端严格白名单 XSS
-            消毒后持久化。
+            使用富文本编辑器起草、发布与撤回内部通知和系统公告，正文以结构化 Tiptap JSON
+            经服务端严格 AST 白名单校验后持久化。
           </p>
         </div>
 

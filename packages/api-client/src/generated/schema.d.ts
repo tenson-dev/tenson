@@ -1822,7 +1822,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a draft Notice with server-side HTML XSS sanitization */
+        /** Create a draft Notice with strict Tiptap JSON AST validation */
         post: {
             parameters: {
                 query?: never;
@@ -1991,7 +1991,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a Notice with server-side HTML XSS sanitization */
+        /** Update a Notice with strict Tiptap JSON AST validation */
         patch: {
             parameters: {
                 query?: never;
@@ -3448,11 +3448,31 @@ export interface components {
             title: string;
             /** @enum {string} */
             noticeType: "notice" | "announcement";
-            content: string;
+            content: components["schemas"]["RichTextDoc"];
             publishedAt: string | null;
             createdByName: string | null;
             isRead: boolean;
             readAt: string | null;
+        };
+        RichTextDoc: {
+            /** @enum {string} */
+            type: "doc";
+            content?: components["schemas"]["RichTextNode"][];
+        };
+        RichTextNode: {
+            type: string;
+            attrs?: {
+                [key: string]: unknown;
+            };
+            content?: components["schemas"]["RichTextNode"][];
+            marks?: components["schemas"]["RichTextMark"][];
+            text?: string;
+        };
+        RichTextMark: {
+            type: string;
+            attrs?: {
+                [key: string]: unknown;
+            };
         };
         MarkNoticeReadResponse: {
             noticeId: number;
@@ -3472,7 +3492,7 @@ export interface components {
             title: string;
             /** @enum {string} */
             noticeType: "notice" | "announcement";
-            content: string;
+            content: components["schemas"]["RichTextDoc"];
             /** @enum {string} */
             status: "draft" | "published";
             publishedAt: string | null;
@@ -3489,14 +3509,13 @@ export interface components {
              * @enum {string}
              */
             noticeType: "notice" | "announcement";
-            /** @default  */
-            content: string;
+            content?: components["schemas"]["RichTextDoc"];
         };
         UpdateNoticeRequest: {
             title?: string;
             /** @enum {string} */
             noticeType?: "notice" | "announcement";
-            content?: string;
+            content?: components["schemas"]["RichTextDoc"];
         };
         DeleteNoticeResponse: {
             /** @enum {boolean} */

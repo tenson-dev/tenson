@@ -50,6 +50,13 @@
       "when": 1796518205782,
       "tag": "0006_mysterious_eternals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796535467029,
+      "tag": "0007_dapper_the_hood",
+      "breakpoints": true
     }
   ]
 }

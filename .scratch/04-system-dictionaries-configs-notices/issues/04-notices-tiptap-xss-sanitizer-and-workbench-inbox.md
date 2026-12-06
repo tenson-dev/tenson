@@ -6,9 +6,9 @@
 
 **Status:** resolved
 
-- [x] 在 `apps/api` 集成严格白名单 HTML 消毒器 `html-sanitizer.ts` 及单测，过滤 `<script>`、`on*` 事件属性、`javascript:` URL 等载荷同时保留标题、列表、粗斜体、链接、代码块与表格
+- [x] 在 `@workspace/shared` 实现严格白名单 Tiptap JSON AST 校验与纯文本提取器 `rich-text.ts` 及单测（`sys_notices.content` 存储为 PostgreSQL `jsonb`），拒绝非法节点/标记与 `javascript:`/`//` 协议链接、剥离未知属性并强制 `rel="noopener noreferrer"`，同时保留标题、列表、粗斜体、链接、代码块与表格
 - [x] 在 `apps/api/src/modules/notices/` 实现管理端 CRUD / 发布 / 撤回接口（受 `system:notice:*` 保护，发布需 `system:notice:publish`）及全员已登录 **User** 可用的 `/api/notices/inbox`、`/api/notices/inbox/{id}`（草稿不可见返回 `404`）与幂等已读标记 `POST /api/notices/inbox/{id}/read`
-- [x] 在 `apps/api/src/notices.integration.test.ts` 用真实 Testcontainers 验证草稿/发布/撤回流转、草稿隔离、已读幂等写入与未读计数、XSS 载荷服务端消毒生效及缺权 `403`
-- [x] 在 `@workspace/ui` 共享包集成 Tiptap 3（统一版本 `3.35.1` 并开启 `immediatelyRender: false` 保障 SSR 安全），封装 `<RichTextEditor/>` 与 `<RichTextViewer/>` 只读安全预览组件，交付 `/system/notices` 管理页、更新静态菜单与命令面板，并在工作台 `/` 增加未读公告中心与一键标记已读预览
+- [x] 在 `apps/api/src/notices.integration.test.ts` 用真实 Testcontainers 验证草稿/发布/撤回流转、草稿隔离、已读幂等写入与未读计数、Tiptap JSON AST 恶意节点与危险协议拦截及缺权 `403`
+- [x] 在 `@workspace/ui` 共享包集成 Tiptap 3（统一版本 `3.35.1` 并开启 `immediatelyRender: false` 保障 SSR 安全），封装基于 Tiptap JSON 的 `<RichTextEditor/>` 与 `<RichTextViewer/>` 只读安全预览组件，交付 `/system/notices` 管理页、更新静态菜单与命令面板，并在工作台 `/` 增加带分页的未读公告中心与一键标记已读预览
 
-**Resolution note:** Implemented strict allowlist HTML sanitizer (`apps/api/src/lib/html-sanitizer.ts` + 3 unit tests), Notices admin & authenticated User inbox OpenAPI module (`apps/api/src/modules/notices/` + Testcontainers integration tests), shared Tiptap 3.35.1 `<RichTextEditor/>` / `<RichTextViewer/>` in `@workspace/ui` (`immediatelyRender: false` + SSR tests), `/system/notices` management page, menu registration, and `/` workbench unread notice inbox card with one-click mark-read preview.
+**Resolution note:** Migrated `sys_notices.content` to PostgreSQL `jsonb` (`0007_dapper_the_hood.sql`), implemented strict recursive Tiptap JSON AST allowlist validator & plain-text extractor in `@workspace/shared/src/rich-text.ts` (removing `sanitize-html`), updated Notices OpenAPI/service/integration tests (`apps/api/src/modules/notices/`), refactored shared `@workspace/ui` Tiptap 3.35.1 `<RichTextEditor/>` & `<RichTextViewer/>` to native JSON documents (`immediatelyRender: false`), and delivered `/system/notices` + paginated `/` workbench unread inbox.

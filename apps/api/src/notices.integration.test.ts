@@ -1,9 +1,15 @@
-import { ERROR_CODES, errorResponseSchema, PERMISSIONS } from "@workspace/shared";
+import {
+  EMPTY_RICH_TEXT_DOC,
+  ERROR_CODES,
+  errorResponseSchema,
+  PERMISSIONS,
+  type RichTextDoc,
+} from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 
-describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolation, idempotent reads & guards (Testcontainers PG 17 + Redis 7)", () => {
+describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isolation, idempotent reads & guards (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
   let admin: TestSession;
   let rootDeptId: number;
@@ -18,7 +24,7 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     await harness?.dispose();
   });
 
-  it("sanitizes XSS payloads on save, isolates drafts from inbox, supports publish/revoke, and records idempotent read receipts", async () => {
+  it("enforces strict Tiptap JSON AST allowlist, isolates drafts from inbox, supports publish/revoke, and records idempotent read receipts", async () => {
     // Provision a regular authenticated User without notice management permissions
     const createReaderRes = await admin.json("/api/users", "POST", {
       username: "notice_reader",
@@ -31,40 +37,150 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     expect(createReaderRes.status).toBe(201);
     const reader = await harness.signIn("notice_reader", "Password123!");
 
-    // 1. Create a draft Notice containing dangerous XSS payloads alongside valid rich text
+    // 1. Disallowed AST nodes and unsafe link protocols are rejected with 400
+    const badNodeRes = await admin.json("/api/notices", "POST", {
+      title: "恶意节点公告",
+      noticeType: "announcement",
+      content: {
+        type: "doc",
+        content: [{ type: "script", content: [{ type: "text", text: "alert(1)" }] }],
+      },
+    });
+    expect(badNodeRes.status).toBe(400);
+
+    const badLinkRes = await admin.json("/api/notices", "POST", {
+      title: "恶意链接公告",
+      noticeType: "announcement",
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "危险链接",
+                marks: [{ type: "link", attrs: { href: "javascript:alert(3)" } }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(badLinkRes.status).toBe(400);
+
+    // 2. Create a valid Tiptap JSON draft Notice with injected extra attrs -> stripped & normalized cleanly
     const createRes = await admin.json("/api/notices", "POST", {
       title: "数据库停机维护公告",
       noticeType: "announcement",
-      content: [
-        "<h2>维护计划</h2>",
-        '<p onclick="alert(1)">今晚 <strong>23:00</strong> 维护。</p>',
-        "<script>alert('stored-xss')</script>",
-        '<img src="x" onerror="alert(2)" />',
-        '<a href="javascript:alert(3)">危险链接</a>',
-        '<a href="https://status.example.com" target="_blank">状态页</a>',
-        "<table><thead><tr><th>项目</th><th>时间</th></tr></thead><tbody><tr><td>PG</td><td>23:00</td></tr></tbody></table>",
-      ].join(""),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 2, onclick: "alert(1)" },
+            content: [{ type: "text", text: "维护计划 & R&D <v2>" }],
+          },
+          {
+            type: "paragraph",
+            attrs: { style: "position:fixed" },
+            content: [
+              { type: "text", text: "今晚 " },
+              { type: "text", text: "23:00", marks: [{ type: "bold" }] },
+              { type: "text", text: " 维护，查看 " },
+              {
+                type: "text",
+                text: "状态页",
+                marks: [
+                  {
+                    type: "link",
+                    attrs: {
+                      href: "https://status.example.com",
+                      target: "_blank",
+                      rel: "opener",
+                      onclick: "alert(2)",
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableHeader",
+                    attrs: { colspan: 99, colwidth: [120] },
+                    content: [{ type: "paragraph", content: [{ type: "text", text: "项目" }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
     });
     expect(createRes.status).toBe(201);
     const created = (await createRes.json()) as {
       id: number;
       status: string;
-      content: string;
+      content: RichTextDoc;
       publishedAt: string | null;
     };
     expect(created.status).toBe("draft");
     expect(created.publishedAt).toBeNull();
-    expect(created.content).toContain("<h2>维护计划</h2>");
-    expect(created.content).toContain("<strong>23:00</strong>");
-    expect(created.content).toContain('href="https://status.example.com/"');
-    expect(created.content).toContain('rel="noopener noreferrer"');
-    expect(created.content).toContain("<table>");
-    expect(created.content).not.toMatch(/<script/i);
-    expect(created.content).not.toMatch(/onerror/i);
-    expect(created.content).not.toMatch(/onclick/i);
-    expect(created.content).not.toMatch(/javascript:/i);
+    expect(created.content).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: "维护计划 & R&D <v2>" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "今晚 " },
+            { type: "text", text: "23:00", marks: [{ type: "bold" }] },
+            { type: "text", text: " 维护，查看 " },
+            {
+              type: "text",
+              text: "状态页",
+              marks: [
+                {
+                  type: "link",
+                  attrs: {
+                    href: "https://status.example.com/",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  attrs: { colspan: 20 },
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "项目" }] }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
 
-    // 2. Draft is invisible to User inbox list, detail, and mark-read (returns 404)
+    // 3. Draft is invisible to User inbox list, detail, and mark-read (returns 404)
     const inboxBeforePublish = await reader.request("/api/notices/inbox");
     expect(inboxBeforePublish.status).toBe(200);
     const inboxBody0 = (await inboxBeforePublish.json()) as {
@@ -82,7 +198,7 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
       (await reader.request(`/api/notices/inbox/${created.id}/read`, { method: "POST" })).status,
     ).toBe(404);
 
-    // 3. Publish Notice -> immediately visible in reader inbox with unreadCount = 1
+    // 4. Publish Notice -> immediately visible in reader inbox with clean unescaped excerpt
     const publishRes = await admin.request(`/api/notices/${created.id}/publish`, {
       method: "POST",
     });
@@ -98,15 +214,21 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
       unreadCount: number;
     };
     expect(inboxBody1.unreadCount).toBe(1);
-    expect(inboxBody1.items).toEqual([expect.objectContaining({ id: created.id, isRead: false })]);
+    expect(inboxBody1.items).toEqual([
+      expect.objectContaining({
+        id: created.id,
+        isRead: false,
+        excerpt: "维护计划 & R&D <v2> 今晚 23:00 维护，查看 状态页 项目",
+      }),
+    ]);
 
     const detailRes = await reader.request(`/api/notices/inbox/${created.id}`);
     expect(detailRes.status).toBe(200);
-    const detail = (await detailRes.json()) as { content: string; isRead: boolean };
+    const detail = (await detailRes.json()) as { content: RichTextDoc; isRead: boolean };
     expect(detail.isRead).toBe(false);
-    expect(detail.content).not.toMatch(/<script/i);
+    expect(detail.content.type).toBe("doc");
 
-    // 4. Mark as read twice -> idempotent (same readAt), unreadCount drops to 0, admin readCount becomes 1
+    // 5. Mark as read twice -> idempotent (same readAt), unreadCount drops to 0, admin readCount becomes 1
     const readRes1 = await reader.request(`/api/notices/inbox/${created.id}/read`, {
       method: "POST",
     });
@@ -131,20 +253,26 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     expect(adminDetail.status).toBe(200);
     expect(((await adminDetail.json()) as { readCount: number }).readCount).toBe(1);
 
-    // 5. Updating content sanitizes new XSS payload, and emptying published content is rejected (400)
+    // 6. Updating published content to empty doc is rejected (400), and valid update persists cleanly
     const emptyPublishedPatch = await admin.json(`/api/notices/${created.id}`, "PATCH", {
-      content: "<p>   </p>",
+      content: EMPTY_RICH_TEXT_DOC,
     });
     expect(emptyPublishedPatch.status).toBe(400);
 
     const patchRes = await admin.json(`/api/notices/${created.id}`, "PATCH", {
-      content: '<p>更新说明</p><svg onload="alert(9)"></svg>',
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "更新说明" }] }],
+      },
     });
     expect(patchRes.status).toBe(200);
-    const patched = (await patchRes.json()) as { content: string };
-    expect(patched.content).toBe("<p>更新说明</p>");
+    const patched = (await patchRes.json()) as { content: RichTextDoc };
+    expect(patched.content).toEqual({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "更新说明" }] }],
+    });
 
-    // 6. Revoke Notice -> returns to draft and disappears from inbox immediately
+    // 7. Revoke Notice -> returns to draft and disappears from inbox immediately
     const revokeRes = await admin.request(`/api/notices/${created.id}/revoke`, {
       method: "POST",
     });
@@ -152,11 +280,14 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     expect(((await revokeRes.json()) as { status: string }).status).toBe("draft");
     expect((await reader.request(`/api/notices/inbox/${created.id}`)).status).toBe(404);
 
-    // 7. Empty content cannot be published (400)
+    // 8. Empty doc draft cannot be published (400)
     const emptyDraftRes = await admin.json("/api/notices", "POST", {
       title: "空正文草稿",
       noticeType: "notice",
-      content: "<script>alert(1)</script><p>   </p>",
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "   " }] }],
+      },
     });
     expect(emptyDraftRes.status).toBe(201);
     const emptyDraft = (await emptyDraftRes.json()) as { id: number };
@@ -164,7 +295,7 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
       (await admin.request(`/api/notices/${emptyDraft.id}/publish`, { method: "POST" })).status,
     ).toBe(400);
 
-    // 8. Delete Notice succeeds
+    // 9. Delete Notice succeeds
     expect((await admin.request(`/api/notices/${created.id}`, { method: "DELETE" })).status).toBe(
       200,
     );
@@ -200,7 +331,7 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
         await guest.json("/api/notices", "POST", {
           title: "越权草稿",
           noticeType: "notice",
-          content: "<p>test</p>",
+          content: EMPTY_RICH_TEXT_DOC,
         })
       ).status,
     ).toBe(403);
@@ -237,7 +368,10 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     const draftRes = await drafter.json("/api/notices", "POST", {
       title: "起草员草稿",
       noticeType: "notice",
-      content: "<p>待审核发布</p>",
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "待审核发布" }] }],
+      },
     });
     expect(draftRes.status).toBe(201);
     const draft = (await draftRes.json()) as { id: number };

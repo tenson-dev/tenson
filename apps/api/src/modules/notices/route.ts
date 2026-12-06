@@ -108,7 +108,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     method: "post",
     path: "/api/notices",
     tags: ["Notices"],
-    summary: "Create a draft Notice with server-side HTML XSS sanitization",
+    summary: "Create a draft Notice with strict Tiptap JSON AST validation",
     middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_CREATE),
     request: {
       body: {
@@ -129,7 +129,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     method: "patch",
     path: "/api/notices/{id}",
     tags: ["Notices"],
-    summary: "Update a Notice with server-side HTML XSS sanitization",
+    summary: "Update a Notice with strict Tiptap JSON AST validation",
     middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_UPDATE),
     request: {
       params: noticeIdParamSchema,

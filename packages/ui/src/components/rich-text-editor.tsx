@@ -1,11 +1,34 @@
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
-import { Tiptap, useEditor, useEditorState } from "@tiptap/react";
+import { type JSONContent, Tiptap, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "./button";
+
+export interface RichTextMark {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+export interface RichTextNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: RichTextNode[];
+  marks?: RichTextMark[];
+  text?: string;
+}
+
+export interface RichTextDoc {
+  type: "doc";
+  content?: RichTextNode[];
+}
+
+export const EMPTY_RICH_TEXT_DOC: RichTextDoc = {
+  type: "doc",
+  content: [{ type: "paragraph" }],
+};
 
 const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
@@ -23,12 +46,34 @@ function normalizeSafeUrl(raw: string): string | null {
   }
 }
 
-function hasMeaningfulHtmlContent(html: string): boolean {
-  const stripped = html
-    .replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, " ")
-    .trim();
-  return stripped.length > 0;
+function toRichTextDoc(raw: JSONContent): RichTextDoc {
+  const content = Array.isArray(raw.content)
+    ? (raw.content.filter((node) => typeof node.type === "string") as RichTextNode[])
+    : [{ type: "paragraph" }];
+  return {
+    type: "doc",
+    content: content.length > 0 ? content : [{ type: "paragraph" }],
+  };
+}
+
+function hasMeaningfulDocContent(doc: RichTextDoc | null | undefined): boolean {
+  if (!doc || doc.type !== "doc" || !Array.isArray(doc.content)) {
+    return false;
+  }
+
+  const walk = (nodes: readonly RichTextNode[]): boolean => {
+    for (const node of nodes) {
+      if (node.type === "text" && typeof node.text === "string" && node.text.trim().length > 0) {
+        return true;
+      }
+      if (Array.isArray(node.content) && walk(node.content)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  return walk(doc.content);
 }
 
 function createSharedExtensions(options: { editable: boolean; placeholder?: string }) {
@@ -94,8 +139,8 @@ function ToolbarButton({
 }
 
 export interface RichTextEditorProps {
-  value: string;
-  onChange: (html: string) => void;
+  value: RichTextDoc;
+  onChange: (doc: RichTextDoc) => void;
   placeholder?: string;
   disabled?: boolean;
   className?: string;
@@ -104,8 +149,9 @@ export interface RichTextEditorProps {
 }
 
 /**
- * Shared Tiptap 3 rich-text editor (`@workspace/ui`) with SSR-safe initialization
- * (`immediatelyRender: false`), headings, lists, emphasis, safe links, code blocks, and tables.
+ * Shared Tiptap 3 rich-text editor (`@workspace/ui`) backed natively by ProseMirror/Tiptap JSON
+ * with SSR-safe initialization (`immediatelyRender: false`), headings, lists, emphasis, safe
+ * links, code blocks, and tables.
  */
 export function RichTextEditor({
   value,
@@ -116,7 +162,8 @@ export function RichTextEditor({
   minHeightClassName = "min-h-60",
   ariaLabel = "富文本编辑器",
 }: RichTextEditorProps) {
-  const lastEmittedRef = useRef<string>(value);
+  const serializedValue = useMemo(() => JSON.stringify(value), [value]);
+  const lastEmittedJsonRef = useRef<string>(serializedValue);
   const onChangeRef = useRef(onChange);
   const [linkBarOpen, setLinkBarOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -143,9 +190,9 @@ export function RichTextEditor({
       },
     },
     onUpdate: ({ editor: activeEditor }) => {
-      const html = activeEditor.getHTML();
-      lastEmittedRef.current = html;
-      onChangeRef.current(html);
+      const nextDoc = toRichTextDoc(activeEditor.getJSON());
+      lastEmittedJsonRef.current = JSON.stringify(nextDoc);
+      onChangeRef.current(nextDoc);
     },
   });
 
@@ -156,12 +203,13 @@ export function RichTextEditor({
 
   useEffect(() => {
     if (!editor) return;
-    if (value === lastEmittedRef.current) return;
-    if (editor.getHTML() !== value) {
-      lastEmittedRef.current = value;
+    if (serializedValue === lastEmittedJsonRef.current) return;
+    const currentJson = JSON.stringify(toRichTextDoc(editor.getJSON()));
+    if (currentJson !== serializedValue) {
+      lastEmittedJsonRef.current = serializedValue;
       editor.commands.setContent(value, { emitUpdate: false });
     }
-  }, [editor, value]);
+  }, [editor, value, serializedValue]);
 
   const toolbarState = useEditorState({
     editor,
@@ -541,26 +589,28 @@ export function RichTextEditor({
 }
 
 export interface RichTextViewerProps {
-  content: string;
+  content: RichTextDoc | null | undefined;
   className?: string;
   emptyText?: string;
 }
 
 /**
- * Shared Tiptap 3 read-only renderer (`@workspace/ui`). Parses HTML through the strict
- * Tiptap/ProseMirror schema (`editable: false`, `immediatelyRender: false`) without using
- * `dangerouslySetInnerHTML`.
+ * Shared Tiptap 3 read-only renderer (`@workspace/ui`). Renders structured ProseMirror/Tiptap
+ * JSON through the strict schema (`editable: false`, `immediatelyRender: false`) with zero
+ * raw HTML parsing or `dangerouslySetInnerHTML`.
  */
 export function RichTextViewer({
   content,
   className,
   emptyText = "暂无正文内容",
 }: RichTextViewerProps) {
+  const safeContent = content ?? EMPTY_RICH_TEXT_DOC;
+  const serializedContent = useMemo(() => JSON.stringify(safeContent), [safeContent]);
   const extensions = useMemo(() => createSharedExtensions({ editable: false }), []);
 
   const editor = useEditor({
     extensions,
-    content,
+    content: safeContent,
     editable: false,
     immediatelyRender: false,
     editorProps: {
@@ -572,12 +622,13 @@ export function RichTextViewer({
 
   useEffect(() => {
     if (!editor) return;
-    if (editor.getHTML() !== content) {
-      editor.commands.setContent(content, { emitUpdate: false });
+    const currentJson = JSON.stringify(toRichTextDoc(editor.getJSON()));
+    if (currentJson !== serializedContent) {
+      editor.commands.setContent(safeContent, { emitUpdate: false });
     }
-  }, [editor, content]);
+  }, [editor, safeContent, serializedContent]);
 
-  if (!hasMeaningfulHtmlContent(content)) {
+  if (!hasMeaningfulDocContent(content)) {
     return <p className={cn("text-sm text-muted-foreground", className)}>{emptyText}</p>;
   }
 

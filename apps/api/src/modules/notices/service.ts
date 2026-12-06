@@ -1,15 +1,34 @@
 import { type Database, schema } from "@workspace/db";
-import { NOTICE_STATUSES, type NoticeStatus, type NoticeType } from "@workspace/shared";
+import {
+  extractRichTextPlainText,
+  hasMeaningfulRichTextContent,
+  NOTICE_STATUSES,
+  type NoticeStatus,
+  type NoticeType,
+  type RichTextDoc,
+  RichTextValidationError,
+  validateAndSanitizeRichTextDoc,
+} from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { extractNoticePlainText, sanitizeNoticeHtml } from "../../lib/html-sanitizer";
 import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
 
 const EXCERPT_MAX_LENGTH = 160;
 
-function buildExcerpt(sanitizedHtml: string): string {
-  const plain = extractNoticePlainText(sanitizedHtml);
+function sanitizeRichTextOrThrow(doc: unknown): RichTextDoc {
+  try {
+    return validateAndSanitizeRichTextDoc(doc);
+  } catch (err) {
+    if (err instanceof RichTextValidationError) {
+      throw DomainError.badRequest(err.message);
+    }
+    throw err;
+  }
+}
+
+function buildExcerpt(doc: RichTextDoc): string {
+  const plain = extractRichTextPlainText(doc);
   if (plain.length <= EXCERPT_MAX_LENGTH) {
     return plain;
   }
@@ -37,13 +56,13 @@ export interface ListInboxNoticesInput {
 export interface CreateNoticeInput {
   title: string;
   noticeType: NoticeType;
-  content: string;
+  content: RichTextDoc;
 }
 
 export interface UpdateNoticeInput {
   title?: string;
   noticeType?: NoticeType;
-  content?: string;
+  content?: RichTextDoc;
 }
 
 export function createNoticeService(db: Database) {
@@ -211,7 +230,7 @@ export function createNoticeService(db: Database) {
     },
 
     async create(input: CreateNoticeInput, actorUserId: string | null): Promise<NoticeItemDto> {
-      const sanitizedContent = sanitizeNoticeHtml(input.content);
+      const sanitizedContent = sanitizeRichTextOrThrow(input.content);
       const [created] = await db
         .insert(schema.sysNotices)
         .values({
@@ -233,7 +252,7 @@ export function createNoticeService(db: Database) {
 
     async update(id: number, input: UpdateNoticeInput): Promise<NoticeItemDto> {
       const sanitizedContent =
-        input.content !== undefined ? sanitizeNoticeHtml(input.content) : undefined;
+        input.content !== undefined ? sanitizeRichTextOrThrow(input.content) : undefined;
 
       const updated = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -250,7 +269,7 @@ export function createNoticeService(db: Database) {
         if (
           locked.status === NOTICE_STATUSES.PUBLISHED &&
           sanitizedContent !== undefined &&
-          extractNoticePlainText(sanitizedContent).length === 0
+          !hasMeaningfulRichTextContent(sanitizedContent)
         ) {
           throw DomainError.badRequest("已发布的通知公告正文不能为空");
         }
@@ -288,7 +307,7 @@ export function createNoticeService(db: Database) {
           throw DomainError.notFound("通知公告不存在");
         }
 
-        if (extractNoticePlainText(locked.content).length === 0) {
+        if (!hasMeaningfulRichTextContent(locked.content)) {
           throw DomainError.badRequest("公告正文不能为空，请补充内容后再发布");
         }
 

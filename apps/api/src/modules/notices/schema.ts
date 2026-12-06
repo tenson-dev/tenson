@@ -1,12 +1,44 @@
 import { z } from "@hono/zod-openapi";
-import { NOTICE_STATUS_VALUES, NOTICE_TYPE_VALUES } from "@workspace/shared";
+import {
+  EMPTY_RICH_TEXT_DOC,
+  NOTICE_STATUS_VALUES,
+  NOTICE_TYPE_VALUES,
+  type RichTextDoc,
+  type RichTextNode,
+} from "@workspace/shared";
+
+export const richTextMarkSchema = z
+  .object({
+    type: z.string(),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+  })
+  .openapi("RichTextMark");
+
+export const richTextNodeSchema: z.ZodType<RichTextNode> = z
+  .lazy(() =>
+    z.object({
+      type: z.string(),
+      attrs: z.record(z.string(), z.unknown()).optional(),
+      content: z.array(richTextNodeSchema).optional(),
+      marks: z.array(richTextMarkSchema).optional(),
+      text: z.string().optional(),
+    }),
+  )
+  .openapi("RichTextNode");
+
+export const richTextDocSchema: z.ZodType<RichTextDoc> = z
+  .object({
+    type: z.literal("doc"),
+    content: z.array(richTextNodeSchema).optional(),
+  })
+  .openapi("RichTextDoc");
 
 export const noticeItemSchema = z
   .object({
     id: z.number().int(),
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
-    content: z.string(),
+    content: richTextDocSchema,
     status: z.enum(NOTICE_STATUS_VALUES),
     publishedAt: z.string().nullable(),
     createdBy: z.string().nullable(),
@@ -35,7 +67,7 @@ export const noticeInboxDetailSchema = z
     id: z.number().int(),
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
-    content: z.string(),
+    content: richTextDocSchema,
     publishedAt: z.string().nullable(),
     createdByName: z.string().nullable(),
     isRead: z.boolean(),
@@ -84,7 +116,7 @@ export const createNoticeBodySchema = z
   .object({
     title: z.string().trim().min(1).max(200),
     noticeType: z.enum(NOTICE_TYPE_VALUES).default("notice"),
-    content: z.string().max(100_000).default(""),
+    content: richTextDocSchema.default(EMPTY_RICH_TEXT_DOC),
   })
   .openapi("CreateNoticeRequest");
 
@@ -92,7 +124,7 @@ export const updateNoticeBodySchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
     noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
-    content: z.string().max(100_000).optional(),
+    content: richTextDocSchema.optional(),
   })
   .refine(
     (value) =>

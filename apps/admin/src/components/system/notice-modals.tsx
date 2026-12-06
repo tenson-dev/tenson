@@ -1,5 +1,12 @@
 import type { ApiComponents } from "@workspace/api-client";
-import { DICT_CODES, NOTICE_STATUSES, NOTICE_TYPES, type NoticeType } from "@workspace/shared";
+import {
+  DICT_CODES,
+  EMPTY_RICH_TEXT_DOC,
+  NOTICE_STATUSES,
+  NOTICE_TYPES,
+  type NoticeType,
+  type RichTextDoc,
+} from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import {
   Dialog,
@@ -39,7 +46,7 @@ export function NoticeFormDialog({
   const [noticeType, setNoticeType] = useState<NoticeType>(
     editing?.noticeType ?? NOTICE_TYPES.NOTICE,
   );
-  const [content, setContent] = useState(editing?.content ?? "");
+  const [content, setContent] = useState<RichTextDoc>(editing?.content ?? EMPTY_RICH_TEXT_DOC);
   const action = useApiAction();
   const mountedRef = useRef(true);
 
@@ -102,8 +109,8 @@ export function NoticeFormDialog({
         <DialogHeader>
           <DialogTitle>{editing ? "编辑通知公告" : "起草通知公告"}</DialogTitle>
           <DialogDescription>
-            支持标题、列表、粗斜体、链接、代码块与表格；保存时服务端将执行严格 HTML 白名单 XSS
-            消毒。
+            支持标题、列表、粗斜体、链接、代码块与表格；正文以结构化 Tiptap JSON 存储并经服务端严格
+            AST 白名单校验。
           </DialogDescription>
         </DialogHeader>
 
@@ -178,7 +185,7 @@ export interface NoticePreviewPayload {
   id: number;
   title: string;
   noticeType: NoticeType;
-  content: string;
+  content: RichTextDoc;
   status?: "draft" | "published";
   publishedAt: string | null;
   createdByName: string | null;

@@ -182,7 +182,12 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       .values({
         title: "维护通知",
         noticeType: "notice",
-        content: "<p>Planned maintenance</p>",
+        content: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Planned maintenance" }] },
+          ],
+        },
         status: "published",
         createdBy: "notice_test_user",
       })
