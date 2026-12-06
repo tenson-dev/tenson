@@ -2,7 +2,7 @@ import { createBullBoard } from "@bull-board/api";
 import { BullMQAdapter } from "@bull-board/api/bullMQAdapter";
 import { HonoAdapter } from "@bull-board/hono";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { ERROR_CODES } from "@workspace/shared";
+import type { Queue } from "bullmq";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 
@@ -12,45 +12,20 @@ import type { JobsModule } from "./index";
 
 export const QUEUE_BOARD_BASE_PATH = "/api/monitor/queues" as const;
 
-const requireSuperAdmin = createMiddleware<AppBindings>(async (c, next) => {
-  const authz = c.get("authz");
-  if (!authz) {
-    return c.json(
-      {
-        code: ERROR_CODES.UNAUTHORIZED,
-        message: "Unauthorized",
-        requestId: c.get("requestId"),
-      },
-      401,
-    );
-  }
-  if (!authz.isSuperAdmin) {
-    return c.json(
-      {
-        code: ERROR_CODES.FORBIDDEN,
-        message: "仅 Super Admin 可访问底层队列运维看板",
-        requestId: c.get("requestId"),
-      },
-      403,
-    );
-  }
-  await next();
-  return undefined;
-});
-
 /**
  * Mounts `@bull-board/hono` under `/api/monitor/queues` (inheriting same-origin Vite & Caddy
- * `/api/*` proxy rules), guarded strictly by Session AuthN (`401`) + Super Admin check (`403`),
- * and live-wired to the shared `QueueRegistry` so Spec 08 Export Job queues surface automatically.
+ * `/api/*` proxy rules), guarded strictly by Session AuthN (`401`) + canonical Super Admin check
+ * (`403`, before Idempotency) + mutation-only Audit Log, and live-wired to the shared
+ * `QueueRegistry` so Spec 08 Export Job queues surface automatically.
  */
 export function createQueueBoardRoute(runtime: ApiRuntime, jobsModule: JobsModule) {
   const router = new Hono<AppBindings>();
   const serverAdapter = new HonoAdapter(serveStatic);
   serverAdapter.setBasePath(QUEUE_BOARD_BASE_PATH);
 
-  const attachedQueueNames = new Set<string>();
+  const attachedQueues = new Map<string, Queue>();
   const initialAdapters = jobsModule.queueRegistry.list().map((queue) => {
-    attachedQueueNames.add(queue.name);
+    attachedQueues.set(queue.name, queue);
     return new BullMQAdapter(queue);
   });
 
@@ -65,12 +40,15 @@ export function createQueueBoardRoute(runtime: ApiRuntime, jobsModule: JobsModul
   });
 
   jobsModule.queueRegistry.onRegister((queue) => {
-    if (attachedQueueNames.has(queue.name)) return;
-    attachedQueueNames.add(queue.name);
+    if (attachedQueues.get(queue.name) === queue) return;
+    attachedQueues.set(queue.name, queue);
     bullBoard.addQueue(new BullMQAdapter(queue));
   });
 
-  const guardChain = [...runtime.protect(), requireSuperAdmin];
+  const guardChain = runtime.protect({
+    superAdminOnly: true,
+    audit: { action: "monitor:queue:mutate", mutationsOnly: true },
+  });
 
   const ensureDefaultQueue = createMiddleware<AppBindings>(async (_c, next) => {
     // Lazily ensure the primary scheduled-jobs queue is registered on first authorized access
@@ -79,9 +57,22 @@ export function createQueueBoardRoute(runtime: ApiRuntime, jobsModule: JobsModul
     await next();
   });
 
-  router.use(QUEUE_BOARD_BASE_PATH, ...guardChain, ensureDefaultQueue);
+  const boardApp = serverAdapter.registerPlugin();
+
+  // In Hono v4, `/*` matches both `/api/monitor/queues` and all nested subpaths once.
   router.use(`${QUEUE_BOARD_BASE_PATH}/*`, ...guardChain, ensureDefaultQueue);
-  router.route(QUEUE_BOARD_BASE_PATH, serverAdapter.registerPlugin());
+
+  // Hono defaults to `strict: true`, whereas `@bull-board/ui` emits `<base href="/api/monitor/queues/" />`.
+  // Delegate trailing-slash root requests via `c.newResponse(...)` so upstream headers (RateLimit,
+  // X-Request-Id, CSP) are preserved without triggering a redirect loop.
+  router.get(`${QUEUE_BOARD_BASE_PATH}/`, async (c) => {
+    const url = new URL(c.req.url);
+    url.pathname = "/";
+    const res = await boardApp.fetch(new Request(url, c.req.raw));
+    return c.newResponse(res.body, res);
+  });
+
+  router.route(QUEUE_BOARD_BASE_PATH, boardApp);
 
   return router;
 }

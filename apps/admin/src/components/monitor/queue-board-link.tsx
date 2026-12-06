@@ -22,7 +22,7 @@ export function QueueBoardLink({ className }: { className?: string }) {
       rel="noopener noreferrer"
       target="_blank"
     >
-      队列看板（Super Admin）
+      队列看板（超级管理员）
     </a>
   );
 }

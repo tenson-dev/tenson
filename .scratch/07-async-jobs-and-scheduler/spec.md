@@ -1,6 +1,6 @@
 # Spec 07: 动态定时任务与异步作业调度（BullMQ）
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 05-audit-logs-and-api-security, 06-realtime-sse-and-monitor
 **Related ADRs:** ADR-0001, ADR-0003
 

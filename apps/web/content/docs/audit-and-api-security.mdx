@@ -58,7 +58,7 @@ description: 双层 Audit Log 与核心实体 Diff、模拟登录操作人归属
 
 ```text
 Request
-  -> X-Request-Id & secureHeaders (全局，/reference 使用 Scalar 专用 CSP)
+  -> X-Request-Id & secureHeaders (全局，/reference 与 /api/monitor/queues 使用路径级专用 CSP)
   -> authMiddleware (Session + 封禁/模拟操作者校验 + Authorization Snapshot)
   -> rateLimitMiddleware (Redis Lua 原子分级限流，按 userId / IP 隔离)
   -> requirePermission (声明式 Permission 校验)
@@ -72,7 +72,7 @@ Request
 `apps/api` 全局挂载 Hono `secureHeaders`：
 
 - 常规 API 路由输出 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-XSS-Protection: 0` 与严格 CSP（`default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`）。
-- `/reference` Scalar 交互文档路径自动切换为 Scalar 专用放宽 CSP（允许必要的 `cdn.jsdelivr.net` 与内联脚本/样式），其余 API 路径保持零放宽。
+- `/reference` Scalar 交互文档路径与 `/api/monitor/queues`（及 `/api/monitor/queues/*`）Super Admin 队列看板路径各自自动切换为最小化路径级 CSP，其余 `/api/*` 路径保持零放宽。
 
 ### 2. Redis Lua 原子分级限流
 

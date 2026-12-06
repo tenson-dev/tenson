@@ -74,11 +74,15 @@ export function createApp(deps: AppDeps) {
     config: deps.rateLimit,
   })("general");
 
-  const apiSecureHeaders = secureHeaders({
+  const BASE_SECURE_HEADERS = {
     xContentTypeOptions: "nosniff",
     xFrameOptions: "DENY",
     referrerPolicy: "strict-origin-when-cross-origin",
     xXssProtection: "0",
+  } as const;
+
+  const apiSecureHeaders = secureHeaders({
+    ...BASE_SECURE_HEADERS,
     contentSecurityPolicy: {
       defaultSrc: ["'self'"],
       frameAncestors: ["'none'"],
@@ -89,10 +93,7 @@ export function createApp(deps: AppDeps) {
   });
 
   const scalarSecureHeaders = secureHeaders({
-    xContentTypeOptions: "nosniff",
-    xFrameOptions: "DENY",
-    referrerPolicy: "strict-origin-when-cross-origin",
-    xXssProtection: "0",
+    ...BASE_SECURE_HEADERS,
     contentSecurityPolicy: {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
@@ -105,17 +106,16 @@ export function createApp(deps: AppDeps) {
   });
 
   const bullBoardSecureHeaders = secureHeaders({
-    xContentTypeOptions: "nosniff",
-    xFrameOptions: "DENY",
-    referrerPolicy: "strict-origin-when-cross-origin",
-    xXssProtection: "0",
+    ...BASE_SECURE_HEADERS,
     contentSecurityPolicy: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "blob:"],
       fontSrc: ["'self'", "data:"],
       connectSrc: ["'self'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
       frameAncestors: ["'none'"],
       objectSrc: ["'none'"],
     },

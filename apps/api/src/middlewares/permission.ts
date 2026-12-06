@@ -45,3 +45,37 @@ export function requirePermission(
     return undefined;
   });
 }
+
+/**
+ * Layer-2 strict Super Admin guard. Must run after `createAuthMiddleware` and before
+ * `idempotencyMiddleware` so non-Super-Admin Users cannot allocate idempotency locks.
+ */
+export function requireSuperAdmin(message = "仅 Super Admin 可执行该操作") {
+  return createMiddleware<AppBindings>(async (c, next) => {
+    const authz = c.get("authz");
+    if (!authz) {
+      return c.json(
+        {
+          code: ERROR_CODES.UNAUTHORIZED,
+          message: "Unauthorized",
+          requestId: c.get("requestId"),
+        },
+        401,
+      );
+    }
+
+    if (!authz.isSuperAdmin) {
+      return c.json(
+        {
+          code: ERROR_CODES.FORBIDDEN,
+          message,
+          requestId: c.get("requestId"),
+        },
+        403,
+      );
+    }
+
+    await next();
+    return undefined;
+  });
+}

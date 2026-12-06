@@ -46,5 +46,5 @@ description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名
 ## Super Admin 专属 `@bull-board/hono` 队列看板
 
 - **同源挂载与自动接入（`apps/api/src/modules/jobs/board.ts`）**：队列看板挂载于 `/api/monitor/queues`，直接复用 Vite 开发代理与生产 Caddy `/api/*` 同源反代；看板订阅共享 `QueueRegistry`，默认呈现 `scheduled-jobs` 队列，后续 Spec 08 注册异步 **Export Job** 队列时零改造自动出现在看板中。
-- **双重安全隔离**：`/api/monitor/queues` 及其全部子路径/静态资源/内部操作 API 强制经过会话鉴权（未登录返回 `401`）与显式 **Super Admin** 守卫（任何非 **Super Admin** **User** 即便拥有全部 `monitor:job:*` **Permission** 仍返回 `403`）；前端仅在 `isSuperAdmin === true` 时于 `/monitor/jobs` 顶部展示外链入口。
-- **路径级 CSP**：仅对 `/api/monitor/queues*` 放宽看板 SPA 所需的最小内联脚本/样式与本地静态资源策略（保留 `frame-ancestors 'none'` 与 `object-src 'none'`），其余 `/api/*` 接口维持默认严苛安全响应头不变。
+- **双重安全隔离与操作审计**：`/api/monitor/queues` 及其全部子路径/静态资源/内部操作 API 强制经过会话鉴权（未登录返回 `401`）与显式 **Super Admin** 守卫（位于幂等中间件之前，任何非 **Super Admin** **User** 即便拥有全部 `monitor:job:*` **Permission** 仍返回 `403`）；对看板内的 `POST`/`PUT`/`PATCH`/`DELETE` 运维写操作自动落盘 `monitor:queue:mutate` **Audit Log**（只读轮询与静态资源不记审计）；前端仅在 `isSuperAdmin === true` 时于 `/monitor/jobs` 顶部展示外链入口。
+- **路径级 CSP**：仅对 `/api/monitor/queues` 及 `/api/monitor/queues/*` 放宽看板 SPA 所需的最小内联样式与本地静态资源策略（维持 `script-src 'self'`、`base-uri 'self'`、`form-action 'self'`、`frame-ancestors 'none'` 与 `object-src 'none'`），其余 `/api/*` 接口维持默认严苛安全响应头不变。

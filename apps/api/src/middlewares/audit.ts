@@ -19,6 +19,12 @@ export interface AuditRouteOptions {
    * `PATCH /api/configs/{id}` when a request fails before DB inspection).
    */
   failClosedRequestFields?: readonly string[];
+  /**
+   * When `true`, skips safe read-only HTTP methods (`GET`, `HEAD`, `OPTIONS`) and only records
+   * mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`). Useful for mounted sub-apps such as
+   * Bull Board where static assets and UI polling should not flood `sys_audit_logs`.
+   */
+  mutationsOnly?: boolean;
 }
 
 function mergeStringArrays(
@@ -140,6 +146,14 @@ export function createAuditMiddlewareFactory(
 ): (action: string, routeOptions?: AuditRouteOptions) => MiddlewareHandler<AppBindings> {
   return (action: string, routeOptions?: AuditRouteOptions) =>
     createMiddleware<AppBindings>(async (c, next) => {
+      if (routeOptions?.mutationsOnly) {
+        const method = c.req.method.toUpperCase();
+        if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+          await next();
+          return;
+        }
+      }
+
       const startedAt = Date.now();
       const actorBefore = c.get("auth");
       const rawRequestBody = await safelyCaptureRequestBody(c);

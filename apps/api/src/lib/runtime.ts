@@ -7,7 +7,7 @@ import type { Redis } from "ioredis";
 import { type AuditRouteOptions, createAuditMiddlewareFactory } from "../middlewares/audit";
 import { createAuthMiddleware } from "../middlewares/auth";
 import { createIdempotencyMiddleware } from "../middlewares/idempotency";
-import { requirePermission } from "../middlewares/permission";
+import { requirePermission, requireSuperAdmin } from "../middlewares/permission";
 import {
   type ApiRateLimitConfig,
   createRateLimitFactory,
@@ -54,11 +54,13 @@ export function errorResponses<const T extends readonly ApiErrorStatus[]>(
 }
 
 export interface RouteSecurityPolicy {
+  /** Require an explicit Super Admin Role (non-Super-Admin receives 403 regardless of Permissions). */
+  superAdminOnly?: boolean;
   /** Optional declarative Permission code(s) required after Session auth. */
   permission?: PermissionCode | readonly PermissionCode[];
   /** Multi-permission matching mode (defaults to `"ALL"`). */
   mode?: PermissionCheckMode;
-  /** Optional Audit Log action string or `{ action, failClosedRequestFields }` config. */
+  /** Optional Audit Log action string or `{ action, failClosedRequestFields, mutationsOnly }` config. */
   audit?: string | ({ action: string } & AuditRouteOptions);
   /** Explicit rate-limit tier override (defaults to `"mutation"` on writes, `"general"` on reads). */
   rateTier?: RateLimitTier;
@@ -139,6 +141,10 @@ export function createApiRuntime(deps: {
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
         resolveRateLimit(policy.rateTier),
       ];
+
+      if (policy.superAdminOnly) {
+        middlewares.push(requireSuperAdmin());
+      }
 
       if (policy.permission) {
         middlewares.push(requirePermission(policy.permission, policy.mode ?? "ALL"));
