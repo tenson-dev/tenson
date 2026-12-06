@@ -165,10 +165,10 @@ function DropdownMenuCheckboxItem({
   );
 }
 
-function DropdownMenuRadioGroup({
-  ...props
-}: React.ComponentProps<typeof MenuPrimitive.MenuRadioGroup>) {
-  return <MenuPrimitive.MenuRadioGroup {...props} />;
+function DropdownMenuRadioGroup<T extends string = string>(
+  props: React.ComponentProps<typeof MenuPrimitive.MenuRadioGroup<T>>,
+) {
+  return <MenuPrimitive.MenuRadioGroup<T> {...props} />;
 }
 
 function DropdownMenuRadioItem({

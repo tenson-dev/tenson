@@ -1,13 +1,26 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequestHeader } from "@tanstack/react-start/server";
+import { Preferences, usePreference } from "@ui-sdk/react/preferences";
 import { useState } from "react";
 import { Toaster } from "sonner";
 
+import {
+  AdminColorSchemeContext,
+  createAdminColorScheme,
+  readAdminColorScheme,
+} from "../lib/color-scheme";
 import { createQueryClient } from "../lib/query-client";
 
 import appCss from "@workspace/ui/globals.css?url";
 
+const loadColorScheme = createIsomorphicFn()
+  .server(() => readAdminColorScheme(getRequestHeader("cookie")))
+  .client(() => readAdminColorScheme());
+
 export const Route = createRootRoute({
+  loader: loadColorScheme,
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -26,18 +39,25 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const initialColorScheme = Route.useLoaderData();
+  const [colorScheme] = useState(() => createAdminColorScheme(initialColorScheme));
+  const { value } = usePreference(colorScheme);
   const [queryClient] = useState(() => createQueryClient());
 
   return (
-    <html lang="zh-CN">
+    <html data-color-scheme={value} lang="zh-CN">
       <head>
         <HeadContent />
       </head>
       <body className="min-h-svh bg-background text-foreground antialiased">
-        <QueryClientProvider client={queryClient}>
-          {children}
-          <Toaster position="top-right" richColors />
-        </QueryClientProvider>
+        <AdminColorSchemeContext value={colorScheme}>
+          <Preferences preferences={[colorScheme]}>
+            <QueryClientProvider client={queryClient}>
+              {children}
+              <Toaster position="top-right" richColors theme={value} />
+            </QueryClientProvider>
+          </Preferences>
+        </AdminColorSchemeContext>
         <Scripts />
       </body>
     </html>

@@ -1,18 +1,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { AdminColorSchemeContext, createAdminColorScheme } from "../../lib/color-scheme";
 import { type EChartsInstanceLike, EChartsPanel, mountEChartsInstance } from "./echarts-panel";
 
 describe("EChartsPanel SSR safety and theme-aware lifecycle", () => {
   it("renders cleanly under SSR without touching browser canvas or ResizeObserver APIs", () => {
     const initChart = vi.fn();
     const html = renderToStaticMarkup(
-      <EChartsPanel
-        ariaLabel="宿主机 CPU 使用率仪表盘"
-        height={220}
-        initChart={initChart}
-        option={{ series: [{ type: "gauge", data: [{ value: 42 }] }] }}
-      />,
+      <AdminColorSchemeContext value={createAdminColorScheme("system")}>
+        <EChartsPanel
+          ariaLabel="宿主机 CPU 使用率仪表盘"
+          height={220}
+          initChart={initChart}
+          option={{ series: [{ type: "gauge", data: [{ value: 42 }] }] }}
+        />
+      </AdminColorSchemeContext>,
     );
 
     expect(html).toContain('role="img"');

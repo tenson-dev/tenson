@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderNoticeBell } from "../../components/header-notice-bell";
 import { RealtimeProvider } from "../../components/realtime-provider";
+import { UserMenu } from "../../components/user-menu";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { authClient } from "../../lib/auth-client";
@@ -173,13 +174,6 @@ function DashboardShell() {
           <div className="flex-1 overflow-y-auto">
             <SidebarNav items={visibleMenus} />
           </div>
-          <div className="border-t p-3 text-xs text-muted-foreground">
-            {authz?.deptName ? <div>部门：{authz.deptName}</div> : null}
-            <div>
-              角色：
-              {authz?.isSuperAdmin ? "超级管理员" : authz?.roleCodes.join("、") || "无有效角色"}
-            </div>
-          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -194,20 +188,17 @@ function DashboardShell() {
 
               <div className="flex items-center gap-3">
                 <HeaderNoticeBell />
-                <div className="text-right text-xs">
-                  <div className="font-medium text-foreground">{session.name}</div>
-                  <div className="text-muted-foreground">{session.username ?? session.email}</div>
-                </div>
-                <Button
-                  disabled={signingOut}
-                  onClick={() => {
-                    void handleSignOut();
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
-                  {signingOut ? "退出中..." : "退出登录"}
-                </Button>
+                <UserMenu
+                  departmentName={authz?.deptName ?? null}
+                  email={session.email}
+                  name={session.name}
+                  onSignOut={handleSignOut}
+                  roleLabel={
+                    authz?.isSuperAdmin ? "超级管理员" : authz?.roleCodes.join("、") || "无有效角色"
+                  }
+                  signingOut={signingOut}
+                  userId={session.userId}
+                />
               </div>
             </div>
           </header>
