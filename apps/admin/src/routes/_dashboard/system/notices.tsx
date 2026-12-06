@@ -19,6 +19,7 @@ import { useState } from "react";
 import { Can } from "../../../components/can";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import {
   NOTICE_INVALIDATE_KEYS,
   NoticeFormDialog,
@@ -284,20 +285,11 @@ function NoticesPage() {
       </div>
 
       {noticesQuery.isError ? (
-        <div
-          className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-          role="alert"
-        >
-          <span>加载通知公告列表失败，请稍后重试。</span>
-          <Button
-            onClick={() => void noticesQuery.refetch()}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            重试
-          </Button>
-        </div>
+        <QueryErrorAlert
+          className="text-sm"
+          message="加载通知公告列表失败，请稍后重试。"
+          onRetry={() => void noticesQuery.refetch()}
+        />
       ) : null}
 
       <DataTable

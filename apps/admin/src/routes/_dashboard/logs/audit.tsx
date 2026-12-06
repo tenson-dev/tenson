@@ -22,6 +22,7 @@ import {
   getHttpStatusBadgeVariant,
 } from "../../../components/logs/audit-diff-sheet";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -226,17 +227,10 @@ function AuditLogsPage() {
       </div>
 
       {auditQuery.isError ? (
-        <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-          <span>加载操作日志失败，请稍后重试。</span>
-          <Button
-            onClick={() => void auditQuery.refetch()}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            重试
-          </Button>
-        </div>
+        <QueryErrorAlert
+          message="加载操作日志失败，请稍后重试。"
+          onRetry={() => void auditQuery.refetch()}
+        />
       ) : null}
 
       <DataTable

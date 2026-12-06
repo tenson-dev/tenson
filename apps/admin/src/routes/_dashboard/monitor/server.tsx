@@ -6,6 +6,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState } from "react";
 
 import { EChartsPanel } from "../../../components/monitor/echarts-panel";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -195,17 +196,10 @@ function ServerMonitorPage() {
       </div>
 
       {serverQuery.isError ? (
-        <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-          <span>采集服务器监控指标失败，请稍后重试。</span>
-          <Button
-            onClick={() => void serverQuery.refetch()}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            重试
-          </Button>
-        </div>
+        <QueryErrorAlert
+          message="采集服务器监控指标失败，请稍后重试。"
+          onRetry={() => void serverQuery.refetch()}
+        />
       ) : null}
 
       {/* Top row: CPU & Memory Gauges */}

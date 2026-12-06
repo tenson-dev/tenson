@@ -16,6 +16,7 @@ import { $api } from "../lib/api";
 import { formatDateTime } from "../lib/date";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
+import { QueryErrorAlert } from "./query-error-alert";
 
 export function HeaderNoticeBell() {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -83,20 +84,11 @@ export function HeaderNoticeBell() {
                 <div className="h-16 animate-pulse rounded-lg bg-muted" />
               </div>
             ) : inboxQuery.isError ? (
-              <div
-                className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive"
-                role="alert"
-              >
-                <span>加载通知公告失败</span>
-                <Button
-                  onClick={() => void inboxQuery.refetch()}
-                  size="xs"
-                  type="button"
-                  variant="outline"
-                >
-                  重试
-                </Button>
-              </div>
+              <QueryErrorAlert
+                className="px-3 py-2.5 text-sm"
+                message="加载通知公告失败"
+                onRetry={() => void inboxQuery.refetch()}
+              />
             ) : items.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                 暂无已发布的通知公告

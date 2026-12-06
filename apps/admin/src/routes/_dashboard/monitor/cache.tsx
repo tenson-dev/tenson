@@ -14,6 +14,7 @@ import {
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
@@ -288,17 +289,10 @@ function CacheMonitorPage() {
           </div>
 
           {keysQuery.isError ? (
-            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-              <span>扫描缓存键失败，请稍后重试。</span>
-              <Button
-                onClick={() => void keysQuery.refetch()}
-                size="xs"
-                type="button"
-                variant="outline"
-              >
-                重试
-              </Button>
-            </div>
+            <QueryErrorAlert
+              message="扫描缓存键失败，请稍后重试。"
+              onRetry={() => void keysQuery.refetch()}
+            />
           ) : null}
 
           <div className="overflow-x-auto rounded-lg border border-border/70">
@@ -436,9 +430,7 @@ function CacheMonitorPage() {
             {valueQuery.isPending ? (
               <div className="h-40 animate-pulse rounded-lg bg-muted" />
             ) : valueQuery.isError ? (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-                读取缓存值失败，该键可能已过期或已被清理。
-              </div>
+              <QueryErrorAlert message="读取缓存值失败，该键可能已过期或已被清理。" />
             ) : valueQuery.data ? (
               <>
                 <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/20 p-3">

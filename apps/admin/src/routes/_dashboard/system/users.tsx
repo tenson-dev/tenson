@@ -20,6 +20,7 @@ import { useMemo, useState } from "react";
 import { Can } from "../../../components/can";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import {
   type AssignableRole,
   CreateUserDialog,
@@ -399,17 +400,10 @@ function UsersPage() {
 
         <div className="min-w-0 space-y-3">
           {usersQuery.isError ? (
-            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-              <span>加载用户列表失败，请稍后重试。</span>
-              <Button
-                onClick={() => void usersQuery.refetch()}
-                size="xs"
-                type="button"
-                variant="outline"
-              >
-                重试
-              </Button>
-            </div>
+            <QueryErrorAlert
+              message="加载用户列表失败，请稍后重试。"
+              onRetry={() => void usersQuery.refetch()}
+            />
           ) : null}
           <DataTable
             columns={columns}

@@ -19,6 +19,7 @@ import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
@@ -299,17 +300,10 @@ function OnlineSessionsPage() {
 
         <div className="min-w-0 space-y-3">
           {onlineQuery.isError ? (
-            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-              <span>加载在线会话失败，请稍后重试。</span>
-              <Button
-                onClick={() => void onlineQuery.refetch()}
-                size="xs"
-                type="button"
-                variant="outline"
-              >
-                重试
-              </Button>
-            </div>
+            <QueryErrorAlert
+              message="加载在线会话失败，请稍后重试。"
+              onRetry={() => void onlineQuery.refetch()}
+            />
           ) : null}
 
           <DataTable

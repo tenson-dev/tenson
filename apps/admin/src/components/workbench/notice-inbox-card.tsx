@@ -7,6 +7,7 @@ import { $api } from "../../lib/api";
 import { formatDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
+import { QueryErrorAlert } from "../query-error-alert";
 
 const INBOX_PAGE_SIZE = 6;
 
@@ -72,20 +73,11 @@ export function NoticeInboxCard() {
       {inboxQuery.isPending ? (
         <p className="text-sm text-muted-foreground">正在加载最新通知公告...</p>
       ) : inboxQuery.isError ? (
-        <div
-          className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive"
-          role="alert"
-        >
-          <span>加载通知公告失败</span>
-          <Button
-            onClick={() => void inboxQuery.refetch()}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            重试
-          </Button>
-        </div>
+        <QueryErrorAlert
+          className="px-3 py-2.5 text-sm"
+          message="加载通知公告失败"
+          onRetry={() => void inboxQuery.refetch()}
+        />
       ) : items.length === 0 ? (
         <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
           {unreadOnly ? "暂无未读通知公告" : "暂无已发布的通知公告"}

@@ -1,7 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -16,6 +15,7 @@ import {
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -155,17 +155,10 @@ function LoginLogsPage() {
       </div>
 
       {loginLogsQuery.isError ? (
-        <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-          <span>加载登录日志失败，请稍后重试。</span>
-          <Button
-            onClick={() => void loginLogsQuery.refetch()}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            重试
-          </Button>
-        </div>
+        <QueryErrorAlert
+          message="加载登录日志失败，请稍后重试。"
+          onRetry={() => void loginLogsQuery.refetch()}
+        />
       ) : null}
 
       <DataTable

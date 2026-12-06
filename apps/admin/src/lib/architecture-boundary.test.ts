@@ -30,6 +30,8 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
     };
 
     expect(allDeps["@workspace/db"]).toBeUndefined();
+    expect(allDeps["drizzle-orm"]).toBeUndefined();
+    expect(allDeps["better-auth"]).toBeUndefined();
     expect(allDeps.pg).toBeUndefined();
     expect(allDeps.ioredis).toBeUndefined();
   });
@@ -37,7 +39,7 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
   it("never imports server-only auth, database, or redis modules in apps/admin/src", () => {
     const srcDir = resolve(import.meta.dirname, "..");
     const forbiddenImport =
-      /(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["'](?:@workspace\/auth\/server|@workspace\/db|pg|ioredis|better-auth\/adapters|better-auth(?:\/(?!client|react))?)(?:\/|["'])/;
+      /(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["'](?:@workspace\/auth\/server|@workspace\/db|drizzle-orm|pg|ioredis|better-auth\/adapters|better-auth(?:\/(?!client|react))?|(?:\.\.\/)+(?:api|packages\/db))(?:\/|["'])/;
 
     for (const filePath of listFiles(srcDir, /\.(ts|tsx|js|jsx|mjs|cjs)$/)) {
       if (filePath.endsWith(".test.ts") || filePath.endsWith(".test.tsx")) {
