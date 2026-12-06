@@ -19,18 +19,24 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
-import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
-} from "../../../lib/table-search";
+import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
 const EMPTY_NOTICES: NoticeItem[] = [];
 
+const noticeTypeFilter = enumFilter(["notice", "announcement"] as const);
+const noticeStatusFilter = enumFilter(["draft", "published"] as const);
+
+const noticesTableSearch = defineTableSearch({
+  sortBy: ["title", "publishedAt", "createdAt", "updatedAt", "id"] as const,
+  filters: {
+    keyword: stringFilter,
+    noticeType: noticeTypeFilter,
+    status: noticeStatusFilter,
+  },
+});
+
 export const Route = createFileRoute("/_dashboard/system/notices")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: noticesTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_NOTICE_LIST);
     if (!decision.allowed) {
@@ -44,18 +50,9 @@ function NoticesPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    noticesTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "title" ||
-    search.sortBy === "publishedAt" ||
-    search.sortBy === "createdAt" ||
-    search.sortBy === "updatedAt" ||
-    search.sortBy === "id"
-      ? search.sortBy
-      : undefined;
 
   const noticesQuery = $api.useQuery("get", "/api/notices", {
     params: {
@@ -64,10 +61,8 @@ function NoticesPage() {
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
         ...(search.noticeType ? { noticeType: search.noticeType } : {}),
-        ...(search.status === "draft" || search.status === "published"
-          ? { status: search.status }
-          : {}),
-        ...(sortByParam ? { sortBy: sortByParam, sortOrder: search.sortOrder } : {}),
+        ...(search.status ? { status: search.status } : {}),
+        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
       },
     },
   });
@@ -333,8 +328,7 @@ function NoticesPage() {
               onChange={(nextType) =>
                 updateSearch({
                   page: 1,
-                  noticeType:
-                    nextType === "notice" || nextType === "announcement" ? nextType : undefined,
+                  noticeType: noticeTypeFilter.parse(nextType),
                 })
               }
               value={search.noticeType ?? ""}
@@ -343,10 +337,9 @@ function NoticesPage() {
               aria-label="按发布状态筛选"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  status: value === "draft" || value === "published" ? value : undefined,
+                  status: noticeStatusFilter.parse(event.target.value),
                 });
               }}
               value={search.status ?? ""}

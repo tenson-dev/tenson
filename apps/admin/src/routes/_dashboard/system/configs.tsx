@@ -17,18 +17,20 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
-import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
-} from "../../../lib/table-search";
+import { booleanStringFilter, defineTableSearch, stringFilter } from "../../../lib/table-search";
 
 const EMPTY_CONFIGS: SystemConfigItem[] = [];
 
+const configsTableSearch = defineTableSearch({
+  sortBy: ["updatedAt", "name", "configKey", "id"] as const,
+  filters: {
+    keyword: stringFilter,
+    isBuiltin: booleanStringFilter,
+  },
+});
+
 export const Route = createFileRoute("/_dashboard/system/configs")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: configsTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_CONFIG_LIST);
     if (!decision.allowed) {
@@ -42,17 +44,9 @@ function SystemConfigsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    configsTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "updatedAt" ||
-    search.sortBy === "name" ||
-    search.sortBy === "configKey" ||
-    search.sortBy === "id"
-      ? search.sortBy
-      : undefined;
 
   const configsQuery = $api.useQuery("get", "/api/configs", {
     params: {
@@ -61,7 +55,7 @@ function SystemConfigsPage() {
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
         ...(search.isBuiltin ? { isBuiltin: search.isBuiltin } : {}),
-        ...(sortByParam ? { sortBy: sortByParam, sortOrder: search.sortOrder } : {}),
+        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
       },
     },
   });

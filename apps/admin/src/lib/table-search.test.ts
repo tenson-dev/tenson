@@ -1,25 +1,51 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  booleanStringFilter,
   buildSortingState,
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
+  defineTableSearch,
+  enumFilter,
+  intRangeFilter,
+  isoDateFilter,
+  positiveIntFilter,
+  stringFilter,
 } from "./table-search";
 
-describe("URL Search Params serialization & restoration for DataTable views", () => {
-  it("parses valid pagination, keyword, department, status, isBuiltin, and sort parameters", () => {
+describe("Schema-driven URL Search Params codec for DataTable views", () => {
+  const usersSearch = defineTableSearch({
+    sortBy: ["name", "username", "createdAt"] as const,
+    filters: {
+      keyword: stringFilter,
+      deptId: positiveIntFilter,
+      status: enumFilter(["active", "disabled"] as const),
+    },
+  });
+
+  const auditSearch = defineTableSearch({
+    sortBy: ["createdAt", "durationMs", "statusCode"] as const,
+    filters: {
+      keyword: stringFilter,
+      action: stringFilter,
+      impersonatedOnly: booleanStringFilter,
+      statusCode: intRangeFilter(100, 599),
+      startAt: isoDateFilter,
+      endAt: isoDateFilter,
+    },
+  });
+
+  it("parses declared fields with strict typing and strips foreign or invalid parameters", () => {
     expect(
-      parseTableSearchParams({
+      usersSearch.parse({
         page: "3",
         pageSize: "50",
         keyword: "  alice  ",
         deptId: "12",
         status: "active",
-        isBuiltin: "true",
         sortBy: "createdAt",
         sortOrder: "asc",
+        // Foreign parameter from another page must be dropped
+        noticeType: "announcement",
+        statusCode: "200",
       }),
     ).toEqual({
       page: 3,
@@ -27,19 +53,20 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
       keyword: "alice",
       deptId: 12,
       status: "active",
-      isBuiltin: "true",
       sortBy: "createdAt",
       sortOrder: "asc",
     });
   });
 
-  it("falls back safely on invalid or out-of-range values", () => {
+  it("falls back safely on invalid sortBy, enum, numeric, and ISO date values", () => {
     expect(
-      parseTableSearchParams({
+      usersSearch.parse({
         page: "-5",
         pageSize: "999",
         deptId: "abc",
         keyword: "   ",
+        status: "deleted",
+        sortBy: "nonexistentColumn",
         sortOrder: "invalid",
       }),
     ).toEqual({
@@ -47,32 +74,53 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
       pageSize: 100,
       sortOrder: "desc",
     });
+
+    expect(
+      auditSearch.parse({
+        statusCode: "999",
+        impersonatedOnly: "yes",
+        startAt: "not-a-date",
+        endAt: "2026-12-06T23:59:59.999Z",
+      }),
+    ).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortOrder: "desc",
+      endAt: "2026-12-06T23:59:59.999Z",
+    });
   });
 
-  it("round-trips serialized query state cleanly while omitting defaults", () => {
-    const serialized = serializeTableSearchParams({
+  it("validates ISO dates and numeric bounds symmetrically during serialize", () => {
+    const serialized = auditSearch.serialize({
       page: 2,
       pageSize: 20,
-      keyword: "研发",
-      deptId: 5,
-      sortBy: "name",
+      action: "  system:user:create ",
+      impersonatedOnly: "true",
+      statusCode: 201,
+      startAt: "invalid-date-string",
+      endAt: "2026-12-06T23:59:59.999Z",
+      sortBy: "durationMs",
       sortOrder: "asc",
     });
 
     expect(serialized).toEqual({
       page: 2,
-      keyword: "研发",
-      deptId: 5,
-      sortBy: "name",
+      action: "system:user:create",
+      impersonatedOnly: "true",
+      statusCode: 201,
+      endAt: "2026-12-06T23:59:59.999Z",
+      sortBy: "durationMs",
       sortOrder: "asc",
     });
 
-    expect(parseTableSearchParams(serialized)).toEqual({
+    expect(auditSearch.parse(serialized)).toEqual({
       page: 2,
       pageSize: 20,
-      keyword: "研发",
-      deptId: 5,
-      sortBy: "name",
+      action: "system:user:create",
+      impersonatedOnly: "true",
+      statusCode: 201,
+      endAt: "2026-12-06T23:59:59.999Z",
+      sortBy: "durationMs",
       sortOrder: "asc",
     });
   });
@@ -86,8 +134,8 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
       { id: "name", desc: false },
     ]);
 
-    const history: SerializedTableSearchParams[] = [];
-    const controls = createUrlTableControls(
+    const history: Array<Record<string, unknown>> = [];
+    const controls = usersSearch.createControls(
       { page: 3, keyword: "alice", sortBy: "name", sortOrder: "asc" },
       (next) => {
         history.push(next);
@@ -97,11 +145,13 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
     expect(controls.sorting).toEqual([{ id: "name", desc: false }]);
     controls.onPaginationChange({ page: 4, pageSize: 50 });
     controls.onSortingChange((prev) => [{ id: prev[0]!.id, desc: !prev[0]!.desc }]);
+    controls.onSortingChange([{ id: "invalidColumn", desc: true }]);
     controls.onSortingChange([]);
 
     expect(history).toEqual([
       { page: 4, pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "asc" },
       { keyword: "alice", sortBy: "name", sortOrder: "desc" },
+      { keyword: "alice" },
       { keyword: "alice" },
     ]);
   });

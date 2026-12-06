@@ -19,12 +19,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
-import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
-} from "../../../lib/table-search";
+import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
 type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 
@@ -33,9 +28,18 @@ const EMPTY_PERMISSIONS: PermissionCatalogItem[] = [];
 const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 const ROLE_INVALIDATE_KEYS = [["get", "/api/roles"], ["authz"]] as const;
 
+const roleStatusFilter = enumFilter(["active", "disabled"] as const);
+
+const rolesTableSearch = defineTableSearch({
+  sortBy: ["createdAt", "name", "code", "id"] as const,
+  filters: {
+    keyword: stringFilter,
+    status: roleStatusFilter,
+  },
+});
+
 export const Route = createFileRoute("/_dashboard/system/roles")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: rolesTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_ROLE_LIST);
     if (!decision.allowed) {
@@ -50,17 +54,9 @@ function RolesPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    rolesTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "createdAt" ||
-    search.sortBy === "name" ||
-    search.sortBy === "code" ||
-    search.sortBy === "id"
-      ? search.sortBy
-      : "id";
 
   const rolesQuery = $api.useQuery("get", "/api/roles", {
     params: {
@@ -68,10 +64,8 @@ function RolesPage() {
         page: search.page,
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(search.status === "active" || search.status === "disabled"
-          ? { status: search.status }
-          : {}),
-        sortBy: sortByParam,
+        ...(search.status ? { status: search.status } : {}),
+        sortBy: search.sortBy ?? "id",
         sortOrder: search.sortOrder,
       },
     },
@@ -278,7 +272,9 @@ function RolesPage() {
               ariaLabel="按状态筛选"
               code={DICT_CODES.COMMON_STATUS}
               includeAll
-              onChange={(nextStatus) => updateSearch({ page: 1, status: nextStatus || undefined })}
+              onChange={(nextStatus) =>
+                updateSearch({ page: 1, status: roleStatusFilter.parse(nextStatus) })
+              }
               value={search.status ?? ""}
             />
             <Button size="xs" type="submit" variant="outline">

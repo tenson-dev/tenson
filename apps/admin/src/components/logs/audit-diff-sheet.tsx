@@ -52,7 +52,7 @@ function buildFieldDiffRows(before: unknown, after: unknown) {
   });
 }
 
-function getStatusVariant(statusCode: number) {
+export function getHttpStatusBadgeVariant(statusCode: number) {
   if (statusCode >= 200 && statusCode < 300) return "success" as const;
   if (statusCode >= 400 && statusCode < 500) return "warning" as const;
   if (statusCode >= 500) return "destructive" as const;
@@ -145,7 +145,7 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
                 <div>
                   <div className="text-[11px] text-muted-foreground">状态码 / 耗时</div>
                   <div className="mt-0.5 flex items-center gap-2">
-                    <DictBadge variant={getStatusVariant(detail.statusCode)}>
+                    <DictBadge variant={getHttpStatusBadgeVariant(detail.statusCode)}>
                       {detail.statusCode}
                     </DictBadge>
                     <span className="text-muted-foreground">{detail.durationMs} ms</span>
