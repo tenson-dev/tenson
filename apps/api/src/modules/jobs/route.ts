@@ -23,9 +23,8 @@ import {
   triggerJobRunResponseSchema,
   updateScheduledJobBodySchema,
 } from "./schema";
-import type { ScheduledJobService } from "./service";
-
-export function createJobsRoute(runtime: ApiRuntime, service: ScheduledJobService) {
+export function createJobsRoute(runtime: ApiRuntime) {
+  const service = runtime.jobsModule.service;
   const router = createOpenAPIApp();
 
   const listHandlersRoute = createRoute({

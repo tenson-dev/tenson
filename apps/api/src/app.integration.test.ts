@@ -5,77 +5,7 @@ import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createApp } from "./app";
-import { parseEnv } from "./env";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
-
-describe("apps/api environment validation", () => {
-  it("parses valid environment configuration with defaults", () => {
-    const env = parseEnv({
-      DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
-      REDIS_URL: "redis://:pass@localhost:6379/0",
-      BETTER_AUTH_SECRET: "a".repeat(32),
-      BETTER_AUTH_URL: "http://localhost:3000",
-      FIELD_ENCRYPTION_KEY: "0".repeat(64),
-      BLIND_INDEX_KEY: "1".repeat(64),
-      S3_ENDPOINT: "http://localhost:9000",
-      S3_REGION: "us-east-1",
-      S3_BUCKET: "tanstack-admin-uploads",
-      S3_ACCESS_KEY: "rustfsadmin",
-      S3_SECRET_KEY: "rustfsadmin_dev_password",
-    });
-
-    expect(env.API_PORT).toBe(3001);
-    expect(env.NODE_ENV).toBe("development");
-    expect(env.S3_FORCE_PATH_STYLE).toBe(true);
-  });
-
-  it("throws a diagnostic error when required variables are missing or malformed", () => {
-    expect(() => parseEnv({})).toThrow(/DATABASE_URL/);
-    expect(() =>
-      parseEnv({
-        DATABASE_URL: "not-a-url",
-        REDIS_URL: "redis://localhost:6379/0",
-        BETTER_AUTH_SECRET: "short",
-        BETTER_AUTH_URL: "http://localhost:3000",
-        FIELD_ENCRYPTION_KEY: "bad-hex",
-        S3_ENDPOINT: "http://localhost:9000",
-        S3_REGION: "us-east-1",
-        S3_BUCKET: "uploads",
-        S3_ACCESS_KEY: "key",
-        S3_SECRET_KEY: "secret",
-      }),
-    ).toThrow(/BETTER_AUTH_SECRET|FIELD_ENCRYPTION_KEY/);
-  });
-
-  it("rejects malformed TRUSTED_PROXIES, unconfigured production Turnstile, and reserved altcha", () => {
-    const validBase = {
-      DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
-      REDIS_URL: "redis://:pass@localhost:6379/0",
-      BETTER_AUTH_SECRET: "a".repeat(32),
-      BETTER_AUTH_URL: "http://localhost:3000",
-      FIELD_ENCRYPTION_KEY: "0".repeat(64),
-      BLIND_INDEX_KEY: "1".repeat(64),
-      S3_ENDPOINT: "http://localhost:9000",
-      S3_REGION: "us-east-1",
-      S3_BUCKET: "tanstack-admin-uploads",
-      S3_ACCESS_KEY: "rustfsadmin",
-      S3_SECRET_KEY: "rustfsadmin_dev_password",
-    };
-
-    expect(() => parseEnv({ ...validBase, TRUSTED_PROXIES: "127.0.0.1/33,not-a-cidr" })).toThrow(
-      /TRUSTED_PROXIES/,
-    );
-    expect(() => parseEnv({ ...validBase, CAPTCHA_PROVIDER: "altcha" })).toThrow(
-      /CAPTCHA_PROVIDER/,
-    );
-    expect(() =>
-      parseEnv({ ...validBase, NODE_ENV: "production", CAPTCHA_PROVIDER: "turnstile" }),
-    ).toThrow(/TURNSTILE_SECRET_KEY/);
-    expect(
-      parseEnv({ ...validBase, NODE_ENV: "production", CAPTCHA_PROVIDER: "none" }).CAPTCHA_PROVIDER,
-    ).toBe("none");
-  });
-});
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;

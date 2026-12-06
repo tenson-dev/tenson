@@ -15,6 +15,7 @@ import {
 } from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import { createJobsModule, type JobsModule } from "../modules/jobs";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
@@ -76,11 +77,19 @@ export interface ApiRuntime {
   sessionGovernance: SessionGovernanceService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
+  jobsModule: JobsModule;
+  /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
+  publicRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session auth -> tiered rate limit -> optional Permission -> atomic Idempotency -> optional Audit Log`.
+   * `Session auth -> tiered rate limit -> optional Super Admin / Permission -> atomic Idempotency -> optional Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
+  /**
+   * Idempotently drains long-lived runtime handles owned by `ApiRuntime`
+   * (SSE connections first, then BullMQ workers and queues).
+   */
+  close: () => Promise<void>;
 }
 
 export function createApiRuntime(deps: {
@@ -90,6 +99,7 @@ export function createApiRuntime(deps: {
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub?: RealtimeEventHub;
+  jobsModule?: JobsModule;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
@@ -116,6 +126,7 @@ export function createApiRuntime(deps: {
     redis: deps.redis,
   });
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
+  const jobsModule = deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis });
   const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db, eventHub);
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
@@ -128,6 +139,8 @@ export function createApiRuntime(deps: {
     return defaultRateLimitMiddleware;
   }
 
+  let closePromise: Promise<void> | null = null;
+
   return {
     db: deps.db,
     redis: deps.redis,
@@ -136,6 +149,8 @@ export function createApiRuntime(deps: {
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     eventHub,
+    jobsModule,
+    publicRateLimit: generalRateLimitMiddleware,
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
@@ -162,6 +177,15 @@ export function createApiRuntime(deps: {
       }
 
       return middlewares;
+    },
+    close() {
+      if (!closePromise) {
+        closePromise = (async () => {
+          await eventHub.close().catch(() => undefined);
+          await jobsModule.close().catch(() => undefined);
+        })();
+      }
+      return closePromise;
     },
   };
 }

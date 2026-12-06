@@ -138,7 +138,7 @@ describe("Spec 07-04 — Super Admin-only @bull-board/hono dashboard & scoped CS
     expect(queuesBody.queues.some((q) => q.name === QUEUE_NAMES.SCHEDULED_JOBS)).toBe(true);
 
     createBullMQQueue(harness.redis, "export-jobs", {
-      queueRegistry: harness.queueRegistry,
+      queueRegistry: harness.jobsModule.queueRegistry,
     });
     const afterRegisterRes = await admin.request("/api/monitor/queues/api/queues");
     expect(afterRegisterRes.status).toBe(200);

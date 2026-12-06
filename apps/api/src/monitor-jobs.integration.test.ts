@@ -136,7 +136,7 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     expect(created.nextRunAt).toBeTruthy();
 
     const schedulerId = formatJobSchedulerId(created.id);
-    const queue = harness.scheduledJobsQueue.getQueue();
+    const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
 
     let schedulers = await queue.getJobSchedulers();
     expect(
@@ -204,10 +204,12 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     );
     await queue.removeJobScheduler(schedulerId);
 
-    const reconcileResult = await harness.reconcileJobSchedulers();
+    const reconcileResult = await harness.jobsModule.reconcileSchedulers();
     expect(reconcileResult.upsertedCount).toBeGreaterThanOrEqual(1);
     expect(reconcileResult.removedCount).toBeGreaterThanOrEqual(1);
-    expect(harness.queueRegistry.list().some((q) => q.name === "scheduled-jobs")).toBe(true);
+    expect(harness.jobsModule.queueRegistry.list().some((q) => q.name === "scheduled-jobs")).toBe(
+      true,
+    );
 
     schedulers = await queue.getJobSchedulers();
     expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(true);

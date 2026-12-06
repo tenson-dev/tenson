@@ -8,14 +8,15 @@ import {
 } from "@workspace/auth/server";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
+import type { MiddlewareHandler } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import type { Redis } from "ioredis";
 
 import { resolveFieldCryptoKeyRing } from "./env";
 import { resolveHttpError } from "./lib/errors";
-import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
-import { createApiRuntime } from "./lib/runtime";
-import { type ApiRateLimitConfig, createRateLimitFactory } from "./middlewares/rate-limit";
+import { type AppBindings, createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
+import { type ApiRuntime, createApiRuntime } from "./lib/runtime";
+import type { ApiRateLimitConfig } from "./middlewares/rate-limit";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
@@ -25,7 +26,7 @@ import { createDictionariesRoute } from "./modules/dictionaries/route";
 import type { RealtimeEventHub } from "./modules/events/hub";
 import { createEventsRoute } from "./modules/events/route";
 import { createHealthRoute } from "./modules/health/route";
-import { createJobsModule, type JobsModule } from "./modules/jobs";
+import type { JobsModule } from "./modules/jobs";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 import { createJobsRoute } from "./modules/jobs/route";
 import { createLogsRoute } from "./modules/logs/route";
@@ -53,13 +54,53 @@ export interface AppDeps {
   jobsModule?: JobsModule;
 }
 
-export function createApp(deps: AppDeps) {
+export interface ApiAppInstance {
+  app: ReturnType<typeof createOpenAPIApp>;
+  runtime: ApiRuntime;
+  close: () => Promise<void>;
+}
+
+const BASE_SECURE_HEADERS = {
+  xContentTypeOptions: "nosniff",
+  xFrameOptions: "DENY",
+  referrerPolicy: "strict-origin-when-cross-origin",
+  xXssProtection: "0",
+} as const;
+
+function mountOpenApiRoutes(
+  app: ReturnType<typeof createOpenAPIApp>,
+  runtime: ApiRuntime,
+  options: {
+    healthDeps: { pool: DbPool; redis: Redis };
+    captchaPublicConfig?: PublicCaptchaConfig;
+    sseHeartbeatMs?: number;
+  },
+) {
+  app.route("/", createHealthRoute(options.healthDeps));
+  app.route("/", createAuthConfigRoute(options.captchaPublicConfig));
+  app.route("/", createMeRoute(runtime));
+  app.route("/", createAuthzRoute(runtime));
+  app.route("/", createDepartmentsRoute(runtime));
+  app.route("/", createDictionariesRoute(runtime));
+  app.route("/", createConfigsRoute(runtime));
+  app.route("/", createNoticesRoute(runtime));
+  app.route("/", createRolesRoute(runtime));
+  app.route("/", createUsersRoute(runtime));
+  app.route("/", createSessionsRoute(runtime));
+  app.route("/", createLogsRoute(runtime));
+  app.route("/", createOnlineMonitorRoute(runtime));
+  app.route("/", createCacheMonitorRoute(runtime));
+  app.route("/", createServerMonitorRoute(runtime));
+  app.route("/", createJobsRoute(runtime));
+  app.route("/", createEventsRoute(runtime, { heartbeatMs: options.sseHeartbeatMs }));
+}
+
+export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const app = createOpenAPIApp();
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
-  const jobsModule = deps.jobsModule ?? createJobsModule({ db, redis: deps.redis });
   const runtime = createApiRuntime({
     db,
     redis: deps.redis,
@@ -67,19 +108,9 @@ export function createApp(deps: AppDeps) {
     authzService,
     fieldCryptoKeyRing,
     eventHub: deps.eventHub,
+    jobsModule: deps.jobsModule,
     rateLimit: deps.rateLimit,
   });
-  const publicRateLimit = createRateLimitFactory({
-    redis: deps.redis,
-    config: deps.rateLimit,
-  })("general");
-
-  const BASE_SECURE_HEADERS = {
-    xContentTypeOptions: "nosniff",
-    xFrameOptions: "DENY",
-    referrerPolicy: "strict-origin-when-cross-origin",
-    xXssProtection: "0",
-  } as const;
 
   const apiSecureHeaders = secureHeaders({
     ...BASE_SECURE_HEADERS,
@@ -142,7 +173,7 @@ export function createApp(deps: AppDeps) {
     return apiSecureHeaders(c, next);
   });
 
-  app.use("/api/auth-config", publicRateLimit);
+  app.use("/api/auth-config", runtime.publicRateLimit);
 
   // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
   app.use("/api/auth/*", async (c, next) => {
@@ -164,24 +195,12 @@ export function createApp(deps: AppDeps) {
   // Mount Better Auth handler for sign-in, sign-out, session, etc.
   app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
 
-  app.route("/", createHealthRoute(deps));
-  app.route("/", createAuthConfigRoute(deps.captchaPublicConfig));
-  app.route("/", createMeRoute(runtime));
-  app.route("/", createAuthzRoute(runtime));
-  app.route("/", createDepartmentsRoute(runtime));
-  app.route("/", createDictionariesRoute(runtime));
-  app.route("/", createConfigsRoute(runtime));
-  app.route("/", createNoticesRoute(runtime));
-  app.route("/", createRolesRoute(runtime));
-  app.route("/", createUsersRoute(runtime));
-  app.route("/", createSessionsRoute(runtime));
-  app.route("/", createLogsRoute(runtime));
-  app.route("/", createOnlineMonitorRoute(runtime));
-  app.route("/", createCacheMonitorRoute(runtime));
-  app.route("/", createServerMonitorRoute(runtime));
-  app.route("/", createJobsRoute(runtime, jobsModule.service));
-  app.route("/", createQueueBoardRoute(runtime, jobsModule));
-  app.route("/", createEventsRoute(runtime, { heartbeatMs: deps.sseHeartbeatMs }));
+  mountOpenApiRoutes(app, runtime, {
+    healthDeps: deps,
+    captchaPublicConfig: deps.captchaPublicConfig,
+    sseHeartbeatMs: deps.sseHeartbeatMs,
+  });
+  app.route("/", createQueueBoardRoute(runtime));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(
@@ -215,5 +234,46 @@ export function createApp(deps: AppDeps) {
     );
   });
 
-  return app;
+  return {
+    app,
+    runtime,
+    close: () => runtime.close(),
+  };
+}
+
+export function createApp(deps: AppDeps): ReturnType<typeof createOpenAPIApp> {
+  return createAppWithRuntime(deps).app;
+}
+
+/**
+ * Assembles the static OpenAPI 3.1 contract document without instantiating PostgreSQL pools,
+ * Redis clients, BullMQ queues, Bull Board static adapters, or production crypto rings.
+ * Safe to invoke under `NODE_ENV=production` during CI / container builds (ADR-0002).
+ */
+export function createOpenApiDocument() {
+  const app = createOpenAPIApp();
+  const inertRuntime: ApiRuntime = {
+    db: undefined as unknown as Database,
+    redis: undefined as unknown as Redis,
+    auth: undefined as unknown as AuthInstance,
+    authzService: undefined as unknown as AuthzService,
+    sessionGovernance: undefined as unknown as ApiRuntime["sessionGovernance"],
+    fieldCryptoKeyRing: undefined as unknown as FieldCryptoKeyRing,
+    eventHub: undefined as unknown as RealtimeEventHub,
+    jobsModule: { service: undefined } as unknown as JobsModule,
+    publicRateLimit: async (_c, next) => {
+      await next();
+    },
+    protect: () => [] as MiddlewareHandler<AppBindings>[],
+    close: async () => {},
+  };
+
+  mountOpenApiRoutes(app, inertRuntime, {
+    healthDeps: {
+      pool: undefined as unknown as DbPool,
+      redis: undefined as unknown as Redis,
+    },
+  });
+
+  return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);
 }

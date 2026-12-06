@@ -1,7 +1,12 @@
-import { parseRealtimeEnvelope, type RealtimeEvent } from "@workspace/shared";
+import { randomUUID } from "node:crypto";
+
+import { parseRealtimeEnvelope, REALTIME_EVENT_TYPES, type RealtimeEvent } from "@workspace/shared";
+import type { SSEStreamingApi } from "hono/streaming";
 import type { Redis } from "ioredis";
 
-export type RealtimeEventListener = (event: RealtimeEvent) => void;
+type RealtimeEventListener = (event: RealtimeEvent) => void;
+
+const DEFAULT_SSE_HEARTBEAT_MS = 25_000;
 
 export interface RealtimeChannelNames {
   readonly prefix: string;
@@ -12,13 +17,7 @@ export interface RealtimeChannelNames {
 
 export function resolveDefaultEventChannelPrefix(redis: Redis): string {
   const dbIndex =
-    typeof redis === "object" &&
-    redis !== null &&
-    "options" in redis &&
-    typeof redis.options?.db === "number" &&
-    redis.options.db > 0
-      ? redis.options.db
-      : 0;
+    typeof redis.options?.db === "number" && redis.options.db > 0 ? redis.options.db : 0;
   return dbIndex > 0 ? `sse:db${dbIndex}:` : "sse:";
 }
 
@@ -29,6 +28,13 @@ export function buildRealtimeChannelNames(prefix = "sse:"): RealtimeChannelNames
     user: (userId: string) => `${prefix}user:${userId}`,
     session: (sessionId: string) => `${prefix}session:${sessionId}`,
   };
+}
+
+export interface AttachRealtimeStreamOptions {
+  userId: string;
+  sessionId: string;
+  signal: AbortSignal;
+  heartbeatMs?: number;
 }
 
 export interface CreateRealtimeEventHubOptions {
@@ -42,11 +48,11 @@ export interface RealtimeEventHub {
   publishBroadcast: (event: RealtimeEvent) => Promise<void>;
   publishToUser: (userId: string, event: RealtimeEvent) => Promise<void>;
   publishToSession: (sessionId: string, event: RealtimeEvent) => Promise<void>;
-  subscribe: (
-    channelList: readonly string[],
-    listener: RealtimeEventListener,
-  ) => Promise<() => Promise<void>>;
-  registerConnection: (closeHandler: () => void | Promise<void>) => () => void;
+  /**
+   * Attaches a Hono SSE stream to the User's broadcast, user, and session channels, owning
+   * serialized writes, keep-alive heartbeats, abort cleanup, and graceful shutdown drainage.
+   */
+  attachStream: (stream: SSEStreamingApi, options: AttachRealtimeStreamOptions) => Promise<void>;
   getActiveConnectionCount: () => number;
   getSubscribedChannelCount: () => number;
   close: () => Promise<void>;
@@ -144,6 +150,86 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
     }
   }
 
+  async function subscribe(
+    channelList: readonly string[],
+    listener: RealtimeEventListener,
+  ): Promise<() => Promise<void>> {
+    const uniqueChannels = Array.from(new Set(channelList.filter((ch) => ch.length > 0)));
+    if (uniqueChannels.length === 0) {
+      return async () => {};
+    }
+
+    const sub = await ensureSubscriber();
+    const channelsToSubscribe: string[] = [];
+    const existingPending: Promise<void>[] = [];
+
+    for (const channel of uniqueChannels) {
+      let listeners = listenersByChannel.get(channel);
+      if (!listeners) {
+        listeners = new Set();
+        listenersByChannel.set(channel, listeners);
+        channelsToSubscribe.push(channel);
+      } else {
+        const inFlight = pendingSubscribes.get(channel);
+        if (inFlight) {
+          existingPending.push(inFlight);
+        }
+      }
+      listeners.add(listener);
+    }
+
+    if (channelsToSubscribe.length > 0) {
+      const subPromise = sub
+        .subscribe(...channelsToSubscribe)
+        .then(() => undefined)
+        .finally(() => {
+          for (const ch of channelsToSubscribe) {
+            pendingSubscribes.delete(ch);
+          }
+        });
+      for (const ch of channelsToSubscribe) {
+        pendingSubscribes.set(ch, subPromise);
+      }
+      existingPending.push(subPromise);
+    }
+
+    if (existingPending.length > 0) {
+      try {
+        await Promise.all(existingPending);
+      } catch (error) {
+        for (const channel of uniqueChannels) {
+          const listeners = listenersByChannel.get(channel);
+          listeners?.delete(listener);
+          if (listeners && listeners.size === 0) {
+            listenersByChannel.delete(channel);
+          }
+        }
+        throw error;
+      }
+    }
+
+    let unsubscribed = false;
+    return async () => {
+      if (unsubscribed) return;
+      unsubscribed = true;
+
+      const channelsToUnsubscribe: string[] = [];
+      for (const channel of uniqueChannels) {
+        const listeners = listenersByChannel.get(channel);
+        if (!listeners) continue;
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          listenersByChannel.delete(channel);
+          channelsToUnsubscribe.push(channel);
+        }
+      }
+
+      if (channelsToUnsubscribe.length > 0 && subscriber && !closed) {
+        await subscriber.unsubscribe(...channelsToUnsubscribe).catch(() => undefined);
+      }
+    };
+  }
+
   return {
     channels,
 
@@ -161,88 +247,125 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
       await publishToChannel(channels.session(sessionId), event);
     },
 
-    async subscribe(channelList, listener) {
-      const uniqueChannels = Array.from(new Set(channelList.filter((ch) => ch.length > 0)));
-      if (uniqueChannels.length === 0) {
-        return async () => {};
+    async attachStream(stream, streamOptions) {
+      if (streamOptions.signal.aborted || closed) {
+        return;
       }
 
-      const sub = await ensureSubscriber();
-      const channelsToSubscribe: string[] = [];
-      const existingPending: Promise<void>[] = [];
+      const heartbeatMs = streamOptions.heartbeatMs ?? DEFAULT_SSE_HEARTBEAT_MS;
 
-      for (const channel of uniqueChannels) {
-        let listeners = listenersByChannel.get(channel);
-        if (!listeners) {
-          listeners = new Set();
-          listenersByChannel.set(channel, listeners);
-          channelsToSubscribe.push(channel);
-        } else {
-          const inFlight = pendingSubscribes.get(channel);
-          if (inFlight) {
-            existingPending.push(inFlight);
-          }
+      let resolveClosed!: () => void;
+      const closedPromise = new Promise<void>((resolve) => {
+        resolveClosed = resolve;
+      });
+
+      let closing = false;
+      let writeChain = Promise.resolve();
+      let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+      let unsubscribe: (() => Promise<void>) | null = null;
+      let closeConnectionHandler: (() => void | Promise<void>) | null = null;
+
+      const onSignalAbort = () => {
+        void cleanup();
+      };
+
+      const cleanup = async () => {
+        if (closing) return;
+        closing = true;
+
+        streamOptions.signal.removeEventListener("abort", onSignalAbort);
+        if (heartbeatTimer) {
+          clearInterval(heartbeatTimer);
+          heartbeatTimer = null;
         }
-        listeners.add(listener);
-      }
 
-      if (channelsToSubscribe.length > 0) {
-        const subPromise = sub
-          .subscribe(...channelsToSubscribe)
-          .then(() => undefined)
-          .finally(() => {
-            for (const ch of channelsToSubscribe) {
-              pendingSubscribes.delete(ch);
-            }
+        if (closeConnectionHandler) {
+          activeConnections.delete(closeConnectionHandler);
+          closeConnectionHandler = null;
+        }
+
+        const unsub = unsubscribe;
+        unsubscribe = null;
+        if (unsub) {
+          await unsub().catch(() => undefined);
+        }
+
+        resolveClosed();
+      };
+
+      const enqueueWrite = (task: () => Promise<void>) => {
+        if (closing) return;
+        writeChain = writeChain
+          .then(async () => {
+            if (closing) return;
+            await task();
+          })
+          .catch(() => {
+            void cleanup();
           });
-        for (const ch of channelsToSubscribe) {
-          pendingSubscribes.set(ch, subPromise);
-        }
-        existingPending.push(subPromise);
-      }
-
-      if (existingPending.length > 0) {
-        try {
-          await Promise.all(existingPending);
-        } catch (error) {
-          for (const channel of uniqueChannels) {
-            const listeners = listenersByChannel.get(channel);
-            listeners?.delete(listener);
-            if (listeners && listeners.size === 0) {
-              listenersByChannel.delete(channel);
-            }
-          }
-          throw error;
-        }
-      }
-
-      let unsubscribed = false;
-      return async () => {
-        if (unsubscribed) return;
-        unsubscribed = true;
-
-        const channelsToUnsubscribe: string[] = [];
-        for (const channel of uniqueChannels) {
-          const listeners = listenersByChannel.get(channel);
-          if (!listeners) continue;
-          listeners.delete(listener);
-          if (listeners.size === 0) {
-            listenersByChannel.delete(channel);
-            channelsToUnsubscribe.push(channel);
-          }
-        }
-
-        if (channelsToUnsubscribe.length > 0 && subscriber && !closed) {
-          await subscriber.unsubscribe(...channelsToUnsubscribe).catch(() => undefined);
-        }
       };
-    },
 
-    registerConnection(closeHandler) {
-      activeConnections.add(closeHandler);
-      return () => {
-        activeConnections.delete(closeHandler);
+      const handleEvent: RealtimeEventListener = (event) => {
+        enqueueWrite(async () => {
+          await stream.writeSSE({
+            id: randomUUID(),
+            event: event.type,
+            data: JSON.stringify(event.payload),
+          });
+        });
       };
+
+      stream.onAbort(() => {
+        void cleanup();
+      });
+      streamOptions.signal.addEventListener("abort", onSignalAbort, { once: true });
+
+      closeConnectionHandler = async () => {
+        await cleanup();
+        await stream.close().catch(() => undefined);
+      };
+      activeConnections.add(closeConnectionHandler);
+
+      try {
+        const unsub = await subscribe(
+          [
+            channels.broadcast,
+            channels.user(streamOptions.userId),
+            channels.session(streamOptions.sessionId),
+          ],
+          handleEvent,
+        );
+
+        if (closing) {
+          await unsub().catch(() => undefined);
+          return;
+        }
+        unsubscribe = unsub;
+
+        enqueueWrite(async () => {
+          await stream.writeSSE({
+            id: randomUUID(),
+            event: REALTIME_EVENT_TYPES.CONNECTED,
+            data: JSON.stringify({
+              sessionId: streamOptions.sessionId,
+              userId: streamOptions.userId,
+              connectedAt: new Date().toISOString(),
+            }),
+          });
+        });
+
+        heartbeatTimer = setInterval(() => {
+          enqueueWrite(async () => {
+            await stream.write(": keep-alive\n\n");
+          });
+        }, heartbeatMs);
+        heartbeatTimer.unref?.();
+
+        await closedPromise;
+        await writeChain.catch(() => undefined);
+      } finally {
+        await cleanup();
+      }
     },
 
     getActiveConnectionCount() {

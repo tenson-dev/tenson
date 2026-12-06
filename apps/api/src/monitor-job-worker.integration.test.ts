@@ -126,7 +126,7 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
     const workerA = createScheduledJobsWorker({
       db: harness.db,
       redis: harness.redis,
-      registry: harness.jobHandlerRegistry,
+      registry: harness.jobsModule.jobHandlerRegistry,
       onFinalFailure: (event) => {
         finalFailures.push(event);
       },
@@ -134,7 +134,7 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
     const workerB = createScheduledJobsWorker({
       db: harness.db,
       redis: harness.redis,
-      registry: harness.jobHandlerRegistry,
+      registry: harness.jobsModule.jobHandlerRegistry,
       onFinalFailure: (event) => {
         finalFailures.push(event);
       },
@@ -338,7 +338,7 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
       expect(dedupJobRes.status).toBe(201);
       const dedupJob = (await dedupJobRes.json()) as { id: number };
 
-      const queue = harness.scheduledJobsQueue.getQueue();
+      const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
       await queue.upsertJobScheduler(
         `test-dedup-oneshot:${dedupJob.id}`,
         { every: 100, limit: 1 },

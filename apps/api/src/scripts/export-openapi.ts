@@ -1,20 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import type { AuthInstance } from "@workspace/auth/server";
-import type { DbPool } from "@workspace/db";
-import type { Redis } from "ioredis";
+import { createOpenApiDocument } from "../app";
 
-import { createApp } from "../app";
-import { OPENAPI_DOCUMENT_CONFIG } from "../lib/openapi";
-
-const app = createApp({
-  pool: {} as DbPool,
-  redis: {} as Redis,
-  auth: {} as AuthInstance,
-});
-
-const document = app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);
+const document = createOpenApiDocument();
 const outputPath = resolve(import.meta.dirname, "../../dist/openapi.json");
 
 await mkdir(dirname(outputPath), { recursive: true });

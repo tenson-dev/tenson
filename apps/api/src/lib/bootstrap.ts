@@ -1,0 +1,157 @@
+import { createDb, createDbPool, type Database, type DbPool } from "@workspace/db";
+import type { Redis } from "ioredis";
+
+import type { WorkerEnv } from "../env";
+import type { JobsModule } from "../modules/jobs";
+import { createJobFailureAlertHandlerFromEnv } from "../modules/jobs/alerts";
+import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
+import { createRedisClient } from "./redis";
+
+export interface BackingStores {
+  pool: DbPool;
+  db: Database;
+  redis: Redis;
+  close: () => Promise<void>;
+}
+
+/**
+ * Creates PostgreSQL pool, Drizzle instance, and Redis command client with a single
+ * idempotent teardown helper shared across API, standalone Worker, and CLI seed entrypoints.
+ */
+export function createBackingStores(config: {
+  databaseUrl: string;
+  redisUrl: string;
+}): BackingStores {
+  const pool = createDbPool(config.databaseUrl);
+  const db = createDb(pool);
+  const redis = createRedisClient(config.redisUrl);
+
+  let closed = false;
+  return {
+    pool,
+    db,
+    redis,
+    async close() {
+      if (closed) return;
+      closed = true;
+      await Promise.allSettled([redis.quit(), pool.end()]);
+    },
+  };
+}
+
+/**
+ * Runs startup idempotent scheduler reconciliation (non-fatal on transient failure), starts the
+ * BullMQ Worker wired with env-configured failure alerting, and awaits worker readiness before
+ * returning so callers never race startup.
+ */
+export async function reconcileAndStartWorker(
+  jobsModule: JobsModule,
+  env: Pick<
+    WorkerEnv,
+    | "MAIL_PROVIDER"
+    | "MAIL_FROM"
+    | "RESEND_API_KEY"
+    | "SMTP_HOST"
+    | "SMTP_PORT"
+    | "SMTP_SECURE"
+    | "SMTP_USER"
+    | "SMTP_PASS"
+    | "JOB_ALERT_EMAIL_TO"
+  >,
+  options?: { logPrefix?: string },
+): Promise<ScheduledJobsWorkerHandle> {
+  const logPrefix = options?.logPrefix ?? "[jobs]";
+  try {
+    const reconciled = await jobsModule.reconcileSchedulers();
+    console.info(
+      `${logPrefix} reconciled ${reconciled.upsertedCount} enabled Scheduled Job(s), pruned ${reconciled.removedCount} stale scheduler(s)`,
+    );
+  } catch (error) {
+    console.error(`${logPrefix} failed to reconcile Scheduled Jobs on startup`, error);
+  }
+
+  const workerHandle = jobsModule.startWorker({
+    onFinalFailure: createJobFailureAlertHandlerFromEnv(env),
+  });
+  await workerHandle.waitUntilReady();
+  return workerHandle;
+}
+
+export interface CloseableHttpServer {
+  close: (callback?: (err?: Error) => void) => unknown;
+}
+
+export interface GracefulShutdownOptions {
+  /** Optional HTTP server stopped FIRST so no new requests enter while draining SSE/jobs. */
+  server?: CloseableHttpServer;
+  /** Drain runtime resources (SSE connections, BullMQ workers/queues). */
+  closeRuntime: () => Promise<void>;
+  /** Close backing stores (Redis, PostgreSQL pool) strictly LAST. */
+  closeStores: () => Promise<void>;
+  /** Process exit callback (defaults to `process.exit`). Injectable for deterministic tests. */
+  exit?: (code: number) => void;
+  /** Signal target (defaults to `process`). Injectable for deterministic tests. */
+  signalTarget?: Pick<NodeJS.Process, "on" | "off">;
+  /** Optional shutdown log prefix. */
+  logPrefix?: string;
+}
+
+function closeHttpServer(server: CloseableHttpServer): Promise<void> {
+  return new Promise<void>((resolve) => {
+    try {
+      server.close(() => {
+        resolve();
+      });
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/**
+ * Installs idempotent SIGTERM/SIGINT graceful shutdown handlers enforcing canonical teardown order:
+ * 1. Stop accepting new HTTP connections and wait for in-flight HTTP responses (`server.close`)
+ * 2. Drain runtime handles (`eventHub`, BullMQ workers & queues)
+ * 3. Quit Redis & end PostgreSQL pool
+ * 4. Exit process cleanly
+ */
+export function installGracefulShutdown(options: GracefulShutdownOptions): {
+  shutdown: () => Promise<void>;
+  uninstall: () => void;
+} {
+  const exit = options.exit ?? ((code: number) => process.exit(code));
+  const signalTarget = options.signalTarget ?? process;
+  let shutdownPromise: Promise<void> | null = null;
+
+  const shutdown = (): Promise<void> => {
+    if (!shutdownPromise) {
+      shutdownPromise = (async () => {
+        if (options.logPrefix) {
+          console.info(`${options.logPrefix} draining active work and shutting down...`);
+        }
+        if (options.server) {
+          await closeHttpServer(options.server);
+        }
+        await options.closeRuntime().catch(() => undefined);
+        await options.closeStores().catch(() => undefined);
+        exit(0);
+      })();
+    }
+    return shutdownPromise;
+  };
+
+  const onSignal = () => {
+    void shutdown();
+  };
+
+  signalTarget.on("SIGTERM", onSignal);
+  signalTarget.on("SIGINT", onSignal);
+
+  return {
+    shutdown,
+    uninstall() {
+      signalTarget.off("SIGTERM", onSignal);
+      signalTarget.off("SIGINT", onSignal);
+    },
+  };
+}

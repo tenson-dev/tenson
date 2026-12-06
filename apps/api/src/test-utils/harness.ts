@@ -15,17 +15,15 @@ import {
 import type { Redis } from "ioredis";
 import { inject } from "vitest";
 
-import { createApp } from "../app";
+import { createAppWithRuntime } from "../app";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem, type SeedSystemResult } from "../lib/seed";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
-import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import type { RealtimeEventHub } from "../modules/events/hub";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
-import type { QueueRegistry, ScheduledJobsQueueHandle } from "../modules/jobs/queue";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import type { ReconcileSchedulersResult } from "../modules/jobs/service";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
 export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
@@ -92,7 +90,7 @@ export interface TestSession {
 }
 
 export function createTestSession(
-  app: ReturnType<typeof createApp>,
+  app: ReturnType<typeof createAppWithRuntime>["app"],
   initialSetCookies: string[] = [],
 ): TestSession {
   const jar = new Map<string, string>();
@@ -175,11 +173,7 @@ export interface ApiTestHarness {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
-  queueRegistry: QueueRegistry;
-  jobHandlerRegistry: JobHandlerRegistry;
-  scheduledJobsQueue: ScheduledJobsQueueHandle;
-  reconcileJobSchedulers: () => Promise<ReconcileSchedulersResult>;
-  app: ReturnType<typeof createApp>;
+  app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
   dispose: () => Promise<void>;
@@ -349,19 +343,22 @@ export async function createApiTestHarness(
   const pool = createDbPool(pgUri);
   const db = createDb(pool);
   const redis = createRedisClient(redisUri);
-  const eventHub = createRealtimeEventHub({ redis });
   const jobsModule = createJobsModule({
     db,
     redis,
     jobHandlerRegistry: options.jobHandlerRegistry,
   });
 
+  let closeRuntime: (() => Promise<void>) | null = null;
   let disposed = false;
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
-    await eventHub.close().catch(() => undefined);
-    await jobsModule.close();
+    if (closeRuntime) {
+      await closeRuntime().catch(() => undefined);
+    } else {
+      await jobsModule.close().catch(() => undefined);
+    }
     await redis.flushdb().catch(() => undefined);
     await Promise.allSettled([redis.quit(), pool.end()]);
     if (provided && isolatedDbName) {
@@ -397,7 +394,7 @@ export async function createApiTestHarness(
         primaryVersion: "v1",
         primaryKeyHex: TEST_FIELD_ENCRYPTION_KEY,
       });
-    const app = createApp({
+    const appInstance = createAppWithRuntime({
       pool,
       db,
       redis,
@@ -405,11 +402,12 @@ export async function createApiTestHarness(
       authzService,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
-      eventHub,
       jobsModule,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
     });
+    closeRuntime = appInstance.close;
+    const { app, runtime } = appInstance;
 
     const seeded = shouldSeed ? await seedSystem({ db, auth }) : null;
 
@@ -441,12 +439,8 @@ export async function createApiTestHarness(
       auth,
       authzService,
       fieldCryptoKeyRing,
-      eventHub,
-      jobsModule,
-      queueRegistry: jobsModule.queueRegistry,
-      jobHandlerRegistry: jobsModule.jobHandlerRegistry,
-      scheduledJobsQueue: jobsModule.scheduledJobsQueue,
-      reconcileJobSchedulers: () => jobsModule.reconcileSchedulers(),
+      eventHub: runtime.eventHub,
+      jobsModule: runtime.jobsModule,
       app,
       seeded,
       signIn,

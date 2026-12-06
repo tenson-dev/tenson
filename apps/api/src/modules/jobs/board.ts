@@ -8,7 +8,6 @@ import { createMiddleware } from "hono/factory";
 
 import type { AppBindings } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
-import type { JobsModule } from "./index";
 
 export const QUEUE_BOARD_BASE_PATH = "/api/monitor/queues" as const;
 
@@ -18,7 +17,8 @@ export const QUEUE_BOARD_BASE_PATH = "/api/monitor/queues" as const;
  * (`403`, before Idempotency) + mutation-only Audit Log, and live-wired to the shared
  * `QueueRegistry` so Spec 08 Export Job queues surface automatically.
  */
-export function createQueueBoardRoute(runtime: ApiRuntime, jobsModule: JobsModule) {
+export function createQueueBoardRoute(runtime: ApiRuntime) {
+  const { jobsModule } = runtime;
   const router = new Hono<AppBindings>();
   const serverAdapter = new HonoAdapter(serveStatic);
   serverAdapter.setBasePath(QUEUE_BOARD_BASE_PATH);

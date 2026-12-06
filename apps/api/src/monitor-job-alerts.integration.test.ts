@@ -61,7 +61,7 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
     const worker = createScheduledJobsWorker({
       db: harness.db,
       redis: harness.redis,
-      registry: harness.jobHandlerRegistry,
+      registry: harness.jobsModule.jobHandlerRegistry,
       onFinalFailure: createJobFailureAlertHandler({
         mailer,
         recipients: ["ops@example.com"],

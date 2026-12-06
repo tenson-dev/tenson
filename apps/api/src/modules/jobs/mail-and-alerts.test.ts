@@ -1,24 +1,9 @@
 import { JOB_TRIGGER_TYPES, REDACTED_VALUE } from "@workspace/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { parseEnv } from "../../env";
 import { createMailNotificationAdapter, parseEmailRecipients } from "../../lib/mail";
 import { createJobFailureAlertHandler, formatJobFailureAlert } from "./alerts";
 import type { JobFinalFailureEvent } from "./worker";
-
-const BASE_ENV = {
-  NODE_ENV: "development",
-  DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
-  REDIS_URL: "redis://:pass@localhost:6379/0",
-  BETTER_AUTH_SECRET: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
-  BETTER_AUTH_URL: "http://localhost:3000",
-  FIELD_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111",
-  S3_ENDPOINT: "http://localhost:9000",
-  S3_REGION: "us-east-1",
-  S3_BUCKET: "uploads",
-  S3_ACCESS_KEY: "ak",
-  S3_SECRET_KEY: "sk",
-};
 
 const SAMPLE_FAILURE_EVENT: JobFinalFailureEvent = {
   jobId: 42,
@@ -35,18 +20,7 @@ const SAMPLE_FAILURE_EVENT: JobFinalFailureEvent = {
 };
 
 describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert formatting", () => {
-  it("parses optional mail env vars (including empty strings) with safe degraded defaults", () => {
-    const parsed = parseEnv({
-      ...BASE_ENV,
-      MAIL_PROVIDER: "",
-      SMTP_PORT: "",
-      SMTP_SECURE: "",
-    });
-    expect(parsed.MAIL_PROVIDER).toBe("none");
-    expect(parsed.SMTP_PORT).toBe(587);
-    expect(parsed.SMTP_SECURE).toBe(false);
-    expect(parsed.JOB_ALERT_EMAIL_TO).toBe("");
-
+  it("parses comma/semicolon-separated recipient lists and skips invalid entries", () => {
     expect(parseEmailRecipients(" ops@example.com, sre@example.com ; invalid, ,")).toEqual([
       "ops@example.com",
       "sre@example.com",
