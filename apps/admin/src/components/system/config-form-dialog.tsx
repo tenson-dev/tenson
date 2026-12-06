@@ -115,11 +115,13 @@ export function ConfigFormDialog({
               className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground"
               disabled={isLockedBuiltin}
               id="cfg-key"
+              maxLength={100}
+              minLength={2}
               onChange={(event) => setConfigKey(event.target.value)}
               pattern="^[a-zA-Z][a-zA-Z0-9._-]*$"
               placeholder="例如 sys.export.retentionDays"
               required
-              title="须以字母开头，仅允许字母、数字、点、下划线和连字符"
+              title="长度 2–100，须以字母开头，仅允许字母、数字、点、下划线和连字符"
               value={configKey}
             />
           </div>
@@ -140,15 +142,14 @@ export function ConfigFormDialog({
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium" htmlFor="cfg-value">
-              参数值 (configValue) *
+              参数值 (configValue)
             </label>
             <textarea
               className="min-h-24 w-full rounded-lg border border-input bg-background p-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               id="cfg-value"
               maxLength={4000}
               onChange={(event) => setConfigValue(event.target.value)}
-              placeholder="输入参数配置值（文本、数字或 JSON 字符串）"
-              required
+              placeholder="输入参数配置值（文本、数字或 JSON 字符串，允许留空）"
               value={configValue}
             />
           </div>

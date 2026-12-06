@@ -1,8 +1,8 @@
 import { DICT_TAG_VARIANT_VALUES } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
-  index,
   integer,
   pgTable,
   text,
@@ -43,7 +43,9 @@ export const sysDictData = pgTable(
   },
   (table) => [
     uniqueIndex("sys_dict_data_type_value_uidx").on(table.dictTypeId, table.value),
-    index("sys_dict_data_dict_type_id_idx").on(table.dictTypeId),
+    uniqueIndex("sys_dict_data_single_default_uidx")
+      .on(table.dictTypeId)
+      .where(sql`${table.isDefault} = true`),
   ],
 );
 

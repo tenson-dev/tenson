@@ -119,7 +119,25 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     expect(newKeyRes.status).toBe(200);
     expect(((await newKeyRes.json()) as { configValue: string }).configValue).toBe("45");
 
-    // 5. Manual refresh-cache clears all config:key:* keys via SCAN + DEL
+    // 4b. Renaming a custom config onto an existing configKey is rejected with 409 CONFLICT
+    const renameConflictRes = await admin.json(`/api/configs/${created.id}`, "PATCH", {
+      configKey: "sys.name",
+    });
+    expect(renameConflictRes.status).toBe(409);
+
+    // 4c. Keyword and isBuiltin=false filters return only matching custom configs
+    const customListRes = await admin.request(
+      "/api/configs?isBuiltin=false&keyword=timeoutMinutes",
+    );
+    expect(customListRes.status).toBe(200);
+    const customList = (await customListRes.json()) as {
+      items: Array<{ configKey: string; isBuiltin: boolean }>;
+    };
+    expect(customList.items).toEqual([
+      expect.objectContaining({ configKey: "biz.order.timeoutMinutes", isBuiltin: false }),
+    ]);
+
+    // 5. Manual refresh-cache clears all config:key:* keys via SCAN + UNLINK
     const refreshRes = await admin.request("/api/configs/refresh-cache", { method: "POST" });
     expect(refreshRes.status).toBe(200);
     const refreshPayload = (await refreshRes.json()) as { clearedKeys: number };
@@ -141,7 +159,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
   it("enforces system:config:* permissions across read and write endpoints", async () => {
     const createUserRes = await admin.json("/api/users", "POST", {
       username: "cfg_guest",
-      name: "无参权员工",
+      name: "无参权用户",
       email: "cfg_guest@example.com",
       password: "Password123!",
       deptId: rootDeptId,
@@ -162,6 +180,10 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
         })
       ).status,
     ).toBe(403);
+    expect((await guest.json("/api/configs/1", "PATCH", { configValue: "hacked" })).status).toBe(
+      403,
+    );
+    expect((await guest.request("/api/configs/1", { method: "DELETE" })).status).toBe(403);
     expect((await guest.request("/api/configs/refresh-cache", { method: "POST" })).status).toBe(
       403,
     );

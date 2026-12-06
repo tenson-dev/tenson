@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { DictPublicItem } from "../lib/dict";
-import { DictTag, DictTagView } from "./dict-tag";
+import { DictSelect, DictTag, DictTagView } from "./dict-tag";
 
 const SAMPLE_ITEMS: DictPublicItem[] = [
   {
@@ -50,15 +50,17 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     expect(emptyHtml).toContain("-");
   });
 
-  it("renders a safe loading badge while dictionary data is pending", () => {
+  it("renders a safe loading badge while dictionary data is pending and avoids permanent loading on empty code", () => {
     const loadingHtml = renderToStaticMarkup(<DictTagView isLoading items={[]} value="active" />);
     expect(loadingHtml).toContain("active");
     expect(loadingHtml).toContain('data-variant="secondary"');
+    expect(loadingHtml).toContain('data-loading="true"');
+    expect(loadingHtml).toContain('aria-busy="true"');
 
     const loadingWithoutValue = renderToStaticMarkup(<DictTagView isLoading items={[]} value="" />);
     expect(loadingWithoutValue).toContain("加载中...");
+    expect(loadingWithoutValue).toContain('data-loading="true"');
 
-    // Connected <DictTag/> renders cleanly inside QueryClientProvider with seeded cache
     const queryClient = new QueryClient();
     queryClient.setQueryData(
       [
@@ -68,6 +70,8 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
       ],
       { code: "sys_user_status", items: SAMPLE_ITEMS },
     );
+
+    // Connected <DictTag/> renders cleanly inside QueryClientProvider with seeded cache
     const connectedHtml = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
         <DictTag code="sys_user_status" value="active" />
@@ -75,5 +79,45 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     );
     expect(connectedHtml).toContain("正常");
     expect(connectedHtml).toContain('data-variant="success"');
+
+    // Empty code (disabled query) must NOT stay stuck in loading state
+    const emptyCodeHtml = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}>
+        <DictTag code="" value="" />
+      </QueryClientProvider>,
+    );
+    expect(emptyCodeHtml).toContain("-");
+    expect(emptyCodeHtml).not.toContain("加载中...");
+    expect(emptyCodeHtml).not.toContain('data-loading="true"');
+  });
+
+  it("renders <DictSelect/> options and preserves an unknown active value so clearing filters remains possible", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      [
+        "get",
+        "/api/dictionaries/by-code/{code}",
+        { params: { path: { code: "sys_user_status" } } },
+      ],
+      { code: "sys_user_status", items: SAMPLE_ITEMS },
+    );
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}>
+        <DictSelect
+          allLabel="全部状态"
+          ariaLabel="状态筛选"
+          code="sys_user_status"
+          includeAll
+          onChange={() => {}}
+          value="archived"
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(html).toContain("全部状态");
+    expect(html).toContain('<option value="archived" selected="">archived</option>');
+    expect(html).toContain('<option value="active">正常</option>');
+    expect(html).toContain('<option value="disabled">停用</option>');
   });
 });

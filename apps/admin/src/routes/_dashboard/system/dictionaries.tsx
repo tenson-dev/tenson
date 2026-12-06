@@ -3,7 +3,7 @@ import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Can } from "../../../components/can";
 import { DictTag } from "../../../components/dict-tag";
@@ -83,6 +83,14 @@ function DictionariesPage() {
 
   const deleteAction = useApiAction();
   const refreshAction = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleRefreshCache = async () => {
     await refreshAction.run(() => apiFetchClient.POST("/api/dictionaries/refresh-cache"), {
@@ -108,7 +116,7 @@ function DictionariesPage() {
           invalidateKeys: [["get", "/api/dictionaries"], DICT_LOOKUP_INVALIDATE_KEY],
         },
       );
-      if (ok) {
+      if (ok && mountedRef.current) {
         setDeleteOpen(false);
         if (search.typeId === target.id) {
           void navigate({ search: keyword ? { keyword } : {} });
@@ -133,7 +141,7 @@ function DictionariesPage() {
         ],
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       setDeleteOpen(false);
     }
   };
@@ -190,6 +198,7 @@ function DictionariesPage() {
             }}
           >
             <input
+              aria-label="搜索字典名称或编码"
               className="h-8 flex-1 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               defaultValue={keyword}
               name="keyword"
@@ -206,6 +215,18 @@ function DictionariesPage() {
               <div className="py-8 text-center text-xs text-muted-foreground">
                 正在加载字典列表...
               </div>
+            ) : typesQuery.isError ? (
+              <div className="space-y-2 py-8 text-center text-xs text-destructive">
+                <p>加载字典列表失败</p>
+                <Button
+                  onClick={() => void typesQuery.refetch()}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  重试
+                </Button>
+              </div>
             ) : dictTypes.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">暂无匹配字典</div>
             ) : (
@@ -221,6 +242,7 @@ function DictionariesPage() {
                     key={dict.id}
                   >
                     <button
+                      aria-current={isSelected ? "true" : undefined}
                       className="flex w-full items-start justify-between gap-2 text-left"
                       onClick={() => {
                         void navigate({
@@ -333,6 +355,26 @@ function DictionariesPage() {
                           colSpan={7}
                         >
                           正在加载字典项...
+                        </td>
+                      </tr>
+                    ) : itemsQuery.isError ? (
+                      <tr>
+                        <td
+                          aria-label="加载字典项失败"
+                          className="px-4 py-10 text-center text-sm text-destructive"
+                          colSpan={7}
+                        >
+                          加载字典项失败
+                          <div className="mt-2">
+                            <Button
+                              onClick={() => void itemsQuery.refetch()}
+                              size="xs"
+                              type="button"
+                              variant="outline"
+                            >
+                              重试
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ) : dictItems.length === 0 ? (

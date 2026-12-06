@@ -1,6 +1,6 @@
 import { type Database, schema } from "@workspace/db";
-import type { DictTagVariant } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
+import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
@@ -9,7 +9,9 @@ import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./sche
 
 export const DICT_CACHE_PREFIX = "dict:type:";
 const DICT_CACHE_TTL_SECONDS = 3600;
-const DICT_EMPTY_CACHE_TTL_SECONDS = 300;
+const DICT_DISABLED_CACHE_TTL_SECONDS = 300;
+const DICT_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
+const VALID_TAG_VARIANTS = new Set<string>(DICT_TAG_VARIANT_VALUES);
 
 export function dictTypeCacheKey(code: string): string {
   return `${DICT_CACHE_PREFIX}${code.trim().toLowerCase()}`;
@@ -33,16 +35,19 @@ function toDictItemDto(row: schema.DictItemRow): DictDataItemDto {
 
 function isValidPublicItemArray(value: unknown): value is DictPublicItemDto[] {
   if (!Array.isArray(value)) return false;
-  return value.every(
-    (item) =>
-      typeof item === "object" &&
-      item !== null &&
-      typeof (item as Partial<DictPublicItemDto>).label === "string" &&
-      typeof (item as Partial<DictPublicItemDto>).value === "string" &&
-      typeof (item as Partial<DictPublicItemDto>).tagVariant === "string" &&
-      typeof (item as Partial<DictPublicItemDto>).sortOrder === "number" &&
-      typeof (item as Partial<DictPublicItemDto>).isDefault === "boolean",
-  );
+  return value.every((item) => {
+    if (typeof item !== "object" || item === null) return false;
+    const candidate = item as Partial<DictPublicItemDto>;
+    return (
+      typeof candidate.label === "string" &&
+      typeof candidate.value === "string" &&
+      typeof candidate.tagVariant === "string" &&
+      VALID_TAG_VARIANTS.has(candidate.tagVariant) &&
+      typeof candidate.sortOrder === "number" &&
+      Number.isInteger(candidate.sortOrder) &&
+      typeof candidate.isDefault === "boolean"
+    );
+  });
 }
 
 export interface ListDictTypesInput {
@@ -126,6 +131,10 @@ export function createDictionaryService(db: Database, redis: Redis) {
       rawCode: string,
     ): Promise<{ code: string; items: DictPublicItemDto[] }> {
       const code = rawCode.trim().toLowerCase();
+      if (!DICT_CODE_PATTERN.test(code)) {
+        return { code, items: [] };
+      }
+
       const cacheKey = dictTypeCacheKey(code);
       const cached = await redis.get(cacheKey);
       if (cached !== null) {
@@ -145,8 +154,13 @@ export function createDictionaryService(db: Database, redis: Redis) {
         .where(eq(schema.sysDictTypes.code, code))
         .limit(1);
 
-      if (!dictType || dictType.status !== "active") {
-        await redis.set(cacheKey, JSON.stringify([]), "EX", DICT_EMPTY_CACHE_TTL_SECONDS);
+      if (!dictType) {
+        // Never negative-cache arbitrary nonexistent codes from unprivileged callers (prevents Redis pollution).
+        return { code, items: [] };
+      }
+
+      if (dictType.status !== "active") {
+        await redis.set(cacheKey, JSON.stringify([]), "EX", DICT_DISABLED_CACHE_TTL_SECONDS);
         return { code, items: [] };
       }
 
@@ -240,8 +254,16 @@ export function createDictionaryService(db: Database, redis: Redis) {
       }
 
       await invalidateCode(created.code);
-      const hydrated = await hydrateDictTypes([created]);
-      return hydrated[0]!;
+      return {
+        id: created.id,
+        code: created.code,
+        name: created.name,
+        status: created.status,
+        remark: created.remark,
+        itemCount: 0,
+        createdAt: created.createdAt.toISOString(),
+        updatedAt: created.updatedAt.toISOString(),
+      };
     },
 
     async updateType(id: number, input: UpdateDictTypeInput): Promise<DictTypeItemDto> {
@@ -456,6 +478,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
               and(
                 eq(schema.sysDictData.dictTypeId, parent.id),
                 eq(schema.sysDictData.isDefault, true),
+                ne(schema.sysDictData.id, lockedItem.id),
               ),
             );
         }

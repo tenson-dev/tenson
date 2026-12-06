@@ -102,6 +102,29 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
     };
     expect(body2.items.find((item) => item.value === "urgent")?.label).toBe("特急");
 
+    // 4b. Disabling a single item hides it from public lookup while active items remain
+    expect(
+      (
+        await admin.json(`/api/dictionaries/${createdType.id}/items/${lowItem.id}`, "PATCH", {
+          status: "disabled",
+        })
+      ).status,
+    ).toBe(200);
+    const partialLookup = await admin.request("/api/dictionaries/by-code/order_priority");
+    expect(
+      ((await partialLookup.json()) as { items: Array<{ value: string }> }).items.map(
+        (item) => item.value,
+      ),
+    ).toEqual(["urgent"]);
+
+    // 4c. Unknown or syntactically invalid codes never pollute Redis
+    expect((await admin.request("/api/dictionaries/by-code/nonexistent_dict_xyz")).status).toBe(
+      200,
+    );
+    expect(await harness.redis.get(dictTypeCacheKey("nonexistent_dict_xyz"))).toBeNull();
+    expect((await admin.request("/api/dictionaries/by-code/bad:code*")).status).toBe(200);
+    expect(await harness.redis.get(dictTypeCacheKey("bad:code*"))).toBeNull();
+
     // 5. Disabling the Dictionary invalidates cache and hides items from public lookup
     expect(
       (await admin.json(`/api/dictionaries/${createdType.id}`, "PATCH", { status: "disabled" }))
@@ -151,7 +174,7 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       (await plainSession.request(`/api/dictionaries/by-code/${DICT_CODES.USER_STATUS}`)).status,
     ).toBe(200);
 
-    // Management endpoints reject with 403
+    // Management endpoints reject with 403 across all list/create/update/delete/refresh operations
     expect((await plainSession.request("/api/dictionaries")).status).toBe(403);
     expect(
       (
@@ -161,6 +184,23 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
         })
       ).status,
     ).toBe(403);
+    expect(
+      (await plainSession.json("/api/dictionaries/1", "PATCH", { name: "越权改名" })).status,
+    ).toBe(403);
+    expect((await plainSession.json("/api/dictionaries/1", "DELETE")).status).toBe(403);
+    expect((await plainSession.request("/api/dictionaries/1/items")).status).toBe(403);
+    expect(
+      (
+        await plainSession.json("/api/dictionaries/1/items", "POST", {
+          label: "越权",
+          value: "x",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await plainSession.json("/api/dictionaries/1/items/1", "PATCH", { label: "越权" })).status,
+    ).toBe(403);
+    expect((await plainSession.json("/api/dictionaries/1/items/1", "DELETE")).status).toBe(403);
     expect((await plainSession.json("/api/dictionaries/refresh-cache", "POST")).status).toBe(403);
   });
 });

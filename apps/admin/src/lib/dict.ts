@@ -36,7 +36,7 @@ export function useDict(code: string) {
   return {
     items,
     map,
-    isLoading: query.isPending,
+    isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,
     getItem: (value: string | null | undefined): DictPublicItem | undefined =>

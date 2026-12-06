@@ -1,0 +1,2 @@
+DROP INDEX "sys_dict_data_dict_type_id_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "sys_dict_data_single_default_uidx" ON "sys_dict_data" USING btree ("dict_type_id") WHERE "sys_dict_data"."is_default" = true;

@@ -23,15 +23,16 @@ export interface DictBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 export function DictBadge({ variant = "default", className, children, ...props }: DictBadgeProps) {
+  const resolvedVariant: DictBadgeVariant = variant in VARIANT_CLASSES ? variant : "default";
   return (
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-        VARIANT_CLASSES[variant],
+        VARIANT_CLASSES[resolvedVariant],
         className,
       )}
       data-slot="dict-badge"
-      data-variant={variant}
+      data-variant={resolvedVariant}
       {...props}
     >
       {children}

@@ -4,6 +4,7 @@ import { type DictPublicItem, useDict } from "../lib/dict";
 
 export interface DictTagViewProps {
   items: readonly DictPublicItem[];
+  itemMap?: ReadonlyMap<string, DictPublicItem>;
   value: string | null | undefined;
   isLoading?: boolean;
   fallback?: string;
@@ -16,6 +17,7 @@ export interface DictTagViewProps {
  */
 export function DictTagView({
   items,
+  itemMap,
   value,
   isLoading = false,
   fallback,
@@ -23,13 +25,23 @@ export function DictTagView({
 }: DictTagViewProps) {
   if (isLoading && items.length === 0) {
     return (
-      <DictBadge className={className} variant="secondary">
+      <DictBadge
+        aria-busy="true"
+        className={className ? `animate-pulse ${className}` : "animate-pulse"}
+        data-loading="true"
+        variant="secondary"
+      >
         {fallback ?? (value || "加载中...")}
       </DictBadge>
     );
   }
 
-  const matched = value != null ? items.find((item) => item.value === value) : undefined;
+  const matched =
+    value != null
+      ? itemMap
+        ? itemMap.get(value)
+        : items.find((item) => item.value === value)
+      : undefined;
   if (matched) {
     return (
       <DictBadge className={className} variant={matched.tagVariant as DictBadgeVariant}>
@@ -53,12 +65,13 @@ export interface DictTagProps {
 }
 
 export function DictTag({ code, value, fallback, className }: DictTagProps) {
-  const { items, isLoading } = useDict(code);
+  const { items, map, isLoading } = useDict(code);
   return (
     <DictTagView
       className={className}
       fallback={fallback}
       isLoading={isLoading}
+      itemMap={map}
       items={items}
       value={value}
     />
@@ -90,7 +103,8 @@ export function DictSelect({
   disabled = false,
   className = "h-8 rounded-lg border border-input bg-background px-2 text-xs",
 }: DictSelectProps) {
-  const { items, isLoading } = useDict(code);
+  const { items, map, isLoading } = useDict(code);
+  const hasUnknownSelectedValue = value !== "" && !map.has(value);
 
   return (
     <select
@@ -103,6 +117,7 @@ export function DictSelect({
     >
       {includeAll ? <option value="">{allLabel}</option> : null}
       {!includeAll && placeholder ? <option value="">{placeholder}</option> : null}
+      {hasUnknownSelectedValue ? <option value={value}>{value}</option> : null}
       {items.map((item) => (
         <option key={item.value} value={item.value}>
           {item.label}

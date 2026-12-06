@@ -125,10 +125,13 @@ export function DictTypeFormDialog({
                 className="flex h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm disabled:opacity-60"
                 disabled={Boolean(editing)}
                 id="dict-type-code"
+                maxLength={64}
+                minLength={2}
                 onChange={(event) => setCode(event.target.value)}
                 pattern="^[a-z][a-z0-9_]*$"
                 placeholder="例如：order_status"
                 required
+                title="长度 2–64，仅允许小写字母、数字和下划线，且须以字母开头"
                 value={code}
               />
             </div>
@@ -366,6 +369,7 @@ export function DictItemFormDialog({
               <input
                 className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
                 id="dict-item-sort"
+                max={999999}
                 min={0}
                 onChange={(event) => setSortOrder(event.target.value)}
                 type="number"

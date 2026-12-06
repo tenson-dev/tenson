@@ -252,9 +252,10 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
       throw new Error("Failed to ensure built-in super_admin Role");
     }
 
-    // 4. Ensure base Dictionaries & Dictionary Items exist (preserve admin edits via onConflictDoNothing)
+    // 4. Ensure base Dictionaries & Dictionary Items exist (only seed default items when the
+    //    Dictionary is newly created so operator edits, deletions, and default switches persist)
     for (const dict of DEFAULT_DICTIONARIES) {
-      await tx
+      const [createdDictType] = await tx
         .insert(sysDictTypes)
         .values({
           code: dict.code,
@@ -262,24 +263,15 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
           status: "active",
           remark: dict.remark,
         })
-        .onConflictDoNothing({ target: sysDictTypes.code });
+        .onConflictDoNothing({ target: sysDictTypes.code })
+        .returning({ id: sysDictTypes.id });
 
-      const [dictType] = await tx
-        .select({ id: sysDictTypes.id })
-        .from(sysDictTypes)
-        .where(eq(sysDictTypes.code, dict.code))
-        .limit(1);
-
-      if (!dictType) {
-        throw new Error(`Failed to ensure dictionary ${dict.code}`);
-      }
-
-      if (dict.items.length > 0) {
+      if (createdDictType && dict.items.length > 0) {
         await tx
           .insert(sysDictData)
           .values(
             dict.items.map((item) => ({
-              dictTypeId: dictType.id,
+              dictTypeId: createdDictType.id,
               label: item.label,
               value: item.value,
               tagVariant: item.tagVariant,

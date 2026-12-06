@@ -5,7 +5,7 @@ import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Can } from "../../../components/can";
 import {
@@ -52,7 +52,7 @@ function SystemConfigsPage() {
     search.sortBy === "configKey" ||
     search.sortBy === "id"
       ? search.sortBy
-      : "id";
+      : undefined;
 
   const configsQuery = $api.useQuery("get", "/api/configs", {
     params: {
@@ -61,8 +61,7 @@ function SystemConfigsPage() {
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
         ...(search.isBuiltin ? { isBuiltin: search.isBuiltin } : {}),
-        sortBy: sortByParam,
-        sortOrder: search.sortOrder,
+        ...(sortByParam ? { sortBy: sortByParam, sortOrder: search.sortOrder } : {}),
       },
     },
   });
@@ -76,6 +75,14 @@ function SystemConfigsPage() {
 
   const deleteAction = useApiAction();
   const refreshAction = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -90,7 +97,7 @@ function SystemConfigsPage() {
         invalidateKeys: CONFIG_INVALIDATE_KEYS,
       },
     );
-    if (ok) {
+    if (ok && mountedRef.current) {
       setDeleteOpen(false);
     }
   };
@@ -98,7 +105,7 @@ function SystemConfigsPage() {
   const handleRefreshCache = async () => {
     await refreshAction.run(() => apiFetchClient.POST("/api/configs/refresh-cache"), {
       fallbackError: "刷新系统参数缓存失败",
-      successMessage: "已清空全部系统参数 Redis 缓存",
+      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 系统参数缓存`,
       invalidateKeys: CONFIG_INVALIDATE_KEYS,
     });
   };
@@ -111,7 +118,10 @@ function SystemConfigsPage() {
         <div className="space-y-0.5">
           <div className="font-medium">{row.original.name}</div>
           {row.original.remark ? (
-            <div className="max-w-xs truncate text-[11px] text-muted-foreground">
+            <div
+              className="max-w-xs truncate text-[11px] text-muted-foreground"
+              title={row.original.remark}
+            >
               {row.original.remark}
             </div>
           ) : null}
@@ -132,8 +142,11 @@ function SystemConfigsPage() {
       header: "参数值",
       enableSorting: false,
       cell: ({ row }) => (
-        <code className="block max-w-xs truncate text-xs text-muted-foreground">
-          {row.original.configValue}
+        <code
+          className="block max-w-xs truncate text-xs text-muted-foreground"
+          title={row.original.configValue}
+        >
+          {row.original.configValue || "(空)"}
         </code>
       ),
     },
@@ -261,6 +274,7 @@ function SystemConfigsPage() {
             }}
           >
             <input
+              aria-label="搜索参数名称或参数键"
               className="h-8 w-60 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               defaultValue={search.keyword ?? ""}
               name="keyword"
