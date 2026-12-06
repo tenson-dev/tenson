@@ -16,6 +16,7 @@ import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
+import { Route as DashboardMonitorOnlineRouteImport } from './routes/_dashboard/monitor/online'
 import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
@@ -54,6 +55,11 @@ const DashboardLogsAuditRoute = DashboardLogsAuditRouteImport.update({
 const DashboardLogsLoginRoute = DashboardLogsLoginRouteImport.update({
   id: '/logs/login',
   path: '/logs/login',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardMonitorOnlineRoute = DashboardMonitorOnlineRouteImport.update({
+  id: '/monitor/online',
+  path: '/monitor/online',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSystemConfigsRoute = DashboardSystemConfigsRouteImport.update({
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
+  '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
+  '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -124,6 +132,7 @@ export interface FileRoutesById {
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
+  '/_dashboard/monitor/online': typeof DashboardMonitorOnlineRoute
   '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/logs/audit'
     | '/logs/login'
+    | '/monitor/online'
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/logs/audit'
     | '/logs/login'
+    | '/monitor/online'
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
@@ -167,6 +178,7 @@ export interface FileRouteTypes {
     | '/_dashboard/'
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
+    | '/_dashboard/monitor/online'
     | '/_dashboard/system/configs'
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
@@ -231,6 +243,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardLogsLoginRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/monitor/online': {
+      id: '/_dashboard/monitor/online'
+      path: '/monitor/online'
+      fullPath: '/monitor/online'
+      preLoaderRoute: typeof DashboardMonitorOnlineRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/configs': {
       id: '/_dashboard/system/configs'
       path: '/system/configs'
@@ -293,6 +312,7 @@ interface DashboardRouteRouteChildren {
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
   DashboardLogsLoginRoute: typeof DashboardLogsLoginRoute
+  DashboardMonitorOnlineRoute: typeof DashboardMonitorOnlineRoute
   DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
@@ -306,6 +326,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,
   DashboardLogsLoginRoute: DashboardLogsLoginRoute,
+  DashboardMonitorOnlineRoute: DashboardMonitorOnlineRoute,
   DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,

@@ -28,6 +28,7 @@ import { createEventsRoute } from "./modules/events/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
+import { createOnlineMonitorRoute } from "./modules/monitor/online/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
@@ -146,6 +147,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));
   app.route("/", createLogsRoute(runtime));
+  app.route("/", createOnlineMonitorRoute(runtime));
   app.route("/", createEventsRoute(runtime, { heartbeatMs: deps.sseHeartbeatMs }));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);

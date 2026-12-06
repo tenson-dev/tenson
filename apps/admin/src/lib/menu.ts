@@ -99,6 +99,19 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
       },
     ],
   },
+  {
+    id: "monitor",
+    label: "系统监控",
+    children: [
+      {
+        id: "monitor-online",
+        label: "在线用户",
+        to: "/monitor/online",
+        requiredPermission: PERMISSIONS.MONITOR_ONLINE_LIST,
+        keywords: ["在线", "会话", "强退", "session", "online", "monitor"],
+      },
+    ],
+  },
 ] as const;
 
 export function filterMenuTree(
