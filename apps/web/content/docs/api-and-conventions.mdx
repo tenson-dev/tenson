@@ -50,11 +50,16 @@ description: OpenAPI 3.1 静态生成管线、Scalar 交互文档入口、领域
 | **Authorization Snapshot** | 权限快照                 | Permission cache / Session claims  |
 | **Department**             | 部门                     | Org unit / Team / Branch           |
 | **Data Scope**             | 数据范围 / Data Scope    | Row permission / Visibility filter |
+| **Dictionary**             | 数据字典                 | Enum table / Lookup list           |
+| **Dictionary Item**        | 字典项                   | Dict entry / Option                |
+| **System Config**          | 系统参数                 | Env var / Preference               |
+| **Notice**                 | 通知公告                 | Bulletin / Broadcast / Post        |
 | **Tenant**                 | 租户（多租户版预留）     | Workspace / Company                |
 
 ## 测试与工程质量门禁
 
-- **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）与 Redis 7 容器运行集成测试，验证组织树防循环移动、五级 Data Scope、防提权、封禁与模拟登录等核心安全不变量。
+- **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）与 Redis 7 容器运行集成测试，验证组织树防循环移动、五级 Data Scope、防提权、封禁与模拟登录、Redis 字典/参数缓存失效以及 Tiptap JSON 公告 AST 白名单等核心不变量。
+- **类型感知 Linter 门禁**：全工作区 `oxlint --type-aware` 已启用 `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises` 与 `await-thenable`，并在 `lefthook` `pre-commit` 阶段实时拦截弃用 API 调用。
 - **前端组件库维护**：新增 shadcn/ui 组件请针对 `apps/admin` 执行 `pnpm dlx shadcn@latest add <component> -c apps/admin`，生成的组件位于 `packages/ui/src/components`；`apps/web` 独立使用 `fumadocs-ui`。
 - **提交前全量门禁**：
 

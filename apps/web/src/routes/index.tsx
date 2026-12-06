@@ -107,7 +107,7 @@ const WORKSPACE_LAYERS = [
 const SHARED_PACKAGES = [
   {
     name: "@workspace/shared",
-    summary: "Zod v4 契约、错误码、PERMISSION_CATALOG 与 DataScope 枚举",
+    summary: "Zod v4 契约、错误码、PERMISSION_CATALOG、DataScope 与 Tiptap JSON AST 校验",
   },
   { name: "@workspace/db", summary: "Drizzle Schema、ltree 部门树辅助函数与 buildDataScopeFilter" },
   { name: "@workspace/auth", summary: "严格拆分的 ./server 认证工厂与 ./client 浏览器客户端" },
@@ -115,7 +115,7 @@ const SHARED_PACKAGES = [
     name: "@workspace/api-client",
     summary: "基于 openapi.json 静态生成的 openapi-fetch + React Query SDK",
   },
-  { name: "@workspace/ui", summary: "仅供 apps/admin 使用的 shadcn/ui 后台组件库" },
+  { name: "@workspace/ui", summary: "apps/admin 使用的 shadcn/ui 与 Tiptap 3 共享组件库" },
 ] as const;
 
 const QUICK_DOCS = [
@@ -143,6 +143,12 @@ const QUICK_DOCS = [
     title: "组织树与 RBAC / Data Scope",
     description: "ltree 组织树、五级数据范围矩阵、Authorization Snapshot 失效与防提权规则。",
     params: { _splat: "org-rbac-datascope" },
+  },
+  {
+    title: "数据字典、系统参数与通知公告",
+    description:
+      "Redis 按键缓存与精准失效、内置参数保护、Tiptap 3 JSON 编辑器与工作台未读公告中心。",
+    params: { _splat: "system-config-and-notices" },
   },
   {
     title: "API 契约、术语与开发规范",

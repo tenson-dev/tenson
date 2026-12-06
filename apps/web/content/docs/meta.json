@@ -8,6 +8,7 @@
     "architecture",
     "auth-and-sessions",
     "org-rbac-datascope",
+    "system-config-and-notices",
     "---工程与部署---",
     "api-and-conventions",
     "deployment"
