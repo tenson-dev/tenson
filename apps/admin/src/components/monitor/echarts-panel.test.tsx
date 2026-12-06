@@ -1,15 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  type EChartsInstanceLike,
-  EChartsPanel,
-  mountEChartsInstance,
-  resolveServerRefreshInterval,
-  SERVER_REFRESH_INTERVAL_OPTIONS,
-} from "./echarts-panel";
+import { type EChartsInstanceLike, EChartsPanel, mountEChartsInstance } from "./echarts-panel";
 
-describe("EChartsPanel SSR safety, theme-aware lifecycle & auto-refresh interval controls", () => {
+describe("EChartsPanel SSR safety and theme-aware lifecycle", () => {
   it("renders cleanly under SSR without touching browser canvas or ResizeObserver APIs", () => {
     const initChart = vi.fn();
     const html = renderToStaticMarkup(
@@ -65,15 +59,5 @@ describe("EChartsPanel SSR safety, theme-aware lifecycle & auto-refresh interval
     mounted.cleanup();
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(dispose).toHaveBeenCalledTimes(1);
-  });
-
-  it("maps controllable auto-refresh interval options cleanly to TanStack Query refetchInterval", () => {
-    expect(SERVER_REFRESH_INTERVAL_OPTIONS.map((o) => o.value)).toEqual([0, 5_000, 10_000, 30_000]);
-    expect(resolveServerRefreshInterval(0)).toBe(false);
-    expect(resolveServerRefreshInterval(5_000)).toBe(5_000);
-    expect(resolveServerRefreshInterval(10_000)).toBe(10_000);
-    expect(resolveServerRefreshInterval(30_000)).toBe(30_000);
-    expect(resolveServerRefreshInterval(999)).toBe(false);
-    expect(resolveServerRefreshInterval(-1)).toBe(false);
   });
 });

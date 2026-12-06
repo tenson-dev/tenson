@@ -17,6 +17,7 @@ import { Can } from "../../../components/can";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
+import { formatBytes, formatDuration, formatTtl } from "../../../lib/format";
 
 type CacheNamespaceDescriptor = ApiComponents["schemas"]["CacheNamespaceDescriptor"];
 type CacheKeyItem = ApiComponents["schemas"]["CacheKeyItem"];
@@ -26,29 +27,6 @@ const CACHE_INVALIDATE_KEYS = [
   ["get", "/api/monitor/cache/overview"],
   ["get", "/api/monitor/cache/keys"],
 ] as const;
-
-function formatTtl(ttlSeconds: number): string {
-  if (ttlSeconds === -1) return "永不过期";
-  if (ttlSeconds < 0) return "已过期";
-  if (ttlSeconds < 60) return `${ttlSeconds}s`;
-  if (ttlSeconds < 3600) {
-    const mins = Math.floor(ttlSeconds / 60);
-    const secs = ttlSeconds % 60;
-    return `${mins}m ${secs}s`;
-  }
-  const hours = Math.floor(ttlSeconds / 3600);
-  const mins = Math.floor((ttlSeconds % 3600) / 60);
-  return `${hours}h ${mins}m`;
-}
-
-function formatUptime(seconds: number): string {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days} 天 ${hours} 小时`;
-  if (hours > 0) return `${hours} 小时 ${mins} 分`;
-  return `${mins} 分钟`;
-}
 
 export const Route = createFileRoute("/_dashboard/monitor/cache")({
   beforeLoad: ({ context }) => {
@@ -191,7 +169,7 @@ function CacheMonitorPage() {
             {overview ? `v${overview.redisVersion}` : "-"}
           </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            已运行 {overview ? formatUptime(overview.uptimeSeconds) : "-"}
+            已运行 {overview ? formatDuration(overview.uptimeSeconds) : "-"}
           </div>
         </div>
         <div className="rounded-xl border bg-card p-4 shadow-xs">
@@ -477,7 +455,7 @@ function CacheMonitorPage() {
                   <div>
                     <div className="text-[11px] text-muted-foreground">原始大小</div>
                     <div className="mt-0.5 font-mono font-medium">
-                      {valueQuery.data.sizeBytes} B
+                      {formatBytes(valueQuery.data.sizeBytes)}
                     </div>
                   </div>
                 </div>

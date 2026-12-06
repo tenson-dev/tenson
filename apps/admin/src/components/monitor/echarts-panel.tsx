@@ -107,27 +107,6 @@ export function mountEChartsInstance(
   };
 }
 
-export const SERVER_REFRESH_INTERVAL_OPTIONS = [
-  { label: "自动刷新：关闭", value: 0 },
-  { label: "每 5 秒刷新", value: 5_000 },
-  { label: "每 10 秒刷新", value: 10_000 },
-  { label: "每 30 秒刷新", value: 30_000 },
-] as const;
-
-const ALLOWED_REFRESH_INTERVALS = new Set<number>(
-  SERVER_REFRESH_INTERVAL_OPTIONS.map((opt) => opt.value),
-);
-
-/**
- * Converts a selected refresh interval in milliseconds to a TanStack Query `refetchInterval`.
- */
-export function resolveServerRefreshInterval(intervalMs: number): number | false {
-  if (!ALLOWED_REFRESH_INTERVALS.has(intervalMs) || intervalMs <= 0) {
-    return false;
-  }
-  return intervalMs;
-}
-
 /**
  * Client-safe, theme-aware responsive ECharts container with `ResizeObserver` resizing and strict
  * `dispose()` cleanup on unmount. Never touches browser APIs during SSR.

@@ -5,35 +5,16 @@ import { DictBadge } from "@workspace/ui/components/dict-badge";
 import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState } from "react";
 
-import {
-  EChartsPanel,
-  resolveServerRefreshInterval,
-  SERVER_REFRESH_INTERVAL_OPTIONS,
-} from "../../../components/monitor/echarts-panel";
+import { EChartsPanel } from "../../../components/monitor/echarts-panel";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unitIdx = 0;
-  while (value >= 1024 && unitIdx < units.length - 1) {
-    value /= 1024;
-    unitIdx += 1;
-  }
-  return `${value.toFixed(unitIdx === 0 ? 0 : 2)} ${units[unitIdx]}`;
-}
-
-function formatDuration(seconds: number): string {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days} 天 ${hours} 小时 ${mins} 分`;
-  if (hours > 0) return `${hours} 小时 ${mins} 分`;
-  return `${mins} 分 ${seconds % 60} 秒`;
-}
+import {
+  formatBytes,
+  formatDuration,
+  resolveServerRefreshInterval,
+  SERVER_REFRESH_INTERVAL_OPTIONS,
+} from "../../../lib/format";
 
 function buildGaugeOption(title: string, value: number, accentColor: string): EChartsCoreOption {
   return {
