@@ -25,6 +25,8 @@
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "ioredis": "catalog:",
+    "nodemailer": "^10.6.3",
+    "resend": "^6.42.0",
     "systeminformation": "^5.33.31",
     "zod": "catalog:"
   },
@@ -32,6 +34,7 @@
     "@testcontainers/postgresql": "catalog:",
     "@testcontainers/redis": "catalog:",
     "@types/node": "catalog:",
+    "@types/nodemailer": "^8.0.2",
     "@workspace/tsconfig": "workspace:*",
     "tsx": "catalog:",
     "typescript": "catalog:",

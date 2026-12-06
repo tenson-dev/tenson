@@ -1,0 +1,145 @@
+import { schema } from "@workspace/db";
+import { JOB_LOG_STATUSES, REDACTED_VALUE, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+
+import { createMailNotificationAdapter } from "./lib/mail";
+import { createJobFailureAlertHandler } from "./modules/jobs/alerts";
+import {
+  BUILTIN_JOB_HANDLER_KEYS,
+  createBuiltinJobHandlerRegistry,
+  defineJobHandler,
+} from "./modules/jobs/registry";
+import { createScheduledJobsWorker } from "./modules/jobs/worker";
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
+
+describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free structured-log degradation", () => {
+  let harness: ApiTestHarness;
+  let attemptsObserved = 0;
+
+  beforeAll(async () => {
+    const registry = createBuiltinJobHandlerRegistry();
+    registry.register(
+      defineJobHandler({
+        handlerKey: "test.exhaust-alert",
+        name: "测试重试耗尽告警处理器",
+        description: "每次执行均抛错，验证中间重试静默与耗尽后单次降级告警",
+        payloadSchema: z.object({}).strict(),
+        defaultPayload: {},
+        payloadHint: "{}",
+        async execute() {
+          attemptsObserved += 1;
+          throw new Error(`Attempt #${attemptsObserved} failed with api_key=leak_me_987`);
+        },
+      }),
+    );
+
+    harness = await createApiTestHarness({
+      seed: true,
+      jobHandlerRegistry: registry,
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await harness?.dispose();
+  });
+
+  it("stays silent on intermediate retries, emits exactly one degraded structured-log alert after exhaustion, and keeps Worker healthy", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const degradedLogs: Array<Record<string, unknown>> = [];
+
+    const mailer = createMailNotificationAdapter(
+      { provider: "none", from: "" },
+      {
+        logger: (entry) => {
+          degradedLogs.push(entry);
+        },
+      },
+    );
+
+    const worker = createScheduledJobsWorker({
+      db: harness.db,
+      redis: harness.redis,
+      registry: harness.jobHandlerRegistry,
+      onFinalFailure: createJobFailureAlertHandler({
+        mailer,
+        recipients: ["ops@example.com"],
+        logger: (entry) => {
+          degradedLogs.push(entry);
+        },
+      }),
+    });
+    await worker.waitUntilReady();
+
+    try {
+      const createRes = await admin.json("/api/monitor/jobs", "POST", {
+        name: "三次重试最终告警任务",
+        jobGroup: "ops",
+        handlerKey: "test.exhaust-alert",
+        cronExpression: "0 6 * * *",
+        status: SCHEDULED_JOB_STATUSES.PAUSED,
+        retryAttempts: 3,
+        timeoutMs: 5_000,
+      });
+      expect(createRes.status).toBe(201);
+      const failingJob = (await createRes.json()) as { id: number };
+
+      expect((await admin.json(`/api/monitor/jobs/${failingJob.id}/run`, "POST")).status).toBe(202);
+
+      // Wait until first attempt fails -> verify ZERO final-failure alerts fired yet
+      await waitForCondition(async () => {
+        const rows = await harness.db
+          .select()
+          .from(schema.sysJobLogs)
+          .where(eq(schema.sysJobLogs.jobId, failingJob.id));
+        return rows.filter((r) => r.status === JOB_LOG_STATUSES.FAILED).length >= 1;
+      }, 10_000);
+      expect(degradedLogs).toHaveLength(0);
+
+      // Wait until all 3 retries exhaust -> exactly ONE degraded alert log is emitted
+      await waitForCondition(async () => {
+        const rows = await harness.db
+          .select()
+          .from(schema.sysJobLogs)
+          .where(eq(schema.sysJobLogs.jobId, failingJob.id));
+        return (
+          rows.filter((r) => r.status === JOB_LOG_STATUSES.FAILED).length === 3 &&
+          degradedLogs.length === 1
+        );
+      }, 20_000);
+
+      expect(attemptsObserved).toBe(3);
+      expect(degradedLogs).toHaveLength(1);
+      const alertLog = degradedLogs[0]!;
+      expect(alertLog.event).toBe("mail.degraded");
+      expect(String(alertLog.subject)).toContain("三次重试最终告警任务");
+      expect(String(alertLog.text)).toContain("3/3");
+      expect(String(alertLog.text)).not.toContain("leak_me_987");
+      expect(String(alertLog.text)).toContain(REDACTED_VALUE);
+
+      // Worker remains completely healthy and processes a subsequent succeeding job
+      const healthyRes = await admin.json("/api/monitor/jobs", "POST", {
+        name: "告警后健康巡检验证",
+        jobGroup: "ops",
+        handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+        cronExpression: "0 7 * * *",
+        status: SCHEDULED_JOB_STATUSES.PAUSED,
+        retryAttempts: 1,
+      });
+      expect(healthyRes.status).toBe(201);
+      const healthyJob = (await healthyRes.json()) as { id: number };
+
+      expect((await admin.json(`/api/monitor/jobs/${healthyJob.id}/run`, "POST")).status).toBe(202);
+      await waitForCondition(async () => {
+        const rows = await harness.db
+          .select()
+          .from(schema.sysJobLogs)
+          .where(eq(schema.sysJobLogs.jobId, healthyJob.id));
+        return rows.some((r) => r.status === JOB_LOG_STATUSES.SUCCESS);
+      }, 10_000);
+    } finally {
+      await worker.close();
+    }
+  });
+});

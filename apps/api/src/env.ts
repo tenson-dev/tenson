@@ -11,13 +11,18 @@ const DEV_PLACEHOLDER_ENCRYPTION_KEY =
 const DEV_PLACEHOLDER_AUTH_SECRET = "replace_with_at_least_32_chars_random_secret_dev_only";
 const HEX_64_PATTERN = /^[0-9a-fA-F]{64}$/;
 
-const booleanStringSchema = z
-  .union([z.boolean(), z.string()])
-  .transform((value) => {
-    if (typeof value === "boolean") return value;
-    return value.toLowerCase() === "true" || value === "1";
-  })
-  .default(true);
+function createBooleanStringSchema(defaultValue: boolean) {
+  return z
+    .union([z.boolean(), z.string()])
+    .transform((value) => {
+      if (typeof value === "boolean") return value;
+      return value.toLowerCase() === "true" || value === "1";
+    })
+    .default(defaultValue);
+}
+
+const booleanStringSchema = createBooleanStringSchema(true);
+const optionalFalseBooleanSchema = createBooleanStringSchema(false);
 
 export const envSchema = z
   .object({
@@ -59,6 +64,16 @@ export const envSchema = z
     TURNSTILE_SITE_KEY: z.string().optional().default(""),
     ALTCHA_HMAC_KEY: z.string().optional().default(""),
     TRUSTED_PROXIES: z.string().optional().default(""),
+
+    MAIL_PROVIDER: z.enum(["none", "resend", "smtp"]).default("none"),
+    MAIL_FROM: z.string().trim().optional().default(""),
+    RESEND_API_KEY: z.string().trim().optional().default(""),
+    SMTP_HOST: z.string().trim().optional().default(""),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: optionalFalseBooleanSchema,
+    SMTP_USER: z.string().trim().optional().default(""),
+    SMTP_PASS: z.string().optional().default(""),
+    JOB_ALERT_EMAIL_TO: z.string().trim().optional().default(""),
   })
   .superRefine((data, ctx) => {
     const trustedProxies = data.TRUSTED_PROXIES.split(",")

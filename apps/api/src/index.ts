@@ -5,10 +5,12 @@ import { createDb, createDbPool } from "@workspace/db";
 import { createApp } from "./app";
 import { type ApiEnv, createFieldCryptoKeyRingFromEnv, parseEnv } from "./env";
 import { loadWorkspaceEnvFile } from "./lib/env-loader";
+import { createMailNotificationAdapterFromEnv, parseEmailRecipients } from "./lib/mail";
 import { createRedisClient } from "./lib/redis";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createRealtimeEventHub } from "./modules/events/hub";
 import { createJobsModule } from "./modules/jobs";
+import { createJobFailureAlertHandler } from "./modules/jobs/alerts";
 
 function resolveCaptchaConfig(env: ApiEnv): {
   server: CaptchaConfig | null;
@@ -83,7 +85,14 @@ try {
   console.error("[jobs:reconcile] failed to reconcile Scheduled Jobs on startup", error);
 }
 
-jobsModule.startWorker();
+const mailer = createMailNotificationAdapterFromEnv(env);
+const alertRecipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
+jobsModule.startWorker({
+  onFinalFailure: createJobFailureAlertHandler({
+    mailer,
+    recipients: alertRecipients,
+  }),
+});
 
 const server = serve(
   {

@@ -1,0 +1,166 @@
+import { JOB_TRIGGER_TYPES, REDACTED_VALUE } from "@workspace/shared";
+import { describe, expect, it, vi } from "vitest";
+
+import { parseEnv } from "../../env";
+import { createMailNotificationAdapter, parseEmailRecipients } from "../../lib/mail";
+import { createJobFailureAlertHandler, formatJobFailureAlert } from "./alerts";
+import type { JobFinalFailureEvent } from "./worker";
+
+const BASE_ENV = {
+  NODE_ENV: "development",
+  DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
+  REDIS_URL: "redis://:pass@localhost:6379/0",
+  BETTER_AUTH_SECRET: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
+  BETTER_AUTH_URL: "http://localhost:3000",
+  FIELD_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111",
+  S3_ENDPOINT: "http://localhost:9000",
+  S3_REGION: "us-east-1",
+  S3_BUCKET: "uploads",
+  S3_ACCESS_KEY: "ak",
+  S3_SECRET_KEY: "sk",
+};
+
+const SAMPLE_FAILURE_EVENT: JobFinalFailureEvent = {
+  jobId: 42,
+  jobName: "每日对账同步",
+  jobGroup: "finance",
+  handlerKey: "system.health-check",
+  triggerType: JOB_TRIGGER_TYPES.SCHEDULED,
+  logId: 108,
+  attemptsMade: 3,
+  maxAttempts: 3,
+  failedAt: "2026-12-06T12:00:00.000Z",
+  errorMessage: 'Database failed with password=raw-db-pass and {"api_key": "raw-api-key"}',
+  errorStack: `Error: redis://:redis-secret@10.0.0.1:6379 failed\n${"x".repeat(6_000)}`,
+};
+
+describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert formatting", () => {
+  it("parses optional mail env vars with safe degraded defaults without blocking startup", () => {
+    const parsed = parseEnv(BASE_ENV);
+    expect(parsed.MAIL_PROVIDER).toBe("none");
+    expect(parsed.SMTP_PORT).toBe(587);
+    expect(parsed.SMTP_SECURE).toBe(false);
+    expect(parsed.JOB_ALERT_EMAIL_TO).toBe("");
+
+    expect(parseEmailRecipients(" ops@example.com, sre@example.com ; invalid, ,")).toEqual([
+      "ops@example.com",
+      "sre@example.com",
+    ]);
+  });
+
+  it("degrades to structured log output when provider is none or credentials are missing", async () => {
+    const logSpy = vi.fn();
+
+    const noneAdapter = createMailNotificationAdapter(
+      { provider: "none", from: "" },
+      { logger: logSpy },
+    );
+    expect(noneAdapter.provider).toBe("log");
+    expect(noneAdapter.degraded).toBe(true);
+
+    const res1 = await noneAdapter.sendMail({
+      to: ["ops@example.com"],
+      subject: "测试告警",
+      text: "hello",
+    });
+    expect(res1.degraded).toBe(true);
+    expect(res1.delivered).toBe(false);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+
+    const missingResend = createMailNotificationAdapter(
+      { provider: "resend", from: "noreply@example.com", resendApiKey: "" },
+      { logger: logSpy },
+    );
+    expect(missingResend.provider).toBe("log");
+    expect(missingResend.degraded).toBe(true);
+    expect(missingResend.degradedReason).toContain("RESEND_API_KEY");
+
+    const missingSmtp = createMailNotificationAdapter(
+      {
+        provider: "smtp",
+        from: "noreply@example.com",
+        smtp: { host: "", port: 587, secure: false },
+      },
+      { logger: logSpy },
+    );
+    expect(missingSmtp.provider).toBe("log");
+    expect(missingSmtp.degraded).toBe(true);
+    expect(missingSmtp.degradedReason).toContain("SMTP_HOST");
+  });
+
+  it("dispatches to Resend or SMTP transports when configured and isolates transport exceptions", async () => {
+    const resendSend = vi.fn().mockResolvedValue({ data: { id: "re_123" }, error: null });
+    const resendAdapter = createMailNotificationAdapter(
+      { provider: "resend", from: "alerts@example.com", resendApiKey: "re_test_key" },
+      { createResendClient: () => ({ emails: { send: resendSend } }) },
+    );
+    expect(resendAdapter.provider).toBe("resend");
+    expect(resendAdapter.degraded).toBe(false);
+
+    const sentResend = await resendAdapter.sendMail({
+      to: ["ops@example.com"],
+      subject: "Subject",
+      text: "Body",
+    });
+    expect(sentResend).toEqual({
+      delivered: true,
+      provider: "resend",
+      degraded: false,
+      messageId: "re_123",
+    });
+    expect(resendSend).toHaveBeenCalledTimes(1);
+
+    const smtpSend = vi.fn().mockRejectedValue(new Error("SMTP auth failed password=smtp_pw_999"));
+    const logSpy = vi.fn();
+    const smtpAdapter = createMailNotificationAdapter(
+      {
+        provider: "smtp",
+        from: "alerts@example.com",
+        smtp: { host: "smtp.example.com", port: 587, secure: false, user: "u", pass: "p" },
+      },
+      { createSmtpTransport: () => ({ sendMail: smtpSend }), logger: logSpy },
+    );
+    expect(smtpAdapter.provider).toBe("smtp");
+
+    const failedSmtp = await smtpAdapter.sendMail({
+      to: ["ops@example.com"],
+      subject: "Subject",
+      text: "Body",
+    });
+    expect(failedSmtp.delivered).toBe(false);
+    expect(failedSmtp.provider).toBe("smtp");
+    expect(failedSmtp.reason).not.toContain("smtp_pw_999");
+    expect(logSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("formats sanitized and truncated Scheduled Job failure alerts and never throws from alert handler", async () => {
+    const formatted = formatJobFailureAlert(SAMPLE_FAILURE_EVENT);
+    expect(formatted.subject).toContain("每日对账同步");
+    expect(formatted.subject).toContain("#42");
+    expect(formatted.text).toContain("finance");
+    expect(formatted.text).toContain("system.health-check");
+    expect(formatted.text).toContain("3/3");
+    expect(formatted.text).toContain("#108");
+    expect(formatted.text).not.toContain("raw-db-pass");
+    expect(formatted.text).not.toContain("raw-api-key");
+    expect(formatted.text).not.toContain("redis-secret");
+    expect(formatted.text).toContain(REDACTED_VALUE);
+    expect(formatted.text.length).toBeLessThan(3_500);
+
+    const logSpy = vi.fn();
+    const throwingMailer = {
+      provider: "smtp" as const,
+      degraded: false,
+      sendMail: vi.fn().mockRejectedValue(new Error("Unexpected crash")),
+    };
+    const handler = createJobFailureAlertHandler({
+      mailer: throwingMailer,
+      recipients: ["ops@example.com"],
+      logger: logSpy,
+    });
+
+    await expect(handler(SAMPLE_FAILURE_EVENT)).resolves.toBeUndefined();
+    expect(throwingMailer.sendMail).toHaveBeenCalledTimes(1);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+  });
+});

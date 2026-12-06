@@ -36,3 +36,9 @@ description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名
 
 - **统一消费与安全边界（`apps/api/src/modules/jobs/worker.ts`）**：同一 BullMQ Worker 统一消费 `SCHEDULED` 与 `MANUAL` 作业，强制经白名单注册表查找处理器（未知标识直接以 `UnrecoverableError` 不可重试失败）、按单任务 `timeout_ms` 通过 `AbortController` 超时中止、按 `retry_attempts` 执行指数退避重试，并在写入 `sys_job_logs` 前自动脱敏日志摘要与错误堆栈中的敏感凭据。
 - **多副本防重与独立运行**：基于 Redis BullMQ Job Scheduler 保障多副本部署下同一触发时刻全集群仅消费一次；提供独立进程启动脚本 `pnpm --filter api worker`（`apps/api/src/worker.ts`），同时暴露幂等 `close()` 排空方法供优雅停机编排复用。
+
+## 可选降级邮件通知与最终失败告警
+
+- **统一邮件通知端口（`apps/api/src/lib/mail.ts`）**：支持通过 `MAIL_PROVIDER` 环境变量在 `none`（默认降级日志）、`resend`（Resend）与 `smtp`（Nodemailer SMTP）间无缝切换，并可复用于后续 **User** 安全通知。
+- **零阻断优雅降级**：当 `MAIL_PROVIDER=none`、缺少必要凭据（`MAIL_FROM` / `RESEND_API_KEY` / `SMTP_HOST`）或未配置 `JOB_ALERT_EMAIL_TO` 时，自动降级为结构化告警日志输出，绝不阻断服务启动或任务消费。
+- **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警（中间重试静默）；告警正文自动经 `@workspace/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
