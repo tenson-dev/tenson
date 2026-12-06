@@ -113,8 +113,8 @@ export function createApiRuntime(deps: {
   const idempotencyMiddleware = createIdempotencyMiddleware({
     redis: deps.redis,
   });
-  const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db);
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
+  const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db, eventHub);
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });

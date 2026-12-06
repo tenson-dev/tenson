@@ -17,11 +17,7 @@ import { createOnlineMonitorService } from "./service";
 
 export function createOnlineMonitorRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createOnlineMonitorService(
-    runtime.db,
-    runtime.sessionGovernance,
-    runtime.eventHub,
-  );
+  const service = createOnlineMonitorService(runtime.db, runtime.sessionGovernance);
 
   const listOnlineSessionsRoute = createRoute({
     method: "get",

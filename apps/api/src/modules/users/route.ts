@@ -32,7 +32,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
     runtime.authzService,
     runtime.sessionGovernance,
     runtime.fieldCryptoKeyRing,
-    runtime.eventHub,
   );
 
   const listUsersRoute = createRoute({

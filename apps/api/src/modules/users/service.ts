@@ -18,24 +18,10 @@ import {
   isValidPhoneNumber,
   maskPhone,
   normalizePhoneNumber,
-  REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  ilike,
-  inArray,
-  isNull,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
@@ -44,7 +30,6 @@ import {
   loadRoleBindingsByRoleId,
   loadUserAuthzSnapshot,
 } from "../authz/service";
-import type { RealtimeEventHub } from "../events/hub";
 import type { SessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
 
@@ -112,7 +97,6 @@ export function createUserService(
   authzService: AuthzService,
   sessionGovernance: SessionGovernanceService,
   fieldCryptoKeyRing: FieldCryptoKeyRing,
-  eventHub?: RealtimeEventHub,
 ) {
   const phoneField = createEncryptedSearchableField({
     keyRing: fieldCryptoKeyRing,
@@ -647,46 +631,11 @@ export function createUserService(
       const target = await assertTargetUserGovernable(input.id, actor);
 
       if (input.banned) {
-        const banReason = input.banReason || "管理员停用";
-        const activeImpersonations = await db
-          .select({ id: schema.session.id })
-          .from(schema.session)
-          .where(
-            and(
-              eq(schema.session.impersonatedBy, target.id),
-              gt(schema.session.expiresAt, new Date()),
-            ),
-          );
         await sessionGovernance.banUser({
           headers: input.headers,
           userId: target.id,
-          banReason,
+          banReason: input.banReason || "管理员停用",
         });
-        const revokedAt = new Date().toISOString();
-        const message = `您的用户已被管理员停用（${banReason}），当前会话已强制下线`;
-        await Promise.all([
-          eventHub?.publishToUser(target.id, {
-            type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-            payload: {
-              reason: SESSION_REVOKE_REASONS.USER_BANNED,
-              message,
-              userId: target.id,
-              revokedAt,
-            },
-          }),
-          ...activeImpersonations.map((sess) =>
-            eventHub?.publishToSession(sess.id, {
-              type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-              payload: {
-                reason: SESSION_REVOKE_REASONS.USER_BANNED,
-                message,
-                sessionId: sess.id,
-                userId: target.id,
-                revokedAt,
-              },
-            }),
-          ),
-        ]);
       } else {
         await sessionGovernance.unbanUser({
           headers: input.headers,
@@ -751,20 +700,14 @@ export function createUserService(
 
       const target = await assertTargetUserGovernable(input.targetId, actor);
 
-      const activeImpersonations = await db
-        .select({ id: schema.session.id })
-        .from(schema.session)
-        .where(
-          and(
-            eq(schema.session.impersonatedBy, target.id),
-            gt(schema.session.expiresAt, new Date()),
-          ),
-        );
-
-      // Purge active Better Auth Sessions (including Redis secondary storage and operator impersonations) first.
-      await sessionGovernance.revokeUserSessions({
+      // Purge active Better Auth Sessions (including Redis secondary storage and operator impersonations) first,
+      // then fan out SSE revocation strictly after the DB delete transaction commits.
+      const revocation = await sessionGovernance.revokeUserSessions({
         headers: input.headers,
         userId: target.id,
+        reason: SESSION_REVOKE_REASONS.USER_DELETED,
+        message: "您的用户已被管理员删除，当前会话已强制下线",
+        deferNotification: true,
       });
 
       await authzService.withTransaction(async (tx, invalidate) => {
@@ -795,31 +738,7 @@ export function createUserService(
         invalidate.user(target.id);
       });
 
-      const revokedAt = new Date().toISOString();
-      const deleteMsg = "您的用户已被管理员删除，当前会话已强制下线";
-      await Promise.all([
-        eventHub?.publishToUser(target.id, {
-          type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-          payload: {
-            reason: SESSION_REVOKE_REASONS.USER_DELETED,
-            message: deleteMsg,
-            userId: target.id,
-            revokedAt,
-          },
-        }),
-        ...activeImpersonations.map((sess) =>
-          eventHub?.publishToSession(sess.id, {
-            type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-            payload: {
-              reason: SESSION_REVOKE_REASONS.USER_DELETED,
-              message: deleteMsg,
-              sessionId: sess.id,
-              userId: target.id,
-              revokedAt,
-            },
-          }),
-        ),
-      ]);
+      await revocation.notifyRevoked();
       onAuditDiff?.({ before: target, after: null });
       return { deleted: true, id: target.id };
     },

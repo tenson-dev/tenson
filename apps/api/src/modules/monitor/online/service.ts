@@ -6,7 +6,6 @@ import {
 } from "@workspace/db";
 import {
   type AuthzSnapshot,
-  REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
@@ -28,7 +27,6 @@ import {
 import { DomainError } from "../../../lib/errors";
 import type { AuditDiffRecorder } from "../../../middlewares/audit";
 import { loadUserAuthzSnapshot } from "../../authz/service";
-import type { RealtimeEventHub } from "../../events/hub";
 import type { SessionGovernanceService } from "../../sessions/service";
 import type { OnlineSessionItemDto } from "./schema";
 
@@ -50,7 +48,6 @@ export interface ListOnlineSessionsInput {
 export function createOnlineMonitorService(
   db: Database,
   sessionGovernance: SessionGovernanceService,
-  eventHub: RealtimeEventHub,
 ) {
   async function assertTargetUserGovernable(
     targetUserId: string,
@@ -281,17 +278,10 @@ export function createOnlineMonitorService(
       await sessionGovernance.revokeUserSession({
         headers: input.headers,
         sessionToken: targetSession.token,
-      });
-
-      await eventHub.publishToSession(targetSession.id, {
-        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-        payload: {
-          reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-          message: "您的当前会话已被管理员强制下线，请重新登录",
-          sessionId: targetSession.id,
-          userId: targetSession.userId,
-          revokedAt: new Date().toISOString(),
-        },
+        sessionId: targetSession.id,
+        userId: targetSession.userId,
+        reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
+        message: "您的当前会话已被管理员强制下线，请重新登录",
       });
 
       onAuditDiff?.({
@@ -323,7 +313,7 @@ export function createOnlineMonitorService(
       const targetUser = await assertTargetUserGovernable(input.userId, actor);
 
       const now = new Date();
-      const [activeOwnSessions, activeImpersonationSessions] = await Promise.all([
+      const [activeOwnSessions, callerImpersonatedByTarget] = await Promise.all([
         db
           .select({
             id: schema.session.id,
@@ -335,13 +325,17 @@ export function createOnlineMonitorService(
           .select({ id: schema.session.id })
           .from(schema.session)
           .where(
-            and(eq(schema.session.impersonatedBy, input.userId), gt(schema.session.expiresAt, now)),
-          ),
+            and(
+              eq(schema.session.id, currentSessionId),
+              eq(schema.session.impersonatedBy, input.userId),
+            ),
+          )
+          .limit(1),
       ]);
 
       if (
         activeOwnSessions.some((sess) => sess.id === currentSessionId) ||
-        activeImpersonationSessions.some((sess) => sess.id === currentSessionId)
+        callerImpersonatedByTarget.length > 0
       ) {
         throw DomainError.badRequest("不能强退包含当前正在使用会话的用户");
       }
@@ -360,39 +354,15 @@ export function createOnlineMonitorService(
         }
       }
 
-      await sessionGovernance.revokeUserSessions({
+      const revocation = await sessionGovernance.revokeUserSessions({
         headers: input.headers,
         userId: input.userId,
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        message: "管理员已强制下线您的全部活跃会话，请重新登录",
+        impersonationMessage: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
       });
 
-      const revokedAt = new Date().toISOString();
-      const eventPayload = {
-        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-        payload: {
-          reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-          message: "管理员已强制下线您的全部活跃会话，请重新登录",
-          userId: input.userId,
-          revokedAt,
-        },
-      } as const;
-
-      await Promise.all([
-        eventHub.publishToUser(input.userId, eventPayload),
-        ...activeImpersonationSessions.map((sess) =>
-          eventHub.publishToSession(sess.id, {
-            type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-            payload: {
-              reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-              message: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
-              sessionId: sess.id,
-              userId: input.userId,
-              revokedAt,
-            },
-          }),
-        ),
-      ]);
-
-      const revokedCount = activeOwnSessions.length + activeImpersonationSessions.length;
+      const revokedCount = activeOwnSessions.length + revocation.revokedImpersonationCount;
       onAuditDiff?.({
         meta: {
           targetUserId: input.userId,
