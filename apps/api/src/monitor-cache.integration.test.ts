@@ -173,7 +173,14 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
     expect(idempBody.preview).not.toContain("13812348888");
     expect(idempBody.preview).not.toContain("top-secret");
 
-    // Unmanaged foreign key must be rejected with 403 on inspect & delete
+    // Unmanaged foreign key and raw unencrypted ba: session keys must be rejected with 403 on inspect & delete
+    expect(
+      (
+        await admin.request(
+          `/api/monitor/cache/value?key=${encodeURIComponent("ba:raw-unencrypted-token")}`,
+        )
+      ).status,
+    ).toBe(403);
     expect(
       (
         await admin.request(

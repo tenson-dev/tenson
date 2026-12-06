@@ -71,7 +71,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
   it("enforces Data Scope & anti-escalation, revokes Sessions immediately, writes Audit Log, and pushes session.revoked via SSE", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
 
-    // Create two sibling departments: Dept A and Dept B
+    // Create Dept A (with child Dept A1) and sibling Dept B
     const deptARes = await admin.json("/api/departments", "POST", {
       name: "在线监控A部",
       parentId: harness.seeded!.rootDepartment.id,
@@ -80,6 +80,15 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     });
     expect(deptARes.status).toBe(201);
     const deptA = (await deptARes.json()) as { id: number };
+
+    const deptA1Res = await admin.json("/api/departments", "POST", {
+      name: "在线监控A1子部",
+      parentId: deptA.id,
+      sortOrder: 1,
+      status: "active",
+    });
+    expect(deptA1Res.status).toBe(201);
+    const deptA1 = (await deptA1Res.json()) as { id: number };
 
     const deptBRes = await admin.json("/api/departments", "POST", {
       name: "在线监控B部",
@@ -90,11 +99,11 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     expect(deptBRes.status).toBe(201);
     const deptB = (await deptBRes.json()) as { id: number };
 
-    // Create a DEPT-scoped online monitor Role
+    // Create a DEPT_AND_CHILD-scoped online monitor Role
     const roleRes = await admin.json("/api/roles", "POST", {
       name: "部门会话管理员",
       code: "dept_session_mgr",
-      dataScope: DATA_SCOPES.DEPT,
+      dataScope: DATA_SCOPES.DEPT_AND_CHILD,
       status: "active",
       permissionCodes: [PERMISSIONS.MONITOR_ONLINE_LIST, PERMISSIONS.MONITOR_ONLINE_REVOKE],
       customDeptIds: [],
@@ -102,7 +111,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     expect(roleRes.status).toBe(201);
     const deptRole = (await roleRes.json()) as { id: number };
 
-    // Create Users: deptMgrA (Dept A, with monitor permissions), memberA (Dept A), memberB (Dept B)
+    // Create Users: deptMgrA (Dept A), memberA (Dept A1 child), memberB (Dept B)
     const createUser = async (username: string, deptId: number, roleIds: number[]) => {
       const res = await admin.json("/api/users", "POST", {
         username,
@@ -117,7 +126,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     };
 
     await createUser("dept_mgr_a", deptA.id, [deptRole.id]);
-    const memberA = await createUser("member_a", deptA.id, []);
+    const memberA = await createUser("member_a", deptA1.id, []);
     const memberB = await createUser("member_b", deptB.id, []);
 
     const mgrASession = await harness.signIn("dept_mgr_a", "Password123!");
@@ -152,7 +161,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     expect(memberARow).toBeDefined();
     expect(memberBRow).toBeDefined();
 
-    // 3. DEPT-scoped manager only sees Dept A sessions, NOT Dept B or root Super Admin
+    // 3. DEPT_AND_CHILD-scoped manager sees Dept A & child Dept A1 sessions, NOT Dept B or root Super Admin
     const mgrListRes = await mgrASession.request("/api/monitor/online");
     expect(mgrListRes.status).toBe(200);
     const mgrList = (await mgrListRes.json()) as { items: Array<{ username: string | null }> };
@@ -161,6 +170,56 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     expect(mgrUsernames).toContain("member_a");
     expect(mgrUsernames).not.toContain("member_b");
     expect(mgrUsernames).not.toContain("admin");
+
+    // 3b. Keyword & deptId subtree filters
+    const keywordRes = await admin.request("/api/monitor/online?keyword=member_a");
+    expect(keywordRes.status).toBe(200);
+    const keywordBody = (await keywordRes.json()) as { items: Array<{ username: string | null }> };
+    expect(keywordBody.items.map((item) => item.username)).toEqual(["member_a"]);
+
+    const subtreeRes = await admin.request(`/api/monitor/online?deptId=${deptA.id}`);
+    expect(subtreeRes.status).toBe(200);
+    const subtreeBody = (await subtreeRes.json()) as { items: Array<{ username: string | null }> };
+    const subtreeUsernames = subtreeBody.items.map((item) => item.username);
+    expect(subtreeUsernames).toContain("dept_mgr_a");
+    expect(subtreeUsernames).toContain("member_a");
+    expect(subtreeUsernames).not.toContain("member_b");
+
+    // 3c. Super Admin impersonating in-scope memberA: impersonatedOnly filter works AND
+    //     non-Super-Admin is blocked (403) from revoking BOTH that single Session AND all of memberA's Sessions
+    const adminImpersonating = await harness.signIn("admin", "Admin123!");
+    const impStartRes = await adminImpersonating.json(
+      `/api/users/${memberA.id}/impersonate`,
+      "POST",
+    );
+    expect(impStartRes.status).toBe(200);
+    adminImpersonating.applyResponse(impStartRes);
+
+    const impOnlyRes = await admin.request("/api/monitor/online?impersonatedOnly=true");
+    expect(impOnlyRes.status).toBe(200);
+    const impOnlyBody = (await impOnlyRes.json()) as {
+      items: Array<{ sessionId: string; userId: string; impersonatedBy: string | null }>;
+    };
+    const superAdminImpRow = impOnlyBody.items.find((item) => item.userId === memberA.id)!;
+    expect(superAdminImpRow).toBeDefined();
+    expect(superAdminImpRow.impersonatedBy).toBeTruthy();
+
+    // Non-Super-Admin cannot kick Super-Admin-initiated Impersonation Session individually OR via bulk user revoke
+    expect(
+      (
+        await mgrASession.json(
+          `/api/monitor/online/sessions/${superAdminImpRow.sessionId}`,
+          "DELETE",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await mgrASession.json(`/api/monitor/online/users/${memberA.id}/sessions`, "DELETE")).status,
+    ).toBe(403);
+
+    // Stop Super Admin impersonation cleanly before continuing
+    const stopImpRes = await adminImpersonating.json("/api/sessions/stop-impersonating", "POST");
+    expect(stopImpRes.status).toBe(200);
 
     // 4. Anti-escalation & Data Scope blocks:
     //    - Non-Super Admin cannot revoke Super Admin Session -> 403

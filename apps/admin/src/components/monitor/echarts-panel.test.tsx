@@ -1,9 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { type EChartsInstanceLike, EChartsPanel, mountEChartsInstance } from "./echarts-panel";
+import {
+  type EChartsInstanceLike,
+  EChartsPanel,
+  mountEChartsInstance,
+  resolveServerRefreshInterval,
+  SERVER_REFRESH_INTERVAL_OPTIONS,
+} from "./echarts-panel";
 
-describe("EChartsPanel SSR safety and responsive lifecycle", () => {
+describe("EChartsPanel SSR safety, theme-aware lifecycle & auto-refresh interval controls", () => {
   it("renders cleanly under SSR without touching browser canvas or ResizeObserver APIs", () => {
     const initChart = vi.fn();
     const html = renderToStaticMarkup(
@@ -21,7 +27,7 @@ describe("EChartsPanel SSR safety and responsive lifecycle", () => {
     expect(initChart).not.toHaveBeenCalled();
   });
 
-  it("initializes, handles ResizeObserver resize events, and disposes idempotently on cleanup", () => {
+  it("initializes with theme and initialOption, resizes via ResizeObserver, and disposes idempotently", () => {
     const setOption = vi.fn();
     const resize = vi.fn();
     const dispose = vi.fn();
@@ -33,7 +39,10 @@ describe("EChartsPanel SSR safety and responsive lifecycle", () => {
     const disconnect = vi.fn();
 
     const fakeEl = {} as HTMLElement;
+    const initialOption = { series: [{ type: "gauge", data: [{ value: 65 }] }] };
     const mounted = mountEChartsInstance(fakeEl, {
+      theme: "dark",
+      initialOption,
       initChart,
       createResizeObserver: (onResize) => {
         resizeHandlers.push(onResize);
@@ -41,11 +50,12 @@ describe("EChartsPanel SSR safety and responsive lifecycle", () => {
       },
     });
 
-    expect(initChart).toHaveBeenCalledTimes(1);
+    expect(initChart).toHaveBeenCalledWith(fakeEl, "dark");
+    expect(setOption).toHaveBeenCalledWith(
+      { backgroundColor: "transparent", ...initialOption },
+      true,
+    );
     expect(observe).toHaveBeenCalledWith(fakeEl);
-
-    mounted.chart.setOption({ series: [{ type: "gauge", data: [{ value: 65 }] }] }, true);
-    expect(setOption).toHaveBeenCalledTimes(1);
 
     expect(resizeHandlers).toHaveLength(1);
     resizeHandlers[0]!();
@@ -55,5 +65,15 @@ describe("EChartsPanel SSR safety and responsive lifecycle", () => {
     mounted.cleanup();
     expect(disconnect).toHaveBeenCalledTimes(1);
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps controllable auto-refresh interval options cleanly to TanStack Query refetchInterval", () => {
+    expect(SERVER_REFRESH_INTERVAL_OPTIONS.map((o) => o.value)).toEqual([0, 5_000, 10_000, 30_000]);
+    expect(resolveServerRefreshInterval(0)).toBe(false);
+    expect(resolveServerRefreshInterval(5_000)).toBe(5_000);
+    expect(resolveServerRefreshInterval(10_000)).toBe(10_000);
+    expect(resolveServerRefreshInterval(30_000)).toBe(30_000);
+    expect(resolveServerRefreshInterval(999)).toBe(false);
+    expect(resolveServerRefreshInterval(-1)).toBe(false);
   });
 });

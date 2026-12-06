@@ -1,6 +1,6 @@
 # Spec 06: 服务端实时推送（SSE）与系统监控大盘
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 04-system-dictionaries-configs-notices, 05-audit-logs-and-api-security
 **Related ADRs:** ADR-0001, ADR-0003
 

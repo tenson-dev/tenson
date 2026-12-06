@@ -23,14 +23,21 @@ export function HeaderNoticeBell() {
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  const inboxQuery = $api.useQuery("get", "/api/notices/inbox", {
-    params: {
-      query: {
-        page: 1,
-        pageSize: 10,
+  const inboxQuery = $api.useQuery(
+    "get",
+    "/api/notices/inbox",
+    {
+      params: {
+        query: {
+          page: 1,
+          pageSize: sheetOpen ? 10 : 1,
+        },
       },
     },
-  });
+    {
+      staleTime: 5 * 60_000,
+    },
+  );
 
   const detailQuery = $api.useQuery(
     "get",

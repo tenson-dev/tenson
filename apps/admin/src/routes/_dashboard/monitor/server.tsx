@@ -5,17 +5,14 @@ import { DictBadge } from "@workspace/ui/components/dict-badge";
 import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState } from "react";
 
-import { EChartsPanel } from "../../../components/monitor/echarts-panel";
+import {
+  EChartsPanel,
+  resolveServerRefreshInterval,
+  SERVER_REFRESH_INTERVAL_OPTIONS,
+} from "../../../components/monitor/echarts-panel";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
-
-const REFRESH_INTERVAL_OPTIONS = [
-  { label: "自动刷新：关闭", value: 0 },
-  { label: "每 5 秒刷新", value: 5_000 },
-  { label: "每 10 秒刷新", value: 10_000 },
-  { label: "每 30 秒刷新", value: 30_000 },
-] as const;
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -107,7 +104,7 @@ function ServerMonitorPage() {
     "/api/monitor/server",
     {},
     {
-      refetchInterval: refreshIntervalMs > 0 ? refreshIntervalMs : false,
+      refetchInterval: resolveServerRefreshInterval(refreshIntervalMs),
     },
   );
 
@@ -198,7 +195,7 @@ function ServerMonitorPage() {
             onChange={(event) => setRefreshIntervalMs(Number(event.target.value))}
             value={refreshIntervalMs}
           >
-            {REFRESH_INTERVAL_OPTIONS.map((opt) => (
+            {SERVER_REFRESH_INTERVAL_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>

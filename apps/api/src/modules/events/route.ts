@@ -112,15 +112,16 @@ export function createEventsRoute(runtime: ApiRuntime, options?: { heartbeatMs?:
 
       try {
         const { channels } = runtime.eventHub;
-        unsubscribe = await runtime.eventHub.subscribe(
+        const unsub = await runtime.eventHub.subscribe(
           [channels.broadcast, channels.user(authCtx.userId), channels.session(authCtx.sessionId)],
           handleEvent,
         );
 
         if (closing) {
-          await cleanup();
+          await unsub().catch(() => undefined);
           return;
         }
+        unsubscribe = unsub;
 
         enqueueWrite(async () => {
           await stream.writeSSE({

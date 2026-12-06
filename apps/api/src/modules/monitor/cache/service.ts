@@ -101,11 +101,7 @@ export function formatDisplayCacheKey(rawKey: string, namespace: CacheNamespaceS
     return rawKey;
   }
   const suffix = rawKey.slice(namespace.prefix.length);
-  if (
-    suffix.startsWith("active-sessions-") ||
-    suffix.startsWith("rate-limit") ||
-    suffix.startsWith("verification")
-  ) {
+  if (suffix.startsWith("active-sessions-") || suffix.startsWith("rate-limit")) {
     return rawKey;
   }
   if (suffix.length <= 8) {
@@ -141,8 +137,16 @@ function redactPreviewValue(
     if (!parsed.ok) {
       return { preview: REDACTED_VALUE, redacted: true };
     }
+    const val = parsed.value;
+    if (
+      val === null ||
+      typeof val !== "object" ||
+      (Array.isArray(val) && val.some((entry) => typeof entry !== "object" || entry === null))
+    ) {
+      return { preview: REDACTED_VALUE, redacted: true };
+    }
     return {
-      preview: JSON.stringify(redactSensitiveData(parsed.value), null, 2),
+      preview: JSON.stringify(redactSensitiveData(val), null, 2),
       redacted: true,
     };
   }
@@ -178,6 +182,12 @@ function redactPreviewValue(
     const keyIsSensitive = isSensitiveKey(configKeyName);
     const parsed = tryParseJson();
     if (parsed.ok) {
+      if (
+        keyIsSensitive &&
+        (parsed.value === null || typeof parsed.value !== "object" || Array.isArray(parsed.value))
+      ) {
+        return { preview: REDACTED_VALUE, redacted: true };
+      }
       const redactedObj = redactSensitiveData(parsed.value);
       if (
         keyIsSensitive &&
@@ -244,6 +254,9 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     const namespace = resolveNamespaceForRawKey(rawKey);
     if (!namespace) {
       throw DomainError.forbidden("目标缓存键不在受控命名空间白名单内");
+    }
+    if (namespace.id === "auth" && !inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
+      throw DomainError.forbidden("认证会话缓存键仅允许通过系统签发句柄访问");
     }
 
     return {

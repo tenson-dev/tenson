@@ -343,7 +343,9 @@ function CacheMonitorPage() {
                 ) : keyItems.length === 0 ? (
                   <tr>
                     <td className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
-                      当前命名空间下暂无匹配的缓存键
+                      {keysQuery.data?.hasMore
+                        ? "本批次 SCAN 未匹配到关键字，请点击下方「继续 SCAN 下一批」继续扫描"
+                        : "当前命名空间下暂无匹配的缓存键"}
                     </td>
                   </tr>
                 ) : (

@@ -114,10 +114,12 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
 
   router.openapi(revokeOnlineUserSessionsRoute, async (c) => {
     const { userId } = c.req.valid("param");
+    const authCtx = requireAuthContext(c);
     const actor = requireAuthzContext(c);
     const result = await service.revokeUserSessions(
       { userId, headers: c.req.raw.headers },
       actor,
+      authCtx.sessionId,
       (diff) => setAuditDiff(c, diff),
     );
     return c.json(result, 200);

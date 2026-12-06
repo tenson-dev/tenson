@@ -90,7 +90,10 @@ const server = serve(
   },
 );
 
+let shuttingDown = false;
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   await eventHub.close().catch(() => undefined);
   server.close();
   await Promise.allSettled([redis.quit(), pool.end()]);

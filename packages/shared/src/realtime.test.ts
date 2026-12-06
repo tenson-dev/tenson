@@ -112,5 +112,28 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
       ),
     ).toBeNull();
     expect(parseRealtimeEnvelope(JSON.stringify({ type: 123 }))).toBeNull();
+    // Reject unsafe downloadUrl schemes on export.completed
+    expect(
+      parseRealtimeEvent(
+        REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
+        JSON.stringify({
+          jobId: "j1",
+          fileName: "x.xlsx",
+          downloadUrl: "javascript:alert(1)",
+          completedAt: "2026-12-06T00:00:00Z",
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      parseRealtimeEvent(
+        REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
+        JSON.stringify({
+          jobId: "j2",
+          fileName: "x.xlsx",
+          downloadUrl: "//evil.example/a.xlsx",
+          completedAt: "2026-12-06T00:00:00Z",
+        }),
+      ),
+    ).toBeNull();
   });
 });

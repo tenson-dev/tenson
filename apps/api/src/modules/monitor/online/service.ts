@@ -275,9 +275,7 @@ export function createOnlineMonitorService(
 
       if (targetSession.impersonatedBy && !actor.isSuperAdmin) {
         const operatorSnapshot = await loadUserAuthzSnapshot(db, targetSession.impersonatedBy);
-        if (operatorSnapshot.isSuperAdmin) {
-          throw DomainError.forbidden("非超级管理员不能强退超级管理员发起的模拟登录会话");
-        }
+        await assertCanGovernTargetUser(db, actor, operatorSnapshot);
       }
 
       await sessionGovernance.revokeUserSession({
@@ -315,6 +313,7 @@ export function createOnlineMonitorService(
     async revokeUserSessions(
       input: { userId: string; headers: Headers },
       actor: AuthzSnapshot,
+      currentSessionId: string,
       onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ revoked: true; userId: string; revokedCount: number }> {
       if (input.userId === actor.userId) {
@@ -326,7 +325,10 @@ export function createOnlineMonitorService(
       const now = new Date();
       const [activeOwnSessions, activeImpersonationSessions] = await Promise.all([
         db
-          .select({ id: schema.session.id })
+          .select({
+            id: schema.session.id,
+            impersonatedBy: schema.session.impersonatedBy,
+          })
           .from(schema.session)
           .where(and(eq(schema.session.userId, input.userId), gt(schema.session.expiresAt, now))),
         db
@@ -336,6 +338,27 @@ export function createOnlineMonitorService(
             and(eq(schema.session.impersonatedBy, input.userId), gt(schema.session.expiresAt, now)),
           ),
       ]);
+
+      if (
+        activeOwnSessions.some((sess) => sess.id === currentSessionId) ||
+        activeImpersonationSessions.some((sess) => sess.id === currentSessionId)
+      ) {
+        throw DomainError.badRequest("不能强退包含当前正在使用会话的用户");
+      }
+
+      if (!actor.isSuperAdmin) {
+        const operatorIds = Array.from(
+          new Set(
+            activeOwnSessions
+              .map((sess) => sess.impersonatedBy)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
+        for (const operatorId of operatorIds) {
+          const operatorSnapshot = await loadUserAuthzSnapshot(db, operatorId);
+          await assertCanGovernTargetUser(db, actor, operatorSnapshot);
+        }
+      }
 
       await sessionGovernance.revokeUserSessions({
         headers: input.headers,

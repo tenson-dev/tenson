@@ -73,6 +73,20 @@ function isOptionalNullableString(value: unknown): value is string | null | unde
   return value === undefined || value === null || typeof value === "string";
 }
 
+function isSafeDownloadUrl(value: unknown): value is string {
+  if (!isNonEmptyString(value)) return false;
+  const trimmed = value.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Validates and constructs a typed `RealtimeEvent` from a raw event type and decoded payload object.
  */
@@ -148,7 +162,7 @@ export function validateRealtimeEvent(eventType: string, payload: unknown): Real
       if (
         isNonEmptyString(payload.jobId) &&
         isNonEmptyString(payload.fileName) &&
-        isNonEmptyString(payload.downloadUrl) &&
+        isSafeDownloadUrl(payload.downloadUrl) &&
         isNonEmptyString(payload.completedAt)
       ) {
         return {
@@ -156,7 +170,7 @@ export function validateRealtimeEvent(eventType: string, payload: unknown): Real
           payload: {
             jobId: payload.jobId,
             fileName: payload.fileName,
-            downloadUrl: payload.downloadUrl,
+            downloadUrl: payload.downloadUrl.trim(),
             completedAt: payload.completedAt,
           },
         };

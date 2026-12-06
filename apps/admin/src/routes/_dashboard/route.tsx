@@ -139,7 +139,7 @@ function DashboardShell() {
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
-      <RealtimeProvider sessionId={session.sessionId} />
+      <RealtimeProvider key={session.sessionId} sessionId={session.sessionId} />
       {session.impersonatedBy ? (
         <div
           className="border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"

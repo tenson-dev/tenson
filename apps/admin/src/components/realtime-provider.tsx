@@ -37,7 +37,9 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
     const subscription = createRealtimeSubscription({
       handlers: {
         onSessionRevoked: (payload) => {
-          queryClient.clear();
+          // Cancel in-flight queries without clearing active cache observers so AuthzProvider does
+          // not trigger a 401 redirect that unmounts the forced-logout dialog before the user reads it.
+          void queryClient.cancelQueries();
           setRevoked(payload);
         },
         onNoticePublished: (payload) => {

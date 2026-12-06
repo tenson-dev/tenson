@@ -68,6 +68,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
   let closed = false;
 
   const listenersByChannel = new Map<string, Set<RealtimeEventListener>>();
+  const pendingSubscribes = new Map<string, Promise<void>>();
   const activeConnections = new Set<() => void | Promise<void>>();
 
   async function ensureSubscriber(): Promise<Redis> {
@@ -78,40 +79,52 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
       return subscriber;
     }
     if (!subscriberInitPromise) {
-      subscriberInitPromise = Promise.resolve().then(() => {
-        if (typeof redis.duplicate !== "function") {
-          throw new Error("Redis client does not support duplicate() for Pub/Sub");
-        }
-        const sub = redis.duplicate();
-        sub.on("message", (channel: string, message: string) => {
-          const listeners = listenersByChannel.get(channel);
-          if (!listeners || listeners.size === 0) return;
+      subscriberInitPromise = Promise.resolve()
+        .then(() => {
+          if (closed) {
+            throw new Error("Realtime event hub is closed");
+          }
+          if (typeof redis.duplicate !== "function") {
+            throw new Error("Redis client does not support duplicate() for Pub/Sub");
+          }
+          const sub = redis.duplicate();
+          sub.on("message", (channel: string, message: string) => {
+            const listeners = listenersByChannel.get(channel);
+            if (!listeners || listeners.size === 0) return;
 
-          const event = parseRealtimeEnvelope(message);
-          if (!event) return;
+            const event = parseRealtimeEnvelope(message);
+            if (!event) return;
 
-          for (const listener of Array.from(listeners)) {
-            try {
-              listener(event);
-            } catch (error) {
-              console.error("[sse-hub] Listener failed while handling realtime event", {
-                channel,
-                eventType: event.type,
+            for (const listener of Array.from(listeners)) {
+              try {
+                listener(event);
+              } catch (error) {
+                console.error("[sse-hub] Listener failed while handling realtime event", {
+                  channel,
+                  eventType: event.type,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              }
+            }
+          });
+          sub.on("error", (error: unknown) => {
+            if (!closed) {
+              console.error("[sse-hub] Redis Pub/Sub subscriber error", {
                 error: error instanceof Error ? error.message : String(error),
               });
             }
+          });
+          if (closed) {
+            sub.disconnect();
+            throw new Error("Realtime event hub is closed");
           }
+          subscriber = sub;
+          return sub;
+        })
+        .catch((error) => {
+          subscriberInitPromise = null;
+          throw error;
         });
-        sub.on("error", (error: unknown) => {
-          if (!closed) {
-            console.error("[sse-hub] Redis Pub/Sub subscriber error", {
-              error: error instanceof Error ? error.message : String(error),
-            });
-          }
-        });
-        subscriber = sub;
-        return sub;
-      });
     }
     return subscriberInitPromise;
   }
@@ -156,6 +169,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
 
       const sub = await ensureSubscriber();
       const channelsToSubscribe: string[] = [];
+      const existingPending: Promise<void>[] = [];
 
       for (const channel of uniqueChannels) {
         let listeners = listenersByChannel.get(channel);
@@ -163,13 +177,33 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
           listeners = new Set();
           listenersByChannel.set(channel, listeners);
           channelsToSubscribe.push(channel);
+        } else {
+          const inFlight = pendingSubscribes.get(channel);
+          if (inFlight) {
+            existingPending.push(inFlight);
+          }
         }
         listeners.add(listener);
       }
 
       if (channelsToSubscribe.length > 0) {
+        const subPromise = sub
+          .subscribe(...channelsToSubscribe)
+          .then(() => undefined)
+          .finally(() => {
+            for (const ch of channelsToSubscribe) {
+              pendingSubscribes.delete(ch);
+            }
+          });
+        for (const ch of channelsToSubscribe) {
+          pendingSubscribes.set(ch, subPromise);
+        }
+        existingPending.push(subPromise);
+      }
+
+      if (existingPending.length > 0) {
         try {
-          await sub.subscribe(...channelsToSubscribe);
+          await Promise.all(existingPending);
         } catch (error) {
           for (const channel of uniqueChannels) {
             const listeners = listenersByChannel.get(channel);
