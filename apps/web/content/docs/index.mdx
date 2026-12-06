@@ -7,14 +7,14 @@ description: TanStack Admin 的架构定位、核心能力、Monorepo 目录结�
 
 ## 技术栈总览
 
-| 分层                       | 技术选型                                                 | 职责                                                                                  |
-| -------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| 后端 API (`apps/api`)      | Hono + `@hono/zod-openapi` + Zod v4 + Redis 7            | 独立 REST API、参数/响应校验、双层审计、分级限流、幂等防重与 Scalar `/reference` 文档 |
-| 身份认证 (`packages/auth`) | Better Auth (`./server` / `./client`) + Redis 7          | 纯 HttpOnly Cookie 会话、Redis `secondaryStorage`、封禁、限流、人机验证与模拟登录     |
-| 数据层 (`packages/db`)     | Drizzle ORM + PostgreSQL 17 (`ltree` / `jsonb` / `inet`) | 关系建模、组织树 GiST 索引、AES-256-GCM 字段加解密/盲索引与 `buildDataScopeFilter`    |
-| 后台工作台 (`apps/admin`)  | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui  | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                                   |
-| 官网与文档 (`apps/web`)    | Fumadocs + TanStack Start + Fumadocs MDX                 | 静态预渲染官网、中文离线全文检索与 `/llms.txt` AI 文档输出                            |
-| 工程质量                   | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest    | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                     |
+| 分层                       | 技术选型                                                 | 职责                                                                               |
+| -------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 后端 API (`apps/api`)      | Hono + `@hono/zod-openapi` + Zod v4 + Redis 7            | 独立 REST API、参数/响应校验、双层审计、限流防重、多副本 SSE 总线与系统监控        |
+| 身份认证 (`packages/auth`) | Better Auth (`./server` / `./client`) + Redis 7          | 纯 HttpOnly Cookie 会话、Redis `secondaryStorage`、封禁、限流、人机验证与模拟登录  |
+| 数据层 (`packages/db`)     | Drizzle ORM + PostgreSQL 17 (`ltree` / `jsonb` / `inet`) | 关系建模、组织树 GiST 索引、AES-256-GCM 字段加解密/盲索引与 `buildDataScopeFilter` |
+| 后台工作台 (`apps/admin`)  | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui  | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                                |
+| 官网与文档 (`apps/web`)    | Fumadocs + TanStack Start + Fumadocs MDX                 | 静态预渲染官网、中文离线全文检索与 `/llms.txt` AI 文档输出                         |
+| 工程质量                   | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest    | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                  |
 
 ## Monorepo 目录结构
 
@@ -49,3 +49,4 @@ tanstack-admin/
 - 想深入权限与数据安全边界？查看 [认证与会话治理](/docs/auth-and-sessions) 与 [组织树与 RBAC / Data Scope](/docs/org-rbac-datascope)。
 - 想了解字典缓存、系统参数与 Tiptap JSON 通知公告？阅读 [数据字典、系统参数与通知公告](/docs/system-config-and-notices)。
 - 想了解操作审计 Diff、手机号加密检索与限流防重防线？阅读 [操作审计日志、字段加密与接口安全](/docs/audit-and-api-security)。
+- 想了解多副本 SSE 实时推送、在线会话强退、非阻塞 Redis 缓存监控与服务器仪表盘？阅读 [实时推送（SSE）与系统监控](/docs/realtime-sse-and-monitor)。

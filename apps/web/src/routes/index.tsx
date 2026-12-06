@@ -160,6 +160,12 @@ const QUICK_DOCS = [
     params: { _splat: "audit-and-api-security" },
   },
   {
+    title: "实时推送（SSE）与系统监控",
+    description:
+      "多副本 Redis Pub/Sub SSE 总线、在线会话防提权强退、非阻塞 SCAN/UNLINK 缓存治理与 ECharts 服务器监控。",
+    params: { _splat: "realtime-sse-and-monitor" },
+  },
+  {
     title: "API 契约、术语与开发规范",
     description: "OpenAPI 3.1 静态生成管线、Scalar /reference 入口、领域术语与工程门禁。",
     params: { _splat: "api-and-conventions" },
