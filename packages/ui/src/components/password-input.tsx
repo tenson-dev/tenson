@@ -216,7 +216,16 @@ export const PasswordInput = ({
             placeholder={placeholder}
             title={inputTitle}
           />
-          {showToggle ? <PasswordInputToggle aria-label={toggleLabel} /> : null}
+          {showToggle ? (
+            <PasswordInputToggle
+              aria-label={toggleLabel}
+              render={
+                inputId
+                  ? (toggleProps) => <button {...toggleProps} aria-controls={inputId} />
+                  : undefined
+              }
+            />
+          ) : null}
         </>
       )}
     </UiPasswordInput>

@@ -10,10 +10,15 @@ import {
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { NumberInput } from "@workspace/ui/components/number-input";
-import { type SubmitEvent, useState } from "react";
+import { type SubmitEvent, useRef, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
 import { DICT_LOOKUP_INVALIDATE_KEY } from "../../lib/dict";
+import {
+  DICT_ITEM_SORT_ORDER_MAX,
+  INTEGER_NUMBER_FORMAT,
+  normalizeSortOrder,
+} from "../../lib/sort-order";
 
 export type DictTypeItem = ApiComponents["schemas"]["DictTypeItem"];
 export type DictDataItem = ApiComponents["schemas"]["DictDataItem"];
@@ -206,10 +211,16 @@ export function DictItemFormDialog({
   const [value, setValue] = useState(editing?.value ?? "");
   const [tagVariant, setTagVariant] = useState<DictTagVariant>(editing?.tagVariant ?? "default");
   const [sortOrder, setSortOrder] = useState<number | null>(editing?.sortOrder ?? 0);
+  const sortOrderRef = useRef<number | null>(editing?.sortOrder ?? 0);
   const [isDefault, setIsDefault] = useState(editing?.isDefault ?? false);
   const [status, setStatus] = useState<"active" | "disabled">(editing?.status ?? "active");
   const [remark, setRemark] = useState(editing?.remark ?? "");
   const action = useApiAction();
+
+  const handleSortOrderChange = (next: number | null) => {
+    sortOrderRef.current = next;
+    setSortOrder(next);
+  };
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -221,7 +232,7 @@ export function DictItemFormDialog({
       DICT_LOOKUP_INVALIDATE_KEY,
     ] as const;
 
-    const parsedSort = sortOrder ?? 0;
+    const parsedSort = normalizeSortOrder(sortOrderRef.current, DICT_ITEM_SORT_ORDER_MAX);
     if (editing) {
       await action.run(
         (api) =>
@@ -354,10 +365,11 @@ export function DictItemFormDialog({
               </label>
               <NumberInput
                 controls="stacked"
+                format={INTEGER_NUMBER_FORMAT}
                 inputId="dict-item-sort"
-                max={999999}
+                max={DICT_ITEM_SORT_ORDER_MAX}
                 min={0}
-                onValueChange={setSortOrder}
+                onValueChange={handleSortOrderChange}
                 smallStep={1}
                 value={sortOrder}
               />

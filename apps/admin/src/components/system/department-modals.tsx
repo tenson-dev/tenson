@@ -10,10 +10,15 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { NumberInput } from "@workspace/ui/components/number-input";
-import { type SubmitEvent, useMemo, useState } from "react";
+import { type SubmitEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
+import {
+  DEPARTMENT_SORT_ORDER_MAX,
+  INTEGER_NUMBER_FORMAT,
+  normalizeSortOrder,
+} from "../../lib/sort-order";
 import { DictSelect } from "../dict-tag";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
@@ -34,7 +39,13 @@ export function CreateDepartmentDialog({
   const [parentId, setParentId] = useState<number | null>(defaultParentId);
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState<number | null>(0);
+  const sortOrderRef = useRef<number | null>(0);
   const action = useApiAction();
+
+  const handleSortOrderChange = (next: number | null) => {
+    sortOrderRef.current = next;
+    setSortOrder(next);
+  };
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,7 +59,7 @@ export function CreateDepartmentDialog({
           body: {
             parentId,
             name: name.trim(),
-            sortOrder: sortOrder ?? 0,
+            sortOrder: normalizeSortOrder(sortOrderRef.current, DEPARTMENT_SORT_ORDER_MAX),
             status: "active",
           },
         }),
@@ -109,9 +120,11 @@ export function CreateDepartmentDialog({
             </label>
             <NumberInput
               controls="stacked"
+              format={INTEGER_NUMBER_FORMAT}
               inputId="dept-create-sort"
+              max={DEPARTMENT_SORT_ORDER_MAX}
               min={0}
-              onValueChange={setSortOrder}
+              onValueChange={handleSortOrderChange}
               smallStep={1}
               value={sortOrder}
             />
@@ -145,8 +158,14 @@ export function EditDepartmentDialog({
 }) {
   const [name, setName] = useState(target?.name ?? "");
   const [sortOrder, setSortOrder] = useState<number | null>(target?.sortOrder ?? 0);
+  const sortOrderRef = useRef<number | null>(target?.sortOrder ?? 0);
   const [status, setStatus] = useState<"active" | "disabled">(target?.status ?? "active");
   const action = useApiAction();
+
+  const handleSortOrderChange = (next: number | null) => {
+    sortOrderRef.current = next;
+    setSortOrder(next);
+  };
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -157,7 +176,7 @@ export function EditDepartmentDialog({
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
-            sortOrder: sortOrder ?? 0,
+            sortOrder: normalizeSortOrder(sortOrderRef.current, DEPARTMENT_SORT_ORDER_MAX),
             ...(target.parentId !== null ? { status } : {}),
           },
         }),
@@ -205,9 +224,11 @@ export function EditDepartmentDialog({
             </label>
             <NumberInput
               controls="stacked"
+              format={INTEGER_NUMBER_FORMAT}
               inputId="dept-edit-sort"
+              max={DEPARTMENT_SORT_ORDER_MAX}
               min={0}
-              onValueChange={setSortOrder}
+              onValueChange={handleSortOrderChange}
               smallStep={1}
               value={sortOrder}
             />

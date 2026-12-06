@@ -256,6 +256,12 @@ export const NumberInput = ({
   const isSides = controls === "sides";
   const isStacked = controls === "stacked";
 
+  const stepperRender = inputId
+    ? (buttonProps: React.ComponentPropsWithoutRef<"button">) => (
+        <button {...buttonProps} aria-controls={inputId} />
+      )
+    : undefined;
+
   return (
     <UiNumberInput
       aria-invalid={ariaInvalid}
@@ -267,7 +273,9 @@ export const NumberInput = ({
     >
       {children ?? (
         <NumberInputGroup size={size} variant={variant}>
-          {isSides ? <NumberInputDecrement aria-label={decrementLabel} /> : null}
+          {isSides ? (
+            <NumberInputDecrement aria-label={decrementLabel} render={stepperRender} />
+          ) : null}
           {prefixNode}
           <NumberInputControl
             aria-invalid={ariaInvalid}
@@ -276,7 +284,9 @@ export const NumberInput = ({
             placeholder={placeholder}
           />
           {suffixNode}
-          {isSides ? <NumberInputIncrement aria-label={incrementLabel} /> : null}
+          {isSides ? (
+            <NumberInputIncrement aria-label={incrementLabel} render={stepperRender} />
+          ) : null}
           {isStacked ? (
             <div
               className="flex w-7 shrink-0 flex-col border-s border-border"
@@ -285,6 +295,7 @@ export const NumberInput = ({
               <NumberInputIncrement
                 aria-label={incrementLabel}
                 className="min-h-0 min-w-0 flex-1 border-0 border-b border-border px-0"
+                render={stepperRender}
               >
                 <HugeiconsIcon
                   aria-hidden="true"
@@ -296,6 +307,7 @@ export const NumberInput = ({
               <NumberInputDecrement
                 aria-label={decrementLabel}
                 className="min-h-0 min-w-0 flex-1 border-0 px-0"
+                render={stepperRender}
               >
                 <HugeiconsIcon
                   aria-hidden="true"

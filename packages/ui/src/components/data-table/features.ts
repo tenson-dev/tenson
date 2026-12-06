@@ -107,7 +107,7 @@ export const filterFn_inArray = constructFilterFn({
 });
 
 /**
- * Static TanStack Table v9 feature bundle powering Hacline's `DataTable`.
+ * Static TanStack Table v9 feature bundle powering the shared `DataTable`.
  */
 export const dataTableFeatures = tableFeatures({
   columnFacetingFeature,
@@ -199,7 +199,7 @@ export type DataTableCell<TData extends RowData, TValue extends CellData = unkno
 
 /**
  * Creates a strongly-typed TanStack Table v9 column helper pre-bound to
- * Hacline's `DataTableFeatures` (including `DataTableColumnMeta` and `inArray` filter).
+ * `DataTableFeatures` (including `DataTableColumnMeta` and `inArray` filter).
  */
 export const createDataTableColumnHelper = <TData extends RowData>(): ColumnHelper<
   DataTableFeatures,

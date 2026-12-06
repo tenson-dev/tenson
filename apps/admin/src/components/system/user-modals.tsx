@@ -140,6 +140,7 @@ export function CreateUserDialog({
                 初始密码（至少 8 位）
               </label>
               <PasswordInput
+                autoComplete="new-password"
                 inputId="user-create-password"
                 minLength={8}
                 onValueChange={setPassword}
@@ -433,6 +434,7 @@ export function ResetPasswordDialog({
               新密码（至少 8 位）
             </label>
             <PasswordInput
+              autoComplete="new-password"
               inputId="user-reset-password"
               minLength={8}
               onValueChange={setNewPassword}

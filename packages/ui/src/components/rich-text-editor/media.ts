@@ -1,5 +1,5 @@
-import { mergeAttributes, Node } from "@tiptap/core";
-import { Image, type ImageOptions } from "@tiptap/extension-image";
+import { mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
+import { Image, type ImageOptions, inputRegex as imageInputRegex } from "@tiptap/extension-image";
 
 export type MediaKind = "image" | "video";
 export type VideoEmbedProvider = "bilibili" | "vimeo" | "youtube";
@@ -86,6 +86,15 @@ export const normalizeMediaUrl = (raw: string): string | null => {
   return URL.canParse(candidate) ? candidate : null;
 };
 
+const SAFE_DATA_IMAGE_PREFIXES = [
+  "data:image/png;",
+  "data:image/jpeg;",
+  "data:image/jpg;",
+  "data:image/gif;",
+  "data:image/webp;",
+  "data:image/avif;",
+] as const;
+
 export const isSafeMediaSrc = (src: unknown, kind: MediaKind): src is string => {
   if (typeof src !== "string") {
     return false;
@@ -97,8 +106,11 @@ export const isSafeMediaSrc = (src: unknown, kind: MediaKind): src is string => 
   if (isRelativePath(trimmed)) {
     return true;
   }
-  const dataPrefix = kind === "video" ? "data:video/" : "data:image/";
-  if (trimmed.toLowerCase().startsWith(dataPrefix)) {
+  const lower = trimmed.toLowerCase();
+  if (kind === "image" && SAFE_DATA_IMAGE_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
+    return true;
+  }
+  if (kind === "video" && lower.startsWith("data:video/")) {
     return true;
   }
   if (!URL.canParse(trimmed)) {
@@ -340,7 +352,7 @@ export const SafeImage = Image.extend<ImageOptions & MediaPasteOptions>({
         tag: "img[src]",
         getAttrs: (element) => {
           const src = element.getAttribute("src");
-          if (!isSafeMediaSrc(src, "image") || this.options.canPasteUrl?.(src) === false) {
+          if (!src || !isSafeExternalMediaUrl(src) || this.options.canPasteUrl?.(src) === false) {
             return false;
           }
           return {
@@ -352,6 +364,21 @@ export const SafeImage = Image.extend<ImageOptions & MediaPasteOptions>({
           };
         },
       },
+    ];
+  },
+  addInputRules() {
+    return [
+      nodeInputRule({
+        find: imageInputRegex,
+        type: this.type,
+        getAttributes: (match) => {
+          const [, , alt, src, title] = match;
+          if (!src || !isSafeExternalMediaUrl(src) || this.options.canPasteUrl?.(src) === false) {
+            return false;
+          }
+          return { alt, src, title };
+        },
+      }),
     ];
   },
 });

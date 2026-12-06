@@ -427,8 +427,8 @@ function UsersPage() {
             <DataTableToolbar>
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <DataTableSearch
-                  aria-label="搜索用户名、姓名或邮箱"
-                  placeholder="搜索用户名、姓名或邮箱…"
+                  aria-label="搜索用户名、姓名、邮箱或完整手机号"
+                  placeholder="搜索用户名、姓名、邮箱或完整手机号…"
                 />
                 <DataTableDictionaryFilter
                   code={DICT_CODES.USER_STATUS}

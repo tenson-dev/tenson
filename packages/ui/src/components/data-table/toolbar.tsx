@@ -75,6 +75,43 @@ export interface DataTableSearchInputProps {
   className?: string;
 }
 
+export interface SearchDraftState {
+  base: string;
+  value: string;
+  emitted: string | null;
+  externalResets: number;
+}
+
+/**
+ * Reconciles controlled search input state when `externalValue` changes:
+ * - If `externalValue` matches our own last debounced emission, treat it as an async URL/query
+ *   echo and preserve any newer in-flight keystrokes without cancelling the active timer.
+ * - Otherwise treat it as a genuine external change (reset button, back/forward navigation) and
+ *   overwrite the draft while incrementing `externalResets` so the pending timer is cancelled.
+ */
+export function reconcileSearchDraft(
+  state: SearchDraftState,
+  externalValue: string,
+): SearchDraftState {
+  if (state.base === externalValue) {
+    return state;
+  }
+  if (state.emitted === externalValue) {
+    return {
+      base: externalValue,
+      value: state.value,
+      emitted: null,
+      externalResets: state.externalResets,
+    };
+  }
+  return {
+    base: externalValue,
+    value: externalValue,
+    emitted: null,
+    externalResets: state.externalResets + 1,
+  };
+}
+
 export const DataTableSearchInput = ({
   "aria-label": ariaLabel,
   className,
@@ -86,20 +123,30 @@ export const DataTableSearchInput = ({
   size = "sm",
   value: externalValue,
 }: DataTableSearchInputProps) => {
-  const [draft, setDraft] = useState<{ base: string; value: string }>(() => ({
+  const [draft, setDraft] = useState<SearchDraftState>(() => ({
     base: externalValue,
     value: externalValue,
+    emitted: null,
+    externalResets: 0,
   }));
-  if (draft.base !== externalValue) {
-    setDraft({ base: externalValue, value: externalValue });
+  const syncedDraft = reconcileSearchDraft(draft, externalValue);
+  if (syncedDraft !== draft) {
+    setDraft(syncedDraft);
   }
 
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const value = draft.base === externalValue ? draft.value : externalValue;
+  const value = syncedDraft.value;
 
-  // A restored external filter takes precedence over a pending search.
+  // Cancel pending debounced emissions only on genuine external resets (not on self-emitted echoes).
+  useEffect(() => {
+    if (syncedDraft.externalResets > 0 && timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, [syncedDraft.externalResets]);
+
   useEffect(
     () => () => {
       if (timerRef.current !== null) {
@@ -107,24 +154,35 @@ export const DataTableSearchInput = ({
         timerRef.current = null;
       }
     },
-    [externalValue],
+    [],
   );
 
   const handleValueChange = (nextValue: string, immediate = false) => {
-    setDraft({ base: externalValue, value: nextValue });
-
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
 
     if (debounceMs <= 0 || immediate) {
+      setDraft((prev) => ({
+        ...prev,
+        base: externalValue,
+        value: nextValue,
+        emitted: nextValue,
+      }));
       onValueChange(nextValue);
       return;
     }
 
+    setDraft((prev) => ({
+      ...prev,
+      base: externalValue,
+      value: nextValue,
+    }));
+
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
+      setDraft((prev) => ({ ...prev, emitted: nextValue }));
       onValueChange(nextValue);
     }, debounceMs);
   };

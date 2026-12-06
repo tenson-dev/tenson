@@ -524,6 +524,7 @@ export {
   DataTableSelectionBar,
   DataTableToolbar,
   DataTableViewOptions,
+  reconcileSearchDraft,
 } from "./data-table/toolbar";
 export type {
   DataTableFacetedFilterOption,
@@ -533,6 +534,7 @@ export type {
   DataTableSelectionBarProps,
   DataTableToolbarProps,
   DataTableViewOptionsProps,
+  SearchDraftState,
 } from "./data-table/toolbar";
 export { DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
 export type { DataTableLabels, DataTableLocale } from "./data-table/labels";

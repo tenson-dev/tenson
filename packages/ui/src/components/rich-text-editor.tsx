@@ -53,6 +53,7 @@ export const RichTextViewer = ({
 
 export { EMPTY_RICH_TEXT_DOC, type RichTextDoc } from "@workspace/shared";
 export type { JSONContent } from "@tiptap/core";
+export { isSafeMediaSrc, SafeImage } from "./rich-text-editor/media";
 export type { RichTextEditorLocale } from "./rich-text-editor/messages";
 export type {
   RichTextEditorImageOptions,

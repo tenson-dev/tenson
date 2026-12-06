@@ -15,6 +15,8 @@ pre-commit:
       exclude:
         - "**/routeTree.gen.ts"
         - "**/.source/**"
+        - "**/.agents/skills/**"
+        - "**/.claude/skills/**"
         - "packages/api-client/src/generated/**"
         - "packages/db/drizzle/**"
       run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}

@@ -117,6 +117,24 @@ function DepartmentsPage() {
           placeholder="搜索部门名称…"
           value={keyword}
         />
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={() => setCollapsedIds(new Set())}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            全部展开
+          </Button>
+          <Button
+            onClick={() => setCollapsedIds(new Set(departments.map((d) => d.id)))}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            全部折叠
+          </Button>
+        </div>
       </DataTableToolbar>
 
       <div className="overflow-x-auto rounded-xl border bg-card">

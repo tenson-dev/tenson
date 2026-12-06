@@ -68,7 +68,7 @@ import { DataTable } from "@workspace/ui/components/data-table";
 <DataTable columns={columns} data={rows} enablePagination />;
 ```
 
-使用 `DataTableToolbar` 可以组合搜索、筛选和列显示控件。用户、角色、系统配置和通知公告四个列表使用 `createUrlTableControls` 将服务端查询的关键词、筛选、排序和分页保存在 URL 中，刷新后可以恢复。
+使用 `DataTableToolbar` 可以组合搜索、筛选和列显示控件。用户、角色、系统参数、通知公告、操作日志、登录日志与在线用户 7 个服务端分页列表均通过 `defineTableSearch(...).createControls(...)` 将查询关键词、筛选、排序与分页持久化在 URL 中，刷新后可自动恢复。
 
 ## 测试与工程质量门禁
 
