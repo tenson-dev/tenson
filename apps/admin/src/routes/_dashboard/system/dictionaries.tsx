@@ -26,7 +26,7 @@ import {
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
-import { DICT_LOOKUP_INVALIDATE_KEY } from "../../../lib/dict";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
 const EMPTY_ITEMS: DictDataItem[] = [];
@@ -100,7 +100,7 @@ function DictionariesPage() {
     await refreshAction.run((api) => api.POST("/api/dictionaries/refresh-cache"), {
       fallbackError: "刷新字典缓存失败",
       successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 字典缓存`,
-      invalidateKeys: [DICT_LOOKUP_INVALIDATE_KEY],
+      invalidateKeys: INVALIDATE_SCOPES.dictionaryLookup,
     });
   };
 
@@ -117,7 +117,7 @@ function DictionariesPage() {
         {
           fallbackError: "删除字典失败",
           successMessage: `已删除字典「${target.name}」`,
-          invalidateKeys: [["get", "/api/dictionaries"], DICT_LOOKUP_INVALIDATE_KEY],
+          invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
           onSuccess: () => {
             setDeleteOpen(false);
             if (search.typeId === target.id) {
@@ -138,11 +138,7 @@ function DictionariesPage() {
       {
         fallbackError: "删除字典项失败",
         successMessage: `已删除字典项「${target.label}」`,
-        invalidateKeys: [
-          ["get", "/api/dictionaries"],
-          ["get", "/api/dictionaries/{typeId}/items"],
-          DICT_LOOKUP_INVALIDATE_KEY,
-        ],
+        invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
         onSuccess: () => setDeleteOpen(false),
       },
     );
@@ -201,7 +197,7 @@ function DictionariesPage() {
           >
             <Input
               aria-label="搜索字典名称或编码"
-              className="h-8 flex-1 border-input bg-background px-2.5 text-xs md:text-xs"
+              className="h-8 flex-1 px-2.5 text-xs md:text-xs"
               defaultValue={keyword}
               name="keyword"
               placeholder="搜索字典名称或编码..."

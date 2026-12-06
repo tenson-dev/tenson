@@ -1,6 +1,6 @@
 import { $api } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
-import { NOTICE_INVALIDATE_KEYS } from "../lib/notices";
+import { INVALIDATE_SCOPES } from "../lib/query-keys";
 import { NoticePreviewDialog } from "./system/notice-modals";
 
 /**
@@ -18,7 +18,7 @@ export function useMarkNoticeRead() {
       {
         fallbackError: "标记已读失败",
         successMessage: "已标记为已读",
-        invalidateKeys: NOTICE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.notices,
       },
     );
   };

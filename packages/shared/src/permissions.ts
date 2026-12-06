@@ -236,7 +236,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     code: PERMISSIONS.SYSTEM_DICT_LIST,
     parentCode: PERMISSIONS.SYSTEM,
-    name: "字典管理",
+    name: "数据字典",
     type: PERMISSION_TYPES.MENU,
     routeKey: "/system/dictionaries",
     icon: "book-open",
@@ -281,7 +281,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     code: PERMISSIONS.SYSTEM_CONFIG_LIST,
     parentCode: PERMISSIONS.SYSTEM,
-    name: "参数配置",
+    name: "系统参数",
     type: PERMISSION_TYPES.MENU,
     routeKey: "/system/configs",
     icon: "sliders",
@@ -494,6 +494,29 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     icon: "list-checks",
     sortOrder: 50,
   },
+] as const;
+
+export interface AuditActionModuleOption {
+  readonly label: string;
+  readonly value: string;
+}
+
+/**
+ * Code-owned Audit Log module filter catalog shared between API audit action prefixes and the
+ * Admin Audit Log filter UI, aligned with `PERMISSION_CATALOG` labels.
+ */
+export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [
+  { label: "用户管理", value: "system:user:" },
+  { label: "角色管理", value: "system:role:" },
+  { label: "部门管理", value: "system:dept:" },
+  { label: "数据字典", value: "system:dict:" },
+  { label: "系统参数", value: "system:config:" },
+  { label: "通知公告", value: "system:notice:" },
+  { label: "会话切换", value: "system:session:" },
+  { label: "在线用户", value: "monitor:online:" },
+  { label: "缓存监控", value: "monitor:cache:" },
+  { label: "定时任务", value: "monitor:job:" },
+  { label: "队列看板", value: "monitor:queue:" },
 ] as const;
 
 export type PermissionCheckMode = "ALL" | "ANY";

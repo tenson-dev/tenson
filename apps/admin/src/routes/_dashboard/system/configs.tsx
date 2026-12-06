@@ -19,7 +19,6 @@ import { useState } from "react";
 
 import { Can } from "../../../components/can";
 import {
-  CONFIG_INVALIDATE_KEYS,
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
@@ -27,6 +26,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { booleanStringFilter, defineTableSearch, stringFilter } from "../../../lib/table-search";
 
 const EMPTY_CONFIGS: SystemConfigItem[] = [];
@@ -92,7 +92,7 @@ function SystemConfigsPage() {
       {
         fallbackError: "删除系统参数失败",
         successMessage: `已删除系统参数「${deleteTarget.name}」`,
-        invalidateKeys: CONFIG_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.configs,
         onSuccess: () => setDeleteOpen(false),
       },
     );
@@ -102,7 +102,7 @@ function SystemConfigsPage() {
     await refreshAction.run((api) => api.POST("/api/configs/refresh-cache"), {
       fallbackError: "刷新系统参数缓存失败",
       successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 系统参数缓存`,
-      invalidateKeys: CONFIG_INVALIDATE_KEYS,
+      invalidateKeys: INVALIDATE_SCOPES.configs,
     });
   };
 

@@ -5,12 +5,12 @@ import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@work
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
+  createActionsColumn,
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
-  DataTableRowActions,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
@@ -34,6 +34,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
   enumFilter,
@@ -46,7 +47,6 @@ type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 const EMPTY_USERS: UserItem[] = [];
 const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 const EMPTY_ROLES: AssignableRole[] = [];
-const USER_INVALIDATE_KEYS = [["get", "/api/users"], ["authz"]] as const;
 
 const userStatusFilter = enumFilter(["active", "disabled"] as const);
 
@@ -163,7 +163,7 @@ function UsersPage() {
           successMessage: nextBanned
             ? `已停用用户「${target.name}」并吊销其所有活跃会话`
             : `已启用用户「${target.name}」`,
-          invalidateKeys: USER_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.users,
           onSuccess: () => setConfirmOpen(false),
         },
       );
@@ -200,7 +200,7 @@ function UsersPage() {
       {
         fallbackError: "删除用户失败",
         successMessage: `已删除用户「${target.name}」`,
-        invalidateKeys: USER_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.users,
         onSuccess: () => setConfirmOpen(false),
       },
     );
@@ -305,67 +305,60 @@ function UsersPage() {
         </span>
       ),
     },
-    {
-      id: "actions",
+    createActionsColumn<UserItem>({
       header: "操作",
-      enableHiding: false,
-      enableSorting: false,
       size: 160,
-      cell: ({ row }) => {
+      maxInline: 1,
+      emptyContent: (row) => {
         const user = row.original;
         const canMutate = !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
-        const isSelf = authz?.userId === user.id;
-
-        if (!canMutate) {
-          return <span className="text-xs text-muted-foreground">受保护</span>;
-        }
-
-        return (
-          <DataTableRowActions
-            actions={[
-              {
-                id: "edit",
-                label: "编辑",
-                hidden: !canUpdateUser,
-                onSelect: (targetRow) => setEditTarget(targetRow.original),
-              },
-              {
-                id: "toggle-status",
-                label: user.banned ? "启用" : "停用",
-                hidden: !canUpdateUser || isSelf,
-                destructive: !user.banned,
-                onSelect: (targetRow) =>
-                  openConfirmModal({ kind: "status", user: targetRow.original }),
-              },
-              {
-                id: "reset-password",
-                label: "重置密码",
-                hidden: !canResetPassword,
-                onSelect: (targetRow) => setResetTarget(targetRow.original),
-              },
-              {
-                id: "impersonate",
-                label: "模拟登录",
-                hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
-                onSelect: (targetRow) =>
-                  openConfirmModal({ kind: "impersonate", user: targetRow.original }),
-              },
-              { type: "separator" },
-              {
-                id: "delete",
-                label: "删除",
-                hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
-                destructive: true,
-                onSelect: (targetRow) =>
-                  openConfirmModal({ kind: "delete", user: targetRow.original }),
-              },
-            ]}
-            maxInline={1}
-            row={row}
-          />
-        );
+        return !canMutate ? <span className="text-xs text-muted-foreground">受保护</span> : null;
       },
-    },
+      actions: (row) => {
+        const user = row.original;
+        const canMutate = !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
+        if (!canMutate) {
+          return [];
+        }
+        const isSelf = authz?.userId === user.id;
+        return [
+          {
+            id: "edit",
+            label: "编辑",
+            hidden: !canUpdateUser,
+            onSelect: (targetRow) => setEditTarget(targetRow.original),
+          },
+          {
+            id: "toggle-status",
+            label: user.banned ? "启用" : "停用",
+            hidden: !canUpdateUser || isSelf,
+            destructive: !user.banned,
+            onSelect: (targetRow) => openConfirmModal({ kind: "status", user: targetRow.original }),
+          },
+          {
+            id: "reset-password",
+            label: "重置密码",
+            hidden: !canResetPassword,
+            onSelect: (targetRow) => setResetTarget(targetRow.original),
+          },
+          {
+            id: "impersonate",
+            label: "模拟登录",
+            hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
+            onSelect: (targetRow) =>
+              openConfirmModal({ kind: "impersonate", user: targetRow.original }),
+          },
+          { type: "separator" },
+          {
+            id: "delete",
+            label: "删除",
+            hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
+            destructive: true,
+            onSelect: (targetRow) => openConfirmModal({ kind: "delete", user: targetRow.original }),
+          },
+        ];
+      },
+    }),
   ];
 
   return (

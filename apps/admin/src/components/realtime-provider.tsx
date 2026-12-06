@@ -13,7 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { invalidateNoticeQueries } from "../lib/notices";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
 
 export interface RealtimeProviderProps {
@@ -44,7 +44,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           setRevoked(payload);
         },
         onNoticePublished: (payload) => {
-          invalidateNoticeQueries(queryClient);
+          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
           toast.info(`新公告发布：${payload.title}`);
         },
         onExportCompleted: (payload) => {

@@ -29,15 +29,11 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatBytes, formatDuration, formatTtl } from "../../../lib/format";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 type CacheNamespaceDescriptor = ApiComponents["schemas"]["CacheNamespaceDescriptor"];
 type CacheKeyItem = ApiComponents["schemas"]["CacheKeyItem"];
 type CacheNamespaceId = CacheNamespaceDescriptor["id"];
-
-const CACHE_INVALIDATE_KEYS = [
-  ["get", "/api/monitor/cache/overview"],
-  ["get", "/api/monitor/cache/keys"],
-] as const;
 
 export const Route = createFileRoute("/_dashboard/monitor/cache")({
   beforeLoad: ({ context }) => {
@@ -117,7 +113,7 @@ function CacheMonitorPage() {
         {
           fallbackError: "清理缓存键失败",
           successMessage: `已通过 UNLINK 清理缓存键「${target.displayKey}」`,
-          invalidateKeys: CACHE_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.cache,
           onSuccess: () => {
             setConfirmOpen(false);
             if (inspectTarget?.key === target.key) {
@@ -140,7 +136,7 @@ function CacheMonitorPage() {
         fallbackError: "清空命名空间缓存失败",
         successMessage: (data) =>
           `已清理命名空间「${spec.label}」下 ${data?.clearedKeys ?? 0} 个缓存键`,
-        invalidateKeys: CACHE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.cache,
         onSuccess: () => {
           setConfirmOpen(false);
           setCursor("0");
@@ -273,7 +269,7 @@ function CacheMonitorPage() {
               >
                 <Input
                   aria-label="按当前命名空间键名过滤"
-                  className="h-8 w-52 border-input bg-background px-2.5 text-xs md:text-xs"
+                  className="h-8 w-52 px-2.5 text-xs md:text-xs"
                   onChange={(event) => setDraftKeyword(event.target.value)}
                   placeholder="过滤键名关键字..."
                   type="search"

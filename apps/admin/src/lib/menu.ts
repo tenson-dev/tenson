@@ -1,4 +1,9 @@
-import { hasPermissions, type PermissionCode, PERMISSIONS } from "@workspace/shared";
+import {
+  hasPermissions,
+  PERMISSION_CATALOG,
+  PERMISSION_TYPES,
+  type PermissionCode,
+} from "@workspace/shared";
 
 import type { FileRouteTypes } from "../routeTree.gen";
 
@@ -22,125 +27,91 @@ export interface FlattenedMenuItem {
 }
 
 /**
- * Static sidebar menu tree aligned with code-owned Permissions (ADR-0005).
+ * Compile-time checked route-to-Cmd+K keyword registry for static leaf menus derived from
+ * `PERMISSION_CATALOG` (ADR-0005). Every key is constrained to `AdminRoutePath` so renamed or
+ * removed TanStack Router files fail `tsc` immediately.
  */
-export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
-  {
-    id: "dashboard",
-    label: "工作台",
-    to: "/",
-    keywords: ["首页", "概览", "健康", "dashboard", "home"],
-  },
-  {
-    id: "system",
-    label: "系统管理",
-    children: [
-      {
-        id: "system-departments",
-        label: "部门管理",
-        to: "/system/departments",
-        requiredPermission: PERMISSIONS.SYSTEM_DEPT_LIST,
-        keywords: ["组织", "架构", "部门树", "department", "org"],
-      },
-      {
-        id: "system-roles",
-        label: "角色管理",
-        to: "/system/roles",
-        requiredPermission: PERMISSIONS.SYSTEM_ROLE_LIST,
-        keywords: ["权限", "角色", "数据范围", "role", "rbac"],
-      },
-      {
-        id: "system-users",
-        label: "用户管理",
-        to: "/system/users",
-        requiredPermission: PERMISSIONS.SYSTEM_USER_LIST,
-        keywords: ["人员", "用户", "封禁", "重置密码", "user"],
-      },
-      {
-        id: "system-dictionaries",
-        label: "数据字典",
-        to: "/system/dictionaries",
-        requiredPermission: PERMISSIONS.SYSTEM_DICT_LIST,
-        keywords: ["字典", "枚举", "标签", "dictionary", "dict"],
-      },
-      {
-        id: "system-configs",
-        label: "系统参数",
-        to: "/system/configs",
-        requiredPermission: PERMISSIONS.SYSTEM_CONFIG_LIST,
-        keywords: ["参数", "配置", "全局设置", "config", "setting"],
-      },
-      {
-        id: "system-notices",
-        label: "通知公告",
-        to: "/system/notices",
-        requiredPermission: PERMISSIONS.SYSTEM_NOTICE_LIST,
-        keywords: ["公告", "通知", "富文本", "notice", "announcement"],
-      },
-    ],
-  },
-  {
-    id: "logs",
-    label: "日志管理",
-    children: [
-      {
-        id: "logs-audit",
-        label: "操作日志",
-        to: "/logs/audit",
-        requiredPermission: PERMISSIONS.LOG_AUDIT_LIST,
-        keywords: ["审计", "操作日志", "变更", "diff", "audit", "log"],
-      },
-      {
-        id: "logs-login",
-        label: "登录日志",
-        to: "/logs/login",
-        requiredPermission: PERMISSIONS.LOG_LOGIN_LIST,
-        keywords: ["登录", "认证日志", "login", "log"],
-      },
-    ],
-  },
-  {
-    id: "monitor",
-    label: "系统监控",
-    children: [
-      {
-        id: "monitor-online",
-        label: "在线用户",
-        to: "/monitor/online",
-        requiredPermission: PERMISSIONS.MONITOR_ONLINE_LIST,
-        keywords: ["在线", "会话", "强退", "session", "online", "monitor"],
-      },
-      {
-        id: "monitor-cache",
-        label: "缓存监控",
-        to: "/monitor/cache",
-        requiredPermission: PERMISSIONS.MONITOR_CACHE_LIST,
-        keywords: ["缓存", "redis", "scan", "ttl", "cache", "monitor"],
-      },
-      {
-        id: "monitor-server",
-        label: "服务监控",
-        to: "/monitor/server",
-        requiredPermission: PERMISSIONS.MONITOR_SERVER_VIEW,
-        keywords: ["服务", "宿主机", "cpu", "内存", "磁盘", "echarts", "server", "monitor"],
-      },
-      {
-        id: "monitor-jobs",
-        label: "定时任务",
-        to: "/monitor/jobs",
-        requiredPermission: PERMISSIONS.MONITOR_JOB_LIST,
-        keywords: ["定时任务", "调度", "作业", "bullmq", "cron", "job", "monitor"],
-      },
-      {
-        id: "monitor-job-logs",
-        label: "任务日志",
-        to: "/monitor/job-logs",
-        requiredPermission: PERMISSIONS.MONITOR_JOB_LOG_LIST,
-        keywords: ["任务日志", "执行日志", "堆栈", "定时任务", "job", "log", "monitor"],
-      },
-    ],
-  },
-] as const;
+export const MENU_LEAF_KEYWORDS = {
+  "/system/departments": ["组织", "架构", "部门树", "department", "org"],
+  "/system/roles": ["权限", "角色", "数据范围", "role", "rbac"],
+  "/system/users": ["人员", "用户", "封禁", "重置密码", "user"],
+  "/system/dictionaries": ["字典", "枚举", "标签", "dictionary", "dict"],
+  "/system/configs": ["参数", "配置", "全局设置", "config", "setting"],
+  "/system/notices": ["公告", "通知", "富文本", "notice", "announcement"],
+  "/logs/audit": ["审计", "操作日志", "变更", "diff", "audit", "log"],
+  "/logs/login": ["登录", "认证日志", "login", "log"],
+  "/monitor/online": ["在线", "会话", "强退", "session", "online", "monitor"],
+  "/monitor/cache": ["缓存", "redis", "scan", "ttl", "cache", "monitor"],
+  "/monitor/server": ["服务", "宿主机", "cpu", "内存", "磁盘", "echarts", "server", "monitor"],
+  "/monitor/jobs": ["定时任务", "调度", "作业", "bullmq", "cron", "job", "monitor"],
+  "/monitor/job-logs": ["任务日志", "执行日志", "堆栈", "定时任务", "job", "log", "monitor"],
+} as const satisfies Partial<Record<AdminRoutePath, readonly string[]>>;
+
+type MenuLeafRoutePath = keyof typeof MENU_LEAF_KEYWORDS;
+
+function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
+  return routeKey !== null && Object.hasOwn(MENU_LEAF_KEYWORDS, routeKey);
+}
+
+function routeKeyToMenuId(routeKey: string): string {
+  return routeKey.replace(/^\//, "").replaceAll("/", "-");
+}
+
+function buildAdminMenuTree(): readonly AdminMenuItem[] {
+  const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).sort(
+    (a, b) => a.sortOrder - b.sortOrder,
+  );
+  const menusByParent = new Map<PermissionCode, Array<(typeof PERMISSION_CATALOG)[number]>>();
+
+  for (const entry of PERMISSION_CATALOG) {
+    if (entry.type !== PERMISSION_TYPES.MENU || !entry.parentCode) {
+      continue;
+    }
+    const list = menusByParent.get(entry.parentCode) ?? [];
+    list.push(entry);
+    menusByParent.set(entry.parentCode, list);
+  }
+
+  const derivedGroups: AdminMenuItem[] = dirs.map((dir) => {
+    const children = [...(menusByParent.get(dir.code) ?? [])]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((menu): AdminMenuItem => {
+        if (!isMenuLeafRoutePath(menu.routeKey)) {
+          throw new Error(
+            `PERMISSION_CATALOG menu "${menu.code}" has unregistered routeKey "${String(menu.routeKey)}" in MENU_LEAF_KEYWORDS`,
+          );
+        }
+        return {
+          id: routeKeyToMenuId(menu.routeKey),
+          label: menu.name,
+          to: menu.routeKey,
+          requiredPermission: menu.code,
+          keywords: MENU_LEAF_KEYWORDS[menu.routeKey],
+        };
+      });
+
+    return {
+      id: dir.routeKey ? routeKeyToMenuId(dir.routeKey) : dir.code,
+      label: dir.name,
+      children,
+    };
+  });
+
+  return [
+    {
+      id: "dashboard",
+      label: "工作台",
+      to: "/",
+      keywords: ["首页", "概览", "健康", "dashboard", "home"],
+    },
+    ...derivedGroups,
+  ];
+}
+
+/**
+ * Static sidebar menu tree derived directly from code-owned `PERMISSION_CATALOG` (ADR-0005).
+ */
+export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = buildAdminMenuTree();
 
 export function filterMenuTree(
   items: readonly AdminMenuItem[],

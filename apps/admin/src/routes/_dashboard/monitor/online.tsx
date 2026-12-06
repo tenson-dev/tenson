@@ -5,12 +5,12 @@ import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
+  createActionsColumn,
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
-  DataTableRowActions,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
@@ -24,6 +24,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   booleanStringFilter,
   defineTableSearch,
@@ -36,7 +37,6 @@ type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 
 const EMPTY_SESSIONS: OnlineSessionItem[] = [];
 const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
-const ONLINE_INVALIDATE_KEYS = [["get", "/api/monitor/online"]] as const;
 
 const onlineTableSearch = defineTableSearch({
   sortBy: ["createdAt", "expiresAt", "updatedAt"] as const,
@@ -111,7 +111,7 @@ function OnlineSessionsPage() {
         {
           fallbackError: "强退会话失败",
           successMessage: `已强制下线用户「${target.name}」的该会话`,
-          invalidateKeys: ONLINE_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.online,
           onSuccess: () => setConfirmOpen(false),
         },
       );
@@ -128,7 +128,7 @@ function OnlineSessionsPage() {
         fallbackError: "强退用户全部会话失败",
         successMessage: (data) =>
           `已强制下线用户「${target.name}」的全部 ${data?.revokedCount ?? 0} 个活跃会话`,
-        invalidateKeys: ONLINE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.online,
         onSuccess: () => setConfirmOpen(false),
       },
     );
@@ -214,54 +214,49 @@ function OnlineSessionsPage() {
         </span>
       ),
     },
-    {
-      id: "actions",
+    createActionsColumn<OnlineSessionItem>({
       header: "操作",
-      enableHiding: false,
-      enableSorting: false,
       size: 160,
-      cell: ({ row }) => {
+      maxInline: 1,
+      emptyContent: (row) => {
         const item = row.original;
-        const canGovern = !item.isSuperAdmin || Boolean(authz?.isSuperAdmin);
-        const isSelfUser = authz?.userId === item.userId;
-
         if (item.isCurrentSession) {
           return <span className="text-xs text-muted-foreground">当前使用中</span>;
         }
-        if (!canGovern) {
-          return <span className="text-xs text-muted-foreground">受保护</span>;
-        }
-
-        return (
-          <DataTableRowActions
-            actions={[
-              {
-                id: "revoke-session",
-                label: "强退会话",
-                hidden: !canRevokeOnline,
-                destructive: true,
-                onSelect: (targetRow) => {
-                  setConfirmAction({ kind: "session", item: targetRow.original });
-                  setConfirmOpen(true);
-                },
-              },
-              {
-                id: "revoke-user",
-                label: "强退全部",
-                hidden: !canRevokeOnline || isSelfUser,
-                destructive: true,
-                onSelect: (targetRow) => {
-                  setConfirmAction({ kind: "user", item: targetRow.original });
-                  setConfirmOpen(true);
-                },
-              },
-            ]}
-            maxInline={1}
-            row={row}
-          />
-        );
+        const canGovern = !item.isSuperAdmin || Boolean(authz?.isSuperAdmin);
+        return !canGovern ? <span className="text-xs text-muted-foreground">受保护</span> : null;
       },
-    },
+      actions: (row) => {
+        const item = row.original;
+        const canGovern = !item.isSuperAdmin || Boolean(authz?.isSuperAdmin);
+        if (item.isCurrentSession || !canGovern) {
+          return [];
+        }
+        const isSelfUser = authz?.userId === item.userId;
+        return [
+          {
+            id: "revoke-session",
+            label: "强退会话",
+            hidden: !canRevokeOnline,
+            destructive: true,
+            onSelect: (targetRow) => {
+              setConfirmAction({ kind: "session", item: targetRow.original });
+              setConfirmOpen(true);
+            },
+          },
+          {
+            id: "revoke-user",
+            label: "强退全部",
+            hidden: !canRevokeOnline || isSelfUser,
+            destructive: true,
+            onSelect: (targetRow) => {
+              setConfirmAction({ kind: "user", item: targetRow.original });
+              setConfirmOpen(true);
+            },
+          },
+        ];
+      },
+    }),
   ];
 
   return (

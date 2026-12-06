@@ -22,7 +22,6 @@ import { DataTableDictionaryFilter } from "../../../components/data-table-dictio
 import { DictTag } from "../../../components/dict-tag";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import {
-  NOTICE_INVALIDATE_KEYS,
   NoticeFormDialog,
   type NoticeItem,
   NoticePreviewDialog,
@@ -31,6 +30,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
 const EMPTY_NOTICES: NoticeItem[] = [];
@@ -104,7 +104,7 @@ function NoticesPage() {
       {
         fallbackError: "删除通知公告失败",
         successMessage: `已删除通知公告「${deleteTarget.title}」`,
-        invalidateKeys: NOTICE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.notices,
         onSuccess: () => setDeleteOpen(false),
       },
     );
@@ -120,7 +120,7 @@ function NoticesPage() {
         {
           fallbackError: "撤回通知公告失败",
           successMessage: `已将「${notice.title}」撤回为草稿`,
-          invalidateKeys: NOTICE_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.notices,
         },
       );
       return;
@@ -134,7 +134,7 @@ function NoticesPage() {
       {
         fallbackError: "发布通知公告失败",
         successMessage: `已发布「${notice.title}」，所有登录用户可见`,
-        invalidateKeys: NOTICE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.notices,
       },
     );
   };

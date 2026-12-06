@@ -29,12 +29,10 @@ import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
-import { NOTICE_INVALIDATE_KEYS } from "../../lib/notices";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
-
-export { NOTICE_INVALIDATE_KEYS };
 
 export function NoticeFormDialog({
   open,
@@ -76,7 +74,7 @@ export function NoticeFormDialog({
         {
           fallbackError: "更新通知公告失败",
           successMessage: "通知公告已保存",
-          invalidateKeys: NOTICE_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.notices,
           onSuccess: () => onOpenChange(false),
         },
       );
@@ -91,7 +89,7 @@ export function NoticeFormDialog({
       {
         fallbackError: "创建草稿失败",
         successMessage: "通知公告草稿已创建，确认后可点击「发布」推送给全员",
-        invalidateKeys: NOTICE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.notices,
         onSuccess: () => onOpenChange(false),
       },
     );
@@ -121,7 +119,6 @@ export function NoticeFormDialog({
                 标题 *
               </label>
               <Input
-                className="border-input bg-background"
                 id="notice-title"
                 maxLength={200}
                 onChange={(event) => setTitle(event.target.value)}
@@ -136,7 +133,6 @@ export function NoticeFormDialog({
                 公告类型 *
               </label>
               <DictSelect
-                className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
                 code={DICT_CODES.NOTICE_TYPE}
                 id="notice-type"
                 onChange={(nextType) => {

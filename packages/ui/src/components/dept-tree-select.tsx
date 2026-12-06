@@ -1,6 +1,9 @@
 import { cn } from "cn";
 import * as React from "react";
 
+import { Checkbox } from "./checkbox";
+import { Input } from "./input";
+
 export interface DeptTreeNode {
   id: number;
   parentId: number | null;
@@ -57,6 +60,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
     placeholder = "搜索部门名称...",
     className,
   } = props;
+  const instanceId = React.useId();
   const [keyword, setKeyword] = React.useState("");
   const [collapsedIds, setCollapsedIds] = React.useState<Set<number>>(() => new Set());
 
@@ -94,6 +98,8 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
         }
       };
 
+      const checkboxId = `${instanceId}-dept-${node.id}`;
+
       return (
         <div key={node.id}>
           <div
@@ -125,21 +131,28 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
             )}
 
             {props.mode === "multiple" ? (
-              <label className="flex flex-1 cursor-pointer items-center gap-2">
-                <input
+              <div className="flex flex-1 items-center gap-2">
+                <Checkbox
                   checked={isSelected}
-                  className="size-3.5 accent-primary"
                   disabled={isDisabled}
-                  onChange={handleSelect}
-                  type="checkbox"
+                  id={checkboxId}
+                  onCheckedChange={handleSelect}
                 />
-                <span className="truncate">{node.name}</span>
-                {node.status === "disabled" ? (
-                  <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                    停用
-                  </span>
-                ) : null}
-              </label>
+                <label
+                  className={cn(
+                    "flex flex-1 items-center gap-1.5 truncate",
+                    isDisabled ? "cursor-not-allowed" : "cursor-pointer",
+                  )}
+                  htmlFor={checkboxId}
+                >
+                  <span className="truncate">{node.name}</span>
+                  {node.status === "disabled" ? (
+                    <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
+                      停用
+                    </span>
+                  ) : null}
+                </label>
+              </div>
             ) : (
               <button
                 className="flex flex-1 items-center gap-1.5 text-left"
@@ -164,8 +177,9 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
   return (
     <div className={cn("rounded-lg border bg-background p-2", className)}>
       {searchable ? (
-        <input
-          className="mb-2 flex h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+        <Input
+          aria-label={placeholder}
+          className="mb-2 h-8 rounded-md px-2.5 text-xs md:text-xs"
           onChange={(event) => setKeyword(event.target.value)}
           placeholder={placeholder}
           type="search"

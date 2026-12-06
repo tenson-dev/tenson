@@ -7,8 +7,6 @@ export type DictPublicItem = ApiComponents["schemas"]["DictPublicItem"];
 
 const EMPTY_ITEMS: DictPublicItem[] = [];
 
-export const DICT_LOOKUP_INVALIDATE_KEY = ["get", "/api/dictionaries/by-code/{code}"] as const;
-
 export function useDict(code: string) {
   const normalizedCode = code.trim().toLowerCase();
   const query = $api.useQuery(
@@ -37,13 +35,5 @@ export function useDict(code: string) {
     items,
     map,
     isLoading: query.isLoading,
-    isError: query.isError,
-    refetch: query.refetch,
-    getItem: (value: string | null | undefined): DictPublicItem | undefined =>
-      value != null ? map.get(value) : undefined,
-    getLabel: (value: string | null | undefined, fallback?: string): string => {
-      if (value == null || value === "") return fallback ?? "-";
-      return map.get(value)?.label ?? fallback ?? value;
-    },
   };
 }

@@ -34,12 +34,11 @@ import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
 import { formatJobPayloadForEditor, parseJobPayloadInput } from "../../lib/job-payload";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 
 export type ScheduledJobItem = ApiComponents["schemas"]["ScheduledJobItem"];
 export type JobHandlerDescriptor = ApiComponents["schemas"]["JobHandlerDescriptor"];
-
-export const SCHEDULED_JOBS_INVALIDATE_KEYS = [["get", "/api/monitor/jobs"]] as const;
 
 const STATUS_SELECT_ITEMS: Array<{ value: ScheduledJobStatus; label: string }> = [
   { value: SCHEDULED_JOB_STATUSES.ENABLED, label: "启用（立即同步调度）" },
@@ -165,7 +164,7 @@ export function JobFormDialog({
     };
 
     const actionOptions = {
-      invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
+      invalidateKeys: INVALIDATE_SCOPES.jobs,
       onSuccess: () => onOpenChange(false),
     };
 
@@ -217,7 +216,7 @@ export function JobFormDialog({
                 任务名称 *
               </label>
               <Input
-                className="border-input bg-background text-xs"
+                className="text-xs"
                 id="job-name"
                 maxLength={100}
                 onChange={(event) => setName(event.target.value)}
@@ -232,7 +231,7 @@ export function JobFormDialog({
                 任务分组 *
               </label>
               <Input
-                className="border-input bg-background font-mono text-xs"
+                className="font-mono text-xs"
                 id="job-group"
                 maxLength={50}
                 onChange={(event) => setJobGroup(event.target.value)}
@@ -252,11 +251,7 @@ export function JobFormDialog({
               onValueChange={handleSelectHandler}
               value={handlerKey}
             >
-              <SelectTrigger
-                className="w-full border-input bg-background text-xs"
-                id="job-handler"
-                size="sm"
-              >
+              <SelectTrigger className="w-full text-xs" id="job-handler" size="sm">
                 <SelectValue placeholder="请选择受信任的处理器" />
               </SelectTrigger>
               <SelectContent>
@@ -285,7 +280,7 @@ export function JobFormDialog({
             </div>
 
             <Input
-              className="border-input bg-background font-mono text-xs"
+              className="font-mono text-xs"
               id="job-cron"
               maxLength={100}
               onChange={(event) => setCronExpression(event.target.value)}
@@ -347,7 +342,7 @@ export function JobFormDialog({
               ) : null}
             </div>
             <Textarea
-              className="min-h-24 border-input bg-background p-2.5 font-mono text-xs"
+              className="min-h-24 p-2.5 font-mono text-xs"
               id="job-payload"
               onChange={(event) => {
                 setPayloadText(event.target.value);
@@ -376,11 +371,7 @@ export function JobFormDialog({
                 }}
                 value={status}
               >
-                <SelectTrigger
-                  className="w-full border-input bg-background text-xs"
-                  id="job-status"
-                  size="sm"
-                >
+                <SelectTrigger className="w-full text-xs" id="job-status" size="sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -433,7 +424,7 @@ export function JobFormDialog({
               备注说明
             </label>
             <Textarea
-              className="min-h-16 border-input bg-background p-2.5 text-xs"
+              className="min-h-16 p-2.5 text-xs"
               id="job-remark"
               maxLength={500}
               onChange={(event) => setRemark(event.target.value)}

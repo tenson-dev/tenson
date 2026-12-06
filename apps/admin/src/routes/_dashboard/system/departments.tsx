@@ -1,7 +1,7 @@
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { buildTree, DICT_CODES, PERMISSIONS, type TreeNode } from "@workspace/shared";
+import { buildTree, DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ButtonGroup } from "@workspace/ui/components/button-group";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
@@ -30,33 +30,11 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 type DepartmentTreeNode = TreeNode<DepartmentItem>;
 
 const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
-const DEPARTMENT_INVALIDATE_KEYS = [["get", "/api/departments"], ["authz"]] as const;
-
-function filterDepartmentTree(
-  nodes: readonly DepartmentTreeNode[],
-  rawKeyword: string,
-): DepartmentTreeNode[] {
-  const normalized = rawKeyword.trim().toLowerCase();
-  if (!normalized) return [...nodes];
-
-  const filtered: DepartmentTreeNode[] = [];
-  for (const node of nodes) {
-    const matchedChildren = filterDepartmentTree(node.children, normalized);
-    const selfMatched =
-      node.name.toLowerCase().includes(normalized) || node.path.toLowerCase().includes(normalized);
-    if (selfMatched || matchedChildren.length > 0) {
-      filtered.push({
-        ...node,
-        children: matchedChildren,
-      });
-    }
-  }
-  return filtered;
-}
 
 export const Route = createFileRoute("/_dashboard/system/departments")({
   validateSearch: (search: Record<string, unknown>): { keyword?: string } => {
@@ -92,10 +70,16 @@ function DepartmentsPage() {
   const deleteAction = useApiAction();
 
   const treeOptions = useMemo(() => buildTree(departments), [departments]);
-  const filteredTree = useMemo(
-    () => filterDepartmentTree(treeOptions, keyword),
-    [treeOptions, keyword],
-  );
+  const filteredTree = useMemo(() => {
+    const normalized = keyword.trim().toLowerCase();
+    if (!normalized) return treeOptions;
+    return filterTree(
+      treeOptions,
+      (node) =>
+        node.name.toLowerCase().includes(normalized) ||
+        node.path.toLowerCase().includes(normalized),
+    );
+  }, [treeOptions, keyword]);
   const effectiveExpanded: ExpandedState = keyword.trim().length > 0 ? true : expanded;
 
   const updateKeyword = (value: string) => {
@@ -118,7 +102,7 @@ function DepartmentsPage() {
       {
         fallbackError: "删除部门失败",
         successMessage: `已删除部门「${deleteTarget.name}」`,
-        invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.departments,
         onSuccess: () => setDeleteOpen(false),
       },
     );

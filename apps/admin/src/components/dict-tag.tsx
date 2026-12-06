@@ -142,7 +142,7 @@ export function DictSelect({
     >
       <SelectTrigger
         aria-label={ariaLabel}
-        className={cn("w-full rounded-lg border-input bg-background text-xs", className)}
+        className={cn("w-full text-xs", className)}
         id={id}
         size={size}
       >

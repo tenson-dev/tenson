@@ -13,13 +13,9 @@ import { Textarea } from "@workspace/ui/components/textarea";
 import { type SubmitEvent, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
-
-export const CONFIG_INVALIDATE_KEYS = [
-  ["get", "/api/configs"],
-  ["get", "/api/configs/by-key/{key}"],
-] as const;
 
 export function ConfigFormDialog({
   open,
@@ -56,7 +52,7 @@ export function ConfigFormDialog({
         {
           fallbackError: "更新系统参数失败",
           successMessage: "系统参数已更新，对应 Redis 缓存已刷新",
-          invalidateKeys: CONFIG_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.configs,
           onSuccess: () => onOpenChange(false),
         },
       );
@@ -77,7 +73,7 @@ export function ConfigFormDialog({
       {
         fallbackError: "新增系统参数失败",
         successMessage: "系统参数创建成功",
-        invalidateKeys: CONFIG_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.configs,
         onSuccess: () => onOpenChange(false),
       },
     );
@@ -107,7 +103,7 @@ export function ConfigFormDialog({
               参数键 (configKey) *
             </label>
             <Input
-              className="border-input bg-background font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
+              className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
               disabled={isLockedBuiltin}
               id="cfg-key"
               maxLength={100}
@@ -126,7 +122,7 @@ export function ConfigFormDialog({
               参数名称 *
             </label>
             <Input
-              className="border-input bg-background text-xs"
+              className="text-xs"
               id="cfg-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="例如 导出文件保留天数"
@@ -140,7 +136,7 @@ export function ConfigFormDialog({
               参数值 (configValue)
             </label>
             <Textarea
-              className="min-h-24 border-input bg-background p-2.5 font-mono text-xs"
+              className="min-h-24 p-2.5 font-mono text-xs"
               id="cfg-value"
               maxLength={4000}
               onChange={(event) => setConfigValue(event.target.value)}
@@ -177,7 +173,7 @@ export function ConfigFormDialog({
               备注
             </label>
             <Textarea
-              className="min-h-16 border-input bg-background p-2.5 text-xs"
+              className="min-h-16 p-2.5 text-xs"
               id="cfg-remark"
               maxLength={500}
               onChange={(event) => setRemark(event.target.value)}

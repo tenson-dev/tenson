@@ -661,6 +661,10 @@ export interface DataTableRowActionsProps<
   /**
    * Current TanStack Table v9 row instance, or a plain row record when used outside `<DataTable>`.
    */
+  /**
+   * Optional fallback rendered when a row has zero visible actions (e.g. a `"受保护"` label).
+   */
+  emptyContent?: ReactNode | ((row: TRow) => ReactNode);
   row: TRow;
   /**
    * Action list or per-row resolver returning actions and optional separators.
@@ -781,6 +785,7 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
   actions,
   align = "end",
   className,
+  emptyContent,
   maxInline = 0,
   row,
   triggerLabel,
@@ -790,7 +795,8 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
   const { inlineItems, menuEntries } = partitionRowActions(actions, row, Math.max(0, maxInline));
 
   if (inlineItems.length === 0 && menuEntries.length === 0) {
-    return null;
+    if (emptyContent === undefined) return null;
+    return typeof emptyContent === "function" ? emptyContent(row) : emptyContent;
   }
 
   return (
@@ -904,6 +910,10 @@ export interface CreateActionsColumnOptions<TData extends RowData = RowData> {
    */
   align?: "start" | "center" | "end";
   /**
+   * Optional fallback content when a row resolves zero visible actions (e.g. `"受保护"`).
+   */
+  emptyContent?: ReactNode | ((row: DataTableRow<TData>) => ReactNode);
+  /**
    * Allows hiding the actions column via `DataTableViewOptions`.
    * @default false
    */
@@ -934,6 +944,7 @@ export const createActionsColumn = <TData extends RowData>(
   const {
     actions,
     align = "end",
+    emptyContent,
     enableHiding = false,
     enableResizing = false,
     header,
@@ -948,6 +959,7 @@ export const createActionsColumn = <TData extends RowData>(
       <DataTableRowActions
         actions={actions}
         align={align}
+        emptyContent={emptyContent}
         maxInline={maxInline}
         row={row}
         triggerLabel={triggerLabel}

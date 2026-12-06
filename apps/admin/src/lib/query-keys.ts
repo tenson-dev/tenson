@@ -1,0 +1,84 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { ApiPaths } from "@workspace/api-client";
+
+export type ApiGetPath = {
+  [P in keyof ApiPaths]: ApiPaths[P] extends { get: unknown } ? P : never;
+}[keyof ApiPaths];
+
+export type ApiQueryKey = readonly ["get", ApiGetPath, ...(readonly unknown[])];
+export type AppQueryKey = ApiQueryKey | readonly ["authz"];
+
+export function apiQueryKey<P extends ApiGetPath>(path: P): readonly ["get", P];
+export function apiQueryKey<P extends ApiGetPath>(
+  path: P,
+  params: Record<string, unknown>,
+): readonly ["get", P, Record<string, unknown>];
+export function apiQueryKey<P extends ApiGetPath>(
+  path: P,
+  params?: Record<string, unknown>,
+): readonly ["get", P] | readonly ["get", P, Record<string, unknown>] {
+  return params === undefined ? (["get", path] as const) : (["get", path, params] as const);
+}
+
+export const AUTHZ_QUERY_KEY = ["authz"] as const satisfies AppQueryKey;
+export const DICT_LOOKUP_QUERY_KEY = [
+  "get",
+  "/api/dictionaries/by-code/{code}",
+] as const satisfies AppQueryKey;
+
+/**
+ * Single source of truth for OpenAPI-typed TanStack Query invalidation scopes.
+ * Every GET path is checked against `@workspace/api-client`'s generated `ApiPaths`, and
+ * cross-resource dependencies (e.g. User writes affecting Role counts and Online Sessions) are
+ * maintained here instead of duplicated across routes and dialogs.
+ */
+export const INVALIDATE_SCOPES = {
+  users: [
+    ["get", "/api/users"],
+    AUTHZ_QUERY_KEY,
+    ["get", "/api/roles"],
+    ["get", "/api/monitor/online"],
+  ],
+  departments: [
+    ["get", "/api/departments"],
+    AUTHZ_QUERY_KEY,
+    ["get", "/api/users"],
+    ["get", "/api/monitor/online"],
+  ],
+  roles: [["get", "/api/roles"], AUTHZ_QUERY_KEY],
+  dictionaryLookup: [DICT_LOOKUP_QUERY_KEY],
+  dictionaryTypes: [["get", "/api/dictionaries"], DICT_LOOKUP_QUERY_KEY],
+  dictionaryItems: [
+    ["get", "/api/dictionaries"],
+    ["get", "/api/dictionaries/{typeId}/items"],
+    DICT_LOOKUP_QUERY_KEY,
+  ],
+  configs: [
+    ["get", "/api/configs"],
+    ["get", "/api/configs/by-key/{key}"],
+  ],
+  notices: [
+    ["get", "/api/notices"],
+    ["get", "/api/notices/{id}"],
+    ["get", "/api/notices/inbox"],
+    ["get", "/api/notices/inbox/{id}"],
+  ],
+  jobs: [
+    ["get", "/api/monitor/jobs"],
+    ["get", "/api/monitor/job-logs"],
+  ],
+  jobLogs: [["get", "/api/monitor/job-logs"]],
+  online: [["get", "/api/monitor/online"]],
+  cache: [
+    ["get", "/api/monitor/cache/overview"],
+    ["get", "/api/monitor/cache/keys"],
+    ["get", "/api/monitor/cache/value"],
+  ],
+} as const satisfies Record<string, readonly AppQueryKey[]>;
+
+export function invalidateQueryScope(
+  queryClient: QueryClient,
+  keys: readonly AppQueryKey[],
+): Promise<void[]> {
+  return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}

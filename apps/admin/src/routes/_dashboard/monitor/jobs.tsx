@@ -21,7 +21,6 @@ import { Can } from "../../../components/can";
 import {
   type JobHandlerDescriptor,
   JobFormDialog,
-  SCHEDULED_JOBS_INVALIDATE_KEYS,
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
 import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
@@ -30,6 +29,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
 const EMPTY_JOBS: ScheduledJobItem[] = [];
@@ -135,7 +135,7 @@ function ScheduledJobsPage() {
           nextStatus === SCHEDULED_JOB_STATUSES.ENABLED
             ? `已恢复定时任务「${job.name}」并同步至 BullMQ 调度器`
             : `已暂停定时任务「${job.name}」并从 BullMQ 调度器移除`,
-        invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.jobs,
       },
     );
   };
@@ -150,7 +150,7 @@ function ScheduledJobsPage() {
       {
         fallbackError: "立即执行定时任务失败",
         successMessage: `已投递「${runTarget.name}」立即执行一次，稍后可在任务日志中查看结果`,
-        invalidateKeys: [["get", "/api/monitor/job-logs"]],
+        invalidateKeys: INVALIDATE_SCOPES.jobLogs,
         onSuccess: () => setRunConfirmOpen(false),
       },
     );
@@ -166,7 +166,7 @@ function ScheduledJobsPage() {
       {
         fallbackError: "删除定时任务失败",
         successMessage: `已删除定时任务「${deleteTarget.name}」并清理对应调度器`,
-        invalidateKeys: SCHEDULED_JOBS_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.jobs,
         onSuccess: () => setDeleteOpen(false),
       },
     );

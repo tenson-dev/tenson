@@ -16,12 +16,11 @@ import { toast } from "sonner";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { QueryErrorAlert } from "../query-error-alert";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleItem"];
-
-const USER_INVALIDATE_KEYS = [["get", "/api/users"], ["authz"]] as const;
 
 function toggleId(list: number[], id: number): number[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
@@ -71,7 +70,7 @@ export function CreateUserDialog({
       {
         fallbackError: "创建用户失败",
         successMessage: "用户创建成功",
-        invalidateKeys: USER_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.users,
         onSuccess: () => onOpenChange(false),
       },
     );
@@ -103,7 +102,6 @@ export function CreateUserDialog({
                 用户名
               </label>
               <Input
-                className="border-input bg-background"
                 id="user-create-username"
                 onChange={(event) => setUsername(event.target.value)}
                 required
@@ -115,7 +113,6 @@ export function CreateUserDialog({
                 姓名
               </label>
               <Input
-                className="border-input bg-background"
                 id="user-create-name"
                 onChange={(event) => setName(event.target.value)}
                 required
@@ -130,7 +127,6 @@ export function CreateUserDialog({
                 邮箱
               </label>
               <Input
-                className="border-input bg-background"
                 id="user-create-email"
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -158,7 +154,6 @@ export function CreateUserDialog({
               手机号（可选，AES-256-GCM 加密存储）
             </label>
             <Input
-              className="border-input bg-background"
               id="user-create-phone"
               onChange={(event) => setPhone(event.target.value)}
               placeholder="例如 13812348888"
@@ -253,7 +248,7 @@ export function EditUserDialog({
       {
         fallbackError: "更新用户失败",
         successMessage: "用户信息已更新，权限快照已同步刷新",
-        invalidateKeys: USER_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.users,
         onSuccess: onClose,
       },
     );
@@ -282,7 +277,6 @@ export function EditUserDialog({
                 姓名
               </label>
               <Input
-                className="border-input bg-background"
                 id="user-edit-name"
                 onChange={(event) => setName(event.target.value)}
                 required
@@ -294,7 +288,6 @@ export function EditUserDialog({
                 邮箱
               </label>
               <Input
-                className="border-input bg-background"
                 id="user-edit-email"
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -328,7 +321,6 @@ export function EditUserDialog({
               ) : null}
             </div>
             <Input
-              className="border-input bg-background"
               disabled={clearPhone}
               id="user-edit-phone"
               onChange={(event) => setPhone(event.target.value)}

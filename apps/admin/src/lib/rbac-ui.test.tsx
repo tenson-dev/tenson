@@ -1,11 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PERMISSIONS } from "@workspace/shared";
+import {
+  AUDIT_ACTION_MODULES,
+  PERMISSION_CATALOG,
+  PERMISSION_TYPES,
+  PERMISSIONS,
+} from "@workspace/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Can } from "../components/can";
 import { type AuthzMe, AuthzProvider, evaluatePermissionGuard } from "./authz";
-import { ADMIN_MENU_TREE, filterMenuTree, flattenAuthorizedMenus } from "./menu";
+import {
+  ADMIN_MENU_TREE,
+  filterMenuTree,
+  flattenAuthorizedMenus,
+  MENU_LEAF_KEYWORDS,
+} from "./menu";
 
 function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
   return {
@@ -21,13 +31,39 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
   };
 }
 
-describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission guard", () => {
-  it("recursively filters static sidebar menu tree and prunes empty parent directories", () => {
-    // 1. User with no permissions sees only Dashboard; empty "系统管理" directory is pruned
+describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guard", () => {
+  it("derives ADMIN_MENU_TREE from PERMISSION_CATALOG with complete keyword coverage", () => {
+    const catalogMenus = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU);
+    const superFlattened = flattenAuthorizedMenus(
+      ADMIN_MENU_TREE,
+      makeAuthz({ isSuperAdmin: true }),
+    );
+
+    expect(superFlattened[0]?.to).toBe("/");
+    expect(superFlattened.slice(1).map((item) => item.to)).toEqual(
+      catalogMenus.map((entry) => entry.routeKey),
+    );
+    expect(superFlattened.slice(1).map((item) => item.label)).toEqual(
+      catalogMenus.map((entry) => entry.name),
+    );
+
+    for (const item of superFlattened) {
+      expect(item.keywords.length).toBeGreaterThan(0);
+    }
+
+    // Ensure no orphaned keyword entries exist outside PERMISSION_CATALOG
+    const catalogRouteKeys = new Set(catalogMenus.map((entry) => entry.routeKey));
+    for (const routeKey of Object.keys(MENU_LEAF_KEYWORDS)) {
+      expect(catalogRouteKeys.has(routeKey)).toBe(true);
+    }
+  });
+
+  it("recursively filters sidebar menus and prunes empty parent directories", () => {
+    // 1. User with no permissions sees only Dashboard; empty directories are pruned
     const noPermTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz());
     expect(noPermTree.map((item) => item.id)).toEqual(["dashboard"]);
 
-    // 2. User with only system:user:list sees Dashboard + 系统管理 -> 用户管理 only
+    // 2. Single-permission user sees Dashboard + only the parent directory containing that leaf
     const userOnlyTree = filterMenuTree(
       ADMIN_MENU_TREE,
       makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] }),
@@ -35,57 +71,20 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
     expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "system"]);
     expect(userOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["system-users"]);
 
-    // 3. Super Admin sees full menu tree and full flattened Cmd+K items
-    const superTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true }));
-    expect(superTree.map((item) => item.id)).toEqual(["dashboard", "system", "logs", "monitor"]);
-    expect(superTree[1]?.children?.map((child) => child.id)).toEqual([
-      "system-departments",
-      "system-roles",
-      "system-users",
-      "system-dictionaries",
-      "system-configs",
-      "system-notices",
-    ]);
-    expect(superTree[2]?.children?.map((child) => child.id)).toEqual(["logs-audit", "logs-login"]);
-    expect(superTree[3]?.children?.map((child) => child.id)).toEqual([
-      "monitor-online",
-      "monitor-cache",
-      "monitor-server",
-      "monitor-jobs",
-      "monitor-job-logs",
-    ]);
-    expect(
-      flattenAuthorizedMenus(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true })).map((i) => i.to),
-    ).toEqual([
-      "/",
-      "/system/departments",
-      "/system/roles",
-      "/system/users",
-      "/system/dictionaries",
-      "/system/configs",
-      "/system/notices",
-      "/logs/audit",
-      "/logs/login",
-      "/monitor/online",
-      "/monitor/cache",
-      "/monitor/server",
-      "/monitor/jobs",
-      "/monitor/job-logs",
-    ]);
-
     const jobLogOnlyTree = filterMenuTree(
       ADMIN_MENU_TREE,
       makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LOG_LIST] }),
     );
     expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "monitor"]);
     expect(jobLogOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
+  });
 
-    const jobOnlyTree = filterMenuTree(
-      ADMIN_MENU_TREE,
-      makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LIST] }),
-    );
-    expect(jobOnlyTree.map((item) => item.id)).toEqual(["dashboard", "monitor"]);
-    expect(jobOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-jobs"]);
+  it("includes Scheduled Job and Queue Board prefixes in shared AUDIT_ACTION_MODULES", () => {
+    const values = AUDIT_ACTION_MODULES.map((item) => item.value);
+    expect(values).toContain("monitor:job:");
+    expect(values).toContain("monitor:queue:");
+    expect(values).toContain("system:dict:");
+    expect(values).toContain("system:config:");
   });
 
   it("renders <Can> children strictly according to effective permissions and mode", () => {

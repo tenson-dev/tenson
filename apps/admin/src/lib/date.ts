@@ -1,4 +1,4 @@
-import { format, formatDistanceToNow, isValid, parseISO } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
 
 function toValidDate(input: string | Date | null | undefined): Date | null {
@@ -14,12 +14,6 @@ export function formatDateTime(
   const date = toValidDate(input);
   if (!date) return "-";
   return format(date, pattern, { locale: zhCN });
-}
-
-export function formatRelativeTime(input: string | Date | null | undefined): string {
-  const date = toValidDate(input);
-  if (!date) return "-";
-  return formatDistanceToNow(date, { addSuffix: true, locale: zhCN });
 }
 
 /**

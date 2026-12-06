@@ -1,7 +1,9 @@
-import { type QueryKey, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { createApiClient } from "@workspace/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+
+import type { AppQueryKey } from "./query-keys";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
 
@@ -15,7 +17,7 @@ export interface ApiActionOptions<TData = unknown> {
   fallbackError: string;
   networkError?: string;
   successMessage?: string | ((data: TData | undefined) => string);
-  invalidateKeys?: readonly QueryKey[];
+  invalidateKeys?: readonly AppQueryKey[];
   /**
    * Invoked after a committed 2xx mutation only while the owning view is still mounted.
    */
@@ -25,7 +27,7 @@ export interface ApiActionOptions<TData = unknown> {
 export interface ApiActionPorts {
   notifyError: (message: string) => void;
   notifySuccess: (message: string) => void;
-  invalidateQueryKeys: (keys: readonly QueryKey[]) => Promise<void>;
+  invalidateQueryKeys: (keys: readonly AppQueryKey[]) => Promise<void>;
   /** Custom fetch adapter for testing or intercepting requests through the seam. */
   fetch?: typeof fetch;
   /** Guards post-success UI callbacks (`onSuccess`) against unmounted state updates. */

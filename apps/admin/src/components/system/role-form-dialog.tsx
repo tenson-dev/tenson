@@ -27,6 +27,7 @@ import {
 import { type SubmitEvent, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect } from "../dict-tag";
 
 export type RoleItem = ApiComponents["schemas"]["RoleItem"];
@@ -47,8 +48,6 @@ const DATA_SCOPE_SELECT_ITEMS = (
   value,
   label: `${label} (${value})`,
 }));
-
-const ROLE_INVALIDATE_KEYS = [["get", "/api/roles"], ["authz"]] as const;
 
 export function RoleFormDialog({
   open,
@@ -115,7 +114,7 @@ export function RoleFormDialog({
         {
           fallbackError: "更新角色失败",
           successMessage: "角色权限与数据范围已更新，关联用户无需重新登录即可生效",
-          invalidateKeys: ROLE_INVALIDATE_KEYS,
+          invalidateKeys: INVALIDATE_SCOPES.roles,
           onSuccess: () => onOpenChange(false),
         },
       );
@@ -137,7 +136,7 @@ export function RoleFormDialog({
       {
         fallbackError: "新增角色失败",
         successMessage: "角色创建成功",
-        invalidateKeys: ROLE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.roles,
         onSuccess: () => onOpenChange(false),
       },
     );
@@ -190,7 +189,6 @@ export function RoleFormDialog({
                 角色编码
               </label>
               <Input
-                className="border-input bg-background"
                 disabled={Boolean(editingRole)}
                 id="role-code"
                 onChange={(event) => setCode(event.target.value)}
@@ -204,7 +202,6 @@ export function RoleFormDialog({
                 角色名称
               </label>
               <Input
-                className="border-input bg-background"
                 id="role-name"
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如：部门经理"
@@ -226,7 +223,7 @@ export function RoleFormDialog({
                 }}
                 value={dataScope}
               >
-                <SelectTrigger className="w-full border-input bg-background" id="role-datascope">
+                <SelectTrigger className="w-full" id="role-datascope">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -4,12 +4,12 @@ import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@work
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
+  createActionsColumn,
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
-  DataTableRowActions,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
@@ -29,6 +29,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
 type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
@@ -36,7 +37,6 @@ type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 const EMPTY_ROLES: RoleItem[] = [];
 const EMPTY_PERMISSIONS: PermissionCatalogItem[] = [];
 const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
-const ROLE_INVALIDATE_KEYS = [["get", "/api/roles"], ["authz"]] as const;
 
 const roleStatusFilter = enumFilter(["active", "disabled"] as const);
 
@@ -110,7 +110,7 @@ function RolesPage() {
       {
         fallbackError: "删除角色失败",
         successMessage: `已删除角色「${deleteTarget.name}」`,
-        invalidateKeys: ROLE_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.roles,
         onSuccess: () => setDeleteOpen(false),
       },
     );
@@ -185,46 +185,42 @@ function RolesPage() {
         </span>
       ),
     },
-    {
-      id: "actions",
+    createActionsColumn<RoleItem>({
       header: "操作",
-      enableHiding: false,
-      enableSorting: false,
       size: 160,
-      cell: ({ row }) => {
+      maxInline: 1,
+      emptyContent: (row) =>
+        row.original.code === SUPER_ADMIN_ROLE_CODE ? (
+          <span className="text-xs text-muted-foreground">受保护</span>
+        ) : null,
+      actions: (row) => {
         if (row.original.code === SUPER_ADMIN_ROLE_CODE) {
-          return <span className="text-xs text-muted-foreground">受保护</span>;
+          return [];
         }
-        return (
-          <DataTableRowActions
-            actions={[
-              {
-                id: "edit",
-                label: "编辑权限",
-                hidden: !canUpdateRole,
-                onSelect: (targetRow) => {
-                  setEditingRole(targetRow.original);
-                  setDialogOpen(true);
-                },
-              },
-              { type: "separator" },
-              {
-                id: "delete",
-                label: "删除",
-                hidden: !canDeleteRole,
-                destructive: true,
-                onSelect: (targetRow) => {
-                  setDeleteTarget(targetRow.original);
-                  setDeleteOpen(true);
-                },
-              },
-            ]}
-            maxInline={1}
-            row={row}
-          />
-        );
+        return [
+          {
+            id: "edit",
+            label: "编辑权限",
+            hidden: !canUpdateRole,
+            onSelect: (targetRow) => {
+              setEditingRole(targetRow.original);
+              setDialogOpen(true);
+            },
+          },
+          { type: "separator" },
+          {
+            id: "delete",
+            label: "删除",
+            hidden: !canDeleteRole,
+            destructive: true,
+            onSelect: (targetRow) => {
+              setDeleteTarget(targetRow.original);
+              setDeleteOpen(true);
+            },
+          },
+        ];
       },
-    },
+    }),
   ];
 
   return (

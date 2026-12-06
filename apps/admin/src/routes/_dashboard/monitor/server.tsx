@@ -198,11 +198,7 @@ function ServerMonitorPage() {
             }}
             value={String(refreshIntervalMs)}
           >
-            <SelectTrigger
-              aria-label="自动刷新间隔"
-              className="border-input bg-background text-xs"
-              size="sm"
-            >
+            <SelectTrigger aria-label="自动刷新间隔" className="text-xs" size="sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

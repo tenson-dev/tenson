@@ -352,11 +352,7 @@ function JobLogsPage() {
                 }}
                 value={search.jobId !== undefined ? String(search.jobId) : ALL_JOBS_SENTINEL}
               >
-                <SelectTrigger
-                  aria-label="按定时任务筛选"
-                  className="w-48 border-input bg-background text-xs"
-                  size="sm"
-                >
+                <SelectTrigger aria-label="按定时任务筛选" className="w-48 text-xs" size="sm">
                   <SelectValue placeholder="全部定时任务" />
                 </SelectTrigger>
                 <SelectContent>

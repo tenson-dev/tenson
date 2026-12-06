@@ -15,6 +15,7 @@ import { type SubmitEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import {
   DEPARTMENT_SORT_ORDER_MAX,
   INTEGER_NUMBER_FORMAT,
@@ -23,8 +24,6 @@ import {
 import { DictSelect } from "../dict-tag";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
-
-const DEPARTMENT_INVALIDATE_KEYS = [["get", "/api/departments"], ["authz"]] as const;
 
 export function CreateDepartmentDialog({
   open,
@@ -67,7 +66,7 @@ export function CreateDepartmentDialog({
       {
         fallbackError: "新增部门失败",
         successMessage: "部门创建成功",
-        invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.departments,
         onSuccess: () => onOpenChange(false),
       },
     );
@@ -107,7 +106,6 @@ export function CreateDepartmentDialog({
               部门名称
             </label>
             <Input
-              className="border-input bg-background"
               id="dept-create-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="例如：华东研发部"
@@ -184,7 +182,7 @@ export function EditDepartmentDialog({
       {
         fallbackError: "更新部门失败",
         successMessage: "部门信息已更新",
-        invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.departments,
         onSuccess: onClose,
       },
     );
@@ -212,7 +210,6 @@ export function EditDepartmentDialog({
               部门名称
             </label>
             <Input
-              className="border-input bg-background"
               id="dept-edit-name"
               onChange={(event) => setName(event.target.value)}
               required
@@ -240,7 +237,7 @@ export function EditDepartmentDialog({
                 状态
               </label>
               <DictSelect
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                className="text-sm"
                 code={DICT_CODES.COMMON_STATUS}
                 id="dept-edit-status"
                 onChange={(nextStatus) => {
@@ -312,7 +309,7 @@ export function MoveDepartmentDialog({
       {
         fallbackError: "移动部门失败",
         successMessage: "部门移动成功，子树路径与权限快照已同步刷新",
-        invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        invalidateKeys: INVALIDATE_SCOPES.departments,
         onSuccess: onClose,
       },
     );
