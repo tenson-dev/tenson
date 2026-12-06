@@ -3996,6 +3996,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitor/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read throttled host CPU, memory, disk, and Node.js runtime telemetry */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host and Node.js process telemetry snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerMonitorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/stream": {
         parameters: {
             query?: never;
@@ -4680,6 +4734,62 @@ export interface components {
             namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
             prefix: string;
             clearedKeys: number;
+        };
+        ServerMonitorResponse: {
+            collectedAt: string;
+            cached: boolean;
+            cacheTtlMs: number;
+            host: {
+                hostname: string;
+                platform: string;
+                distro: string;
+                release: string;
+                arch: string;
+                uptimeSeconds: number;
+            };
+            cpu: {
+                manufacturer: string;
+                brand: string;
+                cores: number;
+                physicalCores: number;
+                speedGhz: number;
+                usagePercent: number;
+                userPercent: number;
+                systemPercent: number;
+                loadAvg: [
+                    number,
+                    number,
+                    number
+                ];
+            };
+            memory: {
+                totalBytes: number;
+                usedBytes: number;
+                freeBytes: number;
+                availableBytes: number;
+                usagePercent: number;
+            };
+            disks: components["schemas"]["ServerDiskItem"][];
+            nodeProcess: {
+                version: string;
+                pid: number;
+                uptimeSeconds: number;
+                rssBytes: number;
+                heapTotalBytes: number;
+                heapUsedBytes: number;
+                heapUsagePercent: number;
+                externalBytes: number;
+                arrayBuffersBytes: number;
+            };
+        };
+        ServerDiskItem: {
+            mount: string;
+            fs: string;
+            type: string;
+            sizeBytes: number;
+            usedBytes: number;
+            availableBytes: number;
+            usagePercent: number;
         };
     };
     responses: never;
