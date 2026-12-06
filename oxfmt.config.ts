@@ -19,6 +19,7 @@ export default defineConfig({
     "**/.tanstack/**",
     "**/.nitro/**",
     "**/.source/**",
+    "**/.agents/skills/**",
     "**/routeTree.gen.ts",
     "packages/api-client/src/generated/**",
     "packages/db/drizzle/**",
