@@ -29,7 +29,7 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../input-group";
 import { useDataTable } from "./context";
 import { getDataTableColumnLabel, type DataTableRow } from "./features";
-import { DEFAULT_DATA_TABLE_LABELS, type DataTableLabels } from "./labels";
+import { DATA_TABLE_LABELS, type DataTableLabels, type DataTableLocale } from "./labels";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
 const SEARCH_HEIGHT_CLASSES = { sm: "h-8", md: "h-9", lg: "h-10" } as const;
@@ -48,6 +48,8 @@ DataTableToolbar.displayName = "DataTableToolbar";
 export interface DataTableSearchInputProps {
   value: string;
   onValueChange: (value: string) => void;
+  /** Language for standalone search controls. Defaults to Chinese. */
+  locale?: DataTableLocale;
   labels?: Pick<DataTableLabels, "searchLabel" | "searchPlaceholder" | "clearSearch">;
   /**
    * Placeholder text shown when empty.
@@ -77,7 +79,8 @@ export const DataTableSearchInput = ({
   "aria-label": ariaLabel,
   className,
   debounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
-  labels = DEFAULT_DATA_TABLE_LABELS,
+  locale = "zh",
+  labels = DATA_TABLE_LABELS[locale],
   onValueChange,
   placeholder,
   size = "sm",
@@ -163,7 +166,7 @@ DataTableSearchInput.displayName = "DataTableSearchInput";
 
 export interface DataTableSearchProps extends Omit<
   DataTableSearchInputProps,
-  "value" | "onValueChange" | "labels"
+  "value" | "onValueChange" | "labels" | "locale"
 > {
   /** When omitted, the input binds to the table's global filter. */
   columnId?: string;

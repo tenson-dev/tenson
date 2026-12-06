@@ -20,7 +20,7 @@ import type {
   DataTableInstance,
   DataTableRow,
 } from "./features";
-import type { DataTableLabels } from "./labels";
+import type { DataTableLabels, DataTableLocale } from "./labels";
 
 export type DataTableDensity = "compact" | "default" | "comfortable";
 
@@ -278,7 +278,12 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
    */
   getRowClassName?: (row: DataTableRow<TData>) => string | undefined;
   /**
-   * Optional overrides for the table's default text and accessible labels.
+   * Language for the built-in text and accessible labels.
+   * @default "zh"
+   */
+  locale?: DataTableLocale;
+  /**
+   * Optional overrides for individual labels in the selected language.
    */
   labels?: Partial<DataTableLabels>;
   /**

@@ -23,7 +23,7 @@ import { DataTableContent } from "./data-table/content";
 import { DataTableProvider } from "./data-table/context";
 import { dataTableFeatures } from "./data-table/features";
 import type { DataTableFeatures, DataTableInstance } from "./data-table/features";
-import { DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
+import { DATA_TABLE_LABELS } from "./data-table/labels";
 import { DataTablePagination } from "./data-table/pagination";
 import {
   DataTableSearch,
@@ -138,6 +138,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     getRowClassName,
     labels: labelOverrides,
     loading = false,
+    locale = "zh",
     maxHeight,
     onRowClick,
     overscan = DEFAULT_OVERSCAN,
@@ -206,8 +207,8 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
   } = props;
 
   const labels = useMemo(
-    () => ({ ...DEFAULT_DATA_TABLE_LABELS, ...labelOverrides }),
-    [labelOverrides],
+    () => ({ ...DATA_TABLE_LABELS[locale], ...labelOverrides }),
+    [locale, labelOverrides],
   );
 
   const resolvedEstimateRowHeight = estimateRowHeight ?? DENSITY_ROW_HEIGHT_MAP[density];
@@ -534,7 +535,7 @@ export type {
   DataTableViewOptionsProps,
 } from "./data-table/toolbar";
 export { DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
-export type { DataTableLabels } from "./data-table/labels";
+export type { DataTableLabels, DataTableLocale } from "./data-table/labels";
 export type { DataTableDensity, DataTableOwnProps, DataTableProps } from "./data-table/types";
 
 // Re-export commonly used TanStack Table v9 utilities and state types so consumers
