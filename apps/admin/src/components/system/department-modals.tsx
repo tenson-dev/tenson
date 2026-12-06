@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { NumberInput } from "@workspace/ui/components/number-input";
 import { type SubmitEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -33,7 +34,7 @@ export function CreateDepartmentDialog({
 }) {
   const [parentId, setParentId] = useState<number | null>(defaultParentId);
   const [name, setName] = useState("");
-  const [sortOrder, setSortOrder] = useState("0");
+  const [sortOrder, setSortOrder] = useState<number | null>(0);
   const action = useApiAction();
   const mountedRef = useRef(true);
 
@@ -56,7 +57,7 @@ export function CreateDepartmentDialog({
           body: {
             parentId,
             name: name.trim(),
-            sortOrder: Number.parseInt(sortOrder, 10) || 0,
+            sortOrder: sortOrder ?? 0,
             status: "active",
           },
         }),
@@ -117,12 +118,12 @@ export function CreateDepartmentDialog({
             <label className="block text-sm font-medium" htmlFor="dept-create-sort">
               排序值（越小越靠前）
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              id="dept-create-sort"
+            <NumberInput
+              controls="stacked"
+              inputId="dept-create-sort"
               min={0}
-              onChange={(event) => setSortOrder(event.target.value)}
-              type="number"
+              onValueChange={setSortOrder}
+              smallStep={1}
               value={sortOrder}
             />
           </div>
@@ -154,7 +155,7 @@ export function EditDepartmentDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState(target?.name ?? "");
-  const [sortOrder, setSortOrder] = useState(String(target?.sortOrder ?? 0));
+  const [sortOrder, setSortOrder] = useState<number | null>(target?.sortOrder ?? 0);
   const [status, setStatus] = useState<"active" | "disabled">(target?.status ?? "active");
   const action = useApiAction();
   const mountedRef = useRef(true);
@@ -175,7 +176,7 @@ export function EditDepartmentDialog({
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
-            sortOrder: Number.parseInt(sortOrder, 10) || 0,
+            sortOrder: sortOrder ?? 0,
             ...(target.parentId !== null ? { status } : {}),
           },
         }),
@@ -223,12 +224,12 @@ export function EditDepartmentDialog({
             <label className="block text-sm font-medium" htmlFor="dept-edit-sort">
               排序值
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              id="dept-edit-sort"
+            <NumberInput
+              controls="stacked"
+              inputId="dept-edit-sort"
               min={0}
-              onChange={(event) => setSortOrder(event.target.value)}
-              type="number"
+              onValueChange={setSortOrder}
+              smallStep={1}
               value={sortOrder}
             />
           </div>
