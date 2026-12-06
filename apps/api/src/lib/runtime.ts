@@ -2,6 +2,7 @@ import type { AuthInstance } from "@workspace/auth/server";
 import type { Database } from "@workspace/db";
 import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
+import type { Redis } from "ioredis";
 
 import { createAuthMiddleware } from "../middlewares/auth";
 import { requirePermission } from "../middlewares/permission";
@@ -46,6 +47,7 @@ export function errorResponses<const T extends readonly ApiErrorStatus[]>(
 
 export interface ApiRuntime {
   db: Database;
+  redis: Redis;
   auth: AuthInstance;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
@@ -67,6 +69,7 @@ export interface ApiRuntime {
 
 export function createApiRuntime(deps: {
   db: Database;
+  redis: Redis;
   auth: AuthInstance;
   authzService: AuthzService;
 }): ApiRuntime {
@@ -85,6 +88,7 @@ export function createApiRuntime(deps: {
 
   return {
     db: deps.db,
+    redis: deps.redis,
     auth: deps.auth,
     authzService: deps.authzService,
     sessionGovernance,

@@ -1,10 +1,11 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { buildTree, flattenTreeWithFilter, PERMISSIONS } from "@workspace/shared";
+import { buildTree, DICT_CODES, flattenTreeWithFilter, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { DictTag } from "../../../components/dict-tag";
 import {
   CreateDepartmentDialog,
   type DepartmentItem,
@@ -221,15 +222,7 @@ function DepartmentsPage() {
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">{dept.sortOrder}</td>
                     <td className="px-4 py-2.5">
-                      <span
-                        className={
-                          dept.status === "active"
-                            ? "inline-flex rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700"
-                            : "inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700"
-                        }
-                      >
-                        {dept.status === "active" ? "启用" : "停用"}
-                      </span>
+                      <DictTag code={DICT_CODES.COMMON_STATUS} value={dept.status} />
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground">
                       {formatDateTime(dept.updatedAt)}

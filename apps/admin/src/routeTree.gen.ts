@@ -15,6 +15,7 @@ import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
+import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 import { Route as DashboardSystemUsersRouteImport } from './routes/_dashboard/system/users'
 
@@ -47,6 +48,12 @@ const DashboardSystemDepartmentsRoute =
     path: '/system/departments',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSystemDictionariesRoute =
+  DashboardSystemDictionariesRouteImport.update({
+    id: '/system/dictionaries',
+    path: '/system/dictionaries',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardSystemRolesRoute = DashboardSystemRolesRouteImport.update({
   id: '/system/roles',
   path: '/system/roles',
@@ -63,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
   '/system/departments': typeof DashboardSystemDepartmentsRoute
+  '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/users': typeof DashboardSystemUsersRoute
 }
@@ -71,6 +79,7 @@ export interface FileRoutesByTo {
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
   '/system/departments': typeof DashboardSystemDepartmentsRoute
+  '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/users': typeof DashboardSystemUsersRoute
 }
@@ -82,6 +91,7 @@ export interface FileRoutesById {
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
+  '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
   '/_dashboard/system/users': typeof DashboardSystemUsersRoute
 }
@@ -92,6 +102,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/403'
     | '/system/departments'
+    | '/system/dictionaries'
     | '/system/roles'
     | '/system/users'
   fileRoutesByTo: FileRoutesByTo
@@ -100,6 +111,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/403'
     | '/system/departments'
+    | '/system/dictionaries'
     | '/system/roles'
     | '/system/users'
   id:
@@ -110,6 +122,7 @@ export interface FileRouteTypes {
     | '/_dashboard/403'
     | '/_dashboard/'
     | '/_dashboard/system/departments'
+    | '/_dashboard/system/dictionaries'
     | '/_dashboard/system/roles'
     | '/_dashboard/system/users'
   fileRoutesById: FileRoutesById
@@ -163,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemDepartmentsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/dictionaries': {
+      id: '/_dashboard/system/dictionaries'
+      path: '/system/dictionaries'
+      fullPath: '/system/dictionaries'
+      preLoaderRoute: typeof DashboardSystemDictionariesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/roles': {
       id: '/_dashboard/system/roles'
       path: '/system/roles'
@@ -196,6 +216,7 @@ interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
+  DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
   DashboardSystemUsersRoute: typeof DashboardSystemUsersRoute
 }
@@ -204,6 +225,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
+  DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
   DashboardSystemUsersRoute: DashboardSystemUsersRoute,
 }

@@ -1,0 +1,522 @@
+import { type Database, schema } from "@workspace/db";
+import type { DictTagVariant } from "@workspace/shared";
+import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import type { Redis } from "ioredis";
+
+import { DomainError } from "../../lib/errors";
+import { deleteRedisKeysByPrefix } from "../../lib/redis";
+import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./schema";
+
+export const DICT_CACHE_PREFIX = "dict:type:";
+const DICT_CACHE_TTL_SECONDS = 3600;
+const DICT_EMPTY_CACHE_TTL_SECONDS = 300;
+
+export function dictTypeCacheKey(code: string): string {
+  return `${DICT_CACHE_PREFIX}${code.trim().toLowerCase()}`;
+}
+
+function toDictItemDto(row: schema.DictItemRow): DictDataItemDto {
+  return {
+    id: row.id,
+    dictTypeId: row.dictTypeId,
+    label: row.label,
+    value: row.value,
+    tagVariant: row.tagVariant,
+    sortOrder: row.sortOrder,
+    isDefault: row.isDefault,
+    status: row.status,
+    remark: row.remark,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function isValidPublicItemArray(value: unknown): value is DictPublicItemDto[] {
+  if (!Array.isArray(value)) return false;
+  return value.every(
+    (item) =>
+      typeof item === "object" &&
+      item !== null &&
+      typeof (item as Partial<DictPublicItemDto>).label === "string" &&
+      typeof (item as Partial<DictPublicItemDto>).value === "string" &&
+      typeof (item as Partial<DictPublicItemDto>).tagVariant === "string" &&
+      typeof (item as Partial<DictPublicItemDto>).sortOrder === "number" &&
+      typeof (item as Partial<DictPublicItemDto>).isDefault === "boolean",
+  );
+}
+
+export interface ListDictTypesInput {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  status?: "active" | "disabled";
+  sortBy: "id" | "code" | "name" | "createdAt";
+  sortOrder: "asc" | "desc";
+}
+
+export interface CreateDictTypeInput {
+  code: string;
+  name: string;
+  status: "active" | "disabled";
+  remark?: string | null;
+}
+
+export interface UpdateDictTypeInput {
+  name?: string;
+  status?: "active" | "disabled";
+  remark?: string | null;
+}
+
+export interface CreateDictItemInput {
+  label: string;
+  value: string;
+  tagVariant: DictTagVariant;
+  sortOrder: number;
+  isDefault: boolean;
+  status: "active" | "disabled";
+  remark?: string | null;
+}
+
+export interface UpdateDictItemInput {
+  label?: string;
+  value?: string;
+  tagVariant?: DictTagVariant;
+  sortOrder?: number;
+  isDefault?: boolean;
+  status?: "active" | "disabled";
+  remark?: string | null;
+}
+
+export function createDictionaryService(db: Database, redis: Redis) {
+  async function invalidateCode(code: string): Promise<void> {
+    await redis.del(dictTypeCacheKey(code));
+  }
+
+  async function hydrateDictTypes(rows: schema.DictTypeRow[]): Promise<DictTypeItemDto[]> {
+    if (rows.length === 0) return [];
+    const typeIds = rows.map((row) => row.id);
+    const counts = await db
+      .select({
+        dictTypeId: schema.sysDictData.dictTypeId,
+        itemCount: count(schema.sysDictData.id),
+      })
+      .from(schema.sysDictData)
+      .where(inArray(schema.sysDictData.dictTypeId, typeIds))
+      .groupBy(schema.sysDictData.dictTypeId);
+
+    const countByType = new Map<number, number>();
+    for (const row of counts) {
+      countByType.set(row.dictTypeId, Number(row.itemCount));
+    }
+
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      status: row.status,
+      remark: row.remark,
+      itemCount: countByType.get(row.id) ?? 0,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
+  return {
+    async getActiveItemsByCode(
+      rawCode: string,
+    ): Promise<{ code: string; items: DictPublicItemDto[] }> {
+      const code = rawCode.trim().toLowerCase();
+      const cacheKey = dictTypeCacheKey(code);
+      const cached = await redis.get(cacheKey);
+      if (cached !== null) {
+        try {
+          const parsed: unknown = JSON.parse(cached);
+          if (isValidPublicItemArray(parsed)) {
+            return { code, items: parsed };
+          }
+        } catch {
+          // Corrupted cache entry: recompute from PostgreSQL below.
+        }
+      }
+
+      const [dictType] = await db
+        .select({ id: schema.sysDictTypes.id, status: schema.sysDictTypes.status })
+        .from(schema.sysDictTypes)
+        .where(eq(schema.sysDictTypes.code, code))
+        .limit(1);
+
+      if (!dictType || dictType.status !== "active") {
+        await redis.set(cacheKey, JSON.stringify([]), "EX", DICT_EMPTY_CACHE_TTL_SECONDS);
+        return { code, items: [] };
+      }
+
+      const rows = await db
+        .select({
+          label: schema.sysDictData.label,
+          value: schema.sysDictData.value,
+          tagVariant: schema.sysDictData.tagVariant,
+          sortOrder: schema.sysDictData.sortOrder,
+          isDefault: schema.sysDictData.isDefault,
+        })
+        .from(schema.sysDictData)
+        .where(
+          and(
+            eq(schema.sysDictData.dictTypeId, dictType.id),
+            eq(schema.sysDictData.status, "active"),
+          ),
+        )
+        .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
+
+      await redis.set(cacheKey, JSON.stringify(rows), "EX", DICT_CACHE_TTL_SECONDS);
+      return { code, items: rows };
+    },
+
+    async listTypes(input: ListDictTypesInput) {
+      const conditions = [];
+      if (input.keyword && input.keyword.trim().length > 0) {
+        const pattern = `%${input.keyword.trim()}%`;
+        conditions.push(
+          or(ilike(schema.sysDictTypes.name, pattern), ilike(schema.sysDictTypes.code, pattern)),
+        );
+      }
+      if (input.status) {
+        conditions.push(eq(schema.sysDictTypes.status, input.status));
+      }
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const sortColumn =
+        input.sortBy === "createdAt"
+          ? schema.sysDictTypes.createdAt
+          : input.sortBy === "name"
+            ? schema.sysDictTypes.name
+            : input.sortBy === "code"
+              ? schema.sysDictTypes.code
+              : schema.sysDictTypes.id;
+      const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
+
+      const [totalResult, rows] = await Promise.all([
+        db.select({ total: count() }).from(schema.sysDictTypes).where(whereClause),
+        db
+          .select()
+          .from(schema.sysDictTypes)
+          .where(whereClause)
+          .orderBy(orderExpr, asc(schema.sysDictTypes.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+
+      return {
+        items: await hydrateDictTypes(rows),
+        total: Number(totalResult[0]?.total ?? 0),
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    },
+
+    async createType(input: CreateDictTypeInput): Promise<DictTypeItemDto> {
+      const normalizedCode = input.code.trim().toLowerCase();
+      const [existing] = await db
+        .select({ id: schema.sysDictTypes.id })
+        .from(schema.sysDictTypes)
+        .where(eq(schema.sysDictTypes.code, normalizedCode))
+        .limit(1);
+
+      if (existing) {
+        throw DomainError.conflict(`字典编码「${normalizedCode}」已存在`);
+      }
+
+      const [created] = await db
+        .insert(schema.sysDictTypes)
+        .values({
+          code: normalizedCode,
+          name: input.name.trim(),
+          status: input.status,
+          remark: input.remark?.trim() || null,
+        })
+        .returning();
+
+      if (!created) {
+        throw new Error("Failed to insert dictionary type");
+      }
+
+      await invalidateCode(created.code);
+      const hydrated = await hydrateDictTypes([created]);
+      return hydrated[0]!;
+    },
+
+    async updateType(id: number, input: UpdateDictTypeInput): Promise<DictTypeItemDto> {
+      const updated = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysDictTypes)
+          .where(eq(schema.sysDictTypes.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("字典不存在");
+        }
+
+        const [saved] = await tx
+          .update(schema.sysDictTypes)
+          .set({
+            ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+            ...(input.status !== undefined ? { status: input.status } : {}),
+            ...(input.remark !== undefined ? { remark: input.remark?.trim() || null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.sysDictTypes.id, locked.id))
+          .returning();
+
+        if (!saved) {
+          throw DomainError.notFound("字典不存在");
+        }
+        return saved;
+      });
+
+      await invalidateCode(updated.code);
+      const hydrated = await hydrateDictTypes([updated]);
+      return hydrated[0]!;
+    },
+
+    async removeType(id: number): Promise<{ deleted: true; id: number }> {
+      const removedCode = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysDictTypes)
+          .where(eq(schema.sysDictTypes.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("字典不存在");
+        }
+
+        const [child] = await tx
+          .select({ id: schema.sysDictData.id })
+          .from(schema.sysDictData)
+          .where(eq(schema.sysDictData.dictTypeId, locked.id))
+          .limit(1);
+
+        if (child) {
+          throw DomainError.conflict("该字典下仍存在字典项，请先删除全部字典项后再删除");
+        }
+
+        await tx.delete(schema.sysDictTypes).where(eq(schema.sysDictTypes.id, locked.id));
+        return locked.code;
+      });
+
+      await invalidateCode(removedCode);
+      return { deleted: true, id };
+    },
+
+    async refreshCache(): Promise<{ clearedKeys: number }> {
+      const clearedKeys = await deleteRedisKeysByPrefix(redis, DICT_CACHE_PREFIX);
+      return { clearedKeys };
+    },
+
+    async listItems(dictTypeId: number): Promise<DictDataItemDto[]> {
+      const [dictType] = await db
+        .select({ id: schema.sysDictTypes.id })
+        .from(schema.sysDictTypes)
+        .where(eq(schema.sysDictTypes.id, dictTypeId))
+        .limit(1);
+
+      if (!dictType) {
+        throw DomainError.notFound("字典不存在");
+      }
+
+      const rows = await db
+        .select()
+        .from(schema.sysDictData)
+        .where(eq(schema.sysDictData.dictTypeId, dictTypeId))
+        .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
+
+      return rows.map(toDictItemDto);
+    },
+
+    async createItem(dictTypeId: number, input: CreateDictItemInput): Promise<DictDataItemDto> {
+      const result = await db.transaction(async (tx) => {
+        const [parent] = await tx
+          .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
+          .from(schema.sysDictTypes)
+          .where(eq(schema.sysDictTypes.id, dictTypeId))
+          .for("update")
+          .limit(1);
+
+        if (!parent) {
+          throw DomainError.notFound("字典不存在");
+        }
+
+        const normalizedValue = input.value.trim();
+        const [duplicate] = await tx
+          .select({ id: schema.sysDictData.id })
+          .from(schema.sysDictData)
+          .where(
+            and(
+              eq(schema.sysDictData.dictTypeId, parent.id),
+              eq(schema.sysDictData.value, normalizedValue),
+            ),
+          )
+          .limit(1);
+
+        if (duplicate) {
+          throw DomainError.conflict(`字典值「${normalizedValue}」在当前字典下已存在`);
+        }
+
+        if (input.isDefault) {
+          await tx
+            .update(schema.sysDictData)
+            .set({ isDefault: false, updatedAt: new Date() })
+            .where(
+              and(
+                eq(schema.sysDictData.dictTypeId, parent.id),
+                eq(schema.sysDictData.isDefault, true),
+              ),
+            );
+        }
+
+        const [inserted] = await tx
+          .insert(schema.sysDictData)
+          .values({
+            dictTypeId: parent.id,
+            label: input.label.trim(),
+            value: normalizedValue,
+            tagVariant: input.tagVariant,
+            sortOrder: input.sortOrder,
+            isDefault: input.isDefault,
+            status: input.status,
+            remark: input.remark?.trim() || null,
+          })
+          .returning();
+
+        if (!inserted) {
+          throw new Error("Failed to insert dictionary item");
+        }
+
+        return { code: parent.code, item: inserted };
+      });
+
+      await invalidateCode(result.code);
+      return toDictItemDto(result.item);
+    },
+
+    async updateItem(
+      dictTypeId: number,
+      itemId: number,
+      input: UpdateDictItemInput,
+    ): Promise<DictDataItemDto> {
+      const result = await db.transaction(async (tx) => {
+        const [parent] = await tx
+          .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
+          .from(schema.sysDictTypes)
+          .where(eq(schema.sysDictTypes.id, dictTypeId))
+          .for("update")
+          .limit(1);
+
+        if (!parent) {
+          throw DomainError.notFound("字典不存在");
+        }
+
+        const [lockedItem] = await tx
+          .select()
+          .from(schema.sysDictData)
+          .where(
+            and(eq(schema.sysDictData.id, itemId), eq(schema.sysDictData.dictTypeId, parent.id)),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!lockedItem) {
+          throw DomainError.notFound("字典项不存在");
+        }
+
+        const normalizedValue = input.value !== undefined ? input.value.trim() : undefined;
+        if (normalizedValue !== undefined && normalizedValue !== lockedItem.value) {
+          const [duplicate] = await tx
+            .select({ id: schema.sysDictData.id })
+            .from(schema.sysDictData)
+            .where(
+              and(
+                eq(schema.sysDictData.dictTypeId, parent.id),
+                eq(schema.sysDictData.value, normalizedValue),
+              ),
+            )
+            .limit(1);
+          if (duplicate && duplicate.id !== lockedItem.id) {
+            throw DomainError.conflict(`字典值「${normalizedValue}」在当前字典下已存在`);
+          }
+        }
+
+        if (input.isDefault === true) {
+          await tx
+            .update(schema.sysDictData)
+            .set({ isDefault: false, updatedAt: new Date() })
+            .where(
+              and(
+                eq(schema.sysDictData.dictTypeId, parent.id),
+                eq(schema.sysDictData.isDefault, true),
+              ),
+            );
+        }
+
+        const [saved] = await tx
+          .update(schema.sysDictData)
+          .set({
+            ...(input.label !== undefined ? { label: input.label.trim() } : {}),
+            ...(normalizedValue !== undefined ? { value: normalizedValue } : {}),
+            ...(input.tagVariant !== undefined ? { tagVariant: input.tagVariant } : {}),
+            ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+            ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+            ...(input.status !== undefined ? { status: input.status } : {}),
+            ...(input.remark !== undefined ? { remark: input.remark?.trim() || null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.sysDictData.id, lockedItem.id))
+          .returning();
+
+        if (!saved) {
+          throw DomainError.notFound("字典项不存在");
+        }
+
+        return { code: parent.code, item: saved };
+      });
+
+      await invalidateCode(result.code);
+      return toDictItemDto(result.item);
+    },
+
+    async removeItem(dictTypeId: number, itemId: number): Promise<{ deleted: true; id: number }> {
+      const removedCode = await db.transaction(async (tx) => {
+        const [parent] = await tx
+          .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
+          .from(schema.sysDictTypes)
+          .where(eq(schema.sysDictTypes.id, dictTypeId))
+          .for("update")
+          .limit(1);
+
+        if (!parent) {
+          throw DomainError.notFound("字典不存在");
+        }
+
+        const deleted = await tx
+          .delete(schema.sysDictData)
+          .where(
+            and(eq(schema.sysDictData.id, itemId), eq(schema.sysDictData.dictTypeId, parent.id)),
+          )
+          .returning({ id: schema.sysDictData.id });
+
+        if (deleted.length === 0) {
+          throw DomainError.notFound("字典项不存在");
+        }
+
+        return parent.code;
+      });
+
+      await invalidateCode(removedCode);
+      return { deleted: true, id: itemId };
+    },
+  };
+}
+
+export type DictionaryService = ReturnType<typeof createDictionaryService>;

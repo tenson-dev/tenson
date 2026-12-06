@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
-import { buildTree, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
@@ -10,6 +10,7 @@ import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { DictSelect, DictTag } from "../../../components/dict-tag";
 import {
   type AssignableRole,
   CreateUserDialog,
@@ -234,15 +235,10 @@ function UsersPage() {
       header: "状态",
       enableSorting: false,
       cell: ({ row }) => (
-        <span
-          className={
-            row.original.banned
-              ? "inline-flex rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-700"
-              : "inline-flex rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700"
-          }
-        >
-          {row.original.banned ? "停用" : "正常"}
-        </span>
+        <DictTag
+          code={DICT_CODES.USER_STATUS}
+          value={row.original.banned ? "disabled" : "active"}
+        />
       ),
     },
     {
@@ -387,18 +383,16 @@ function UsersPage() {
                   placeholder="搜索用户名、姓名或邮箱..."
                   type="search"
                 />
-                <select
-                  aria-label="按用户状态筛选"
-                  className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
-                  onChange={(event) =>
-                    updateSearch({ page: 1, status: event.target.value || undefined })
+                <DictSelect
+                  allLabel="全部状态"
+                  ariaLabel="按用户状态筛选"
+                  code={DICT_CODES.USER_STATUS}
+                  includeAll
+                  onChange={(nextStatus) =>
+                    updateSearch({ page: 1, status: nextStatus || undefined })
                   }
                   value={search.status ?? ""}
-                >
-                  <option value="">全部状态</option>
-                  <option value="active">正常</option>
-                  <option value="disabled">停用</option>
-                </select>
+                />
                 <Button size="xs" type="submit" variant="outline">
                   搜索
                 </Button>

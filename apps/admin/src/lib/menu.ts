@@ -56,6 +56,13 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
         requiredPermission: PERMISSIONS.SYSTEM_USER_LIST,
         keywords: ["人员", "用户", "封禁", "重置密码", "user"],
       },
+      {
+        id: "system-dictionaries",
+        label: "数据字典",
+        to: "/system/dictionaries",
+        requiredPermission: PERMISSIONS.SYSTEM_DICT_LIST,
+        keywords: ["字典", "枚举", "标签", "dictionary", "dict"],
+      },
     ],
   },
 ] as const;

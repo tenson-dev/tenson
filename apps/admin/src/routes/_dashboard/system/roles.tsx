@@ -1,13 +1,14 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ApiComponents } from "@workspace/api-client";
-import { buildTree, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
+import { DictSelect, DictTag } from "../../../components/dict-tag";
 import {
   DATA_SCOPE_LABELS,
   type PermissionCatalogItem,
@@ -166,17 +167,7 @@ function RolesPage() {
       accessorKey: "status",
       header: "状态",
       enableSorting: false,
-      cell: ({ row }) => (
-        <span
-          className={
-            row.original.status === "active"
-              ? "inline-flex rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700"
-              : "inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700"
-          }
-        >
-          {row.original.status === "active" ? "启用" : "停用"}
-        </span>
-      ),
+      cell: ({ row }) => <DictTag code={DICT_CODES.COMMON_STATUS} value={row.original.status} />,
     },
     {
       accessorKey: "createdAt",
@@ -284,18 +275,14 @@ function RolesPage() {
               placeholder="搜索角色名称或编码..."
               type="search"
             />
-            <select
-              aria-label="按状态筛选"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
-              onChange={(event) =>
-                updateSearch({ page: 1, status: event.target.value || undefined })
-              }
+            <DictSelect
+              allLabel="全部状态"
+              ariaLabel="按状态筛选"
+              code={DICT_CODES.COMMON_STATUS}
+              includeAll
+              onChange={(nextStatus) => updateSearch({ page: 1, status: nextStatus || undefined })}
               value={search.status ?? ""}
-            >
-              <option value="">全部状态</option>
-              <option value="active">启用</option>
-              <option value="disabled">停用</option>
-            </select>
+            />
             <Button size="xs" type="submit" variant="outline">
               搜索
             </Button>
