@@ -9,7 +9,7 @@ import {
 } from "./table-search";
 
 describe("URL Search Params serialization & restoration for DataTable views", () => {
-  it("parses valid pagination, keyword, department, status, and sort parameters", () => {
+  it("parses valid pagination, keyword, department, status, isBuiltin, and sort parameters", () => {
     expect(
       parseTableSearchParams({
         page: "3",
@@ -17,6 +17,7 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
         keyword: "  alice  ",
         deptId: "12",
         status: "active",
+        isBuiltin: "true",
         sortBy: "createdAt",
         sortOrder: "asc",
       }),
@@ -26,6 +27,7 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
       keyword: "alice",
       deptId: 12,
       status: "active",
+      isBuiltin: "true",
       sortBy: "createdAt",
       sortOrder: "asc",
     });

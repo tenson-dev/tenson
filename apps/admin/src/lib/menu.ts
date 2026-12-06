@@ -63,6 +63,13 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
         requiredPermission: PERMISSIONS.SYSTEM_DICT_LIST,
         keywords: ["字典", "枚举", "标签", "dictionary", "dict"],
       },
+      {
+        id: "system-configs",
+        label: "系统参数",
+        to: "/system/configs",
+        requiredPermission: PERMISSIONS.SYSTEM_CONFIG_LIST,
+        keywords: ["参数", "配置", "全局设置", "config", "setting"],
+      },
     ],
   },
 ] as const;

@@ -8,6 +8,7 @@ export interface TableSearchParams {
   sortOrder: "asc" | "desc";
   deptId?: number;
   status?: string;
+  isBuiltin?: "true" | "false";
 }
 
 const DEFAULT_PAGE = 1;
@@ -47,6 +48,12 @@ export function parseTableSearchParams(
     typeof record.status === "string" && record.status.trim().length > 0
       ? record.status.trim()
       : undefined;
+  const isBuiltin =
+    record.isBuiltin === "true" || record.isBuiltin === true
+      ? ("true" as const)
+      : record.isBuiltin === "false" || record.isBuiltin === false
+        ? ("false" as const)
+        : undefined;
 
   return {
     page,
@@ -56,6 +63,7 @@ export function parseTableSearchParams(
     ...(sortBy ? { sortBy } : {}),
     ...(deptId !== undefined ? { deptId } : {}),
     ...(status ? { status } : {}),
+    ...(isBuiltin ? { isBuiltin } : {}),
   };
 }
 
@@ -67,6 +75,7 @@ export interface SerializedTableSearchParams {
   sortOrder?: "asc" | "desc";
   deptId?: number;
   status?: string;
+  isBuiltin?: "true" | "false";
 }
 
 export function serializeTableSearchParams(
@@ -91,6 +100,9 @@ export function serializeTableSearchParams(
   }
   if (params.status && params.status.trim().length > 0) {
     result.status = params.status.trim();
+  }
+  if (params.isBuiltin === "true" || params.isBuiltin === "false") {
+    result.isBuiltin = params.isBuiltin;
   }
   return result;
 }

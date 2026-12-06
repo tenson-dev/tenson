@@ -1,0 +1,169 @@
+import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { configCacheKey } from "./modules/configs/service";
+import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
+
+describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache invalidation & guards (Testcontainers PG 17 + Redis 7)", () => {
+  let harness: ApiTestHarness;
+  let admin: TestSession;
+  let rootDeptId: number;
+
+  beforeAll(async () => {
+    harness = await createApiTestHarness({ seed: true });
+    rootDeptId = harness.seeded!.rootDepartment.id;
+    admin = await harness.signIn("admin", "Admin123!");
+  });
+
+  afterAll(async () => {
+    await harness?.dispose();
+  });
+
+  it("reads seeded built-in configs via Redis cache, enforces built-in & unique guards, invalidates cache on writes, and refreshes via SCAN", async () => {
+    // 1. Seeded built-in configs appear in paginated list and populate Redis config:key:{key}
+    const listRes = await admin.request("/api/configs?isBuiltin=true");
+    expect(listRes.status).toBe(200);
+    const listPayload = (await listRes.json()) as {
+      items: Array<{ id: number; configKey: string; configValue: string; isBuiltin: boolean }>;
+      total: number;
+    };
+    const sysNameConfig = listPayload.items.find((item) => item.configKey === "sys.name");
+    expect(sysNameConfig).toBeDefined();
+    expect(sysNameConfig?.isBuiltin).toBe(true);
+
+    const byKey1 = await admin.request("/api/configs/by-key/sys.user.initPasswordMinLength");
+    expect(byKey1.status).toBe(200);
+    const byKeyBody1 = (await byKey1.json()) as { configKey: string; configValue: string };
+    expect(byKeyBody1.configKey).toBe("sys.user.initPasswordMinLength");
+    expect(byKeyBody1.configValue).toBe("8");
+    expect(await harness.redis.get(configCacheKey("sys.user.initPasswordMinLength"))).toBeTruthy();
+
+    // 2. Built-in System Config cannot be deleted, renamed, or downgraded to non-built-in
+    const deleteBuiltinRes = await admin.request(`/api/configs/${sysNameConfig!.id}`, {
+      method: "DELETE",
+    });
+    expect(deleteBuiltinRes.status).toBe(409);
+    expect(errorResponseSchema.parse(await deleteBuiltinRes.json()).code).toBe(
+      ERROR_CODES.CONFLICT,
+    );
+
+    const renameBuiltinRes = await admin.json(`/api/configs/${sysNameConfig!.id}`, "PATCH", {
+      configKey: "sys.name.renamed",
+    });
+    expect(renameBuiltinRes.status).toBe(409);
+
+    const downgradeBuiltinRes = await admin.json(`/api/configs/${sysNameConfig!.id}`, "PATCH", {
+      isBuiltin: false,
+    });
+    expect(downgradeBuiltinRes.status).toBe(409);
+
+    // 3. Updating built-in value succeeds and immediately invalidates Redis cache
+    const warmSysName = await admin.request("/api/configs/by-key/sys.name");
+    expect(warmSysName.status).toBe(200);
+    expect(await harness.redis.get(configCacheKey("sys.name"))).toBeTruthy();
+
+    const updateBuiltinRes = await admin.json(`/api/configs/${sysNameConfig!.id}`, "PATCH", {
+      configValue: "TanStack Admin Pro",
+    });
+    expect(updateBuiltinRes.status).toBe(200);
+    const updatedBuiltin = (await updateBuiltinRes.json()) as {
+      configValue: string;
+      updatedByName: string | null;
+    };
+    expect(updatedBuiltin.configValue).toBe("TanStack Admin Pro");
+    expect(updatedBuiltin.updatedByName).toBeTruthy();
+    expect(await harness.redis.get(configCacheKey("sys.name"))).toBeNull();
+
+    const afterUpdateLookup = await admin.request("/api/configs/by-key/sys.name");
+    expect(afterUpdateLookup.status).toBe(200);
+    expect(((await afterUpdateLookup.json()) as { configValue: string }).configValue).toBe(
+      "TanStack Admin Pro",
+    );
+
+    // 4. Create custom System Config, reject duplicate configKey (409), rename with dual cache invalidation, and delete
+    const createRes = await admin.json("/api/configs", "POST", {
+      configKey: "biz.order.autoCloseMinutes",
+      name: "订单自动关闭分钟数",
+      configValue: "30",
+      isBuiltin: false,
+      remark: "未支付订单超时自动关闭阈值",
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { id: number; configKey: string };
+
+    const dupRes = await admin.json("/api/configs", "POST", {
+      configKey: "biz.order.autoCloseMinutes",
+      name: "重复参数键",
+      configValue: "60",
+    });
+    expect(dupRes.status).toBe(409);
+    expect(errorResponseSchema.parse(await dupRes.json()).code).toBe(ERROR_CODES.CONFLICT);
+
+    // Warm custom key cache, then update configKey & value
+    const customLookup1 = await admin.request("/api/configs/by-key/biz.order.autoCloseMinutes");
+    expect(customLookup1.status).toBe(200);
+    expect(await harness.redis.get(configCacheKey("biz.order.autoCloseMinutes"))).toBeTruthy();
+
+    const patchCustomRes = await admin.json(`/api/configs/${created.id}`, "PATCH", {
+      configKey: "biz.order.timeoutMinutes",
+      configValue: "45",
+    });
+    expect(patchCustomRes.status).toBe(200);
+    expect(await harness.redis.get(configCacheKey("biz.order.autoCloseMinutes"))).toBeNull();
+    expect(await harness.redis.get(configCacheKey("biz.order.timeoutMinutes"))).toBeNull();
+
+    const oldKeyRes = await admin.request("/api/configs/by-key/biz.order.autoCloseMinutes");
+    expect(oldKeyRes.status).toBe(404);
+
+    const newKeyRes = await admin.request("/api/configs/by-key/biz.order.timeoutMinutes");
+    expect(newKeyRes.status).toBe(200);
+    expect(((await newKeyRes.json()) as { configValue: string }).configValue).toBe("45");
+
+    // 5. Manual refresh-cache clears all config:key:* keys via SCAN + DEL
+    const refreshRes = await admin.request("/api/configs/refresh-cache", { method: "POST" });
+    expect(refreshRes.status).toBe(200);
+    const refreshPayload = (await refreshRes.json()) as { clearedKeys: number };
+    expect(refreshPayload.clearedKeys).toBeGreaterThanOrEqual(2);
+    expect(await harness.redis.get(configCacheKey("sys.name"))).toBeNull();
+    expect(await harness.redis.get(configCacheKey("biz.order.timeoutMinutes"))).toBeNull();
+
+    // 6. Delete non-built-in config succeeds and clears cache
+    await admin.request("/api/configs/by-key/biz.order.timeoutMinutes");
+    expect(await harness.redis.get(configCacheKey("biz.order.timeoutMinutes"))).toBeTruthy();
+
+    const deleteCustomRes = await admin.request(`/api/configs/${created.id}`, {
+      method: "DELETE",
+    });
+    expect(deleteCustomRes.status).toBe(200);
+    expect(await harness.redis.get(configCacheKey("biz.order.timeoutMinutes"))).toBeNull();
+  });
+
+  it("enforces system:config:* permissions across read and write endpoints", async () => {
+    const createUserRes = await admin.json("/api/users", "POST", {
+      username: "cfg_guest",
+      name: "无参权员工",
+      email: "cfg_guest@example.com",
+      password: "Password123!",
+      deptId: rootDeptId,
+      roleIds: [],
+    });
+    expect(createUserRes.status).toBe(201);
+
+    const guest = await harness.signIn("cfg_guest", "Password123!");
+
+    expect((await guest.request("/api/configs")).status).toBe(403);
+    expect((await guest.request("/api/configs/by-key/sys.name")).status).toBe(403);
+    expect(
+      (
+        await guest.json("/api/configs", "POST", {
+          configKey: "blocked.key",
+          name: "被拒绝参数",
+          configValue: "1",
+        })
+      ).status,
+    ).toBe(403);
+    expect((await guest.request("/api/configs/refresh-cache", { method: "POST" })).status).toBe(
+      403,
+    );
+  });
+});

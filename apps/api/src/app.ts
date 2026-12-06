@@ -15,6 +15,7 @@ import { createApiRuntime } from "./lib/runtime";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
+import { createConfigsRoute } from "./modules/configs/route";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import { createHealthRoute } from "./modules/health/route";
@@ -138,6 +139,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createAuthzRoute(runtime));
   app.route("/", createDepartmentsRoute(runtime));
   app.route("/", createDictionariesRoute(runtime));
+  app.route("/", createConfigsRoute(runtime));
   app.route("/", createRolesRoute(runtime));
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));

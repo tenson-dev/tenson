@@ -14,6 +14,7 @@ import { Route as DashboardRouteRouteImport } from './routes/_dashboard/route'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
+import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
@@ -40,6 +41,11 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
 const Dashboard403Route = Dashboard403RouteImport.update({
   id: '/403',
   path: '/403',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardSystemConfigsRoute = DashboardSystemConfigsRouteImport.update({
+  id: '/system/configs',
+  path: '/system/configs',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSystemDepartmentsRoute =
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
+  '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
+  '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
@@ -90,6 +98,7 @@ export interface FileRoutesById {
   '/_auth/login': typeof AuthLoginRoute
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/': typeof DashboardIndexRoute
+  '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/403'
+    | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
     | '/system/roles'
@@ -110,6 +120,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/403'
+    | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
     | '/system/roles'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/_auth/login'
     | '/_dashboard/403'
     | '/_dashboard/'
+    | '/_dashboard/system/configs'
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
     | '/_dashboard/system/roles'
@@ -169,6 +181,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Dashboard403RouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/configs': {
+      id: '/_dashboard/system/configs'
+      path: '/system/configs'
+      fullPath: '/system/configs'
+      preLoaderRoute: typeof DashboardSystemConfigsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/departments': {
       id: '/_dashboard/system/departments'
       path: '/system/departments'
@@ -215,6 +234,7 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
@@ -224,6 +244,7 @@ interface DashboardRouteRouteChildren {
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
