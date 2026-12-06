@@ -8,10 +8,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import { toast } from "sonner";
 
-import { $api, apiFetchClient } from "../../lib/api";
+import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
@@ -44,14 +44,6 @@ export function CreateUserDialog({
   const [deptId, setDeptId] = useState<number | null>(defaultDeptId);
   const [roleIds, setRoleIds] = useState<number[]>([]);
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -59,10 +51,9 @@ export function CreateUserDialog({
       toast.error("新增用户必须选择归属部门");
       return;
     }
-    const ok = await action.run(
-      ({ idempotencyKey }) =>
-        apiFetchClient.POST("/api/users", {
-          headers: { "Idempotency-Key": idempotencyKey },
+    await action.run(
+      (api) =>
+        api.POST("/api/users", {
           body: {
             username: username.trim(),
             name: name.trim(),
@@ -77,11 +68,9 @@ export function CreateUserDialog({
         fallbackError: "创建用户失败",
         successMessage: "用户创建成功",
         invalidateKeys: USER_INVALIDATE_KEYS,
+        onSuccess: () => onOpenChange(false),
       },
     );
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
-    }
   };
 
   return (
@@ -240,14 +229,6 @@ export function EditUserDialog({
   const [deptId, setDeptId] = useState<number | null>(target?.deptId ?? null);
   const [roleIds, setRoleIds] = useState<number[]>(() => [...(target?.roleIds ?? [])]);
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -256,10 +237,9 @@ export function EditUserDialog({
       toast.error("归属部门不能为空");
       return;
     }
-    const ok = await action.run(
-      ({ idempotencyKey }) =>
-        apiFetchClient.PATCH("/api/users/{id}", {
-          headers: { "Idempotency-Key": idempotencyKey },
+    await action.run(
+      (api) =>
+        api.PATCH("/api/users/{id}", {
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
@@ -273,11 +253,9 @@ export function EditUserDialog({
         fallbackError: "更新用户失败",
         successMessage: "用户信息已更新，权限快照已同步刷新",
         invalidateKeys: USER_INVALIDATE_KEYS,
+        onSuccess: onClose,
       },
     );
-    if (ok && mountedRef.current) {
-      onClose();
-    }
   };
 
   return (
@@ -416,33 +394,22 @@ export function ResetPasswordDialog({
 }) {
   const [newPassword, setNewPassword] = useState("");
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!target) return;
-    const ok = await action.run(
-      ({ idempotencyKey }) =>
-        apiFetchClient.POST("/api/users/{id}/reset-password", {
-          headers: { "Idempotency-Key": idempotencyKey },
+    await action.run(
+      (api) =>
+        api.POST("/api/users/{id}/reset-password", {
           params: { path: { id: target.id } },
           body: { newPassword },
         }),
       {
         fallbackError: "重置密码失败",
         successMessage: `已重置用户「${target.name}」的登录密码`,
+        onSuccess: onClose,
       },
     );
-    if (ok && mountedRef.current) {
-      onClose();
-    }
   };
 
   return (

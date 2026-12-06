@@ -19,7 +19,7 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -127,9 +127,9 @@ function UsersPage() {
     if (confirmAction.kind === "status") {
       const target = confirmAction.user;
       const nextBanned = !target.banned;
-      const ok = await confirmApiAction.run(
-        () =>
-          apiFetchClient.POST("/api/users/{id}/status", {
+      await confirmApiAction.run(
+        (api) =>
+          api.POST("/api/users/{id}/status", {
             params: { path: { id: target.id } },
             body: {
               banned: nextBanned,
@@ -142,17 +142,17 @@ function UsersPage() {
             ? `已停用用户「${target.name}」并吊销其所有活跃会话`
             : `已启用用户「${target.name}」`,
           invalidateKeys: USER_INVALIDATE_KEYS,
+          onSuccess: () => setConfirmOpen(false),
         },
       );
-      if (ok) setConfirmOpen(false);
       return;
     }
 
     if (confirmAction.kind === "impersonate") {
       const target = confirmAction.user;
       await confirmApiAction.run(
-        () =>
-          apiFetchClient.POST("/api/users/{id}/impersonate", {
+        (api) =>
+          api.POST("/api/users/{id}/impersonate", {
             params: { path: { id: target.id } },
           }),
         {
@@ -170,18 +170,18 @@ function UsersPage() {
     }
 
     const target = confirmAction.user;
-    const ok = await confirmApiAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/users/{id}", {
+    await confirmApiAction.run(
+      (api) =>
+        api.DELETE("/api/users/{id}", {
           params: { path: { id: target.id } },
         }),
       {
         fallbackError: "删除用户失败",
         successMessage: `已删除用户「${target.name}」`,
         invalidateKeys: USER_INVALIDATE_KEYS,
+        onSuccess: () => setConfirmOpen(false),
       },
     );
-    if (ok) setConfirmOpen(false);
   };
 
   const columns: ColumnDef<UserItem, unknown>[] = [

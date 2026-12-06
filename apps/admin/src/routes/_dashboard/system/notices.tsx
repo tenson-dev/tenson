@@ -5,7 +5,7 @@ import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Can } from "../../../components/can";
 import { DictSelect, DictTag } from "../../../components/dict-tag";
@@ -15,7 +15,7 @@ import {
   type NoticeItem,
   NoticePreviewDialog,
 } from "../../../components/system/notice-modals";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -83,38 +83,28 @@ function NoticesPage() {
 
   const deleteAction = useApiAction();
   const publishAction = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const ok = await deleteAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/notices/{id}", {
+    await deleteAction.run(
+      (api) =>
+        api.DELETE("/api/notices/{id}", {
           params: { path: { id: deleteTarget.id } },
         }),
       {
         fallbackError: "删除通知公告失败",
         successMessage: `已删除通知公告「${deleteTarget.title}」`,
         invalidateKeys: NOTICE_INVALIDATE_KEYS,
+        onSuccess: () => setDeleteOpen(false),
       },
     );
-    if (ok && mountedRef.current) {
-      setDeleteOpen(false);
-    }
   };
 
   const handleTogglePublish = async (notice: NoticeItem) => {
     if (notice.status === NOTICE_STATUSES.PUBLISHED) {
       await publishAction.run(
-        () =>
-          apiFetchClient.POST("/api/notices/{id}/revoke", {
+        (api) =>
+          api.POST("/api/notices/{id}/revoke", {
             params: { path: { id: notice.id } },
           }),
         {
@@ -127,8 +117,8 @@ function NoticesPage() {
     }
 
     await publishAction.run(
-      () =>
-        apiFetchClient.POST("/api/notices/{id}/publish", {
+      (api) =>
+        api.POST("/api/notices/{id}/publish", {
           params: { path: { id: notice.id } },
         }),
       {

@@ -12,7 +12,6 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { CommandMenu } from "../../components/command-menu";
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { authClient } from "../../lib/auth-client";
@@ -124,17 +123,14 @@ function DashboardShell() {
   };
 
   const handleStopImpersonating = async () => {
-    await stopImpersonationAction.run(
-      () => apiFetchClient.POST("/api/sessions/stop-impersonating"),
-      {
-        fallbackError: "结束模拟登录失败",
-        successMessage: "已结束模拟登录，恢复原用户会话",
-        onSuccess: async () => {
-          queryClient.clear();
-          await router.invalidate();
-        },
+    await stopImpersonationAction.run((api) => api.POST("/api/sessions/stop-impersonating"), {
+      fallbackError: "结束模拟登录失败",
+      successMessage: "已结束模拟登录，恢复原用户会话",
+      onSuccess: async () => {
+        queryClient.clear();
+        await router.invalidate();
       },
-    );
+    });
   };
 
   const displayTarget = session.username ? `${session.name} (@${session.username})` : session.name;

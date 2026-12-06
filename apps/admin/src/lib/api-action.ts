@@ -1,6 +1,9 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
+import { createApiClient } from "@workspace/api-client";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+
+export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
 
 export interface ApiFetchResult<TData = unknown> {
   data?: TData;
@@ -8,15 +11,14 @@ export interface ApiFetchResult<TData = unknown> {
   response: Pick<Response, "ok"> & { status?: number };
 }
 
-export interface ApiActionRunContext {
-  idempotencyKey: string;
-}
-
 export interface ApiActionOptions<TData = unknown> {
   fallbackError: string;
   networkError?: string;
   successMessage?: string | ((data: TData | undefined) => string);
   invalidateKeys?: readonly QueryKey[];
+  /**
+   * Invoked after a committed 2xx mutation only while the owning view is still mounted.
+   */
   onSuccess?: (data: TData | undefined) => void | Promise<void>;
 }
 
@@ -24,15 +26,19 @@ export interface ApiActionPorts {
   notifyError: (message: string) => void;
   notifySuccess: (message: string) => void;
   invalidateQueryKeys: (keys: readonly QueryKey[]) => Promise<void>;
+  /** Custom fetch adapter for testing or intercepting requests through the seam. */
+  fetch?: typeof fetch;
+  /** Guards post-success UI callbacks (`onSuccess`) against unmounted state updates. */
+  isMounted?: () => boolean;
 }
 
 export interface IdempotencyKeyTracker {
-  acquire: () => string;
+  acquire: (fingerprint: string) => string;
   onOutcome: (outcome: { ok: boolean; status?: number; networkError?: boolean }) => void;
-  reset: () => void;
 }
 
 const DEFAULT_NETWORK_ERROR = "无法连接服务端，请检查网络后重试";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export function createIdempotencyKey(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -42,72 +48,108 @@ export function createIdempotencyKey(): string {
 }
 
 /**
- * Tracks a stable `Idempotency-Key` per user submission intent:
- * - Preserves the same key across retries after transient network disconnects, 408/429, or 5xx errors.
- * - Clears the key after 2xx success or deterministic 4xx client errors (so edited resubmissions get a fresh key).
+ * Tracks a stable `Idempotency-Key` bound to a request fingerprint (`method|url|body`):
+ * - Reuses the same key across retries of the identical request after network disconnects, 408/429, or 5xx.
+ * - Automatically rotates when the request target or payload changes, or after 2xx / deterministic 4xx.
  */
 export function createIdempotencyKeyTracker(
   keyGenerator: () => string = createIdempotencyKey,
 ): IdempotencyKeyTracker {
-  let activeKey: string | null = null;
+  let active: { fingerprint: string; key: string } | null = null;
 
   return {
-    acquire() {
-      if (!activeKey) {
-        activeKey = keyGenerator();
+    acquire(fingerprint: string) {
+      if (active && active.fingerprint === fingerprint) {
+        return active.key;
       }
-      return activeKey;
+      const key = keyGenerator();
+      active = { fingerprint, key };
+      return key;
     },
     onOutcome(outcome) {
       if (outcome.ok) {
-        activeKey = null;
+        active = null;
         return;
       }
       if (outcome.networkError) {
-        // Keep activeKey so retrying an uncertain network failure replays safely on the server.
         return;
       }
       const status = outcome.status;
       if (status !== undefined && (status >= 500 || status === 408 || status === 429)) {
-        // Keep activeKey across transient server/timeout/rate-limit retries.
         return;
       }
-      // Deterministic 4xx (validation, conflict, permission): clear so edited retries do not clash.
-      activeKey = null;
-    },
-    reset() {
-      activeKey = null;
+      active = null;
     },
   };
 }
 
 /**
- * Executes a typed OpenAPI mutation with uniform HTTP error reporting, network-disconnect
- * recovery, per-intent `Idempotency-Key` propagation, success toasts, and TanStack Query invalidation.
+ * Builds a typed OpenAPI fetch client that automatically injects an intent-scoped `Idempotency-Key`
+ * header on every mutating HTTP request (`POST`/`PUT`/`PATCH`/`DELETE`).
+ */
+export function createIdempotentApiClient(
+  tracker: IdempotencyKeyTracker,
+  baseFetch: typeof fetch = (...args) => globalThis.fetch(...args),
+  options?: { baseUrl?: string },
+): ApiFetchClient {
+  const customFetch: typeof fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const method = request.method.toUpperCase();
+
+    if (!MUTATING_METHODS.has(method)) {
+      return baseFetch(request);
+    }
+
+    if (request.headers.has("Idempotency-Key")) {
+      return baseFetch(request);
+    }
+
+    const bodyText = await request
+      .clone()
+      .text()
+      .catch(() => "");
+    const fingerprint = `${method}|${request.url}|${bodyText}`;
+    const idempotencyKey = tracker.acquire(fingerprint);
+
+    request.headers.set("Idempotency-Key", idempotencyKey);
+    return baseFetch(request);
+  };
+
+  return createApiClient({
+    fetch: customFetch,
+    ...(options?.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
+  }).fetchClient;
+}
+
+/**
+ * Executes a typed OpenAPI mutation with automatic `Idempotency-Key` injection, uniform HTTP error
+ * reporting, network-disconnect recovery, mounted-safe `onSuccess`, and TanStack Query invalidation.
  */
 export async function executeApiAction<TData = unknown>(
-  run: (context: ApiActionRunContext) => Promise<ApiFetchResult<TData>>,
+  run: (api: ApiFetchClient) => Promise<ApiFetchResult<TData>>,
   options: ApiActionOptions<TData>,
   ports: ApiActionPorts,
-  idempotencyTracker?: IdempotencyKeyTracker,
+  idempotencyTracker: IdempotencyKeyTracker = createIdempotencyKeyTracker(),
+  scopedClient?: ApiFetchClient,
 ): Promise<{ ok: true; data: TData | undefined } | { ok: false }> {
-  const idempotencyKey = idempotencyTracker ? idempotencyTracker.acquire() : createIdempotencyKey();
+  const client = scopedClient ?? createIdempotentApiClient(idempotencyTracker, ports.fetch);
+
   let result: ApiFetchResult<TData>;
   try {
-    result = await run({ idempotencyKey });
+    result = await run(client);
   } catch {
-    idempotencyTracker?.onOutcome({ ok: false, networkError: true });
+    idempotencyTracker.onOutcome({ ok: false, networkError: true });
     ports.notifyError(options.networkError ?? DEFAULT_NETWORK_ERROR);
     return { ok: false };
   }
 
   if (!result.response.ok) {
-    idempotencyTracker?.onOutcome({ ok: false, status: result.response.status });
+    idempotencyTracker.onOutcome({ ok: false, status: result.response.status });
     ports.notifyError(result.error?.message || options.fallbackError);
     return { ok: false };
   }
 
-  idempotencyTracker?.onOutcome({ ok: true, status: result.response.status });
+  idempotencyTracker.onOutcome({ ok: true, status: result.response.status });
 
   if (options.successMessage) {
     const message =
@@ -127,7 +169,7 @@ export async function executeApiAction<TData = unknown>(
     }
   }
 
-  if (options.onSuccess) {
+  if (options.onSuccess && (ports.isMounted ? ports.isMounted() : true)) {
     try {
       await options.onSuccess(result.data);
     } catch {
@@ -143,7 +185,10 @@ export function useApiAction() {
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const mountedRef = useRef(true);
-  const idempotencyTrackerRef = useRef<IdempotencyKeyTracker | null>(null);
+  const executorRef = useRef<{
+    tracker: IdempotencyKeyTracker;
+    client: ApiFetchClient;
+  } | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -153,15 +198,20 @@ export function useApiAction() {
   }, []);
 
   const run = async <TData = unknown>(
-    action: (context: ApiActionRunContext) => Promise<ApiFetchResult<TData>>,
+    action: (api: ApiFetchClient) => Promise<ApiFetchResult<TData>>,
     options: ApiActionOptions<TData>,
   ): Promise<boolean> => {
     if (pendingRef.current) {
       return false;
     }
-    if (!idempotencyTrackerRef.current) {
-      idempotencyTrackerRef.current = createIdempotencyKeyTracker();
+    if (!executorRef.current) {
+      const tracker = createIdempotencyKeyTracker();
+      executorRef.current = {
+        tracker,
+        client: createIdempotentApiClient(tracker),
+      };
     }
+
     pendingRef.current = true;
     setPending(true);
     try {
@@ -174,8 +224,10 @@ export function useApiAction() {
           invalidateQueryKeys: async (keys) => {
             await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
           },
+          isMounted: () => mountedRef.current,
         },
-        idempotencyTrackerRef.current ?? undefined,
+        executorRef.current.tracker,
+        executorRef.current.client,
       );
       return outcome.ok;
     } finally {
@@ -186,9 +238,5 @@ export function useApiAction() {
     }
   };
 
-  const resetIdempotencyKey = () => {
-    idempotencyTrackerRef.current?.reset();
-  };
-
-  return { pending, run, resetIdempotencyKey };
+  return { pending, run };
 }

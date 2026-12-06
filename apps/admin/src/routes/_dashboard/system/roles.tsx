@@ -15,7 +15,7 @@ import {
   RoleFormDialog,
   type RoleItem,
 } from "../../../components/system/role-form-dialog";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -96,20 +96,18 @@ function RolesPage() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const ok = await deleteAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/roles/{id}", {
+    await deleteAction.run(
+      (api) =>
+        api.DELETE("/api/roles/{id}", {
           params: { path: { id: deleteTarget.id } },
         }),
       {
         fallbackError: "删除角色失败",
         successMessage: `已删除角色「${deleteTarget.name}」`,
         invalidateKeys: ROLE_INVALIDATE_KEYS,
+        onSuccess: () => setDeleteOpen(false),
       },
     );
-    if (ok) {
-      setDeleteOpen(false);
-    }
   };
 
   const columns: ColumnDef<RoleItem, unknown>[] = [

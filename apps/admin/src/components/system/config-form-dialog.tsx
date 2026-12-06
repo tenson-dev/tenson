@@ -7,9 +7,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
@@ -34,60 +33,51 @@ export function ConfigFormDialog({
   const [isBuiltin, setIsBuiltin] = useState(editing?.isBuiltin ?? false);
   const [remark, setRemark] = useState(editing?.remark ?? "");
   const action = useApiAction();
-  const mountedRef = useRef(true);
 
   const isLockedBuiltin = Boolean(editing?.isBuiltin);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const ok = editing
-      ? await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.PATCH("/api/configs/{id}", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              params: { path: { id: editing.id } },
-              body: {
-                ...(isLockedBuiltin ? {} : { configKey: configKey.trim(), isBuiltin }),
-                name: name.trim(),
-                configValue,
-                remark: remark.trim() || null,
-              },
-            }),
-          {
-            fallbackError: "更新系统参数失败",
-            successMessage: "系统参数已更新，对应 Redis 缓存已刷新",
-            invalidateKeys: CONFIG_INVALIDATE_KEYS,
-          },
-        )
-      : await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.POST("/api/configs", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              body: {
-                configKey: configKey.trim(),
-                name: name.trim(),
-                configValue,
-                isBuiltin,
-                remark: remark.trim() || null,
-              },
-            }),
-          {
-            fallbackError: "新增系统参数失败",
-            successMessage: "系统参数创建成功",
-            invalidateKeys: CONFIG_INVALIDATE_KEYS,
-          },
-        );
-
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
+    if (editing) {
+      await action.run(
+        (api) =>
+          api.PATCH("/api/configs/{id}", {
+            params: { path: { id: editing.id } },
+            body: {
+              ...(isLockedBuiltin ? {} : { configKey: configKey.trim(), isBuiltin }),
+              name: name.trim(),
+              configValue,
+              remark: remark.trim() || null,
+            },
+          }),
+        {
+          fallbackError: "更新系统参数失败",
+          successMessage: "系统参数已更新，对应 Redis 缓存已刷新",
+          invalidateKeys: CONFIG_INVALIDATE_KEYS,
+          onSuccess: () => onOpenChange(false),
+        },
+      );
+      return;
     }
+
+    await action.run(
+      (api) =>
+        api.POST("/api/configs", {
+          body: {
+            configKey: configKey.trim(),
+            name: name.trim(),
+            configValue,
+            isBuiltin,
+            remark: remark.trim() || null,
+          },
+        }),
+      {
+        fallbackError: "新增系统参数失败",
+        successMessage: "系统参数创建成功",
+        invalidateKeys: CONFIG_INVALIDATE_KEYS,
+        onSuccess: () => onOpenChange(false),
+      },
+    );
   };
 
   return (

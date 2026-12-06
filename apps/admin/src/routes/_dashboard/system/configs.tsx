@@ -5,7 +5,7 @@ import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Can } from "../../../components/can";
 import {
@@ -13,7 +13,7 @@ import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -75,35 +75,25 @@ function SystemConfigsPage() {
 
   const deleteAction = useApiAction();
   const refreshAction = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const ok = await deleteAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/configs/{id}", {
+    await deleteAction.run(
+      (api) =>
+        api.DELETE("/api/configs/{id}", {
           params: { path: { id: deleteTarget.id } },
         }),
       {
         fallbackError: "删除系统参数失败",
         successMessage: `已删除系统参数「${deleteTarget.name}」`,
         invalidateKeys: CONFIG_INVALIDATE_KEYS,
+        onSuccess: () => setDeleteOpen(false),
       },
     );
-    if (ok && mountedRef.current) {
-      setDeleteOpen(false);
-    }
   };
 
   const handleRefreshCache = async () => {
-    await refreshAction.run(() => apiFetchClient.POST("/api/configs/refresh-cache"), {
+    await refreshAction.run((api) => api.POST("/api/configs/refresh-cache"), {
       fallbackError: "刷新系统参数缓存失败",
       successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 系统参数缓存`,
       invalidateKeys: CONFIG_INVALIDATE_KEYS,

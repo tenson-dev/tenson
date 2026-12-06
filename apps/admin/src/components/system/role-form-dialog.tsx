@@ -15,9 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { DictSelect } from "../dict-tag";
 
@@ -63,14 +62,6 @@ export function RoleFormDialog({
     ...(editingRole?.customDeptIds ?? []),
   ]);
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const togglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
     const affected = collectSubtreeValues(node, (item) => item.code).filter(
@@ -92,49 +83,48 @@ export function RoleFormDialog({
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const effectiveCustomDepts = dataScope === DATA_SCOPES.CUSTOM ? customDeptIds : [];
-    const ok = editingRole
-      ? await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.PATCH("/api/roles/{id}", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              params: { path: { id: editingRole.id } },
-              body: {
-                name: name.trim(),
-                status,
-                dataScope,
-                permissionCodes: permCodes,
-                customDeptIds: effectiveCustomDepts,
-              },
-            }),
-          {
-            fallbackError: "更新角色失败",
-            successMessage: "角色权限与数据范围已更新，关联用户无需重新登录即可生效",
-            invalidateKeys: ROLE_INVALIDATE_KEYS,
-          },
-        )
-      : await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.POST("/api/roles", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              body: {
-                code: code.trim().toLowerCase(),
-                name: name.trim(),
-                status,
-                dataScope,
-                permissionCodes: permCodes,
-                customDeptIds: effectiveCustomDepts,
-              },
-            }),
-          {
-            fallbackError: "新增角色失败",
-            successMessage: "角色创建成功",
-            invalidateKeys: ROLE_INVALIDATE_KEYS,
-          },
-        );
-
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
+    if (editingRole) {
+      await action.run(
+        (api) =>
+          api.PATCH("/api/roles/{id}", {
+            params: { path: { id: editingRole.id } },
+            body: {
+              name: name.trim(),
+              status,
+              dataScope,
+              permissionCodes: permCodes,
+              customDeptIds: effectiveCustomDepts,
+            },
+          }),
+        {
+          fallbackError: "更新角色失败",
+          successMessage: "角色权限与数据范围已更新，关联用户无需重新登录即可生效",
+          invalidateKeys: ROLE_INVALIDATE_KEYS,
+          onSuccess: () => onOpenChange(false),
+        },
+      );
+      return;
     }
+
+    await action.run(
+      (api) =>
+        api.POST("/api/roles", {
+          body: {
+            code: code.trim().toLowerCase(),
+            name: name.trim(),
+            status,
+            dataScope,
+            permissionCodes: permCodes,
+            customDeptIds: effectiveCustomDepts,
+          },
+        }),
+      {
+        fallbackError: "新增角色失败",
+        successMessage: "角色创建成功",
+        invalidateKeys: ROLE_INVALIDATE_KEYS,
+        onSuccess: () => onOpenChange(false),
+      },
+    );
   };
 
   const renderPermissionNodes = (nodes: readonly PermissionTreeNode[], depth: number) =>
