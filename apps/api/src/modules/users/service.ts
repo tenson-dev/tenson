@@ -14,6 +14,7 @@ import { type AuthzSnapshot, DATA_SCOPES, SUPER_ADMIN_ROLE_CODE } from "@workspa
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import {
   type AuthzService,
   loadRoleBindingsByRoleId,
@@ -413,8 +414,13 @@ export function createUserService(
       return this.getById(created.user.id, actor);
     },
 
-    async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
+    async update(
+      input: UpdateUserInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<UserItemDto> {
       const normalizedEmail = input.email?.trim().toLowerCase();
+      let beforeSnapshot: UserItemDto | null = null;
 
       await authzService.withTransaction(async (tx, invalidate) => {
         const [lockedUser] = await tx
@@ -433,6 +439,7 @@ export function createUserService(
         }
 
         const target = await assertTargetUserGovernable(input.id, actor, { source: tx });
+        beforeSnapshot = target;
 
         let effectiveDeptId = lockedUser.deptId;
         let effectiveDeptPath: string | null = null;
@@ -516,10 +523,16 @@ export function createUserService(
         invalidate.user(target.id);
       });
 
-      return this.getById(input.id, actor);
+      const updated = await this.getById(input.id, actor);
+      onAuditDiff?.({ before: beforeSnapshot, after: updated });
+      return updated;
     },
 
-    async updateStatus(input: UpdateUserStatusInput, actor: AuthzSnapshot): Promise<UserItemDto> {
+    async updateStatus(
+      input: UpdateUserStatusInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<UserItemDto> {
       if (input.id === actor.userId && input.banned) {
         throw DomainError.badRequest("不能停用当前登录的自己");
       }
@@ -540,12 +553,15 @@ export function createUserService(
       }
 
       await authzService.invalidateUser(target.id);
-      return this.getById(target.id, actor);
+      const updated = await this.getById(target.id, actor);
+      onAuditDiff?.({ before: target, after: updated });
+      return updated;
     },
 
     async resetPassword(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ success: true }> {
       const target = await assertTargetUserGovernable(input.id, actor);
 
@@ -555,6 +571,10 @@ export function createUserService(
         newPassword: input.newPassword,
       });
 
+      onAuditDiff?.({
+        before: { id: target.id, username: target.username },
+        after: { id: target.id, username: target.username, passwordReset: true },
+      });
       return { success: true };
     },
 
@@ -581,6 +601,7 @@ export function createUserService(
     async remove(
       input: DeleteUserRequest,
       actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ deleted: true; id: string }> {
       if (input.targetId === actor.userId) {
         throw DomainError.badRequest("不能删除当前登录的自己");
@@ -622,6 +643,7 @@ export function createUserService(
         invalidate.user(target.id);
       });
 
+      onAuditDiff?.({ before: target, after: null });
       return { deleted: true, id: target.id };
     },
   };

@@ -98,10 +98,13 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
       return input.map((item) => walk(item, depth + 1));
     }
 
+    const record = input as Record<string, unknown>;
+    const redactConfigValue =
+      typeof record.configKey === "string" && isSensitiveKey(record.configKey);
     const result: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(input as Record<string, unknown>)) {
+    for (const [key, entry] of Object.entries(record)) {
       if (entry === undefined) continue;
-      if (isSensitiveKey(key)) {
+      if (isSensitiveKey(key) || (redactConfigValue && key === "configValue")) {
         result[key] = REDACTED_VALUE;
       } else {
         result[key] = walk(entry, depth + 1);

@@ -3173,6 +3173,227 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/logs/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated Audit Log search with actor, Impersonation, action, and date range filters */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    action?: string;
+                    userId?: string;
+                    statusCode?: number;
+                    impersonatedOnly?: "true" | "false";
+                    startAt?: string;
+                    endAt?: string;
+                    sortBy?: "createdAt" | "durationMs" | "statusCode";
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated Audit Logs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListAuditLogsResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/audit/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audit Log detail including redacted request payload and before/after Diff */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Audit Log detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditLogDetail"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logs/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated Login Log search with username/IP keyword, status, and date range filters */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    status?: "success" | "failure";
+                    startAt?: string;
+                    endAt?: string;
+                    sortBy?: "createdAt" | "status";
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated Login Logs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListLoginLogsResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3644,6 +3865,59 @@ export interface components {
             /** @enum {boolean} */
             deleted: true;
             id: string;
+        };
+        ListAuditLogsResponse: {
+            items: components["schemas"]["AuditLogItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AuditLogItem: {
+            id: number;
+            userId: string | null;
+            userName: string | null;
+            username: string | null;
+            impersonatedBy: string | null;
+            impersonatedByName: string | null;
+            impersonatedByUsername: string | null;
+            sessionId: string | null;
+            action: string;
+            method: string;
+            path: string;
+            durationMs: number;
+            statusCode: number;
+            ip: string | null;
+            hasDiff: boolean;
+            createdAt: string;
+        };
+        AuditLogDetail: components["schemas"]["AuditLogItem"] & {
+            payload: components["schemas"]["AuditLogPayload"];
+        };
+        AuditLogPayload: {
+            request?: unknown;
+            before?: unknown;
+            after?: unknown;
+            meta?: {
+                [key: string]: unknown;
+            };
+        } | null;
+        ListLoginLogsResponse: {
+            items: components["schemas"]["LoginLogItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        LoginLogItem: {
+            id: number;
+            username: string;
+            userId: string | null;
+            userName: string | null;
+            /** @enum {string} */
+            status: "success" | "failure";
+            failReason: string | null;
+            ip: string | null;
+            userAgent: string | null;
+            createdAt: string;
         };
     };
     responses: never;

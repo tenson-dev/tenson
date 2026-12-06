@@ -34,5 +34,6 @@ export {
   withDataScope,
 } from "./data-scope";
 export { migrateDatabase } from "./migrate";
+export type { AuditLogPayload } from "./schema/audit-logs";
 export * as schema from "./schema/index";
 export { seedRbacCore, type SeedRbacCoreResult } from "./seed";

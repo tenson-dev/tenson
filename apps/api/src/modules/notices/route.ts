@@ -60,7 +60,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     path: "/api/notices/inbox/{id}/read",
     tags: ["Notices"],
     summary: "Idempotently mark a published Notice as read for the authenticated User",
-    middleware: runtime.guard(),
+    middleware: [...runtime.guard(), runtime.audit("system:notice:read")],
     request: { params: noticeIdParamSchema },
     responses: {
       200: {
@@ -109,7 +109,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     path: "/api/notices",
     tags: ["Notices"],
     summary: "Create a draft Notice with strict Tiptap JSON AST validation",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_CREATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_NOTICE_CREATE),
+      runtime.audit("system:notice:create"),
+    ],
     request: {
       body: {
         required: true,
@@ -130,7 +133,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     path: "/api/notices/{id}",
     tags: ["Notices"],
     summary: "Update a Notice with strict Tiptap JSON AST validation",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_NOTICE_UPDATE),
+      runtime.audit("system:notice:update"),
+    ],
     request: {
       params: noticeIdParamSchema,
       body: {
@@ -152,7 +158,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     path: "/api/notices/{id}/publish",
     tags: ["Notices"],
     summary: "Publish a draft Notice so all authenticated Users can read it",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_PUBLISH),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_NOTICE_PUBLISH),
+      runtime.audit("system:notice:publish"),
+    ],
     request: { params: noticeIdParamSchema },
     responses: {
       200: {
@@ -168,7 +177,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     path: "/api/notices/{id}/revoke",
     tags: ["Notices"],
     summary: "Revoke a published Notice back to draft status",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_PUBLISH),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_NOTICE_PUBLISH),
+      runtime.audit("system:notice:revoke"),
+    ],
     request: { params: noticeIdParamSchema },
     responses: {
       200: {
@@ -184,7 +196,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     path: "/api/notices/{id}",
     tags: ["Notices"],
     summary: "Delete a Notice and cascade its read receipts",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_NOTICE_DELETE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_NOTICE_DELETE),
+      runtime.audit("system:notice:delete"),
+    ],
     request: { params: noticeIdParamSchema },
     responses: {
       200: {

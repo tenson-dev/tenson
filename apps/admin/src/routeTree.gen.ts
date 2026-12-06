@@ -14,6 +14,8 @@ import { Route as DashboardRouteRouteImport } from './routes/_dashboard/route'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
+import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
+import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
 import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
@@ -42,6 +44,16 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
 const Dashboard403Route = Dashboard403RouteImport.update({
   id: '/403',
   path: '/403',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardLogsAuditRoute = DashboardLogsAuditRouteImport.update({
+  id: '/logs/audit',
+  path: '/logs/audit',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardLogsLoginRoute = DashboardLogsLoginRouteImport.update({
+  id: '/logs/login',
+  path: '/logs/login',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardSystemConfigsRoute = DashboardSystemConfigsRouteImport.update({
@@ -81,6 +93,8 @@ export interface FileRoutesByFullPath {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
+  '/logs/audit': typeof DashboardLogsAuditRoute
+  '/logs/login': typeof DashboardLogsLoginRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -92,6 +106,8 @@ export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
+  '/logs/audit': typeof DashboardLogsAuditRoute
+  '/logs/login': typeof DashboardLogsLoginRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -106,6 +122,8 @@ export interface FileRoutesById {
   '/_auth/login': typeof AuthLoginRoute
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/': typeof DashboardIndexRoute
+  '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
+  '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
   '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -119,6 +137,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/403'
+    | '/logs/audit'
+    | '/logs/login'
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
@@ -130,6 +150,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/403'
+    | '/logs/audit'
+    | '/logs/login'
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
@@ -143,6 +165,8 @@ export interface FileRouteTypes {
     | '/_auth/login'
     | '/_dashboard/403'
     | '/_dashboard/'
+    | '/_dashboard/logs/audit'
+    | '/_dashboard/logs/login'
     | '/_dashboard/system/configs'
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
@@ -191,6 +215,20 @@ declare module '@tanstack/react-router' {
       path: '/403'
       fullPath: '/403'
       preLoaderRoute: typeof Dashboard403RouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/logs/audit': {
+      id: '/_dashboard/logs/audit'
+      path: '/logs/audit'
+      fullPath: '/logs/audit'
+      preLoaderRoute: typeof DashboardLogsAuditRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/logs/login': {
+      id: '/_dashboard/logs/login'
+      path: '/logs/login'
+      fullPath: '/logs/login'
+      preLoaderRoute: typeof DashboardLogsLoginRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/system/configs': {
@@ -253,6 +291,8 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
+  DashboardLogsLoginRoute: typeof DashboardLogsLoginRoute
   DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
@@ -264,6 +304,8 @@ interface DashboardRouteRouteChildren {
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardLogsAuditRoute: DashboardLogsAuditRoute,
+  DashboardLogsLoginRoute: DashboardLogsLoginRoute,
   DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,

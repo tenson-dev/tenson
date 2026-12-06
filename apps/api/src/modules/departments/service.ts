@@ -3,6 +3,7 @@ import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import type { AuthzService } from "../authz/service";
 import type { DepartmentItemDto } from "./schema";
 
@@ -117,7 +118,12 @@ export function createDepartmentService(db: Database, authzService: AuthzService
       return toDepartmentDto(created);
     },
 
-    async update(input: UpdateDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
+    async update(
+      input: UpdateDepartmentInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<DepartmentItemDto> {
+      let beforeSnapshot: DepartmentItemDto | null = null;
       const updated = await authzService.withTransaction(
         async (tx, invalidate) => {
           const [existing] = await tx
@@ -138,6 +144,8 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           if (existing.parentId === null && input.status === "disabled") {
             throw DomainError.conflict("根部门不允许停用");
           }
+
+          beforeSnapshot = toDepartmentDto(existing);
 
           const [saved] = await tx
             .update(schema.sysDepartments)
@@ -163,7 +171,9 @@ export function createDepartmentService(db: Database, authzService: AuthzService
         { lockDeptTree: true },
       );
 
-      return toDepartmentDto(updated);
+      const dto = toDepartmentDto(updated);
+      onAuditDiff?.({ before: beforeSnapshot, after: dto });
+      return dto;
     },
 
     /**
@@ -172,10 +182,16 @@ export function createDepartmentService(db: Database, authzService: AuthzService
      * destination, PostgreSQL `ltree` cycle prevention (`<@`), single-statement `subpath`
      * splicing, and post-commit Redis Authorization Snapshot invalidation for the moved subtree.
      */
-    async move(input: MoveDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
+    async move(
+      input: MoveDepartmentInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<DepartmentItemDto> {
       if (input.id === input.targetParentId) {
         throw DomainError.conflict("不能将部门移动到自身下");
       }
+
+      let beforeSnapshot: DepartmentItemDto | null = null;
 
       const movedDept = await authzService.withTransaction(
         async (tx, invalidate) => {
@@ -210,6 +226,8 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           if (targetParent.status === "disabled") {
             throw DomainError.badRequest("不能将部门移动到已停用的部门下");
           }
+
+          beforeSnapshot = toDepartmentDto(dept);
 
           if (dept.parentId === targetParent.id) {
             return dept;
@@ -251,10 +269,18 @@ export function createDepartmentService(db: Database, authzService: AuthzService
         { lockDeptTree: true },
       );
 
-      return toDepartmentDto(movedDept);
+      const dto = toDepartmentDto(movedDept);
+      onAuditDiff?.({ before: beforeSnapshot, after: dto });
+      return dto;
     },
 
-    async remove(id: number, actor: AuthzSnapshot): Promise<{ deleted: true; id: number }> {
+    async remove(
+      id: number,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<{ deleted: true; id: number }> {
+      let beforeSnapshot: DepartmentItemDto | null = null;
+
       await authzService.withTransaction(
         async (tx, invalidate) => {
           const [dept] = await tx
@@ -296,6 +322,8 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.conflict("该部门下仍存在关联用户，请先调整用户所属部门");
           }
 
+          beforeSnapshot = toDepartmentDto(dept);
+
           // Capture Users holding CUSTOM Roles referencing this Department BEFORE ON DELETE CASCADE fires
           const customScopeUsers = await tx
             .select({ userId: schema.sysUserRoles.userId })
@@ -312,6 +340,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
         { lockDeptTree: true },
       );
 
+      onAuditDiff?.({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
   };

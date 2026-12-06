@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { setAuditDiff } from "../../middlewares/audit";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
   createRoleBodySchema,
@@ -85,7 +86,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles",
     tags: ["Roles"],
     summary: "Create a Role with Permissions and five-level Data Scope",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_ROLE_CREATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_ROLE_CREATE),
+      runtime.audit("system:role:create"),
+    ],
     request: {
       body: {
         required: true,
@@ -106,7 +110,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles/{id}",
     tags: ["Roles"],
     summary: "Update a Role and immediately invalidate affected Users' Authorization Snapshots",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_ROLE_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_ROLE_UPDATE),
+      runtime.audit("system:role:update"),
+    ],
     request: {
       params: roleIdParamSchema,
       body: {
@@ -128,7 +135,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles/{id}",
     tags: ["Roles"],
     summary: "Delete an unassigned non-built-in Role",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_ROLE_DELETE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_ROLE_DELETE),
+      runtime.audit("system:role:delete"),
+    ],
     request: { params: roleIdParamSchema },
     responses: {
       200: {
@@ -160,6 +170,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
     const created = await service.create(body, actor);
+    setAuditDiff(c, { before: null, after: created });
     return c.json(created, 201);
   });
 
@@ -167,14 +178,14 @@ export function createRolesRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.update({ id, ...body }, actor);
+    const updated = await service.update({ id, ...body }, actor, (diff) => setAuditDiff(c, diff));
     return c.json(updated, 200);
   });
 
   router.openapi(deleteRoleRoute, async (c) => {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
-    const result = await service.remove(id, actor);
+    const result = await service.remove(id, actor, (diff) => setAuditDiff(c, diff));
     return c.json(result, 200);
   });
 

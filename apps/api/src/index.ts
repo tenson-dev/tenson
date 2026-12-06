@@ -72,6 +72,7 @@ const app = createApp({
   redis,
   auth,
   captchaPublicConfig: captcha.publicConfig,
+  ...(trustedProxies ? { trustedProxies } : {}),
 });
 
 serve(

@@ -4,12 +4,18 @@ export interface TableSearchParams {
   page: number;
   pageSize: number;
   keyword?: string;
+  phone?: string;
   sortBy?: string;
   sortOrder: "asc" | "desc";
   deptId?: number;
   status?: string;
   isBuiltin?: "true" | "false";
   noticeType?: "notice" | "announcement";
+  action?: string;
+  impersonatedOnly?: "true" | "false";
+  statusCode?: number;
+  startAt?: string;
+  endAt?: string;
 }
 
 const DEFAULT_PAGE = 1;
@@ -39,6 +45,10 @@ export function parseTableSearchParams(
     typeof record.keyword === "string" && record.keyword.trim().length > 0
       ? record.keyword.trim()
       : undefined;
+  const phone =
+    typeof record.phone === "string" && record.phone.trim().length > 0
+      ? record.phone.trim()
+      : undefined;
   const sortBy =
     typeof record.sortBy === "string" && record.sortBy.trim().length > 0
       ? record.sortBy.trim()
@@ -59,17 +69,46 @@ export function parseTableSearchParams(
     record.noticeType === "notice" || record.noticeType === "announcement"
       ? record.noticeType
       : undefined;
+  const action =
+    typeof record.action === "string" && record.action.trim().length > 0
+      ? record.action.trim()
+      : undefined;
+  const impersonatedOnly =
+    record.impersonatedOnly === "true" || record.impersonatedOnly === true
+      ? ("true" as const)
+      : record.impersonatedOnly === "false" || record.impersonatedOnly === false
+        ? ("false" as const)
+        : undefined;
+  const parsedStatusCode = parseOptionalPositiveInt(record.statusCode);
+  const statusCode =
+    parsedStatusCode !== undefined && parsedStatusCode >= 100 && parsedStatusCode <= 599
+      ? parsedStatusCode
+      : undefined;
+  const startAt =
+    typeof record.startAt === "string" && record.startAt.trim().length > 0
+      ? record.startAt.trim()
+      : undefined;
+  const endAt =
+    typeof record.endAt === "string" && record.endAt.trim().length > 0
+      ? record.endAt.trim()
+      : undefined;
 
   return {
     page,
     pageSize,
     sortOrder,
     ...(keyword ? { keyword } : {}),
+    ...(phone ? { phone } : {}),
     ...(sortBy ? { sortBy } : {}),
     ...(deptId !== undefined ? { deptId } : {}),
     ...(status ? { status } : {}),
     ...(isBuiltin ? { isBuiltin } : {}),
     ...(noticeType ? { noticeType } : {}),
+    ...(action ? { action } : {}),
+    ...(impersonatedOnly ? { impersonatedOnly } : {}),
+    ...(statusCode !== undefined ? { statusCode } : {}),
+    ...(startAt ? { startAt } : {}),
+    ...(endAt ? { endAt } : {}),
   };
 }
 
@@ -77,12 +116,18 @@ export interface SerializedTableSearchParams {
   page?: number;
   pageSize?: number;
   keyword?: string;
+  phone?: string;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
   deptId?: number;
   status?: string;
   isBuiltin?: "true" | "false";
   noticeType?: "notice" | "announcement";
+  action?: string;
+  impersonatedOnly?: "true" | "false";
+  statusCode?: number;
+  startAt?: string;
+  endAt?: string;
 }
 
 export function serializeTableSearchParams(
@@ -97,6 +142,9 @@ export function serializeTableSearchParams(
   }
   if (params.keyword && params.keyword.trim().length > 0) {
     result.keyword = params.keyword.trim();
+  }
+  if (params.phone && params.phone.trim().length > 0) {
+    result.phone = params.phone.trim();
   }
   if (params.sortBy && params.sortBy.trim().length > 0) {
     result.sortBy = params.sortBy.trim();
@@ -113,6 +161,26 @@ export function serializeTableSearchParams(
   }
   if (params.noticeType === "notice" || params.noticeType === "announcement") {
     result.noticeType = params.noticeType;
+  }
+  if (params.action && params.action.trim().length > 0) {
+    result.action = params.action.trim();
+  }
+  if (params.impersonatedOnly === "true" || params.impersonatedOnly === "false") {
+    result.impersonatedOnly = params.impersonatedOnly;
+  }
+  if (
+    params.statusCode !== undefined &&
+    Number.isInteger(params.statusCode) &&
+    params.statusCode >= 100 &&
+    params.statusCode <= 599
+  ) {
+    result.statusCode = params.statusCode;
+  }
+  if (params.startAt && params.startAt.trim().length > 0) {
+    result.startAt = params.startAt.trim();
+  }
+  if (params.endAt && params.endAt.trim().length > 0) {
+    result.endAt = params.endAt.trim();
   }
   return result;
 }

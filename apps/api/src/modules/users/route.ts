@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { setAuditDiff } from "../../middlewares/audit";
 import {
   requireAuthContext,
   requireAuthzContext,
@@ -64,7 +65,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users",
     tags: ["Users"],
     summary: "Create a User assigned to a required Department and Roles",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_CREATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_CREATE),
+      runtime.audit("system:user:create"),
+    ],
     request: {
       body: {
         required: true,
@@ -86,7 +90,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     tags: ["Users"],
     summary:
       "Update User profile, transfer Department, or reassign Roles with immediate authz refresh",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_UPDATE),
+      runtime.audit("system:user:update"),
+    ],
     request: {
       params: userIdParamSchema,
       body: {
@@ -108,7 +115,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/status",
     tags: ["Users"],
     summary: "Enable or disable (ban) a User with zero-delay Session revocation",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_UPDATE),
+      runtime.audit("system:user:status"),
+    ],
     request: {
       params: userIdParamSchema,
       body: {
@@ -130,7 +140,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/reset-password",
     tags: ["Users"],
     summary: "Reset a User's password via Better Auth server API",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD),
+      runtime.audit("system:user:reset-password"),
+    ],
     request: {
       params: userIdParamSchema,
       body: {
@@ -152,7 +165,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/impersonate",
     tags: ["Users"],
     summary: "Start an audited Impersonation Session as the target User",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_IMPERSONATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_IMPERSONATE),
+      runtime.audit("system:user:impersonate"),
+    ],
     request: { params: userIdParamSchema },
     responses: {
       200: {
@@ -168,7 +184,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}",
     tags: ["Users"],
     summary: "Delete a User within caller's Data Scope and immediately revoke Sessions",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_DELETE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_DELETE),
+      runtime.audit("system:user:delete"),
+    ],
     request: { params: userIdParamSchema },
     responses: {
       200: {
@@ -197,6 +216,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
     const created = await service.create(body, actor);
+    setAuditDiff(c, { before: null, after: created });
     return c.json(created, 201);
   });
 
@@ -204,7 +224,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.update({ id, ...body }, actor);
+    const updated = await service.update({ id, ...body }, actor, (diff) => setAuditDiff(c, diff));
     return c.json(updated, 200);
   });
 
@@ -212,7 +232,11 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.updateStatus({ id, ...body, headers: c.req.raw.headers }, actor);
+    const updated = await service.updateStatus(
+      { id, ...body, headers: c.req.raw.headers },
+      actor,
+      (diff) => setAuditDiff(c, diff),
+    );
     return c.json(updated, 200);
   });
 
@@ -223,6 +247,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const result = await service.resetPassword(
       { id, newPassword, headers: c.req.raw.headers },
       actor,
+      (diff) => setAuditDiff(c, diff),
     );
     return c.json(result, 200);
   });
@@ -239,16 +264,28 @@ export function createUsersRoute(runtime: ApiRuntime) {
       },
       actor,
     );
+    const sessionDto = toCurrentSessionDto(impersonated);
+    setAuditDiff(c, {
+      meta: {
+        targetUserId: id,
+        targetUsername: sessionDto.username,
+        operatorUserId: authCtx.userId,
+      },
+    });
     for (const cookie of impersonated.setCookies) {
       c.header("Set-Cookie", cookie, { append: true });
     }
-    return c.json(toCurrentSessionDto(impersonated), 200);
+    return c.json(sessionDto, 200);
   });
 
   router.openapi(deleteUserRoute, async (c) => {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
-    const result = await service.remove({ targetId: id, headers: c.req.raw.headers }, actor);
+    const result = await service.remove(
+      { targetId: id, headers: c.req.raw.headers },
+      actor,
+      (diff) => setAuditDiff(c, diff),
+    );
     return c.json(result, 200);
   });
 

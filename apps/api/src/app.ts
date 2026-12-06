@@ -19,6 +19,7 @@ import { createConfigsRoute } from "./modules/configs/route";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import { createHealthRoute } from "./modules/health/route";
+import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
@@ -32,6 +33,7 @@ export interface AppDeps {
   auth: AuthInstance;
   authzService?: AuthzService;
   captchaPublicConfig?: PublicCaptchaConfig;
+  trustedProxies?: string[];
 }
 
 function extractPgErrorCode(err: unknown): string | null {
@@ -105,7 +107,13 @@ export function createApp(deps: AppDeps) {
   const app = createOpenAPIApp();
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
-  const runtime = createApiRuntime({ db, redis: deps.redis, auth: deps.auth, authzService });
+  const runtime = createApiRuntime({
+    db,
+    redis: deps.redis,
+    auth: deps.auth,
+    authzService,
+    trustedProxies: deps.trustedProxies,
+  });
 
   app.use("*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? randomUUID();
@@ -145,6 +153,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createRolesRoute(runtime));
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));
+  app.route("/", createLogsRoute(runtime));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(

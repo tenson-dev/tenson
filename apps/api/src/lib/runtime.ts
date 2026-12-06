@@ -4,6 +4,7 @@ import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
 import type { Redis } from "ioredis";
 
+import { createAuditMiddlewareFactory } from "../middlewares/audit";
 import { createAuthMiddleware } from "../middlewares/auth";
 import { requirePermission } from "../middlewares/permission";
 import type { AuthzService } from "../modules/authz/service";
@@ -65,6 +66,11 @@ export interface ApiRuntime {
    * even if the impersonated target User has been disabled.
    */
   impersonationEscapeGuard: () => MiddlewareHandler<AppBindings>[];
+  /**
+   * Route-local Audit Log middleware recording actor, Impersonation operator, redacted request,
+   * optional core-entity before/after Diff, duration, status code, and source IP into `sys_audit_logs`.
+   */
+  audit: (action: string) => MiddlewareHandler<AppBindings>;
 }
 
 export function createApiRuntime(deps: {
@@ -72,6 +78,7 @@ export function createApiRuntime(deps: {
   redis: Redis;
   auth: AuthInstance;
   authzService: AuthzService;
+  trustedProxies?: string[];
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
     auth: deps.auth,
@@ -85,6 +92,10 @@ export function createApiRuntime(deps: {
     allowBannedWhenImpersonating: true,
   });
   const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db);
+  const auditFactory = createAuditMiddlewareFactory({
+    db: deps.db,
+    trustedProxies: deps.trustedProxies,
+  });
 
   return {
     db: deps.db,
@@ -100,6 +111,9 @@ export function createApiRuntime(deps: {
     },
     impersonationEscapeGuard() {
       return [impersonationEscapeAuthMiddleware];
+    },
+    audit(action) {
+      return auditFactory(action);
     },
   };
 }
