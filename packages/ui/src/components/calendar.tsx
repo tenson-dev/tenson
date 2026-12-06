@@ -7,60 +7,131 @@ import { buttonVariants, type Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
+const DEFAULT_PREVIOUS_LABEL = "上个月";
+const DEFAULT_NEXT_LABEL = "下个月";
+const DEFAULT_MONTH_LABEL = "月份";
+const DEFAULT_YEAR_LABEL = "年份";
+
+export interface CalendarMonthsProps {
+  months?: number;
+  captionLayout?: "label" | "dropdown";
+  buttonVariant?: React.ComponentProps<typeof Button>["variant"];
+  weekdayFormat?: React.ComponentProps<typeof CalendarPrimitive.Calendar>["weekdayFormat"];
+  previousLabel?: string;
+  nextLabel?: string;
+  monthLabel?: string;
+  yearLabel?: string;
+  className?: string;
+}
+
+function CalendarMonths({
+  months = 1,
+  captionLayout = "label",
+  buttonVariant = "ghost",
+  weekdayFormat,
+  previousLabel = DEFAULT_PREVIOUS_LABEL,
+  nextLabel = DEFAULT_NEXT_LABEL,
+  monthLabel = DEFAULT_MONTH_LABEL,
+  yearLabel = DEFAULT_YEAR_LABEL,
+  className,
+}: CalendarMonthsProps) {
+  return (
+    <div
+      className={cn(
+        "relative flex flex-col gap-4 [--cell-radius:var(--radius-4xl)] [--cell-size:--spacing(8)] md:flex-row",
+        className,
+      )}
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1">
+        <CalendarPrimitive.CalendarPrevious
+          aria-label={previousLabel}
+          className={cn(
+            buttonVariants({ variant: buttonVariant }),
+            "pointer-events-auto z-10 size-(--cell-size) p-0 select-none data-disabled:opacity-50",
+          )}
+        >
+          <HugeiconsIcon
+            aria-hidden="true"
+            className="size-4"
+            icon={ArrowLeftIcon}
+            strokeWidth={2}
+          />
+        </CalendarPrimitive.CalendarPrevious>
+        <CalendarPrimitive.CalendarNext
+          aria-label={nextLabel}
+          className={cn(
+            buttonVariants({ variant: buttonVariant }),
+            "pointer-events-auto z-10 size-(--cell-size) p-0 select-none data-disabled:opacity-50",
+          )}
+        >
+          <HugeiconsIcon
+            aria-hidden="true"
+            className="size-4"
+            icon={ArrowRightIcon}
+            strokeWidth={2}
+          />
+        </CalendarPrimitive.CalendarNext>
+      </div>
+      {Array.from({ length: months }, (_, offset) => (
+        <CalendarMonth
+          captionLayout={captionLayout}
+          key={offset}
+          monthLabel={monthLabel}
+          months={months}
+          offset={offset}
+          shortWeekdays={weekdayFormat === undefined}
+          yearLabel={yearLabel}
+        />
+      ))}
+    </div>
+  );
+}
+
 function Calendar({
   className,
+  locale = "zh-CN",
   months = 1,
   showOutsideDays = true,
   captionLayout = "label",
   buttonVariant = "ghost",
   weekdayFormat,
+  previousLabel,
+  nextLabel,
+  monthLabel,
+  yearLabel,
   children,
   ...props
 }: React.ComponentProps<typeof CalendarPrimitive.Calendar> & {
   captionLayout?: "label" | "dropdown";
   buttonVariant?: React.ComponentProps<typeof Button>["variant"];
+  previousLabel?: string;
+  nextLabel?: string;
+  monthLabel?: string;
+  yearLabel?: string;
 }) {
   return (
     <CalendarPrimitive.Calendar
-      months={months}
-      showOutsideDays={showOutsideDays}
-      weekdayFormat={weekdayFormat}
       className={cn(
         "group/calendar w-fit bg-background p-3 [--cell-radius:var(--radius-4xl)] [--cell-size:--spacing(8)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
         className,
       )}
+      locale={locale}
+      months={months}
+      showOutsideDays={showOutsideDays}
+      weekdayFormat={weekdayFormat}
       {...props}
     >
       {children ?? (
-        <div className="relative flex flex-col gap-4 md:flex-row">
-          <div className="absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1">
-            <CalendarPrimitive.CalendarPrevious
-              className={cn(
-                buttonVariants({ variant: buttonVariant }),
-                "z-10 size-(--cell-size) p-0 select-none data-disabled:opacity-50",
-              )}
-            >
-              <HugeiconsIcon icon={ArrowLeftIcon} strokeWidth={2} className="size-4" />
-            </CalendarPrimitive.CalendarPrevious>
-            <CalendarPrimitive.CalendarNext
-              className={cn(
-                buttonVariants({ variant: buttonVariant }),
-                "z-10 size-(--cell-size) p-0 select-none data-disabled:opacity-50",
-              )}
-            >
-              <HugeiconsIcon icon={ArrowRightIcon} strokeWidth={2} className="size-4" />
-            </CalendarPrimitive.CalendarNext>
-          </div>
-          {Array.from({ length: months }, (_, offset) => (
-            <CalendarMonth
-              key={offset}
-              offset={offset}
-              months={months}
-              captionLayout={captionLayout}
-              shortWeekdays={weekdayFormat === undefined}
-            />
-          ))}
-        </div>
+        <CalendarMonths
+          buttonVariant={buttonVariant}
+          captionLayout={captionLayout}
+          monthLabel={monthLabel}
+          months={months}
+          nextLabel={nextLabel}
+          previousLabel={previousLabel}
+          weekdayFormat={weekdayFormat}
+          yearLabel={yearLabel}
+        />
       )}
     </CalendarPrimitive.Calendar>
   );
@@ -71,11 +142,15 @@ function CalendarMonth({
   months,
   captionLayout,
   shortWeekdays,
+  monthLabel,
+  yearLabel,
 }: {
   offset: number;
   months: number;
   captionLayout: "label" | "dropdown";
   shortWeekdays: boolean;
+  monthLabel: string;
+  yearLabel: string;
 }) {
   return (
     <CalendarPrimitive.CalendarGrid offset={offset} className="w-full border-collapse">
@@ -85,8 +160,8 @@ function CalendarMonth({
             <div className="flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)">
               {captionLayout === "dropdown" && offset === 0 ? (
                 <span className="flex h-(--cell-size) w-full items-center justify-center gap-1.5 text-sm font-medium">
-                  <CalendarDropdown kind="month" />
-                  <CalendarDropdown kind="year" />
+                  <CalendarDropdown kind="month" label={monthLabel} />
+                  <CalendarDropdown kind="year" label={yearLabel} />
                 </span>
               ) : offset === 0 ? (
                 <CalendarPrimitive.CalendarHeading
@@ -119,13 +194,13 @@ function CalendarMonth({
   );
 }
 
-function CalendarDropdown({ kind }: { kind: "month" | "year" }) {
+function CalendarDropdown({ kind, label }: { kind: "month" | "year"; label: string }) {
   const Select =
     kind === "month" ? CalendarPrimitive.CalendarMonthSelect : CalendarPrimitive.CalendarYearSelect;
 
   return (
     <Select
-      aria-label={kind === "month" ? "Month" : "Year"}
+      aria-label={label}
       className="absolute inset-0 bg-popover opacity-0"
       render={(props, state) => (
         <span className="relative rounded-(--cell-radius) border border-input has-focus:border-ring has-focus:ring-3 has-focus:ring-ring/30">
@@ -135,7 +210,12 @@ function CalendarDropdown({ kind }: { kind: "month" | "year" }) {
             className="flex h-8 items-center gap-1 rounded-(--cell-radius) pr-2 pl-3 text-sm font-medium select-none [&>svg]:size-3.5 [&>svg]:text-muted-foreground"
           >
             {state.options.find((option) => option.value === state.value)?.label ?? state.value}
-            <HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} className="size-4" />
+            <HugeiconsIcon
+              aria-hidden="true"
+              className="size-4"
+              icon={ArrowDownIcon}
+              strokeWidth={2}
+            />
           </span>
         </span>
       )}
@@ -186,4 +266,4 @@ function CalendarDay({
   );
 }
 
-export { Calendar, CalendarDay };
+export { Calendar, CalendarDay, CalendarMonths };

@@ -15,16 +15,16 @@ import {
   DataTableViewOptions,
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { Input } from "@workspace/ui/components/input";
 import { useState } from "react";
 
 import {
   AuditDiffSheet,
   getHttpStatusBadgeVariant,
 } from "../../../components/logs/audit-diff-sheet";
+import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
-import { formatDateTime, toLocalDateInputValue, toLocalDayBoundaryIso } from "../../../lib/date";
+import { formatDateTime } from "../../../lib/date";
 import {
   booleanStringFilter,
   defineTableSearch,
@@ -284,23 +284,10 @@ function AuditLogsPage() {
               />
               仅看模拟登录
             </label>
-            <Input
-              aria-label="开始日期"
-              className="h-8 w-auto text-xs md:text-xs"
-              onValueChange={(value) =>
-                updateSearch({ page: 1, startAt: toLocalDayBoundaryIso(value, "start") })
-              }
-              type="date"
-              value={toLocalDateInputValue(search.startAt)}
-            />
-            <Input
-              aria-label="结束日期"
-              className="h-8 w-auto text-xs md:text-xs"
-              onValueChange={(value) =>
-                updateSearch({ page: 1, endAt: toLocalDayBoundaryIso(value, "end") })
-              }
-              type="date"
-              value={toLocalDateInputValue(search.endAt)}
+            <LogDateRangeFilter
+              endAt={search.endAt}
+              onChange={(patch) => updateSearch({ page: 1, ...patch })}
+              startAt={search.startAt}
             />
           </div>
           <DataTableViewOptions />
