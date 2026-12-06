@@ -21,8 +21,12 @@ function createBooleanStringSchema(defaultValue: boolean) {
     .default(defaultValue);
 }
 
-const booleanStringSchema = createBooleanStringSchema(true);
-const optionalFalseBooleanSchema = createBooleanStringSchema(false);
+const booleanTrueDefaultSchema = createBooleanStringSchema(true);
+const booleanFalseDefaultSchema = createBooleanStringSchema(false);
+
+function emptyStringToUndefined(value: unknown): unknown {
+  return typeof value === "string" && value.trim() === "" ? undefined : value;
+}
 
 export const envSchema = z
   .object({
@@ -57,7 +61,7 @@ export const envSchema = z
     S3_BUCKET: z.string().min(1),
     S3_ACCESS_KEY: z.string().min(1),
     S3_SECRET_KEY: z.string().min(1),
-    S3_FORCE_PATH_STYLE: booleanStringSchema,
+    S3_FORCE_PATH_STYLE: booleanTrueDefaultSchema,
 
     CAPTCHA_PROVIDER: z.enum(["none", "turnstile", "altcha"]).default("turnstile"),
     TURNSTILE_SECRET_KEY: z.string().optional().default(""),
@@ -65,12 +69,18 @@ export const envSchema = z
     ALTCHA_HMAC_KEY: z.string().optional().default(""),
     TRUSTED_PROXIES: z.string().optional().default(""),
 
-    MAIL_PROVIDER: z.enum(["none", "resend", "smtp"]).default("none"),
+    MAIL_PROVIDER: z.preprocess(
+      emptyStringToUndefined,
+      z.enum(["none", "resend", "smtp"]).default("none"),
+    ),
     MAIL_FROM: z.string().trim().optional().default(""),
     RESEND_API_KEY: z.string().trim().optional().default(""),
     SMTP_HOST: z.string().trim().optional().default(""),
-    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
-    SMTP_SECURE: optionalFalseBooleanSchema,
+    SMTP_PORT: z.preprocess(
+      emptyStringToUndefined,
+      z.coerce.number().int().min(1).max(65535).default(587),
+    ),
+    SMTP_SECURE: booleanFalseDefaultSchema,
     SMTP_USER: z.string().trim().optional().default(""),
     SMTP_PASS: z.string().optional().default(""),
     JOB_ALERT_EMAIL_TO: z.string().trim().optional().default(""),

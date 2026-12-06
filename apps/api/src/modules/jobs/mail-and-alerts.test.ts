@@ -35,8 +35,13 @@ const SAMPLE_FAILURE_EVENT: JobFinalFailureEvent = {
 };
 
 describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert formatting", () => {
-  it("parses optional mail env vars with safe degraded defaults without blocking startup", () => {
-    const parsed = parseEnv(BASE_ENV);
+  it("parses optional mail env vars (including empty strings) with safe degraded defaults", () => {
+    const parsed = parseEnv({
+      ...BASE_ENV,
+      MAIL_PROVIDER: "",
+      SMTP_PORT: "",
+      SMTP_SECURE: "",
+    });
     expect(parsed.MAIL_PROVIDER).toBe("none");
     expect(parsed.SMTP_PORT).toBe(587);
     expect(parsed.SMTP_SECURE).toBe(false);
@@ -131,11 +136,38 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     expect(failedSmtp.provider).toBe("smtp");
     expect(failedSmtp.reason).not.toContain("smtp_pw_999");
     expect(logSpy).toHaveBeenCalledTimes(1);
+
+    // Bounded timeout protects Worker slots from hanging mail servers
+    const hangingAdapter = createMailNotificationAdapter(
+      {
+        provider: "resend",
+        from: "alerts@example.com",
+        resendApiKey: "re_test_key",
+        timeoutMs: 100,
+      },
+      {
+        createResendClient: () => ({
+          emails: { send: () => new Promise(() => undefined) },
+        }),
+        logger: logSpy,
+      },
+    );
+    const timedOut = await hangingAdapter.sendMail({
+      to: ["ops@example.com"],
+      subject: "Hang test",
+      text: "Body",
+    });
+    expect(timedOut.delivered).toBe(false);
+    expect(timedOut.reason).toContain("超时");
   });
 
-  it("formats sanitized and truncated Scheduled Job failure alerts and never throws from alert handler", async () => {
-    const formatted = formatJobFailureAlert(SAMPLE_FAILURE_EVENT);
-    expect(formatted.subject).toContain("每日对账同步");
+  it("formats sanitized and truncated Scheduled Job failure alerts, strips newlines from subject, and never throws", async () => {
+    const formatted = formatJobFailureAlert({
+      ...SAMPLE_FAILURE_EVENT,
+      jobName: "每日对账\r\n注入标题",
+    });
+    expect(formatted.subject).not.toMatch(/[\r\n]/);
+    expect(formatted.subject).toContain("每日对账 注入标题");
     expect(formatted.subject).toContain("#42");
     expect(formatted.text).toContain("finance");
     expect(formatted.text).toContain("system.health-check");

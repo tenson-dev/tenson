@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { createMailNotificationAdapter } from "./lib/mail";
+import { createMailNotificationAdapter, type StructuredNotificationLogEntry } from "./lib/mail";
 import { createJobFailureAlertHandler } from "./modules/jobs/alerts";
 import {
   BUILTIN_JOB_HANDLER_KEYS,
@@ -47,7 +47,7 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
 
   it("stays silent on intermediate retries, emits exactly one degraded structured-log alert after exhaustion, and keeps Worker healthy", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
-    const degradedLogs: Array<Record<string, unknown>> = [];
+    const degradedLogs: StructuredNotificationLogEntry[] = [];
 
     const mailer = createMailNotificationAdapter(
       { provider: "none", from: "" },

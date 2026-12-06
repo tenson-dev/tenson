@@ -2,10 +2,9 @@ import { createDb, createDbPool } from "@workspace/db";
 
 import { parseEnv } from "./env";
 import { loadWorkspaceEnvFile } from "./lib/env-loader";
-import { createMailNotificationAdapterFromEnv, parseEmailRecipients } from "./lib/mail";
 import { createRedisClient } from "./lib/redis";
 import { createJobsModule } from "./modules/jobs";
-import { createJobFailureAlertHandler } from "./modules/jobs/alerts";
+import { createJobFailureAlertHandlerFromEnv } from "./modules/jobs/alerts";
 
 /**
  * Standalone BullMQ Worker process entrypoint.
@@ -29,13 +28,8 @@ try {
   console.error("[worker] failed to reconcile Scheduled Jobs on startup", error);
 }
 
-const mailer = createMailNotificationAdapterFromEnv(env);
-const alertRecipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
 const workerHandle = jobsModule.startWorker({
-  onFinalFailure: createJobFailureAlertHandler({
-    mailer,
-    recipients: alertRecipients,
-  }),
+  onFinalFailure: createJobFailureAlertHandlerFromEnv(env),
 });
 await workerHandle.waitUntilReady();
 console.info("[worker] Scheduled Jobs Worker ready and listening for jobs");

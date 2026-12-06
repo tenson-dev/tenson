@@ -7,6 +7,8 @@ import type { ApiEnv } from "../env";
 export type MailProviderKind = "none" | "resend" | "smtp";
 export type EffectiveMailProvider = "resend" | "smtp" | "log";
 
+export const DEFAULT_MAIL_SEND_TIMEOUT_MS = 10_000;
+
 export interface MailMessage {
   readonly to: readonly string[];
   readonly subject: string;
@@ -33,6 +35,7 @@ export interface MailNotificationConfig {
   readonly provider: MailProviderKind;
   readonly from: string;
   readonly resendApiKey?: string;
+  readonly timeoutMs?: number;
   readonly smtp?: {
     readonly host: string;
     readonly port: number;
@@ -42,7 +45,18 @@ export interface MailNotificationConfig {
   };
 }
 
-export type StructuredMailLogger = (entry: Record<string, unknown>) => void;
+export interface StructuredNotificationLogEntry {
+  readonly level: "warn" | "error";
+  readonly event: string;
+  readonly reason?: string;
+  readonly provider?: EffectiveMailProvider;
+  readonly to?: readonly string[];
+  readonly subject?: string;
+  readonly text?: string;
+  readonly [key: string]: unknown;
+}
+
+export type StructuredNotificationLogger = (entry: StructuredNotificationLogEntry) => void;
 
 interface ResendClientLike {
   emails: {
@@ -67,10 +81,11 @@ interface SmtpTransportLike {
 }
 
 export interface CreateMailAdapterDeps {
-  readonly logger?: StructuredMailLogger;
+  readonly logger?: StructuredNotificationLogger;
   readonly createResendClient?: (apiKey: string) => ResendClientLike;
   readonly createSmtpTransport?: (
     config: NonNullable<MailNotificationConfig["smtp"]>,
+    timeoutMs: number,
   ) => SmtpTransportLike;
 }
 
@@ -83,13 +98,36 @@ export function parseEmailRecipients(raw: string): string[] {
     .filter((entry) => SIMPLE_EMAIL_PATTERN.test(entry));
 }
 
-function defaultMailLogger(entry: Record<string, unknown>): void {
+function defaultMailLogger(entry: StructuredNotificationLogEntry): void {
   console.error("[mail:notification]", JSON.stringify(entry));
+}
+
+async function runWithSendTimeout<T>(timeoutMs: number, operation: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const opPromise = Promise.resolve().then(operation);
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error(`邮件发送超时（超过 ${timeoutMs} ms）`));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([opPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    if (timedOut) {
+      void opPromise.catch(() => undefined);
+    }
+  }
 }
 
 function createDegradedLoggerAdapter(
   reason: string,
-  logger: StructuredMailLogger,
+  logger: StructuredNotificationLogger,
 ): MailNotificationAdapter {
   return {
     provider: "log",
@@ -114,6 +152,71 @@ function createDegradedLoggerAdapter(
   };
 }
 
+function createTransportMailAdapter(params: {
+  readonly provider: "resend" | "smtp";
+  readonly timeoutMs: number;
+  readonly logger: StructuredNotificationLogger;
+  readonly dispatch: (
+    message: MailMessage,
+  ) => Promise<{ ok: true; messageId?: string } | { ok: false; reason: string }>;
+}): MailNotificationAdapter {
+  const { provider, timeoutMs, logger, dispatch } = params;
+
+  return {
+    provider,
+    degraded: false,
+    async sendMail(message: MailMessage): Promise<MailSendResult> {
+      if (message.to.length === 0) {
+        const reason = "未配置有效收件人，已降级为结构化日志";
+        logger({
+          level: "warn",
+          event: "mail.no_recipients",
+          provider,
+          reason,
+          subject: redactSensitiveText(message.subject),
+          text: redactSensitiveText(message.text),
+        });
+        return { delivered: false, provider: "log", degraded: true, reason };
+      }
+
+      try {
+        const outcome = await runWithSendTimeout(timeoutMs, () => dispatch(message));
+        if (!outcome.ok) {
+          const safeReason = redactSensitiveText(outcome.reason);
+          logger({
+            level: "error",
+            event: "mail.send_failed",
+            provider,
+            reason: safeReason,
+            to: [...message.to],
+            subject: redactSensitiveText(message.subject),
+          });
+          return { delivered: false, provider, degraded: false, reason: safeReason };
+        }
+        return {
+          delivered: true,
+          provider,
+          degraded: false,
+          ...(outcome.messageId ? { messageId: outcome.messageId } : {}),
+        };
+      } catch (error) {
+        const safeReason = redactSensitiveText(
+          error instanceof Error ? error.message : String(error),
+        );
+        logger({
+          level: "error",
+          event: "mail.send_exception",
+          provider,
+          reason: safeReason,
+          to: [...message.to],
+          subject: redactSensitiveText(message.subject),
+        });
+        return { delivered: false, provider, degraded: false, reason: safeReason };
+      }
+    },
+  };
+}
+
 /**
  * Domain-agnostic email notification port supporting Resend, Nodemailer SMTP, and automatic
  * structured-log degradation whenever credentials or sender/recipient settings are absent.
@@ -124,6 +227,7 @@ export function createMailNotificationAdapter(
 ): MailNotificationAdapter {
   const logger = deps.logger ?? defaultMailLogger;
   const from = config.from.trim();
+  const timeoutMs = Math.max(100, config.timeoutMs ?? DEFAULT_MAIL_SEND_TIMEOUT_MS);
 
   if (config.provider === "none") {
     return createDegradedLoggerAdapter("MAIL_PROVIDER=none（默认降级为结构化日志）", logger);
@@ -146,64 +250,24 @@ export function createMailNotificationAdapter(
     }
 
     const client = deps.createResendClient ? deps.createResendClient(apiKey) : new Resend(apiKey);
-    return {
+    return createTransportMailAdapter({
       provider: "resend",
-      degraded: false,
-      async sendMail(message: MailMessage): Promise<MailSendResult> {
-        if (message.to.length === 0) {
-          const reason = "未配置有效告警收件人，已降级为结构化日志";
-          logger({
-            level: "warn",
-            event: "mail.no_recipients",
-            provider: "resend",
-            reason,
-            subject: redactSensitiveText(message.subject),
-          });
-          return { delivered: false, provider: "log", degraded: true, reason };
+      timeoutMs,
+      logger,
+      async dispatch(message) {
+        const response = await client.emails.send({
+          from,
+          to: [...message.to],
+          subject: message.subject,
+          text: message.text,
+          ...(message.html ? { html: message.html } : {}),
+        });
+        if (response.error) {
+          return { ok: false, reason: response.error.message };
         }
-
-        try {
-          const response = await client.emails.send({
-            from,
-            to: [...message.to],
-            subject: message.subject,
-            text: message.text,
-            ...(message.html ? { html: message.html } : {}),
-          });
-          if (response.error) {
-            const safeReason = redactSensitiveText(response.error.message);
-            logger({
-              level: "error",
-              event: "mail.send_failed",
-              provider: "resend",
-              reason: safeReason,
-              to: [...message.to],
-              subject: redactSensitiveText(message.subject),
-            });
-            return { delivered: false, provider: "resend", degraded: false, reason: safeReason };
-          }
-          return {
-            delivered: true,
-            provider: "resend",
-            degraded: false,
-            ...(response.data?.id ? { messageId: response.data.id } : {}),
-          };
-        } catch (error) {
-          const safeReason = redactSensitiveText(
-            error instanceof Error ? error.message : String(error),
-          );
-          logger({
-            level: "error",
-            event: "mail.send_exception",
-            provider: "resend",
-            reason: safeReason,
-            to: [...message.to],
-            subject: redactSensitiveText(message.subject),
-          });
-          return { delivered: false, provider: "resend", degraded: false, reason: safeReason };
-        }
+        return { ok: true, ...(response.data?.id ? { messageId: response.data.id } : {}) };
       },
-    };
+    });
   }
 
   const smtp = config.smtp;
@@ -216,60 +280,32 @@ export function createMailNotificationAdapter(
   }
 
   const transport = deps.createSmtpTransport
-    ? deps.createSmtpTransport(smtp)
+    ? deps.createSmtpTransport(smtp, timeoutMs)
     : nodemailer.createTransport({
         host: smtpHost,
         port: smtp.port,
         secure: smtp.secure,
+        connectionTimeout: timeoutMs,
+        greetingTimeout: timeoutMs,
+        socketTimeout: timeoutMs,
         ...(smtp.user ? { auth: { user: smtp.user, pass: smtp.pass ?? "" } } : {}),
       });
 
-  return {
+  return createTransportMailAdapter({
     provider: "smtp",
-    degraded: false,
-    async sendMail(message: MailMessage): Promise<MailSendResult> {
-      if (message.to.length === 0) {
-        const reason = "未配置有效告警收件人，已降级为结构化日志";
-        logger({
-          level: "warn",
-          event: "mail.no_recipients",
-          provider: "smtp",
-          reason,
-          subject: redactSensitiveText(message.subject),
-        });
-        return { delivered: false, provider: "log", degraded: true, reason };
-      }
-
-      try {
-        const info = await transport.sendMail({
-          from,
-          to: message.to.join(", "),
-          subject: message.subject,
-          text: message.text,
-          ...(message.html ? { html: message.html } : {}),
-        });
-        return {
-          delivered: true,
-          provider: "smtp",
-          degraded: false,
-          ...(info.messageId ? { messageId: info.messageId } : {}),
-        };
-      } catch (error) {
-        const safeReason = redactSensitiveText(
-          error instanceof Error ? error.message : String(error),
-        );
-        logger({
-          level: "error",
-          event: "mail.send_exception",
-          provider: "smtp",
-          reason: safeReason,
-          to: [...message.to],
-          subject: redactSensitiveText(message.subject),
-        });
-        return { delivered: false, provider: "smtp", degraded: false, reason: safeReason };
-      }
+    timeoutMs,
+    logger,
+    async dispatch(message) {
+      const info = await transport.sendMail({
+        from,
+        to: message.to.join(", "),
+        subject: message.subject,
+        text: message.text,
+        ...(message.html ? { html: message.html } : {}),
+      });
+      return { ok: true, ...(info.messageId ? { messageId: info.messageId } : {}) };
     },
-  };
+  });
 }
 
 export function createMailNotificationAdapterFromEnv(
