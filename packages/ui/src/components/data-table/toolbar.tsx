@@ -29,6 +29,7 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../input-group";
 import { useDataTable } from "./context";
 import { getDataTableColumnLabel, type DataTableRow } from "./features";
+import { DEFAULT_DATA_TABLE_LABELS, type DataTableLabels } from "./labels";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
 const SEARCH_HEIGHT_CLASSES = { sm: "h-8", md: "h-9", lg: "h-10" } as const;
@@ -44,17 +45,16 @@ export const DataTableToolbar = ({ className, ...props }: DataTableToolbarProps)
 );
 DataTableToolbar.displayName = "DataTableToolbar";
 
-export interface DataTableSearchProps {
-  /**
-   * Optional column ID to bind filtering to a specific column. When omitted, binds to `globalFilter`.
-   */
-  columnId?: string;
+export interface DataTableSearchInputProps {
+  value: string;
+  onValueChange: (value: string) => void;
+  labels?: Pick<DataTableLabels, "searchLabel" | "searchPlaceholder" | "clearSearch">;
   /**
    * Placeholder text shown when empty.
    */
   placeholder?: string;
   /**
-   * Debounce duration in milliseconds before pushing input changes into table filter state. Set to `0` for synchronous updates.
+   * Debounce duration in milliseconds before applying the search value. Set to `0` for synchronous updates.
    * @default 150
    */
   debounceMs?: number;
@@ -73,20 +73,16 @@ export interface DataTableSearchProps {
   className?: string;
 }
 
-export const DataTableSearch = ({
+export const DataTableSearchInput = ({
   "aria-label": ariaLabel,
   className,
-  columnId,
   debounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
+  labels = DEFAULT_DATA_TABLE_LABELS,
+  onValueChange,
   placeholder,
   size = "sm",
-}: DataTableSearchProps) => {
-  const { labels, table } = useDataTable();
-  const targetColumn = columnId ? table.getColumn(columnId) : undefined;
-
-  const externalRaw = columnId ? targetColumn?.getFilterValue() : table.state.globalFilter;
-  const externalValue = typeof externalRaw === "string" ? externalRaw : "";
-
+  value: externalValue,
+}: DataTableSearchInputProps) => {
   const [draft, setDraft] = useState<{ base: string; value: string }>(() => ({
     base: externalValue,
     value: externalValue,
@@ -99,14 +95,6 @@ export const DataTableSearch = ({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const value = draft.base === externalValue ? draft.value : externalValue;
-
-  const applyFilter = (nextValue: string) => {
-    if (columnId) {
-      targetColumn?.setFilterValue(nextValue || undefined);
-    } else {
-      table.setGlobalFilter(nextValue);
-    }
-  };
 
   // A restored external filter takes precedence over a pending search.
   useEffect(
@@ -128,13 +116,13 @@ export const DataTableSearch = ({
     }
 
     if (debounceMs <= 0 || immediate) {
-      applyFilter(nextValue);
+      onValueChange(nextValue);
       return;
     }
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      applyFilter(nextValue);
+      onValueChange(nextValue);
     }, debounceMs);
   };
 
@@ -169,6 +157,38 @@ export const DataTableSearch = ({
         </InputGroupAddon>
       ) : null}
     </InputGroup>
+  );
+};
+DataTableSearchInput.displayName = "DataTableSearchInput";
+
+export interface DataTableSearchProps extends Omit<
+  DataTableSearchInputProps,
+  "value" | "onValueChange" | "labels"
+> {
+  /** When omitted, the input binds to the table's global filter. */
+  columnId?: string;
+}
+
+export const DataTableSearch = ({ columnId, ...props }: DataTableSearchProps) => {
+  const { labels, table } = useDataTable();
+  const targetColumn = columnId ? table.getColumn(columnId) : undefined;
+  const filterValue = columnId ? targetColumn?.getFilterValue() : table.state.globalFilter;
+
+  const applyFilter = (nextValue: string) => {
+    if (columnId) {
+      targetColumn?.setFilterValue(nextValue || undefined);
+    } else {
+      table.setGlobalFilter(nextValue);
+    }
+  };
+
+  return (
+    <DataTableSearchInput
+      {...props}
+      labels={labels}
+      onValueChange={applyFilter}
+      value={typeof filterValue === "string" ? filterValue : ""}
+    />
   );
 };
 DataTableSearch.displayName = "DataTableSearch";

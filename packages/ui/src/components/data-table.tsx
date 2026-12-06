@@ -519,6 +519,7 @@ export type {
 export {
   DataTableFacetedFilter,
   DataTableSearch,
+  DataTableSearchInput,
   DataTableSelectionBar,
   DataTableToolbar,
   DataTableViewOptions,
@@ -526,6 +527,7 @@ export {
 export type {
   DataTableFacetedFilterOption,
   DataTableFacetedFilterProps,
+  DataTableSearchInputProps,
   DataTableSearchProps,
   DataTableSelectionBarProps,
   DataTableToolbarProps,
