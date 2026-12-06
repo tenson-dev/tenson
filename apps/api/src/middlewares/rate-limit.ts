@@ -4,6 +4,7 @@ import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
 
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
+import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
 
 export interface RateLimitTierRule {
   windowMs: number;
@@ -74,7 +75,7 @@ export function createRateLimitFactory(
       const max = Math.max(1, Math.floor(rule.max));
 
       const actorKey = resolveActorScopeKey(c);
-      const redisKey = `rl:${tier}:${actorKey}`;
+      const redisKey = `${REDIS_KEY_PREFIXES.rateLimit}${tier}:${actorKey}`;
 
       let current = 1;
       let pttl = windowMs;

@@ -16,9 +16,10 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { createRedisJsonCache } from "../../lib/redis";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 
 export const AUTHZ_SNAPSHOT_TTL_SECONDS = 3600;
-const AUTHZ_KEY_PREFIX = "authz:user:";
+const AUTHZ_KEY_PREFIX = REDIS_KEY_PREFIXES.authz;
 
 export type DatabaseTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 

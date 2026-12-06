@@ -1,15 +1,10 @@
 import { z } from "@hono/zod-openapi";
 
-export const CACHE_NAMESPACE_IDS = [
-  "auth",
-  "authz",
-  "dict",
-  "config",
-  "rateLimit",
-  "idempotency",
-] as const;
+import { REDIS_NAMESPACE_IDS, type RedisNamespaceId } from "../../../lib/redis-namespaces";
 
-export type CacheNamespaceId = (typeof CACHE_NAMESPACE_IDS)[number];
+export const CACHE_NAMESPACE_IDS = REDIS_NAMESPACE_IDS;
+
+export type CacheNamespaceId = RedisNamespaceId;
 
 export const cacheNamespaceIdSchema = z.enum(CACHE_NAMESPACE_IDS);
 

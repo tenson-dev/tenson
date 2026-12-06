@@ -4,70 +4,23 @@ import {
   FieldCryptoError,
   type FieldCryptoKeyRing,
 } from "@workspace/db";
-import { isSensitiveKey, REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../../lib/errors";
 import { deleteRedisKeysByPrefix } from "../../../lib/redis";
+import {
+  formatDisplayCacheKey,
+  getRedisNamespace,
+  REDIS_NAMESPACES,
+  type RedisNamespaceSpec,
+  resolveRedisNamespaceForRawKey,
+} from "../../../lib/redis-namespaces";
 import type { AuditDiffRecorder } from "../../../middlewares/audit";
 import type { CacheNamespaceId } from "./schema";
 
-export interface CacheNamespaceSpec {
-  readonly id: CacheNamespaceId;
-  readonly label: string;
-  readonly prefix: string;
-  readonly description: string;
-  readonly sensitive: boolean;
-}
-
-export const CACHE_NAMESPACES: readonly CacheNamespaceSpec[] = [
-  {
-    id: "authz",
-    label: "权限快照",
-    prefix: "authz:user:",
-    description: "用户 RBAC 权限码与五级 Data Scope 快照缓存",
-    sensitive: false,
-  },
-  {
-    id: "dict",
-    label: "数据字典",
-    prefix: "dict:type:",
-    description: "启用状态的字典项按字典编码缓存",
-    sensitive: false,
-  },
-  {
-    id: "config",
-    label: "系统参数",
-    prefix: "config:key:",
-    description: "运行期全局系统参数缓存（敏感键自动脱敏）",
-    sensitive: false,
-  },
-  {
-    id: "rateLimit",
-    label: "接口限流",
-    prefix: "rl:",
-    description: "API 分级限流固定窗口计数器",
-    sensitive: false,
-  },
-  {
-    id: "idempotency",
-    label: "幂等防重",
-    prefix: "idemp:",
-    description: "写接口 Idempotency-Key 锁与响应快照（敏感字段自动脱敏）",
-    sensitive: true,
-  },
-  {
-    id: "auth",
-    label: "认证会话",
-    prefix: "ba:",
-    description: "Better Auth 会话二级缓存与登录限流（敏感，键名与值均强制脱敏）",
-    sensitive: true,
-  },
-] as const;
-
-const NAMESPACE_BY_ID = new Map<CacheNamespaceId, CacheNamespaceSpec>(
-  CACHE_NAMESPACES.map((spec) => [spec.id, spec]),
-);
+export type CacheNamespaceSpec = RedisNamespaceSpec;
+export const CACHE_NAMESPACES = REDIS_NAMESPACES;
+export { formatDisplayCacheKey };
 
 const OPAQUE_KEY_REF_PREFIX = "ref:";
 const MAX_SCAN_ROUNDS = 12;
@@ -92,130 +45,6 @@ function parseIntMetric(map: Map<string, string>, key: string): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-/**
- * Masks raw Better Auth session token keys (`ba:<token>`) so browsing cache keys never exposes
- * another User's bearer session token while keeping structured prefixes readable.
- */
-export function formatDisplayCacheKey(rawKey: string, namespace: CacheNamespaceSpec): string {
-  if (namespace.id !== "auth") {
-    return rawKey;
-  }
-  const suffix = rawKey.slice(namespace.prefix.length);
-  if (suffix.startsWith("active-sessions-") || suffix.startsWith("rate-limit")) {
-    return rawKey;
-  }
-  if (suffix.length <= 8) {
-    return `${namespace.prefix}****`;
-  }
-  return `${namespace.prefix}${suffix.slice(0, 4)}****${suffix.slice(-4)}`;
-}
-
-function resolveNamespaceForRawKey(rawKey: string): CacheNamespaceSpec | null {
-  for (const spec of CACHE_NAMESPACES) {
-    if (rawKey.startsWith(spec.prefix) && rawKey.length > spec.prefix.length) {
-      return spec;
-    }
-  }
-  return null;
-}
-
-function redactPreviewValue(
-  rawValue: string,
-  rawKey: string,
-  namespace: CacheNamespaceSpec,
-): { preview: string; redacted: boolean } {
-  const tryParseJson = (): { ok: true; value: unknown } | { ok: false } => {
-    try {
-      return { ok: true, value: JSON.parse(rawValue) };
-    } catch {
-      return { ok: false };
-    }
-  };
-
-  if (namespace.id === "auth") {
-    const parsed = tryParseJson();
-    if (!parsed.ok) {
-      return { preview: REDACTED_VALUE, redacted: true };
-    }
-    const val = parsed.value;
-    if (
-      val === null ||
-      typeof val !== "object" ||
-      (Array.isArray(val) && val.some((entry) => typeof entry !== "object" || entry === null))
-    ) {
-      return { preview: REDACTED_VALUE, redacted: true };
-    }
-    return {
-      preview: JSON.stringify(redactSensitiveData(val), null, 2),
-      redacted: true,
-    };
-  }
-
-  if (namespace.id === "idempotency") {
-    const parsed = tryParseJson();
-    if (!parsed.ok) {
-      return { preview: REDACTED_VALUE, redacted: true };
-    }
-    const candidate = parsed.value;
-    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
-      const copy = { ...(candidate as Record<string, unknown>) };
-      if (typeof copy.body === "string") {
-        try {
-          copy.body = redactSensitiveData(JSON.parse(copy.body));
-        } catch {
-          copy.body = REDACTED_VALUE;
-        }
-      }
-      return {
-        preview: JSON.stringify(redactSensitiveData(copy), null, 2),
-        redacted: true,
-      };
-    }
-    return {
-      preview: JSON.stringify(redactSensitiveData(candidate), null, 2),
-      redacted: true,
-    };
-  }
-
-  if (namespace.id === "config") {
-    const configKeyName = rawKey.slice(namespace.prefix.length);
-    const keyIsSensitive = isSensitiveKey(configKeyName);
-    const parsed = tryParseJson();
-    if (parsed.ok) {
-      if (
-        keyIsSensitive &&
-        (parsed.value === null || typeof parsed.value !== "object" || Array.isArray(parsed.value))
-      ) {
-        return { preview: REDACTED_VALUE, redacted: true };
-      }
-      const redactedObj = redactSensitiveData(parsed.value);
-      if (
-        keyIsSensitive &&
-        redactedObj &&
-        typeof redactedObj === "object" &&
-        !Array.isArray(redactedObj)
-      ) {
-        (redactedObj as Record<string, unknown>).configValue = REDACTED_VALUE;
-      }
-      const rendered = JSON.stringify(redactedObj, null, 2);
-      return {
-        preview: rendered,
-        redacted: keyIsSensitive || rendered.includes(REDACTED_VALUE),
-      };
-    }
-    return keyIsSensitive
-      ? { preview: REDACTED_VALUE, redacted: true }
-      : { preview: rawValue, redacted: false };
-  }
-
-  const parsed = tryParseJson();
-  if (parsed.ok) {
-    const rendered = JSON.stringify(redactSensitiveData(parsed.value), null, 2);
-    return { preview: rendered, redacted: rendered.includes(REDACTED_VALUE) };
-  }
-  return { preview: rawValue, redacted: false };
-}
-
 function truncatePreview(text: string): { preview: string; truncated: boolean } {
   if (text.length <= MAX_PREVIEW_CHARS) {
     return { preview: text, truncated: false };
@@ -228,7 +57,7 @@ function truncatePreview(text: string): { preview: string; truncated: boolean } 
 
 export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: FieldCryptoKeyRing) {
   function encodeKeyHandle(rawKey: string, namespace: CacheNamespaceSpec): string {
-    if (namespace.id === "auth") {
+    if (namespace.requireOpaqueHandle) {
       return `${OPAQUE_KEY_REF_PREFIX}${encryptField(rawKey, fieldCryptoKeyRing)}`;
     }
     return rawKey;
@@ -251,17 +80,19 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       }
     }
 
-    const namespace = resolveNamespaceForRawKey(rawKey);
+    const namespace = resolveRedisNamespaceForRawKey(rawKey);
     if (!namespace) {
       throw DomainError.forbidden("目标缓存键不在受控命名空间白名单内");
     }
-    if (namespace.id === "auth" && !inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
-      throw DomainError.forbidden("认证会话缓存键仅允许通过系统签发句柄访问");
+    if (namespace.requireOpaqueHandle && !inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
+      throw DomainError.forbidden(
+        namespace.opaqueHandleErrorMessage ?? "敏感缓存键仅允许通过系统签发句柄访问",
+      );
     }
 
     return {
       rawKey,
-      displayKey: formatDisplayCacheKey(rawKey, namespace),
+      displayKey: namespace.formatDisplayKey(rawKey),
       namespace,
     };
   }
@@ -320,7 +151,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       pageSize: number;
       keyword?: string;
     }) {
-      const spec = NAMESPACE_BY_ID.get(input.namespace);
+      const spec = getRedisNamespace(input.namespace);
       if (!spec) {
         throw DomainError.badRequest("未知的缓存命名空间");
       }
@@ -346,7 +177,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
 
         for (const rawKey of batch) {
           if (seenKeys.has(rawKey)) continue;
-          const displayKey = formatDisplayCacheKey(rawKey, spec);
+          const displayKey = spec.formatDisplayKey(rawKey);
           if (keywordLower && !displayKey.toLowerCase().includes(keywordLower)) {
             continue;
           }
@@ -379,7 +210,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
         const ttlSeconds = typeof ttlEntry?.[1] === "number" ? ttlEntry[1] : -2;
         return {
           key: encodeKeyHandle(rawKey, spec),
-          displayKey: formatDisplayCacheKey(rawKey, spec),
+          displayKey: spec.formatDisplayKey(rawKey),
           namespace: spec.id,
           type,
           ttlSeconds,
@@ -405,7 +236,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
 
       const rawValue = await readRawRedisValue(rawKey, type);
       const sizeBytes = Buffer.byteLength(rawValue, "utf8");
-      const redactedResult = redactPreviewValue(rawValue, rawKey, namespace);
+      const redactedResult = namespace.redactPreview(rawValue, rawKey);
       const finalPreview = truncatePreview(redactedResult.preview);
 
       return {
@@ -441,7 +272,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     },
 
     async clearNamespace(namespaceId: CacheNamespaceId, onAuditDiff?: AuditDiffRecorder) {
-      const spec = NAMESPACE_BY_ID.get(namespaceId);
+      const spec = getRedisNamespace(namespaceId);
       if (!spec) {
         throw DomainError.badRequest("未知的缓存命名空间");
       }

@@ -7,6 +7,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
+import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,128}$/;
@@ -176,7 +177,7 @@ export function createIdempotencyMiddleware(
     const keyFingerprint = createHash("sha256")
       .update(`${actorScope}|${method}|${c.req.path}|${idempotencyKey}`)
       .digest("hex");
-    const redisKey = `idemp:${keyFingerprint}`;
+    const redisKey = `${REDIS_KEY_PREFIXES.idempotency}${keyFingerprint}`;
 
     const pendingRecord: PendingIdempotencyRecord = {
       state: "pending",

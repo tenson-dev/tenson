@@ -5,9 +5,10 @@ import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./schema";
 
-export const DICT_CACHE_PREFIX = "dict:type:";
+export const DICT_CACHE_PREFIX = REDIS_KEY_PREFIXES.dict;
 const DICT_CACHE_TTL_SECONDS = 3600;
 const DICT_DISABLED_CACHE_TTL_SECONDS = 300;
 const DICT_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;

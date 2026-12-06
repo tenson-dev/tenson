@@ -5,6 +5,7 @@ import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
 import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
 
@@ -26,7 +27,7 @@ function toConfigAuditSnapshot(row: {
   };
 }
 
-export const CONFIG_CACHE_PREFIX = "config:key:";
+export const CONFIG_CACHE_PREFIX = REDIS_KEY_PREFIXES.config;
 const CONFIG_CACHE_TTL_SECONDS = 3600;
 
 export function configCacheKey(key: string): string {
