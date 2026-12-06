@@ -3,7 +3,12 @@ import { resolve } from "node:path";
 
 import { serve } from "@hono/node-server";
 import { type CaptchaConfig, createAuth } from "@workspace/auth/server";
-import { createDb, createDbPool } from "@workspace/db";
+import {
+  createDb,
+  createDbPool,
+  createFieldCryptoKeyRing,
+  parseLegacyEncryptionKeys,
+} from "@workspace/db";
 
 import { createApp } from "./app";
 import { type ApiEnv, parseEnv } from "./env";
@@ -66,12 +71,19 @@ const auth = createAuth({
   ...(trustedProxies ? { trustedProxies } : {}),
   captcha: captcha.server,
 });
+const fieldCryptoKeyRing = createFieldCryptoKeyRing({
+  primaryVersion: env.FIELD_ENCRYPTION_KEY_VERSION,
+  primaryKeyHex: env.FIELD_ENCRYPTION_KEY,
+  legacyKeys: parseLegacyEncryptionKeys(env.FIELD_ENCRYPTION_LEGACY_KEYS),
+  blindIndexKeyHex: env.BLIND_INDEX_KEY || undefined,
+});
 const app = createApp({
   pool,
   db,
   redis,
   auth,
   captchaPublicConfig: captcha.publicConfig,
+  fieldCryptoKeyRing,
   ...(trustedProxies ? { trustedProxies } : {}),
 });
 

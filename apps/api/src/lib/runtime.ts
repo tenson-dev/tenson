@@ -1,5 +1,5 @@
 import type { AuthInstance } from "@workspace/auth/server";
-import type { Database } from "@workspace/db";
+import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
 import type { Redis } from "ioredis";
@@ -52,6 +52,7 @@ export interface ApiRuntime {
   auth: AuthInstance;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
+  fieldCryptoKeyRing: FieldCryptoKeyRing;
   /**
    * Builds route-local middleware (`RouteConfig.middleware`) that runs Session auth followed by
    * optional declarative Permission enforcement strictly before Zod validation, eliminating
@@ -78,6 +79,7 @@ export function createApiRuntime(deps: {
   redis: Redis;
   auth: AuthInstance;
   authzService: AuthzService;
+  fieldCryptoKeyRing: FieldCryptoKeyRing;
   trustedProxies?: string[];
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
@@ -103,6 +105,7 @@ export function createApiRuntime(deps: {
     auth: deps.auth,
     authzService: deps.authzService,
     sessionGovernance,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     guard(permission, mode = "ALL") {
       if (!permission) {
         return [authMiddleware];

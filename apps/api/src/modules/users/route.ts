@@ -21,12 +21,18 @@ import {
   userItemSchema,
   userListQuerySchema,
   userListResponseSchema,
+  userPhoneRevealResponseSchema,
 } from "./schema";
 import { createUserService } from "./service";
 
 export function createUsersRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createUserService(runtime.db, runtime.authzService, runtime.sessionGovernance);
+  const service = createUserService(
+    runtime.db,
+    runtime.authzService,
+    runtime.sessionGovernance,
+    runtime.fieldCryptoKeyRing,
+  );
 
   const listUsersRoute = createRoute({
     method: "get",
@@ -55,6 +61,25 @@ export function createUsersRoute(runtime: ApiRuntime) {
       200: {
         description: "User detail",
         content: { "application/json": { schema: userItemSchema } },
+      },
+      ...errorResponses(401, 403, 404),
+    },
+  });
+
+  const getUserPhoneRoute = createRoute({
+    method: "get",
+    path: "/api/users/{id}/phone",
+    tags: ["Users"],
+    summary: "Reveal decrypted plaintext phone for a User within Data Scope (audited)",
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_USER_VIEW_PHONE),
+      runtime.audit("system:user:view-phone"),
+    ],
+    request: { params: userIdParamSchema },
+    responses: {
+      200: {
+        description: "Decrypted User phone",
+        content: { "application/json": { schema: userPhoneRevealResponseSchema } },
       },
       ...errorResponses(401, 403, 404),
     },
@@ -210,6 +235,19 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const actor = requireAuthzContext(c);
     const user = await service.getById(id, actor);
     return c.json(user, 200);
+  });
+
+  router.openapi(getUserPhoneRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const actor = requireAuthzContext(c);
+    const revealed = await service.revealPhone(id, actor);
+    setAuditDiff(c, {
+      meta: {
+        targetUserId: revealed.id,
+        phoneMasked: revealed.phoneMasked,
+      },
+    });
+    return c.json(revealed, 200);
   });
 
   router.openapi(createUserRoute, async (c) => {

@@ -2569,6 +2569,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
+                    phone?: string;
                     deptId?: number;
                     status?: "active" | "disabled";
                     sortBy?: "createdAt" | "name" | "username";
@@ -2869,6 +2870,71 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/users/{id}/phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reveal decrypted plaintext phone for a User within Data Scope (audited) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Decrypted User phone */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserPhoneRevealResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/users/{id}/status": {
@@ -3821,6 +3887,7 @@ export interface components {
             username: string | null;
             name: string;
             email: string;
+            phoneMasked: string | null;
             deptId: number | null;
             deptName: string | null;
             banned: boolean;
@@ -3834,11 +3901,17 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        UserPhoneRevealResponse: {
+            id: string;
+            phone: string | null;
+            phoneMasked: string | null;
+        };
         CreateUserBody: {
             username: string;
             name: string;
             /** Format: email */
             email: string;
+            phone?: string | null;
             password: string;
             deptId: number;
             /** @default [] */
@@ -3848,6 +3921,7 @@ export interface components {
             name?: string;
             /** Format: email */
             email?: string;
+            phone?: string | null;
             deptId?: number;
             roleIds?: number[];
         };

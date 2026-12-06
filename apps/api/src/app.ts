@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { Scalar } from "@scalar/hono-api-reference";
 import type { AuthInstance } from "@workspace/auth/server";
-import { AuthorizationGuardError, createDb, type Database } from "@workspace/db";
+import {
+  AuthorizationGuardError,
+  createDb,
+  createFieldCryptoKeyRing,
+  type Database,
+  type FieldCryptoKeyRing,
+} from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -26,6 +32,9 @@ import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import { createUsersRoute } from "./modules/users/route";
 
+const FALLBACK_NON_PROD_ENCRYPTION_KEY =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
 export interface AppDeps {
   pool: Pool;
   db?: Database;
@@ -34,6 +43,7 @@ export interface AppDeps {
   authzService?: AuthzService;
   captchaPublicConfig?: PublicCaptchaConfig;
   trustedProxies?: string[];
+  fieldCryptoKeyRing?: FieldCryptoKeyRing;
 }
 
 function extractPgErrorCode(err: unknown): string | null {
@@ -107,11 +117,23 @@ export function createApp(deps: AppDeps) {
   const app = createOpenAPIApp();
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
+  const fieldCryptoKeyRing =
+    deps.fieldCryptoKeyRing ??
+    (() => {
+      if (process.env.NODE_ENV === "production") {
+        throw new Error("fieldCryptoKeyRing is required when NODE_ENV=production");
+      }
+      return createFieldCryptoKeyRing({
+        primaryVersion: "v1",
+        primaryKeyHex: FALLBACK_NON_PROD_ENCRYPTION_KEY,
+      });
+    })();
   const runtime = createApiRuntime({
     db,
     redis: deps.redis,
     auth: deps.auth,
     authzService,
+    fieldCryptoKeyRing,
     trustedProxies: deps.trustedProxies,
   });
 

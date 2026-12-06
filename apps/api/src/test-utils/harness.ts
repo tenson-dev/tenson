@@ -3,7 +3,14 @@ import { randomBytes } from "node:crypto";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { type AuthInstance, createAuth } from "@workspace/auth/server";
-import { createDb, createDbPool, type Database, migrateDatabase } from "@workspace/db";
+import {
+  createDb,
+  createDbPool,
+  createFieldCryptoKeyRing,
+  type Database,
+  type FieldCryptoKeyRing,
+  migrateDatabase,
+} from "@workspace/db";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 import { inject } from "vitest";
@@ -16,6 +23,8 @@ import { type AuthzService, createAuthzService } from "../modules/authz/service"
 
 export const TEST_BASE_URL = "http://localhost:3000";
 export const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_auth";
+export const TEST_FIELD_ENCRYPTION_KEY =
+  "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
 const PG_CREATE_DB_ADVISORY_LOCK = 84729103;
 const REDIS_DB_SEQUENCE_KEY = "__test:redis_db_seq";
@@ -133,6 +142,8 @@ export interface ApiTestHarnessOptions {
   stubAuth?: boolean;
   /** Optional public CAPTCHA config forwarded to `createApp`. */
   captchaPublicConfig?: PublicCaptchaConfig;
+  /** Optional field crypto key ring override forwarded to `createApp`. */
+  fieldCryptoKeyRing?: FieldCryptoKeyRing;
 }
 
 export interface ApiTestHarness {
@@ -141,6 +152,7 @@ export interface ApiTestHarness {
   redis: Redis;
   auth: AuthInstance;
   authzService: AuthzService;
+  fieldCryptoKeyRing: FieldCryptoKeyRing;
   app: ReturnType<typeof createApp>;
   seeded: SeedSystemResult | null;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
@@ -345,6 +357,12 @@ export async function createApiTestHarness(
         });
 
     const authzService = createAuthzService(db, redis);
+    const fieldCryptoKeyRing =
+      options.fieldCryptoKeyRing ??
+      createFieldCryptoKeyRing({
+        primaryVersion: "v1",
+        primaryKeyHex: TEST_FIELD_ENCRYPTION_KEY,
+      });
     const app = createApp({
       pool,
       db,
@@ -352,6 +370,7 @@ export async function createApiTestHarness(
       auth,
       authzService,
       captchaPublicConfig: options.captchaPublicConfig,
+      fieldCryptoKeyRing,
     });
 
     const seeded = shouldSeed ? await seedSystem({ db, auth }) : null;
@@ -382,6 +401,7 @@ export async function createApiTestHarness(
       redis,
       auth,
       authzService,
+      fieldCryptoKeyRing,
       app,
       seeded,
       signIn,
