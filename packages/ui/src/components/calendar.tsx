@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftIcon, ArrowRightIcon, ArrowDownIcon } from "@hugeicons/core-free-icons";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as CalendarPrimitive from "@ui-sdk/react/calendar";
 import { buttonVariants, type Button } from "@workspace/ui/components/button";
@@ -14,6 +14,7 @@ const DEFAULT_YEAR_LABEL = "年份";
 
 export interface CalendarMonthsProps {
   months?: number;
+  locale?: string;
   captionLayout?: "label" | "dropdown";
   buttonVariant?: React.ComponentProps<typeof Button>["variant"];
   weekdayFormat?: React.ComponentProps<typeof CalendarPrimitive.Calendar>["weekdayFormat"];
@@ -26,6 +27,7 @@ export interface CalendarMonthsProps {
 
 function CalendarMonths({
   months = 1,
+  locale,
   captionLayout = "label",
   buttonVariant = "ghost",
   weekdayFormat,
@@ -35,6 +37,11 @@ function CalendarMonths({
   yearLabel = DEFAULT_YEAR_LABEL,
   className,
 }: CalendarMonthsProps) {
+  const renderDayLabel =
+    locale && new Intl.Locale(locale).language === "zh"
+      ? ({ label }: CalendarPrimitive.CalendarDayState) => label.replace(/日$/u, "")
+      : undefined;
+
   return (
     <div
       className={cn(
@@ -79,6 +86,7 @@ function CalendarMonths({
           monthLabel={monthLabel}
           months={months}
           offset={offset}
+          renderDayLabel={renderDayLabel}
           shortWeekdays={weekdayFormat === undefined}
           yearLabel={yearLabel}
         />
@@ -125,6 +133,7 @@ function Calendar({
         <CalendarMonths
           buttonVariant={buttonVariant}
           captionLayout={captionLayout}
+          locale={locale}
           monthLabel={monthLabel}
           months={months}
           nextLabel={nextLabel}
@@ -144,6 +153,7 @@ function CalendarMonth({
   shortWeekdays,
   monthLabel,
   yearLabel,
+  renderDayLabel,
 }: {
   offset: number;
   months: number;
@@ -151,6 +161,7 @@ function CalendarMonth({
   shortWeekdays: boolean;
   monthLabel: string;
   yearLabel: string;
+  renderDayLabel?: (state: CalendarPrimitive.CalendarDayState) => string;
 }) {
   return (
     <CalendarPrimitive.CalendarGrid offset={offset} className="w-full border-collapse">
@@ -186,7 +197,7 @@ function CalendarMonth({
             )}
           </CalendarPrimitive.CalendarWeekdays>
           <CalendarPrimitive.CalendarWeeks className="[&>tr]:mt-2 [&>tr]:flex [&>tr]:w-full [&>tr>td]:flex-1">
-            {(cell) => <CalendarDay value={cell.date} />}
+            {(cell) => <CalendarDay value={cell.date}>{renderDayLabel}</CalendarDay>}
           </CalendarPrimitive.CalendarWeeks>
         </>
       )}
@@ -233,7 +244,7 @@ function CalendarDay({
       className={cn(
         "group/day relative aspect-square h-full w-full rounded-(--cell-radius) p-0 text-center outline-none select-none",
         "[&:first-child[data-selected]>span]:rounded-l-(--cell-radius) [&:last-child[data-selected]>span]:rounded-r-(--cell-radius)",
-        "data-today:rounded-(--cell-radius) data-today:bg-muted data-today:text-foreground data-today:data-[selected]:rounded-none",
+        "data-today:rounded-(--cell-radius) data-today:bg-muted data-today:text-foreground data-today:data-selected:rounded-none",
         "data-range-start:isolate data-range-start:z-0 data-range-start:rounded-l-(--cell-radius) data-range-start:bg-muted data-range-start:after:absolute data-range-start:after:inset-y-0 data-range-start:after:right-0 data-range-start:after:w-4 data-range-start:after:bg-muted",
         "data-range-middle:rounded-none",
         "data-range-end:isolate data-range-end:z-0 data-range-end:rounded-r-(--cell-radius) data-range-end:bg-muted data-range-end:after:absolute data-range-end:after:inset-y-0 data-range-end:after:left-0 data-range-end:after:w-4 data-range-end:after:bg-muted",

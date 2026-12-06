@@ -19,6 +19,8 @@
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "@tanstack/react-table": "catalog:",
+    "@ui-sdk/core": "catalog:",
+    "@ui-sdk/react": "catalog:",
     "@workspace/api-client": "workspace:*",
     "@workspace/auth": "workspace:*",
     "@workspace/shared": "workspace:*",

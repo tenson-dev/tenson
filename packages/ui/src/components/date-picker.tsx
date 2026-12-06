@@ -5,23 +5,23 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   DatePicker as UiDatePicker,
   DatePickerClear as UiDatePickerClear,
-  type DatePickerClearState,
   DatePickerContent as UiDatePickerContent,
-  type DatePickerContentState,
   DatePickerHint as UiDatePickerHint,
-  type DatePickerHintState,
   DatePickerInput as UiDatePickerInput,
-  type DatePickerInputState,
   DatePickerPreset as UiDatePickerPreset,
+  DatePickerTrigger as UiDatePickerTrigger,
+  type DatePickerClearState,
+  type DatePickerContentState,
+  type DatePickerHintState,
+  type DatePickerInputState,
   type DatePickerPresetState,
   type DatePickerState,
-  DatePickerTrigger as UiDatePickerTrigger,
   type DatePickerTriggerState,
   type DatePickerValue,
 } from "@ui-sdk/react/date-picker";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { mergePartClassName } from "../lib/merge-part-class-name";
 import { CalendarMonths } from "./calendar";
@@ -144,7 +144,7 @@ export const DatePicker = ({
           >
             <DatePickerInput
               aria-label={resolvedInputAriaLabel}
-              className={mode === "range" ? "w-[6.75rem]" : "w-[8.5rem] flex-1"}
+              className={mode === "range" ? "w-27" : "w-34 flex-1"}
               placeholder={resolvedPlaceholder}
             />
             {mode === "range" ? (
@@ -158,7 +158,7 @@ export const DatePicker = ({
                 </span>
                 <DatePickerInput
                   aria-label={endInputAriaLabel}
-                  className="w-[6.75rem]"
+                  className="w-27"
                   end
                   placeholder={endPlaceholder}
                 />
@@ -177,6 +177,7 @@ export const DatePicker = ({
           >
             <CalendarMonths
               captionLayout={captionLayout}
+              locale={locale}
               months={resolvedMonths}
               weekdayFormat={weekdayFormat}
             />

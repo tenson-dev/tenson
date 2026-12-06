@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { LogDateRangeFilter } from "./logs/log-date-range-filter";
 
 describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => {
-  it("renders Calendar with Chinese accessible navigation labels and month grid under SSR", () => {
+  it("formats visible calendar dates for Chinese and Japanese under SSR", () => {
     const html = renderToStaticMarkup(
       <Calendar captionLayout="dropdown" defaultMonth="2026-12" defaultValue="2026-12-06" />,
     );
@@ -16,7 +16,11 @@ describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => 
     expect(html).toContain('aria-label="下个月"');
     expect(html).toContain('aria-label="月份"');
     expect(html).toContain('aria-label="年份"');
-    expect(html).toContain("2026-12-06");
+    expect(html).toMatch(/<td[^>]*data-value="2026-12-06"[^>]*><span[^>]*>6<\/span>/);
+    expect(html).toContain('aria-label="2026年12月6日星期日"');
+
+    const japaneseHtml = renderToStaticMarkup(<Calendar defaultMonth="2026-12" locale="ja-JP" />);
+    expect(japaneseHtml).toMatch(/<td[^>]*data-value="2026-12-06"[^>]*><span[^>]*>6日<\/span>/);
   });
 
   it("renders DateInput segments for both date and datetime granularities with hidden ISO form value", () => {
@@ -81,6 +85,7 @@ describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => 
     expect(rangeHtml).toContain('name="endDate"');
     expect(rangeHtml).toContain('data-slot="date-picker-presets"');
     expect(rangeHtml).toContain("近 7 天");
+    expect(rangeHtml).toMatch(/<td[^>]*data-value="2026-12-06"[^>]*><span[^>]*>6<\/span>/);
   });
 
   it("renders LogDateRangeFilter as a single standard range DatePicker preserving start/end timestamps", () => {

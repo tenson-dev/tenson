@@ -6,6 +6,7 @@ export function getRouter() {
   return createTanStackRouter({
     routeTree,
     scrollRestoration: true,
+    scrollToTopSelectors: ['[data-scroll-restoration-id="admin-content"]'],
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
   });

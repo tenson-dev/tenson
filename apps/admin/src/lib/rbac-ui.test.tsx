@@ -40,10 +40,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     );
 
     expect(superFlattened[0]?.to).toBe("/");
-    expect(superFlattened.slice(1).map((item) => item.to)).toEqual(
+    expect(superFlattened[1]?.to).toBe("/components");
+    expect(superFlattened.slice(2).map((item) => item.to)).toEqual(
       catalogMenus.map((entry) => entry.routeKey),
     );
-    expect(superFlattened.slice(1).map((item) => item.label)).toEqual(
+    expect(superFlattened.slice(2).map((item) => item.label)).toEqual(
       catalogMenus.map((entry) => entry.name),
     );
 
@@ -59,24 +60,24 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
   });
 
   it("recursively filters sidebar menus and prunes empty parent directories", () => {
-    // 1. User with no permissions sees only Dashboard; empty directories are pruned
+    // 1. User with no permissions sees only Dashboard and Components; empty directories are pruned
     const noPermTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz());
-    expect(noPermTree.map((item) => item.id)).toEqual(["dashboard"]);
+    expect(noPermTree.map((item) => item.id)).toEqual(["dashboard", "components"]);
 
-    // 2. Single-permission user sees Dashboard + only the parent directory containing that leaf
+    // 2. Single-permission user sees Dashboard, Components, and only the parent directory containing that leaf
     const userOnlyTree = filterMenuTree(
       ADMIN_MENU_TREE,
       makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] }),
     );
-    expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "system"]);
-    expect(userOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["system-users"]);
+    expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "system"]);
+    expect(userOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["system-users"]);
 
     const jobLogOnlyTree = filterMenuTree(
       ADMIN_MENU_TREE,
       makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LOG_LIST] }),
     );
-    expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "monitor"]);
-    expect(jobLogOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
+    expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "monitor"]);
+    expect(jobLogOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
   });
 
   it("includes Scheduled Job and Queue Board prefixes in shared AUDIT_ACTION_MODULES", () => {

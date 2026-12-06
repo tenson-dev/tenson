@@ -25,11 +25,11 @@ export interface AdminPageProps {
 }
 
 /**
- * Standard dashboard page shell providing consistent `max-w-7xl` layout rhythm and header chrome.
+ * Standard dashboard page shell providing consistent full-width layout rhythm and header chrome.
  */
 export function AdminPage({ title, description, actions, className, children }: AdminPageProps) {
   return (
-    <div className={cn("mx-auto max-w-7xl space-y-5 p-6", className)}>
+    <div className={cn("mx-auto w-full space-y-5 py-6", className)}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>

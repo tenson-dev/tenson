@@ -10,6 +10,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 
 import { mergePartClassName } from "../lib/merge-part-class-name";
+import { getSegmentClassName } from "../lib/segmented-input-styles";
 
 export const dateInputVariants = cva(
   [
@@ -98,18 +99,7 @@ export type DateInputSegmentProps = UiDateInputSegmentProps;
 export const DateInputSegment = ({ className, segment, ...props }: DateInputSegmentProps) => (
   <UiDateInputSegment
     className={mergePartClassName<DateInputSegmentState>(
-      segment.editable
-        ? [
-            "box-content rounded-xs bg-transparent px-0.5 text-center tabular-nums outline-none",
-            "transition-colors duration-100 motion-reduce:transition-none",
-            "focus:bg-accent focus:text-accent-foreground",
-            "data-empty:text-muted-foreground",
-            "data-[type=year]:w-[4.5ch]",
-            "data-[type=month]:w-[2.5ch] data-[type=day]:w-[2.5ch]",
-            "data-[type=hour]:w-[2.5ch] data-[type=minute]:w-[2.5ch] data-[type=second]:w-[2.5ch]",
-            "data-[type=dayPeriod]:w-[3.5ch]",
-          ].join(" ")
-        : "px-0.5 text-muted-foreground select-none",
+      getSegmentClassName(segment.editable),
       className,
     )}
     segment={segment}

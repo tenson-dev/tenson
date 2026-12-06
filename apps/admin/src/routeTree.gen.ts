@@ -14,6 +14,7 @@ import { Route as DashboardRouteRouteImport } from './routes/_dashboard/route'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
+import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
 import { Route as DashboardMonitorCacheRouteImport } from './routes/_dashboard/monitor/cache'
@@ -49,6 +50,11 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
 const Dashboard403Route = Dashboard403RouteImport.update({
   id: '/403',
   path: '/403',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
+  id: '/components',
+  path: '/components',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardLogsAuditRoute = DashboardLogsAuditRouteImport.update({
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
+  '/components': typeof DashboardComponentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -141,6 +148,7 @@ export interface FileRoutesByTo {
   '/': typeof DashboardIndexRoute
   '/login': typeof AuthLoginRoute
   '/403': typeof Dashboard403Route
+  '/components': typeof DashboardComponentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -161,6 +169,7 @@ export interface FileRoutesById {
   '/_dashboard': typeof DashboardRouteRouteWithChildren
   '/_auth/login': typeof AuthLoginRoute
   '/_dashboard/403': typeof Dashboard403Route
+  '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/403'
+    | '/components'
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/403'
+    | '/components'
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/_dashboard'
     | '/_auth/login'
     | '/_dashboard/403'
+    | '/_dashboard/components'
     | '/_dashboard/'
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
@@ -275,6 +287,13 @@ declare module '@tanstack/react-router' {
       path: '/403'
       fullPath: '/403'
       preLoaderRoute: typeof Dashboard403RouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/components': {
+      id: '/_dashboard/components'
+      path: '/components'
+      fullPath: '/components'
+      preLoaderRoute: typeof DashboardComponentsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/logs/audit': {
@@ -385,6 +404,7 @@ const AuthRouteRouteWithChildren = AuthRouteRoute._addFileChildren(
 
 interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
+  DashboardComponentsRoute: typeof DashboardComponentsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
   DashboardLogsLoginRoute: typeof DashboardLogsLoginRoute
@@ -403,6 +423,7 @@ interface DashboardRouteRouteChildren {
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
+  DashboardComponentsRoute: DashboardComponentsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,
   DashboardLogsLoginRoute: DashboardLogsLoginRoute,

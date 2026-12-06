@@ -1,9 +1,12 @@
+import { usePreference } from "@ui-sdk/react/preferences";
 import { BarChart, GaugeChart } from "echarts/charts";
 import { GridComponent, TitleComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import type { EChartsCoreOption, EChartsType } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+
+import { useAdminColorScheme } from "../../lib/color-scheme";
 
 echarts.use([
   GaugeChart,
@@ -38,19 +41,6 @@ export interface EChartsPanelProps {
 
 const defaultInitChart: EChartsInitFn = (container, theme) =>
   echarts.init(container, theme) as unknown as EChartsType;
-
-function detectDarkTheme(): boolean {
-  if (typeof document === "undefined") return false;
-  if (document.documentElement.classList.contains("dark")) return true;
-  if (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    !document.documentElement.classList.contains("light")
-  ) {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
-  }
-  return false;
-}
 
 /**
  * Pure lifecycle controller for binding an ECharts instance to a DOM container with automatic
@@ -118,35 +108,19 @@ export function EChartsPanel({
   ariaLabel,
   initChart = defaultInitChart,
 }: EChartsPanelProps) {
+  const { resolved } = usePreference(useAdminColorScheme());
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<EChartsInstanceLike | null>(null);
-  const [isDark, setIsDark] = useState<boolean>(detectDarkTheme);
-
-  useEffect(() => {
-    if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
-      return;
-    }
-    const syncTheme = () => {
-      setIsDark(detectDarkTheme());
-    };
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || typeof window === "undefined") {
+    // 等系统外观在客户端确定后再绘图，避免先画出错误的配色。
+    if (!el || resolved === "unknown") {
       return;
     }
 
     const mounted = mountEChartsInstance(el, {
-      theme: isDark ? "dark" : undefined,
+      theme: resolved === "dark" ? "dark" : undefined,
       initChart,
     });
     instanceRef.current = mounted.chart;
@@ -155,11 +129,11 @@ export function EChartsPanel({
       mounted.cleanup();
       instanceRef.current = null;
     };
-  }, [initChart, isDark]);
+  }, [initChart, resolved]);
 
   useEffect(() => {
     instanceRef.current?.setOption({ backgroundColor: "transparent", ...option }, true);
-  }, [option, isDark, initChart]);
+  }, [option, resolved, initChart]);
 
   return (
     <div

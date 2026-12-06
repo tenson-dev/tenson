@@ -45,6 +45,12 @@ catalogs:
     '@types/react-dom':
       specifier: ^19
       version: 19.3.0
+    '@ui-sdk/core':
+      specifier: 0.1.0-beta.24
+      version: 0.1.0-beta.24
+    '@ui-sdk/react':
+      specifier: 0.1.0-beta.24
+      version: 0.1.0-beta.24
     '@vitejs/plugin-react':
       specifier: ^6.3.1
       version: 6.3.1
@@ -137,6 +143,12 @@ importers:
       '@tanstack/react-table':
         specifier: 'catalog:'
         version: 9.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@ui-sdk/core':
+        specifier: 'catalog:'
+        version: 0.1.0-beta.24
+      '@ui-sdk/react':
+        specifier: 'catalog:'
+        version: 0.1.0-beta.24(@types/react@19.3.3)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@workspace/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
@@ -517,10 +529,10 @@ importers:
         specifier: 3.35.1
         version: 3.35.1(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.24
+        specifier: 'catalog:'
         version: 0.1.0-beta.24
       '@ui-sdk/react':
-        specifier: 0.1.0-beta.24
+        specifier: 'catalog:'
         version: 0.1.0-beta.24(@types/react@19.3.3)(@ui-sdk/core@0.1.0-beta.24)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@workspace/shared':
         specifier: workspace:*

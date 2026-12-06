@@ -59,7 +59,7 @@ function DashboardHomePage() {
     healthQuery.data ?? (isHealthResponse(healthQuery.error) ? healthQuery.error : undefined);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full flex-col gap-6 py-6">
       <section className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
         <div className="space-y-1">
           <h1 className="text-lg font-semibold tracking-tight">当前会话与权限快照</h1>
