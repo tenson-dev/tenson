@@ -3,6 +3,8 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { setAuditDiff } from "../../middlewares/audit";
+import { requireAuthContext } from "../../middlewares/auth";
 import {
   createNoticeBodySchema,
   deleteNoticeResponseSchema,
@@ -212,7 +214,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
 
   router.openapi(listInboxNoticesRoute, async (c) => {
     const query = c.req.valid("query");
-    const userId = c.get("auth")!.userId;
+    const userId = requireAuthContext(c).userId;
     return c.json(
       await service.listInbox(userId, {
         page: query.page,
@@ -227,13 +229,13 @@ export function createNoticesRoute(runtime: ApiRuntime) {
 
   router.openapi(getInboxNoticeRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const userId = c.get("auth")!.userId;
+    const userId = requireAuthContext(c).userId;
     return c.json(await service.getInboxById(userId, id), 200);
   });
 
   router.openapi(markInboxNoticeReadRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const userId = c.get("auth")!.userId;
+    const userId = requireAuthContext(c).userId;
     return c.json(await service.markInboxRead(userId, id), 200);
   });
 
@@ -249,29 +251,29 @@ export function createNoticesRoute(runtime: ApiRuntime) {
 
   router.openapi(createNoticeRoute, async (c) => {
     const body = c.req.valid("json");
-    const actorUserId = c.get("auth")?.userId ?? null;
-    return c.json(await service.create(body, actorUserId), 201);
+    const actorUserId = requireAuthContext(c).userId;
+    return c.json(await service.create(body, actorUserId, (diff) => setAuditDiff(c, diff)), 201);
   });
 
   router.openapi(updateNoticeRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    return c.json(await service.update(id, body), 200);
+    return c.json(await service.update(id, body, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   router.openapi(publishNoticeRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await service.publish(id), 200);
+    return c.json(await service.publish(id, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   router.openapi(revokeNoticeRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await service.revoke(id), 200);
+    return c.json(await service.revoke(id, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   router.openapi(deleteNoticeRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await service.remove(id), 200);
+    return c.json(await service.remove(id, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   return router;

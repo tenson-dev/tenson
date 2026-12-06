@@ -1,4 +1,4 @@
-import { type AuditLogPayload, type Database, schema } from "@workspace/db";
+import { type AuditLogPayload, type Database, schema, toContainsLikePattern } from "@workspace/db";
 import {
   and,
   asc,
@@ -62,7 +62,7 @@ export function createLogsService(db: Database) {
       const conditions: SQL[] = [];
 
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         const keywordCond = or(
           ilike(schema.sysAuditLogs.action, pattern),
           ilike(schema.sysAuditLogs.path, pattern),
@@ -76,7 +76,7 @@ export function createLogsService(db: Database) {
       }
 
       if (input.action && input.action.trim().length > 0) {
-        conditions.push(ilike(schema.sysAuditLogs.action, `%${input.action.trim()}%`));
+        conditions.push(ilike(schema.sysAuditLogs.action, toContainsLikePattern(input.action)));
       }
 
       if (input.userId && input.userId.trim().length > 0) {
@@ -228,7 +228,7 @@ export function createLogsService(db: Database) {
       const conditions: SQL[] = [];
 
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         const keywordCond = or(
           ilike(schema.sysLoginLogs.username, pattern),
           ilike(schema.sysLoginLogs.ip, pattern),

@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -6,7 +6,32 @@ import type { Redis } from "ioredis";
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./schema";
+
+function toDictTypeAuditSnapshot(row: schema.DictTypeRow) {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    status: row.status,
+    remark: row.remark,
+  };
+}
+
+function toDictItemAuditSnapshot(row: schema.DictItemRow) {
+  return {
+    id: row.id,
+    dictTypeId: row.dictTypeId,
+    label: row.label,
+    value: row.value,
+    tagVariant: row.tagVariant,
+    sortOrder: row.sortOrder,
+    isDefault: row.isDefault,
+    status: row.status,
+    remark: row.remark,
+  };
+}
 
 export const DICT_CACHE_PREFIX = REDIS_KEY_PREFIXES.dict;
 const DICT_CACHE_TTL_SECONDS = 3600;
@@ -187,7 +212,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
     async listTypes(input: ListDictTypesInput) {
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         conditions.push(
           or(ilike(schema.sysDictTypes.name, pattern), ilike(schema.sysDictTypes.code, pattern)),
         );
@@ -226,7 +251,10 @@ export function createDictionaryService(db: Database, redis: Redis) {
       };
     },
 
-    async createType(input: CreateDictTypeInput): Promise<DictTypeItemDto> {
+    async createType(
+      input: CreateDictTypeInput,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<DictTypeItemDto> {
       const normalizedCode = input.code.trim().toLowerCase();
       const [existing] = await db
         .select({ id: schema.sysDictTypes.id })
@@ -253,6 +281,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
       }
 
       await invalidateCode(created.code);
+      onAuditDiff?.({ before: null, after: toDictTypeAuditSnapshot(created) });
       return {
         id: created.id,
         code: created.code,
@@ -265,7 +294,12 @@ export function createDictionaryService(db: Database, redis: Redis) {
       };
     },
 
-    async updateType(id: number, input: UpdateDictTypeInput): Promise<DictTypeItemDto> {
+    async updateType(
+      id: number,
+      input: UpdateDictTypeInput,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<DictTypeItemDto> {
+      let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
       const updated = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -277,6 +311,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
         if (!locked) {
           throw DomainError.notFound("字典不存在");
         }
+
+        beforeSnapshot = toDictTypeAuditSnapshot(locked);
 
         const [saved] = await tx
           .update(schema.sysDictTypes)
@@ -296,11 +332,16 @@ export function createDictionaryService(db: Database, redis: Redis) {
       });
 
       await invalidateCode(updated.code);
+      onAuditDiff?.({ before: beforeSnapshot, after: toDictTypeAuditSnapshot(updated) });
       const hydrated = await hydrateDictTypes([updated]);
       return hydrated[0]!;
     },
 
-    async removeType(id: number): Promise<{ deleted: true; id: number }> {
+    async removeType(
+      id: number,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<{ deleted: true; id: number }> {
+      let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
       const removedCode = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -323,16 +364,19 @@ export function createDictionaryService(db: Database, redis: Redis) {
           throw DomainError.conflict("该字典下仍存在字典项，请先删除全部字典项后再删除");
         }
 
+        beforeSnapshot = toDictTypeAuditSnapshot(locked);
         await tx.delete(schema.sysDictTypes).where(eq(schema.sysDictTypes.id, locked.id));
         return locked.code;
       });
 
       await invalidateCode(removedCode);
+      onAuditDiff?.({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
 
-    async refreshCache(): Promise<{ clearedKeys: number }> {
+    async refreshCache(onAuditDiff?: AuditDiffRecorder): Promise<{ clearedKeys: number }> {
       const clearedKeys = await dictCache.flushPrefix();
+      onAuditDiff?.({ meta: { clearedKeys } });
       return { clearedKeys };
     },
 
@@ -356,7 +400,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
       return rows.map(toDictItemDto);
     },
 
-    async createItem(dictTypeId: number, input: CreateDictItemInput): Promise<DictDataItemDto> {
+    async createItem(
+      dictTypeId: number,
+      input: CreateDictItemInput,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<DictDataItemDto> {
       const result = await db.transaction(async (tx) => {
         const [parent] = await tx
           .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
@@ -419,6 +467,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
       });
 
       await invalidateCode(result.code);
+      onAuditDiff?.({
+        before: null,
+        after: toDictItemAuditSnapshot(result.item),
+        meta: { dictCode: result.code },
+      });
       return toDictItemDto(result.item);
     },
 
@@ -426,7 +479,9 @@ export function createDictionaryService(db: Database, redis: Redis) {
       dictTypeId: number,
       itemId: number,
       input: UpdateDictItemInput,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<DictDataItemDto> {
+      let beforeSnapshot: ReturnType<typeof toDictItemAuditSnapshot> | null = null;
       const result = await db.transaction(async (tx) => {
         const [parent] = await tx
           .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
@@ -451,6 +506,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
         if (!lockedItem) {
           throw DomainError.notFound("字典项不存在");
         }
+
+        beforeSnapshot = toDictItemAuditSnapshot(lockedItem);
 
         const normalizedValue = input.value !== undefined ? input.value.trim() : undefined;
         if (normalizedValue !== undefined && normalizedValue !== lockedItem.value) {
@@ -505,10 +562,20 @@ export function createDictionaryService(db: Database, redis: Redis) {
       });
 
       await invalidateCode(result.code);
+      onAuditDiff?.({
+        before: beforeSnapshot,
+        after: toDictItemAuditSnapshot(result.item),
+        meta: { dictCode: result.code },
+      });
       return toDictItemDto(result.item);
     },
 
-    async removeItem(dictTypeId: number, itemId: number): Promise<{ deleted: true; id: number }> {
+    async removeItem(
+      dictTypeId: number,
+      itemId: number,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<{ deleted: true; id: number }> {
+      let beforeSnapshot: ReturnType<typeof toDictItemAuditSnapshot> | null = null;
       const removedCode = await db.transaction(async (tx) => {
         const [parent] = await tx
           .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
@@ -526,16 +593,22 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .where(
             and(eq(schema.sysDictData.id, itemId), eq(schema.sysDictData.dictTypeId, parent.id)),
           )
-          .returning({ id: schema.sysDictData.id });
+          .returning();
 
-        if (deleted.length === 0) {
+        if (deleted.length === 0 || !deleted[0]) {
           throw DomainError.notFound("字典项不存在");
         }
 
+        beforeSnapshot = toDictItemAuditSnapshot(deleted[0]);
         return parent.code;
       });
 
       await invalidateCode(removedCode);
+      onAuditDiff?.({
+        before: beforeSnapshot,
+        after: null,
+        meta: { dictCode: removedCode },
+      });
       return { deleted: true, id: itemId };
     },
   };

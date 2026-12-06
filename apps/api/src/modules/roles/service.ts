@@ -5,6 +5,7 @@ import {
   type Database,
   type DbSelectable,
   schema,
+  toContainsLikePattern,
 } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
@@ -139,7 +140,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
     async list(input: ListRolesInput) {
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         conditions.push(
           or(ilike(schema.sysRoles.name, pattern), ilike(schema.sysRoles.code, pattern)),
         );

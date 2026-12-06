@@ -9,7 +9,7 @@ import {
   requireAuthzContext,
   toCurrentSessionDto,
 } from "../../middlewares/auth";
-import { currentSessionResponseSchema } from "../me/schema";
+import { currentSessionResponseSchema } from "../sessions/schema";
 import {
   createUserBodySchema,
   deleteUserResponseSchema,

@@ -4,13 +4,10 @@ import {
   type Database,
   resolveDeptSubtreeFilter,
   schema,
+  toContainsLikePattern,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
-import {
-  type AuthzSnapshot,
-  SESSION_REVOKE_REASONS,
-  SUPER_ADMIN_ROLE_CODE,
-} from "@workspace/shared";
+import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
 import {
   and,
   asc,
@@ -27,7 +24,11 @@ import {
 
 import { DomainError } from "../../../lib/errors";
 import type { AuditDiffRecorder } from "../../../middlewares/audit";
-import { loadUserAuthzSnapshot, verifyTargetUserGovernable } from "../../authz/service";
+import {
+  findActiveSuperAdminUserIds,
+  loadUserAuthzSnapshot,
+  verifyTargetUserGovernable,
+} from "../../authz/service";
 import type { SessionGovernanceService } from "../../sessions/service";
 import type { OnlineSessionItemDto } from "./schema";
 
@@ -72,7 +73,7 @@ export function createOnlineMonitorService(
       }
 
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         const keywordCond = or(
           ilike(schema.user.username, pattern),
           ilike(schema.user.name, pattern),
@@ -138,18 +139,8 @@ export function createOnlineMonitorService(
         new Set(rows.map((row) => row.impersonatedBy).filter((id): id is string => Boolean(id))),
       );
 
-      const [superAdminRows, operatorRows] = await Promise.all([
-        db
-          .select({ userId: schema.sysUserRoles.userId })
-          .from(schema.sysUserRoles)
-          .innerJoin(schema.sysRoles, eq(schema.sysUserRoles.roleId, schema.sysRoles.id))
-          .where(
-            and(
-              inArray(schema.sysUserRoles.userId, userIds),
-              eq(schema.sysRoles.code, SUPER_ADMIN_ROLE_CODE),
-              eq(schema.sysRoles.status, "active"),
-            ),
-          ),
+      const [superAdminUserIds, operatorRows] = await Promise.all([
+        findActiveSuperAdminUserIds(db, userIds),
         operatorIds.length > 0
           ? db
               .select({
@@ -162,7 +153,6 @@ export function createOnlineMonitorService(
           : Promise.resolve([]),
       ]);
 
-      const superAdminUserIds = new Set(superAdminRows.map((row) => row.userId));
       const operatorById = new Map(operatorRows.map((row) => [row.id, row]));
 
       const items: OnlineSessionItemDto[] = rows.map((row) => {
@@ -206,20 +196,9 @@ export function createOnlineMonitorService(
         throw DomainError.badRequest("不能强退当前正在使用的会话");
       }
 
-      const [targetSession] = await db
-        .select({
-          id: schema.session.id,
-          token: schema.session.token,
-          userId: schema.session.userId,
-          ipAddress: schema.session.ipAddress,
-          impersonatedBy: schema.session.impersonatedBy,
-          expiresAt: schema.session.expiresAt,
-        })
-        .from(schema.session)
-        .where(eq(schema.session.id, input.sessionId))
-        .limit(1);
+      const targetSession = await sessionGovernance.findActiveSessionSummaryById(input.sessionId);
 
-      if (!targetSession || targetSession.expiresAt <= new Date()) {
+      if (!targetSession) {
         throw DomainError.notFound("在线会话不存在或已过期");
       }
 
@@ -230,11 +209,9 @@ export function createOnlineMonitorService(
         await assertCanGovernTargetUser(db, actor, operatorSnapshot);
       }
 
-      await sessionGovernance.revokeUserSession({
+      await sessionGovernance.revokeActiveSessionById({
         headers: input.headers,
-        sessionToken: targetSession.token,
         sessionId: targetSession.id,
-        userId: targetSession.userId,
         reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
         message: "您的当前会话已被管理员强制下线，请重新登录",
       });
@@ -267,30 +244,14 @@ export function createOnlineMonitorService(
 
       const targetUser = await verifyTargetUserGovernable(db, input.userId, actor);
 
-      const now = new Date();
       const [activeOwnSessions, callerImpersonatedByTarget] = await Promise.all([
-        db
-          .select({
-            id: schema.session.id,
-            impersonatedBy: schema.session.impersonatedBy,
-          })
-          .from(schema.session)
-          .where(and(eq(schema.session.userId, input.userId), gt(schema.session.expiresAt, now))),
-        db
-          .select({ id: schema.session.id })
-          .from(schema.session)
-          .where(
-            and(
-              eq(schema.session.id, currentSessionId),
-              eq(schema.session.impersonatedBy, input.userId),
-            ),
-          )
-          .limit(1),
+        sessionGovernance.listActiveSessionSummariesByUser(input.userId),
+        sessionGovernance.isSessionImpersonatedBy(currentSessionId, input.userId),
       ]);
 
       if (
         activeOwnSessions.some((sess) => sess.id === currentSessionId) ||
-        callerImpersonatedByTarget.length > 0
+        callerImpersonatedByTarget
       ) {
         throw DomainError.badRequest("不能强退包含当前正在使用会话的用户");
       }

@@ -1,10 +1,16 @@
-import { type Database, isDeptInDataScope, isSubtreeInDataScope, schema } from "@workspace/db";
+import {
+  type Database,
+  isDeptInDataScope,
+  isSubtreeInDataScope,
+  schema,
+  toContainsLikePattern,
+} from "@workspace/db";
 import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
-import type { AuthzService } from "../authz/service";
+import { type AuthzService, findUserIdsBoundToDeptCustomRoles } from "../authz/service";
 import type { DepartmentItemDto } from "./schema";
 
 function toDepartmentDto(row: schema.DepartmentRow): DepartmentItemDto {
@@ -49,7 +55,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
     async list(input: ListDepartmentsInput = {}): Promise<DepartmentItemDto[]> {
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
-        conditions.push(ilike(schema.sysDepartments.name, `%${input.keyword.trim()}%`));
+        conditions.push(ilike(schema.sysDepartments.name, toContainsLikePattern(input.keyword)));
       }
       if (input.status) {
         conditions.push(eq(schema.sysDepartments.status, input.status));
@@ -325,17 +331,10 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           beforeSnapshot = toDepartmentDto(dept);
 
           // Capture Users holding CUSTOM Roles referencing this Department BEFORE ON DELETE CASCADE fires
-          const customScopeUsers = await tx
-            .select({ userId: schema.sysUserRoles.userId })
-            .from(schema.sysRoleDepartments)
-            .innerJoin(
-              schema.sysUserRoles,
-              eq(schema.sysRoleDepartments.roleId, schema.sysUserRoles.roleId),
-            )
-            .where(eq(schema.sysRoleDepartments.deptId, id));
+          const customScopeUserIds = await findUserIdsBoundToDeptCustomRoles(tx, id);
 
           await tx.delete(schema.sysDepartments).where(eq(schema.sysDepartments.id, id));
-          invalidate.users(customScopeUsers.map((row) => row.userId));
+          invalidate.users(customScopeUserIds);
         },
         { lockDeptTree: true },
       );

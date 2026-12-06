@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import {
   extractRichTextPlainText,
   hasMeaningfulRichTextContent,
@@ -13,6 +13,7 @@ import {
 import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
 import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
 
@@ -35,6 +36,17 @@ function buildExcerpt(doc: RichTextDoc): string {
     return plain;
   }
   return `${plain.slice(0, EXCERPT_MAX_LENGTH).trimEnd()}…`;
+}
+
+function toNoticeAuditSnapshot(row: schema.NoticeRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    noticeType: row.noticeType,
+    status: row.status,
+    excerpt: buildExcerpt(row.content),
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+  };
 }
 
 export interface ListNoticesInput {
@@ -125,7 +137,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     async listAdmin(input: ListNoticesInput) {
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         conditions.push(ilike(schema.sysNotices.title, pattern));
       }
       if (input.noticeType) {
@@ -231,7 +243,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       return hydrateNotice(row);
     },
 
-    async create(input: CreateNoticeInput, actorUserId: string | null): Promise<NoticeItemDto> {
+    async create(
+      input: CreateNoticeInput,
+      actorUserId: string | null,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<NoticeItemDto> {
       const sanitizedContent = sanitizeRichTextOrThrow(input.content);
       const [created] = await db
         .insert(schema.sysNotices)
@@ -249,13 +265,19 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         throw new Error("Failed to insert notice");
       }
 
+      onAuditDiff?.({ before: null, after: toNoticeAuditSnapshot(created) });
       return hydrateNotice(created);
     },
 
-    async update(id: number, input: UpdateNoticeInput): Promise<NoticeItemDto> {
+    async update(
+      id: number,
+      input: UpdateNoticeInput,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<NoticeItemDto> {
       const sanitizedContent =
         input.content !== undefined ? sanitizeRichTextOrThrow(input.content) : undefined;
 
+      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       const updated = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -276,6 +298,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           throw DomainError.badRequest("已发布的通知公告正文不能为空");
         }
 
+        beforeSnapshot = toNoticeAuditSnapshot(locked);
+
         const [saved] = await tx
           .update(schema.sysNotices)
           .set({
@@ -293,10 +317,12 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return saved;
       });
 
+      onAuditDiff?.({ before: beforeSnapshot, after: toNoticeAuditSnapshot(updated) });
       return hydrateNotice(updated);
     },
 
-    async publish(id: number): Promise<NoticeItemDto> {
+    async publish(id: number, onAuditDiff?: AuditDiffRecorder): Promise<NoticeItemDto> {
+      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       const { saved: published, newlyPublished } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -312,6 +338,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         if (!hasMeaningfulRichTextContent(locked.content)) {
           throw DomainError.badRequest("公告正文不能为空，请补充内容后再发布");
         }
+
+        beforeSnapshot = toNoticeAuditSnapshot(locked);
 
         if (locked.status === NOTICE_STATUSES.PUBLISHED) {
           return { saved: locked, newlyPublished: false };
@@ -334,6 +362,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return { saved, newlyPublished: true };
       });
 
+      onAuditDiff?.({ before: beforeSnapshot, after: toNoticeAuditSnapshot(published) });
+
       if (newlyPublished && published.publishedAt) {
         await eventHub?.publishBroadcast({
           type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
@@ -349,7 +379,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       return hydrateNotice(published);
     },
 
-    async revoke(id: number): Promise<NoticeItemDto> {
+    async revoke(id: number, onAuditDiff?: AuditDiffRecorder): Promise<NoticeItemDto> {
+      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       const revoked = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -361,6 +392,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         if (!locked) {
           throw DomainError.notFound("通知公告不存在");
         }
+
+        beforeSnapshot = toNoticeAuditSnapshot(locked);
 
         if (locked.status === NOTICE_STATUSES.DRAFT) {
           return locked;
@@ -382,28 +415,36 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return saved;
       });
 
+      onAuditDiff?.({ before: beforeSnapshot, after: toNoticeAuditSnapshot(revoked) });
       return hydrateNotice(revoked);
     },
 
-    async remove(id: number): Promise<{ deleted: true; id: number }> {
+    async remove(
+      id: number,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<{ deleted: true; id: number }> {
+      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       await db.transaction(async (tx) => {
         const deleted = await tx
           .delete(schema.sysNotices)
           .where(eq(schema.sysNotices.id, id))
-          .returning({ id: schema.sysNotices.id });
+          .returning();
 
-        if (deleted.length === 0) {
+        if (deleted.length === 0 || !deleted[0]) {
           throw DomainError.notFound("通知公告不存在");
         }
+
+        beforeSnapshot = toNoticeAuditSnapshot(deleted[0]);
       });
 
+      onAuditDiff?.({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
 
     async listInbox(userId: string, input: ListInboxNoticesInput) {
       const conditions = [eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED)];
       if (input.keyword && input.keyword.trim().length > 0) {
-        conditions.push(ilike(schema.sysNotices.title, `%${input.keyword.trim()}%`));
+        conditions.push(ilike(schema.sysNotices.title, toContainsLikePattern(input.keyword)));
       }
       if (input.noticeType) {
         conditions.push(eq(schema.sysNotices.noticeType, input.noticeType));

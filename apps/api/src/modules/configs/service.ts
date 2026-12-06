@@ -1,4 +1,4 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import { isSensitiveKey, REDACTED_VALUE } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -137,7 +137,7 @@ export function createConfigService(db: Database, redis: Redis) {
     async list(input: ListConfigsInput) {
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
+        const pattern = toContainsLikePattern(input.keyword);
         conditions.push(
           or(ilike(schema.sysConfigs.name, pattern), ilike(schema.sysConfigs.configKey, pattern)),
         );

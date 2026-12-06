@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { setAuditDiff } from "../../middlewares/audit";
 import {
   createDictItemBodySchema,
   createDictTypeBodySchema,
@@ -236,7 +237,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
   });
 
   router.openapi(refreshDictCacheRoute, async (c) => {
-    return c.json(await service.refreshCache(), 200);
+    return c.json(await service.refreshCache((diff) => setAuditDiff(c, diff)), 200);
   });
 
   router.openapi(listDictTypesRoute, async (c) => {
@@ -246,18 +247,18 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
 
   router.openapi(createDictTypeRoute, async (c) => {
     const body = c.req.valid("json");
-    return c.json(await service.createType(body), 201);
+    return c.json(await service.createType(body, (diff) => setAuditDiff(c, diff)), 201);
   });
 
   router.openapi(updateDictTypeRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    return c.json(await service.updateType(id, body), 200);
+    return c.json(await service.updateType(id, body, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   router.openapi(deleteDictTypeRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await service.removeType(id), 200);
+    return c.json(await service.removeType(id, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   router.openapi(listDictItemsRoute, async (c) => {
@@ -268,18 +269,21 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
   router.openapi(createDictItemRoute, async (c) => {
     const { typeId } = c.req.valid("param");
     const body = c.req.valid("json");
-    return c.json(await service.createItem(typeId, body), 201);
+    return c.json(await service.createItem(typeId, body, (diff) => setAuditDiff(c, diff)), 201);
   });
 
   router.openapi(updateDictItemRoute, async (c) => {
     const { typeId, itemId } = c.req.valid("param");
     const body = c.req.valid("json");
-    return c.json(await service.updateItem(typeId, itemId, body), 200);
+    return c.json(
+      await service.updateItem(typeId, itemId, body, (diff) => setAuditDiff(c, diff)),
+      200,
+    );
   });
 
   router.openapi(deleteDictItemRoute, async (c) => {
     const { typeId, itemId } = c.req.valid("param");
-    return c.json(await service.removeItem(typeId, itemId), 200);
+    return c.json(await service.removeItem(typeId, itemId, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   return router;

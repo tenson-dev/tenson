@@ -10,6 +10,7 @@ import {
   resolveDeptSubtreeFilter,
   schema,
   type TargetScopeAnchor,
+  toContainsLikePattern,
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "@workspace/db";
@@ -331,7 +332,7 @@ export function createUserService(
 
       if (input.keyword && input.keyword.trim().length > 0) {
         const trimmedKeyword = input.keyword.trim();
-        const pattern = `%${trimmedKeyword}%`;
+        const pattern = toContainsLikePattern(trimmedKeyword);
         const keywordBranches: SQL[] = [
           ilike(schema.user.username, pattern),
           ilike(schema.user.name, pattern),

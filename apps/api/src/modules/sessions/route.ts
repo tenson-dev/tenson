@@ -5,7 +5,7 @@ import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { setAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, toCurrentSessionDto } from "../../middlewares/auth";
-import { currentSessionResponseSchema } from "../me/schema";
+import { currentSessionResponseSchema } from "./schema";
 
 export function createSessionsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();

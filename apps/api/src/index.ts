@@ -1,22 +1,13 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { serve } from "@hono/node-server";
 import { type CaptchaConfig, createAuth } from "@workspace/auth/server";
 import { createDb, createDbPool } from "@workspace/db";
 
 import { createApp } from "./app";
 import { type ApiEnv, createFieldCryptoKeyRingFromEnv, parseEnv } from "./env";
+import { loadWorkspaceEnvFile } from "./lib/env-loader";
 import { createRedisClient } from "./lib/redis";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createRealtimeEventHub } from "./modules/events/hub";
-
-function loadWorkspaceEnvFile() {
-  const envPath = resolve(import.meta.dirname, "../../../.env");
-  if (existsSync(envPath)) {
-    process.loadEnvFile(envPath);
-  }
-}
 
 function resolveCaptchaConfig(env: ApiEnv): {
   server: CaptchaConfig | null;

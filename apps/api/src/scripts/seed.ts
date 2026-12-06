@@ -1,19 +1,10 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { createAuth } from "@workspace/auth/server";
 import { createDb, createDbPool } from "@workspace/db";
 
 import { parseEnv } from "../env";
+import { loadWorkspaceEnvFile } from "../lib/env-loader";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem } from "../lib/seed";
-
-function loadWorkspaceEnvFile() {
-  const envPath = resolve(import.meta.dirname, "../../../../.env");
-  if (existsSync(envPath)) {
-    process.loadEnvFile(envPath);
-  }
-}
 
 async function main() {
   loadWorkspaceEnvFile();

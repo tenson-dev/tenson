@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@workspace/shared";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { setAuditDiff } from "../../middlewares/audit";
+import { requireAuthContext } from "../../middlewares/auth";
 import {
   configIdParamSchema,
   configKeyParamSchema,
@@ -166,14 +167,14 @@ export function createConfigsRoute(runtime: ApiRuntime) {
 
   router.openapi(createConfigRoute, async (c) => {
     const body = c.req.valid("json");
-    const actorUserId = c.get("auth")?.userId ?? null;
+    const actorUserId = requireAuthContext(c).userId;
     return c.json(await service.create(body, actorUserId, (diff) => setAuditDiff(c, diff)), 201);
   });
 
   router.openapi(updateConfigRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    const actorUserId = c.get("auth")?.userId ?? null;
+    const actorUserId = requireAuthContext(c).userId;
     return c.json(
       await service.update(id, body, actorUserId, (diff) => setAuditDiff(c, diff)),
       200,

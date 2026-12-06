@@ -244,6 +244,48 @@ export async function findUserIdsInDeptSubtree(
 }
 
 /**
+ * Returns the subset of `userIds` that currently hold an active Super Admin Role.
+ */
+export async function findActiveSuperAdminUserIds(
+  db: DbSelectable,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await db
+    .select({ userId: schema.sysUserRoles.userId })
+    .from(schema.sysUserRoles)
+    .innerJoin(schema.sysRoles, eq(schema.sysUserRoles.roleId, schema.sysRoles.id))
+    .where(
+      and(
+        inArray(schema.sysUserRoles.userId, Array.from(new Set(userIds))),
+        eq(schema.sysRoles.code, SUPER_ADMIN_ROLE_CODE),
+        eq(schema.sysRoles.status, "active"),
+      ),
+    );
+  return new Set(rows.map((row) => row.userId));
+}
+
+/**
+ * Returns all User IDs bound to Roles whose CUSTOM Data Scope references `deptId`.
+ * Intended to be called before deleting a Department so affected Authorization Snapshots
+ * can be invalidated after `ON DELETE CASCADE` removes `sys_role_departments` rows.
+ */
+export async function findUserIdsBoundToDeptCustomRoles(
+  db: DbSelectable,
+  deptId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ userId: schema.sysUserRoles.userId })
+    .from(schema.sysRoleDepartments)
+    .innerJoin(
+      schema.sysUserRoles,
+      eq(schema.sysRoleDepartments.roleId, schema.sysUserRoles.roleId),
+    )
+    .where(eq(schema.sysRoleDepartments.deptId, deptId));
+  return rows.map((row) => row.userId);
+}
+
+/**
  * Verifies that an existing target User row is visible within `actor`'s five-level Data Scope.
  * Throws `DomainError.forbidden` when outside scope.
  */

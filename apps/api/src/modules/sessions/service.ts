@@ -5,7 +5,7 @@ import {
   SESSION_REVOKE_REASONS,
   type SessionRevokeReason,
 } from "@workspace/shared";
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { RealtimeEventHub } from "../events/hub";
@@ -40,6 +40,20 @@ export interface UnbanUserInput {
 export interface ListUserSessionsInput {
   headers: Headers;
   userId: string;
+}
+
+export interface ActiveSessionSummary {
+  id: string;
+  userId: string;
+  ipAddress: string | null;
+  impersonatedBy: string | null;
+}
+
+export interface RevokeActiveSessionByIdInput {
+  headers: Headers;
+  sessionId: string;
+  reason?: SessionRevokeReason;
+  message?: string;
 }
 
 export interface RevokeUserSessionInput {
@@ -238,6 +252,98 @@ export function createSessionGovernanceService(
         body: { userId: input.userId },
       });
       return result.sessions;
+    },
+
+    async findActiveSessionSummaryById(sessionId: string): Promise<ActiveSessionSummary | null> {
+      const [row] = await db
+        .select({
+          id: schema.session.id,
+          userId: schema.session.userId,
+          ipAddress: schema.session.ipAddress,
+          impersonatedBy: schema.session.impersonatedBy,
+          expiresAt: schema.session.expiresAt,
+        })
+        .from(schema.session)
+        .where(eq(schema.session.id, sessionId))
+        .limit(1);
+
+      if (!row || row.expiresAt <= new Date()) {
+        return null;
+      }
+
+      return {
+        id: row.id,
+        userId: row.userId,
+        ipAddress: row.ipAddress,
+        impersonatedBy: row.impersonatedBy,
+      };
+    },
+
+    async listActiveSessionSummariesByUser(
+      userId: string,
+    ): Promise<Array<{ id: string; impersonatedBy: string | null }>> {
+      return db
+        .select({
+          id: schema.session.id,
+          impersonatedBy: schema.session.impersonatedBy,
+        })
+        .from(schema.session)
+        .where(and(eq(schema.session.userId, userId), gt(schema.session.expiresAt, new Date())));
+    },
+
+    async isSessionImpersonatedBy(sessionId: string, operatorUserId: string): Promise<boolean> {
+      const rows = await db
+        .select({ id: schema.session.id })
+        .from(schema.session)
+        .where(
+          and(eq(schema.session.id, sessionId), eq(schema.session.impersonatedBy, operatorUserId)),
+        )
+        .limit(1);
+      return rows.length > 0;
+    },
+
+    async revokeActiveSessionById(
+      input: RevokeActiveSessionByIdInput,
+    ): Promise<ActiveSessionSummary> {
+      const [targetSession] = await db
+        .select({
+          id: schema.session.id,
+          token: schema.session.token,
+          userId: schema.session.userId,
+          ipAddress: schema.session.ipAddress,
+          impersonatedBy: schema.session.impersonatedBy,
+          expiresAt: schema.session.expiresAt,
+        })
+        .from(schema.session)
+        .where(eq(schema.session.id, input.sessionId))
+        .limit(1);
+
+      if (!targetSession || targetSession.expiresAt <= new Date()) {
+        throw DomainError.notFound("在线会话不存在或已过期");
+      }
+
+      await auth.api.revokeUserSession({
+        headers: input.headers,
+        body: { sessionToken: targetSession.token },
+      });
+
+      await eventHub.publishToSession(targetSession.id, {
+        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+        payload: {
+          reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
+          message: input.message ?? "您的当前会话已被管理员强制下线，请重新登录",
+          sessionId: targetSession.id,
+          userId: targetSession.userId,
+          revokedAt: new Date().toISOString(),
+        },
+      });
+
+      return {
+        id: targetSession.id,
+        userId: targetSession.userId,
+        ipAddress: targetSession.ipAddress,
+        impersonatedBy: targetSession.impersonatedBy,
+      };
     },
 
     async revokeUserSession(input: RevokeUserSessionInput) {
