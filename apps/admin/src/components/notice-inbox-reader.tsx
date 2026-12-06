@@ -1,0 +1,89 @@
+import { $api } from "../lib/api";
+import { useApiAction } from "../lib/api-action";
+import { NOTICE_INVALIDATE_KEYS } from "../lib/notices";
+import { NoticePreviewDialog } from "./system/notice-modals";
+
+/**
+ * Shared action hook for marking a published Notice as read and refreshing all Notice queries.
+ */
+export function useMarkNoticeRead() {
+  const action = useApiAction();
+
+  const markRead = async (noticeId: number) => {
+    await action.run(
+      (api) =>
+        api.POST("/api/notices/inbox/{id}/read", {
+          params: { path: { id: noticeId } },
+        }),
+      {
+        fallbackError: "标记已读失败",
+        successMessage: "已标记为已读",
+        invalidateKeys: NOTICE_INVALIDATE_KEYS,
+      },
+    );
+  };
+
+  return {
+    markRead,
+    pending: action.pending,
+  };
+}
+
+export interface NoticeInboxDetailDialogProps {
+  noticeId: number | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Optional external mark-read handler when a parent shares pending state across inline row buttons. */
+  onMarkRead?: (noticeId: number) => void;
+  markingRead?: boolean;
+}
+
+/**
+ * Self-contained Notice inbox detail modal encapsulating detail fetching, retry handling,
+ * and mark-read mutation for both the top-bar bell sheet and the workbench inbox card.
+ */
+export function NoticeInboxDetailDialog({
+  noticeId,
+  open,
+  onOpenChange,
+  onMarkRead,
+  markingRead,
+}: NoticeInboxDetailDialogProps) {
+  const internalMarkRead = useMarkNoticeRead();
+
+  const detailQuery = $api.useQuery(
+    "get",
+    "/api/notices/inbox/{id}",
+    {
+      params: { path: { id: noticeId ?? 0 } },
+    },
+    {
+      enabled: open && noticeId !== null,
+    },
+  );
+
+  if (noticeId === null) {
+    return null;
+  }
+
+  const handleMarkRead = () => {
+    if (onMarkRead) {
+      onMarkRead(noticeId);
+      return;
+    }
+    void internalMarkRead.markRead(noticeId);
+  };
+
+  return (
+    <NoticePreviewDialog
+      error={detailQuery.isError}
+      loading={detailQuery.isPending}
+      markingRead={markingRead ?? internalMarkRead.pending}
+      notice={detailQuery.data ?? null}
+      onMarkRead={handleMarkRead}
+      onOpenChange={onOpenChange}
+      onRetry={() => void detailQuery.refetch()}
+      open={open}
+    />
+  );
+}

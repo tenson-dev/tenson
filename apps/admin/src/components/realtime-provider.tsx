@@ -1,0 +1,96 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import type { SessionRevokedPayload } from "@workspace/shared";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { invalidateNoticeQueries } from "../lib/notices";
+import { createRealtimeSubscription } from "../lib/realtime";
+
+export interface RealtimeProviderProps {
+  sessionId: string;
+}
+
+/**
+ * Mounts a single authenticated SSE subscription for the active dashboard layout.
+ * Handles `session.revoked` forced-logout dialogs, `notice.published` live unread badge updates,
+ * and `export.completed` download notifications.
+ */
+export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const [revoked, setRevoked] = useState<SessionRevokedPayload | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof EventSource === "undefined") {
+      return;
+    }
+
+    const subscription = createRealtimeSubscription({
+      handlers: {
+        onSessionRevoked: (payload) => {
+          // Cancel in-flight queries without clearing active cache observers so AuthzProvider does
+          // not trigger a 401 redirect that unmounts the forced-logout dialog before the user reads it.
+          void queryClient.cancelQueries();
+          setRevoked(payload);
+        },
+        onNoticePublished: (payload) => {
+          invalidateNoticeQueries(queryClient);
+          toast.info(`新公告发布：${payload.title}`);
+        },
+        onExportCompleted: (payload) => {
+          toast.success(`导出任务「${payload.fileName}」已完成`, {
+            action: {
+              label: "下载",
+              onClick: () => {
+                window.open(payload.downloadUrl, "_blank", "noopener,noreferrer");
+              },
+            },
+          });
+        },
+      },
+    });
+
+    return () => {
+      subscription.close();
+    };
+  }, [queryClient, sessionId]);
+
+  const handleBackToLogin = async () => {
+    setRevoked(null);
+    queryClient.clear();
+    await router.navigate({ to: "/login", replace: true });
+  };
+
+  return (
+    <Dialog open={revoked !== null}>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>当前会话已下线</DialogTitle>
+          <DialogDescription>
+            {revoked?.message ?? "您的当前会话已被管理员强制下线，请重新登录。"}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            onClick={() => {
+              void handleBackToLogin();
+            }}
+            type="button"
+          >
+            前往登录页
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

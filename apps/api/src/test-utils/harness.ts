@@ -21,6 +21,10 @@ import { seedSystem, type SeedSystemResult } from "../lib/seed";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
+import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import { openTestSseStream, type TestSseStream } from "./sse";
+
+export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
 
 export const TEST_BASE_URL = "http://localhost:3000";
 export const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_auth";
@@ -80,6 +84,7 @@ export interface TestSession {
     body?: unknown,
     extraHeaders?: Record<string, string>,
   ) => Promise<Response>;
+  openSseStream: (path?: string) => Promise<TestSseStream>;
 }
 
 export function createTestSession(
@@ -129,6 +134,9 @@ export function createTestSession(
         }),
       );
     },
+    openSseStream(path?: string) {
+      return openTestSseStream((streamPath, init) => session.request(streamPath, init), path);
+    },
   };
 
   return session;
@@ -147,15 +155,19 @@ export interface ApiTestHarnessOptions {
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   /** Optional API rate-limit tier overrides forwarded to `createApp`. */
   rateLimit?: ApiRateLimitConfig;
+  /** Optional SSE heartbeat interval override in milliseconds. */
+  sseHeartbeatMs?: number;
 }
 
 export interface ApiTestHarness {
   pool: Pool;
   db: Database;
   redis: Redis;
+  redisUri: string;
   auth: AuthInstance;
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
+  eventHub: RealtimeEventHub;
   app: ReturnType<typeof createApp>;
   seeded: SeedSystemResult | null;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
@@ -326,11 +338,13 @@ export async function createApiTestHarness(
   const pool = createDbPool(pgUri);
   const db = createDb(pool);
   const redis = createRedisClient(redisUri);
+  const eventHub = createRealtimeEventHub({ redis });
 
   let disposed = false;
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
+    await eventHub.close().catch(() => undefined);
     await redis.flushdb().catch(() => undefined);
     await Promise.allSettled([redis.quit(), pool.end()]);
     if (provided && isolatedDbName) {
@@ -374,6 +388,8 @@ export async function createApiTestHarness(
       authzService,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
+      eventHub,
+      sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
     });
 
@@ -403,9 +419,11 @@ export async function createApiTestHarness(
       pool,
       db,
       redis,
+      redisUri,
       auth,
       authzService,
       fieldCryptoKeyRing,
+      eventHub,
       app,
       seeded,
       signIn,

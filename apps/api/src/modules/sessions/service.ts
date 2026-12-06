@@ -1,8 +1,14 @@
 import type { AuthInstance } from "@workspace/auth/server";
 import { type Database, schema } from "@workspace/db";
+import {
+  REALTIME_EVENT_TYPES,
+  SESSION_REVOKE_REASONS,
+  type SessionRevokeReason,
+} from "@workspace/shared";
 import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { RealtimeEventHub } from "../events/hub";
 
 export interface CreateManagedUserInput {
   email: string;
@@ -39,11 +45,28 @@ export interface ListUserSessionsInput {
 export interface RevokeUserSessionInput {
   headers: Headers;
   sessionToken: string;
+  sessionId?: string;
+  userId?: string;
+  reason?: SessionRevokeReason;
+  message?: string;
 }
 
 export interface RevokeUserSessionsInput {
   headers: Headers;
   userId: string;
+  reason?: SessionRevokeReason;
+  message?: string;
+  impersonationMessage?: string;
+  /**
+   * When true, returns a `notifyRevoked()` callback instead of publishing immediately so callers
+   * can broadcast strictly after a surrounding database transaction commits.
+   */
+  deferNotification?: boolean;
+}
+
+export interface RevokeUserSessionsResult {
+  revokedImpersonationCount: number;
+  notifyRevoked: () => Promise<void>;
 }
 
 export interface ImpersonateUserInput {
@@ -77,17 +100,32 @@ function isRecoverableImpersonationError(error: unknown): boolean {
 /**
  * Controlled server-side identity & Session governance adapter over Better Auth (ADR-0003).
  *
- * External HTTP access to `/api/auth/admin/*` is hard-blocked. RBAC business routes invoke these
- * methods in-process only after passing custom Permission and Data Scope checks.
+ * External HTTP access to `/api/auth/admin/*` is hard-blocked. RBAC business modules invoke these
+ * methods in-process only after passing custom Permission and Data Scope checks. Owns the full
+ * Session termination lifecycle: Better Auth revocation, operator Impersonation termination, and
+ * real-time `session.revoked` SSE fan-out.
  */
-export function createSessionGovernanceService(auth: AuthInstance, db: Database) {
+export function createSessionGovernanceService(
+  auth: AuthInstance,
+  db: Database,
+  eventHub: RealtimeEventHub,
+) {
   /**
-   * Revokes any active Impersonation Sessions initiated by `operatorUserId` so banning or kicking
-   * an operator immediately terminates Sessions they are currently impersonating (ADR-0003).
+   * Queries and revokes any active Impersonation Sessions initiated by `operatorUserId` in one
+   * pass so banning or kicking an operator terminates Sessions they are impersonating and returns
+   * the exact terminated Session IDs for SSE notification without a TOCTOU window (ADR-0003).
    */
-  async function revokeImpersonationSessionsByOperator(headers: Headers, operatorUserId: string) {
+  async function revokeImpersonationSessionsByOperator(
+    headers: Headers,
+    operatorUserId: string,
+  ): Promise<string[]> {
+    const now = new Date();
     const rows = await db
-      .select({ token: schema.session.token })
+      .select({
+        id: schema.session.id,
+        token: schema.session.token,
+        expiresAt: schema.session.expiresAt,
+      })
       .from(schema.session)
       .where(eq(schema.session.impersonatedBy, operatorUserId));
 
@@ -99,6 +137,42 @@ export function createSessionGovernanceService(auth: AuthInstance, db: Database)
         }),
       ),
     );
+
+    return rows.filter((row) => row.expiresAt > now).map((row) => row.id);
+  }
+
+  async function publishUserRevocationFanOut(params: {
+    userId: string;
+    reason: SessionRevokeReason;
+    message: string;
+    impersonationMessage?: string;
+    impersonationSessionIds: readonly string[];
+  }): Promise<void> {
+    const revokedAt = new Date().toISOString();
+    const impMessage = params.impersonationMessage ?? params.message;
+    await Promise.all([
+      eventHub.publishToUser(params.userId, {
+        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+        payload: {
+          reason: params.reason,
+          message: params.message,
+          userId: params.userId,
+          revokedAt,
+        },
+      }),
+      ...params.impersonationSessionIds.map((sessionId) =>
+        eventHub.publishToSession(sessionId, {
+          type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+          payload: {
+            reason: params.reason,
+            message: impMessage,
+            sessionId,
+            userId: params.userId,
+            revokedAt,
+          },
+        }),
+      ),
+    ]);
   }
 
   return {
@@ -129,15 +203,25 @@ export function createSessionGovernanceService(auth: AuthInstance, db: Database)
     },
 
     async banUser(input: BanUserInput) {
+      const effectiveReason = input.banReason || "管理员停用";
       const banned = await auth.api.banUser({
         headers: input.headers,
         body: {
           userId: input.userId,
-          ...(input.banReason !== undefined ? { banReason: input.banReason } : {}),
+          banReason: effectiveReason,
           ...(input.banExpiresIn !== undefined ? { banExpiresIn: input.banExpiresIn } : {}),
         },
       });
-      await revokeImpersonationSessionsByOperator(input.headers, input.userId);
+      const impersonationSessionIds = await revokeImpersonationSessionsByOperator(
+        input.headers,
+        input.userId,
+      );
+      await publishUserRevocationFanOut({
+        userId: input.userId,
+        reason: SESSION_REVOKE_REASONS.USER_BANNED,
+        message: `您的用户已被管理员停用（${effectiveReason}），当前会话已强制下线`,
+        impersonationSessionIds,
+      });
       return banned;
     },
 
@@ -157,19 +241,56 @@ export function createSessionGovernanceService(auth: AuthInstance, db: Database)
     },
 
     async revokeUserSession(input: RevokeUserSessionInput) {
-      return auth.api.revokeUserSession({
+      const revoked = await auth.api.revokeUserSession({
         headers: input.headers,
         body: { sessionToken: input.sessionToken },
       });
+      if (input.sessionId) {
+        await eventHub.publishToSession(input.sessionId, {
+          type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+          payload: {
+            reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
+            message: input.message ?? "您的当前会话已被管理员强制下线，请重新登录",
+            sessionId: input.sessionId,
+            ...(input.userId ? { userId: input.userId } : {}),
+            revokedAt: new Date().toISOString(),
+          },
+        });
+      }
+      return revoked;
     },
 
-    async revokeUserSessions(input: RevokeUserSessionsInput) {
-      const revoked = await auth.api.revokeUserSessions({
+    async revokeUserSessions(input: RevokeUserSessionsInput): Promise<RevokeUserSessionsResult> {
+      await auth.api.revokeUserSessions({
         headers: input.headers,
         body: { userId: input.userId },
       });
-      await revokeImpersonationSessionsByOperator(input.headers, input.userId);
-      return revoked;
+      const impersonationSessionIds = await revokeImpersonationSessionsByOperator(
+        input.headers,
+        input.userId,
+      );
+
+      let notified = false;
+      const notifyRevoked = async () => {
+        if (notified) return;
+        notified = true;
+        await publishUserRevocationFanOut({
+          userId: input.userId,
+          reason: input.reason ?? SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+          message: input.message ?? "管理员已强制下线您的全部活跃会话，请重新登录",
+          impersonationMessage: input.impersonationMessage,
+          impersonationSessionIds,
+        });
+      };
+
+      if (!input.deferNotification) {
+        await notifyRevoked();
+      }
+
+      return {
+        revokedImpersonationCount: impersonationSessionIds.length,
+        notifyRevoked,
+      };
     },
 
     async impersonateUser(input: ImpersonateUserInput) {

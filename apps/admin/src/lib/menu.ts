@@ -99,6 +99,33 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
       },
     ],
   },
+  {
+    id: "monitor",
+    label: "系统监控",
+    children: [
+      {
+        id: "monitor-online",
+        label: "在线用户",
+        to: "/monitor/online",
+        requiredPermission: PERMISSIONS.MONITOR_ONLINE_LIST,
+        keywords: ["在线", "会话", "强退", "session", "online", "monitor"],
+      },
+      {
+        id: "monitor-cache",
+        label: "缓存监控",
+        to: "/monitor/cache",
+        requiredPermission: PERMISSIONS.MONITOR_CACHE_LIST,
+        keywords: ["缓存", "redis", "scan", "ttl", "cache", "monitor"],
+      },
+      {
+        id: "monitor-server",
+        label: "服务监控",
+        to: "/monitor/server",
+        requiredPermission: PERMISSIONS.MONITOR_SERVER_VIEW,
+        keywords: ["服务", "宿主机", "cpu", "内存", "磁盘", "echarts", "server", "monitor"],
+      },
+    ],
+  },
 ] as const;
 
 export function filterMenuTree(

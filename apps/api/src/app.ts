@@ -23,9 +23,14 @@ import { type AuthzService, createAuthzService } from "./modules/authz/service";
 import { createConfigsRoute } from "./modules/configs/route";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
+import type { RealtimeEventHub } from "./modules/events/hub";
+import { createEventsRoute } from "./modules/events/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
+import { createCacheMonitorRoute } from "./modules/monitor/cache/route";
+import { createOnlineMonitorRoute } from "./modules/monitor/online/route";
+import { createServerMonitorRoute } from "./modules/monitor/server/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
@@ -40,6 +45,8 @@ export interface AppDeps {
   captchaPublicConfig?: PublicCaptchaConfig;
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
+  eventHub?: RealtimeEventHub;
+  sseHeartbeatMs?: number;
   rateLimit?: ApiRateLimitConfig;
 }
 
@@ -55,6 +62,7 @@ export function createApp(deps: AppDeps) {
     auth: deps.auth,
     authzService,
     fieldCryptoKeyRing,
+    eventHub: deps.eventHub,
     rateLimit: deps.rateLimit,
   });
   const publicRateLimit = createRateLimitFactory({
@@ -141,6 +149,10 @@ export function createApp(deps: AppDeps) {
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));
   app.route("/", createLogsRoute(runtime));
+  app.route("/", createOnlineMonitorRoute(runtime));
+  app.route("/", createCacheMonitorRoute(runtime));
+  app.route("/", createServerMonitorRoute(runtime));
+  app.route("/", createEventsRoute(runtime, { heartbeatMs: deps.sseHeartbeatMs }));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(

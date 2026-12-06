@@ -24,13 +24,16 @@ export {
   assertPermissionsWithinActorScope,
   AuthorizationGuardError,
   buildDataScopeFilter,
+  buildDeptSubtreeFilter,
   type DataScopeColumns,
   type DbSelectable,
   DEPT_TREE_ADVISORY_LOCK_KEY,
   isDeptInDataScope,
   isLtreeDescendantOrEqual,
   isSubtreeInDataScope,
+  resolveDeptSubtreeFilter,
   type TargetScopeAnchor,
+  USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "./data-scope";
 export { migrateDatabase } from "./migrate";

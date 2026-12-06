@@ -9,6 +9,7 @@ import { createApp } from "./app";
 import { type ApiEnv, createFieldCryptoKeyRingFromEnv, parseEnv } from "./env";
 import { createRedisClient } from "./lib/redis";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
+import { createRealtimeEventHub } from "./modules/events/hub";
 
 function loadWorkspaceEnvFile() {
   const envPath = resolve(import.meta.dirname, "../../../.env");
@@ -67,6 +68,7 @@ const auth = createAuth({
   captcha: captcha.server,
 });
 const fieldCryptoKeyRing = createFieldCryptoKeyRingFromEnv(env);
+const eventHub = createRealtimeEventHub({ redis });
 const app = createApp({
   pool,
   db,
@@ -74,10 +76,11 @@ const app = createApp({
   auth,
   captchaPublicConfig: captcha.publicConfig,
   fieldCryptoKeyRing,
+  eventHub,
   ...(trustedProxies ? { trustedProxies } : {}),
 });
 
-serve(
+const server = serve(
   {
     fetch: app.fetch,
     port: env.API_PORT,
@@ -86,3 +89,20 @@ serve(
     console.info(`api listening on http://localhost:${info.port}`);
   },
 );
+
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await eventHub.close().catch(() => undefined);
+  server.close();
+  await Promise.allSettled([redis.quit(), pool.end()]);
+  process.exit(0);
+};
+
+process.on("SIGTERM", () => {
+  void shutdown();
+});
+process.on("SIGINT", () => {
+  void shutdown();
+});

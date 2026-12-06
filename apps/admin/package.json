@@ -24,6 +24,7 @@
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
     "date-fns": "^4.4.0",
+    "echarts": "^6.1.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "sonner": "^2.0.8",

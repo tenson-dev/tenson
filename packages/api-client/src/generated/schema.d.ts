@@ -3460,6 +3460,648 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitor/online": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated list of active non-expired User Sessions filtered by Data Scope */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    deptId?: number;
+                    impersonatedOnly?: "true" | "false";
+                    sortBy?: "createdAt" | "expiresAt" | "updatedAt";
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated active Sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OnlineSessionListResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/online/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-revoke a single active Session and push session.revoked via SSE */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sessionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Session revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevokeOnlineSessionResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/online/users/{userId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Force-revoke all active Sessions for a target User and push session.revoked via SSE */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description User Sessions revoked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevokeOnlineUserSessionsResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/cache/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Redis runtime metrics (INFO/DBSIZE) and controlled cache namespace directory */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redis runtime overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CacheOverviewResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/cache/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Non-blocking cursor-paginated Redis SCAN within an allowlisted namespace */
+        get: {
+            parameters: {
+                query: {
+                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+                    cursor?: string;
+                    pageSize?: number;
+                    keyword?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Scanned cache keys with type and TTL */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListCacheKeysResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/cache/value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a single allowlisted Redis key with mandatory redaction for sensitive values */
+        get: {
+            parameters: {
+                query: {
+                    key: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redacted cache key preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CacheKeyValueResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/cache/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Non-blocking UNLINK of a single allowlisted Redis cache key (audited) */
+        delete: {
+            parameters: {
+                query: {
+                    key: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cache key unlinked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeleteCacheKeyResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/cache/namespace/{namespace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Non-blocking SCAN + chunked UNLINK of all keys under an allowlisted namespace */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Namespace cleared */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClearCacheNamespaceResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read throttled host CPU, memory, disk, and Node.js runtime telemetry */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Host and Node.js process telemetry snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServerMonitorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subscribe to authenticated real-time Server-Sent Events (SSE) stream */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Text/event-stream delivering session.revoked, notice.published, and export.completed events */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3992,6 +4634,162 @@ export interface components {
             ip: string | null;
             userAgent: string | null;
             createdAt: string;
+        };
+        OnlineSessionListResponse: {
+            items: components["schemas"]["OnlineSessionItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        OnlineSessionItem: {
+            sessionId: string;
+            userId: string;
+            username: string | null;
+            name: string;
+            email: string;
+            deptId: number | null;
+            deptName: string | null;
+            ipAddress: string | null;
+            userAgent: string | null;
+            impersonatedBy: string | null;
+            impersonatedByUsername: string | null;
+            impersonatedByName: string | null;
+            isSuperAdmin: boolean;
+            isCurrentSession: boolean;
+            createdAt: string;
+            updatedAt: string;
+            expiresAt: string;
+        };
+        RevokeOnlineSessionResponse: {
+            /** @enum {boolean} */
+            revoked: true;
+            sessionId: string;
+            userId: string;
+        };
+        RevokeOnlineUserSessionsResponse: {
+            /** @enum {boolean} */
+            revoked: true;
+            userId: string;
+            revokedCount: number;
+        };
+        CacheOverviewResponse: {
+            redisVersion: string;
+            uptimeSeconds: number;
+            connectedClients: number;
+            usedMemoryBytes: number;
+            usedMemoryHuman: string;
+            usedMemoryPeakBytes: number;
+            usedMemoryPeakHuman: string;
+            totalKeys: number;
+            keyspaceHits: number;
+            keyspaceMisses: number;
+            hitRatePercent: number | null;
+            instantaneousOpsPerSec: number;
+            namespaces: components["schemas"]["CacheNamespaceDescriptor"][];
+        };
+        CacheNamespaceDescriptor: {
+            /** @enum {string} */
+            id: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            label: string;
+            prefix: string;
+            description: string;
+            sensitive: boolean;
+        };
+        ListCacheKeysResponse: {
+            /** @enum {string} */
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            prefix: string;
+            items: components["schemas"]["CacheKeyItem"][];
+            nextCursor: string;
+            hasMore: boolean;
+        };
+        CacheKeyItem: {
+            key: string;
+            displayKey: string;
+            /** @enum {string} */
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            type: string;
+            ttlSeconds: number;
+        };
+        CacheKeyValueResponse: {
+            key: string;
+            displayKey: string;
+            /** @enum {string} */
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            type: string;
+            ttlSeconds: number;
+            sizeBytes: number;
+            redacted: boolean;
+            truncated: boolean;
+            preview: string;
+        };
+        DeleteCacheKeyResponse: {
+            deleted: boolean;
+            displayKey: string;
+            /** @enum {string} */
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+        };
+        ClearCacheNamespaceResponse: {
+            /** @enum {string} */
+            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency";
+            prefix: string;
+            clearedKeys: number;
+        };
+        ServerMonitorResponse: {
+            collectedAt: string;
+            cached: boolean;
+            cacheTtlMs: number;
+            host: {
+                hostname: string;
+                platform: string;
+                distro: string;
+                release: string;
+                arch: string;
+                uptimeSeconds: number;
+            };
+            cpu: {
+                manufacturer: string;
+                brand: string;
+                cores: number;
+                physicalCores: number;
+                speedGhz: number;
+                usagePercent: number;
+                userPercent: number;
+                systemPercent: number;
+                loadAvg: [
+                    number,
+                    number,
+                    number
+                ];
+            };
+            memory: {
+                totalBytes: number;
+                usedBytes: number;
+                freeBytes: number;
+                availableBytes: number;
+                usagePercent: number;
+            };
+            disks: components["schemas"]["ServerDiskItem"][];
+            nodeProcess: {
+                version: string;
+                pid: number;
+                uptimeSeconds: number;
+                rssBytes: number;
+                heapTotalBytes: number;
+                heapUsedBytes: number;
+                heapUsagePercent: number;
+                externalBytes: number;
+                arrayBuffersBytes: number;
+            };
+        };
+        ServerDiskItem: {
+            mount: string;
+            fs: string;
+            type: string;
+            sizeBytes: number;
+            usedBytes: number;
+            availableBytes: number;
+            usagePercent: number;
         };
     };
     responses: never;

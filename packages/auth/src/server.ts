@@ -46,7 +46,7 @@ export interface CreateAuthOptions {
   captcha?: CaptchaConfig | null;
 }
 
-const REDIS_AUTH_PREFIX = "ba:";
+export const REDIS_AUTH_PREFIX = "ba:";
 const SIGN_IN_PATHS = new Set(["/sign-in/username", "/sign-in/email"]);
 
 const FIXED_WINDOW_INCR_LUA = `
