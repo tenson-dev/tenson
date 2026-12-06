@@ -1,0 +1,27 @@
+# `apps/admin` 后台前端编码与边界规范
+
+## 客户端与服务端硬边界
+
+- **唯一数据入口**：所有业务接口读写走 `$api`（`src/lib/api.ts`，基于 `@workspace/api-client`），认证操作走 `@workspace/auth/client` 与 `adminAuth.getBootstrap()`（`src/lib/auth-bootstrap.ts`）。
+- **零服务端泄漏**：禁止导入 `@workspace/db`、`@workspace/auth/server`、`drizzle-orm`、`better-auth`（`better-auth/client` 与 `better-auth/react` 除外）、`pg`、`ioredis` 或指向 `apps/api` / `packages/db` 的相对路径；该边界由 `src/lib/architecture-boundary.test.ts`（含构建产物扫描）自动守卫。
+
+## 原语优先（Primitive-first UI）
+
+- **零原生表单与表格控件**：生产 `apps/admin/src` 中的所有表单与数据表格统一使用 `@workspace/ui` 原语——`Input`、`PasswordInput`、`NumberInput`、`Textarea`、`Checkbox`、`Select`、`DatePicker`、`DataTable` 与 `Table`（`@workspace/ui/components/table`）；保持生产代码零 `<input>`、`<select>`、`<textarea>`、`<table>` 原生标签。
+- **标准日期范围**：日期区间筛选直接使用 `<DatePicker mode="range" months={2} clearable />`（如 `src/components/logs/log-date-range-filter.tsx`），禁止拼接两个单日期输入框。
+- **无障碍绑定**：每个 `@workspace/ui` `Checkbox` 显式传入 `id`，外层 `<label>` 配对 `htmlFor`，满足 `jsx-a11y(label-has-associated-control)`；仅含按钮或进度条的 `TableCell` 保留 `aria-label`。
+- **Select SSR 标签解析**：使用 `@workspace/ui/components/select` 时，向 `<Select items={...}>` 传入可变数组 `Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正确显示选中标签。
+
+## 共享抽象复用清单（先复用再新建）
+
+- **查询失败横幅**：使用 `<QueryErrorAlert>`（`src/components/query-error-alert.tsx`），禁止在页面手写重复的 `bg-destructive/5` 重试条。
+- **写操作与缓存失效**：使用 `useApiAction`（`src/lib/api-action.ts`）统一处理提交态、错误提示、成功 Toast 与 Query 失效。
+- **数据字典展示与筛选**：使用 `DictTag`、`DictSelect`（`src/components/dict-tag.tsx`）和 `DataTableDictionaryFilter`（`src/components/data-table-dictionary-filter.tsx`）。
+- **权限守卫**：路由 `beforeLoad` 调用 `evaluatePermissionGuard`（`src/lib/authz.tsx`），页面操作按钮使用 `<Can>`（`src/components/can.tsx`）。
+- **表格 URL 查询参数**：使用 `defineTableSearch`（`src/lib/table-search.ts`）解析分页、排序与筛选参数。
+
+## 完成标准
+
+- `rg -n "<(input|select|textarea|table)\b" apps/admin/src --glob "!*.test.*"` 在生产 JSX 中零命中。
+- `./node_modules/.bin/oxlint --type-aware apps/admin/src` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/admin/tsconfig.json --noEmit` 通过。
+- `./node_modules/.bin/vitest run --root apps/admin` 全部通过（含 `architecture-boundary.test.ts`）。

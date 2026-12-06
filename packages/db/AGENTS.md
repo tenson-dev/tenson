@@ -1,0 +1,19 @@
+# `packages/db` 数据层编码与边界规范
+
+## 职责归属与驱动隔离
+
+- **数据层单点真相**：本包独占 Drizzle 表定义（`src/schema/*`）、SQL 迁移（`drizzle/`）、连接池工厂与 `DbPool` 类型（`src/client.ts`）、五级 **Data Scope** 查询构造器与越权守卫（`src/data-scope.ts`）、AES-256-GCM 字段加密与盲索引（`src/crypto.ts`、`src/searchable-field.ts`）以及 `LIKE` 通配符转义（`src/like.ts`）。
+- **驱动依赖隔离**：`pg`、`drizzle-orm` 迁移工具及 `@testcontainers/*` 仅在本包声明，统一经 `src/index.ts` 暴露类型与辅助函数供 `apps/api` 消费，禁止让 `apps/api` 直接声明 `pg` 或 `testcontainers`。
+
+## 核心不变量
+
+- **五级 Data Scope 默认拒绝（fail-closed）**：任何新增业务表接入行级数据隔离时，复用 `buildDataScopeFilter` / `withDataScope`（`src/data-scope.ts`）；无有效角色规则时默认拒绝全部记录，禁止手写旁路条件。
+- **组织树 `ltree` 并发与防环安全**：所有 **Department** 节点新增、移动或删除操作必须在事务内获取 `DEPT_TREE_ADVISORY_LOCK_KEY` 事务级咨询锁（`pg_advisory_xact_lock`），并在移动前校验 `targetParent.path <@ dept.path` 防止成环。
+- **敏感字段搜索与加密**：手机号等密文字段使用 `createEncryptedSearchableField`（`src/searchable-field.ts`）统一完成校验、规范化、AES-256-GCM 加密与 HMAC 盲索引，禁止在业务层手拼加解密逻辑。
+- **模糊查询安全**：对外导出的 `escapeLikePattern` / `toContainsLikePattern`（`src/like.ts`）须同时转义 `\`、`%`、`_`。
+
+## 完成标准
+
+- `./node_modules/.bin/oxlint --type-aware packages/db/src` 零警告零错误，且 `./node_modules/.bin/tsc -p packages/db/tsconfig.json --noEmit` 通过。
+- 若修改了 `src/schema/*`，已通过 `pnpm db:generate` 生成对应迁移文件并验证可重复执行。
+- `packages/db` 单元测试与数据库集成测试全部通过。

@@ -1,13 +1,20 @@
-## Agent skills
+## 全局不变量
 
-### Issue tracker
+- **领域词汇**：所有命名、注释、接口与测试术语严格遵循 `GLOSSARY.md`（使用 **User**、**Session**、**Department**、**Data Scope**、**Authorization Snapshot** 等规范词，避免同义词漂移）。
+- **依赖版本**：跨包共享依赖统一写入 `pnpm-workspace.yaml` 的 `catalog:` 并在各包引用 `catalog:`，禁止写入 `"latest"`。
+- **OpenAPI 契约**：API 类型以静态生成为准；修改 `apps/api` 路由或 schema 后执行 `pnpm openapi:sync`，确保 `pnpm openapi:check` 零漂移。
+- **完成门禁**：修改后通过 `pnpm check` 与受影响工作区测试。
 
-Issues and specs are tracked as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+## 按分支加载的规范指针
 
-### Triage labels
+- **跨包依赖、包归属矩阵、`packages/{shared,auth,api-client}` 或 `apps/web` 文档站**：阅读 `docs/agents/architecture-boundaries.md`。
+- **后端路由、Service、RBAC/Data Scope、Session、Redis 或 Audit Log**：阅读 `apps/api/AGENTS.md`。
+- **Admin 页面、表单、表格、弹窗或接口请求/变更**：阅读 `apps/admin/AGENTS.md`。
+- **UI 原语、`@ui-sdk/react` 封装、样式或 Tailwind `@source`**：阅读 `packages/ui/AGENTS.md`。
+- **Drizzle Schema、迁移、`ltree`、字段加密、Data Scope SQL 或连接池**：阅读 `packages/db/AGENTS.md`。
 
-Default five canonical triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+## Agent 协作约定
 
-### Domain docs
-
-Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+- **领域文档**：单上下文布局（根目录 `GLOSSARY.md` 与 `docs/adr/`）；探索代码前阅读 `docs/agents/domain.md`。
+- **需求与 Issue 追踪**：本地 Markdown 追踪于 `.scratch/<feature>/`；读写规格或工单前阅读 `docs/agents/issue-tracker.md`。
+- **分诊标签**：五类标准分诊角色（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`）；使用标签前阅读 `docs/agents/triage-labels.md`。

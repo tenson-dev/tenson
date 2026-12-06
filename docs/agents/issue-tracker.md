@@ -1,30 +1,27 @@
-# Issue tracker: Local Markdown
+# Issue 追踪约定：本地 Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+本仓库的规格说明与实现工单以本地 Markdown 文件存放在 `.scratch/` 下。
 
-## Conventions
+## 文件约定
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- 每个特性独占一个目录：`.scratch/<feature-slug>/`
+- 规格文档路径：`.scratch/<feature-slug>/spec.md`
+- 实现工单按单文件拆分：`.scratch/<feature-slug>/issues/<NN>-<slug>.md`（从 `01` 顺序编号，禁止合并成单个 tickets 文件）
+- 分诊状态记录在每个工单文件顶部的 `Status:` 行（合法角色字符串见 `docs/agents/triage-labels.md`）
+- 评论与讨论记录追加到文件底部的 `## Comments` 标题下
 
-## When a skill says "publish to the issue tracker"
+## 技能操作映射
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+- **发布到 Issue 追踪器（publish to the issue tracker）**：在 `.scratch/<feature-slug>/` 下新建对应文件（目录不存在时自动创建）。
+- **获取相关工单（fetch the relevant ticket）**：直接读取引用路径下的文件（用户通常会直接给出路径或编号）。
 
-## When a skill says "fetch the relevant ticket"
+## 探索式路标操作（Wayfinding）
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+供 `/wayfinder` 使用：**地图（map）** 为主文件，每个工单对应一个**子文件（child）**。
 
-## Wayfinding operations
-
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
-
-- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **地图**：`.scratch/<effort>/map.md`（承载 Notes / Decisions-so-far / Fog 主体）。
+- **子工单**：`.scratch/<effort>/issues/NN-<slug>.md`（从 `01` 编号，正文写明问题）；顶部以 `Type:` 标记类型（`research` / `prototype` / `grilling` / `task`），以 `Status:` 标记状态（`claimed` / `resolved`）。
+- **阻塞关系**：顶部使用 `Blocked by: NN, NN`；当所列全部文件均为 `resolved` 时解除阻塞。
+- **推进前沿（Frontier）**：扫描 `.scratch/<effort>/issues/` 中打开、未阻塞且未认领的文件，按编号最小者优先。
+- **认领（Claim）**：开工前将 `Status:` 置为 `claimed` 并保存。
+- **完结（Resolve）**：在 `## Answer` 标题下追加结论，将 `Status:` 置为 `resolved`，并向 `map.md` 的 Decisions-so-far 追加上下文指针（摘要 + 链接）。
