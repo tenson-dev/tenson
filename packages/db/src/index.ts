@@ -4,6 +4,7 @@ export {
   createDbPool,
   type Database,
   type DatabaseHealthResult,
+  type DbPool,
 } from "./client";
 export {
   computeBlindIndex,

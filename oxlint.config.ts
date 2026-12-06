@@ -3,7 +3,7 @@ import { defineConfig } from "oxlint";
 export default defineConfig({
   plugins: ["typescript", "react", "react-perf", "jsx-a11y", "import", "unicorn"],
   options: {
-    typeAware: false,
+    typeAware: true,
     typeCheck: false,
   },
   ignorePatterns: [
@@ -13,6 +13,8 @@ export default defineConfig({
     "**/.tanstack/**",
     "**/.nitro/**",
     "**/.source/**",
+    "**/.agents/skills/**",
+    "**/.claude/skills/**",
     "**/routeTree.gen.ts",
     "packages/api-client/src/generated/**",
     "packages/db/drizzle/**",

@@ -1,3 +1,5 @@
+import { NOTICE_TYPE_VALUES, type NoticeType } from "./system";
+
 export const REALTIME_EVENT_TYPES = {
   CONNECTED: "connected",
   SESSION_REVOKED: "session.revoked",
@@ -25,7 +27,7 @@ export type SessionRevokeReason =
   (typeof SESSION_REVOKE_REASONS)[keyof typeof SESSION_REVOKE_REASONS];
 
 const VALID_REVOKE_REASONS = new Set<string>(Object.values(SESSION_REVOKE_REASONS));
-const VALID_NOTICE_TYPES = new Set<string>(["notice", "announcement"]);
+const VALID_NOTICE_TYPES = new Set<string>(NOTICE_TYPE_VALUES);
 
 export interface RealtimeConnectedPayload {
   sessionId: string;
@@ -44,7 +46,7 @@ export interface SessionRevokedPayload {
 export interface NoticePublishedPayload {
   noticeId: number;
   title: string;
-  noticeType: "notice" | "announcement";
+  noticeType: NoticeType;
   publishedAt: string;
 }
 
@@ -150,7 +152,7 @@ export function validateRealtimeEvent(eventType: string, payload: unknown): Real
           payload: {
             noticeId: payload.noticeId,
             title: payload.title,
-            noticeType: payload.noticeType as "notice" | "announcement",
+            noticeType: payload.noticeType as NoticeType,
             publishedAt: payload.publishedAt,
           },
         };

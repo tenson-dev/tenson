@@ -6,11 +6,10 @@ import {
   DEFAULT_TRUSTED_PROXIES,
   extractClientIp,
 } from "@workspace/auth/server";
-import { createDb, type Database, type FieldCryptoKeyRing } from "@workspace/db";
+import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import { secureHeaders } from "hono/secure-headers";
 import type { Redis } from "ioredis";
-import type { Pool } from "pg";
 
 import { resolveFieldCryptoKeyRing } from "./env";
 import { resolveHttpError } from "./lib/errors";
@@ -37,7 +36,7 @@ import { createSessionsRoute } from "./modules/sessions/route";
 import { createUsersRoute } from "./modules/users/route";
 
 export interface AppDeps {
-  pool: Pool;
+  pool: DbPool;
   db?: Database;
   redis: Redis;
   auth: AuthInstance;

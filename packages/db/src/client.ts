@@ -4,6 +4,7 @@ import { Pool, type PoolConfig } from "pg";
 
 import * as schema from "./schema/index";
 
+export type DbPool = Pool;
 export type DatabaseHealthResult = HealthCheckResult;
 
 export function createDbPool(

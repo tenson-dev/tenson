@@ -183,9 +183,6 @@ importers:
       ioredis:
         specifier: 'catalog:'
         version: 6.1.1(supports-color@10.2.2)
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
       systeminformation:
         specifier: ^5.33.31
         version: 5.33.31
@@ -202,15 +199,9 @@ importers:
       '@types/node':
         specifier: ^22
         version: 22.20.7
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
       '@workspace/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
-      testcontainers:
-        specifier: ^12.2.2
-        version: 12.2.2(bare-buffer@3.7.4)(supports-color@10.2.2)
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -380,9 +371,6 @@ importers:
       ioredis:
         specifier: 'catalog:'
         version: 6.1.1(supports-color@10.2.2)
-      testcontainers:
-        specifier: ^12.2.2
-        version: 12.2.2(bare-buffer@3.7.4)(supports-color@10.2.2)
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

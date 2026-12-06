@@ -22,7 +22,6 @@
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
     "ioredis": "catalog:",
-    "pg": "^8.23.1",
     "systeminformation": "^5.33.31",
     "zod": "catalog:"
   },
@@ -30,9 +29,7 @@
     "@testcontainers/postgresql": "^12.2.2",
     "@testcontainers/redis": "^12.2.2",
     "@types/node": "^22",
-    "@types/pg": "^8.23.1",
     "@workspace/tsconfig": "workspace:*",
-    "testcontainers": "^12.2.2",
     "tsx": "^4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:"

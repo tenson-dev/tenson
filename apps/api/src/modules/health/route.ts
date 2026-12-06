@@ -1,14 +1,13 @@
 import { createRoute } from "@hono/zod-openapi";
-import { checkDatabaseHealth } from "@workspace/db";
+import { checkDatabaseHealth, type DbPool } from "@workspace/db";
 import type { Redis } from "ioredis";
-import type { Pool } from "pg";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { checkRedisHealth } from "../../lib/redis";
 import { healthResponseSchema } from "./schema";
 
 export interface HealthRouteDeps {
-  pool: Pool;
+  pool: DbPool;
   redis: Redis;
 }
 

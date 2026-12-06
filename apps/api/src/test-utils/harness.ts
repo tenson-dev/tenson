@@ -8,11 +8,11 @@ import {
   createDbPool,
   createFieldCryptoKeyRing,
   type Database,
+  type DbPool,
   type FieldCryptoKeyRing,
   migrateDatabase,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
-import type { Pool } from "pg";
 import { inject } from "vitest";
 
 import { createApp } from "../app";
@@ -160,7 +160,7 @@ export interface ApiTestHarnessOptions {
 }
 
 export interface ApiTestHarness {
-  pool: Pool;
+  pool: DbPool;
   db: Database;
   redis: Redis;
   redisUri: string;
