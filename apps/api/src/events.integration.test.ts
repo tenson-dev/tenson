@@ -1,105 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import {
-  parseRealtimeEvent,
-  REALTIME_EVENT_TYPES,
-  SESSION_REVOKE_REASONS,
-} from "@workspace/shared";
+import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createRedisClient } from "./lib/redis";
-import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
-
-interface ParsedSseChunk {
-  event?: string;
-  data?: string;
-  id?: string;
-  comment?: string;
-}
-
-class SseStreamReader {
-  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
-  private readonly decoder = new TextDecoder();
-  private buffer = "";
-
-  constructor(body: ReadableStream<Uint8Array>) {
-    this.reader = body.getReader();
-  }
-
-  async nextChunk(timeoutMs = 5_000): Promise<ParsedSseChunk> {
-    const deadline = Date.now() + timeoutMs;
-    while (true) {
-      const separatorIdx = this.buffer.indexOf("\n\n");
-      if (separatorIdx !== -1) {
-        const rawBlock = this.buffer.slice(0, separatorIdx);
-        this.buffer = this.buffer.slice(separatorIdx + 2);
-        const chunk: ParsedSseChunk = {};
-        for (const rawLine of rawBlock.split("\n")) {
-          const line = rawLine.replace(/\r$/, "");
-          if (line.startsWith(":")) {
-            chunk.comment = line.slice(1).trim();
-          } else if (line.startsWith("event:")) {
-            chunk.event = line.slice("event:".length).trim();
-          } else if (line.startsWith("data:")) {
-            const piece = line.slice("data:".length).trimStart();
-            chunk.data = chunk.data ? `${chunk.data}\n${piece}` : piece;
-          } else if (line.startsWith("id:")) {
-            chunk.id = line.slice("id:".length).trim();
-          }
-        }
-        return chunk;
-      }
-
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        throw new Error(`Timed out waiting for SSE frame (buffer=${JSON.stringify(this.buffer)})`);
-      }
-
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const result = await Promise.race([
-        this.reader.read(),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new Error("Timed out reading SSE stream")), remaining);
-        }),
-      ]).finally(() => {
-        if (timer) clearTimeout(timer);
-      });
-
-      if (result.done) {
-        throw new Error("SSE stream ended unexpectedly");
-      }
-      this.buffer += this.decoder.decode(result.value, { stream: true });
-    }
-  }
-
-  async nextEvent(expectedEventType: string, timeoutMs = 5_000): Promise<ParsedSseChunk> {
-    const deadline = Date.now() + timeoutMs;
-    while (true) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        throw new Error(`Timed out waiting for SSE event "${expectedEventType}"`);
-      }
-      const chunk = await this.nextChunk(remaining);
-      if (chunk.event === expectedEventType) {
-        return chunk;
-      }
-    }
-  }
-
-  async cancel(): Promise<void> {
-    await this.reader.cancel().catch(() => undefined);
-  }
-}
-
-async function waitForCondition(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  expect(predicate()).toBe(true);
-}
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 
 describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycle", () => {
   let harness: ApiTestHarness;
@@ -144,43 +50,26 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
     const targetUser = (await createUserRes.json()) as { id: string };
     const targetSession = await harness.signIn("sse_target", "Password123!");
 
-    const adminAbort = new AbortController();
-    const targetAbort = new AbortController();
+    const adminStream = await adminSession.openSseStream();
+    expect(adminStream.response.headers.get("content-type")).toContain("text/event-stream");
+    expect(adminStream.response.headers.get("cache-control")).toContain("no-cache");
+    expect(adminStream.response.headers.get("x-accel-buffering")).toBe("no");
 
-    const adminStreamRes = await adminSession.request("/api/events/stream", {
-      signal: adminAbort.signal,
-    });
-    expect(adminStreamRes.status).toBe(200);
-    expect(adminStreamRes.headers.get("content-type")).toContain("text/event-stream");
-    expect(adminStreamRes.headers.get("cache-control")).toContain("no-cache");
-    expect(adminStreamRes.headers.get("x-accel-buffering")).toBe("no");
-
-    const targetStreamRes = await targetSession.request("/api/events/stream", {
-      signal: targetAbort.signal,
-    });
-    expect(targetStreamRes.status).toBe(200);
-
-    const adminReader = new SseStreamReader(adminStreamRes.body!);
-    const targetReader = new SseStreamReader(targetStreamRes.body!);
+    const targetStream = await targetSession.openSseStream();
 
     const externalPublisher = createRedisClient(harness.redisUri);
 
     try {
       // 1. Both streams immediately receive connected handshake frames
-      const adminConnected = await adminReader.nextEvent(REALTIME_EVENT_TYPES.CONNECTED);
-      const parsedAdminConnected = parseRealtimeEvent(adminConnected.event!, adminConnected.data!);
-      expect(parsedAdminConnected?.type).toBe(REALTIME_EVENT_TYPES.CONNECTED);
-
-      const targetConnected = await targetReader.nextEvent(REALTIME_EVENT_TYPES.CONNECTED);
-      const parsedTargetConnected = parseRealtimeEvent(
-        targetConnected.event!,
-        targetConnected.data!,
+      const parsedAdminConnected = await adminStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.CONNECTED,
       );
-      expect(parsedTargetConnected?.type).toBe(REALTIME_EVENT_TYPES.CONNECTED);
-      const targetSessionId =
-        parsedTargetConnected?.type === REALTIME_EVENT_TYPES.CONNECTED
-          ? parsedTargetConnected.payload.sessionId
-          : "";
+      expect(parsedAdminConnected.type).toBe(REALTIME_EVENT_TYPES.CONNECTED);
+
+      const parsedTargetConnected = await targetStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.CONNECTED,
+      );
+      const targetSessionId = parsedTargetConnected.payload.sessionId;
 
       expect(harness.eventHub.getActiveConnectionCount()).toBe(2);
       expect(harness.eventHub.getSubscribedChannelCount()).toBe(5); // 1 broadcast + 2 user + 2 session
@@ -189,7 +78,7 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       const heartbeatDeadline = Date.now() + 2_000;
       let sawHeartbeat = false;
       while (!sawHeartbeat && Date.now() < heartbeatDeadline) {
-        const chunk = await adminReader.nextChunk(1_000);
+        const chunk = await adminStream.nextChunk(1_000);
         if (chunk.comment === "keep-alive") {
           sawHeartbeat = true;
         }
@@ -210,12 +99,8 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         }),
       );
 
-      const replicaRevokedChunk = await targetReader.nextEvent(
+      const replicaRevokedEvent = await targetStream.nextRealtimeEvent(
         REALTIME_EVENT_TYPES.SESSION_REVOKED,
-      );
-      const replicaRevokedEvent = parseRealtimeEvent(
-        replicaRevokedChunk.event!,
-        replicaRevokedChunk.data!,
       );
       expect(replicaRevokedEvent).toMatchObject({
         type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
@@ -244,8 +129,10 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       );
       expect(publishRes.status).toBe(200);
 
-      const adminNoticeChunk = await adminReader.nextEvent(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED);
-      expect(parseRealtimeEvent(adminNoticeChunk.event!, adminNoticeChunk.data!)).toMatchObject({
+      const adminNoticeEvent = await adminStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+      );
+      expect(adminNoticeEvent).toMatchObject({
         type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
         payload: {
           noticeId: createdNotice.id,
@@ -261,8 +148,10 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       });
       expect(banRes.status).toBe(200);
 
-      const banRevokedChunk = await targetReader.nextEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
-      expect(parseRealtimeEvent(banRevokedChunk.event!, banRevokedChunk.data!)).toMatchObject({
+      const banRevokedEvent = await targetStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.SESSION_REVOKED,
+      );
+      expect(banRevokedEvent).toMatchObject({
         type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
         payload: {
           reason: SESSION_REVOKE_REASONS.USER_BANNED,
@@ -271,9 +160,7 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       });
     } finally {
       await externalPublisher.quit();
-      adminAbort.abort();
-      targetAbort.abort();
-      await Promise.allSettled([adminReader.cancel(), targetReader.cancel()]);
+      await Promise.allSettled([adminStream.close(), targetStream.close()]);
     }
 
     // 6. Strict resource release: zero active connections and zero subscribed Redis channels left

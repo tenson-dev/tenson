@@ -1,7 +1,6 @@
 import { schema } from "@workspace/db";
 import {
   DATA_SCOPES,
-  parseRealtimeEvent,
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
@@ -10,52 +9,6 @@ import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
-
-async function readNextSseEvent(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  expectedEvent: string,
-  timeoutMs = 5_000,
-): Promise<{ event: string; data: string }> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const deadline = Date.now() + timeoutMs;
-
-  while (true) {
-    const idx = buffer.indexOf("\n\n");
-    if (idx !== -1) {
-      const block = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "";
-      let data = "";
-      for (const rawLine of block.split("\n")) {
-        const line = rawLine.replace(/\r$/, "");
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:"))
-          data = data ? `${data}\n${line.slice(5).trimStart()}` : line.slice(5).trimStart();
-      }
-      if (event === expectedEvent) {
-        return { event, data };
-      }
-      continue;
-    }
-
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      throw new Error(`Timed out waiting for SSE event ${expectedEvent}`);
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const chunk = await Promise.race([
-      reader.read(),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("Timed out reading SSE")), remaining);
-      }),
-    ]).finally(() => {
-      if (timer) clearTimeout(timer);
-    });
-    if (chunk.done) throw new Error("SSE stream closed unexpectedly");
-    buffer += decoder.decode(chunk.value, { stream: true });
-  }
-}
 
 describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & SSE force revoke", () => {
   let harness: ApiTestHarness;
@@ -238,15 +191,10 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     ).toBe(400);
 
     // 5. Connect memberA to SSE stream, then Dept A manager force-revokes memberA's Session
-    const abortController = new AbortController();
-    const sseRes = await memberASession.request("/api/events/stream", {
-      signal: abortController.signal,
-    });
-    expect(sseRes.status).toBe(200);
-    const sseReader = sseRes.body!.getReader();
+    const memberSse = await memberASession.openSseStream();
 
     try {
-      await readNextSseEvent(sseReader, REALTIME_EVENT_TYPES.CONNECTED);
+      await memberSse.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
 
       const revokeRes = await mgrASession.json(
         `/api/monitor/online/sessions/${memberARow.sessionId}`,
@@ -260,8 +208,8 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
       });
 
       // Target SSE stream receives session.revoked immediately
-      const revokedFrame = await readNextSseEvent(sseReader, REALTIME_EVENT_TYPES.SESSION_REVOKED);
-      expect(parseRealtimeEvent(revokedFrame.event, revokedFrame.data)).toMatchObject({
+      const revokedEvent = await memberSse.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
+      expect(revokedEvent).toMatchObject({
         type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
         payload: {
           reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
@@ -270,8 +218,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
         },
       });
     } finally {
-      abortController.abort();
-      await sseReader.cancel().catch(() => undefined);
+      await memberSse.close();
     }
 
     // Target Session is immediately invalidated (401 on next API request)

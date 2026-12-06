@@ -22,6 +22,9 @@ import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import { openTestSseStream, type TestSseStream } from "./sse";
+
+export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
 
 export const TEST_BASE_URL = "http://localhost:3000";
 export const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_auth";
@@ -81,6 +84,7 @@ export interface TestSession {
     body?: unknown,
     extraHeaders?: Record<string, string>,
   ) => Promise<Response>;
+  openSseStream: (path?: string) => Promise<TestSseStream>;
 }
 
 export function createTestSession(
@@ -129,6 +133,9 @@ export function createTestSession(
           body: body !== undefined ? JSON.stringify(body) : undefined,
         }),
       );
+    },
+    openSseStream(path?: string) {
+      return openTestSseStream((streamPath, init) => session.request(streamPath, init), path);
     },
   };
 
