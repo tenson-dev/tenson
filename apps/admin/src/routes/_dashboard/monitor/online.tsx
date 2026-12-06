@@ -144,7 +144,7 @@ function OnlineSessionsPage() {
         return (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-medium">{item.name}</span>
+              <span className="font-medium whitespace-nowrap">{item.name}</span>
               {item.username ? (
                 <span className="text-xs text-muted-foreground">@{item.username}</span>
               ) : null}
@@ -187,7 +187,7 @@ function OnlineSessionsPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="block max-w-xs truncate text-xs text-muted-foreground"
+          className="block max-w-[160px] truncate text-xs text-muted-foreground"
           title={row.original.userAgent ?? undefined}
         >
           {row.original.userAgent ?? "-"}
@@ -309,6 +309,7 @@ function OnlineSessionsPage() {
           <DataTable
             columns={columns}
             data={items}
+            defaultColumnPinning={{ start: [], end: ["actions"] }}
             enableMultiSort={false}
             enablePagination
             getRowId={(row) => row.sessionId}

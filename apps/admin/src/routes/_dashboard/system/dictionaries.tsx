@@ -207,7 +207,7 @@ function DictionariesPage() {
               placeholder="搜索字典名称或编码..."
               type="search"
             />
-            <Button size="xs" type="submit" variant="outline">
+            <Button size="sm" type="submit" variant="outline">
               搜索
             </Button>
           </form>
@@ -286,13 +286,14 @@ function DictionariesPage() {
                       </Can>
                       <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
                         <Button
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                           onClick={() => {
                             setDeleteTarget({ kind: "type", target: dict });
                             setDeleteOpen(true);
                           }}
                           size="xs"
                           type="button"
-                          variant="destructive"
+                          variant="ghost"
                         >
                           删除
                         </Button>

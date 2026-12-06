@@ -4,12 +4,12 @@ import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import {
   DataTable,
   DataTableColumnHeader,
-  type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
+  type DataTableColumnDefList,
 } from "@workspace/ui/components/data-table";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -115,7 +115,7 @@ function LoginLogsPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="block max-w-xs truncate text-xs text-muted-foreground"
+          className="block max-w-50 truncate text-xs text-muted-foreground"
           title={row.original.failReason ?? undefined}
         >
           {row.original.failReason ?? "-"}
@@ -136,7 +136,7 @@ function LoginLogsPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="block max-w-xs truncate text-xs text-muted-foreground"
+          className="block max-w-45 truncate text-xs text-muted-foreground"
           title={row.original.userAgent ?? undefined}
         >
           {row.original.userAgent ?? "-"}

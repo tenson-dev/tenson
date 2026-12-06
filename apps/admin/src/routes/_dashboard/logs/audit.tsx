@@ -257,7 +257,8 @@ function AuditLogsPage() {
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <DataTableSearch
               aria-label="搜索操作人、动作编码、路径或 IP"
-              placeholder="搜索操作人、动作编码、路径或 IP…"
+              className="min-w-56"
+              placeholder="搜索操作人、动作、路径或 IP…"
             />
             <DataTableFacetedFilter
               columnId="action"
