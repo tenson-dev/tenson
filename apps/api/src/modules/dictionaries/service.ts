@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
-import { deleteRedisKeysByPrefix } from "../../lib/redis";
+import { createRedisJsonCache } from "../../lib/redis";
 import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./schema";
 
 export const DICT_CACHE_PREFIX = "dict:type:";
@@ -93,8 +93,17 @@ export interface UpdateDictItemInput {
 }
 
 export function createDictionaryService(db: Database, redis: Redis) {
+  const dictCache = createRedisJsonCache<DictPublicItemDto[]>({
+    redis,
+    prefix: DICT_CACHE_PREFIX,
+    defaultTtlSeconds: DICT_CACHE_TTL_SECONDS,
+    normalizeId: (code) => code.trim().toLowerCase(),
+    isValid: isValidPublicItemArray,
+    label: "dictionaries",
+  });
+
   async function invalidateCode(code: string): Promise<void> {
-    await redis.del(dictTypeCacheKey(code));
+    await dictCache.invalidate(code);
   }
 
   async function hydrateDictTypes(rows: schema.DictTypeRow[]): Promise<DictTypeItemDto[]> {
@@ -135,54 +144,43 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { code, items: [] };
       }
 
-      const cacheKey = dictTypeCacheKey(code);
-      const cached = await redis.get(cacheKey);
-      if (cached !== null) {
-        try {
-          const parsed: unknown = JSON.parse(cached);
-          if (isValidPublicItemArray(parsed)) {
-            return { code, items: parsed };
-          }
-        } catch {
-          // Corrupted cache entry: recompute from PostgreSQL below.
+      const items = await dictCache.getOrLoad(code, async (normalizedCode) => {
+        const [dictType] = await db
+          .select({ id: schema.sysDictTypes.id, status: schema.sysDictTypes.status })
+          .from(schema.sysDictTypes)
+          .where(eq(schema.sysDictTypes.code, normalizedCode))
+          .limit(1);
+
+        if (!dictType) {
+          // Never negative-cache arbitrary nonexistent codes from unprivileged callers (prevents Redis pollution).
+          return { value: [], cache: false };
         }
-      }
 
-      const [dictType] = await db
-        .select({ id: schema.sysDictTypes.id, status: schema.sysDictTypes.status })
-        .from(schema.sysDictTypes)
-        .where(eq(schema.sysDictTypes.code, code))
-        .limit(1);
+        if (dictType.status !== "active") {
+          return { value: [], ttlSeconds: DICT_DISABLED_CACHE_TTL_SECONDS };
+        }
 
-      if (!dictType) {
-        // Never negative-cache arbitrary nonexistent codes from unprivileged callers (prevents Redis pollution).
-        return { code, items: [] };
-      }
+        const rows = await db
+          .select({
+            label: schema.sysDictData.label,
+            value: schema.sysDictData.value,
+            tagVariant: schema.sysDictData.tagVariant,
+            sortOrder: schema.sysDictData.sortOrder,
+            isDefault: schema.sysDictData.isDefault,
+          })
+          .from(schema.sysDictData)
+          .where(
+            and(
+              eq(schema.sysDictData.dictTypeId, dictType.id),
+              eq(schema.sysDictData.status, "active"),
+            ),
+          )
+          .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
 
-      if (dictType.status !== "active") {
-        await redis.set(cacheKey, JSON.stringify([]), "EX", DICT_DISABLED_CACHE_TTL_SECONDS);
-        return { code, items: [] };
-      }
+        return { value: rows };
+      });
 
-      const rows = await db
-        .select({
-          label: schema.sysDictData.label,
-          value: schema.sysDictData.value,
-          tagVariant: schema.sysDictData.tagVariant,
-          sortOrder: schema.sysDictData.sortOrder,
-          isDefault: schema.sysDictData.isDefault,
-        })
-        .from(schema.sysDictData)
-        .where(
-          and(
-            eq(schema.sysDictData.dictTypeId, dictType.id),
-            eq(schema.sysDictData.status, "active"),
-          ),
-        )
-        .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
-
-      await redis.set(cacheKey, JSON.stringify(rows), "EX", DICT_CACHE_TTL_SECONDS);
-      return { code, items: rows };
+      return { code, items };
     },
 
     async listTypes(input: ListDictTypesInput) {
@@ -333,7 +331,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
     },
 
     async refreshCache(): Promise<{ clearedKeys: number }> {
-      const clearedKeys = await deleteRedisKeysByPrefix(redis, DICT_CACHE_PREFIX);
+      const clearedKeys = await dictCache.flushPrefix();
       return { clearedKeys };
     },
 

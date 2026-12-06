@@ -36,7 +36,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments",
     tags: ["Departments"],
     summary: "List Departments ordered for organization tree construction",
-    middleware: runtime.guard(DEPARTMENT_TREE_READ_PERMISSIONS, "ANY"),
+    middleware: runtime.protect({ permission: DEPARTMENT_TREE_READ_PERMISSIONS, mode: "ANY" }),
     request: { query: departmentListQuerySchema },
     responses: {
       200: {
@@ -52,10 +52,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments",
     tags: ["Departments"],
     summary: "Create a child Department with computed ltree path",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_CREATE),
-      runtime.audit("system:dept:create"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DEPT_CREATE,
+      audit: "system:dept:create",
+    }),
     request: {
       body: {
         required: true,
@@ -76,10 +76,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments/{id}",
     tags: ["Departments"],
     summary: "Update Department metadata (name, sort order, status)",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_UPDATE),
-      runtime.audit("system:dept:update"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DEPT_UPDATE,
+      audit: "system:dept:update",
+    }),
     request: {
       params: departmentIdParamSchema,
       body: {
@@ -101,10 +101,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments/{id}/move",
     tags: ["Departments"],
     summary: "Atomically move a Department subtree to a new parent with cycle prevention",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_UPDATE),
-      runtime.audit("system:dept:move"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DEPT_UPDATE,
+      audit: "system:dept:move",
+    }),
     request: {
       params: departmentIdParamSchema,
       body: {
@@ -126,10 +126,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments/{id}",
     tags: ["Departments"],
     summary: "Delete a leaf Department without children or assigned Users",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_DELETE),
-      runtime.audit("system:dept:delete"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DEPT_DELETE,
+      audit: "system:dept:delete",
+    }),
     request: { params: departmentIdParamSchema },
     responses: {
       200: {

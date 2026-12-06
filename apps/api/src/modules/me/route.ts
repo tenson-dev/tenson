@@ -14,7 +14,7 @@ export function createMeRoute(runtime: ApiRuntime) {
     path: "/api/me",
     tags: ["Auth"],
     summary: "Get current authenticated User, Session, and Authorization Snapshot",
-    middleware: runtime.guard(),
+    middleware: runtime.protect(),
     responses: {
       200: {
         description: "Authenticated User, Session, and effective Authorization Snapshot",

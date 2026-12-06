@@ -8,41 +8,31 @@ import { DataTable } from "@workspace/ui/components/data-table";
 import { DictSelect, DictTag } from "../../../components/dict-tag";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { formatDateTime, toLocalDateInputValue, toLocalDayBoundaryIso } from "../../../lib/date";
 import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
+  defineTableSearch,
+  enumFilter,
+  isoDateFilter,
+  stringFilter,
 } from "../../../lib/table-search";
 
 type LoginLogItem = ApiComponents["schemas"]["LoginLogItem"];
 const EMPTY_LOGIN_LOGS: LoginLogItem[] = [];
 
-function toLocalDateInputValue(iso: string | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
+const loginStatusFilter = enumFilter(["success", "failure"] as const);
 
-function toLocalDayBoundaryIso(dateValue: string, edge: "start" | "end"): string | undefined {
-  const parts = dateValue.split("-").map((part) => Number.parseInt(part, 10));
-  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return undefined;
-  const [year, month, day] = parts as [number, number, number];
-  const localDate =
-    edge === "start"
-      ? new Date(year, month - 1, day, 0, 0, 0, 0)
-      : new Date(year, month - 1, day, 23, 59, 59, 999);
-  return Number.isNaN(localDate.getTime()) ? undefined : localDate.toISOString();
-}
+const loginTableSearch = defineTableSearch({
+  sortBy: ["createdAt", "status"] as const,
+  filters: {
+    keyword: stringFilter,
+    status: loginStatusFilter,
+    startAt: isoDateFilter,
+    endAt: isoDateFilter,
+  },
+});
 
 export const Route = createFileRoute("/_dashboard/logs/login")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: loginTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.LOG_LOGIN_LIST);
     if (!decision.allowed) {
@@ -56,14 +46,9 @@ function LoginLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    loginTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "createdAt" || search.sortBy === "status" ? search.sortBy : undefined;
-  const statusParam =
-    search.status === "success" || search.status === "failure" ? search.status : undefined;
 
   const loginLogsQuery = $api.useQuery("get", "/api/logs/login", {
     params: {
@@ -71,10 +56,10 @@ function LoginLogsPage() {
         page: search.page,
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
-        ...(statusParam ? { status: statusParam } : {}),
+        ...(search.status ? { status: search.status } : {}),
         ...(search.startAt ? { startAt: search.startAt } : {}),
         ...(search.endAt ? { endAt: search.endAt } : {}),
-        ...(sortByParam ? { sortBy: sortByParam, sortOrder: search.sortOrder } : {}),
+        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
       },
     },
   });
@@ -211,10 +196,10 @@ function LoginLogsPage() {
               onChange={(value) => {
                 updateSearch({
                   page: 1,
-                  status: value || undefined,
+                  status: loginStatusFilter.parse(value),
                 });
               }}
-              value={statusParam ?? ""}
+              value={search.status ?? ""}
             />
             <input
               aria-label="开始日期"

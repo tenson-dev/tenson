@@ -8,6 +8,7 @@ import {
   FieldCryptoError,
   parseLegacyEncryptionKeys,
 } from "./crypto";
+import { createEncryptedSearchableField, SearchableFieldValidationError } from "./searchable-field";
 
 const KEY_V1 = "1111111111111111111111111111111111111111111111111111111111111111";
 const KEY_V2 = "2222222222222222222222222222222222222222222222222222222222222222";
@@ -90,5 +91,43 @@ describe("Spec 05-01 — AES-256-GCM field encryption, key rotation & HMAC-SHA25
     expect(hashA).toMatch(/^[0-9a-f]{64}$/);
     expect(hashA).toBe(hashB);
     expect(hashA).not.toBe(hashOtherScope);
+  });
+
+  it("seals, blind-indexes, unseals, and safely masks values via createEncryptedSearchableField", () => {
+    const ring = createFieldCryptoKeyRing({
+      primaryKeyHex: KEY_V1,
+      blindIndexKeyHex: BLIND_KEY,
+    });
+    const wrongRing = createFieldCryptoKeyRing({
+      primaryKeyHex: KEY_V2,
+      blindIndexKeyHex: BLIND_KEY,
+    });
+    const decryptErrors: Array<{ meta?: Record<string, unknown> }> = [];
+
+    const phoneField = createEncryptedSearchableField({
+      keyRing: ring,
+      blindIndexContext: "user.phone",
+      normalize: (raw) => raw.replace(/[\s-]/g, ""),
+      validate: (normalized) => /^1[3-9]\d{9}$/.test(normalized),
+      invalidMessage: "Invalid phone",
+      mask: (value) => (value ? `${value.slice(0, 3)}****${value.slice(-4)}` : null),
+      onMaskDecryptError: (_error, meta) => decryptErrors.push({ meta }),
+    });
+
+    expect(phoneField.seal(null)).toEqual({ encrypted: null, hash: null });
+    expect(phoneField.seal("   ")).toEqual({ encrypted: null, hash: null });
+    expect(() => phoneField.seal("12345")).toThrow(SearchableFieldValidationError);
+
+    const sealed = phoneField.seal(" 138-1234-8888 ");
+    expect(sealed.encrypted).not.toBeNull();
+    expect(sealed.hash).toBe(phoneField.blindIndex("138 1234 8888"));
+    expect(phoneField.blindIndex("not-a-phone")).toBeNull();
+    expect(phoneField.unseal(sealed.encrypted)).toBe("13812348888");
+    expect(phoneField.maskFromCiphertext(sealed.encrypted)).toBe("138****8888");
+
+    // Corrupt or wrong-key ciphertext fails closed to null on maskFromCiphertext and reports error
+    const wrongCipher = encryptField("13812348888", wrongRing);
+    expect(phoneField.maskFromCiphertext(wrongCipher, { userId: "u-1" })).toBeNull();
+    expect(decryptErrors).toEqual([{ meta: { userId: "u-1" } }]);
   });
 });

@@ -63,8 +63,22 @@ export function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_SUBSTRINGS.some((fragment) => normalized.includes(fragment));
 }
 
+export interface SensitiveKeyValuePairRule {
+  keyField: string;
+  valueField: string;
+}
+
+export const DEFAULT_SENSITIVE_KEY_VALUE_PAIRS: readonly SensitiveKeyValuePairRule[] = [
+  { keyField: "configKey", valueField: "configValue" },
+];
+
 export interface RedactOptions {
   maxDepth?: number;
+  /**
+   * Key-value field pairs where a sensitive `keyField` value causes `valueField` on the same
+   * object to be redacted (e.g. `{ configKey: "smtp.password", configValue: "..." }`).
+   */
+  sensitivePairs?: readonly SensitiveKeyValuePairRule[];
 }
 
 /**
@@ -74,6 +88,7 @@ export interface RedactOptions {
  */
 export function redactSensitiveData(value: unknown, options: RedactOptions = {}): unknown {
   const maxDepth = options.maxDepth ?? 12;
+  const sensitivePairs = options.sensitivePairs ?? DEFAULT_SENSITIVE_KEY_VALUE_PAIRS;
   const seen = new WeakSet<object>();
 
   const walk = (input: unknown, depth: number): unknown => {
@@ -99,12 +114,19 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
     }
 
     const record = input as Record<string, unknown>;
-    const redactConfigValue =
-      typeof record.configKey === "string" && isSensitiveKey(record.configKey);
+    let redactedPairValues: Set<string> | null = null;
+    for (const rule of sensitivePairs) {
+      const keyVal = record[rule.keyField];
+      if (typeof keyVal === "string" && isSensitiveKey(keyVal)) {
+        redactedPairValues ??= new Set();
+        redactedPairValues.add(rule.valueField);
+      }
+    }
+
     const result: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(record)) {
       if (entry === undefined) continue;
-      if (isSensitiveKey(key) || (redactConfigValue && key === "configValue")) {
+      if (isSensitiveKey(key) || redactedPairValues?.has(key)) {
         result[key] = REDACTED_VALUE;
       } else {
         result[key] = walk(entry, depth + 1);

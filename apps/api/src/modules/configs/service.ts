@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
-import { deleteRedisKeysByPrefix } from "../../lib/redis";
+import { createRedisJsonCache } from "../../lib/redis";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
 import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
 
@@ -33,11 +33,14 @@ export function configCacheKey(key: string): string {
   return `${CONFIG_CACHE_PREFIX}${key.trim()}`;
 }
 
-function isValidCachedConfigValue(value: unknown): value is SystemConfigValueDto {
+function isValidCachedConfigValue(
+  value: unknown,
+  expectedConfigKey: string,
+): value is SystemConfigValueDto {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<SystemConfigValueDto>;
   return (
-    typeof candidate.configKey === "string" &&
+    candidate.configKey === expectedConfigKey &&
     typeof candidate.name === "string" &&
     typeof candidate.configValue === "string" &&
     typeof candidate.isBuiltin === "boolean"
@@ -70,11 +73,17 @@ export interface UpdateConfigInput {
 }
 
 export function createConfigService(db: Database, redis: Redis) {
+  const configCache = createRedisJsonCache<SystemConfigValueDto>({
+    redis,
+    prefix: CONFIG_CACHE_PREFIX,
+    defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
+    normalizeId: (key) => key.trim(),
+    isValid: isValidCachedConfigValue,
+    label: "configs",
+  });
+
   async function invalidateKeys(...keys: string[]): Promise<void> {
-    const uniqueKeys = [...new Set(keys.map((key) => configCacheKey(key)))];
-    if (uniqueKeys.length > 0) {
-      await redis.del(...uniqueKeys);
-    }
+    await configCache.invalidate(...keys);
   }
 
   async function hydrateConfig(row: schema.SystemConfigRow): Promise<SystemConfigItemDto> {
@@ -104,37 +113,24 @@ export function createConfigService(db: Database, redis: Redis) {
 
   return {
     async getByKey(rawKey: string): Promise<SystemConfigValueDto> {
-      const key = rawKey.trim();
-      const cacheKey = configCacheKey(key);
-      const cached = await redis.get(cacheKey);
-      if (cached !== null) {
-        try {
-          const parsed: unknown = JSON.parse(cached);
-          if (isValidCachedConfigValue(parsed)) {
-            return parsed;
-          }
-        } catch {
-          // Corrupted cache entry: recompute from PostgreSQL below.
+      return configCache.getOrLoad(rawKey, async (normalizedKey) => {
+        const [row] = await db
+          .select({
+            configKey: schema.sysConfigs.configKey,
+            name: schema.sysConfigs.name,
+            configValue: schema.sysConfigs.configValue,
+            isBuiltin: schema.sysConfigs.isBuiltin,
+          })
+          .from(schema.sysConfigs)
+          .where(eq(schema.sysConfigs.configKey, normalizedKey))
+          .limit(1);
+
+        if (!row) {
+          throw DomainError.notFound(`系统参数「${normalizedKey}」不存在`);
         }
-      }
 
-      const [row] = await db
-        .select({
-          configKey: schema.sysConfigs.configKey,
-          name: schema.sysConfigs.name,
-          configValue: schema.sysConfigs.configValue,
-          isBuiltin: schema.sysConfigs.isBuiltin,
-        })
-        .from(schema.sysConfigs)
-        .where(eq(schema.sysConfigs.configKey, key))
-        .limit(1);
-
-      if (!row) {
-        throw DomainError.notFound(`系统参数「${key}」不存在`);
-      }
-
-      await redis.set(cacheKey, JSON.stringify(row), "EX", CONFIG_CACHE_TTL_SECONDS);
-      return row;
+        return { value: row };
+      });
     },
 
     async list(input: ListConfigsInput) {
@@ -260,8 +256,12 @@ export function createConfigService(db: Database, redis: Redis) {
         const nextKey = input.configKey !== undefined ? input.configKey.trim() : undefined;
         const isSensitiveConfig =
           isSensitiveKey(locked.configKey) || (nextKey !== undefined && isSensitiveKey(nextKey));
-        // Emit sensitivity flag BEFORE any validation/conflict throws so audit redaction never leaks secrets.
-        onAuditDiff?.({ meta: { sensitiveConfigValue: isSensitiveConfig } });
+        // Emit redaction directive BEFORE any validation/conflict throws; never stored in payload.meta.
+        onAuditDiff?.({
+          redaction: isSensitiveConfig
+            ? { redactRequestFields: ["configValue"] }
+            : { allowRequestFields: ["configValue"] },
+        });
 
         if (locked.isBuiltin) {
           if (nextKey !== undefined && nextKey !== locked.configKey) {
@@ -343,7 +343,7 @@ export function createConfigService(db: Database, redis: Redis) {
     },
 
     async refreshCache(): Promise<{ clearedKeys: number }> {
-      const clearedKeys = await deleteRedisKeysByPrefix(redis, CONFIG_CACHE_PREFIX);
+      const clearedKeys = await configCache.flushPrefix();
       return { clearedKeys };
     },
   };

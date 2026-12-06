@@ -3,15 +3,10 @@ import { resolve } from "node:path";
 
 import { serve } from "@hono/node-server";
 import { type CaptchaConfig, createAuth } from "@workspace/auth/server";
-import {
-  createDb,
-  createDbPool,
-  createFieldCryptoKeyRing,
-  parseLegacyEncryptionKeys,
-} from "@workspace/db";
+import { createDb, createDbPool } from "@workspace/db";
 
 import { createApp } from "./app";
-import { type ApiEnv, parseEnv } from "./env";
+import { type ApiEnv, createFieldCryptoKeyRingFromEnv, parseEnv } from "./env";
 import { createRedisClient } from "./lib/redis";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 
@@ -71,12 +66,7 @@ const auth = createAuth({
   ...(trustedProxies ? { trustedProxies } : {}),
   captcha: captcha.server,
 });
-const fieldCryptoKeyRing = createFieldCryptoKeyRing({
-  primaryVersion: env.FIELD_ENCRYPTION_KEY_VERSION,
-  primaryKeyHex: env.FIELD_ENCRYPTION_KEY,
-  legacyKeys: parseLegacyEncryptionKeys(env.FIELD_ENCRYPTION_LEGACY_KEYS),
-  blindIndexKeyHex: env.BLIND_INDEX_KEY || undefined,
-});
+const fieldCryptoKeyRing = createFieldCryptoKeyRingFromEnv(env);
 const app = createApp({
   pool,
   db,

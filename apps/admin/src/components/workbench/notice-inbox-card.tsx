@@ -3,7 +3,7 @@ import { Button } from "@workspace/ui/components/button";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
-import { $api, apiFetchClient } from "../../lib/api";
+import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
@@ -69,8 +69,8 @@ export function NoticeInboxCard() {
 
   const handleMarkRead = async (noticeId: number) => {
     await markReadAction.run(
-      () =>
-        apiFetchClient.POST("/api/notices/inbox/{id}/read", {
+      (api) =>
+        api.POST("/api/notices/inbox/{id}/read", {
           params: { path: { id: noticeId } },
         }),
       {

@@ -17,9 +17,8 @@ import {
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { RichTextEditor, RichTextViewer } from "@workspace/ui/components/rich-text-editor";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
 import { DictSelect, DictTag } from "../dict-tag";
@@ -48,55 +47,46 @@ export function NoticeFormDialog({
   );
   const [content, setContent] = useState<RichTextDoc>(editing?.content ?? EMPTY_RICH_TEXT_DOC);
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const ok = editing
-      ? await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.PATCH("/api/notices/{id}", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              params: { path: { id: editing.id } },
-              body: {
-                title: title.trim(),
-                noticeType,
-                content,
-              },
-            }),
-          {
-            fallbackError: "更新通知公告失败",
-            successMessage: "通知公告已保存",
-            invalidateKeys: NOTICE_INVALIDATE_KEYS,
-          },
-        )
-      : await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.POST("/api/notices", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              body: {
-                title: title.trim(),
-                noticeType,
-                content,
-              },
-            }),
-          {
-            fallbackError: "创建草稿失败",
-            successMessage: "通知公告草稿已创建，确认后可点击「发布」推送给全员",
-            invalidateKeys: NOTICE_INVALIDATE_KEYS,
-          },
-        );
-
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
+    if (editing) {
+      await action.run(
+        (api) =>
+          api.PATCH("/api/notices/{id}", {
+            params: { path: { id: editing.id } },
+            body: {
+              title: title.trim(),
+              noticeType,
+              content,
+            },
+          }),
+        {
+          fallbackError: "更新通知公告失败",
+          successMessage: "通知公告已保存",
+          invalidateKeys: NOTICE_INVALIDATE_KEYS,
+          onSuccess: () => onOpenChange(false),
+        },
+      );
+      return;
     }
+
+    await action.run(
+      (api) =>
+        api.POST("/api/notices", {
+          body: {
+            title: title.trim(),
+            noticeType,
+            content,
+          },
+        }),
+      {
+        fallbackError: "创建草稿失败",
+        successMessage: "通知公告草稿已创建，确认后可点击「发布」推送给全员",
+        invalidateKeys: NOTICE_INVALIDATE_KEYS,
+        onSuccess: () => onOpenChange(false),
+      },
+    );
   };
 
   return (

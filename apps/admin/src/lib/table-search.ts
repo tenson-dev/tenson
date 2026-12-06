@@ -1,26 +1,40 @@
 import type { OnChangeFn, SortingState } from "@tanstack/react-table";
 
-export interface TableSearchParams {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  phone?: string;
-  sortBy?: string;
-  sortOrder: "asc" | "desc";
-  deptId?: number;
-  status?: string;
-  isBuiltin?: "true" | "false";
-  noticeType?: "notice" | "announcement";
-  action?: string;
-  impersonatedOnly?: "true" | "false";
-  statusCode?: number;
-  startAt?: string;
-  endAt?: string;
-}
-
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+
+export interface SearchFieldCodec<T> {
+  parse: (raw: unknown) => T | undefined;
+}
+
+export type FilterCodecMap = Record<string, SearchFieldCodec<unknown>>;
+
+type InferCodecValue<T> = T extends SearchFieldCodec<infer V> ? V : never;
+
+type ParsedFilterValues<TFilters extends FilterCodecMap> = {
+  [K in keyof TFilters]?: InferCodecValue<TFilters[K]>;
+};
+
+export type TableSearchState<
+  TSortBy extends string,
+  TFilters extends FilterCodecMap,
+> = ParsedFilterValues<TFilters> & {
+  page: number;
+  pageSize: number;
+  sortBy?: TSortBy;
+  sortOrder: "asc" | "desc";
+};
+
+export type SerializedTableSearch<
+  TSortBy extends string,
+  TFilters extends FilterCodecMap,
+> = ParsedFilterValues<TFilters> & {
+  page?: number;
+  pageSize?: number;
+  sortBy?: TSortBy;
+  sortOrder?: "asc" | "desc";
+};
 
 function parsePositiveInt(raw: unknown, fallback: number, max?: number): number {
   const num = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
@@ -35,205 +49,219 @@ function parseOptionalPositiveInt(raw: unknown): number | undefined {
   return Number.isInteger(num) && num >= 1 ? num : undefined;
 }
 
-export function parseTableSearchParams(
-  raw: Record<string, unknown> | SerializedTableSearchParams,
-): TableSearchParams {
-  const record = raw as Record<string, unknown>;
-  const page = parsePositiveInt(record.page, DEFAULT_PAGE);
-  const pageSize = parsePositiveInt(record.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
-  const keyword =
-    typeof record.keyword === "string" && record.keyword.trim().length > 0
-      ? record.keyword.trim()
-      : undefined;
-  const phone =
-    typeof record.phone === "string" && record.phone.trim().length > 0
-      ? record.phone.trim()
-      : undefined;
-  const sortBy =
-    typeof record.sortBy === "string" && record.sortBy.trim().length > 0
-      ? record.sortBy.trim()
-      : undefined;
-  const sortOrder: "asc" | "desc" = record.sortOrder === "asc" ? "asc" : "desc";
-  const deptId = parseOptionalPositiveInt(record.deptId);
-  const status =
-    typeof record.status === "string" && record.status.trim().length > 0
-      ? record.status.trim()
-      : undefined;
-  const isBuiltin =
-    record.isBuiltin === "true" || record.isBuiltin === true
-      ? ("true" as const)
-      : record.isBuiltin === "false" || record.isBuiltin === false
-        ? ("false" as const)
-        : undefined;
-  const noticeType =
-    record.noticeType === "notice" || record.noticeType === "announcement"
-      ? record.noticeType
-      : undefined;
-  const action =
-    typeof record.action === "string" && record.action.trim().length > 0
-      ? record.action.trim()
-      : undefined;
-  const impersonatedOnly =
-    record.impersonatedOnly === "true" || record.impersonatedOnly === true
-      ? ("true" as const)
-      : record.impersonatedOnly === "false" || record.impersonatedOnly === false
-        ? ("false" as const)
-        : undefined;
-  const parsedStatusCode = parseOptionalPositiveInt(record.statusCode);
-  const statusCode =
-    parsedStatusCode !== undefined && parsedStatusCode >= 100 && parsedStatusCode <= 599
-      ? parsedStatusCode
-      : undefined;
-  const startAt =
-    typeof record.startAt === "string" &&
-    record.startAt.trim().length > 0 &&
-    !Number.isNaN(Date.parse(record.startAt.trim()))
-      ? record.startAt.trim()
-      : undefined;
-  const endAt =
-    typeof record.endAt === "string" &&
-    record.endAt.trim().length > 0 &&
-    !Number.isNaN(Date.parse(record.endAt.trim()))
-      ? record.endAt.trim()
-      : undefined;
+export const stringFilter: SearchFieldCodec<string> = {
+  parse(raw) {
+    if (typeof raw !== "string") return undefined;
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  },
+};
 
+export function enumFilter<const T extends readonly string[]>(
+  allowed: T,
+): SearchFieldCodec<T[number]> {
+  const allowedSet = new Set<string>(allowed);
   return {
-    page,
-    pageSize,
-    sortOrder,
-    ...(keyword ? { keyword } : {}),
-    ...(phone ? { phone } : {}),
-    ...(sortBy ? { sortBy } : {}),
-    ...(deptId !== undefined ? { deptId } : {}),
-    ...(status ? { status } : {}),
-    ...(isBuiltin ? { isBuiltin } : {}),
-    ...(noticeType ? { noticeType } : {}),
-    ...(action ? { action } : {}),
-    ...(impersonatedOnly ? { impersonatedOnly } : {}),
-    ...(statusCode !== undefined ? { statusCode } : {}),
-    ...(startAt ? { startAt } : {}),
-    ...(endAt ? { endAt } : {}),
+    parse(raw) {
+      if (typeof raw !== "string") return undefined;
+      const trimmed = raw.trim();
+      return allowedSet.has(trimmed) ? (trimmed as T[number]) : undefined;
+    },
   };
 }
 
-export interface SerializedTableSearchParams {
-  page?: number;
-  pageSize?: number;
-  keyword?: string;
-  phone?: string;
+export const positiveIntFilter: SearchFieldCodec<number> = {
+  parse(raw) {
+    return parseOptionalPositiveInt(raw);
+  },
+};
+
+export function intRangeFilter(min: number, max: number): SearchFieldCodec<number> {
+  return {
+    parse(raw) {
+      const num =
+        typeof raw === "number"
+          ? raw
+          : typeof raw === "string" && raw.trim().length > 0
+            ? Number(raw.trim())
+            : Number.NaN;
+      return Number.isInteger(num) && num >= min && num <= max ? num : undefined;
+    },
+  };
+}
+
+export const booleanStringFilter: SearchFieldCodec<"true" | "false"> = {
+  parse(raw) {
+    if (raw === "true" || raw === true) return "true";
+    if (raw === "false" || raw === false) return "false";
+    return undefined;
+  },
+};
+
+export const isoDateFilter: SearchFieldCodec<string> = {
+  parse(raw) {
+    if (typeof raw !== "string") return undefined;
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || Number.isNaN(Date.parse(trimmed))) return undefined;
+    return trimmed;
+  },
+};
+
+export function buildSortingState(search: {
   sortBy?: string;
-  sortOrder?: "asc" | "desc";
-  deptId?: number;
-  status?: string;
-  isBuiltin?: "true" | "false";
-  noticeType?: "notice" | "announcement";
-  action?: string;
-  impersonatedOnly?: "true" | "false";
-  statusCode?: number;
-  startAt?: string;
-  endAt?: string;
-}
-
-export function serializeTableSearchParams(
-  params: Partial<TableSearchParams>,
-): SerializedTableSearchParams {
-  const result: SerializedTableSearchParams = {};
-  if (params.page && params.page > 1) {
-    result.page = params.page;
-  }
-  if (params.pageSize && params.pageSize !== DEFAULT_PAGE_SIZE) {
-    result.pageSize = params.pageSize;
-  }
-  if (params.keyword && params.keyword.trim().length > 0) {
-    result.keyword = params.keyword.trim();
-  }
-  if (params.phone && params.phone.trim().length > 0) {
-    result.phone = params.phone.trim();
-  }
-  if (params.sortBy && params.sortBy.trim().length > 0) {
-    result.sortBy = params.sortBy.trim();
-    result.sortOrder = params.sortOrder === "asc" ? "asc" : "desc";
-  }
-  if (params.deptId !== undefined && Number.isInteger(params.deptId) && params.deptId >= 1) {
-    result.deptId = params.deptId;
-  }
-  if (params.status && params.status.trim().length > 0) {
-    result.status = params.status.trim();
-  }
-  if (params.isBuiltin === "true" || params.isBuiltin === "false") {
-    result.isBuiltin = params.isBuiltin;
-  }
-  if (params.noticeType === "notice" || params.noticeType === "announcement") {
-    result.noticeType = params.noticeType;
-  }
-  if (params.action && params.action.trim().length > 0) {
-    result.action = params.action.trim();
-  }
-  if (params.impersonatedOnly === "true" || params.impersonatedOnly === "false") {
-    result.impersonatedOnly = params.impersonatedOnly;
-  }
-  if (
-    params.statusCode !== undefined &&
-    Number.isInteger(params.statusCode) &&
-    params.statusCode >= 100 &&
-    params.statusCode <= 599
-  ) {
-    result.statusCode = params.statusCode;
-  }
-  if (params.startAt && params.startAt.trim().length > 0) {
-    result.startAt = params.startAt.trim();
-  }
-  if (params.endAt && params.endAt.trim().length > 0) {
-    result.endAt = params.endAt.trim();
-  }
-  return result;
-}
-
-export function buildSortingState(
-  search: Pick<TableSearchParams, "sortBy" | "sortOrder">,
-): SortingState {
+  sortOrder: "asc" | "desc";
+}): SortingState {
   return search.sortBy ? [{ id: search.sortBy, desc: search.sortOrder === "desc" }] : [];
 }
 
+export interface TableSearchDefinition<TSortBy extends string, TFilters extends FilterCodecMap> {
+  parse: (raw: Record<string, unknown>) => TableSearchState<TSortBy, TFilters>;
+  serialize: (
+    params: Partial<TableSearchState<TSortBy, TFilters>>,
+  ) => SerializedTableSearch<TSortBy, TFilters>;
+  validateSearch: (raw: Record<string, unknown>) => SerializedTableSearch<TSortBy, TFilters>;
+  createControls: (
+    rawSearch: Record<string, unknown>,
+    navigateSearch: (next: SerializedTableSearch<TSortBy, TFilters>) => void,
+  ) => {
+    search: TableSearchState<TSortBy, TFilters>;
+    sorting: SortingState;
+    updateSearch: (patch: Partial<TableSearchState<TSortBy, TFilters>>) => void;
+    onPaginationChange: (next: { page: number; pageSize: number }) => void;
+    onSortingChange: OnChangeFn<SortingState>;
+  };
+}
+
 /**
- * Bridges TanStack Router URL Search Params with `DataTable` pagination and sorting state so
- * every server-paginated CRUD page shares identical URL-persistence behavior.
+ * Declares a per-route, schema-driven URL Search Params codec for server-paginated `DataTable`
+ * views. Enforces strict `sortBy` and filter whitelists symmetrically on both parse and serialize,
+ * eliminating route-local type narrowing and preventing foreign URL params from leaking across pages.
  */
-export function createUrlTableControls(
-  rawSearch: SerializedTableSearchParams,
-  navigateSearch: (next: SerializedTableSearchParams) => void,
-) {
-  const search = parseTableSearchParams(rawSearch);
-  const sorting = buildSortingState(search);
+export function defineTableSearch<
+  const TSortBy extends readonly string[] = readonly [],
+  TFilters extends FilterCodecMap = Record<never, never>,
+>(config: {
+  sortBy?: TSortBy;
+  filters?: TFilters;
+}): TableSearchDefinition<TSortBy[number], TFilters> {
+  type SortKey = TSortBy[number];
+  type State = TableSearchState<SortKey, TFilters>;
+  type Serialized = SerializedTableSearch<SortKey, TFilters>;
 
-  const updateSearch = (patch: Partial<TableSearchParams>) => {
-    navigateSearch(
-      serializeTableSearchParams({
-        ...search,
-        ...patch,
-      }),
-    );
-  };
+  const allowedSortBy = new Set<string>(config.sortBy ?? []);
+  const filterEntries = Object.entries(config.filters ?? {}) as Array<
+    [keyof TFilters & string, SearchFieldCodec<unknown>]
+  >;
 
-  const onPaginationChange = ({ page, pageSize }: { page: number; pageSize: number }) => {
-    updateSearch({ page, pageSize });
-  };
+  function parseSortBy(raw: unknown): SortKey | undefined {
+    if (typeof raw !== "string") return undefined;
+    const trimmed = raw.trim();
+    return allowedSortBy.has(trimmed) ? (trimmed as SortKey) : undefined;
+  }
 
-  const onSortingChange: OnChangeFn<SortingState> = (updater) => {
-    const next = typeof updater === "function" ? updater(sorting) : updater;
-    const first = next[0];
-    updateSearch({
-      page: 1,
-      sortBy: first?.id,
-      sortOrder: first ? (first.desc ? "desc" : "asc") : "desc",
-    });
-  };
+  function parse(raw: Record<string, unknown>): State {
+    const page = parsePositiveInt(raw.page, DEFAULT_PAGE);
+    const pageSize = parsePositiveInt(raw.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    const sortBy = parseSortBy(raw.sortBy);
+    const sortOrder: "asc" | "desc" = raw.sortOrder === "asc" ? "asc" : "desc";
+
+    const state: Record<string, unknown> = {
+      page,
+      pageSize,
+      sortOrder,
+    };
+
+    if (sortBy !== undefined) {
+      state.sortBy = sortBy;
+    }
+
+    for (const [key, codec] of filterEntries) {
+      const value = codec.parse(raw[key]);
+      if (value !== undefined) {
+        state[key] = value;
+      }
+    }
+
+    return state as State;
+  }
+
+  function serialize(params: Partial<State>): Serialized {
+    const result: Record<string, unknown> = {};
+    const record = params as Record<string, unknown>;
+
+    const page = parsePositiveInt(record.page, DEFAULT_PAGE);
+    if (page > 1) {
+      result.page = page;
+    }
+
+    const pageSize = parsePositiveInt(record.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    if (pageSize !== DEFAULT_PAGE_SIZE) {
+      result.pageSize = pageSize;
+    }
+
+    const sortBy = parseSortBy(record.sortBy);
+    if (sortBy !== undefined) {
+      result.sortBy = sortBy;
+      result.sortOrder = record.sortOrder === "asc" ? "asc" : "desc";
+    }
+
+    for (const [key, codec] of filterEntries) {
+      const value = codec.parse(record[key]);
+      if (value !== undefined) {
+        result[key] = value;
+      }
+    }
+
+    return result as Serialized;
+  }
+
+  function validateSearch(raw: Record<string, unknown>): Serialized {
+    return serialize(parse(raw));
+  }
+
+  function createControls(
+    rawSearch: Record<string, unknown>,
+    navigateSearch: (next: Serialized) => void,
+  ) {
+    const search = parse(rawSearch);
+    const sorting = buildSortingState(search);
+
+    const updateSearch = (patch: Partial<State>) => {
+      navigateSearch(
+        serialize({
+          ...search,
+          ...patch,
+        }),
+      );
+    };
+
+    const onPaginationChange = ({ page, pageSize }: { page: number; pageSize: number }) => {
+      updateSearch({ page, pageSize } as Partial<State>);
+    };
+
+    const onSortingChange: OnChangeFn<SortingState> = (updater) => {
+      const next = typeof updater === "function" ? updater(sorting) : updater;
+      const first = next[0];
+      updateSearch({
+        page: 1,
+        sortBy: parseSortBy(first?.id),
+        sortOrder: first ? (first.desc ? "desc" : "asc") : "desc",
+      } as Partial<State>);
+    };
+
+    return {
+      search,
+      sorting,
+      updateSearch,
+      onPaginationChange,
+      onSortingChange,
+    };
+  }
 
   return {
-    search,
-    sorting,
-    updateSearch,
-    onPaginationChange,
-    onSortingChange,
+    parse,
+    serialize,
+    validateSearch,
+    createControls,
   };
 }

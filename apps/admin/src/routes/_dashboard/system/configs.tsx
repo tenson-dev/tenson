@@ -5,7 +5,7 @@ import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTable } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Can } from "../../../components/can";
 import {
@@ -13,22 +13,24 @@ import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
-import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
-} from "../../../lib/table-search";
+import { booleanStringFilter, defineTableSearch, stringFilter } from "../../../lib/table-search";
 
 const EMPTY_CONFIGS: SystemConfigItem[] = [];
 
+const configsTableSearch = defineTableSearch({
+  sortBy: ["updatedAt", "name", "configKey", "id"] as const,
+  filters: {
+    keyword: stringFilter,
+    isBuiltin: booleanStringFilter,
+  },
+});
+
 export const Route = createFileRoute("/_dashboard/system/configs")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: configsTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_CONFIG_LIST);
     if (!decision.allowed) {
@@ -42,17 +44,9 @@ function SystemConfigsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    configsTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "updatedAt" ||
-    search.sortBy === "name" ||
-    search.sortBy === "configKey" ||
-    search.sortBy === "id"
-      ? search.sortBy
-      : undefined;
 
   const configsQuery = $api.useQuery("get", "/api/configs", {
     params: {
@@ -61,7 +55,7 @@ function SystemConfigsPage() {
         pageSize: search.pageSize,
         ...(search.keyword ? { keyword: search.keyword } : {}),
         ...(search.isBuiltin ? { isBuiltin: search.isBuiltin } : {}),
-        ...(sortByParam ? { sortBy: sortByParam, sortOrder: search.sortOrder } : {}),
+        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
       },
     },
   });
@@ -75,35 +69,25 @@ function SystemConfigsPage() {
 
   const deleteAction = useApiAction();
   const refreshAction = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const ok = await deleteAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/configs/{id}", {
+    await deleteAction.run(
+      (api) =>
+        api.DELETE("/api/configs/{id}", {
           params: { path: { id: deleteTarget.id } },
         }),
       {
         fallbackError: "删除系统参数失败",
         successMessage: `已删除系统参数「${deleteTarget.name}」`,
         invalidateKeys: CONFIG_INVALIDATE_KEYS,
+        onSuccess: () => setDeleteOpen(false),
       },
     );
-    if (ok && mountedRef.current) {
-      setDeleteOpen(false);
-    }
   };
 
   const handleRefreshCache = async () => {
-    await refreshAction.run(() => apiFetchClient.POST("/api/configs/refresh-cache"), {
+    await refreshAction.run((api) => api.POST("/api/configs/refresh-cache"), {
       fallbackError: "刷新系统参数缓存失败",
       successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 系统参数缓存`,
       invalidateKeys: CONFIG_INVALIDATE_KEYS,
@@ -285,10 +269,9 @@ function SystemConfigsPage() {
               aria-label="按参数类型筛选"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  isBuiltin: value === "true" || value === "false" ? value : undefined,
+                  isBuiltin: booleanStringFilter.parse(event.target.value),
                 });
               }}
               value={search.isBuiltin ?? ""}

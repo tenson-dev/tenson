@@ -19,15 +19,15 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
+  defineTableSearch,
+  enumFilter,
+  positiveIntFilter,
+  stringFilter,
 } from "../../../lib/table-search";
 
 type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
@@ -37,14 +37,25 @@ const EMPTY_DEPARTMENTS: DepartmentItem[] = [];
 const EMPTY_ROLES: AssignableRole[] = [];
 const USER_INVALIDATE_KEYS = [["get", "/api/users"], ["authz"]] as const;
 
+const userStatusFilter = enumFilter(["active", "disabled"] as const);
+
+const usersTableSearch = defineTableSearch({
+  sortBy: ["name", "username", "createdAt"] as const,
+  filters: {
+    keyword: stringFilter,
+    phone: stringFilter,
+    deptId: positiveIntFilter,
+    status: userStatusFilter,
+  },
+});
+
 type UserConfirmAction =
   | { kind: "status"; user: UserItem }
   | { kind: "impersonate"; user: UserItem }
   | { kind: "delete"; user: UserItem };
 
 export const Route = createFileRoute("/_dashboard/system/users")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: usersTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_USER_LIST);
     if (!decision.allowed) {
@@ -61,14 +72,9 @@ function UsersPage() {
   const queryClient = useQueryClient();
   const authz = useAuthz();
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    usersTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "name" || search.sortBy === "username" || search.sortBy === "createdAt"
-      ? search.sortBy
-      : "createdAt";
 
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: {
@@ -78,10 +84,8 @@ function UsersPage() {
         ...(search.deptId !== undefined ? { deptId: search.deptId } : {}),
         ...(search.keyword ? { keyword: search.keyword } : {}),
         ...(search.phone ? { phone: search.phone } : {}),
-        ...(search.status === "active" || search.status === "disabled"
-          ? { status: search.status }
-          : {}),
-        sortBy: sortByParam,
+        ...(search.status ? { status: search.status } : {}),
+        sortBy: search.sortBy ?? "createdAt",
         sortOrder: search.sortOrder,
       },
     },
@@ -127,9 +131,9 @@ function UsersPage() {
     if (confirmAction.kind === "status") {
       const target = confirmAction.user;
       const nextBanned = !target.banned;
-      const ok = await confirmApiAction.run(
-        () =>
-          apiFetchClient.POST("/api/users/{id}/status", {
+      await confirmApiAction.run(
+        (api) =>
+          api.POST("/api/users/{id}/status", {
             params: { path: { id: target.id } },
             body: {
               banned: nextBanned,
@@ -142,17 +146,17 @@ function UsersPage() {
             ? `已停用用户「${target.name}」并吊销其所有活跃会话`
             : `已启用用户「${target.name}」`,
           invalidateKeys: USER_INVALIDATE_KEYS,
+          onSuccess: () => setConfirmOpen(false),
         },
       );
-      if (ok) setConfirmOpen(false);
       return;
     }
 
     if (confirmAction.kind === "impersonate") {
       const target = confirmAction.user;
       await confirmApiAction.run(
-        () =>
-          apiFetchClient.POST("/api/users/{id}/impersonate", {
+        (api) =>
+          api.POST("/api/users/{id}/impersonate", {
             params: { path: { id: target.id } },
           }),
         {
@@ -170,18 +174,18 @@ function UsersPage() {
     }
 
     const target = confirmAction.user;
-    const ok = await confirmApiAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/users/{id}", {
+    await confirmApiAction.run(
+      (api) =>
+        api.DELETE("/api/users/{id}", {
           params: { path: { id: target.id } },
         }),
       {
         fallbackError: "删除用户失败",
         successMessage: `已删除用户「${target.name}」`,
         invalidateKeys: USER_INVALIDATE_KEYS,
+        onSuccess: () => setConfirmOpen(false),
       },
     );
-    if (ok) setConfirmOpen(false);
   };
 
   const columns: ColumnDef<UserItem, unknown>[] = [
@@ -432,7 +436,7 @@ function UsersPage() {
                   code={DICT_CODES.USER_STATUS}
                   includeAll
                   onChange={(nextStatus) =>
-                    updateSearch({ page: 1, status: nextStatus || undefined })
+                    updateSearch({ page: 1, status: userStatusFilter.parse(nextStatus) })
                   }
                   value={search.status ?? ""}
                 />

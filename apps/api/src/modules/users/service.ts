@@ -3,11 +3,9 @@ import {
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
   buildDataScopeFilter,
-  computeBlindIndex,
+  createEncryptedSearchableField,
   type Database,
   type DbSelectable,
-  decryptField,
-  encryptField,
   type FieldCryptoKeyRing,
   isDeptInDataScope,
   schema,
@@ -93,35 +91,27 @@ const USER_SCOPE_COLS = {
   createdBy: schema.user.createdBy,
 };
 
-const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone";
-
 export function createUserService(
   db: Database,
   authzService: AuthzService,
   sessionGovernance: SessionGovernanceService,
   fieldCryptoKeyRing: FieldCryptoKeyRing,
 ) {
-  function encryptUserPhone(rawPhone: string | null | undefined): {
-    phoneEncrypted: string | null;
-    phoneHash: string | null;
-  } {
-    if (rawPhone === null || rawPhone === undefined || rawPhone.trim() === "") {
-      return { phoneEncrypted: null, phoneHash: null };
-    }
-    const normalized = normalizePhoneNumber(rawPhone);
-    if (!isValidPhoneNumber(normalized)) {
-      throw DomainError.badRequest("请输入合法的手机号");
-    }
-    return {
-      phoneEncrypted: encryptField(normalized, fieldCryptoKeyRing),
-      phoneHash: computeBlindIndex(normalized, fieldCryptoKeyRing, USER_PHONE_BLIND_INDEX_CONTEXT),
-    };
-  }
-
-  function decryptUserPhoneSafe(phoneEncrypted: string | null): string | null {
-    if (!phoneEncrypted) return null;
-    return decryptField(phoneEncrypted, fieldCryptoKeyRing);
-  }
+  const phoneField = createEncryptedSearchableField({
+    keyRing: fieldCryptoKeyRing,
+    blindIndexContext: "user.phone",
+    normalize: normalizePhoneNumber,
+    validate: isValidPhoneNumber,
+    invalidMessage: "请输入合法的手机号",
+    createValidationError: (message) => DomainError.badRequest(message),
+    mask: maskPhone,
+    onMaskDecryptError: (error, meta) => {
+      console.error("[users] Failed to decrypt user phone for masking", {
+        ...meta,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
 
   async function hydrateUsers(
     rows: Array<{
@@ -164,23 +154,12 @@ export function createUserService(
 
     return rows.map((row) => {
       const assignedRoles = rolesByUser.get(row.id) ?? [];
-      let phoneMasked: string | null = null;
-      if (row.phoneEncrypted) {
-        try {
-          phoneMasked = maskPhone(decryptUserPhoneSafe(row.phoneEncrypted));
-        } catch (error) {
-          console.error("[users] Failed to decrypt user phone for masking", {
-            userId: row.id,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
       return {
         id: row.id,
         username: row.username,
         name: row.name,
         email: row.email,
-        phoneMasked,
+        phoneMasked: phoneField.maskFromCiphertext(row.phoneEncrypted, { userId: row.id }),
         deptId: row.deptId,
         deptName: row.deptName,
         banned: Boolean(row.banned),
@@ -218,11 +197,11 @@ export function createUserService(
     return rows[0] ?? null;
   }
 
-  async function assertTargetUserInScope(
+  async function findScopedRawUserById(
     targetId: string,
     actor: AuthzSnapshot,
     source: DbSelectable = db,
-  ): Promise<UserItemDto> {
+  ) {
     const existing = await findRawUserById(targetId, source);
     if (!existing) {
       throw DomainError.notFound("用户不存在");
@@ -240,6 +219,15 @@ export function createUserService(
       }
     }
 
+    return existing;
+  }
+
+  async function assertTargetUserInScope(
+    targetId: string,
+    actor: AuthzSnapshot,
+    source: DbSelectable = db,
+  ): Promise<UserItemDto> {
+    const existing = await findScopedRawUserById(targetId, actor, source);
     const hydrated = await hydrateUsers([existing], source);
     return hydrated[0]!;
   }
@@ -350,15 +338,10 @@ export function createUserService(
       }
 
       if (input.phone && input.phone.trim().length > 0) {
-        const normalizedPhone = normalizePhoneNumber(input.phone);
-        if (!isValidPhoneNumber(normalizedPhone)) {
+        const phoneHash = phoneField.blindIndex(input.phone);
+        if (!phoneHash) {
           return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
         }
-        const phoneHash = computeBlindIndex(
-          normalizedPhone,
-          fieldCryptoKeyRing,
-          USER_PHONE_BLIND_INDEX_CONTEXT,
-        );
         conditions.push(eq(schema.user.phoneHash, phoneHash));
       }
 
@@ -370,12 +353,8 @@ export function createUserService(
           ilike(schema.user.name, pattern),
           ilike(schema.user.email, pattern),
         ];
-        if (isValidPhoneNumber(trimmedKeyword)) {
-          const keywordPhoneHash = computeBlindIndex(
-            normalizePhoneNumber(trimmedKeyword),
-            fieldCryptoKeyRing,
-            USER_PHONE_BLIND_INDEX_CONTEXT,
-          );
+        const keywordPhoneHash = phoneField.blindIndex(trimmedKeyword);
+        if (keywordPhoneHash) {
           keywordBranches.push(eq(schema.user.phoneHash, keywordPhoneHash));
         }
         const keywordCond = or(...keywordBranches);
@@ -443,23 +422,19 @@ export function createUserService(
       id: string,
       actor: AuthzSnapshot,
     ): Promise<{ id: string; phone: string | null; phoneMasked: string | null }> {
-      await assertTargetUserInScope(id, actor);
-      const raw = await findRawUserById(id);
-      if (!raw) {
-        throw DomainError.notFound("用户不存在");
-      }
-      const phone = decryptUserPhoneSafe(raw.phoneEncrypted);
+      const raw = await findScopedRawUserById(id, actor);
+      const phone = phoneField.unseal(raw.phoneEncrypted);
       return {
         id: raw.id,
         phone,
-        phoneMasked: maskPhone(phone),
+        phoneMasked: phoneField.mask(phone),
       };
     },
 
     async create(input: CreateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       const normalizedUsername = input.username.trim().toLowerCase();
       const normalizedEmail = input.email.trim().toLowerCase();
-      const encryptedPhone = encryptUserPhone(input.phone);
+      const sealedPhone = phoneField.seal(input.phone);
 
       const dept = await ensureDepartmentExistsAndWritable(db, input.deptId, actor);
       const validRoleIds = await validateAssignableRoles(db, input.roleIds, actor, {
@@ -492,12 +467,12 @@ export function createUserService(
       });
 
       try {
-        if (encryptedPhone.phoneEncrypted !== null) {
+        if (sealedPhone.encrypted !== null) {
           await db
             .update(schema.user)
             .set({
-              phoneEncrypted: encryptedPhone.phoneEncrypted,
-              phoneHash: encryptedPhone.phoneHash,
+              phoneEncrypted: sealedPhone.encrypted,
+              phoneHash: sealedPhone.hash,
               updatedAt: new Date(),
             })
             .where(eq(schema.user.id, created.user.id));
@@ -593,14 +568,13 @@ export function createUserService(
           }
         }
 
-        const encryptedPhonePatch =
-          input.phone !== undefined ? encryptUserPhone(input.phone) : null;
+        const sealedPhonePatch = input.phone !== undefined ? phoneField.seal(input.phone) : null;
 
         if (
           input.name !== undefined ||
           normalizedEmail !== undefined ||
           input.deptId !== undefined ||
-          encryptedPhonePatch !== null
+          sealedPhonePatch !== null
         ) {
           const updatedRows = await tx
             .update(schema.user)
@@ -608,10 +582,10 @@ export function createUserService(
               ...(input.name !== undefined ? { name: input.name.trim() } : {}),
               ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
               ...(input.deptId !== undefined ? { deptId: input.deptId } : {}),
-              ...(encryptedPhonePatch !== null
+              ...(sealedPhonePatch !== null
                 ? {
-                    phoneEncrypted: encryptedPhonePatch.phoneEncrypted,
-                    phoneHash: encryptedPhonePatch.phoneHash,
+                    phoneEncrypted: sealedPhonePatch.encrypted,
+                    phoneHash: sealedPhonePatch.hash,
                   }
                 : {}),
               updatedAt: new Date(),

@@ -138,7 +138,7 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     const actualUrls = pages.map((page) => page.url).sort();
 
     expect(actualUrls).toEqual(expectedUrls);
-    expect(pages.length).toBe(8);
+    expect(pages.length).toBe(9);
 
     const validUrlSet = new Set(actualUrls);
 
@@ -167,7 +167,7 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
 
   it("generates /llms.txt, /llms-full.txt, and per-page .md covering every doc page", async () => {
     const pages = loadedSource.source.getPages();
-    expect(pages.length).toBe(8);
+    expect(pages.length).toBe(9);
 
     const llmsFiles = await loadedSource.docsLlms.files();
     expect(llmsFiles).toContain("/llms.txt");
@@ -227,6 +227,8 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
       { term: "数据字典", expectedUrlPrefix: "/docs/system-config-and-notices" },
       { term: "系统参数", expectedUrlPrefix: "/docs/system-config-and-notices" },
       { term: "Tiptap", expectedUrlPrefix: "/docs/system-config-and-notices" },
+      { term: "审计日志", expectedUrlPrefix: "/docs/audit-and-api-security" },
+      { term: "Idempotency-Key", expectedUrlPrefix: "/docs/audit-and-api-security" },
     ];
 
     for (const { term, expectedUrlPrefix } of queries) {
@@ -245,7 +247,7 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     }
 
     const pages = loadedSource.source.getPages();
-    expect(pages.length).toBe(8);
+    expect(pages.length).toBe(9);
 
     const homeHtml = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"), "utf8");
     expect(homeHtml).toContain('lang="zh-CN"');

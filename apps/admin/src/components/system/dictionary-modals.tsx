@@ -9,9 +9,8 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { DICT_LOOKUP_INVALIDATE_KEY } from "../../lib/dict";
 
@@ -46,56 +45,47 @@ export function DictTypeFormDialog({
   const [status, setStatus] = useState<"active" | "disabled">(editing?.status ?? "active");
   const [remark, setRemark] = useState(editing?.remark ?? "");
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const ok = editing
-      ? await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.PATCH("/api/dictionaries/{id}", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              params: { path: { id: editing.id } },
-              body: {
-                name: name.trim(),
-                status,
-                remark: remark.trim() || null,
-              },
-            }),
-          {
-            fallbackError: "更新字典失败",
-            successMessage: "字典已更新，对应 Redis 缓存已刷新",
-            invalidateKeys: DICT_TYPES_INVALIDATE_KEYS,
-          },
-        )
-      : await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.POST("/api/dictionaries", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              body: {
-                code: code.trim().toLowerCase(),
-                name: name.trim(),
-                status,
-                remark: remark.trim() || null,
-              },
-            }),
-          {
-            fallbackError: "新增字典失败",
-            successMessage: "字典创建成功",
-            invalidateKeys: DICT_TYPES_INVALIDATE_KEYS,
-          },
-        );
-
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
+    if (editing) {
+      await action.run(
+        (api) =>
+          api.PATCH("/api/dictionaries/{id}", {
+            params: { path: { id: editing.id } },
+            body: {
+              name: name.trim(),
+              status,
+              remark: remark.trim() || null,
+            },
+          }),
+        {
+          fallbackError: "更新字典失败",
+          successMessage: "字典已更新，对应 Redis 缓存已刷新",
+          invalidateKeys: DICT_TYPES_INVALIDATE_KEYS,
+          onSuccess: () => onOpenChange(false),
+        },
+      );
+      return;
     }
+
+    await action.run(
+      (api) =>
+        api.POST("/api/dictionaries", {
+          body: {
+            code: code.trim().toLowerCase(),
+            name: name.trim(),
+            status,
+            remark: remark.trim() || null,
+          },
+        }),
+      {
+        fallbackError: "新增字典失败",
+        successMessage: "字典创建成功",
+        invalidateKeys: DICT_TYPES_INVALIDATE_KEYS,
+        onSuccess: () => onOpenChange(false),
+      },
+    );
   };
 
   return (
@@ -219,14 +209,6 @@ export function DictItemFormDialog({
   const [status, setStatus] = useState<"active" | "disabled">(editing?.status ?? "active");
   const [remark, setRemark] = useState(editing?.remark ?? "");
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -239,53 +221,52 @@ export function DictItemFormDialog({
     ] as const;
 
     const parsedSort = Number.parseInt(sortOrder, 10) || 0;
-    const ok = editing
-      ? await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.PATCH("/api/dictionaries/{typeId}/items/{itemId}", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              params: { path: { typeId: dictType.id, itemId: editing.id } },
-              body: {
-                label: label.trim(),
-                value: value.trim(),
-                tagVariant,
-                sortOrder: parsedSort,
-                isDefault,
-                status,
-                remark: remark.trim() || null,
-              },
-            }),
-          {
-            fallbackError: "更新字典项失败",
-            successMessage: "字典项已更新，缓存已即时失效",
-            invalidateKeys,
-          },
-        )
-      : await action.run(
-          ({ idempotencyKey }) =>
-            apiFetchClient.POST("/api/dictionaries/{typeId}/items", {
-              headers: { "Idempotency-Key": idempotencyKey },
-              params: { path: { typeId: dictType.id } },
-              body: {
-                label: label.trim(),
-                value: value.trim(),
-                tagVariant,
-                sortOrder: parsedSort,
-                isDefault,
-                status,
-                remark: remark.trim() || null,
-              },
-            }),
-          {
-            fallbackError: "新增字典项失败",
-            successMessage: "字典项创建成功",
-            invalidateKeys,
-          },
-        );
-
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
+    if (editing) {
+      await action.run(
+        (api) =>
+          api.PATCH("/api/dictionaries/{typeId}/items/{itemId}", {
+            params: { path: { typeId: dictType.id, itemId: editing.id } },
+            body: {
+              label: label.trim(),
+              value: value.trim(),
+              tagVariant,
+              sortOrder: parsedSort,
+              isDefault,
+              status,
+              remark: remark.trim() || null,
+            },
+          }),
+        {
+          fallbackError: "更新字典项失败",
+          successMessage: "字典项已更新，缓存已即时失效",
+          invalidateKeys,
+          onSuccess: () => onOpenChange(false),
+        },
+      );
+      return;
     }
+
+    await action.run(
+      (api) =>
+        api.POST("/api/dictionaries/{typeId}/items", {
+          params: { path: { typeId: dictType.id } },
+          body: {
+            label: label.trim(),
+            value: value.trim(),
+            tagVariant,
+            sortOrder: parsedSort,
+            isDefault,
+            status,
+            remark: remark.trim() || null,
+          },
+        }),
+      {
+        fallbackError: "新增字典项失败",
+        successMessage: "字典项创建成功",
+        invalidateKeys,
+        onSuccess: () => onOpenChange(false),
+      },
+    );
   };
 
   return (

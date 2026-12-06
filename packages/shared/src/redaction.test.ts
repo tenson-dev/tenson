@@ -74,4 +74,43 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     expect(maskPhone("1234567")).toBe("12****67");
     expect(maskPhone(null)).toBeNull();
   });
+
+  it("redacts sensitive key-value pairs using default configKey/configValue and custom sensitivePairs rules", () => {
+    expect(
+      redactSensitiveData({
+        configKey: "smtp.api_secret",
+        configValue: "super-secret-smtp-value",
+        name: "SMTP Secret",
+      }),
+    ).toEqual({
+      configKey: "smtp.api_secret",
+      configValue: REDACTED_VALUE,
+      name: "SMTP Secret",
+    });
+
+    expect(
+      redactSensitiveData({
+        configKey: "site.title",
+        configValue: "TanStack Admin",
+      }),
+    ).toEqual({
+      configKey: "site.title",
+      configValue: "TanStack Admin",
+    });
+
+    expect(
+      redactSensitiveData(
+        {
+          envName: "DATABASE_PASSWORD",
+          envValue: "pg-pass-123",
+        },
+        {
+          sensitivePairs: [{ keyField: "envName", valueField: "envValue" }],
+        },
+      ),
+    ).toEqual({
+      envName: "DATABASE_PASSWORD",
+      envValue: REDACTED_VALUE,
+    });
+  });
 });

@@ -7,51 +7,40 @@ import { DataTable } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
-import { AuditDiffSheet } from "../../../components/logs/audit-diff-sheet";
+import {
+  AuditDiffSheet,
+  getHttpStatusBadgeVariant,
+} from "../../../components/logs/audit-diff-sheet";
 import { $api } from "../../../lib/api";
 import { evaluatePermissionGuard } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { formatDateTime, toLocalDateInputValue, toLocalDayBoundaryIso } from "../../../lib/date";
 import {
-  createUrlTableControls,
-  parseTableSearchParams,
-  type SerializedTableSearchParams,
-  serializeTableSearchParams,
+  booleanStringFilter,
+  defineTableSearch,
+  intRangeFilter,
+  isoDateFilter,
+  stringFilter,
 } from "../../../lib/table-search";
 
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
 const EMPTY_AUDIT_LOGS: AuditLogItem[] = [];
 
-function getStatusVariant(statusCode: number) {
-  if (statusCode >= 200 && statusCode < 300) return "success" as const;
-  if (statusCode >= 400 && statusCode < 500) return "warning" as const;
-  if (statusCode >= 500) return "destructive" as const;
-  return "secondary" as const;
-}
+const statusCodeFilter = intRangeFilter(100, 599);
 
-function toLocalDateInputValue(iso: string | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function toLocalDayBoundaryIso(dateValue: string, edge: "start" | "end"): string | undefined {
-  const parts = dateValue.split("-").map((part) => Number.parseInt(part, 10));
-  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return undefined;
-  const [year, month, day] = parts as [number, number, number];
-  const localDate =
-    edge === "start"
-      ? new Date(year, month - 1, day, 0, 0, 0, 0)
-      : new Date(year, month - 1, day, 23, 59, 59, 999);
-  return Number.isNaN(localDate.getTime()) ? undefined : localDate.toISOString();
-}
+const auditTableSearch = defineTableSearch({
+  sortBy: ["createdAt", "durationMs", "statusCode"] as const,
+  filters: {
+    keyword: stringFilter,
+    action: stringFilter,
+    impersonatedOnly: booleanStringFilter,
+    statusCode: statusCodeFilter,
+    startAt: isoDateFilter,
+    endAt: isoDateFilter,
+  },
+});
 
 export const Route = createFileRoute("/_dashboard/logs/audit")({
-  validateSearch: (search: Record<string, unknown>): SerializedTableSearchParams =>
-    serializeTableSearchParams(parseTableSearchParams(search)),
+  validateSearch: auditTableSearch.validateSearch,
   beforeLoad: ({ context }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.LOG_AUDIT_LIST);
     if (!decision.allowed) {
@@ -65,16 +54,9 @@ function AuditLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
+    auditTableSearch.createControls(rawSearch, (next) => {
       void navigate({ search: next });
     });
-
-  const sortByParam =
-    search.sortBy === "createdAt" ||
-    search.sortBy === "durationMs" ||
-    search.sortBy === "statusCode"
-      ? search.sortBy
-      : undefined;
 
   const auditQuery = $api.useQuery("get", "/api/logs/audit", {
     params: {
@@ -87,7 +69,7 @@ function AuditLogsPage() {
         ...(search.statusCode !== undefined ? { statusCode: search.statusCode } : {}),
         ...(search.startAt ? { startAt: search.startAt } : {}),
         ...(search.endAt ? { endAt: search.endAt } : {}),
-        ...(sortByParam ? { sortBy: sortByParam, sortOrder: search.sortOrder } : {}),
+        ...(search.sortBy ? { sortBy: search.sortBy, sortOrder: search.sortOrder } : {}),
       },
     },
   });
@@ -163,7 +145,7 @@ function AuditLogsPage() {
       accessorKey: "statusCode",
       header: "状态码",
       cell: ({ row }) => (
-        <DictBadge variant={getStatusVariant(row.original.statusCode)}>
+        <DictBadge variant={getHttpStatusBadgeVariant(row.original.statusCode)}>
           {row.original.statusCode}
         </DictBadge>
       ),
@@ -279,10 +261,9 @@ function AuditLogsPage() {
               aria-label="按响应状态码筛选"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10);
                 updateSearch({
                   page: 1,
-                  statusCode: Number.isInteger(parsed) ? parsed : undefined,
+                  statusCode: statusCodeFilter.parse(event.target.value),
                 });
               }}
               value={search.statusCode !== undefined ? String(search.statusCode) : ""}
@@ -301,10 +282,9 @@ function AuditLogsPage() {
               aria-label="是否仅看模拟登录操作"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  impersonatedOnly: value === "true" ? "true" : undefined,
+                  impersonatedOnly: booleanStringFilter.parse(event.target.value),
                 });
               }}
               value={search.impersonatedOnly ?? ""}

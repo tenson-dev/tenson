@@ -12,7 +12,7 @@ import {
   EditDepartmentDialog,
   MoveDepartmentDialog,
 } from "../../../components/system/department-modals";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
@@ -72,20 +72,18 @@ function DepartmentsPage() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    const ok = await deleteAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/departments/{id}", {
+    await deleteAction.run(
+      (api) =>
+        api.DELETE("/api/departments/{id}", {
           params: { path: { id: deleteTarget.id } },
         }),
       {
         fallbackError: "删除部门失败",
         successMessage: `已删除部门「${deleteTarget.name}」`,
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        onSuccess: () => setDeleteOpen(false),
       },
     );
-    if (ok) {
-      setDeleteOpen(false);
-    }
   };
 
   return (

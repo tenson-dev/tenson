@@ -9,10 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type SubmitEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type SubmitEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { DictSelect } from "../dict-tag";
 
@@ -35,14 +34,6 @@ export function CreateDepartmentDialog({
   const [name, setName] = useState("");
   const [sortOrder, setSortOrder] = useState("0");
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -50,10 +41,9 @@ export function CreateDepartmentDialog({
       toast.error("请选择上级部门");
       return;
     }
-    const ok = await action.run(
-      ({ idempotencyKey }) =>
-        apiFetchClient.POST("/api/departments", {
-          headers: { "Idempotency-Key": idempotencyKey },
+    await action.run(
+      (api) =>
+        api.POST("/api/departments", {
           body: {
             parentId,
             name: name.trim(),
@@ -65,11 +55,9 @@ export function CreateDepartmentDialog({
         fallbackError: "新增部门失败",
         successMessage: "部门创建成功",
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        onSuccess: () => onOpenChange(false),
       },
     );
-    if (ok && mountedRef.current) {
-      onOpenChange(false);
-    }
   };
 
   return (
@@ -158,22 +146,13 @@ export function EditDepartmentDialog({
   const [sortOrder, setSortOrder] = useState(String(target?.sortOrder ?? 0));
   const [status, setStatus] = useState<"active" | "disabled">(target?.status ?? "active");
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!target) return;
-    const ok = await action.run(
-      ({ idempotencyKey }) =>
-        apiFetchClient.PATCH("/api/departments/{id}", {
-          headers: { "Idempotency-Key": idempotencyKey },
+    await action.run(
+      (api) =>
+        api.PATCH("/api/departments/{id}", {
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
@@ -185,11 +164,9 @@ export function EditDepartmentDialog({
         fallbackError: "更新部门失败",
         successMessage: "部门信息已更新",
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        onSuccess: onClose,
       },
     );
-    if (ok && mountedRef.current) {
-      onClose();
-    }
   };
 
   return (
@@ -285,14 +262,6 @@ export function MoveDepartmentDialog({
 }) {
   const [targetParentId, setTargetParentId] = useState<number | null>(target?.parentId ?? null);
   const action = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const disabledIds = useMemo(() => {
     if (!target) return new Set<number>();
@@ -311,10 +280,9 @@ export function MoveDepartmentDialog({
       toast.error("请选择新的上级部门");
       return;
     }
-    const ok = await action.run(
-      ({ idempotencyKey }) =>
-        apiFetchClient.POST("/api/departments/{id}/move", {
-          headers: { "Idempotency-Key": idempotencyKey },
+    await action.run(
+      (api) =>
+        api.POST("/api/departments/{id}/move", {
           params: { path: { id: target.id } },
           body: { targetParentId },
         }),
@@ -322,11 +290,9 @@ export function MoveDepartmentDialog({
         fallbackError: "移动部门失败",
         successMessage: "部门移动成功，子树路径与权限快照已同步刷新",
         invalidateKeys: DEPARTMENT_INVALIDATE_KEYS,
+        onSuccess: onClose,
       },
     );
-    if (ok && mountedRef.current) {
-      onClose();
-    }
   };
 
   return (

@@ -3,7 +3,7 @@ import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Can } from "../../../components/can";
 import { DictTag } from "../../../components/dict-tag";
@@ -13,7 +13,7 @@ import {
   DictTypeFormDialog,
   type DictTypeItem,
 } from "../../../components/system/dictionary-modals";
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { evaluatePermissionGuard } from "../../../lib/authz";
 import { DICT_LOOKUP_INVALIDATE_KEY } from "../../../lib/dict";
@@ -83,17 +83,9 @@ function DictionariesPage() {
 
   const deleteAction = useApiAction();
   const refreshAction = useApiAction();
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const handleRefreshCache = async () => {
-    await refreshAction.run(() => apiFetchClient.POST("/api/dictionaries/refresh-cache"), {
+    await refreshAction.run((api) => api.POST("/api/dictionaries/refresh-cache"), {
       fallbackError: "刷新字典缓存失败",
       successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 字典缓存`,
       invalidateKeys: [DICT_LOOKUP_INVALIDATE_KEY],
@@ -105,30 +97,30 @@ function DictionariesPage() {
 
     if (deleteTarget.kind === "type") {
       const target = deleteTarget.target;
-      const ok = await deleteAction.run(
-        () =>
-          apiFetchClient.DELETE("/api/dictionaries/{id}", {
+      await deleteAction.run(
+        (api) =>
+          api.DELETE("/api/dictionaries/{id}", {
             params: { path: { id: target.id } },
           }),
         {
           fallbackError: "删除字典失败",
           successMessage: `已删除字典「${target.name}」`,
           invalidateKeys: [["get", "/api/dictionaries"], DICT_LOOKUP_INVALIDATE_KEY],
+          onSuccess: () => {
+            setDeleteOpen(false);
+            if (search.typeId === target.id) {
+              void navigate({ search: keyword ? { keyword } : {} });
+            }
+          },
         },
       );
-      if (ok && mountedRef.current) {
-        setDeleteOpen(false);
-        if (search.typeId === target.id) {
-          void navigate({ search: keyword ? { keyword } : {} });
-        }
-      }
       return;
     }
 
     const { dictTypeId, target } = deleteTarget;
-    const ok = await deleteAction.run(
-      () =>
-        apiFetchClient.DELETE("/api/dictionaries/{typeId}/items/{itemId}", {
+    await deleteAction.run(
+      (api) =>
+        api.DELETE("/api/dictionaries/{typeId}/items/{itemId}", {
           params: { path: { typeId: dictTypeId, itemId: target.id } },
         }),
       {
@@ -139,11 +131,9 @@ function DictionariesPage() {
           ["get", "/api/dictionaries/{typeId}/items"],
           DICT_LOOKUP_INVALIDATE_KEY,
         ],
+        onSuccess: () => setDeleteOpen(false),
       },
     );
-    if (ok && mountedRef.current) {
-      setDeleteOpen(false);
-    }
   };
 
   return (
