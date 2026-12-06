@@ -32,6 +32,12 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
     keywords: ["首页", "概览", "健康", "dashboard", "home"],
   },
   {
+    id: "components",
+    label: "组件展示",
+    to: "/components",
+    keywords: ["组件", "示例", "Segmented Control", "Time Input", "DateTimePicker", "File Input"],
+  },
+  {
     id: "system",
     label: "系统管理",
     children: [

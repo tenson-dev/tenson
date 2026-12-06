@@ -11,11 +11,17 @@ import * as React from "react";
 function ScrollArea({
   className,
   children,
+  viewportRender,
   ...props
-}: React.ComponentProps<typeof ScrollAreaRoot>) {
+}: React.ComponentProps<typeof ScrollAreaRoot> & {
+  viewportRender?: React.ComponentProps<typeof ScrollAreaViewport>["render"];
+}) {
   return (
     <ScrollAreaRoot className={cn("relative", className)} {...props}>
-      <ScrollAreaViewport className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1">
+      <ScrollAreaViewport
+        className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
+        render={viewportRender}
+      >
         {children}
       </ScrollAreaViewport>
       <ScrollBar />

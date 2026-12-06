@@ -23,22 +23,28 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
 
 describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission guard", () => {
   it("recursively filters static sidebar menu tree and prunes empty parent directories", () => {
-    // 1. User with no permissions sees only Dashboard; empty "系统管理" directory is pruned
+    // 1. Workbench and component examples are available to any authenticated User.
     const noPermTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz());
-    expect(noPermTree.map((item) => item.id)).toEqual(["dashboard"]);
+    expect(noPermTree.map((item) => item.id)).toEqual(["dashboard", "components"]);
 
-    // 2. User with only system:user:list sees Dashboard + 系统管理 -> 用户管理 only
+    // 2. The only permission-gated page visible with system:user:list is 用户管理.
     const userOnlyTree = filterMenuTree(
       ADMIN_MENU_TREE,
       makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] }),
     );
-    expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "system"]);
-    expect(userOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["system-users"]);
+    expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "system"]);
+    expect(userOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["system-users"]);
 
     // 3. Super Admin sees full menu tree and full flattened Cmd+K items
     const superTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true }));
-    expect(superTree.map((item) => item.id)).toEqual(["dashboard", "system", "logs", "monitor"]);
-    expect(superTree[1]?.children?.map((child) => child.id)).toEqual([
+    expect(superTree.map((item) => item.id)).toEqual([
+      "dashboard",
+      "components",
+      "system",
+      "logs",
+      "monitor",
+    ]);
+    expect(superTree[2]?.children?.map((child) => child.id)).toEqual([
       "system-departments",
       "system-roles",
       "system-users",
@@ -46,8 +52,8 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       "system-configs",
       "system-notices",
     ]);
-    expect(superTree[2]?.children?.map((child) => child.id)).toEqual(["logs-audit", "logs-login"]);
-    expect(superTree[3]?.children?.map((child) => child.id)).toEqual([
+    expect(superTree[3]?.children?.map((child) => child.id)).toEqual(["logs-audit", "logs-login"]);
+    expect(superTree[4]?.children?.map((child) => child.id)).toEqual([
       "monitor-online",
       "monitor-cache",
       "monitor-server",
@@ -56,6 +62,7 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       flattenAuthorizedMenus(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true })).map((i) => i.to),
     ).toEqual([
       "/",
+      "/components",
       "/system/departments",
       "/system/roles",
       "/system/users",
