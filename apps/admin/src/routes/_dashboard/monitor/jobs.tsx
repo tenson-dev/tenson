@@ -24,6 +24,7 @@ import {
   SCHEDULED_JOBS_INVALIDATE_KEYS,
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
+import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
@@ -368,18 +369,21 @@ function ScheduledJobsPage() {
           </p>
         </div>
 
-        <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
-          <Button
-            onClick={() => {
-              setEditingJob(null);
-              setDialogOpen(true);
-            }}
-            size="sm"
-            type="button"
-          >
-            新增定时任务
-          </Button>
-        </Can>
+        <div className="flex items-center gap-2">
+          <QueueBoardLink />
+          <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
+            <Button
+              onClick={() => {
+                setEditingJob(null);
+                setDialogOpen(true);
+              }}
+              size="sm"
+              type="button"
+            >
+              新增定时任务
+            </Button>
+          </Can>
+        </div>
       </div>
 
       {jobsQuery.isError ? (

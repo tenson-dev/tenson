@@ -74,6 +74,7 @@ export interface QueueRegistry {
   register: (queue: Queue) => void;
   get: (name: string) => Queue | undefined;
   list: () => Queue[];
+  onRegister: (listener: (queue: Queue) => void) => () => void;
   closeAll: () => Promise<void>;
 }
 
@@ -83,10 +84,14 @@ export interface QueueRegistry {
  */
 export function createQueueRegistry(): QueueRegistry {
   const queues = new Map<string, Queue>();
+  const listeners = new Set<(queue: Queue) => void>();
 
   return {
     register(queue: Queue) {
       queues.set(queue.name, queue);
+      for (const listener of listeners) {
+        listener(queue);
+      }
     },
     get(name: string) {
       return queues.get(name);
@@ -94,9 +99,16 @@ export function createQueueRegistry(): QueueRegistry {
     list() {
       return Array.from(queues.values());
     },
+    onRegister(listener: (queue: Queue) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     async closeAll() {
       const instances = Array.from(queues.values());
       queues.clear();
+      listeners.clear();
       await Promise.allSettled(instances.map((queue) => queue.close()));
     },
   };

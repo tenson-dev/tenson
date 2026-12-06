@@ -26,6 +26,7 @@ import type { RealtimeEventHub } from "./modules/events/hub";
 import { createEventsRoute } from "./modules/events/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createJobsModule, type JobsModule } from "./modules/jobs";
+import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 import { createJobsRoute } from "./modules/jobs/route";
 import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
@@ -103,6 +104,23 @@ export function createApp(deps: AppDeps) {
     },
   });
 
+  const bullBoardSecureHeaders = secureHeaders({
+    xContentTypeOptions: "nosniff",
+    xFrameOptions: "DENY",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xXssProtection: "0",
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:", "blob:"],
+      fontSrc: ["'self'", "data:"],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+    },
+  });
+
   app.use("*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? randomUUID();
     c.set("requestId", requestId);
@@ -114,6 +132,12 @@ export function createApp(deps: AppDeps) {
   app.use("*", async (c, next) => {
     if (c.req.path === "/reference" || c.req.path.startsWith("/reference/")) {
       return scalarSecureHeaders(c, next);
+    }
+    if (
+      c.req.path === QUEUE_BOARD_BASE_PATH ||
+      c.req.path.startsWith(`${QUEUE_BOARD_BASE_PATH}/`)
+    ) {
+      return bullBoardSecureHeaders(c, next);
     }
     return apiSecureHeaders(c, next);
   });
@@ -156,6 +180,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createCacheMonitorRoute(runtime));
   app.route("/", createServerMonitorRoute(runtime));
   app.route("/", createJobsRoute(runtime, jobsModule.service));
+  app.route("/", createQueueBoardRoute(runtime, jobsModule));
   app.route("/", createEventsRoute(runtime, { heartbeatMs: deps.sseHeartbeatMs }));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
