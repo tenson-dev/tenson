@@ -260,8 +260,12 @@ export function createConfigService(db: Database, redis: Redis) {
         const nextKey = input.configKey !== undefined ? input.configKey.trim() : undefined;
         const isSensitiveConfig =
           isSensitiveKey(locked.configKey) || (nextKey !== undefined && isSensitiveKey(nextKey));
-        // Emit sensitivity flag BEFORE any validation/conflict throws so audit redaction never leaks secrets.
-        onAuditDiff?.({ meta: { sensitiveConfigValue: isSensitiveConfig } });
+        // Emit redaction directive BEFORE any validation/conflict throws; never stored in payload.meta.
+        onAuditDiff?.({
+          redaction: isSensitiveConfig
+            ? { redactRequestFields: ["configValue"] }
+            : { allowRequestFields: ["configValue"] },
+        });
 
         if (locked.isBuiltin) {
           if (nextKey !== undefined && nextKey !== locked.configKey) {

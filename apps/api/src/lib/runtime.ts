@@ -4,7 +4,7 @@ import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
 import type { Redis } from "ioredis";
 
-import { createAuditMiddlewareFactory } from "../middlewares/audit";
+import { type AuditRouteOptions, createAuditMiddlewareFactory } from "../middlewares/audit";
 import { createAuthMiddleware } from "../middlewares/auth";
 import { createIdempotencyMiddleware } from "../middlewares/idempotency";
 import { requirePermission } from "../middlewares/permission";
@@ -73,7 +73,7 @@ export interface ApiRuntime {
    * Route-local Audit Log middleware recording actor, Impersonation operator, redacted request,
    * optional core-entity before/after Diff, duration, status code, and source IP into `sys_audit_logs`.
    */
-  audit: (action: string) => MiddlewareHandler<AppBindings>;
+  audit: (action: string, options?: AuditRouteOptions) => MiddlewareHandler<AppBindings>;
 }
 
 export function createApiRuntime(deps: {
@@ -132,8 +132,8 @@ export function createApiRuntime(deps: {
     impersonationEscapeGuard() {
       return [impersonationEscapeAuthMiddleware, rateLimitMiddleware, idempotencyMiddleware];
     },
-    audit(action) {
-      return auditFactory(action);
+    audit(action, options) {
+      return auditFactory(action, options);
     },
   };
 }

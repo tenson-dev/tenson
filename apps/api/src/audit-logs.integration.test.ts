@@ -171,7 +171,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       REDACTED_VALUE,
     );
 
-    // Verify failed Config update log (409) ALSO redacted request.configValue
+    // Verify failed Config update log (409) ALSO redacted request.configValue and never leaked internal directives into payload.meta
     const failedConfigUpdateLog = allLogs.find(
       (row) => row.action === "system:config:update" && row.statusCode === 409,
     );
@@ -179,6 +179,8 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     expect((failedConfigUpdateLog?.payload?.request as { configValue?: string })?.configValue).toBe(
       REDACTED_VALUE,
     );
+    expect(failedConfigUpdateLog?.payload?.meta).toBeUndefined();
+    expect(configUpdateLog?.payload?.meta).toBeUndefined();
 
     // Verify Department update Diff
     const deptUpdateLog = allLogs.find((row) => row.action === "system:dept:update");

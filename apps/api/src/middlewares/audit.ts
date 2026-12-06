@@ -1,30 +1,58 @@
 import { isIP } from "node:net";
 
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
-import {
-  AuthorizationGuardError,
-  type AuditLogPayload,
-  type Database,
-  schema,
-} from "@workspace/db";
+import { type AuditLogPayload, type Database, schema } from "@workspace/db";
 import { REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import { HTTPException } from "hono/http-exception";
 
-import { DomainError } from "../lib/errors";
+import { resolveHttpError } from "../lib/errors";
 import type { AppBindings, AuditDiffCapture } from "../lib/openapi";
 
 const MAX_AUDIT_BODY_BYTES = 65_536;
 
 export type AuditDiffRecorder = (diff: AuditDiffCapture) => void;
 
+export interface AuditRouteOptions {
+  /**
+   * Top-level request body fields that are redacted by default (fail-closed) unless the domain
+   * module explicitly clears them via `redaction.allowRequestFields` (e.g. `configValue` on
+   * `PATCH /api/configs/{id}` when a request fails before DB inspection).
+   */
+  failClosedRequestFields?: readonly string[];
+}
+
+function mergeStringArrays(
+  a?: readonly string[],
+  b?: readonly string[],
+): readonly string[] | undefined {
+  if (!a?.length && !b?.length) return undefined;
+  return Array.from(new Set([...(a ?? []), ...(b ?? [])]));
+}
+
 export function setAuditDiff(c: Context<AppBindings>, diff: AuditDiffCapture): void {
   const existing = c.get("auditDiff");
+  const redactRequestFields = mergeStringArrays(
+    existing?.redaction?.redactRequestFields,
+    diff.redaction?.redactRequestFields,
+  );
+  const allowRequestFields = mergeStringArrays(
+    existing?.redaction?.allowRequestFields,
+    diff.redaction?.allowRequestFields,
+  );
+  const redaction =
+    redactRequestFields || allowRequestFields
+      ? {
+          ...(redactRequestFields ? { redactRequestFields } : {}),
+          ...(allowRequestFields ? { allowRequestFields } : {}),
+        }
+      : undefined;
+
   c.set("auditDiff", {
     ...existing,
     ...diff,
     ...(existing?.meta || diff.meta ? { meta: { ...existing?.meta, ...diff.meta } } : {}),
+    ...(redaction ? { redaction } : {}),
   });
 }
 
@@ -66,20 +94,42 @@ async function safelyCaptureRequestBody(c: Context<AppBindings>): Promise<unknow
   }
 }
 
-function resolveStatusCode(c: Context<AppBindings>, caughtError: unknown): number {
-  if (caughtError instanceof DomainError) {
-    return caughtError.status;
+export function applyRequestRedactionDirectives(
+  rawRequestBody: unknown,
+  diff: AuditDiffCapture | undefined,
+  routeOptions: AuditRouteOptions | undefined,
+): unknown {
+  if (
+    rawRequestBody === undefined ||
+    typeof rawRequestBody !== "object" ||
+    rawRequestBody === null ||
+    Array.isArray(rawRequestBody)
+  ) {
+    return rawRequestBody;
   }
-  if (caughtError instanceof AuthorizationGuardError) {
-    return caughtError.code === "FORBIDDEN" ? 403 : caughtError.code === "CONFLICT" ? 409 : 400;
+
+  const forceRedact = new Set(diff?.redaction?.redactRequestFields ?? []);
+  const explicitAllow = new Set(diff?.redaction?.allowRequestFields ?? []);
+  const failClosed = routeOptions?.failClosedRequestFields ?? [];
+
+  let patched: Record<string, unknown> | null = null;
+  const record = rawRequestBody as Record<string, unknown>;
+
+  for (const field of failClosed) {
+    if (field in record && !explicitAllow.has(field)) {
+      patched ??= { ...record };
+      patched[field] = REDACTED_VALUE;
+    }
   }
-  if (caughtError instanceof HTTPException) {
-    return caughtError.status;
+
+  for (const field of forceRedact) {
+    if (field in record) {
+      patched ??= { ...record };
+      patched[field] = REDACTED_VALUE;
+    }
   }
-  if (caughtError !== undefined) {
-    return 500;
-  }
-  return c.res?.status ?? 200;
+
+  return patched ?? rawRequestBody;
 }
 
 export interface CreateAuditMiddlewareFactoryOptions {
@@ -89,10 +139,10 @@ export interface CreateAuditMiddlewareFactoryOptions {
 
 export function createAuditMiddlewareFactory(
   options: CreateAuditMiddlewareFactoryOptions,
-): (action: string) => MiddlewareHandler<AppBindings> {
+): (action: string, routeOptions?: AuditRouteOptions) => MiddlewareHandler<AppBindings> {
   const trustedProxies = options.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
 
-  return (action: string) =>
+  return (action: string, routeOptions?: AuditRouteOptions) =>
     createMiddleware<AppBindings>(async (c, next) => {
       const startedAt = Date.now();
       const actorBefore = c.get("auth");
@@ -106,31 +156,15 @@ export function createAuditMiddlewareFactory(
         throw error;
       } finally {
         const durationMs = Math.max(0, Date.now() - startedAt);
-        const statusCode = resolveStatusCode(c, caughtError);
+        const statusCode =
+          caughtError !== undefined ? resolveHttpError(caughtError).status : (c.res?.status ?? 200);
         const actor = actorBefore ?? c.get("auth");
         const diff = c.get("auditDiff");
         const ip = normalizePgInet(extractClientIp(c.req.raw.headers, trustedProxies));
 
         const rawPayload: Record<string, unknown> = {};
         if (rawRequestBody !== undefined) {
-          if (
-            typeof rawRequestBody === "object" &&
-            rawRequestBody !== null &&
-            !Array.isArray(rawRequestBody) &&
-            "configValue" in rawRequestBody
-          ) {
-            const bodyRecord = rawRequestBody as Record<string, unknown>;
-            // Fail-closed: if `configValue` is patched without a sibling `configKey` (e.g. failed
-            // PATCH /api/configs/{id} before service inspection), redact unless explicitly marked non-sensitive.
-            const mustRedactConfigValue =
-              diff?.meta?.sensitiveConfigValue === true ||
-              (!("configKey" in bodyRecord) && diff?.meta?.sensitiveConfigValue !== false);
-            rawPayload.request = mustRedactConfigValue
-              ? { ...bodyRecord, configValue: REDACTED_VALUE }
-              : bodyRecord;
-          } else {
-            rawPayload.request = rawRequestBody;
-          }
+          rawPayload.request = applyRequestRedactionDirectives(rawRequestBody, diff, routeOptions);
         }
         if (diff && "before" in diff) {
           rawPayload.before = diff.before;

@@ -103,7 +103,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     summary: "Update a System Config and invalidate its Redis cache",
     middleware: [
       ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
-      runtime.audit("system:config:update"),
+      runtime.audit("system:config:update", { failClosedRequestFields: ["configValue"] }),
     ],
     request: {
       params: configIdParamSchema,
