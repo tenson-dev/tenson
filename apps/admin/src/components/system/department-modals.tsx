@@ -51,8 +51,9 @@ export function CreateDepartmentDialog({
       return;
     }
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.POST("/api/departments", {
+          headers: { "Idempotency-Key": idempotencyKey },
           body: {
             parentId,
             name: name.trim(),
@@ -170,8 +171,9 @@ export function EditDepartmentDialog({
     event.preventDefault();
     if (!target) return;
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.PATCH("/api/departments/{id}", {
+          headers: { "Idempotency-Key": idempotencyKey },
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
@@ -310,8 +312,9 @@ export function MoveDepartmentDialog({
       return;
     }
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.POST("/api/departments/{id}/move", {
+          headers: { "Idempotency-Key": idempotencyKey },
           params: { path: { id: target.id } },
           body: { targetParentId },
         }),

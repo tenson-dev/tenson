@@ -5,6 +5,16 @@ export {
   type Database,
   type DatabaseHealthResult,
 } from "./client";
+export {
+  computeBlindIndex,
+  createFieldCryptoKeyRing,
+  type CreateFieldCryptoKeyRingOptions,
+  decryptField,
+  encryptField,
+  FieldCryptoError,
+  type FieldCryptoKeyRing,
+  parseLegacyEncryptionKeys,
+} from "./crypto";
 export { ltree } from "./custom-types/ltree";
 export {
   assertCanGovernTargetUser,
@@ -24,5 +34,6 @@ export {
   withDataScope,
 } from "./data-scope";
 export { migrateDatabase } from "./migrate";
+export type { AuditLogPayload } from "./schema/audit-logs";
 export * as schema from "./schema/index";
 export { seedRbacCore, type SeedRbacCoreResult } from "./seed";

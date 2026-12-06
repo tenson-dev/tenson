@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  isSensitiveKey,
+  isValidPhoneNumber,
+  maskPhone,
+  normalizePhoneNumber,
+  REDACTED_VALUE,
+  redactSensitiveData,
+} from "./redaction";
+
+describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
+  it("recursively redacts nested objects, arrays, and variant key spellings while preserving phoneMasked", () => {
+    const payload = {
+      username: "alice",
+      password: "SuperSecretPassword123!",
+      nested: {
+        new_password: "NextPassword456!",
+        accessToken: "jwt.payload.sig",
+        "Set-Cookie": "session=abc",
+        phone: "13812348888",
+        phoneEncrypted: "v1:iv:tag:ct",
+        phoneHash: "abcdef",
+        phoneMasked: "138****8888",
+      },
+      items: [
+        { authorization: "Bearer xyz", name: "keep-me" },
+        { client_secret: "shhh", deptId: 3 },
+      ],
+    };
+
+    expect(redactSensitiveData(payload)).toEqual({
+      username: "alice",
+      password: REDACTED_VALUE,
+      nested: {
+        new_password: REDACTED_VALUE,
+        accessToken: REDACTED_VALUE,
+        "Set-Cookie": REDACTED_VALUE,
+        phone: REDACTED_VALUE,
+        phoneEncrypted: REDACTED_VALUE,
+        phoneHash: REDACTED_VALUE,
+        phoneMasked: "138****8888",
+      },
+      items: [
+        { authorization: REDACTED_VALUE, name: "keep-me" },
+        { client_secret: REDACTED_VALUE, deptId: 3 },
+      ],
+    });
+  });
+
+  it("handles circular references safely without throwing", () => {
+    const cyclic: Record<string, unknown> = { secret: "top-secret", label: "node" };
+    cyclic.self = cyclic;
+
+    expect(redactSensitiveData(cyclic)).toEqual({
+      secret: REDACTED_VALUE,
+      label: "node",
+      self: "[CIRCULAR]",
+    });
+  });
+
+  it("normalizes, validates, and masks domestic and international phone numbers", () => {
+    expect(isSensitiveKey("phoneMasked")).toBe(false);
+    expect(isSensitiveKey("phone")).toBe(true);
+    expect(isSensitiveKey("contactPhone")).toBe(true);
+    expect(isSensitiveKey("aws.api.key")).toBe(true);
+    expect(isSensitiveKey("jwt.private.key")).toBe(true);
+    expect(normalizePhoneNumber(" 138-1234-8888 ")).toBe("13812348888");
+    expect(normalizePhoneNumber("+86 (138) 1234-8888")).toBe("+8613812348888");
+    expect(isValidPhoneNumber("13812348888")).toBe(true);
+    expect(isValidPhoneNumber("abc-123")).toBe(false);
+    expect(maskPhone("13812348888")).toBe("138****8888");
+    expect(maskPhone("+8613812348888")).toBe("+86138****8888");
+    expect(maskPhone("1234567")).toBe("12****67");
+    expect(maskPhone(null)).toBeNull();
+  });
+});

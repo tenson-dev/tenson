@@ -16,6 +16,7 @@ import {
   CreateUserDialog,
   EditUserDialog,
   ResetPasswordDialog,
+  RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
 import { $api, apiFetchClient } from "../../../lib/api";
@@ -76,6 +77,7 @@ function UsersPage() {
         pageSize: search.pageSize,
         ...(search.deptId !== undefined ? { deptId: search.deptId } : {}),
         ...(search.keyword ? { keyword: search.keyword } : {}),
+        ...(search.phone ? { phone: search.phone } : {}),
         ...(search.status === "active" || search.status === "disabled"
           ? { status: search.status }
           : {}),
@@ -104,6 +106,7 @@ function UsersPage() {
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
+  const [revealPhoneTarget, setRevealPhoneTarget] = useState<UserItem | null>(null);
   const [confirmAction, setConfirmAction] = useState<UserConfirmAction | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const confirmApiAction = useApiAction();
@@ -202,6 +205,32 @@ function UsersPage() {
     {
       accessorKey: "name",
       header: "姓名",
+    },
+    {
+      accessorKey: "phoneMasked",
+      header: "手机号",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const masked = row.original.phoneMasked;
+        if (!masked) {
+          return <span className="text-xs text-muted-foreground">-</span>;
+        }
+        return (
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs">{masked}</span>
+            <Can permission={PERMISSIONS.SYSTEM_USER_VIEW_PHONE}>
+              <Button
+                onClick={() => setRevealPhoneTarget(row.original)}
+                size="xs"
+                type="button"
+                variant="ghost"
+              >
+                查看
+              </Button>
+            </Can>
+          </div>
+        );
+      },
     },
     {
       accessorKey: "deptName",
@@ -348,7 +377,20 @@ function UsersPage() {
           />
         </aside>
 
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-3">
+          {usersQuery.isError ? (
+            <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+              <span>加载用户列表失败，请稍后重试。</span>
+              <Button
+                onClick={() => void usersQuery.refetch()}
+                size="xs"
+                type="button"
+                variant="outline"
+              >
+                重试
+              </Button>
+            </div>
+          ) : null}
           <DataTable
             columns={columns}
             data={users}
@@ -377,10 +419,11 @@ function UsersPage() {
                 }}
               >
                 <input
-                  className="h-8 w-56 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                  aria-label="搜索用户名、姓名、邮箱或完整手机号"
+                  className="h-8 w-64 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
                   defaultValue={search.keyword ?? ""}
                   name="keyword"
-                  placeholder="搜索用户名、姓名或邮箱..."
+                  placeholder="搜索用户名、姓名、邮箱或完整手机号..."
                   type="search"
                 />
                 <DictSelect
@@ -423,6 +466,12 @@ function UsersPage() {
         key={resetTarget ? `reset-${resetTarget.id}` : "reset-closed"}
         onClose={() => setResetTarget(null)}
         target={resetTarget}
+      />
+
+      <RevealPhoneDialog
+        key={revealPhoneTarget ? `phone-${revealPhoneTarget.id}` : "phone-closed"}
+        onClose={() => setRevealPhoneTarget(null)}
+        target={revealPhoneTarget}
       />
 
       <ConfirmDialog

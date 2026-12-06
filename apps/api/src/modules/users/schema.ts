@@ -1,4 +1,12 @@
 import { z } from "@hono/zod-openapi";
+import { isValidPhoneNumber } from "@workspace/shared";
+
+const optionalPhoneInputSchema = z
+  .string()
+  .trim()
+  .refine((value) => value === "" || isValidPhoneNumber(value), {
+    message: "请输入合法的手机号（7-20 位数字，可选国际区号前缀 +）",
+  });
 
 export const userStatusFilterSchema = z.enum(["active", "disabled"]);
 
@@ -8,6 +16,7 @@ export const userItemSchema = z
     username: z.string().nullable(),
     name: z.string(),
     email: z.string(),
+    phoneMasked: z.string().nullable(),
     deptId: z.number().int().nullable(),
     deptName: z.string().nullable(),
     banned: z.boolean(),
@@ -25,6 +34,7 @@ export const userListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   keyword: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
   deptId: z.coerce.number().int().positive().optional(),
   status: userStatusFilterSchema.optional(),
   sortBy: z.enum(["createdAt", "name", "username"]).default("createdAt"),
@@ -54,6 +64,7 @@ export const createUserBodySchema = z
       .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符"),
     name: z.string().trim().min(1, "姓名不能为空").max(100),
     email: z.email("请输入合法的邮箱地址"),
+    phone: optionalPhoneInputSchema.nullable().optional(),
     password: z.string().min(8, "初始密码至少 8 位").max(128),
     deptId: z.number().int().positive("请选择归属部门"),
     roleIds: z.array(z.number().int().positive()).default([]),
@@ -64,6 +75,7 @@ export const updateUserBodySchema = z
   .object({
     name: z.string().trim().min(1, "姓名不能为空").max(100).optional(),
     email: z.email("请输入合法的邮箱地址").optional(),
+    phone: optionalPhoneInputSchema.nullable().optional(),
     deptId: z.number().int().positive().optional(),
     roleIds: z.array(z.number().int().positive()).optional(),
   })
@@ -71,6 +83,7 @@ export const updateUserBodySchema = z
     (data) =>
       data.name !== undefined ||
       data.email !== undefined ||
+      data.phone !== undefined ||
       data.deptId !== undefined ||
       data.roleIds !== undefined,
     { message: "至少提供一项待修改字段" },
@@ -95,6 +108,14 @@ export const resetUserPasswordResponseSchema = z
     success: z.boolean(),
   })
   .openapi("ResetUserPasswordResponse");
+
+export const userPhoneRevealResponseSchema = z
+  .object({
+    id: z.string(),
+    phone: z.string().nullable(),
+    phoneMasked: z.string().nullable(),
+  })
+  .openapi("UserPhoneRevealResponse");
 
 export const deleteUserResponseSchema = z
   .object({

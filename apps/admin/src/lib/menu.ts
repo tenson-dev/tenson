@@ -79,6 +79,26 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
       },
     ],
   },
+  {
+    id: "logs",
+    label: "日志管理",
+    children: [
+      {
+        id: "logs-audit",
+        label: "操作日志",
+        to: "/logs/audit",
+        requiredPermission: PERMISSIONS.LOG_AUDIT_LIST,
+        keywords: ["审计", "操作日志", "变更", "diff", "audit", "log"],
+      },
+      {
+        id: "logs-login",
+        label: "登录日志",
+        to: "/logs/login",
+        requiredPermission: PERMISSIONS.LOG_LOGIN_LIST,
+        keywords: ["登录", "认证日志", "login", "log"],
+      },
+    ],
+  },
 ] as const;
 
 export function filterMenuTree(

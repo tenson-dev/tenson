@@ -11,7 +11,7 @@ import {
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { apiFetchClient } from "../../lib/api";
+import { $api, apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
@@ -39,6 +39,7 @@ export function CreateUserDialog({
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [deptId, setDeptId] = useState<number | null>(defaultDeptId);
   const [roleIds, setRoleIds] = useState<number[]>([]);
@@ -59,12 +60,14 @@ export function CreateUserDialog({
       return;
     }
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.POST("/api/users", {
+          headers: { "Idempotency-Key": idempotencyKey },
           body: {
             username: username.trim(),
             name: name.trim(),
             email: email.trim(),
+            ...(phone.trim() ? { phone: phone.trim() } : {}),
             password,
             deptId,
             roleIds,
@@ -159,6 +162,20 @@ export function CreateUserDialog({
           </div>
 
           <div className="space-y-1.5">
+            <label className="block text-sm font-medium" htmlFor="user-create-phone">
+              手机号（可选，AES-256-GCM 加密存储）
+            </label>
+            <input
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              id="user-create-phone"
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder="例如 13812348888"
+              type="tel"
+              value={phone}
+            />
+          </div>
+
+          <div className="space-y-1.5">
             <div className="text-sm font-medium">归属部门（必选）</div>
             <DeptTreeSelect
               mode="single"
@@ -218,6 +235,8 @@ export function EditUserDialog({
 }) {
   const [name, setName] = useState(target?.name ?? "");
   const [email, setEmail] = useState(target?.email ?? "");
+  const [phone, setPhone] = useState("");
+  const [clearPhone, setClearPhone] = useState(false);
   const [deptId, setDeptId] = useState<number | null>(target?.deptId ?? null);
   const [roleIds, setRoleIds] = useState<number[]>(() => [...(target?.roleIds ?? [])]);
   const action = useApiAction();
@@ -238,12 +257,14 @@ export function EditUserDialog({
       return;
     }
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.PATCH("/api/users/{id}", {
+          headers: { "Idempotency-Key": idempotencyKey },
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
             email: email.trim(),
+            ...(clearPhone ? { phone: null } : phone.trim() ? { phone: phone.trim() } : {}),
             deptId,
             roleIds,
           },
@@ -302,6 +323,41 @@ export function EditUserDialog({
                 value={email}
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm font-medium" htmlFor="user-edit-phone">
+                手机号（可选，留空保持不变）
+              </label>
+              {target?.phoneMasked ? (
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                  <input
+                    checked={clearPhone}
+                    className="size-3.5 accent-primary"
+                    onChange={(event) => {
+                      setClearPhone(event.target.checked);
+                      if (event.target.checked) setPhone("");
+                    }}
+                    type="checkbox"
+                  />
+                  <span>清空手机号</span>
+                </label>
+              ) : null}
+            </div>
+            <input
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-50"
+              disabled={clearPhone}
+              id="user-edit-phone"
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder={
+                target?.phoneMasked
+                  ? `当前 ${target.phoneMasked}，输入新手机号以覆盖`
+                  : "例如 13812348888"
+              }
+              type="tel"
+              value={phone}
+            />
           </div>
 
           <div className="space-y-1.5">
@@ -373,8 +429,9 @@ export function ResetPasswordDialog({
     event.preventDefault();
     if (!target) return;
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.POST("/api/users/{id}/reset-password", {
+          headers: { "Idempotency-Key": idempotencyKey },
           params: { path: { id: target.id } },
           body: { newPassword },
         }),
@@ -434,6 +491,94 @@ export function ResetPasswordDialog({
             </Button>
           </div>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function RevealPhoneDialog({
+  target,
+  onClose,
+}: {
+  target: UserItem | null;
+  onClose: () => void;
+}) {
+  const revealQuery = $api.useQuery(
+    "get",
+    "/api/users/{id}/phone",
+    {
+      params: { path: { id: target?.id ?? "" } },
+    },
+    {
+      enabled: Boolean(target),
+      staleTime: 0,
+      gcTime: 0,
+      retry: false,
+    },
+  );
+
+  const revealedPhone = revealQuery.data?.phone ?? null;
+
+  const handleCopy = async () => {
+    if (!revealedPhone) return;
+    try {
+      await navigator.clipboard.writeText(revealedPhone);
+      toast.success("已复制手机号");
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
+  };
+
+  return (
+    <Dialog
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+      open={Boolean(target)}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{`查看明文手机号：${target?.name ?? ""}`}</DialogTitle>
+          <DialogDescription>
+            此次敏感字段明文查看已自动写入操作审计日志（system:user:view-phone）。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {revealQuery.isPending ? (
+            <div className="h-12 animate-pulse rounded-lg bg-muted" />
+          ) : revealQuery.isError ? (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
+              <p>解密查看手机号失败，请检查权限或稍后重试。</p>
+              <Button
+                className="mt-2"
+                onClick={() => void revealQuery.refetch()}
+                size="xs"
+                type="button"
+                variant="outline"
+              >
+                重试
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
+              <span className="font-mono text-base font-semibold tracking-wide">
+                {revealedPhone ?? "未设置手机号"}
+              </span>
+              {revealedPhone ? (
+                <Button onClick={() => void handleCopy()} size="xs" type="button" variant="outline">
+                  复制
+                </Button>
+              ) : null}
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button onClick={onClose} size="sm" type="button" variant="outline">
+              关闭
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -49,8 +49,9 @@ export function ConfigFormDialog({
     event.preventDefault();
     const ok = editing
       ? await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.PATCH("/api/configs/{id}", {
+              headers: { "Idempotency-Key": idempotencyKey },
               params: { path: { id: editing.id } },
               body: {
                 ...(isLockedBuiltin ? {} : { configKey: configKey.trim(), isBuiltin }),
@@ -66,8 +67,9 @@ export function ConfigFormDialog({
           },
         )
       : await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.POST("/api/configs", {
+              headers: { "Idempotency-Key": idempotencyKey },
               body: {
                 configKey: configKey.trim(),
                 name: name.trim(),

@@ -94,8 +94,9 @@ export function RoleFormDialog({
     const effectiveCustomDepts = dataScope === DATA_SCOPES.CUSTOM ? customDeptIds : [];
     const ok = editingRole
       ? await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.PATCH("/api/roles/{id}", {
+              headers: { "Idempotency-Key": idempotencyKey },
               params: { path: { id: editingRole.id } },
               body: {
                 name: name.trim(),
@@ -112,8 +113,9 @@ export function RoleFormDialog({
           },
         )
       : await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.POST("/api/roles", {
+              headers: { "Idempotency-Key": idempotencyKey },
               body: {
                 code: code.trim().toLowerCase(),
                 name: name.trim(),

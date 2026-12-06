@@ -1,10 +1,30 @@
 import { type Database, schema } from "@workspace/db";
+import { isSensitiveKey, REDACTED_VALUE } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { deleteRedisKeysByPrefix } from "../../lib/redis";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
+
+function toConfigAuditSnapshot(row: {
+  id: number;
+  configKey: string;
+  name: string;
+  configValue: string;
+  isBuiltin: boolean;
+  remark: string | null;
+}) {
+  return {
+    id: row.id,
+    configKey: row.configKey,
+    name: row.name,
+    configValue: isSensitiveKey(row.configKey) ? REDACTED_VALUE : row.configValue,
+    isBuiltin: row.isBuiltin,
+    remark: row.remark,
+  };
+}
 
 export const CONFIG_CACHE_PREFIX = "config:key:";
 const CONFIG_CACHE_TTL_SECONDS = 3600;
@@ -185,6 +205,7 @@ export function createConfigService(db: Database, redis: Redis) {
     async create(
       input: CreateConfigInput,
       actorUserId: string | null,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<SystemConfigItemDto> {
       const normalizedKey = input.configKey.trim();
       const [existing] = await db
@@ -214,6 +235,7 @@ export function createConfigService(db: Database, redis: Redis) {
       }
 
       await invalidateKeys(created.configKey);
+      onAuditDiff?.({ before: null, after: toConfigAuditSnapshot(created) });
       return hydrateConfig(created);
     },
 
@@ -221,6 +243,7 @@ export function createConfigService(db: Database, redis: Redis) {
       id: number,
       input: UpdateConfigInput,
       actorUserId: string | null,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<SystemConfigItemDto> {
       const result = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -235,6 +258,10 @@ export function createConfigService(db: Database, redis: Redis) {
         }
 
         const nextKey = input.configKey !== undefined ? input.configKey.trim() : undefined;
+        const isSensitiveConfig =
+          isSensitiveKey(locked.configKey) || (nextKey !== undefined && isSensitiveKey(nextKey));
+        // Emit sensitivity flag BEFORE any validation/conflict throws so audit redaction never leaks secrets.
+        onAuditDiff?.({ meta: { sensitiveConfigValue: isSensitiveConfig } });
 
         if (locked.isBuiltin) {
           if (nextKey !== undefined && nextKey !== locked.configKey) {
@@ -275,15 +302,22 @@ export function createConfigService(db: Database, redis: Redis) {
           throw DomainError.notFound("系统参数不存在");
         }
 
-        return { previousKey: locked.configKey, saved };
+        return { previous: locked, saved };
       });
 
-      await invalidateKeys(result.previousKey, result.saved.configKey);
+      await invalidateKeys(result.previous.configKey, result.saved.configKey);
+      onAuditDiff?.({
+        before: toConfigAuditSnapshot(result.previous),
+        after: toConfigAuditSnapshot(result.saved),
+      });
       return hydrateConfig(result.saved);
     },
 
-    async remove(id: number): Promise<{ deleted: true; id: number }> {
-      const removedKey = await db.transaction(async (tx) => {
+    async remove(
+      id: number,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<{ deleted: true; id: number }> {
+      const removed = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
           .from(schema.sysConfigs)
@@ -300,10 +334,11 @@ export function createConfigService(db: Database, redis: Redis) {
         }
 
         await tx.delete(schema.sysConfigs).where(eq(schema.sysConfigs.id, locked.id));
-        return locked.configKey;
+        return locked;
       });
 
-      await invalidateKeys(removedKey);
+      await invalidateKeys(removed.configKey);
+      onAuditDiff?.({ before: toConfigAuditSnapshot(removed), after: null });
       return { deleted: true, id };
     },
 

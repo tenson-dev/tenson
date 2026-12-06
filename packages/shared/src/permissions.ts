@@ -51,6 +51,10 @@ export const PERMISSIONS = {
   SYSTEM_NOTICE_UPDATE: "system:notice:update",
   SYSTEM_NOTICE_DELETE: "system:notice:delete",
   SYSTEM_NOTICE_PUBLISH: "system:notice:publish",
+
+  LOG: "log",
+  LOG_AUDIT_LIST: "log:audit:list",
+  LOG_LOGIN_LIST: "log:login:list",
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -341,6 +345,33 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     routeKey: null,
     icon: null,
     sortOrder: 40,
+  },
+  {
+    code: PERMISSIONS.LOG,
+    parentCode: null,
+    name: "日志管理",
+    type: PERMISSION_TYPES.DIR,
+    routeKey: "/logs",
+    icon: "file-text",
+    sortOrder: 20,
+  },
+  {
+    code: PERMISSIONS.LOG_AUDIT_LIST,
+    parentCode: PERMISSIONS.LOG,
+    name: "操作日志",
+    type: PERMISSION_TYPES.MENU,
+    routeKey: "/logs/audit",
+    icon: "history",
+    sortOrder: 10,
+  },
+  {
+    code: PERMISSIONS.LOG_LOGIN_LIST,
+    parentCode: PERMISSIONS.LOG,
+    name: "登录日志",
+    type: PERMISSION_TYPES.MENU,
+    routeKey: "/logs/login",
+    icon: "log-in",
+    sortOrder: 20,
   },
 ] as const;
 

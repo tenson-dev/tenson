@@ -10,6 +10,7 @@ import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shar
 import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import { type AuthzService, loadRoleBindingsByRoleId } from "../authz/service";
 import type { PermissionCatalogItemDto, RoleItemDto } from "./schema";
 
@@ -254,7 +255,13 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       return hydrated[0]!;
     },
 
-    async update(input: UpdateRoleInput, actor: AuthzSnapshot): Promise<RoleItemDto> {
+    async update(
+      input: UpdateRoleInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<RoleItemDto> {
+      let beforeSnapshot: Record<string, unknown> | null = null;
+
       await authzService.withTransaction(async (tx, invalidate) => {
         const [lockedRole] = await tx
           .select()
@@ -273,6 +280,16 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         const currentPermCodes = bindings?.permissionCodes ?? [];
         const currentCustomDeptIds =
           lockedRole.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
+
+        beforeSnapshot = {
+          id: lockedRole.id,
+          code: lockedRole.code,
+          name: lockedRole.name,
+          dataScope: lockedRole.dataScope,
+          status: lockedRole.status,
+          permissionCodes: [...currentPermCodes].sort(),
+          customDeptIds: [...currentCustomDeptIds].sort((a, b) => a - b),
+        };
 
         // Non-Super-Admin cannot touch a Role that already holds permissions/scopes beyond their own
         assertPermissionsWithinActorScope(actor, currentPermCodes);
@@ -347,10 +364,29 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         invalidate.role(lockedRole.id);
       });
 
-      return this.getById(input.id);
+      const updated = await this.getById(input.id);
+      onAuditDiff?.({
+        before: beforeSnapshot,
+        after: {
+          id: updated.id,
+          code: updated.code,
+          name: updated.name,
+          dataScope: updated.dataScope,
+          status: updated.status,
+          permissionCodes: updated.permissionCodes,
+          customDeptIds: updated.customDeptIds,
+        },
+      });
+      return updated;
     },
 
-    async remove(id: number, actor: AuthzSnapshot): Promise<{ deleted: true; id: number }> {
+    async remove(
+      id: number,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<{ deleted: true; id: number }> {
+      let beforeSnapshot: Record<string, unknown> | null = null;
+
       await authzService.withTransaction(async (tx) => {
         const [lockedRole] = await tx
           .select()
@@ -388,9 +424,20 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           throw DomainError.conflict("该角色已分配给用户，请先解除用户角色绑定后再删除");
         }
 
+        beforeSnapshot = {
+          id: lockedRole.id,
+          code: lockedRole.code,
+          name: lockedRole.name,
+          dataScope: lockedRole.dataScope,
+          status: lockedRole.status,
+          permissionCodes: [...currentPermCodes].sort(),
+          customDeptIds: [...currentCustomDeptIds].sort((a, b) => a - b),
+        };
+
         await tx.delete(schema.sysRoles).where(eq(schema.sysRoles.id, lockedRole.id));
       });
 
+      onAuditDiff?.({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
   };

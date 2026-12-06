@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { setAuditDiff } from "../../middlewares/audit";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
   createDepartmentBodySchema,
@@ -51,7 +52,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments",
     tags: ["Departments"],
     summary: "Create a child Department with computed ltree path",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_DEPT_CREATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_CREATE),
+      runtime.audit("system:dept:create"),
+    ],
     request: {
       body: {
         required: true,
@@ -72,7 +76,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments/{id}",
     tags: ["Departments"],
     summary: "Update Department metadata (name, sort order, status)",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_DEPT_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_UPDATE),
+      runtime.audit("system:dept:update"),
+    ],
     request: {
       params: departmentIdParamSchema,
       body: {
@@ -94,7 +101,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments/{id}/move",
     tags: ["Departments"],
     summary: "Atomically move a Department subtree to a new parent with cycle prevention",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_DEPT_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_UPDATE),
+      runtime.audit("system:dept:move"),
+    ],
     request: {
       params: departmentIdParamSchema,
       body: {
@@ -116,7 +126,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     path: "/api/departments/{id}",
     tags: ["Departments"],
     summary: "Delete a leaf Department without children or assigned Users",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_DEPT_DELETE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_DEPT_DELETE),
+      runtime.audit("system:dept:delete"),
+    ],
     request: { params: departmentIdParamSchema },
     responses: {
       200: {
@@ -137,6 +150,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
     const created = await service.create(body, actor);
+    setAuditDiff(c, { before: null, after: created });
     return c.json(created, 201);
   });
 
@@ -144,7 +158,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.update({ id, ...body }, actor);
+    const updated = await service.update({ id, ...body }, actor, (diff) => setAuditDiff(c, diff));
     return c.json(updated, 200);
   });
 
@@ -152,14 +166,16 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const { targetParentId } = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const moved = await service.move({ id, targetParentId }, actor);
+    const moved = await service.move({ id, targetParentId }, actor, (diff) =>
+      setAuditDiff(c, diff),
+    );
     return c.json(moved, 200);
   });
 
   router.openapi(deleteDepartmentRoute, async (c) => {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
-    const result = await service.remove(id, actor);
+    const result = await service.remove(id, actor, (diff) => setAuditDiff(c, diff));
     return c.json(result, 200);
   });
 

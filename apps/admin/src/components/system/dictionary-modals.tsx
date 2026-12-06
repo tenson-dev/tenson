@@ -59,8 +59,9 @@ export function DictTypeFormDialog({
     event.preventDefault();
     const ok = editing
       ? await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.PATCH("/api/dictionaries/{id}", {
+              headers: { "Idempotency-Key": idempotencyKey },
               params: { path: { id: editing.id } },
               body: {
                 name: name.trim(),
@@ -75,8 +76,9 @@ export function DictTypeFormDialog({
           },
         )
       : await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.POST("/api/dictionaries", {
+              headers: { "Idempotency-Key": idempotencyKey },
               body: {
                 code: code.trim().toLowerCase(),
                 name: name.trim(),
@@ -239,8 +241,9 @@ export function DictItemFormDialog({
     const parsedSort = Number.parseInt(sortOrder, 10) || 0;
     const ok = editing
       ? await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.PATCH("/api/dictionaries/{typeId}/items/{itemId}", {
+              headers: { "Idempotency-Key": idempotencyKey },
               params: { path: { typeId: dictType.id, itemId: editing.id } },
               body: {
                 label: label.trim(),
@@ -259,8 +262,9 @@ export function DictItemFormDialog({
           },
         )
       : await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.POST("/api/dictionaries/{typeId}/items", {
+              headers: { "Idempotency-Key": idempotencyKey },
               params: { path: { typeId: dictType.id } },
               body: {
                 label: label.trim(),

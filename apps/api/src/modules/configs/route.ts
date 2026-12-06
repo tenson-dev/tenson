@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { setAuditDiff } from "../../middlewares/audit";
 import {
   configIdParamSchema,
   configKeyParamSchema,
@@ -42,7 +43,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/refresh-cache",
     tags: ["Configs"],
     summary: "Clear all cached System Config entries from Redis",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
+      runtime.audit("system:config:refresh-cache"),
+    ],
     responses: {
       200: {
         description: "Cleared Redis System Config cache keys",
@@ -73,7 +77,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs",
     tags: ["Configs"],
     summary: "Create a System Config",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_CONFIG_CREATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_CREATE),
+      runtime.audit("system:config:create"),
+    ],
     request: {
       body: {
         required: true,
@@ -94,7 +101,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/{id}",
     tags: ["Configs"],
     summary: "Update a System Config and invalidate its Redis cache",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
+      runtime.audit("system:config:update"),
+    ],
     request: {
       params: configIdParamSchema,
       body: {
@@ -116,7 +126,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/{id}",
     tags: ["Configs"],
     summary: "Delete a non-built-in System Config and invalidate its Redis cache",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_CONFIG_DELETE),
+    middleware: [
+      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_DELETE),
+      runtime.audit("system:config:delete"),
+    ],
     request: { params: configIdParamSchema },
     responses: {
       200: {
@@ -154,19 +167,22 @@ export function createConfigsRoute(runtime: ApiRuntime) {
   router.openapi(createConfigRoute, async (c) => {
     const body = c.req.valid("json");
     const actorUserId = c.get("auth")?.userId ?? null;
-    return c.json(await service.create(body, actorUserId), 201);
+    return c.json(await service.create(body, actorUserId, (diff) => setAuditDiff(c, diff)), 201);
   });
 
   router.openapi(updateConfigRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actorUserId = c.get("auth")?.userId ?? null;
-    return c.json(await service.update(id, body, actorUserId), 200);
+    return c.json(
+      await service.update(id, body, actorUserId, (diff) => setAuditDiff(c, diff)),
+      200,
+    );
   });
 
   router.openapi(deleteConfigRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await service.remove(id), 200);
+    return c.json(await service.remove(id, (diff) => setAuditDiff(c, diff)), 200);
   });
 
   return router;

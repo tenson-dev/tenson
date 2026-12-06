@@ -37,6 +37,7 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
 
     // 3. Super Admin sees full menu tree and full flattened Cmd+K items
     const superTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true }));
+    expect(superTree.map((item) => item.id)).toEqual(["dashboard", "system", "logs"]);
     expect(superTree[1]?.children?.map((child) => child.id)).toEqual([
       "system-departments",
       "system-roles",
@@ -45,6 +46,7 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       "system-configs",
       "system-notices",
     ]);
+    expect(superTree[2]?.children?.map((child) => child.id)).toEqual(["logs-audit", "logs-login"]);
     expect(
       flattenAuthorizedMenus(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true })).map((i) => i.to),
     ).toEqual([
@@ -55,6 +57,8 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       "/system/dictionaries",
       "/system/configs",
       "/system/notices",
+      "/logs/audit",
+      "/logs/login",
     ]);
   });
 

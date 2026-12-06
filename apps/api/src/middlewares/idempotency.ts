@@ -1,0 +1,307 @@
+import { createHash, randomUUID } from "node:crypto";
+
+import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
+import { ERROR_CODES } from "@workspace/shared";
+import type { MiddlewareHandler } from "hono";
+import { createMiddleware } from "hono/factory";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { Redis } from "ioredis";
+
+import type { AppBindings } from "../lib/openapi";
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,128}$/;
+const MAX_IDEMPOTENCY_REQUEST_BYTES = 262_144; // 256 KiB
+const MAX_IDEMPOTENCY_RESPONSE_BYTES = 524_288; // 512 KiB
+
+/**
+ * Atomic compare-and-delete: releases the pending lock ONLY if its stored JSON still matches
+ * this request's `lockToken`, preventing a slow request from deleting a successor's lock.
+ */
+const RELEASE_LOCK_IF_OWNED_LUA = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
+
+/**
+ * Atomic compare-and-swap: upgrades the pending lock to `completed` ONLY if this request still
+ * owns the lock token.
+ */
+const COMMIT_COMPLETED_IF_OWNED_LUA = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  redis.call("SET", KEYS[1], ARGV[2], "EX", tonumber(ARGV[3]))
+  return 1
+end
+return 0
+`;
+
+interface PendingIdempotencyRecord {
+  state: "pending";
+  lockToken: string;
+  bodyHash: string;
+}
+
+interface CompletedIdempotencyRecord {
+  state: "completed";
+  bodyHash: string;
+  status: number;
+  contentType: string;
+  body: string;
+}
+
+type IdempotencyRecord = PendingIdempotencyRecord | CompletedIdempotencyRecord;
+
+export interface CreateIdempotencyMiddlewareOptions {
+  redis: Redis;
+  trustedProxies?: string[];
+  pendingTtlSeconds?: number;
+  completedTtlSeconds?: number;
+}
+
+function hashBodyBytes(buffer: ArrayBuffer): string {
+  return createHash("sha256").update(Buffer.from(buffer)).digest("hex");
+}
+
+function parseIdempotencyRecord(raw: string): IdempotencyRecord | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<IdempotencyRecord>;
+    if (
+      parsed.state === "pending" &&
+      typeof parsed.lockToken === "string" &&
+      typeof parsed.bodyHash === "string"
+    ) {
+      return { state: "pending", lockToken: parsed.lockToken, bodyHash: parsed.bodyHash };
+    }
+    if (
+      parsed.state === "completed" &&
+      typeof parsed.bodyHash === "string" &&
+      typeof parsed.status === "number" &&
+      typeof parsed.contentType === "string" &&
+      typeof parsed.body === "string"
+    ) {
+      return {
+        state: "completed",
+        bodyHash: parsed.bodyHash,
+        status: parsed.status,
+        contentType: parsed.contentType,
+        body: parsed.body,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function createIdempotencyMiddleware(
+  options: CreateIdempotencyMiddlewareOptions,
+): MiddlewareHandler<AppBindings> {
+  const trustedProxies = options.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
+  const pendingTtlSeconds = Math.max(5, options.pendingTtlSeconds ?? 30);
+  const completedTtlSeconds = Math.max(10, options.completedTtlSeconds ?? 300);
+
+  async function releaseOwnedLock(redisKey: string, expectedPendingJson: string): Promise<void> {
+    await options.redis
+      .eval(RELEASE_LOCK_IF_OWNED_LUA, 1, redisKey, expectedPendingJson)
+      .catch(() => undefined);
+  }
+
+  return createMiddleware<AppBindings>(async (c, next) => {
+    const method = c.req.method.toUpperCase();
+    if (!MUTATING_METHODS.has(method)) {
+      await next();
+      return undefined;
+    }
+
+    const rawHeader = c.req.header("idempotency-key");
+    if (rawHeader === undefined) {
+      await next();
+      return undefined;
+    }
+
+    const idempotencyKey = rawHeader.trim();
+    if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+      return c.json(
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: "Idempotency-Key 请求头格式无效（须为 1-128 位可见 ASCII 字符）",
+          requestId: c.get("requestId"),
+        },
+        400,
+      );
+    }
+
+    const rawLength = c.req.header("content-length");
+    if (rawLength) {
+      const parsedLength = Number.parseInt(rawLength, 10);
+      if (Number.isFinite(parsedLength) && parsedLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
+        return c.json(
+          {
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: "带 Idempotency-Key 的请求体超过允许大小限制",
+            requestId: c.get("requestId"),
+          },
+          400,
+        );
+      }
+    }
+
+    let bodyBuffer: ArrayBuffer;
+    try {
+      bodyBuffer = await c.req.raw.clone().arrayBuffer();
+    } catch {
+      return c.json(
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: "无法读取幂等请求体内容",
+          requestId: c.get("requestId"),
+        },
+        400,
+      );
+    }
+
+    if (bodyBuffer.byteLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
+      return c.json(
+        {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: "带 Idempotency-Key 的请求体超过允许大小限制",
+          requestId: c.get("requestId"),
+        },
+        400,
+      );
+    }
+
+    const bodyHash = hashBodyBytes(bodyBuffer);
+
+    const auth = c.get("auth");
+    const ip = extractClientIp(c.req.raw.headers, trustedProxies) ?? "unknown";
+    const actorScope = auth?.userId ? `u:${auth.userId}` : `ip:${ip}`;
+    const keyFingerprint = createHash("sha256")
+      .update(`${actorScope}|${method}|${c.req.path}|${idempotencyKey}`)
+      .digest("hex");
+    const redisKey = `idemp:${keyFingerprint}`;
+
+    const pendingRecord: PendingIdempotencyRecord = {
+      state: "pending",
+      lockToken: randomUUID(),
+      bodyHash,
+    };
+    const pendingJson = JSON.stringify(pendingRecord);
+
+    let acquired: "OK" | null;
+    try {
+      acquired = await options.redis.set(redisKey, pendingJson, "EX", pendingTtlSeconds, "NX");
+    } catch (redisError) {
+      console.error("[idempotency] Failed to acquire Redis idempotency lock", {
+        path: c.req.path,
+        method,
+        error: redisError instanceof Error ? redisError.message : String(redisError),
+      });
+      return c.json(
+        {
+          code: ERROR_CODES.SERVICE_UNAVAILABLE,
+          message: "幂等防重服务暂不可用，请稍后重试",
+          requestId: c.get("requestId"),
+        },
+        503,
+      );
+    }
+
+    if (acquired === null) {
+      let existingRaw: string | null;
+      try {
+        existingRaw = await options.redis.get(redisKey);
+      } catch (redisError) {
+        console.error("[idempotency] Failed to inspect existing Redis idempotency record", {
+          path: c.req.path,
+          method,
+          error: redisError instanceof Error ? redisError.message : String(redisError),
+        });
+        return c.json(
+          {
+            code: ERROR_CODES.SERVICE_UNAVAILABLE,
+            message: "幂等防重服务暂不可用，请稍后重试",
+            requestId: c.get("requestId"),
+          },
+          503,
+        );
+      }
+
+      const existing = existingRaw ? parseIdempotencyRecord(existingRaw) : null;
+
+      if (!existing || existing.state === "pending") {
+        return c.json(
+          {
+            code: ERROR_CODES.CONFLICT,
+            message: "相同请求正在处理中，请勿重复提交",
+            requestId: c.get("requestId"),
+          },
+          409,
+        );
+      }
+
+      if (existing.bodyHash !== bodyHash) {
+        return c.json(
+          {
+            code: ERROR_CODES.CONFLICT,
+            message: "Idempotency-Key 已被用于不同的请求参数，请重新发起提交",
+            requestId: c.get("requestId"),
+          },
+          409,
+        );
+      }
+
+      c.header("Idempotency-Replayed", "true");
+      c.header("Content-Type", existing.contentType);
+      return c.body(existing.body, existing.status as ContentfulStatusCode);
+    }
+
+    try {
+      await next();
+    } catch (error) {
+      await releaseOwnedLock(redisKey, pendingJson);
+      throw error;
+    }
+
+    const status = c.res.status;
+    if (status >= 500) {
+      await releaseOwnedLock(redisKey, pendingJson);
+      return undefined;
+    }
+
+    try {
+      const responseBody = await c.res.clone().text();
+      if (Buffer.byteLength(responseBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
+        await releaseOwnedLock(redisKey, pendingJson);
+        return undefined;
+      }
+      const contentType = c.res.headers.get("content-type") ?? "application/json; charset=UTF-8";
+      const completedRecord: CompletedIdempotencyRecord = {
+        state: "completed",
+        bodyHash,
+        status,
+        contentType,
+        body: responseBody,
+      };
+      await options.redis.eval(
+        COMMIT_COMPLETED_IF_OWNED_LUA,
+        1,
+        redisKey,
+        pendingJson,
+        JSON.stringify(completedRecord),
+        String(completedTtlSeconds),
+      );
+    } catch (cacheError) {
+      console.error("[idempotency] Failed to store completed response snapshot", {
+        path: c.req.path,
+        method,
+        error: cacheError instanceof Error ? cacheError.message : String(cacheError),
+      });
+      await releaseOwnedLock(redisKey, pendingJson);
+    }
+
+    return undefined;
+  });
+}

@@ -2,9 +2,16 @@ import { randomUUID } from "node:crypto";
 
 import { Scalar } from "@scalar/hono-api-reference";
 import type { AuthInstance } from "@workspace/auth/server";
-import { AuthorizationGuardError, createDb, type Database } from "@workspace/db";
+import {
+  AuthorizationGuardError,
+  createDb,
+  createFieldCryptoKeyRing,
+  type Database,
+  type FieldCryptoKeyRing,
+} from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
+import { secureHeaders } from "hono/secure-headers";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
@@ -12,6 +19,7 @@ import type { Pool } from "pg";
 import { DomainError } from "./lib/errors";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createApiRuntime } from "./lib/runtime";
+import { type ApiRateLimitConfig, createRateLimitMiddleware } from "./middlewares/rate-limit";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
@@ -19,11 +27,15 @@ import { createConfigsRoute } from "./modules/configs/route";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import { createHealthRoute } from "./modules/health/route";
+import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import { createUsersRoute } from "./modules/users/route";
+
+const FALLBACK_NON_PROD_ENCRYPTION_KEY =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 export interface AppDeps {
   pool: Pool;
@@ -32,6 +44,9 @@ export interface AppDeps {
   auth: AuthInstance;
   authzService?: AuthzService;
   captchaPublicConfig?: PublicCaptchaConfig;
+  trustedProxies?: string[];
+  fieldCryptoKeyRing?: FieldCryptoKeyRing;
+  rateLimit?: ApiRateLimitConfig;
 }
 
 function extractPgErrorCode(err: unknown): string | null {
@@ -105,7 +120,61 @@ export function createApp(deps: AppDeps) {
   const app = createOpenAPIApp();
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
-  const runtime = createApiRuntime({ db, redis: deps.redis, auth: deps.auth, authzService });
+  const fieldCryptoKeyRing =
+    deps.fieldCryptoKeyRing ??
+    (() => {
+      if (process.env.NODE_ENV === "production") {
+        throw new Error("fieldCryptoKeyRing is required when NODE_ENV=production");
+      }
+      return createFieldCryptoKeyRing({
+        primaryVersion: "v1",
+        primaryKeyHex: FALLBACK_NON_PROD_ENCRYPTION_KEY,
+      });
+    })();
+  const runtime = createApiRuntime({
+    db,
+    redis: deps.redis,
+    auth: deps.auth,
+    authzService,
+    fieldCryptoKeyRing,
+    trustedProxies: deps.trustedProxies,
+    rateLimit: deps.rateLimit,
+  });
+  const publicRateLimit = createRateLimitMiddleware({
+    redis: deps.redis,
+    config: deps.rateLimit,
+    trustedProxies: deps.trustedProxies,
+  });
+
+  const apiSecureHeaders = secureHeaders({
+    xContentTypeOptions: "nosniff",
+    xFrameOptions: "DENY",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xXssProtection: "0",
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      objectSrc: ["'none'"],
+    },
+  });
+
+  const scalarSecureHeaders = secureHeaders({
+    xContentTypeOptions: "nosniff",
+    xFrameOptions: "DENY",
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xXssProtection: "0",
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+      imgSrc: ["'self'", "data:", "https:"],
+      fontSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  });
 
   app.use("*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? randomUUID();
@@ -113,6 +182,15 @@ export function createApp(deps: AppDeps) {
     c.header("X-Request-Id", requestId);
     await next();
   });
+
+  app.use("*", async (c, next) => {
+    if (c.req.path === "/reference" || c.req.path.startsWith("/reference/")) {
+      return scalarSecureHeaders(c, next);
+    }
+    return apiSecureHeaders(c, next);
+  });
+
+  app.use("/api/auth-config", publicRateLimit);
 
   // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
   app.use("/api/auth/*", async (c, next) => {
@@ -145,6 +223,7 @@ export function createApp(deps: AppDeps) {
   app.route("/", createRolesRoute(runtime));
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));
+  app.route("/", createLogsRoute(runtime));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
   app.get(

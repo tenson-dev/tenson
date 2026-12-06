@@ -3,17 +3,29 @@ import {
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
   buildDataScopeFilter,
+  computeBlindIndex,
   type Database,
   type DbSelectable,
+  decryptField,
+  encryptField,
+  type FieldCryptoKeyRing,
   isDeptInDataScope,
   schema,
   type TargetScopeAnchor,
   withDataScope,
 } from "@workspace/db";
-import { type AuthzSnapshot, DATA_SCOPES, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import {
+  type AuthzSnapshot,
+  DATA_SCOPES,
+  isValidPhoneNumber,
+  maskPhone,
+  normalizePhoneNumber,
+  SUPER_ADMIN_ROLE_CODE,
+} from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { AuditDiffRecorder } from "../../middlewares/audit";
 import {
   type AuthzService,
   loadRoleBindingsByRoleId,
@@ -26,6 +38,7 @@ export interface ListUsersInput {
   page: number;
   pageSize: number;
   keyword?: string;
+  phone?: string;
   deptId?: number;
   status?: "active" | "disabled";
   sortBy: "createdAt" | "name" | "username";
@@ -36,6 +49,7 @@ export interface CreateUserInput {
   username: string;
   name: string;
   email: string;
+  phone?: string | null;
   password: string;
   deptId: number;
   roleIds: number[];
@@ -45,6 +59,7 @@ export interface UpdateUserInput {
   id: string;
   name?: string;
   email?: string;
+  phone?: string | null;
   deptId?: number;
   roleIds?: number[];
 }
@@ -78,17 +93,43 @@ const USER_SCOPE_COLS = {
   createdBy: schema.user.createdBy,
 };
 
+const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone";
+
 export function createUserService(
   db: Database,
   authzService: AuthzService,
   sessionGovernance: SessionGovernanceService,
+  fieldCryptoKeyRing: FieldCryptoKeyRing,
 ) {
+  function encryptUserPhone(rawPhone: string | null | undefined): {
+    phoneEncrypted: string | null;
+    phoneHash: string | null;
+  } {
+    if (rawPhone === null || rawPhone === undefined || rawPhone.trim() === "") {
+      return { phoneEncrypted: null, phoneHash: null };
+    }
+    const normalized = normalizePhoneNumber(rawPhone);
+    if (!isValidPhoneNumber(normalized)) {
+      throw DomainError.badRequest("请输入合法的手机号");
+    }
+    return {
+      phoneEncrypted: encryptField(normalized, fieldCryptoKeyRing),
+      phoneHash: computeBlindIndex(normalized, fieldCryptoKeyRing, USER_PHONE_BLIND_INDEX_CONTEXT),
+    };
+  }
+
+  function decryptUserPhoneSafe(phoneEncrypted: string | null): string | null {
+    if (!phoneEncrypted) return null;
+    return decryptField(phoneEncrypted, fieldCryptoKeyRing);
+  }
+
   async function hydrateUsers(
     rows: Array<{
       id: string;
       username: string | null;
       name: string;
       email: string;
+      phoneEncrypted: string | null;
       deptId: number | null;
       deptName: string | null;
       banned: boolean | null;
@@ -123,11 +164,23 @@ export function createUserService(
 
     return rows.map((row) => {
       const assignedRoles = rolesByUser.get(row.id) ?? [];
+      let phoneMasked: string | null = null;
+      if (row.phoneEncrypted) {
+        try {
+          phoneMasked = maskPhone(decryptUserPhoneSafe(row.phoneEncrypted));
+        } catch (error) {
+          console.error("[users] Failed to decrypt user phone for masking", {
+            userId: row.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
       return {
         id: row.id,
         username: row.username,
         name: row.name,
         email: row.email,
+        phoneMasked,
         deptId: row.deptId,
         deptName: row.deptName,
         banned: Boolean(row.banned),
@@ -149,6 +202,7 @@ export function createUserService(
         username: schema.user.username,
         name: schema.user.name,
         email: schema.user.email,
+        phoneEncrypted: schema.user.phoneEncrypted,
         deptId: schema.user.deptId,
         deptName: schema.sysDepartments.name,
         banned: schema.user.banned,
@@ -295,13 +349,36 @@ export function createUserService(
         );
       }
 
+      if (input.phone && input.phone.trim().length > 0) {
+        const normalizedPhone = normalizePhoneNumber(input.phone);
+        if (!isValidPhoneNumber(normalizedPhone)) {
+          return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
+        }
+        const phoneHash = computeBlindIndex(
+          normalizedPhone,
+          fieldCryptoKeyRing,
+          USER_PHONE_BLIND_INDEX_CONTEXT,
+        );
+        conditions.push(eq(schema.user.phoneHash, phoneHash));
+      }
+
       if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = `%${input.keyword.trim()}%`;
-        const keywordCond = or(
+        const trimmedKeyword = input.keyword.trim();
+        const pattern = `%${trimmedKeyword}%`;
+        const keywordBranches: SQL[] = [
           ilike(schema.user.username, pattern),
           ilike(schema.user.name, pattern),
           ilike(schema.user.email, pattern),
-        );
+        ];
+        if (isValidPhoneNumber(trimmedKeyword)) {
+          const keywordPhoneHash = computeBlindIndex(
+            normalizePhoneNumber(trimmedKeyword),
+            fieldCryptoKeyRing,
+            USER_PHONE_BLIND_INDEX_CONTEXT,
+          );
+          keywordBranches.push(eq(schema.user.phoneHash, keywordPhoneHash));
+        }
+        const keywordCond = or(...keywordBranches);
         if (keywordCond) {
           conditions.push(keywordCond);
         }
@@ -333,6 +410,7 @@ export function createUserService(
             username: schema.user.username,
             name: schema.user.name,
             email: schema.user.email,
+            phoneEncrypted: schema.user.phoneEncrypted,
             deptId: schema.user.deptId,
             deptName: schema.sysDepartments.name,
             banned: schema.user.banned,
@@ -361,9 +439,27 @@ export function createUserService(
       return assertTargetUserInScope(id, actor);
     },
 
+    async revealPhone(
+      id: string,
+      actor: AuthzSnapshot,
+    ): Promise<{ id: string; phone: string | null; phoneMasked: string | null }> {
+      await assertTargetUserInScope(id, actor);
+      const raw = await findRawUserById(id);
+      if (!raw) {
+        throw DomainError.notFound("用户不存在");
+      }
+      const phone = decryptUserPhoneSafe(raw.phoneEncrypted);
+      return {
+        id: raw.id,
+        phone,
+        phoneMasked: maskPhone(phone),
+      };
+    },
+
     async create(input: CreateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       const normalizedUsername = input.username.trim().toLowerCase();
       const normalizedEmail = input.email.trim().toLowerCase();
+      const encryptedPhone = encryptUserPhone(input.phone);
 
       const dept = await ensureDepartmentExistsAndWritable(db, input.deptId, actor);
       const validRoleIds = await validateAssignableRoles(db, input.roleIds, actor, {
@@ -395,26 +491,42 @@ export function createUserService(
         createdBy: actor.userId,
       });
 
-      if (validRoleIds.length > 0) {
-        try {
+      try {
+        if (encryptedPhone.phoneEncrypted !== null) {
+          await db
+            .update(schema.user)
+            .set({
+              phoneEncrypted: encryptedPhone.phoneEncrypted,
+              phoneHash: encryptedPhone.phoneHash,
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.user.id, created.user.id));
+        }
+
+        if (validRoleIds.length > 0) {
           await db.insert(schema.sysUserRoles).values(
             validRoleIds.map((roleId) => ({
               userId: created.user.id,
               roleId,
             })),
           );
-        } catch (error) {
-          // Compensate if role binding fails post-createUser so no orphaned role-less User remains.
-          await db.delete(schema.user).where(eq(schema.user.id, created.user.id));
-          throw error;
         }
+      } catch (error) {
+        // Compensate if post-createUser phone/role persistence fails so no partial User remains.
+        await db.delete(schema.user).where(eq(schema.user.id, created.user.id));
+        throw error;
       }
 
       return this.getById(created.user.id, actor);
     },
 
-    async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
+    async update(
+      input: UpdateUserInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<UserItemDto> {
       const normalizedEmail = input.email?.trim().toLowerCase();
+      let beforeSnapshot: UserItemDto | null = null;
 
       await authzService.withTransaction(async (tx, invalidate) => {
         const [lockedUser] = await tx
@@ -433,6 +545,7 @@ export function createUserService(
         }
 
         const target = await assertTargetUserGovernable(input.id, actor, { source: tx });
+        beforeSnapshot = target;
 
         let effectiveDeptId = lockedUser.deptId;
         let effectiveDeptPath: string | null = null;
@@ -480,10 +593,14 @@ export function createUserService(
           }
         }
 
+        const encryptedPhonePatch =
+          input.phone !== undefined ? encryptUserPhone(input.phone) : null;
+
         if (
           input.name !== undefined ||
           normalizedEmail !== undefined ||
-          input.deptId !== undefined
+          input.deptId !== undefined ||
+          encryptedPhonePatch !== null
         ) {
           const updatedRows = await tx
             .update(schema.user)
@@ -491,6 +608,12 @@ export function createUserService(
               ...(input.name !== undefined ? { name: input.name.trim() } : {}),
               ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
               ...(input.deptId !== undefined ? { deptId: input.deptId } : {}),
+              ...(encryptedPhonePatch !== null
+                ? {
+                    phoneEncrypted: encryptedPhonePatch.phoneEncrypted,
+                    phoneHash: encryptedPhonePatch.phoneHash,
+                  }
+                : {}),
               updatedAt: new Date(),
             })
             .where(withDataScope(USER_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
@@ -516,10 +639,16 @@ export function createUserService(
         invalidate.user(target.id);
       });
 
-      return this.getById(input.id, actor);
+      const updated = await this.getById(input.id, actor);
+      onAuditDiff?.({ before: beforeSnapshot, after: updated });
+      return updated;
     },
 
-    async updateStatus(input: UpdateUserStatusInput, actor: AuthzSnapshot): Promise<UserItemDto> {
+    async updateStatus(
+      input: UpdateUserStatusInput,
+      actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
+    ): Promise<UserItemDto> {
       if (input.id === actor.userId && input.banned) {
         throw DomainError.badRequest("不能停用当前登录的自己");
       }
@@ -540,12 +669,15 @@ export function createUserService(
       }
 
       await authzService.invalidateUser(target.id);
-      return this.getById(target.id, actor);
+      const updated = await this.getById(target.id, actor);
+      onAuditDiff?.({ before: target, after: updated });
+      return updated;
     },
 
     async resetPassword(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ success: true }> {
       const target = await assertTargetUserGovernable(input.id, actor);
 
@@ -555,6 +687,10 @@ export function createUserService(
         newPassword: input.newPassword,
       });
 
+      onAuditDiff?.({
+        before: { id: target.id, username: target.username },
+        after: { id: target.id, username: target.username, passwordReset: true },
+      });
       return { success: true };
     },
 
@@ -581,6 +717,7 @@ export function createUserService(
     async remove(
       input: DeleteUserRequest,
       actor: AuthzSnapshot,
+      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ deleted: true; id: string }> {
       if (input.targetId === actor.userId) {
         throw DomainError.badRequest("不能删除当前登录的自己");
@@ -622,6 +759,7 @@ export function createUserService(
         invalidate.user(target.id);
       });
 
+      onAuditDiff?.({ before: target, after: null });
       return { deleted: true, id: target.id };
     },
   };

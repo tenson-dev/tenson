@@ -13,11 +13,18 @@ export const apiErrorResponseSchema = z
   })
   .openapi("ErrorResponse") satisfies z.ZodType<ErrorResponse>;
 
+export interface AuditDiffCapture {
+  before?: unknown;
+  after?: unknown;
+  meta?: Record<string, unknown>;
+}
+
 export interface AppBindings {
   Variables: {
     requestId: string;
     auth?: AuthContext;
     authz?: AuthzSnapshot;
+    auditDiff?: AuditDiffCapture;
   };
 }
 
