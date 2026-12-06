@@ -270,7 +270,7 @@ function CacheMonitorPage() {
               >
                 <Input
                   aria-label="按当前命名空间键名过滤"
-                  className="h-8 w-52 rounded-lg border-input bg-background px-2.5 text-xs md:text-xs"
+                  className="h-8 w-52 border-input bg-background px-2.5 text-xs md:text-xs"
                   onChange={(event) => setDraftKeyword(event.target.value)}
                   placeholder="过滤键名关键字..."
                   type="search"

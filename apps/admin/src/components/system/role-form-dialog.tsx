@@ -190,7 +190,7 @@ export function RoleFormDialog({
                 角色编码
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 disabled={Boolean(editingRole)}
                 id="role-code"
                 onChange={(event) => setCode(event.target.value)}
@@ -204,7 +204,7 @@ export function RoleFormDialog({
                 角色名称
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="role-name"
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如：部门经理"
@@ -226,10 +226,7 @@ export function RoleFormDialog({
                 }}
                 value={dataScope}
               >
-                <SelectTrigger
-                  className="w-full rounded-lg border-input bg-background"
-                  id="role-datascope"
-                >
+                <SelectTrigger className="w-full border-input bg-background" id="role-datascope">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

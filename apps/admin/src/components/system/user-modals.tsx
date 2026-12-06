@@ -103,7 +103,7 @@ export function CreateUserDialog({
                 用户名
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="user-create-username"
                 onChange={(event) => setUsername(event.target.value)}
                 required
@@ -115,7 +115,7 @@ export function CreateUserDialog({
                 姓名
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="user-create-name"
                 onChange={(event) => setName(event.target.value)}
                 required
@@ -130,7 +130,7 @@ export function CreateUserDialog({
                 邮箱
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="user-create-email"
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -158,7 +158,7 @@ export function CreateUserDialog({
               手机号（可选，AES-256-GCM 加密存储）
             </label>
             <Input
-              className="rounded-lg border-input bg-background"
+              className="border-input bg-background"
               id="user-create-phone"
               onChange={(event) => setPhone(event.target.value)}
               placeholder="例如 13812348888"
@@ -282,7 +282,7 @@ export function EditUserDialog({
                 姓名
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="user-edit-name"
                 onChange={(event) => setName(event.target.value)}
                 required
@@ -294,7 +294,7 @@ export function EditUserDialog({
                 邮箱
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="user-edit-email"
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -328,7 +328,7 @@ export function EditUserDialog({
               ) : null}
             </div>
             <Input
-              className="rounded-lg border-input bg-background"
+              className="border-input bg-background"
               disabled={clearPhone}
               id="user-edit-phone"
               onChange={(event) => setPhone(event.target.value)}

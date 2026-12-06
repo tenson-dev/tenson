@@ -121,7 +121,7 @@ export function NoticeFormDialog({
                 标题 *
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="notice-title"
                 maxLength={200}
                 onChange={(event) => setTitle(event.target.value)}

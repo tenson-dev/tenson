@@ -107,7 +107,7 @@ export function CreateDepartmentDialog({
               部门名称
             </label>
             <Input
-              className="rounded-lg border-input bg-background"
+              className="border-input bg-background"
               id="dept-create-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="例如：华东研发部"
@@ -212,7 +212,7 @@ export function EditDepartmentDialog({
               部门名称
             </label>
             <Input
-              className="rounded-lg border-input bg-background"
+              className="border-input bg-background"
               id="dept-edit-name"
               onChange={(event) => setName(event.target.value)}
               required

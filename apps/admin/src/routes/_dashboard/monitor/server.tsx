@@ -200,7 +200,7 @@ function ServerMonitorPage() {
           >
             <SelectTrigger
               aria-label="自动刷新间隔"
-              className="rounded-lg border-input bg-background text-xs"
+              className="border-input bg-background text-xs"
               size="sm"
             >
               <SelectValue />

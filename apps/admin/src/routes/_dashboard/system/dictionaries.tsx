@@ -201,7 +201,7 @@ function DictionariesPage() {
           >
             <Input
               aria-label="搜索字典名称或编码"
-              className="h-8 flex-1 rounded-lg border-input bg-background px-2.5 text-xs md:text-xs"
+              className="h-8 flex-1 border-input bg-background px-2.5 text-xs md:text-xs"
               defaultValue={keyword}
               name="keyword"
               placeholder="搜索字典名称或编码..."

@@ -142,7 +142,7 @@ function LoginPage() {
           </label>
           <Input
             autoComplete="username"
-            className="h-10 rounded-lg border-input bg-background"
+            className="h-10 border-input bg-background"
             disabled={submitting}
             id="login-username"
             name="username"

@@ -107,7 +107,7 @@ export function ConfigFormDialog({
               参数键 (configKey) *
             </label>
             <Input
-              className="rounded-lg border-input bg-background font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
+              className="border-input bg-background font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
               disabled={isLockedBuiltin}
               id="cfg-key"
               maxLength={100}
@@ -126,7 +126,7 @@ export function ConfigFormDialog({
               参数名称 *
             </label>
             <Input
-              className="rounded-lg border-input bg-background text-xs"
+              className="border-input bg-background text-xs"
               id="cfg-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="例如 导出文件保留天数"
@@ -140,7 +140,7 @@ export function ConfigFormDialog({
               参数值 (configValue)
             </label>
             <Textarea
-              className="min-h-24 rounded-lg border-input bg-background p-2.5 font-mono text-xs"
+              className="min-h-24 border-input bg-background p-2.5 font-mono text-xs"
               id="cfg-value"
               maxLength={4000}
               onChange={(event) => setConfigValue(event.target.value)}
@@ -177,7 +177,7 @@ export function ConfigFormDialog({
               备注
             </label>
             <Textarea
-              className="min-h-16 rounded-lg border-input bg-background p-2.5 text-xs"
+              className="min-h-16 border-input bg-background p-2.5 text-xs"
               id="cfg-remark"
               maxLength={500}
               onChange={(event) => setRemark(event.target.value)}

@@ -18,7 +18,7 @@ function Accordion({
   return (
     <AccordionPrimitive
       collapsible={collapsible}
-      className={cn("flex w-full flex-col overflow-hidden rounded-2xl border", className)}
+      className={cn("flex w-full flex-col overflow-hidden rounded-xl border", className)}
       {...props}
     />
   );

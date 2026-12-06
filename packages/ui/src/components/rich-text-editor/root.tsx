@@ -1073,7 +1073,7 @@ export const RichTextEditorRoot = ({
     <div
       aria-busy={!editor || undefined}
       className={cn(
-        "min-w-0 rounded-2xl border border-border bg-background font-sans text-foreground",
+        "min-w-0 rounded-xl border border-border bg-background font-sans text-foreground",
         "data-invalid:border-destructive data-disabled:cursor-not-allowed data-disabled:bg-muted data-disabled:opacity-65",
         className,
       )}

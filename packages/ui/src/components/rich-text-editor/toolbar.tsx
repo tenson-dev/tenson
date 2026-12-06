@@ -637,7 +637,7 @@ export const RichTextEditorToolbar = ({
     <Toolbar
       aria-label={messages.formatting}
       className={cn(
-        "flex w-full flex-wrap items-center gap-1 rounded-t-2xl border-b bg-muted/40 p-1.5",
+        "flex w-full flex-wrap items-center gap-1 rounded-t-xl border-b bg-muted/40 p-1.5",
         sticky && "sticky top-0 z-10",
         className,
       )}

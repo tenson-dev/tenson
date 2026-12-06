@@ -4,6 +4,7 @@
 
 - **纯展示与交互层**：本包仅依赖 React、Tailwind、`@ui-sdk/*` 及通用展示库（图标、富文本编辑器、图表、表格内核）；禁止引入 `@workspace/api-client`、`@workspace/db`、`@workspace/auth` 或 `apps/*` 中的任何业务逻辑与接口调用。
 - **样式扫描路径**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`），禁止遗留无效相对路径。
+- **四档圆角阶梯**：以 `globals.css` 的 `--radius: 0.5rem` 为基准，严格收敛为四档——微元素/内嵌项 `rounded-sm` / `rounded-md`（`Checkbox`、菜单项、小标签）、交互控件 `rounded-lg`（`Button`、`ButtonGroup`、`Input`、`SelectTrigger`、`Textarea` 等）、容器/浮层 `rounded-xl`（`Card`、`Dialog`、`Popover`、`DropdownMenuContent`、`SelectContent`、`DataTable` 容器）、圆形/药丸 `rounded-full`（`Avatar`、`Switch`、`Badge`/`DictBadge`）；禁止新增 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`。
 
 ## 目录库保留策略
 

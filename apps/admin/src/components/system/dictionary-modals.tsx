@@ -140,7 +140,7 @@ export function DictTypeFormDialog({
                 字典编码
               </label>
               <Input
-                className="rounded-lg border-input bg-background font-mono"
+                className="border-input bg-background font-mono"
                 disabled={Boolean(editing)}
                 id="dict-type-code"
                 maxLength={64}
@@ -158,7 +158,7 @@ export function DictTypeFormDialog({
                 字典名称
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="dict-type-name"
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如：订单状态"
@@ -181,10 +181,7 @@ export function DictTypeFormDialog({
               }}
               value={status}
             >
-              <SelectTrigger
-                className="w-full rounded-lg border-input bg-background"
-                id="dict-type-status"
-              >
+              <SelectTrigger className="w-full border-input bg-background" id="dict-type-status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -202,7 +199,7 @@ export function DictTypeFormDialog({
               备注
             </label>
             <Textarea
-              className="min-h-20 rounded-lg border-input bg-background px-3 py-2"
+              className="min-h-20 border-input bg-background px-3 py-2"
               id="dict-type-remark"
               onChange={(event) => setRemark(event.target.value)}
               placeholder="可选：说明该字典的使用场景"
@@ -343,7 +340,7 @@ export function DictItemFormDialog({
                 显示标签
               </label>
               <Input
-                className="rounded-lg border-input bg-background"
+                className="border-input bg-background"
                 id="dict-item-label"
                 onChange={(event) => setLabel(event.target.value)}
                 placeholder="例如：正常"
@@ -356,7 +353,7 @@ export function DictItemFormDialog({
                 字典值
               </label>
               <Input
-                className="rounded-lg border-input bg-background font-mono"
+                className="border-input bg-background font-mono"
                 id="dict-item-value"
                 onChange={(event) => setValue(event.target.value)}
                 placeholder="例如：active"
@@ -378,10 +375,7 @@ export function DictItemFormDialog({
                 }}
                 value={tagVariant}
               >
-                <SelectTrigger
-                  className="w-full rounded-lg border-input bg-background"
-                  id="dict-item-variant"
-                >
+                <SelectTrigger className="w-full border-input bg-background" id="dict-item-variant">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -430,10 +424,7 @@ export function DictItemFormDialog({
                 }}
                 value={status}
               >
-                <SelectTrigger
-                  className="w-full rounded-lg border-input bg-background"
-                  id="dict-item-status"
-                >
+                <SelectTrigger className="w-full border-input bg-background" id="dict-item-status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -465,7 +456,7 @@ export function DictItemFormDialog({
               备注
             </label>
             <Input
-              className="rounded-lg border-input bg-background"
+              className="border-input bg-background"
               id="dict-item-remark"
               onChange={(event) => setRemark(event.target.value)}
               placeholder="可选备注"
