@@ -7,14 +7,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "./button";
 
-const ALLOWED_LINK_PROTOCOLS = ["http:", "https:", "mailto:"];
+const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 function normalizeSafeUrl(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.startsWith("//")) return null;
   try {
     const parsed = new URL(trimmed);
-    if (!ALLOWED_LINK_PROTOCOLS.includes(parsed.protocol)) {
+    if (!ALLOWED_LINK_PROTOCOLS.has(parsed.protocol)) {
       return null;
     }
     return parsed.toString();
@@ -23,14 +23,24 @@ function normalizeSafeUrl(raw: string): string | null {
   }
 }
 
+function hasMeaningfulHtmlContent(html: string): boolean {
+  const stripped = html
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .trim();
+  return stripped.length > 0;
+}
+
 function createSharedExtensions(options: { editable: boolean; placeholder?: string }) {
   const base = [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: {
         openOnClick: !options.editable,
         autolink: options.editable,
         protocols: ["http", "https", "mailto"],
+        isAllowedUri: (url) => normalizeSafeUrl(url) !== null,
+        shouldAutoLink: (url) => normalizeSafeUrl(url) !== null,
         HTMLAttributes: {
           rel: "noopener noreferrer",
           target: "_blank",
@@ -203,12 +213,12 @@ export function RichTextEditor({
 
   const handleOpenLinkBar = () => {
     setLinkError(null);
-    setLinkUrl(toolbarState?.currentHref || "https://");
+    setLinkUrl(toolbarState?.currentHref || "");
     setLinkBarOpen((prev) => !prev);
   };
 
   const handleApplyLink = () => {
-    if (!editor) return;
+    if (!editor || disabled) return;
     const trimmed = linkUrl.trim();
     if (!trimmed) {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
@@ -221,7 +231,21 @@ export function RichTextEditor({
       setLinkError("仅支持 http://、https:// 或 mailto: 协议链接");
       return;
     }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: safeUrl }).run();
+
+    if (editor.state.selection.empty && !editor.isActive("link")) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "text",
+          text: safeUrl,
+          marks: [{ type: "link", attrs: { href: safeUrl } }],
+        })
+        .run();
+    } else {
+      editor.chain().focus().extendMarkRange("link").setLink({ href: safeUrl }).run();
+    }
+
     setLinkBarOpen(false);
     setLinkError(null);
   };
@@ -257,7 +281,7 @@ export function RichTextEditor({
           重做
         </ToolbarButton>
 
-        <span className="mx-0.5 h-4 w-px bg-border" />
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
 
         <ToolbarButton
           active={Boolean(toolbarState?.h1)}
@@ -284,7 +308,7 @@ export function RichTextEditor({
           H3
         </ToolbarButton>
 
-        <span className="mx-0.5 h-4 w-px bg-border" />
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
 
         <ToolbarButton
           active={Boolean(toolbarState?.bold)}
@@ -327,7 +351,7 @@ export function RichTextEditor({
           {"</>"}
         </ToolbarButton>
 
-        <span className="mx-0.5 h-4 w-px bg-border" />
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
 
         <ToolbarButton
           active={Boolean(toolbarState?.bulletList)}
@@ -369,7 +393,7 @@ export function RichTextEditor({
           分隔线
         </ToolbarButton>
 
-        <span className="mx-0.5 h-4 w-px bg-border" />
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
 
         <ToolbarButton
           active={Boolean(toolbarState?.link) || linkBarOpen}
@@ -391,11 +415,14 @@ export function RichTextEditor({
         </ToolbarButton>
       </div>
 
-      {linkBarOpen ? (
+      {linkBarOpen && !disabled ? (
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/20 px-3 py-2 text-xs">
           <input
+            aria-invalid={Boolean(linkError)}
             aria-label="链接地址"
             className="h-7 min-w-56 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            disabled={isDisabled}
+            inputMode="url"
             onChange={(event) => {
               setLinkUrl(event.target.value);
               setLinkError(null);
@@ -404,17 +431,22 @@ export function RichTextEditor({
               if (event.key === "Enter") {
                 event.preventDefault();
                 handleApplyLink();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setLinkBarOpen(false);
+                setLinkError(null);
               }
             }}
             placeholder="https://example.com"
-            type="url"
+            type="text"
             value={linkUrl}
           />
-          <Button onClick={handleApplyLink} size="xs" type="button">
+          <Button disabled={isDisabled} onClick={handleApplyLink} size="xs" type="button">
             应用链接
           </Button>
           {toolbarState?.link ? (
             <Button
+              disabled={isDisabled}
               onClick={() => {
                 editor?.chain().focus().extendMarkRange("link").unsetLink().run();
                 setLinkBarOpen(false);
@@ -428,6 +460,7 @@ export function RichTextEditor({
             </Button>
           ) : null}
           <Button
+            disabled={isDisabled}
             onClick={() => {
               setLinkBarOpen(false);
               setLinkError(null);
@@ -439,13 +472,19 @@ export function RichTextEditor({
             关闭
           </Button>
           {linkError ? (
-            <span className="w-full text-[11px] text-destructive">{linkError}</span>
+            <span className="w-full text-[11px] text-destructive" role="alert">
+              {linkError}
+            </span>
           ) : null}
         </div>
       ) : null}
 
       {toolbarState?.inTable ? (
-        <div className="flex flex-wrap items-center gap-1 border-b bg-muted/15 px-2.5 py-1 text-xs">
+        <div
+          aria-label="表格操作工具栏"
+          className="flex flex-wrap items-center gap-1 border-b bg-muted/15 px-2.5 py-1 text-xs"
+          role="toolbar"
+        >
           <span className="mr-1 text-[11px] text-muted-foreground">表格操作：</span>
           <ToolbarButton
             disabled={isDisabled}
@@ -538,7 +577,7 @@ export function RichTextViewer({
     }
   }, [editor, content]);
 
-  if (!content.trim()) {
+  if (!hasMeaningfulHtmlContent(content)) {
     return <p className={cn("text-sm text-muted-foreground", className)}>{emptyText}</p>;
   }
 

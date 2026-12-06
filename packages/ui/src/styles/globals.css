@@ -162,6 +162,14 @@
   line-height: 1.4;
 }
 
+.tiptap-content h4,
+.tiptap-content h5,
+.tiptap-content h6 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 .tiptap-content ul {
   list-style-type: disc;
   padding-left: 1.5rem;

@@ -9,7 +9,48 @@ import { formatDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
 import { NOTICE_INVALIDATE_KEYS, NoticePreviewDialog } from "../system/notice-modals";
 
+const INBOX_PAGE_SIZE = 6;
+
+function NoticeInboxDetailModal({
+  noticeId,
+  open,
+  onOpenChange,
+  onMarkRead,
+  markingRead,
+}: {
+  noticeId: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMarkRead: (id: number) => void;
+  markingRead: boolean;
+}) {
+  const detailQuery = $api.useQuery(
+    "get",
+    "/api/notices/inbox/{id}",
+    {
+      params: { path: { id: noticeId } },
+    },
+    {
+      enabled: open,
+    },
+  );
+
+  return (
+    <NoticePreviewDialog
+      error={detailQuery.isError}
+      loading={detailQuery.isPending}
+      markingRead={markingRead}
+      notice={detailQuery.data ?? null}
+      onMarkRead={() => onMarkRead(noticeId)}
+      onOpenChange={onOpenChange}
+      onRetry={() => void detailQuery.refetch()}
+      open={open}
+    />
+  );
+}
+
 export function NoticeInboxCard() {
+  const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -17,23 +58,12 @@ export function NoticeInboxCard() {
   const inboxQuery = $api.useQuery("get", "/api/notices/inbox", {
     params: {
       query: {
-        page: 1,
-        pageSize: 6,
+        page,
+        pageSize: INBOX_PAGE_SIZE,
         ...(unreadOnly ? { unreadOnly: "true" as const } : {}),
       },
     },
   });
-
-  const detailQuery = $api.useQuery(
-    "get",
-    "/api/notices/inbox/{id}",
-    {
-      params: { path: { id: activeNoticeId ?? 1 } },
-    },
-    {
-      enabled: previewOpen && activeNoticeId !== null,
-    },
-  );
 
   const markReadAction = useApiAction();
 
@@ -52,7 +82,9 @@ export function NoticeInboxCard() {
   };
 
   const items = inboxQuery.data?.items ?? [];
+  const total = inboxQuery.data?.total ?? 0;
   const unreadCount = inboxQuery.data?.unreadCount ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
 
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
@@ -66,7 +98,10 @@ export function NoticeInboxCard() {
 
         <div className="flex items-center gap-1.5">
           <Button
-            onClick={() => setUnreadOnly(false)}
+            onClick={() => {
+              setUnreadOnly(false);
+              setPage(1);
+            }}
             size="xs"
             type="button"
             variant={unreadOnly ? "ghost" : "secondary"}
@@ -74,7 +109,10 @@ export function NoticeInboxCard() {
             全部公告
           </Button>
           <Button
-            onClick={() => setUnreadOnly(true)}
+            onClick={() => {
+              setUnreadOnly(true);
+              setPage(1);
+            }}
             size="xs"
             type="button"
             variant={unreadOnly ? "secondary" : "ghost"}
@@ -87,7 +125,10 @@ export function NoticeInboxCard() {
       {inboxQuery.isPending ? (
         <p className="text-sm text-muted-foreground">正在加载最新通知公告...</p>
       ) : inboxQuery.isError ? (
-        <div className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">
+        <div
+          className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive"
+          role="alert"
+        >
           <span>加载通知公告失败</span>
           <Button
             onClick={() => void inboxQuery.refetch()}
@@ -103,83 +144,106 @@ export function NoticeInboxCard() {
           {unreadOnly ? "暂无未读通知公告" : "暂无已发布的通知公告"}
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border">
-          {items.map((item) => (
-            <li
-              className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/30"
-              key={item.id}
-            >
-              <button
-                className="min-w-0 flex-1 space-y-1 text-left"
-                onClick={() => {
-                  setActiveNoticeId(item.id);
-                  setPreviewOpen(true);
-                }}
-                type="button"
+        <div className="space-y-3">
+          <ul className="divide-y divide-border rounded-lg border">
+            {items.map((item) => (
+              <li
+                className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/30"
+                key={item.id}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  {!item.isRead ? (
+                <button
+                  className="min-w-0 flex-1 space-y-1 text-left"
+                  onClick={() => {
+                    setActiveNoticeId(item.id);
+                    setPreviewOpen(true);
+                  }}
+                  type="button"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!item.isRead ? (
+                      <span
+                        aria-label="未读"
+                        className="inline-block size-2 shrink-0 rounded-full bg-amber-500"
+                      />
+                    ) : null}
+                    <DictTag code={DICT_CODES.NOTICE_TYPE} value={item.noticeType} />
                     <span
-                      aria-label="未读"
-                      className="inline-block size-2 shrink-0 rounded-full bg-amber-500"
-                    />
+                      className={
+                        item.isRead
+                          ? "truncate text-sm text-muted-foreground"
+                          : "truncate text-sm font-medium text-foreground"
+                      }
+                    >
+                      {item.title}
+                    </span>
+                  </div>
+                  {item.excerpt ? (
+                    <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
-                  <DictTag code={DICT_CODES.NOTICE_TYPE} value={item.noticeType} />
-                  <span
-                    className={
-                      item.isRead
-                        ? "truncate text-sm text-muted-foreground"
-                        : "truncate text-sm font-medium text-foreground"
-                    }
-                  >
-                    {item.title}
-                  </span>
-                </div>
-                {item.excerpt ? (
-                  <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
-                ) : null}
-                <p className="text-[11px] text-muted-foreground">
-                  {item.createdByName ?? "系统"}
-                  {item.publishedAt ? ` · ${formatDateTime(item.publishedAt)}` : ""}
-                </p>
-              </button>
+                  <p className="text-[11px] text-muted-foreground">
+                    {item.createdByName ?? "系统"}
+                    {item.publishedAt ? ` · ${formatDateTime(item.publishedAt)}` : ""}
+                  </p>
+                </button>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                {!item.isRead ? (
-                  <Button
-                    disabled={markReadAction.pending}
-                    onClick={() => void handleMarkRead(item.id)}
-                    size="xs"
-                    type="button"
-                    variant="outline"
-                  >
-                    标记已读
-                  </Button>
-                ) : (
-                  <span className="px-1.5 text-[11px] text-muted-foreground">已读</span>
-                )}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {!item.isRead ? (
+                    <Button
+                      disabled={markReadAction.pending}
+                      onClick={() => void handleMarkRead(item.id)}
+                      size="xs"
+                      type="button"
+                      variant="outline"
+                    >
+                      标记已读
+                    </Button>
+                  ) : (
+                    <span className="px-1.5 text-[11px] text-muted-foreground">已读</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                共 {total} 条公告 · 第 {page} / {totalPages} 页
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  disabled={page <= 1 || inboxQuery.isFetching}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  上一页
+                </Button>
+                <Button
+                  disabled={page >= totalPages || inboxQuery.isFetching}
+                  onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  下一页
+                </Button>
               </div>
-            </li>
-          ))}
-        </ul>
+            </div>
+          ) : null}
+        </div>
       )}
 
-      <NoticePreviewDialog
-        error={detailQuery.isError}
-        loading={detailQuery.isPending}
-        markingRead={markReadAction.pending}
-        notice={detailQuery.data ?? null}
-        onMarkRead={
-          activeNoticeId !== null
-            ? () => {
-                void handleMarkRead(activeNoticeId);
-              }
-            : undefined
-        }
-        onOpenChange={setPreviewOpen}
-        onRetry={() => void detailQuery.refetch()}
-        open={previewOpen}
-      />
+      {activeNoticeId !== null ? (
+        <NoticeInboxDetailModal
+          markingRead={markReadAction.pending}
+          noticeId={activeNoticeId}
+          onMarkRead={(id) => void handleMarkRead(id)}
+          onOpenChange={setPreviewOpen}
+          open={previewOpen}
+        />
+      ) : null}
     </section>
   );
 }

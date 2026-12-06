@@ -286,6 +286,23 @@ function NoticesPage() {
         </Can>
       </div>
 
+      {noticesQuery.isError ? (
+        <div
+          className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+          role="alert"
+        >
+          <span>加载通知公告列表失败，请稍后重试。</span>
+          <Button
+            onClick={() => void noticesQuery.refetch()}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            重试
+          </Button>
+        </div>
+      ) : null}
+
       <DataTable
         columns={columns}
         data={notices}

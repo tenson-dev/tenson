@@ -1,4 +1,4 @@
-import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { ERROR_CODES, errorResponseSchema, PERMISSIONS } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
@@ -56,7 +56,7 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     expect(created.publishedAt).toBeNull();
     expect(created.content).toContain("<h2>维护计划</h2>");
     expect(created.content).toContain("<strong>23:00</strong>");
-    expect(created.content).toContain('href="https://status.example.com"');
+    expect(created.content).toContain('href="https://status.example.com/"');
     expect(created.content).toContain('rel="noopener noreferrer"');
     expect(created.content).toContain("<table>");
     expect(created.content).not.toMatch(/<script/i);
@@ -106,12 +106,16 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     expect(detail.isRead).toBe(false);
     expect(detail.content).not.toMatch(/<script/i);
 
-    // 4. Mark as read twice -> idempotent, unreadCount drops to 0, admin readCount becomes 1
+    // 4. Mark as read twice -> idempotent (same readAt), unreadCount drops to 0, admin readCount becomes 1
     const readRes1 = await reader.request(`/api/notices/inbox/${created.id}/read`, {
       method: "POST",
     });
     expect(readRes1.status).toBe(200);
-    const readBody1 = (await readRes1.json()) as { read: boolean; unreadCount: number };
+    const readBody1 = (await readRes1.json()) as {
+      read: boolean;
+      readAt: string;
+      unreadCount: number;
+    };
     expect(readBody1.read).toBe(true);
     expect(readBody1.unreadCount).toBe(0);
 
@@ -119,13 +123,20 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
       method: "POST",
     });
     expect(readRes2.status).toBe(200);
-    expect(((await readRes2.json()) as { unreadCount: number }).unreadCount).toBe(0);
+    const readBody2 = (await readRes2.json()) as { readAt: string; unreadCount: number };
+    expect(readBody2.unreadCount).toBe(0);
+    expect(readBody2.readAt).toBe(readBody1.readAt);
 
     const adminDetail = await admin.request(`/api/notices/${created.id}`);
     expect(adminDetail.status).toBe(200);
     expect(((await adminDetail.json()) as { readCount: number }).readCount).toBe(1);
 
-    // 5. Updating content sanitizes new XSS payload as well
+    // 5. Updating content sanitizes new XSS payload, and emptying published content is rejected (400)
+    const emptyPublishedPatch = await admin.json(`/api/notices/${created.id}`, "PATCH", {
+      content: "<p>   </p>",
+    });
+    expect(emptyPublishedPatch.status).toBe(400);
+
     const patchRes = await admin.json(`/api/notices/${created.id}`, "PATCH", {
       content: '<p>更新说明</p><svg onload="alert(9)"></svg>',
     });
@@ -162,7 +173,11 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     ).toBe(200);
   });
 
-  it("enforces system:notice:* permissions on management routes while keeping inbox accessible to authenticated Users", async () => {
+  it("enforces system:notice:* permissions including separate publish guard, while keeping inbox accessible to authenticated Users", async () => {
+    // Unauthenticated callers receive 401
+    expect((await harness.app.request("/api/notices/inbox")).status).toBe(401);
+    expect((await harness.app.request("/api/notices")).status).toBe(401);
+
     const createUserRes = await admin.json("/api/users", "POST", {
       username: "notice_guest",
       name: "无公告管权用户",
@@ -193,5 +208,48 @@ describe("Spec 04-04 — Notice lifecycle, HTML XSS sanitization, inbox isolatio
     expect((await guest.request("/api/notices/1/publish", { method: "POST" })).status).toBe(403);
     expect((await guest.request("/api/notices/1/revoke", { method: "POST" })).status).toBe(403);
     expect((await guest.request("/api/notices/1", { method: "DELETE" })).status).toBe(403);
+
+    // Role with list/create/update but WITHOUT system:notice:publish can draft but cannot publish/revoke
+    const authorRoleRes = await admin.json("/api/roles", "POST", {
+      code: "notice_drafter",
+      name: "公告起草员",
+      dataScope: "SELF",
+      permissionCodes: [
+        PERMISSIONS.SYSTEM_NOTICE_LIST,
+        PERMISSIONS.SYSTEM_NOTICE_CREATE,
+        PERMISSIONS.SYSTEM_NOTICE_UPDATE,
+      ],
+    });
+    expect(authorRoleRes.status).toBe(201);
+    const authorRole = (await authorRoleRes.json()) as { id: number };
+
+    const createDrafterRes = await admin.json("/api/users", "POST", {
+      username: "notice_drafter_user",
+      name: "公告起草用户",
+      email: "notice_drafter@example.com",
+      password: "Password123!",
+      deptId: rootDeptId,
+      roleIds: [authorRole.id],
+    });
+    expect(createDrafterRes.status).toBe(201);
+    const drafter = await harness.signIn("notice_drafter_user", "Password123!");
+
+    const draftRes = await drafter.json("/api/notices", "POST", {
+      title: "起草员草稿",
+      noticeType: "notice",
+      content: "<p>待审核发布</p>",
+    });
+    expect(draftRes.status).toBe(201);
+    const draft = (await draftRes.json()) as { id: number };
+
+    expect(
+      (await drafter.request(`/api/notices/${draft.id}/publish`, { method: "POST" })).status,
+    ).toBe(403);
+    expect(
+      (await drafter.request(`/api/notices/${draft.id}/revoke`, { method: "POST" })).status,
+    ).toBe(403);
+    expect((await drafter.request(`/api/notices/${draft.id}`, { method: "DELETE" })).status).toBe(
+      403,
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { type Database, schema } from "@workspace/db";
 import { NOTICE_STATUSES, type NoticeStatus, type NoticeType } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { extractNoticePlainText, sanitizeNoticeHtml } from "../../lib/html-sanitizer";
@@ -47,8 +47,11 @@ export interface UpdateNoticeInput {
 }
 
 export function createNoticeService(db: Database) {
-  async function countUnreadPublished(userId: string): Promise<number> {
-    const [result] = await db
+  async function countUnreadPublished(
+    userId: string,
+    executor: Pick<Database, "select"> = db,
+  ): Promise<number> {
+    const [result] = await executor
       .select({ total: count() })
       .from(schema.sysNotices)
       .leftJoin(
@@ -112,17 +115,22 @@ export function createNoticeService(db: Database) {
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn =
-        input.sortBy === "title"
-          ? schema.sysNotices.title
-          : input.sortBy === "publishedAt"
-            ? schema.sysNotices.publishedAt
-            : input.sortBy === "createdAt"
-              ? schema.sysNotices.createdAt
-              : input.sortBy === "id"
-                ? schema.sysNotices.id
-                : schema.sysNotices.updatedAt;
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+      const orderExpr =
+        input.sortBy === "publishedAt"
+          ? input.sortOrder === "asc"
+            ? sql`${schema.sysNotices.publishedAt} ASC NULLS LAST`
+            : sql`${schema.sysNotices.publishedAt} DESC NULLS LAST`
+          : (() => {
+              const sortColumn =
+                input.sortBy === "title"
+                  ? schema.sysNotices.title
+                  : input.sortBy === "createdAt"
+                    ? schema.sysNotices.createdAt
+                    : input.sortBy === "id"
+                      ? schema.sysNotices.id
+                      : schema.sysNotices.updatedAt;
+              return input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+            })();
 
       const [totalResult, rows] = await Promise.all([
         db.select({ total: count() }).from(schema.sysNotices).where(whereClause),
@@ -479,7 +487,7 @@ export function createNoticeService(db: Database) {
       userId: string,
       id: number,
     ): Promise<{ noticeId: number; read: true; readAt: string; unreadCount: number }> {
-      const readAt = await db.transaction(async (tx) => {
+      const { readAt, unreadCount } = await db.transaction(async (tx) => {
         const [publishedNotice] = await tx
           .select({ id: schema.sysNotices.id })
           .from(schema.sysNotices)
@@ -489,6 +497,7 @@ export function createNoticeService(db: Database) {
               eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
             ),
           )
+          .for("share")
           .limit(1);
 
         if (!publishedNotice) {
@@ -516,10 +525,13 @@ export function createNoticeService(db: Database) {
           )
           .limit(1);
 
-        return readRecord?.readAt ?? new Date();
+        const remainingUnread = await countUnreadPublished(userId, tx);
+        return {
+          readAt: readRecord?.readAt ?? new Date(),
+          unreadCount: remainingUnread,
+        };
       });
 
-      const unreadCount = await countUnreadPublished(userId);
       return {
         noticeId: id,
         read: true,

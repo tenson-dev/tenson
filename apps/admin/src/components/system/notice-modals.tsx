@@ -206,7 +206,13 @@ export function NoticePreviewDialog({
   markingRead?: boolean;
 }) {
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog
+      onOpenChange={(next) => {
+        if (!next && markingRead) return;
+        onOpenChange(next);
+      }}
+      open={open}
+    >
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2">
@@ -234,6 +240,8 @@ export function NoticePreviewDialog({
                   ? `发布时间：${formatDateTime(notice.publishedAt)}`
                   : "尚未发布（草稿预览）"}
               </span>
+            ) : error ? (
+              "公告内容加载失败，可能已被撤回或删除"
             ) : (
               "正在加载公告正文..."
             )}
@@ -271,7 +279,13 @@ export function NoticePreviewDialog({
                 {markingRead ? "标记中..." : "标记为已读"}
               </Button>
             ) : null}
-            <Button onClick={() => onOpenChange(false)} size="sm" type="button" variant="outline">
+            <Button
+              disabled={markingRead}
+              onClick={() => onOpenChange(false)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               关闭
             </Button>
           </div>
