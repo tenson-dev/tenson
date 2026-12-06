@@ -52,10 +52,10 @@ export function HeaderNoticeBell() {
         type="button"
         variant="ghost"
       >
-        <HugeiconsIcon className="size-4" icon={Notification02Icon} strokeWidth={2} />
+        <HugeiconsIcon aria-hidden className="size-4" icon={Notification02Icon} strokeWidth={2} />
         {unreadCount > 0 ? (
           <span
-            className="text-destructive-foreground absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold"
+            className="pointer-events-none absolute top-0 right-0 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-destructive px-1 text-[9px] leading-none font-semibold text-white tabular-nums ring-2 ring-card"
             data-testid="notice-unread-badge"
           >
             {unreadCount > 99 ? "99+" : unreadCount}

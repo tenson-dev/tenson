@@ -14,6 +14,7 @@ import {
   ADMIN_MENU_TREE,
   filterMenuTree,
   flattenAuthorizedMenus,
+  MENU_LEAF_ICONS,
   MENU_LEAF_KEYWORDS,
 } from "./menu";
 
@@ -32,7 +33,7 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
 }
 
 describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guard", () => {
-  it("derives ADMIN_MENU_TREE from PERMISSION_CATALOG with complete keyword coverage", () => {
+  it("derives ADMIN_MENU_TREE from PERMISSION_CATALOG with complete keyword and icon coverage", () => {
     const catalogMenus = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU);
     const superFlattened = flattenAuthorizedMenus(
       ADMIN_MENU_TREE,
@@ -50,11 +51,16 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
 
     for (const item of superFlattened) {
       expect(item.keywords.length).toBeGreaterThan(0);
+      expect(Array.isArray(item.icon)).toBe(true);
+      expect(item.icon?.length).toBeGreaterThan(0);
     }
 
-    // Ensure no orphaned keyword entries exist outside PERMISSION_CATALOG
+    // Ensure no orphaned keyword or icon entries exist outside PERMISSION_CATALOG
     const catalogRouteKeys = new Set(catalogMenus.map((entry) => entry.routeKey));
     for (const routeKey of Object.keys(MENU_LEAF_KEYWORDS)) {
+      expect(catalogRouteKeys.has(routeKey)).toBe(true);
+    }
+    for (const routeKey of Object.keys(MENU_LEAF_ICONS)) {
       expect(catalogRouteKeys.has(routeKey)).toBe(true);
     }
   });

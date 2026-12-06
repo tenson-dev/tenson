@@ -98,14 +98,17 @@ function SidebarNav({
       <Link
         className={
           isActive
-            ? "flex items-center rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors"
-            : "flex items-center rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            ? "flex items-center gap-2.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors"
+            : "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         }
         key={item.id}
         onClick={onNavigate}
         to={item.to}
       >
-        {item.label}
+        {item.icon ? (
+          <HugeiconsIcon aria-hidden className="size-4 shrink-0" icon={item.icon} strokeWidth={2} />
+        ) : null}
+        <span className="truncate">{item.label}</span>
       </Link>
     );
   };

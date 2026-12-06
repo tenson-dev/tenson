@@ -94,6 +94,14 @@ export function CommandMenu() {
                     onSelect={() => handleSelect(item.to)}
                     value={item.id}
                   >
+                    {item.icon ? (
+                      <HugeiconsIcon
+                        aria-hidden
+                        className="size-4 text-muted-foreground"
+                        icon={item.icon}
+                        strokeWidth={2}
+                      />
+                    ) : null}
                     <span>{item.label}</span>
                     <CommandShortcut className="font-mono tracking-normal">
                       {item.to}

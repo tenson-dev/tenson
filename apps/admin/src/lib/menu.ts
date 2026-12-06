@@ -1,4 +1,22 @@
 import {
+  Audit01Icon,
+  BookBookmark01Icon,
+  ComponentIcon,
+  DashboardSquare01Icon,
+  DatabaseLightningIcon,
+  FileClockIcon,
+  Login02Icon,
+  Megaphone01Icon,
+  ServerStack01Icon,
+  ShieldUserIcon,
+  SlidersHorizontalIcon,
+  Structure01Icon,
+  TimeScheduleIcon,
+  UserGroupIcon,
+  UserStatusIcon,
+} from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
+import {
   hasPermissions,
   PERMISSION_CATALOG,
   PERMISSION_TYPES,
@@ -8,11 +26,13 @@ import {
 import type { FileRouteTypes } from "../routeTree.gen";
 
 export type AdminRoutePath = FileRouteTypes["to"];
+export type AdminMenuIcon = IconSvgElement;
 
 export interface AdminMenuItem {
   id: string;
   label: string;
   to?: AdminRoutePath;
+  icon?: AdminMenuIcon;
   keywords?: readonly string[];
   requiredPermission?: PermissionCode | readonly PermissionCode[];
   children?: readonly AdminMenuItem[];
@@ -23,6 +43,7 @@ export interface FlattenedMenuItem {
   label: string;
   group: string;
   to: AdminRoutePath;
+  icon?: AdminMenuIcon;
   keywords: readonly string[];
 }
 
@@ -48,6 +69,22 @@ export const MENU_LEAF_KEYWORDS = {
 } as const satisfies Partial<Record<AdminRoutePath, readonly string[]>>;
 
 type MenuLeafRoutePath = keyof typeof MENU_LEAF_KEYWORDS;
+
+export const MENU_LEAF_ICONS = {
+  "/system/departments": Structure01Icon,
+  "/system/roles": ShieldUserIcon,
+  "/system/users": UserGroupIcon,
+  "/system/dictionaries": BookBookmark01Icon,
+  "/system/configs": SlidersHorizontalIcon,
+  "/system/notices": Megaphone01Icon,
+  "/logs/audit": Audit01Icon,
+  "/logs/login": Login02Icon,
+  "/monitor/online": UserStatusIcon,
+  "/monitor/cache": DatabaseLightningIcon,
+  "/monitor/server": ServerStack01Icon,
+  "/monitor/jobs": TimeScheduleIcon,
+  "/monitor/job-logs": FileClockIcon,
+} as const satisfies Record<MenuLeafRoutePath, AdminMenuIcon>;
 
 function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
   return routeKey !== null && Object.hasOwn(MENU_LEAF_KEYWORDS, routeKey);
@@ -85,6 +122,7 @@ function buildAdminMenuTree(): readonly AdminMenuItem[] {
           id: routeKeyToMenuId(menu.routeKey),
           label: menu.name,
           to: menu.routeKey,
+          icon: MENU_LEAF_ICONS[menu.routeKey],
           requiredPermission: menu.code,
           keywords: MENU_LEAF_KEYWORDS[menu.routeKey],
         };
@@ -102,12 +140,14 @@ function buildAdminMenuTree(): readonly AdminMenuItem[] {
       id: "dashboard",
       label: "工作台",
       to: "/",
+      icon: DashboardSquare01Icon,
       keywords: ["首页", "概览", "健康", "dashboard", "home"],
     },
     {
       id: "components",
       label: "组件展示",
       to: "/components",
+      icon: ComponentIcon,
       keywords: ["组件", "示例", "Segmented Control", "Time Input", "DateTimePicker", "File Input"],
     },
     ...derivedGroups,
@@ -165,6 +205,7 @@ export function flattenAuthorizedMenus(
           label: node.label,
           group,
           to: node.to,
+          icon: node.icon,
           keywords: node.keywords ?? [],
         });
       }
