@@ -14,6 +14,7 @@ import {
   type RateLimitTier,
 } from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
+import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
@@ -72,6 +73,7 @@ export interface ApiRuntime {
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
+  eventHub: RealtimeEventHub;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
    * `Session auth -> tiered rate limit -> optional Permission -> atomic Idempotency -> optional Audit Log`.
@@ -85,6 +87,7 @@ export function createApiRuntime(deps: {
   auth: AuthInstance;
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
+  eventHub?: RealtimeEventHub;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
@@ -111,6 +114,7 @@ export function createApiRuntime(deps: {
     redis: deps.redis,
   });
   const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db);
+  const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });
@@ -129,6 +133,7 @@ export function createApiRuntime(deps: {
     authzService: deps.authzService,
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+    eventHub,
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,

@@ -5,6 +5,7 @@ import {
   NOTICE_STATUSES,
   type NoticeStatus,
   type NoticeType,
+  REALTIME_EVENT_TYPES,
   type RichTextDoc,
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
@@ -12,6 +13,7 @@ import {
 import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { RealtimeEventHub } from "../events/hub";
 import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
 
 const EXCERPT_MAX_LENGTH = 160;
@@ -65,7 +67,7 @@ export interface UpdateNoticeInput {
   content?: RichTextDoc;
 }
 
-export function createNoticeService(db: Database) {
+export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
   async function countUnreadPublished(
     userId: string,
     executor: Pick<Database, "select"> = db,
@@ -295,7 +297,7 @@ export function createNoticeService(db: Database) {
     },
 
     async publish(id: number): Promise<NoticeItemDto> {
-      const published = await db.transaction(async (tx) => {
+      const { saved: published, newlyPublished } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
           .from(schema.sysNotices)
@@ -312,7 +314,7 @@ export function createNoticeService(db: Database) {
         }
 
         if (locked.status === NOTICE_STATUSES.PUBLISHED) {
-          return locked;
+          return { saved: locked, newlyPublished: false };
         }
 
         const now = new Date();
@@ -329,8 +331,20 @@ export function createNoticeService(db: Database) {
         if (!saved) {
           throw DomainError.notFound("通知公告不存在");
         }
-        return saved;
+        return { saved, newlyPublished: true };
       });
+
+      if (newlyPublished && published.publishedAt) {
+        await eventHub?.publishBroadcast({
+          type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+          payload: {
+            noticeId: published.id,
+            title: published.title,
+            noticeType: published.noticeType,
+            publishedAt: published.publishedAt.toISOString(),
+          },
+        });
+      }
 
       return hydrateNotice(published);
     },

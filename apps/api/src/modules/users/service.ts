@@ -18,6 +18,8 @@ import {
   isValidPhoneNumber,
   maskPhone,
   normalizePhoneNumber,
+  REALTIME_EVENT_TYPES,
+  SESSION_REVOKE_REASONS,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
@@ -29,6 +31,7 @@ import {
   loadRoleBindingsByRoleId,
   loadUserAuthzSnapshot,
 } from "../authz/service";
+import type { RealtimeEventHub } from "../events/hub";
 import type { SessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
 
@@ -96,6 +99,7 @@ export function createUserService(
   authzService: AuthzService,
   sessionGovernance: SessionGovernanceService,
   fieldCryptoKeyRing: FieldCryptoKeyRing,
+  eventHub?: RealtimeEventHub,
 ) {
   const phoneField = createEncryptedSearchableField({
     keyRing: fieldCryptoKeyRing,
@@ -630,10 +634,20 @@ export function createUserService(
       const target = await assertTargetUserGovernable(input.id, actor);
 
       if (input.banned) {
+        const banReason = input.banReason || "管理员停用";
         await sessionGovernance.banUser({
           headers: input.headers,
           userId: target.id,
-          banReason: input.banReason || "管理员停用",
+          banReason,
+        });
+        await eventHub?.publishToUser(target.id, {
+          type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+          payload: {
+            reason: SESSION_REVOKE_REASONS.USER_BANNED,
+            message: `您的用户已被管理员停用（${banReason}），当前会话已强制下线`,
+            userId: target.id,
+            revokedAt: new Date().toISOString(),
+          },
         });
       } else {
         await sessionGovernance.unbanUser({
@@ -733,6 +747,15 @@ export function createUserService(
         invalidate.user(target.id);
       });
 
+      await eventHub?.publishToUser(target.id, {
+        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+        payload: {
+          reason: SESSION_REVOKE_REASONS.USER_DELETED,
+          message: "您的用户已被管理员删除，当前会话已强制下线",
+          userId: target.id,
+          revokedAt: new Date().toISOString(),
+        },
+      });
       onAuditDiff?.({ before: target, after: null });
       return { deleted: true, id: target.id };
     },

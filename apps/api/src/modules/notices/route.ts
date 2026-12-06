@@ -20,7 +20,7 @@ import { createNoticeService } from "./service";
 
 export function createNoticesRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createNoticeService(runtime.db);
+  const service = createNoticeService(runtime.db, runtime.eventHub);
 
   // Authenticated User inbox routes (registered before /{id})
   const listInboxNoticesRoute = createRoute({

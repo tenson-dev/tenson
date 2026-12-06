@@ -12,6 +12,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { CommandMenu } from "../../components/command-menu";
+import { HeaderNoticeBell } from "../../components/header-notice-bell";
+import { RealtimeProvider } from "../../components/realtime-provider";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { authClient } from "../../lib/auth-client";
@@ -137,6 +139,7 @@ function DashboardShell() {
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
+      <RealtimeProvider sessionId={session.sessionId} />
       {session.impersonatedBy ? (
         <div
           className="border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
@@ -190,6 +193,7 @@ function DashboardShell() {
               </div>
 
               <div className="flex items-center gap-3">
+                <HeaderNoticeBell />
                 <div className="text-right text-xs">
                   <div className="font-medium text-foreground">{session.name}</div>
                   <div className="text-muted-foreground">{session.username ?? session.email}</div>

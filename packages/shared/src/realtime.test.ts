@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+
+import { PERMISSION_CATALOG, PERMISSIONS } from "./permissions";
+import {
+  parseRealtimeEnvelope,
+  parseRealtimeEvent,
+  REALTIME_EVENT_TYPES,
+  SESSION_REVOKE_REASONS,
+} from "./realtime";
+
+describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contracts", () => {
+  it("registers monitor directory and child permissions in PERMISSION_CATALOG with valid parent links", () => {
+    const codeSet = new Set(PERMISSION_CATALOG.map((entry) => entry.code));
+    for (const code of [
+      PERMISSIONS.MONITOR,
+      PERMISSIONS.MONITOR_ONLINE_LIST,
+      PERMISSIONS.MONITOR_ONLINE_REVOKE,
+      PERMISSIONS.MONITOR_CACHE_LIST,
+      PERMISSIONS.MONITOR_CACHE_DELETE,
+      PERMISSIONS.MONITOR_SERVER_VIEW,
+    ]) {
+      expect(codeSet.has(code), `missing ${code} in PERMISSION_CATALOG`).toBe(true);
+    }
+
+    for (const entry of PERMISSION_CATALOG) {
+      if (entry.parentCode !== null) {
+        expect(codeSet.has(entry.parentCode), `invalid parent ${entry.parentCode}`).toBe(true);
+      }
+    }
+  });
+
+  it("parses valid SSE frames and Pub/Sub envelopes for all standard event types", () => {
+    const connected = parseRealtimeEvent(
+      REALTIME_EVENT_TYPES.CONNECTED,
+      JSON.stringify({
+        sessionId: "sess-1",
+        userId: "user-1",
+        connectedAt: "2026-12-06T08:00:00.000Z",
+      }),
+    );
+    expect(connected).toEqual({
+      type: "connected",
+      payload: {
+        sessionId: "sess-1",
+        userId: "user-1",
+        connectedAt: "2026-12-06T08:00:00.000Z",
+      },
+    });
+
+    const revoked = parseRealtimeEvent(
+      REALTIME_EVENT_TYPES.SESSION_REVOKED,
+      JSON.stringify({
+        reason: SESSION_REVOKE_REASONS.USER_BANNED,
+        message: "您的用户已被停用",
+        userId: "user-1",
+        revokedAt: "2026-12-06T08:01:00.000Z",
+      }),
+    );
+    expect(revoked?.type).toBe("session.revoked");
+
+    const notice = parseRealtimeEnvelope(
+      JSON.stringify({
+        type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+        payload: {
+          noticeId: 12,
+          title: "系统升级通知",
+          noticeType: "announcement",
+          publishedAt: "2026-12-06T08:02:00.000Z",
+        },
+      }),
+    );
+    expect(notice).toEqual({
+      type: "notice.published",
+      payload: {
+        noticeId: 12,
+        title: "系统升级通知",
+        noticeType: "announcement",
+        publishedAt: "2026-12-06T08:02:00.000Z",
+      },
+    });
+
+    const exported = parseRealtimeEvent(
+      REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
+      JSON.stringify({
+        jobId: "job-9",
+        fileName: "users.xlsx",
+        downloadUrl: "/api/files/job-9/download",
+        completedAt: "2026-12-06T08:03:00.000Z",
+      }),
+    );
+    expect(exported?.type).toBe("export.completed");
+  });
+
+  it("rejects malformed JSON, unknown event types, and invalid payloads safely", () => {
+    expect(parseRealtimeEvent("session.revoked", "{bad-json")).toBeNull();
+    expect(parseRealtimeEvent("unknown.event", JSON.stringify({ foo: "bar" }))).toBeNull();
+    expect(
+      parseRealtimeEvent(
+        REALTIME_EVENT_TYPES.SESSION_REVOKED,
+        JSON.stringify({ reason: "bogus", message: "x", revokedAt: "2026-12-06T00:00:00Z" }),
+      ),
+    ).toBeNull();
+    expect(
+      parseRealtimeEvent(
+        REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+        JSON.stringify({
+          noticeId: 0,
+          title: "bad",
+          noticeType: "notice",
+          publishedAt: "2026-12-06T00:00:00Z",
+        }),
+      ),
+    ).toBeNull();
+    expect(parseRealtimeEnvelope(JSON.stringify({ type: 123 }))).toBeNull();
+  });
+});
