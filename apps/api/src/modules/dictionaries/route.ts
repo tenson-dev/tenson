@@ -32,7 +32,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/by-code/{code}",
     tags: ["Dictionaries"],
     summary: "Read enabled Dictionary Items by code (Redis-cached, open to authenticated Users)",
-    middleware: runtime.guard(),
+    middleware: runtime.protect(),
     request: { params: dictCodeParamSchema },
     responses: {
       200: {
@@ -48,10 +48,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/refresh-cache",
     tags: ["Dictionaries"],
     summary: "Clear all cached Dictionary entries from Redis",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_REFRESH),
-      runtime.audit("system:dict:refresh-cache"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_REFRESH,
+      audit: "system:dict:refresh-cache",
+    }),
     responses: {
       200: {
         description: "Cleared Redis Dictionary cache keys",
@@ -66,7 +66,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries",
     tags: ["Dictionaries"],
     summary: "List Dictionaries with pagination and filtering",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_DICT_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_DICT_LIST }),
     request: { query: listDictTypesQuerySchema },
     responses: {
       200: {
@@ -82,10 +82,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries",
     tags: ["Dictionaries"],
     summary: "Create a Dictionary",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_CREATE),
-      runtime.audit("system:dict:create"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_CREATE,
+      audit: "system:dict:create",
+    }),
     request: {
       body: {
         required: true,
@@ -106,10 +106,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/{id}",
     tags: ["Dictionaries"],
     summary: "Update a Dictionary and invalidate its Redis cache",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_UPDATE),
-      runtime.audit("system:dict:update"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_UPDATE,
+      audit: "system:dict:update",
+    }),
     request: {
       params: dictTypeIdParamSchema,
       body: {
@@ -131,10 +131,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/{id}",
     tags: ["Dictionaries"],
     summary: "Delete an empty Dictionary",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_DELETE),
-      runtime.audit("system:dict:delete"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_DELETE,
+      audit: "system:dict:delete",
+    }),
     request: { params: dictTypeIdParamSchema },
     responses: {
       200: {
@@ -150,7 +150,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/{typeId}/items",
     tags: ["Dictionaries"],
     summary: "List all Dictionary Items for a Dictionary",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_DICT_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_DICT_LIST }),
     request: { params: dictItemsTypeIdParamSchema },
     responses: {
       200: {
@@ -166,10 +166,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/{typeId}/items",
     tags: ["Dictionaries"],
     summary: "Create a Dictionary Item and invalidate parent Dictionary cache",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_CREATE),
-      runtime.audit("system:dict:item:create"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_CREATE,
+      audit: "system:dict:item:create",
+    }),
     request: {
       params: dictItemsTypeIdParamSchema,
       body: {
@@ -191,10 +191,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/{typeId}/items/{itemId}",
     tags: ["Dictionaries"],
     summary: "Update a Dictionary Item and invalidate parent Dictionary cache",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_UPDATE),
-      runtime.audit("system:dict:item:update"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_UPDATE,
+      audit: "system:dict:item:update",
+    }),
     request: {
       params: dictItemIdParamSchema,
       body: {
@@ -216,10 +216,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     path: "/api/dictionaries/{typeId}/items/{itemId}",
     tags: ["Dictionaries"],
     summary: "Delete a Dictionary Item and invalidate parent Dictionary cache",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_DICT_DELETE),
-      runtime.audit("system:dict:item:delete"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_DICT_DELETE,
+      audit: "system:dict:item:delete",
+    }),
     request: { params: dictItemIdParamSchema },
     responses: {
       200: {

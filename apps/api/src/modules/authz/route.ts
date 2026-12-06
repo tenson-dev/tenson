@@ -13,7 +13,7 @@ export function createAuthzRoute(runtime: ApiRuntime) {
     path: "/api/authz/me",
     tags: ["Authz"],
     summary: "Get current authenticated User's effective Authorization Snapshot",
-    middleware: runtime.guard(),
+    middleware: runtime.protect(),
     responses: {
       200: {
         description: "Effective Permissions, Department summary, and Data Scope rules",

@@ -22,7 +22,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
     path: "/api/logs/audit",
     tags: ["Logs"],
     summary: "Paginated Audit Log search with actor, Impersonation, action, and date range filters",
-    middleware: runtime.guard(PERMISSIONS.LOG_AUDIT_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.LOG_AUDIT_LIST }),
     request: { query: listAuditLogsQuerySchema },
     responses: {
       200: {
@@ -38,7 +38,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
     path: "/api/logs/audit/{id}",
     tags: ["Logs"],
     summary: "Get Audit Log detail including redacted request payload and before/after Diff",
-    middleware: runtime.guard(PERMISSIONS.LOG_AUDIT_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.LOG_AUDIT_LIST }),
     request: { params: auditLogIdParamSchema },
     responses: {
       200: {
@@ -54,7 +54,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
     path: "/api/logs/login",
     tags: ["Logs"],
     summary: "Paginated Login Log search with username/IP keyword, status, and date range filters",
-    middleware: runtime.guard(PERMISSIONS.LOG_LOGIN_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.LOG_LOGIN_LIST }),
     request: { query: listLoginLogsQuerySchema },
     responses: {
       200: {

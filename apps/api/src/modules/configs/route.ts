@@ -27,7 +27,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/by-key/{key}",
     tags: ["Configs"],
     summary: "Read a System Config value by key (Redis-cached)",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_CONFIG_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_CONFIG_LIST }),
     request: { params: configKeyParamSchema },
     responses: {
       200: {
@@ -43,10 +43,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/refresh-cache",
     tags: ["Configs"],
     summary: "Clear all cached System Config entries from Redis",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
-      runtime.audit("system:config:refresh-cache"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_CONFIG_UPDATE,
+      audit: "system:config:refresh-cache",
+    }),
     responses: {
       200: {
         description: "Cleared Redis System Config cache keys",
@@ -61,7 +61,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs",
     tags: ["Configs"],
     summary: "List System Configs with pagination and filtering",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_CONFIG_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_CONFIG_LIST }),
     request: { query: listConfigsQuerySchema },
     responses: {
       200: {
@@ -77,10 +77,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs",
     tags: ["Configs"],
     summary: "Create a System Config",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_CREATE),
-      runtime.audit("system:config:create"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_CONFIG_CREATE,
+      audit: "system:config:create",
+    }),
     request: {
       body: {
         required: true,
@@ -101,10 +101,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/{id}",
     tags: ["Configs"],
     summary: "Update a System Config and invalidate its Redis cache",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_UPDATE),
-      runtime.audit("system:config:update", { failClosedRequestFields: ["configValue"] }),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_CONFIG_UPDATE,
+      audit: { action: "system:config:update", failClosedRequestFields: ["configValue"] },
+    }),
     request: {
       params: configIdParamSchema,
       body: {
@@ -126,10 +126,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     path: "/api/configs/{id}",
     tags: ["Configs"],
     summary: "Delete a non-built-in System Config and invalidate its Redis cache",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_CONFIG_DELETE),
-      runtime.audit("system:config:delete"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_CONFIG_DELETE,
+      audit: "system:config:delete",
+    }),
     request: { params: configIdParamSchema },
     responses: {
       200: {

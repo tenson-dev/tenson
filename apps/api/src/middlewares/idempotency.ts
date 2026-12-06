@@ -1,13 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
 import { ERROR_CODES } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 
-import type { AppBindings } from "../lib/openapi";
+import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,128}$/;
@@ -55,7 +54,6 @@ type IdempotencyRecord = PendingIdempotencyRecord | CompletedIdempotencyRecord;
 
 export interface CreateIdempotencyMiddlewareOptions {
   redis: Redis;
-  trustedProxies?: string[];
   pendingTtlSeconds?: number;
   completedTtlSeconds?: number;
 }
@@ -98,7 +96,6 @@ function parseIdempotencyRecord(raw: string): IdempotencyRecord | null {
 export function createIdempotencyMiddleware(
   options: CreateIdempotencyMiddlewareOptions,
 ): MiddlewareHandler<AppBindings> {
-  const trustedProxies = options.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
   const pendingTtlSeconds = Math.max(5, options.pendingTtlSeconds ?? 30);
   const completedTtlSeconds = Math.max(10, options.completedTtlSeconds ?? 300);
 
@@ -175,9 +172,7 @@ export function createIdempotencyMiddleware(
 
     const bodyHash = hashBodyBytes(bodyBuffer);
 
-    const auth = c.get("auth");
-    const ip = extractClientIp(c.req.raw.headers, trustedProxies) ?? "unknown";
-    const actorScope = auth?.userId ? `u:${auth.userId}` : `ip:${ip}`;
+    const actorScope = resolveActorScopeKey(c);
     const keyFingerprint = createHash("sha256")
       .update(`${actorScope}|${method}|${c.req.path}|${idempotencyKey}`)
       .digest("hex");

@@ -1,6 +1,8 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
 import { type AuthzSnapshot, ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
 import type { ErrorResponse } from "@workspace/shared";
+import type { Context } from "hono";
 
 import type { AuthContext } from "../middlewares/auth";
 
@@ -31,10 +33,35 @@ export interface AuditDiffCapture {
 export interface AppBindings {
   Variables: {
     requestId: string;
+    clientIp?: string | null;
     auth?: AuthContext;
     authz?: AuthzSnapshot;
     auditDiff?: AuditDiffCapture;
   };
+}
+
+/**
+ * Returns the once-resolved client IP stored by `app.ts`, falling back to trusted-proxy header
+ * extraction only when a middleware is invoked in an isolated unit-test app.
+ */
+export function resolveRequestClientIp(c: Context<AppBindings>): string | null {
+  const cached = c.get("clientIp");
+  if (cached !== undefined) {
+    return cached;
+  }
+  return extractClientIp(c.req.raw.headers, [...DEFAULT_TRUSTED_PROXIES]);
+}
+
+/**
+ * Resolves the canonical per-actor bucket key (`u:<userId>` when authenticated, `ip:<clientIp>`
+ * otherwise), shared across rate-limiting and idempotency middlewares.
+ */
+export function resolveActorScopeKey(c: Context<AppBindings>): string {
+  const auth = c.get("auth");
+  if (auth?.userId) {
+    return `u:${auth.userId}`;
+  }
+  return `ip:${resolveRequestClientIp(c) ?? "unknown"}`;
 }
 
 export const OPENAPI_DOCUMENT_CONFIG = {

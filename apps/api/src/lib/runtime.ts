@@ -8,7 +8,11 @@ import { type AuditRouteOptions, createAuditMiddlewareFactory } from "../middlew
 import { createAuthMiddleware } from "../middlewares/auth";
 import { createIdempotencyMiddleware } from "../middlewares/idempotency";
 import { requirePermission } from "../middlewares/permission";
-import { type ApiRateLimitConfig, createRateLimitMiddleware } from "../middlewares/rate-limit";
+import {
+  type ApiRateLimitConfig,
+  createRateLimitFactory,
+  type RateLimitTier,
+} from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
 import {
   createSessionGovernanceService,
@@ -48,6 +52,19 @@ export function errorResponses<const T extends readonly ApiErrorStatus[]>(
   return entries;
 }
 
+export interface RouteSecurityPolicy {
+  /** Optional declarative Permission code(s) required after Session auth. */
+  permission?: PermissionCode | readonly PermissionCode[];
+  /** Multi-permission matching mode (defaults to `"ALL"`). */
+  mode?: PermissionCheckMode;
+  /** Optional Audit Log action string or `{ action, failClosedRequestFields }` config. */
+  audit?: string | ({ action: string } & AuditRouteOptions);
+  /** Explicit rate-limit tier override (defaults to `"mutation"` on writes, `"general"` on reads). */
+  rateTier?: RateLimitTier;
+  /** Allow an active Impersonation Session to escape even if the target User is disabled. */
+  allowImpersonationEscape?: boolean;
+}
+
 export interface ApiRuntime {
   db: Database;
   redis: Redis;
@@ -56,24 +73,10 @@ export interface ApiRuntime {
   sessionGovernance: SessionGovernanceService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /**
-   * Builds route-local middleware (`RouteConfig.middleware`) that runs Session auth followed by
-   * optional declarative Permission enforcement strictly before Zod validation, eliminating
-   * detached `router.use` path/method duplication and `{id}`/`:id` drift.
+   * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
+   * `Session auth -> tiered rate limit -> optional Permission -> atomic Idempotency -> optional Audit Log`.
    */
-  guard: (
-    permission?: PermissionCode | readonly PermissionCode[],
-    mode?: PermissionCheckMode,
-  ) => MiddlewareHandler<AppBindings>[];
-  /**
-   * Auth middleware allowing an active Impersonation Session to escape via stop-impersonating
-   * even if the impersonated target User has been disabled.
-   */
-  impersonationEscapeGuard: () => MiddlewareHandler<AppBindings>[];
-  /**
-   * Route-local Audit Log middleware recording actor, Impersonation operator, redacted request,
-   * optional core-entity before/after Diff, duration, status code, and source IP into `sys_audit_logs`.
-   */
-  audit: (action: string, options?: AuditRouteOptions) => MiddlewareHandler<AppBindings>;
+  protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
 
 export function createApiRuntime(deps: {
@@ -82,7 +85,6 @@ export function createApiRuntime(deps: {
   auth: AuthInstance;
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
-  trustedProxies?: string[];
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
@@ -96,20 +98,29 @@ export function createApiRuntime(deps: {
     authzService: deps.authzService,
     allowBannedWhenImpersonating: true,
   });
-  const rateLimitMiddleware = createRateLimitMiddleware({
+  const rateLimitFactory = createRateLimitFactory({
     redis: deps.redis,
     config: deps.rateLimit,
-    trustedProxies: deps.trustedProxies,
   });
+  const defaultRateLimitMiddleware = rateLimitFactory();
+  const sensitiveRateLimitMiddleware = rateLimitFactory("sensitive");
+  const generalRateLimitMiddleware = rateLimitFactory("general");
+  const mutationRateLimitMiddleware = rateLimitFactory("mutation");
+
   const idempotencyMiddleware = createIdempotencyMiddleware({
     redis: deps.redis,
-    trustedProxies: deps.trustedProxies,
   });
   const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db);
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
-    trustedProxies: deps.trustedProxies,
   });
+
+  function resolveRateLimit(tier?: RateLimitTier): MiddlewareHandler<AppBindings> {
+    if (tier === "sensitive") return sensitiveRateLimitMiddleware;
+    if (tier === "mutation") return mutationRateLimitMiddleware;
+    if (tier === "general") return generalRateLimitMiddleware;
+    return defaultRateLimitMiddleware;
+  }
 
   return {
     db: deps.db,
@@ -118,22 +129,28 @@ export function createApiRuntime(deps: {
     authzService: deps.authzService,
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-    guard(permission, mode = "ALL") {
-      if (!permission) {
-        return [authMiddleware, rateLimitMiddleware, idempotencyMiddleware];
-      }
-      return [
-        authMiddleware,
-        rateLimitMiddleware,
-        requirePermission(permission, mode),
-        idempotencyMiddleware,
+    protect(policy: RouteSecurityPolicy = {}) {
+      const middlewares: MiddlewareHandler<AppBindings>[] = [
+        policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
+        resolveRateLimit(policy.rateTier),
       ];
-    },
-    impersonationEscapeGuard() {
-      return [impersonationEscapeAuthMiddleware, rateLimitMiddleware, idempotencyMiddleware];
-    },
-    audit(action, options) {
-      return auditFactory(action, options);
+
+      if (policy.permission) {
+        middlewares.push(requirePermission(policy.permission, policy.mode ?? "ALL"));
+      }
+
+      middlewares.push(idempotencyMiddleware);
+
+      if (policy.audit) {
+        if (typeof policy.audit === "string") {
+          middlewares.push(auditFactory(policy.audit));
+        } else {
+          const { action, ...auditOptions } = policy.audit;
+          middlewares.push(auditFactory(action, auditOptions));
+        }
+      }
+
+      return middlewares;
     },
   };
 }

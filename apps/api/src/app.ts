@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { Scalar } from "@scalar/hono-api-reference";
-import type { AuthInstance } from "@workspace/auth/server";
+import {
+  type AuthInstance,
+  DEFAULT_TRUSTED_PROXIES,
+  extractClientIp,
+} from "@workspace/auth/server";
 import {
   createDb,
   createFieldCryptoKeyRing,
@@ -16,7 +20,7 @@ import type { Pool } from "pg";
 import { resolveHttpError } from "./lib/errors";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createApiRuntime } from "./lib/runtime";
-import { type ApiRateLimitConfig, createRateLimitMiddleware } from "./middlewares/rate-limit";
+import { type ApiRateLimitConfig, createRateLimitFactory } from "./middlewares/rate-limit";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
@@ -61,20 +65,19 @@ export function createApp(deps: AppDeps) {
         primaryKeyHex: FALLBACK_NON_PROD_ENCRYPTION_KEY,
       });
     })();
+  const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
   const runtime = createApiRuntime({
     db,
     redis: deps.redis,
     auth: deps.auth,
     authzService,
     fieldCryptoKeyRing,
-    trustedProxies: deps.trustedProxies,
     rateLimit: deps.rateLimit,
   });
-  const publicRateLimit = createRateLimitMiddleware({
+  const publicRateLimit = createRateLimitFactory({
     redis: deps.redis,
     config: deps.rateLimit,
-    trustedProxies: deps.trustedProxies,
-  });
+  })("general");
 
   const apiSecureHeaders = secureHeaders({
     xContentTypeOptions: "nosniff",
@@ -109,6 +112,7 @@ export function createApp(deps: AppDeps) {
   app.use("*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? randomUUID();
     c.set("requestId", requestId);
+    c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies));
     c.header("X-Request-Id", requestId);
     await next();
   });

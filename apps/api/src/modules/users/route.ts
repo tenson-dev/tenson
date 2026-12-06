@@ -39,7 +39,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users",
     tags: ["Users"],
     summary: "Paginated User list filtered by Department subtree and five-level Data Scope",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
     request: { query: userListQuerySchema },
     responses: {
       200: {
@@ -55,7 +55,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}",
     tags: ["Users"],
     summary: "Get User detail within caller's Data Scope",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_USER_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
     request: { params: userIdParamSchema },
     responses: {
       200: {
@@ -71,10 +71,11 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/phone",
     tags: ["Users"],
     summary: "Reveal decrypted plaintext phone for a User within Data Scope (audited)",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_VIEW_PHONE),
-      runtime.audit("system:user:view-phone"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_VIEW_PHONE,
+      rateTier: "sensitive",
+      audit: "system:user:view-phone",
+    }),
     request: { params: userIdParamSchema },
     responses: {
       200: {
@@ -90,10 +91,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users",
     tags: ["Users"],
     summary: "Create a User assigned to a required Department and Roles",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_CREATE),
-      runtime.audit("system:user:create"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_CREATE,
+      audit: "system:user:create",
+    }),
     request: {
       body: {
         required: true,
@@ -115,10 +116,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     tags: ["Users"],
     summary:
       "Update User profile, transfer Department, or reassign Roles with immediate authz refresh",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_UPDATE),
-      runtime.audit("system:user:update"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_UPDATE,
+      audit: "system:user:update",
+    }),
     request: {
       params: userIdParamSchema,
       body: {
@@ -140,10 +141,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/status",
     tags: ["Users"],
     summary: "Enable or disable (ban) a User with zero-delay Session revocation",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_UPDATE),
-      runtime.audit("system:user:status"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_UPDATE,
+      audit: "system:user:status",
+    }),
     request: {
       params: userIdParamSchema,
       body: {
@@ -165,10 +166,11 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/reset-password",
     tags: ["Users"],
     summary: "Reset a User's password via Better Auth server API",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD),
-      runtime.audit("system:user:reset-password"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
+      rateTier: "sensitive",
+      audit: "system:user:reset-password",
+    }),
     request: {
       params: userIdParamSchema,
       body: {
@@ -190,10 +192,11 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}/impersonate",
     tags: ["Users"],
     summary: "Start an audited Impersonation Session as the target User",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_IMPERSONATE),
-      runtime.audit("system:user:impersonate"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_IMPERSONATE,
+      rateTier: "sensitive",
+      audit: "system:user:impersonate",
+    }),
     request: { params: userIdParamSchema },
     responses: {
       200: {
@@ -209,10 +212,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     path: "/api/users/{id}",
     tags: ["Users"],
     summary: "Delete a User within caller's Data Scope and immediately revoke Sessions",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_USER_DELETE),
-      runtime.audit("system:user:delete"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_DELETE,
+      audit: "system:user:delete",
+    }),
     request: { params: userIdParamSchema },
     responses: {
       200: {

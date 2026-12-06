@@ -15,10 +15,11 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     path: "/api/sessions/stop-impersonating",
     tags: ["Sessions"],
     summary: "Stop active Impersonation and restore original operator Session",
-    middleware: [
-      ...runtime.impersonationEscapeGuard(),
-      runtime.audit("system:session:stop-impersonating"),
-    ],
+    middleware: runtime.protect({
+      allowImpersonationEscape: true,
+      rateTier: "sensitive",
+      audit: "system:session:stop-impersonating",
+    }),
     responses: {
       200: {
         description: "Impersonation stopped and original Session restored",

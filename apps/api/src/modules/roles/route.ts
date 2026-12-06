@@ -39,7 +39,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/permissions",
     tags: ["Roles"],
     summary: "List read-only code-owned Permission catalog tree items",
-    middleware: runtime.guard(PERMISSION_CATALOG_READ_PERMISSIONS, "ANY"),
+    middleware: runtime.protect({ permission: PERMISSION_CATALOG_READ_PERMISSIONS, mode: "ANY" }),
     responses: {
       200: {
         description: "Permission catalog list",
@@ -54,7 +54,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles",
     tags: ["Roles"],
     summary: "Paginated Role list with Permissions and Data Scope metadata",
-    middleware: runtime.guard(ROLE_LIST_READ_PERMISSIONS, "ANY"),
+    middleware: runtime.protect({ permission: ROLE_LIST_READ_PERMISSIONS, mode: "ANY" }),
     request: { query: roleListQuerySchema },
     responses: {
       200: {
@@ -70,7 +70,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles/{id}",
     tags: ["Roles"],
     summary: "Get Role detail by ID",
-    middleware: runtime.guard(PERMISSIONS.SYSTEM_ROLE_LIST),
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_ROLE_LIST }),
     request: { params: roleIdParamSchema },
     responses: {
       200: {
@@ -86,10 +86,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles",
     tags: ["Roles"],
     summary: "Create a Role with Permissions and five-level Data Scope",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_ROLE_CREATE),
-      runtime.audit("system:role:create"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_ROLE_CREATE,
+      audit: "system:role:create",
+    }),
     request: {
       body: {
         required: true,
@@ -110,10 +110,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles/{id}",
     tags: ["Roles"],
     summary: "Update a Role and immediately invalidate affected Users' Authorization Snapshots",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_ROLE_UPDATE),
-      runtime.audit("system:role:update"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_ROLE_UPDATE,
+      audit: "system:role:update",
+    }),
     request: {
       params: roleIdParamSchema,
       body: {
@@ -135,10 +135,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     path: "/api/roles/{id}",
     tags: ["Roles"],
     summary: "Delete an unassigned non-built-in Role",
-    middleware: [
-      ...runtime.guard(PERMISSIONS.SYSTEM_ROLE_DELETE),
-      runtime.audit("system:role:delete"),
-    ],
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_ROLE_DELETE,
+      audit: "system:role:delete",
+    }),
     request: { params: roleIdParamSchema },
     responses: {
       200: {

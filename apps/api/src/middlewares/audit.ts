@@ -1,13 +1,12 @@
 import { isIP } from "node:net";
 
-import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
 import { type AuditLogPayload, type Database, schema } from "@workspace/db";
 import { REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { resolveHttpError } from "../lib/errors";
-import type { AppBindings, AuditDiffCapture } from "../lib/openapi";
+import { type AppBindings, type AuditDiffCapture, resolveRequestClientIp } from "../lib/openapi";
 
 const MAX_AUDIT_BODY_BYTES = 65_536;
 
@@ -134,14 +133,11 @@ export function applyRequestRedactionDirectives(
 
 export interface CreateAuditMiddlewareFactoryOptions {
   db: Database;
-  trustedProxies?: string[];
 }
 
 export function createAuditMiddlewareFactory(
   options: CreateAuditMiddlewareFactoryOptions,
 ): (action: string, routeOptions?: AuditRouteOptions) => MiddlewareHandler<AppBindings> {
-  const trustedProxies = options.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
-
   return (action: string, routeOptions?: AuditRouteOptions) =>
     createMiddleware<AppBindings>(async (c, next) => {
       const startedAt = Date.now();
@@ -160,7 +156,7 @@ export function createAuditMiddlewareFactory(
           caughtError !== undefined ? resolveHttpError(caughtError).status : (c.res?.status ?? 200);
         const actor = actorBefore ?? c.get("auth");
         const diff = c.get("auditDiff");
-        const ip = normalizePgInet(extractClientIp(c.req.raw.headers, trustedProxies));
+        const ip = normalizePgInet(resolveRequestClientIp(c));
 
         const rawPayload: Record<string, unknown> = {};
         if (rawRequestBody !== undefined) {
