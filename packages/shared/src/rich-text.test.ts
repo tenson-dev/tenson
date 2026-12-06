@@ -175,6 +175,71 @@ describe("Spec 04-04 — Shared Tiptap JSON AST validator & plain-text extractor
     ).toThrow(RichTextValidationError);
   });
 
+  it("preserves task completion, text alignment and resized columns through notice storage", () => {
+    const input: RichTextDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 6, textAlign: "right" },
+          content: [{ type: "text", text: "旧公告标题" }],
+        },
+        {
+          type: "taskList",
+          content: [
+            {
+              type: "taskItem",
+              attrs: { checked: true },
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { textAlign: "center" },
+                  content: [{ type: "text", text: "已完成" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableCell",
+                  attrs: { colspan: 2, colwidth: [184, 0] },
+                  content: [{ type: "paragraph" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(validateAndSanitizeRichTextDoc(input)).toEqual(input);
+    expect(extractRichTextPlainText(input)).toBe("旧公告标题 已完成");
+  });
+
+  it("discards formatting attributes that do not match the editor schema", () => {
+    const sanitized = validateAndSanitizeRichTextDoc({
+      type: "doc",
+      content: [
+        { type: "paragraph", attrs: { textAlign: "inherit", style: "color: red" } },
+        { type: "taskItem", attrs: { checked: "true" } },
+        { type: "tableCell", attrs: { colspan: 2, colwidth: [160] } },
+        { type: "tableCell", attrs: { colwidth: [Number.NaN] } },
+      ],
+    });
+    expect(sanitized.content).toEqual([
+      { type: "paragraph" },
+      { type: "taskItem" },
+      { type: "tableCell", attrs: { colspan: 2 } },
+      { type: "tableCell" },
+    ]);
+  });
+
   it("extracts plain text cleanly across blocks with raw special characters preserved unescaped", () => {
     expect(hasMeaningfulRichTextContent(EMPTY_RICH_TEXT_DOC)).toBe(false);
     const doc: RichTextDoc = {

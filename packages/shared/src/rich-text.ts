@@ -29,11 +29,12 @@ export const RICH_TEXT_LIMITS = {
 } as const;
 
 const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+const TEXT_ALIGNMENTS = new Set(["left", "center", "right", "justify"]);
 const CODE_LANGUAGE_PATTERN = /^[a-z0-9_-]{1,32}$/i;
 
 const CONTAINER_ONLY_NODES = new Set([
-  "paragraph",
   "bulletList",
+  "taskList",
   "listItem",
   "blockquote",
   "table",
@@ -47,6 +48,7 @@ const BLOCK_SEPARATOR_NODES = new Set([
   "paragraph",
   "heading",
   "listItem",
+  "taskItem",
   "blockquote",
   "codeBlock",
   "tableRow",
@@ -79,6 +81,10 @@ export function normalizeSafeRichTextUrl(raw: unknown): string | null {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function sanitizeTextAlignment(raw: unknown): string | undefined {
+  return typeof raw === "string" && TEXT_ALIGNMENTS.has(raw) ? raw : undefined;
 }
 
 function clampSpan(raw: unknown): number | undefined {
@@ -179,15 +185,27 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
     return raw.content.map((child) => sanitizeNode(child, depth + 1, counters));
   };
 
-  if (CONTAINER_ONLY_NODES.has(type)) {
+  const attrs = isPlainRecord(raw.attrs) ? raw.attrs : undefined;
+
+  if (type === "paragraph" || CONTAINER_ONLY_NODES.has(type)) {
+    const textAlign = type === "paragraph" ? sanitizeTextAlignment(attrs?.textAlign) : undefined;
     const content = sanitizeChildren();
     return {
       type,
+      ...(textAlign ? { attrs: { textAlign } } : {}),
       ...(content ? { content } : {}),
     };
   }
 
-  const attrs = isPlainRecord(raw.attrs) ? raw.attrs : undefined;
+  if (type === "taskItem") {
+    const checked = attrs?.checked;
+    const content = sanitizeChildren();
+    return {
+      type,
+      ...(typeof checked === "boolean" ? { attrs: { checked } } : {}),
+      ...(content ? { content } : {}),
+    };
+  }
 
   if (type === "heading") {
     const rawLevel = attrs?.level ?? 2;
@@ -199,10 +217,11 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
     ) {
       throw new RichTextValidationError("标题级别必须为 1 到 6 的整数");
     }
+    const textAlign = sanitizeTextAlignment(attrs?.textAlign);
     const content = sanitizeChildren();
     return {
       type: "heading",
-      attrs: { level: rawLevel },
+      attrs: { level: rawLevel, ...(textAlign ? { textAlign } : {}) },
       ...(content ? { content } : {}),
     };
   }
@@ -254,6 +273,17 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
     const rowspan = clampSpan(attrs?.rowspan);
     if (colspan && colspan > 1) nextAttrs.colspan = colspan;
     if (rowspan && rowspan > 1) nextAttrs.rowspan = rowspan;
+    const colwidth = attrs?.colwidth;
+    // A merged cell stores one width per covered column; zero denotes an unset width.
+    if (
+      Array.isArray(colwidth) &&
+      colwidth.length === (colspan ?? 1) &&
+      colwidth.every(
+        (width: unknown) => typeof width === "number" && Number.isSafeInteger(width) && width >= 0,
+      )
+    ) {
+      nextAttrs.colwidth = colwidth;
+    }
     const content = sanitizeChildren();
     return {
       type,

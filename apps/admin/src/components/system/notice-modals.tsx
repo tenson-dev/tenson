@@ -6,6 +6,8 @@ import {
   NOTICE_TYPES,
   type NoticeType,
   type RichTextDoc,
+  RichTextValidationError,
+  validateAndSanitizeRichTextDoc,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -16,8 +18,13 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { RichTextEditor, RichTextViewer } from "@workspace/ui/components/rich-text-editor";
+import {
+  type JSONContent,
+  RichTextEditor,
+  RichTextViewer,
+} from "@workspace/ui/components/rich-text-editor";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -46,7 +53,7 @@ export function NoticeFormDialog({
   const [noticeType, setNoticeType] = useState<NoticeType>(
     editing?.noticeType ?? NOTICE_TYPES.NOTICE,
   );
-  const [content, setContent] = useState<RichTextDoc>(editing?.content ?? EMPTY_RICH_TEXT_DOC);
+  const [content, setContent] = useState<JSONContent>(editing?.content ?? EMPTY_RICH_TEXT_DOC);
   const action = useApiAction();
   const mountedRef = useRef(true);
 
@@ -59,16 +66,23 @@ export function NoticeFormDialog({
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    let document: RichTextDoc;
+    try {
+      document = validateAndSanitizeRichTextDoc(content);
+    } catch (error) {
+      if (error instanceof RichTextValidationError) {
+        toast.error(error.message);
+        return;
+      }
+      throw error;
+    }
+    const body = { title: title.trim(), noticeType, content: document };
     const ok = editing
       ? await action.run(
           () =>
             apiFetchClient.PATCH("/api/notices/{id}", {
               params: { path: { id: editing.id } },
-              body: {
-                title: title.trim(),
-                noticeType,
-                content,
-              },
+              body,
             }),
           {
             fallbackError: "更新通知公告失败",
@@ -79,11 +93,7 @@ export function NoticeFormDialog({
       : await action.run(
           () =>
             apiFetchClient.POST("/api/notices", {
-              body: {
-                title: title.trim(),
-                noticeType,
-                content,
-              },
+              body,
             }),
           {
             fallbackError: "创建草稿失败",
@@ -152,11 +162,10 @@ export function NoticeFormDialog({
           <div className="space-y-1.5">
             <span className="text-xs font-medium">公告正文</span>
             <RichTextEditor
-              ariaLabel="公告正文富文本编辑器"
               disabled={action.pending}
-              minHeightClassName="min-h-64"
+              label="公告正文富文本编辑器"
               onChange={setContent}
-              placeholder="输入通知或公告正文，支持使用上方工具栏插入标题、列表、链接、代码块或表格..."
+              placeholder="输入正文，或键入 / 插入内容…"
               value={content}
             />
           </div>
