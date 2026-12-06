@@ -693,21 +693,10 @@ export function createUserService(
             source: tx,
           });
 
-          const sessions = await tx
-            .select({
-              id: schema.session.id,
-              token: schema.session.token,
-              userId: schema.session.userId,
-              impersonatedBy: schema.session.impersonatedBy,
-              expiresAt: schema.session.expiresAt,
-            })
-            .from(schema.session)
-            .where(
-              or(
-                eq(schema.session.userId, governableTarget.id),
-                eq(schema.session.impersonatedBy, governableTarget.id),
-              ),
-            );
+          const capturedSessions = await sessionGovernance.captureSessionsForUserDeletion(
+            tx,
+            governableTarget.id,
+          );
 
           await tx
             .delete(schema.sysUserRoles)
@@ -725,15 +714,14 @@ export function createUserService(
           }
 
           invalidate.user(governableTarget.id);
-          return { target: governableTarget, capturedSessions: sessions };
+          return { target: governableTarget, capturedSessions };
         },
       );
 
       recordAuditDiff({ before: target, after: null });
       await sessionGovernance.purgeDeletedUserSessions({
         headers: input.headers,
-        userId: target.id,
-        sessions: capturedSessions,
+        snapshot: capturedSessions,
         reason: SESSION_REVOKE_REASONS.USER_DELETED,
         message: "您的用户已被管理员删除，当前会话已强制下线",
       });

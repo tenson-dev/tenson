@@ -350,8 +350,6 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
   };
 }
 
-export const parseEnv = parseApiEnv;
-
 export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerEnv {
   const result = workerEnvSchema.safeParse(raw);
   if (!result.success) {

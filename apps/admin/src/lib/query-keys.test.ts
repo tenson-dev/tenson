@@ -19,7 +19,12 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(INVALIDATE_SCOPES.departments).toContainEqual(["get", "/api/departments"]);
     expect(INVALIDATE_SCOPES.departments).toContainEqual(AUTHZ_QUERY_KEY);
     expect(INVALIDATE_SCOPES.departments).toContainEqual(["get", "/api/users"]);
+    expect(INVALIDATE_SCOPES.departments).toContainEqual(["get", "/api/roles"]);
     expect(INVALIDATE_SCOPES.departments).toContainEqual(["get", "/api/monitor/online"]);
+
+    expect(INVALIDATE_SCOPES.roles).toContainEqual(["get", "/api/roles"]);
+    expect(INVALIDATE_SCOPES.roles).toContainEqual(AUTHZ_QUERY_KEY);
+    expect(INVALIDATE_SCOPES.roles).toContainEqual(["get", "/api/users"]);
 
     expect(INVALIDATE_SCOPES.dictionaryItems).toContainEqual(["get", "/api/dictionaries"]);
     expect(INVALIDATE_SCOPES.dictionaryItems).toContainEqual([

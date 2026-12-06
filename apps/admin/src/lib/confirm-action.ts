@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import {
   type ApiActionOptions,
@@ -9,8 +11,8 @@ import {
   createIdempotentApiClient,
   executeApiAction,
   type IdempotencyKeyTracker,
-  useApiAction,
 } from "./api-action";
+import { invalidateQueryScope } from "./query-keys";
 
 export interface ConfirmActionState<TTarget> {
   open: boolean;
@@ -116,49 +118,79 @@ export interface UseConfirmActionResult<TTarget> {
 }
 
 /**
- * React hook pairing `useApiAction` (intent-scoped `Idempotency-Key` + toasts + query invalidation)
- * with confirm-dialog lifecycle invariants (pending close-lock, double-confirm guard, close on 2xx only).
+ * React hook wrapping `createConfirmActionController` with mounted-safe state updates, Sonner
+ * toast notifications, and OpenAPI-typed TanStack Query invalidation.
  */
 export function useConfirmAction<TTarget>(): UseConfirmActionResult<TTarget> {
-  const action = useApiAction();
-  const [target, setTarget] = useState<TTarget | null>(null);
-  const [open, setOpenState] = useState(false);
-  const pendingRef = useRef(false);
+  const queryClient = useQueryClient();
+  const queryClientRef = useRef(queryClient);
+  const mountedRef = useRef(true);
+  const [state, setState] = useState<ConfirmActionState<TTarget>>({
+    open: false,
+    target: null,
+    pending: false,
+  });
 
-  const request = useCallback((nextTarget: TTarget) => {
-    if (pendingRef.current) return;
-    setTarget(nextTarget);
-    setOpenState(true);
+  useEffect(() => {
+    queryClientRef.current = queryClient;
+  }, [queryClient]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
-  const setOpen = useCallback((nextOpen: boolean) => {
-    if (!nextOpen && pendingRef.current) return;
-    setOpenState(nextOpen);
+  const controllerRef = useRef<ConfirmActionController<TTarget> | null>(null);
+  const getController = useCallback((): ConfirmActionController<TTarget> => {
+    if (!controllerRef.current) {
+      controllerRef.current = createConfirmActionController<TTarget>(
+        {
+          notifyError: (msg) => toast.error(msg),
+          notifySuccess: (msg) => toast.success(msg),
+          invalidateQueryKeys: async (keys) => {
+            await invalidateQueryScope(queryClientRef.current, keys);
+          },
+          isMounted: () => mountedRef.current,
+        },
+        {
+          onStateChange: (next) => {
+            if (mountedRef.current) {
+              setState(next);
+            }
+          },
+        },
+      );
+    }
+    return controllerRef.current;
   }, []);
+
+  const request = useCallback(
+    (target: TTarget) => {
+      getController().request(target);
+    },
+    [getController],
+  );
+
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      getController().setOpen(nextOpen);
+    },
+    [getController],
+  );
 
   const confirm = useCallback(
-    async (executor: ConfirmActionExecutor<TTarget>): Promise<boolean> => {
-      if (pendingRef.current || target === null) {
-        return false;
-      }
-      pendingRef.current = true;
-      try {
-        const ok = await executor(target, action.run);
-        if (ok) {
-          setOpenState(false);
-        }
-        return ok;
-      } finally {
-        pendingRef.current = false;
-      }
+    (executor: ConfirmActionExecutor<TTarget>) => {
+      return getController().confirm(executor);
     },
-    [action.run, target],
+    [getController],
   );
 
   return {
-    target,
-    open,
-    pending: action.pending,
+    target: state.target,
+    open: state.open,
+    pending: state.pending,
     request,
     setOpen,
     confirm,

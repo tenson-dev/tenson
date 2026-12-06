@@ -84,6 +84,11 @@ export interface CloseableHttpServer {
 export interface GracefulShutdownOptions {
   /** Optional HTTP server stopped FIRST so no new requests enter while draining SSE/jobs. */
   server?: CloseableHttpServer;
+  /**
+   * Optional hook invoked immediately after `server.close()` starts (before awaiting it) to close
+   * long-lived streaming connections such as SSE so `server.close()` cannot deadlock.
+   */
+  drainConnections?: () => Promise<void>;
   /** Drain runtime resources (SSE connections, BullMQ workers/queues). */
   closeRuntime: () => Promise<void>;
   /** Close backing stores (Redis, PostgreSQL pool) strictly LAST. */
@@ -110,10 +115,12 @@ function closeHttpServer(server: CloseableHttpServer): Promise<void> {
 
 /**
  * Installs idempotent SIGTERM/SIGINT graceful shutdown handlers enforcing canonical teardown order:
- * 1. Stop accepting new HTTP connections and wait for in-flight HTTP responses (`server.close`)
- * 2. Drain runtime handles (`eventHub`, BullMQ workers & queues)
- * 3. Quit Redis & end PostgreSQL pool
- * 4. Exit process cleanly
+ * 1. Stop accepting new HTTP connections (`server.close`)
+ * 2. Terminate long-lived streaming connections (`drainConnections`, e.g. SSE) so `server.close` cannot hang
+ * 3. Await in-flight HTTP responses to complete
+ * 4. Drain runtime handles (`eventHub`, BullMQ workers & queues)
+ * 5. Quit Redis & end PostgreSQL pool
+ * 6. Exit process cleanly
  */
 export function installGracefulShutdown(options: GracefulShutdownOptions): {
   shutdown: () => Promise<void>;
@@ -126,14 +133,25 @@ export function installGracefulShutdown(options: GracefulShutdownOptions): {
   const shutdown = (): Promise<void> => {
     if (!shutdownPromise) {
       shutdownPromise = (async () => {
+        const prefix = options.logPrefix ?? "[shutdown]";
         if (options.logPrefix) {
-          console.info(`${options.logPrefix} draining active work and shutting down...`);
+          console.info(`${prefix} draining active work and shutting down...`);
         }
-        if (options.server) {
-          await closeHttpServer(options.server);
+        const serverClosed = options.server ? closeHttpServer(options.server) : null;
+        if (options.drainConnections) {
+          await options.drainConnections().catch((error) => {
+            console.error(`${prefix} error draining active connections`, error);
+          });
         }
-        await options.closeRuntime().catch(() => undefined);
-        await options.closeStores().catch(() => undefined);
+        if (serverClosed) {
+          await serverClosed;
+        }
+        await options.closeRuntime().catch((error) => {
+          console.error(`${prefix} error closing runtime`, error);
+        });
+        await options.closeStores().catch((error) => {
+          console.error(`${prefix} error closing backing stores`, error);
+        });
         exit(0);
       })();
     }

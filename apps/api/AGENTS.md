@@ -11,8 +11,8 @@
 - **路由守卫与上下文**：所有受保护端点通过 `runtime.protect(...)` 统一声明 `permission`、`audit`、`rateTier` 与 `allowImpersonationEscape`；在 Handler 内使用 `requireAuthContext(c)` 和 `requireAuthzContext(c)` 获取身份与权限快照，禁止使用 `c.get("auth")!` 非空断言。
 - **反越权与五级 Data Scope**：所有针对目标 **User** 的修改、封禁、重置密码、模拟登录（**Impersonation**）或强退会话操作，先调用 `verifyTargetUserGovernable(db, targetUserId, actor)` 完成存在性、数据范围与反提权四步校验。
 - **`ILIKE` 安全转义**：所有基于用户输入构造的 `ilike(...)` 模糊查询统一调用 `@workspace/db` 的 `toContainsLikePattern(...)`，禁止手拼 `` `%${keyword}%` ``。
-- **Audit Diff 闭环**：所有写操作（增/改/删/发布/撤回/刷新缓存/强退会话）在 Service 接受可选 `onAuditDiff?: AuditDiffRecorder`，在 Route 传入 `(diff) => setAuditDiff(c, diff)`。敏感键值经脱敏后记录；富文本实体（如 **Notice**）仅记录轻量摘要（`id`、`title`、`status`、`excerpt` 等），避免完整 AST 写入审计表造成膨胀。
-- **环境加载统一**：服务入口与 CLI 脚本统一复用 `loadWorkspaceEnvFile()`（`src/lib/env-loader.ts`）。
+- **Audit Diff 闭环**：所有写操作（增/改/删/发布/撤回/刷新缓存/强退会话）在 Service 内调用 `AsyncLocalStorage` 驱动的 `recordAuditDiff(diff)`（`src/middlewares/audit.ts`），不再在 Route 与 Service 间透传 `onAuditDiff` 回调。写库后、触发 Redis/SSE 等后置副作用前记录 Diff；敏感键值经脱敏后记录；富文本实体（如 **Notice**）仅记录轻量摘要（`id`、`title`、`status`、`excerpt` 等），避免完整 AST 写入审计表造成膨胀。
+- **环境加载统一**：服务入口与 CLI 脚本统一使用 `src/env.ts` 的按角色环境解析器（`loadAndParseApiEnv()`、`loadAndParseWorkerEnv()`、`loadAndParseSeedEnv()`）。
 
 ## Redis 命名空间与提交后失效
 

@@ -49,6 +49,7 @@ const server = serve(
 
 installGracefulShutdown({
   server,
+  drainConnections: () => runtime.eventHub.close(),
   closeRuntime: close,
   closeStores: stores.close,
   logPrefix: "[api]",

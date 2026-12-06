@@ -66,6 +66,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   const [handlerKey, setHandlerKey] = useState(initial.handlerKey);
   const [cronExpression, setCronExpression] = useState(initial.cronExpression);
   const [payloadText, setPayloadText] = useState(initial.payloadText);
+  const [payloadDirty, setPayloadDirty] = useState(false);
   const [payloadError, setPayloadError] = useState<string | null>(null);
   const [status, setStatus] = useState<ScheduledJobStatus>(initial.status);
   const retryAttempts = useSyncedNumberInput(initial.retryAttempts);
@@ -73,6 +74,9 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   const [remark, setRemark] = useState(initial.remark);
 
   const action = useApiAction();
+
+  // Derive default handler when the dialog was opened before `handlersQuery` resolved.
+  const effectiveHandlerKey = handlerKey || (!editing ? (handlers[0]?.handlerKey ?? "") : "");
 
   const handlerSelectItems = useMemo(
     () =>
@@ -84,9 +88,14 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   );
 
   const selectedHandler = useMemo(
-    () => handlers.find((item) => item.handlerKey === handlerKey) ?? null,
-    [handlers, handlerKey],
+    () => handlers.find((item) => item.handlerKey === effectiveHandlerKey) ?? null,
+    [handlers, effectiveHandlerKey],
   );
+
+  const effectivePayloadText =
+    !editing && !payloadDirty && payloadText.length === 0 && selectedHandler?.defaultPayload
+      ? formatJobPayloadForEditor(selectedHandler.defaultPayload)
+      : payloadText;
 
   const trimmedCron = cronExpression.trim();
   const [debouncedCron, setDebouncedCron] = useState(trimmedCron);
@@ -120,6 +129,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
     if (!editing) {
       const target = handlers.find((item) => item.handlerKey === nextKey);
       setPayloadText(formatJobPayloadForEditor(target?.defaultPayload ?? null));
+      setPayloadDirty(false);
       setPayloadError(null);
     }
   };
@@ -128,9 +138,9 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
     const built = buildJobSubmitBody({
       name,
       jobGroup,
-      handlerKey,
+      handlerKey: effectiveHandlerKey,
       cronExpression,
-      payloadText,
+      payloadText: effectivePayloadText,
       status,
       retryAttempts: retryAttempts.latestRef.current,
       timeoutMs: timeoutMs.latestRef.current,
@@ -180,7 +190,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
       onSubmit={handleSubmit}
       open={open}
       pending={action.pending}
-      submitDisabled={!handlerKey || (cronPreview !== undefined && !cronPreview.valid)}
+      submitDisabled={!effectiveHandlerKey || (cronPreview !== undefined && !cronPreview.valid)}
       submitLabel={editing ? "保存修改" : "创建任务"}
       title={editing ? "编辑定时任务" : "新增定时任务"}
     >
@@ -220,7 +230,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
         <label className="text-xs font-medium" htmlFor="job-handler">
           白名单处理器 *
         </label>
-        <Select items={handlerSelectItems} onValueChange={handleSelectHandler} value={handlerKey}>
+        <Select
+          items={handlerSelectItems}
+          onValueChange={handleSelectHandler}
+          value={effectiveHandlerKey}
+        >
           <SelectTrigger className="w-full text-xs" id="job-handler" size="sm">
             <SelectValue placeholder="请选择受信任的处理器" />
           </SelectTrigger>
@@ -301,6 +315,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
             <Button
               onClick={() => {
                 setPayloadText(formatJobPayloadForEditor(selectedHandler.defaultPayload));
+                setPayloadDirty(true);
                 setPayloadError(null);
               }}
               size="xs"
@@ -316,10 +331,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           id="job-payload"
           onChange={(event) => {
             setPayloadText(event.target.value);
+            setPayloadDirty(true);
             setPayloadError(null);
           }}
           placeholder={selectedHandler?.payloadHint ?? "{}"}
-          value={payloadText}
+          value={effectivePayloadText}
         />
         {payloadError ? <p className="text-xs text-destructive">{payloadError}</p> : null}
       </div>

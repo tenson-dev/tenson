@@ -3,7 +3,7 @@ import { createApiClient } from "@workspace/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { AppQueryKey } from "./query-keys";
+import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
 
@@ -246,9 +246,7 @@ export function useApiAction() {
             notifyError: (msg) => toast.error(msg),
             notifySuccess: (msg) => toast.success(msg),
             invalidateQueryKeys: async (keys) => {
-              await Promise.all(
-                keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-              );
+              await invalidateQueryScope(queryClient, keys);
             },
             isMounted: () => mountedRef.current,
           },

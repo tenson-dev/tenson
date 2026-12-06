@@ -659,12 +659,12 @@ export interface DataTableRowActionsProps<
   TRow = DataTableRow<TData>,
 > {
   /**
-   * Current TanStack Table v9 row instance, or a plain row record when used outside `<DataTable>`.
-   */
-  /**
    * Optional fallback rendered when a row has zero visible actions (e.g. a `"受保护"` label).
    */
   emptyContent?: ReactNode | ((row: TRow) => ReactNode);
+  /**
+   * Current TanStack Table v9 row instance, or a plain row record when used outside `<DataTable>`.
+   */
   row: TRow;
   /**
    * Action list or per-row resolver returning actions and optional separators.

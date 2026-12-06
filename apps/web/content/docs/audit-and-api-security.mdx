@@ -17,7 +17,7 @@ description: 双层 Audit Log 与核心实体 Diff、模拟登录操作人归属
 
 ### 核心实体 Diff 与递归敏感脱敏
 
-- **核心实体快照对比**：**User**、**Role**、**Department** 与 **System Config** 的写服务在事务内采集变更前后快照并通过 `setAuditDiff` 注入请求上下文，后台 `/logs/audit` 点击「查看详情」即可在右侧抽屉直观对比字段级新增、修改与移除差异。
+- **核心实体快照对比**：**User**、**Role**、**Department**、**Dictionary**、**System Config**、**Notice**、**Scheduled Job** 与监控运维写服务在事务提交前后采集变更快照并通过 `AsyncLocalStorage` 驱动的 `recordAuditDiff` 注入当前请求上下文，后台 `/logs/audit` 点击「查看详情」即可在右侧抽屉直观对比字段级新增、修改与移除差异。
 - **全链路递归脱敏（`@workspace/shared`）**：`redactSensitiveData` 会在落盘前递归遮蔽嵌套对象与数组中的敏感键（`password`、`newPassword`、`secret`、`token`、`apiKey`、`privateKey`、`authorization`、`cookie`、`credential`、`phone`、`mobile`、`phoneEncrypted`、`phoneHash` 等，兼容连字符、下划线与点号分隔如 `aws.api.key`），同时显式保留已脱敏的 `phoneMasked`。
 - **Fail-Closed 配置值保护**：针对 `PATCH /api/configs/{id}` 这类请求体可能不含 `configKey` 的场景，服务层在读取配置行后立即上报敏感标识，且审计中间件对缺失 `configKey` 的 `configValue` 默认 fail-closed 遮蔽，即使请求因参数错误（`400`）或内置冲突（`409`）失败也不会泄漏明文密钥。
 - **模拟登录（Impersonation）零抵赖归属**：当管理员处于 **Impersonation** 会话期间执行任意写操作时，**Audit Log** 自动同时记录 `user_id`（被模拟用户）与 `impersonated_by`（真实管理员），并在操作日志列表与 Diff 抽屉高亮标识；任何非 **Super Admin** 尝试模拟 **Super Admin** 均直接返回 `403`。

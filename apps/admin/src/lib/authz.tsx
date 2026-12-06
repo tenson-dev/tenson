@@ -9,6 +9,7 @@ import {
   evaluatePermissionGuard,
   type PermissionGuardDecision,
 } from "./auth-bootstrap";
+import { AUTHZ_QUERY_KEY } from "./query-keys";
 
 export { type AuthzMe, evaluatePermissionGuard, type PermissionGuardDecision };
 
@@ -28,7 +29,7 @@ export function requirePermission(
 }
 
 export function authzQueryKey(userId: string) {
-  return ["authz", userId] as const;
+  return [...AUTHZ_QUERY_KEY, userId] as const;
 }
 
 const AuthzReactContext = React.createContext<AuthzMe | null>(null);

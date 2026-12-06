@@ -186,8 +186,12 @@ export function createApiRuntime(deps: {
     close() {
       if (!closePromise) {
         closePromise = (async () => {
-          await eventHub.close().catch(() => undefined);
-          await jobsModule.close().catch(() => undefined);
+          await eventHub.close().catch((error) => {
+            console.error("[runtime] error closing SSE event hub", error);
+          });
+          await jobsModule.close().catch((error) => {
+            console.error("[runtime] error closing JobsModule", error);
+          });
         })();
       }
       return closePromise;

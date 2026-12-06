@@ -55,6 +55,53 @@ describe("Backend process host & static OpenAPI assembly", () => {
     }
   });
 
+  it("drains long-lived SSE connections after starting server.close so active streams never deadlock shutdown", async () => {
+    const events: string[] = [];
+    const emitter = new EventEmitter();
+    let releaseServerClose: (() => void) | null = null;
+
+    const handle = installGracefulShutdown({
+      signalTarget: emitter as unknown as Pick<NodeJS.Process, "on" | "off">,
+      server: {
+        close(cb) {
+          events.push("server.close:start");
+          // Simulates Node http.Server waiting until open SSE responses end
+          releaseServerClose = () => {
+            events.push("server.close:done");
+            cb?.();
+          };
+        },
+      },
+      async drainConnections() {
+        events.push("drainConnections");
+        releaseServerClose?.();
+      },
+      async closeRuntime() {
+        events.push("runtime.close");
+      },
+      async closeStores() {
+        events.push("stores.close");
+      },
+      exit(code) {
+        events.push(`exit:${code}`);
+      },
+    });
+
+    try {
+      await handle.shutdown();
+      expect(events).toEqual([
+        "server.close:start",
+        "drainConnections",
+        "server.close:done",
+        "runtime.close",
+        "stores.close",
+        "exit:0",
+      ]);
+    } finally {
+      handle.uninstall();
+    }
+  });
+
   it("assembles the static OpenAPI 3.1 document cleanly under NODE_ENV=production without Redis or crypto rings", () => {
     const previousNodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";

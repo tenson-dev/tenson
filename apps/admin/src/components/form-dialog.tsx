@@ -60,6 +60,7 @@ export function FormDialog({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
+            if (pending || submitDisabled) return;
             void onSubmit();
           }}
         >
