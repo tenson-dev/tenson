@@ -21,16 +21,12 @@ import { type SubmitEvent, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
+import { NOTICE_INVALIDATE_KEYS } from "../../lib/notices";
 import { DictSelect, DictTag } from "../dict-tag";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
-export const NOTICE_INVALIDATE_KEYS = [
-  ["get", "/api/notices"],
-  ["get", "/api/notices/{id}"],
-  ["get", "/api/notices/inbox"],
-  ["get", "/api/notices/inbox/{id}"],
-] as const;
+export { NOTICE_INVALIDATE_KEYS };
 
 export function NoticeFormDialog({
   open,

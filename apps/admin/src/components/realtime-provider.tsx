@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { invalidateNoticeQueries } from "../lib/notices";
 import { createRealtimeSubscription } from "../lib/realtime";
 
 export interface RealtimeProviderProps {
@@ -43,8 +44,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           setRevoked(payload);
         },
         onNoticePublished: (payload) => {
-          void queryClient.invalidateQueries({ queryKey: ["get", "/api/notices/inbox"] });
-          void queryClient.invalidateQueries({ queryKey: ["get", "/api/notices"] });
+          invalidateNoticeQueries(queryClient);
           toast.info(`新公告发布：${payload.title}`);
         },
         onExportCompleted: (payload) => {

@@ -4,50 +4,11 @@ import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
 import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
-import { NOTICE_INVALIDATE_KEYS, NoticePreviewDialog } from "../system/notice-modals";
+import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
 
 const INBOX_PAGE_SIZE = 6;
-
-function NoticeInboxDetailModal({
-  noticeId,
-  open,
-  onOpenChange,
-  onMarkRead,
-  markingRead,
-}: {
-  noticeId: number;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onMarkRead: (id: number) => void;
-  markingRead: boolean;
-}) {
-  const detailQuery = $api.useQuery(
-    "get",
-    "/api/notices/inbox/{id}",
-    {
-      params: { path: { id: noticeId } },
-    },
-    {
-      enabled: open,
-    },
-  );
-
-  return (
-    <NoticePreviewDialog
-      error={detailQuery.isError}
-      loading={detailQuery.isPending}
-      markingRead={markingRead}
-      notice={detailQuery.data ?? null}
-      onMarkRead={() => onMarkRead(noticeId)}
-      onOpenChange={onOpenChange}
-      onRetry={() => void detailQuery.refetch()}
-      open={open}
-    />
-  );
-}
 
 export function NoticeInboxCard() {
   const [page, setPage] = useState(1);
@@ -65,21 +26,7 @@ export function NoticeInboxCard() {
     },
   });
 
-  const markReadAction = useApiAction();
-
-  const handleMarkRead = async (noticeId: number) => {
-    await markReadAction.run(
-      (api) =>
-        api.POST("/api/notices/inbox/{id}/read", {
-          params: { path: { id: noticeId } },
-        }),
-      {
-        fallbackError: "标记已读失败",
-        successMessage: "已标记为已读",
-        invalidateKeys: NOTICE_INVALIDATE_KEYS,
-      },
-    );
-  };
+  const { markRead, pending: markingRead } = useMarkNoticeRead();
 
   const items = inboxQuery.data?.items ?? [];
   const total = inboxQuery.data?.total ?? 0;
@@ -189,8 +136,8 @@ export function NoticeInboxCard() {
                 <div className="flex shrink-0 items-center gap-1.5">
                   {!item.isRead ? (
                     <Button
-                      disabled={markReadAction.pending}
-                      onClick={() => void handleMarkRead(item.id)}
+                      disabled={markingRead}
+                      onClick={() => void markRead(item.id)}
                       size="xs"
                       type="button"
                       variant="outline"
@@ -235,15 +182,13 @@ export function NoticeInboxCard() {
         </div>
       )}
 
-      {activeNoticeId !== null ? (
-        <NoticeInboxDetailModal
-          markingRead={markReadAction.pending}
-          noticeId={activeNoticeId}
-          onMarkRead={(id) => void handleMarkRead(id)}
-          onOpenChange={setPreviewOpen}
-          open={previewOpen}
-        />
-      ) : null}
+      <NoticeInboxDetailDialog
+        markingRead={markingRead}
+        noticeId={activeNoticeId}
+        onMarkRead={(id) => void markRead(id)}
+        onOpenChange={setPreviewOpen}
+        open={previewOpen}
+      />
     </section>
   );
 }

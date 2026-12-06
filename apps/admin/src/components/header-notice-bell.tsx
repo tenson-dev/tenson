@@ -13,10 +13,9 @@ import {
 import { useState } from "react";
 
 import { $api } from "../lib/api";
-import { useApiAction } from "../lib/api-action";
 import { formatDateTime } from "../lib/date";
 import { DictTag } from "./dict-tag";
-import { NOTICE_INVALIDATE_KEYS, NoticePreviewDialog } from "./system/notice-modals";
+import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
 
 export function HeaderNoticeBell() {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -39,35 +38,8 @@ export function HeaderNoticeBell() {
     },
   );
 
-  const detailQuery = $api.useQuery(
-    "get",
-    "/api/notices/inbox/{id}",
-    {
-      params: { path: { id: activeNoticeId ?? 0 } },
-    },
-    {
-      enabled: previewOpen && activeNoticeId !== null,
-    },
-  );
-
-  const markReadAction = useApiAction();
-
   const unreadCount = inboxQuery.data?.unreadCount ?? 0;
   const items = inboxQuery.data?.items ?? [];
-
-  const handleMarkRead = async (noticeId: number) => {
-    await markReadAction.run(
-      (api) =>
-        api.POST("/api/notices/inbox/{id}/read", {
-          params: { path: { id: noticeId } },
-        }),
-      {
-        fallbackError: "标记已读失败",
-        successMessage: "已标记为已读",
-        invalidateKeys: NOTICE_INVALIDATE_KEYS,
-      },
-    );
-  };
 
   return (
     <>
@@ -110,6 +82,21 @@ export function HeaderNoticeBell() {
                 <div className="h-16 animate-pulse rounded-lg bg-muted" />
                 <div className="h-16 animate-pulse rounded-lg bg-muted" />
               </div>
+            ) : inboxQuery.isError ? (
+              <div
+                className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive"
+                role="alert"
+              >
+                <span>加载通知公告失败</span>
+                <Button
+                  onClick={() => void inboxQuery.refetch()}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  重试
+                </Button>
+              </div>
             ) : items.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
                 暂无已发布的通知公告
@@ -130,7 +117,7 @@ export function HeaderNoticeBell() {
                       {!item.isRead ? (
                         <span
                           aria-label="未读"
-                          className="inline-block size-2 shrink-0 rounded-full bg-destructive"
+                          className="inline-block size-2 shrink-0 rounded-full bg-amber-500"
                         />
                       ) : null}
                       <span className="line-clamp-1 text-sm font-medium text-foreground">
@@ -154,18 +141,11 @@ export function HeaderNoticeBell() {
         </SheetContent>
       </Sheet>
 
-      {activeNoticeId !== null ? (
-        <NoticePreviewDialog
-          error={detailQuery.isError}
-          loading={detailQuery.isPending}
-          markingRead={markReadAction.pending}
-          notice={detailQuery.data ?? null}
-          onMarkRead={() => void handleMarkRead(activeNoticeId)}
-          onOpenChange={setPreviewOpen}
-          onRetry={() => void detailQuery.refetch()}
-          open={previewOpen}
-        />
-      ) : null}
+      <NoticeInboxDetailDialog
+        noticeId={activeNoticeId}
+        onOpenChange={setPreviewOpen}
+        open={previewOpen}
+      />
     </>
   );
 }
