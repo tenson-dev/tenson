@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isIP } from "node:net";
 
 import { type AuditLogPayload, type Database, schema } from "@workspace/db";
@@ -6,11 +7,24 @@ import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { resolveHttpError } from "../lib/errors";
-import { type AppBindings, type AuditDiffCapture, resolveRequestClientIp } from "../lib/openapi";
+import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
 
 const MAX_AUDIT_BODY_BYTES = 65_536;
 
-export type AuditDiffRecorder = (diff: AuditDiffCapture) => void;
+export interface AuditRedactionDirectives {
+  /** Top-level request fields to force-redact (never persisted into `payload.meta`). */
+  redactRequestFields?: readonly string[];
+  /** Top-level request fields explicitly cleared from route-level fail-closed redaction. */
+  allowRequestFields?: readonly string[];
+}
+
+export interface AuditDiffCapture {
+  before?: unknown;
+  after?: unknown;
+  meta?: Record<string, unknown>;
+  /** Internal redaction directives consumed by audit recording; never persisted to DB. */
+  redaction?: AuditRedactionDirectives;
+}
 
 export interface AuditRouteOptions {
   /**
@@ -27,6 +41,12 @@ export interface AuditRouteOptions {
   mutationsOnly?: boolean;
 }
 
+interface AuditDiffBox {
+  current: AuditDiffCapture | undefined;
+}
+
+const auditDiffStorage = new AsyncLocalStorage<AuditDiffBox>();
+
 function mergeStringArrays(
   a?: readonly string[],
   b?: readonly string[],
@@ -35,8 +55,10 @@ function mergeStringArrays(
   return Array.from(new Set([...(a ?? []), ...(b ?? [])]));
 }
 
-export function setAuditDiff(c: Context<AppBindings>, diff: AuditDiffCapture): void {
-  const existing = c.get("auditDiff");
+function mergeAuditDiff(
+  existing: AuditDiffCapture | undefined,
+  diff: AuditDiffCapture,
+): AuditDiffCapture {
   const redactRequestFields = mergeStringArrays(
     existing?.redaction?.redactRequestFields,
     diff.redaction?.redactRequestFields,
@@ -53,12 +75,34 @@ export function setAuditDiff(c: Context<AppBindings>, diff: AuditDiffCapture): v
         }
       : undefined;
 
-  c.set("auditDiff", {
+  return {
     ...existing,
     ...diff,
     ...(existing?.meta || diff.meta ? { meta: { ...existing?.meta, ...diff.meta } } : {}),
     ...(redaction ? { redaction } : {}),
-  });
+  };
+}
+
+/**
+ * Records structured Audit Log diff/metadata/redaction directives into the current request's
+ * AsyncLocalStorage audit scope. Safely acts as a no-op outside an audited request context.
+ */
+export function recordAuditDiff(diff: AuditDiffCapture): void {
+  const box = auditDiffStorage.getStore();
+  if (!box) return;
+  box.current = mergeAuditDiff(box.current, diff);
+}
+
+/**
+ * Runs an async operation inside a fresh request-scoped audit capture context and returns both
+ * the operation's result and the merged `AuditDiffCapture` (useful for direct unit testing).
+ */
+export async function runWithAuditContext<T>(
+  fn: () => Promise<T>,
+): Promise<{ result: T; diff: AuditDiffCapture | undefined }> {
+  const box: AuditDiffBox = { current: undefined };
+  const result = await auditDiffStorage.run(box, fn);
+  return { result, diff: box.current };
 }
 
 function normalizePgInet(ip: string | null): string | null {
@@ -157,10 +201,11 @@ export function createAuditMiddlewareFactory(
       const startedAt = Date.now();
       const actorBefore = c.get("auth");
       const rawRequestBody = await safelyCaptureRequestBody(c);
+      const diffBox: AuditDiffBox = { current: undefined };
 
       let caughtError: unknown;
       try {
-        await next();
+        await auditDiffStorage.run(diffBox, () => next());
       } catch (error) {
         caughtError = error;
         throw error;
@@ -169,7 +214,7 @@ export function createAuditMiddlewareFactory(
         const statusCode =
           caughtError !== undefined ? resolveHttpError(caughtError).status : (c.res?.status ?? 200);
         const actor = actorBefore ?? c.get("auth");
-        const diff = c.get("auditDiff");
+        const diff = diffBox.current;
         const ip = normalizePgInet(resolveRequestClientIp(c));
 
         const rawPayload: Record<string, unknown> = {};

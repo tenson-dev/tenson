@@ -3,7 +3,6 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { setAuditDiff } from "../../middlewares/audit";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
   createDepartmentBodySchema,
@@ -151,7 +150,6 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
     const created = await service.create(body, actor);
-    setAuditDiff(c, { before: null, after: created });
     return c.json(created, 201);
   });
 
@@ -159,7 +157,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.update({ id, ...body }, actor, (diff) => setAuditDiff(c, diff));
+    const updated = await service.update({ id, ...body }, actor);
     return c.json(updated, 200);
   });
 
@@ -167,16 +165,14 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const { targetParentId } = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const moved = await service.move({ id, targetParentId }, actor, (diff) =>
-      setAuditDiff(c, diff),
-    );
+    const moved = await service.move({ id, targetParentId }, actor);
     return c.json(moved, 200);
   });
 
   router.openapi(deleteDepartmentRoute, async (c) => {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
-    const result = await service.remove(id, actor, (diff) => setAuditDiff(c, diff));
+    const result = await service.remove(id, actor);
     return c.json(result, 200);
   });
 

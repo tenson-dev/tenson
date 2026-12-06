@@ -127,7 +127,12 @@ export function createApiRuntime(deps: {
   });
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
   const jobsModule = deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis });
-  const sessionGovernance = createSessionGovernanceService(deps.auth, deps.db, eventHub);
+  const sessionGovernance = createSessionGovernanceService(
+    deps.auth,
+    deps.db,
+    deps.redis,
+    eventHub,
+  );
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });

@@ -3,7 +3,6 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../../lib/runtime";
-import { setAuditDiff } from "../../../middlewares/audit";
 import {
   cacheKeyQuerySchema,
   cacheKeyValueResponseSchema,
@@ -123,12 +122,12 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
 
   router.openapi(deleteCacheKeyRoute, async (c) => {
     const { key } = c.req.valid("query");
-    return c.json(await service.deleteKey(key, (diff) => setAuditDiff(c, diff)), 200);
+    return c.json(await service.deleteKey(key), 200);
   });
 
   router.openapi(clearCacheNamespaceRoute, async (c) => {
     const { namespace } = c.req.valid("param");
-    return c.json(await service.clearNamespace(namespace, (diff) => setAuditDiff(c, diff)), 200);
+    return c.json(await service.clearNamespace(namespace), 200);
   });
 
   return router;

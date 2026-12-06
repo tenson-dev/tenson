@@ -1,5 +1,4 @@
 import {
-  assertCanGovernTargetUser,
   buildDataScopeFilter,
   type Database,
   resolveDeptSubtreeFilter,
@@ -23,10 +22,10 @@ import {
 } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import type { AuditDiffRecorder } from "../../../middlewares/audit";
+import { recordAuditDiff } from "../../../middlewares/audit";
 import {
+  assertCanGovernImpersonators,
   findActiveSuperAdminUserIds,
-  loadUserAuthzSnapshot,
   verifyTargetUserGovernable,
 } from "../../authz/service";
 import type { SessionGovernanceService } from "../../sessions/service";
@@ -190,37 +189,29 @@ export function createOnlineMonitorService(
       input: { sessionId: string; headers: Headers },
       actor: AuthzSnapshot,
       currentSessionId: string,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ revoked: true; sessionId: string; userId: string }> {
       if (input.sessionId === currentSessionId) {
         throw DomainError.badRequest("不能强退当前正在使用的会话");
       }
 
-      const targetSession = await sessionGovernance.findActiveSessionSummaryById(input.sessionId);
-
-      if (!targetSession) {
-        throw DomainError.notFound("在线会话不存在或已过期");
-      }
-
-      const targetUser = await verifyTargetUserGovernable(db, targetSession.userId, actor);
-
-      if (targetSession.impersonatedBy && !actor.isSuperAdmin) {
-        const operatorSnapshot = await loadUserAuthzSnapshot(db, targetSession.impersonatedBy);
-        await assertCanGovernTargetUser(db, actor, operatorSnapshot);
-      }
-
-      await sessionGovernance.revokeActiveSessionById({
+      let targetUsername: string | null = null;
+      const targetSession = await sessionGovernance.revokeActiveSessionById({
         headers: input.headers,
-        sessionId: targetSession.id,
+        sessionId: input.sessionId,
         reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
         message: "您的当前会话已被管理员强制下线，请重新登录",
+        async authorize(summary) {
+          const targetUser = await verifyTargetUserGovernable(db, summary.userId, actor);
+          targetUsername = targetUser.username;
+          await assertCanGovernImpersonators(db, actor, [summary.impersonatedBy]);
+        },
       });
 
-      onAuditDiff?.({
+      recordAuditDiff({
         meta: {
           sessionId: targetSession.id,
           targetUserId: targetSession.userId,
-          targetUsername: targetUser.username,
+          targetUsername,
           ipAddress: targetSession.ipAddress,
         },
       });
@@ -236,7 +227,6 @@ export function createOnlineMonitorService(
       input: { userId: string; headers: Headers },
       actor: AuthzSnapshot,
       currentSessionId: string,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ revoked: true; userId: string; revokedCount: number }> {
       if (input.userId === actor.userId) {
         throw DomainError.badRequest("不能强退当前登录的自己");
@@ -256,19 +246,11 @@ export function createOnlineMonitorService(
         throw DomainError.badRequest("不能强退包含当前正在使用会话的用户");
       }
 
-      if (!actor.isSuperAdmin) {
-        const operatorIds = Array.from(
-          new Set(
-            activeOwnSessions
-              .map((sess) => sess.impersonatedBy)
-              .filter((id): id is string => Boolean(id)),
-          ),
-        );
-        for (const operatorId of operatorIds) {
-          const operatorSnapshot = await loadUserAuthzSnapshot(db, operatorId);
-          await assertCanGovernTargetUser(db, actor, operatorSnapshot);
-        }
-      }
+      await assertCanGovernImpersonators(
+        db,
+        actor,
+        activeOwnSessions.map((sess) => sess.impersonatedBy),
+      );
 
       const revocation = await sessionGovernance.revokeUserSessions({
         headers: input.headers,
@@ -279,7 +261,7 @@ export function createOnlineMonitorService(
       });
 
       const revokedCount = activeOwnSessions.length + revocation.revokedImpersonationCount;
-      onAuditDiff?.({
+      recordAuditDiff({
         meta: {
           targetUserId: input.userId,
           targetUsername: targetUser.username,

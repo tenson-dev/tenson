@@ -15,28 +15,12 @@ export const apiErrorResponseSchema = z
   })
   .openapi("ErrorResponse") satisfies z.ZodType<ErrorResponse>;
 
-export interface AuditRedactionDirectives {
-  /** Top-level request fields to force-redact (never persisted into `payload.meta`). */
-  redactRequestFields?: readonly string[];
-  /** Top-level request fields explicitly cleared from route-level fail-closed redaction. */
-  allowRequestFields?: readonly string[];
-}
-
-export interface AuditDiffCapture {
-  before?: unknown;
-  after?: unknown;
-  meta?: Record<string, unknown>;
-  /** Internal redaction directives consumed by audit recording; never persisted to DB. */
-  redaction?: AuditRedactionDirectives;
-}
-
 export interface AppBindings {
   Variables: {
     requestId: string;
     clientIp?: string | null;
     auth?: AuthContext;
     authz?: AuthzSnapshot;
-    auditDiff?: AuditDiffCapture;
   };
 }
 

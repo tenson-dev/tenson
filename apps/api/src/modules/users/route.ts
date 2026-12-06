@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { setAuditDiff } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import {
   requireAuthContext,
   requireAuthzContext,
@@ -244,7 +244,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
     const revealed = await service.revealPhone(id, actor);
-    setAuditDiff(c, {
+    recordAuditDiff({
       meta: {
         targetUserId: revealed.id,
         phoneMasked: revealed.phoneMasked,
@@ -257,7 +257,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
     const created = await service.create(body, actor);
-    setAuditDiff(c, { before: null, after: created });
     return c.json(created, 201);
   });
 
@@ -265,7 +264,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.update({ id, ...body }, actor, (diff) => setAuditDiff(c, diff));
+    const updated = await service.update({ id, ...body }, actor);
     return c.json(updated, 200);
   });
 
@@ -273,11 +272,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.updateStatus(
-      { id, ...body, headers: c.req.raw.headers },
-      actor,
-      (diff) => setAuditDiff(c, diff),
-    );
+    const updated = await service.updateStatus({ id, ...body, headers: c.req.raw.headers }, actor);
     return c.json(updated, 200);
   });
 
@@ -288,7 +283,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const result = await service.resetPassword(
       { id, newPassword, headers: c.req.raw.headers },
       actor,
-      (diff) => setAuditDiff(c, diff),
     );
     return c.json(result, 200);
   });
@@ -306,7 +300,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
       actor,
     );
     const sessionDto = toCurrentSessionDto(impersonated);
-    setAuditDiff(c, {
+    recordAuditDiff({
       meta: {
         targetUserId: id,
         targetUsername: sessionDto.username,
@@ -322,11 +316,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
   router.openapi(deleteUserRoute, async (c) => {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
-    const result = await service.remove(
-      { targetId: id, headers: c.req.raw.headers },
-      actor,
-      (diff) => setAuditDiff(c, diff),
-    );
+    const result = await service.remove({ targetId: id, headers: c.req.raw.headers }, actor);
     return c.json(result, 200);
   });
 

@@ -1,10 +1,10 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createOpenAPIApp } from "./lib/openapi";
-import { createAuditMiddlewareFactory, setAuditDiff } from "./middlewares/audit";
+import { createAuditMiddlewareFactory, recordAuditDiff } from "./middlewares/audit";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Query APIs", () => {
@@ -336,7 +336,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       const audit = createAuditMiddlewareFactory({ db: brokenDb });
       const testApp = createOpenAPIApp();
       testApp.post("/test-write", audit("test:write"), (c) => {
-        setAuditDiff(c, { before: { v: 1 }, after: { v: 2 } });
+        recordAuditDiff({ before: { v: 1 }, after: { v: 2 } });
         return c.json({ ok: true }, 201);
       });
 
@@ -355,5 +355,51 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("captures AsyncLocalStorage Audit Diff even if a post-commit step throws, and records clearedKeys on config cache refresh", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const refreshRes = await admin.request("/api/configs/refresh-cache", { method: "POST" });
+    expect(refreshRes.status).toBe(200);
+
+    const [refreshAudit] = await harness.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.action, "system:config:refresh-cache"))
+      .orderBy(desc(schema.sysAuditLogs.id))
+      .limit(1);
+    expect(refreshAudit?.payload?.meta).toEqual(
+      expect.objectContaining({ clearedKeys: expect.any(Number) }),
+    );
+
+    const capturedPayloads: Array<Record<string, unknown>> = [];
+    const fakeDb = {
+      insert: () => ({
+        values: async (row: Record<string, unknown>) => {
+          capturedPayloads.push(row);
+        },
+      }),
+    } as unknown as typeof harness.db;
+
+    const audit = createAuditMiddlewareFactory({ db: fakeDb });
+    const testApp = createOpenAPIApp();
+    testApp.post("/test-post-commit-error", audit("test:post-commit"), () => {
+      recordAuditDiff({ before: { status: "a" }, after: { status: "b" } });
+      throw new Error("Simulated post-commit Redis outage");
+    });
+
+    const res = await testApp.request("/test-post-commit-error", { method: "POST" });
+    expect(res.status).toBe(500);
+    expect(capturedPayloads).toHaveLength(1);
+    expect(capturedPayloads[0]).toEqual(
+      expect.objectContaining({
+        action: "test:post-commit",
+        statusCode: 500,
+        payload: expect.objectContaining({
+          before: { status: "a" },
+          after: { status: "b" },
+        }),
+      }),
+    );
   });
 });

@@ -8,7 +8,7 @@ import {
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertValidCronExpression,
   computeNextRunAt,
@@ -224,10 +224,9 @@ export function createScheduledJobService(deps: {
   async function finalizeJobMutation(
     before: schema.ScheduledJobRow | null,
     after: schema.ScheduledJobRow,
-    onAuditDiff?: AuditDiffRecorder,
   ): Promise<ScheduledJobItemDto> {
     // Record committed DB diff immediately so Audit Log reflects persisted state even if Redis hiccups.
-    onAuditDiff?.({
+    recordAuditDiff({
       ...(before ? { before: toJobAuditSnapshot(before) } : {}),
       after: toJobAuditSnapshot(after),
     });
@@ -302,7 +301,6 @@ export function createScheduledJobService(deps: {
     async createJob(
       input: CreateScheduledJobInput,
       actorUserId: string,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<ScheduledJobItemDto> {
       const normalizedCron = assertValidCronExpression(input.cronExpression);
       const validatedPayload = registry.validatePayload(input.handlerKey, input.payload ?? null);
@@ -337,14 +335,10 @@ export function createScheduledJobService(deps: {
         throw new Error("Failed to insert Scheduled Job");
       }
 
-      return finalizeJobMutation(null, created, onAuditDiff);
+      return finalizeJobMutation(null, created);
     },
 
-    async updateJob(
-      id: number,
-      input: UpdateScheduledJobInput,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<ScheduledJobItemDto> {
+    async updateJob(id: number, input: UpdateScheduledJobInput): Promise<ScheduledJobItemDto> {
       let existingRow: schema.ScheduledJobRow | undefined;
       let updatedRow: schema.ScheduledJobRow | undefined;
       let targetGroupForError = input.jobGroup;
@@ -404,14 +398,10 @@ export function createScheduledJobService(deps: {
         throw error;
       }
 
-      return finalizeJobMutation(existingRow, updatedRow, onAuditDiff);
+      return finalizeJobMutation(existingRow, updatedRow);
     },
 
-    async setJobStatus(
-      id: number,
-      status: ScheduledJobStatus,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<ScheduledJobItemDto> {
+    async setJobStatus(id: number, status: ScheduledJobStatus): Promise<ScheduledJobItemDto> {
       const { existing, updated } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -443,10 +433,10 @@ export function createScheduledJobService(deps: {
         return { existing: locked, updated: next };
       });
 
-      return finalizeJobMutation(existing, updated, onAuditDiff);
+      return finalizeJobMutation(existing, updated);
     },
 
-    async deleteJob(id: number, onAuditDiff?: AuditDiffRecorder) {
+    async deleteJob(id: number) {
       const [deleted] = await db.transaction(async (tx) => {
         return tx.delete(schema.sysJobs).where(eq(schema.sysJobs.id, id)).returning();
       });
@@ -455,12 +445,12 @@ export function createScheduledJobService(deps: {
         throw DomainError.notFound("定时任务不存在");
       }
 
-      onAuditDiff?.({ before: toJobAuditSnapshot(deleted) });
+      recordAuditDiff({ before: toJobAuditSnapshot(deleted) });
       await syncJobFromAuthoritativeDb(deleted.id);
       return { deleted: true, id: deleted.id };
     },
 
-    async triggerManualRun(id: number, onAuditDiff?: AuditDiffRecorder) {
+    async triggerManualRun(id: number) {
       const [job] = await db
         .select()
         .from(schema.sysJobs)
@@ -476,7 +466,7 @@ export function createScheduledJobService(deps: {
         payload: validatedPayload,
       });
 
-      onAuditDiff?.({
+      recordAuditDiff({
         meta: {
           jobId: job.id,
           name: job.name,

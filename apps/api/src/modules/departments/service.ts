@@ -9,7 +9,7 @@ import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import { type AuthzService, findUserIdsBoundToDeptCustomRoles } from "../authz/service";
 import type { DepartmentItemDto } from "./schema";
 
@@ -121,14 +121,12 @@ export function createDepartmentService(db: Database, authzService: AuthzService
         { lockDeptTree: true },
       );
 
-      return toDepartmentDto(created);
+      const dto = toDepartmentDto(created);
+      recordAuditDiff({ before: null, after: dto });
+      return dto;
     },
 
-    async update(
-      input: UpdateDepartmentInput,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<DepartmentItemDto> {
+    async update(input: UpdateDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
       let beforeSnapshot: DepartmentItemDto | null = null;
       const updated = await authzService.withTransaction(
         async (tx, invalidate) => {
@@ -178,7 +176,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
       );
 
       const dto = toDepartmentDto(updated);
-      onAuditDiff?.({ before: beforeSnapshot, after: dto });
+      recordAuditDiff({ before: beforeSnapshot, after: dto });
       return dto;
     },
 
@@ -188,11 +186,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
      * destination, PostgreSQL `ltree` cycle prevention (`<@`), single-statement `subpath`
      * splicing, and post-commit Redis Authorization Snapshot invalidation for the moved subtree.
      */
-    async move(
-      input: MoveDepartmentInput,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<DepartmentItemDto> {
+    async move(input: MoveDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
       if (input.id === input.targetParentId) {
         throw DomainError.conflict("不能将部门移动到自身下");
       }
@@ -276,15 +270,11 @@ export function createDepartmentService(db: Database, authzService: AuthzService
       );
 
       const dto = toDepartmentDto(movedDept);
-      onAuditDiff?.({ before: beforeSnapshot, after: dto });
+      recordAuditDiff({ before: beforeSnapshot, after: dto });
       return dto;
     },
 
-    async remove(
-      id: number,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<{ deleted: true; id: number }> {
+    async remove(id: number, actor: AuthzSnapshot): Promise<{ deleted: true; id: number }> {
       let beforeSnapshot: DepartmentItemDto | null = null;
 
       await authzService.withTransaction(
@@ -339,7 +329,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
         { lockDeptTree: true },
       );
 
-      onAuditDiff?.({ before: beforeSnapshot, after: null });
+      recordAuditDiff({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
   };

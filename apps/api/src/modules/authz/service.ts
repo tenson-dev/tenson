@@ -349,6 +349,29 @@ export async function verifyTargetUserGovernable(
 }
 
 /**
+ * Verifies in parallel that a non-Super-Admin actor is allowed to govern every Impersonation
+ * operator attached to one or more target Sessions.
+ */
+export async function assertCanGovernImpersonators(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  operatorIds: Iterable<string | null | undefined>,
+): Promise<void> {
+  if (actor.isSuperAdmin) return;
+  const uniqueIds = Array.from(
+    new Set(Array.from(operatorIds).filter((id): id is string => Boolean(id))),
+  );
+  if (uniqueIds.length === 0) return;
+
+  await Promise.all(
+    uniqueIds.map(async (operatorId) => {
+      const operatorSnapshot = await loadUserAuthzSnapshot(db, operatorId);
+      await assertCanGovernTargetUser(db, actor, operatorSnapshot);
+    }),
+  );
+}
+
+/**
  * Manages per-User Authorization Snapshots in Redis (`authz:user:{userId}`) and transactional
  * governance boundaries, strictly decoupled from Better Auth Sessions so Role/Department/Permission
  * mutations invalidate authorization immediately post-commit without ending Sessions (ADR-0003).

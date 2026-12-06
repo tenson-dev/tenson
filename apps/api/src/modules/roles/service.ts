@@ -11,7 +11,7 @@ import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shar
 import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import { type AuthzService, loadRoleBindingsByRoleId } from "../authz/service";
 import type { PermissionCatalogItemDto, RoleItemDto } from "./schema";
 
@@ -253,14 +253,12 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       });
 
       const hydrated = await hydrateRoles([insertedRole]);
-      return hydrated[0]!;
+      const created = hydrated[0]!;
+      recordAuditDiff({ before: null, after: created });
+      return created;
     },
 
-    async update(
-      input: UpdateRoleInput,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<RoleItemDto> {
+    async update(input: UpdateRoleInput, actor: AuthzSnapshot): Promise<RoleItemDto> {
       let beforeSnapshot: Record<string, unknown> | null = null;
 
       await authzService.withTransaction(async (tx, invalidate) => {
@@ -366,7 +364,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       });
 
       const updated = await this.getById(input.id);
-      onAuditDiff?.({
+      recordAuditDiff({
         before: beforeSnapshot,
         after: {
           id: updated.id,
@@ -381,11 +379,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       return updated;
     },
 
-    async remove(
-      id: number,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<{ deleted: true; id: number }> {
+    async remove(id: number, actor: AuthzSnapshot): Promise<{ deleted: true; id: number }> {
       let beforeSnapshot: Record<string, unknown> | null = null;
 
       await authzService.withTransaction(async (tx) => {
@@ -438,7 +432,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         await tx.delete(schema.sysRoles).where(eq(schema.sysRoles.id, lockedRole.id));
       });
 
-      onAuditDiff?.({ before: beforeSnapshot, after: null });
+      recordAuditDiff({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
   };

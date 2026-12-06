@@ -26,7 +26,7 @@ import {
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertUserInDataScope,
   type AuthzService,
@@ -477,14 +477,12 @@ export function createUserService(
         throw error;
       }
 
-      return this.getById(created.user.id, actor);
+      const createdDto = await this.getById(created.user.id, actor);
+      recordAuditDiff({ before: null, after: createdDto });
+      return createdDto;
     },
 
-    async update(
-      input: UpdateUserInput,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<UserItemDto> {
+    async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       const normalizedEmail = input.email?.trim().toLowerCase();
       let beforeSnapshot: UserItemDto | null = null;
 
@@ -599,15 +597,11 @@ export function createUserService(
       });
 
       const updated = await this.getById(input.id, actor);
-      onAuditDiff?.({ before: beforeSnapshot, after: updated });
+      recordAuditDiff({ before: beforeSnapshot, after: updated });
       return updated;
     },
 
-    async updateStatus(
-      input: UpdateUserStatusInput,
-      actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<UserItemDto> {
+    async updateStatus(input: UpdateUserStatusInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       if (input.id === actor.userId && input.banned) {
         throw DomainError.badRequest("不能停用当前登录的自己");
       }
@@ -627,16 +621,15 @@ export function createUserService(
         });
       }
 
-      await authzService.invalidateUser(target.id);
       const updated = await this.getById(target.id, actor);
-      onAuditDiff?.({ before: target, after: updated });
+      recordAuditDiff({ before: target, after: updated });
+      await authzService.invalidateUser(target.id);
       return updated;
     },
 
     async resetPassword(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ success: true }> {
       const target = await assertTargetUserGovernable(input.id, actor);
 
@@ -646,7 +639,7 @@ export function createUserService(
         newPassword: input.newPassword,
       });
 
-      onAuditDiff?.({
+      recordAuditDiff({
         before: { id: target.id, username: target.username },
         after: { id: target.id, username: target.username, passwordReset: true },
       });
@@ -676,54 +669,74 @@ export function createUserService(
     async remove(
       input: DeleteUserRequest,
       actor: AuthzSnapshot,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<{ deleted: true; id: string }> {
       if (input.targetId === actor.userId) {
         throw DomainError.badRequest("不能删除当前登录的自己");
       }
 
-      const target = await assertTargetUserGovernable(input.targetId, actor);
+      // Lock, verify governance, capture Sessions, and delete User atomically BEFORE touching
+      // Redis secondary storage or SSE so any rollback never revokes a surviving User's Sessions.
+      const { target, capturedSessions } = await authzService.withTransaction(
+        async (tx, invalidate) => {
+          const [lockedUser] = await tx
+            .select({ id: schema.user.id })
+            .from(schema.user)
+            .where(eq(schema.user.id, input.targetId))
+            .for("update")
+            .limit(1);
 
-      // Purge active Better Auth Sessions (including Redis secondary storage and operator impersonations) first,
-      // then fan out SSE revocation strictly after the DB delete transaction commits.
-      const revocation = await sessionGovernance.revokeUserSessions({
+          if (!lockedUser) {
+            throw DomainError.notFound("用户不存在");
+          }
+
+          const governableTarget = await assertTargetUserGovernable(input.targetId, actor, {
+            source: tx,
+          });
+
+          const sessions = await tx
+            .select({
+              id: schema.session.id,
+              token: schema.session.token,
+              userId: schema.session.userId,
+              impersonatedBy: schema.session.impersonatedBy,
+              expiresAt: schema.session.expiresAt,
+            })
+            .from(schema.session)
+            .where(
+              or(
+                eq(schema.session.userId, governableTarget.id),
+                eq(schema.session.impersonatedBy, governableTarget.id),
+              ),
+            );
+
+          await tx
+            .delete(schema.sysUserRoles)
+            .where(eq(schema.sysUserRoles.userId, governableTarget.id));
+
+          const deletedRows = await tx
+            .delete(schema.user)
+            .where(
+              withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.user.id, governableTarget.id)),
+            )
+            .returning({ id: schema.user.id });
+
+          if (deletedRows.length === 0) {
+            throw DomainError.forbidden("目标用户超出您的数据范围");
+          }
+
+          invalidate.user(governableTarget.id);
+          return { target: governableTarget, capturedSessions: sessions };
+        },
+      );
+
+      recordAuditDiff({ before: target, after: null });
+      await sessionGovernance.purgeDeletedUserSessions({
         headers: input.headers,
         userId: target.id,
+        sessions: capturedSessions,
         reason: SESSION_REVOKE_REASONS.USER_DELETED,
         message: "您的用户已被管理员删除，当前会话已强制下线",
-        deferNotification: true,
       });
-
-      await authzService.withTransaction(async (tx, invalidate) => {
-        const [lockedUser] = await tx
-          .select({ id: schema.user.id })
-          .from(schema.user)
-          .where(eq(schema.user.id, target.id))
-          .for("update")
-          .limit(1);
-
-        if (!lockedUser) {
-          throw DomainError.notFound("用户不存在");
-        }
-
-        await assertTargetUserGovernable(target.id, actor, { source: tx });
-
-        await tx.delete(schema.sysUserRoles).where(eq(schema.sysUserRoles.userId, target.id));
-
-        const deletedRows = await tx
-          .delete(schema.user)
-          .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
-          .returning({ id: schema.user.id });
-
-        if (deletedRows.length === 0) {
-          throw DomainError.forbidden("目标用户超出您的数据范围");
-        }
-
-        invalidate.user(target.id);
-      });
-
-      await revocation.notifyRevoked();
-      onAuditDiff?.({ before: target, after: null });
       return { deleted: true, id: target.id };
     },
   };

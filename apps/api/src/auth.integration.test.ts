@@ -555,8 +555,8 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
   });
 
   it("revokes sessions with zero cache delay on banUser and single/all session revocation", async () => {
-    const { app, auth, db, eventHub } = harness;
-    const sessionGovernance = createSessionGovernanceService(auth, db, eventHub);
+    const { app, auth, db, redis, eventHub } = harness;
+    const sessionGovernance = createSessionGovernanceService(auth, db, redis, eventHub);
 
     const operator = await auth.api.createUser({
       body: {
@@ -588,19 +588,16 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(bobMe2.status).toBe(200);
     const bobMe1Body = (await bobMe1.json()) as { sessionId: string };
 
-    const bobSessions = await sessionGovernance.listUserSessions({
-      headers: opHeaders,
-      userId: bob.user.id,
-    });
+    const bobSessions = await sessionGovernance.listActiveSessionSummariesByUser(bob.user.id);
     expect(bobSessions.length).toBeGreaterThanOrEqual(2);
 
     const session1 = bobSessions.find((s) => s.id === bobMe1Body.sessionId);
     expect(session1).toBeDefined();
 
     // Revoke only session1 -> cookie1 fails immediately, cookie2 stays active
-    await sessionGovernance.revokeUserSession({
+    await sessionGovernance.revokeActiveSessionById({
       headers: opHeaders,
-      sessionToken: session1!.token,
+      sessionId: session1!.id,
     });
 
     const afterRevoke1 = await bobSession1.request("/api/me");
@@ -657,8 +654,8 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
   });
 
   it("propagates impersonatedBy, handles target ban escape, and immediately kills impersonation if operator is banned", async () => {
-    const { app, auth, db, eventHub, pool } = harness;
-    const sessionGovernance = createSessionGovernanceService(auth, db, eventHub);
+    const { app, auth, db, eventHub, pool, redis } = harness;
+    const sessionGovernance = createSessionGovernanceService(auth, db, redis, eventHub);
 
     const superAdmin = await auth.api.createUser({
       body: {

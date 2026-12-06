@@ -3,7 +3,6 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { setAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
   createScheduledJobBodySchema,
@@ -237,33 +236,33 @@ export function createJobsRoute(runtime: ApiRuntime) {
   router.openapi(createJobRoute, async (c) => {
     const auth = requireAuthContext(c);
     const body = c.req.valid("json");
-    const created = await service.createJob(body, auth.userId, (diff) => setAuditDiff(c, diff));
+    const created = await service.createJob(body, auth.userId);
     return c.json(created, 201);
   });
 
   router.openapi(updateJobRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    const updated = await service.updateJob(id, body, (diff) => setAuditDiff(c, diff));
+    const updated = await service.updateJob(id, body);
     return c.json(updated, 200);
   });
 
   router.openapi(toggleJobStatusRoute, async (c) => {
     const { id } = c.req.valid("param");
     const { status } = c.req.valid("json");
-    const updated = await service.setJobStatus(id, status, (diff) => setAuditDiff(c, diff));
+    const updated = await service.setJobStatus(id, status);
     return c.json(updated, 200);
   });
 
   router.openapi(deleteJobRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const result = await service.deleteJob(id, (diff) => setAuditDiff(c, diff));
+    const result = await service.deleteJob(id);
     return c.json(result, 200);
   });
 
   router.openapi(runJobNowRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const result = await service.triggerManualRun(id, (diff) => setAuditDiff(c, diff));
+    const result = await service.triggerManualRun(id);
     return c.json(result, 202);
   });
 

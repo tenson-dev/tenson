@@ -1,4 +1,4 @@
-import type { AuthInstance } from "@workspace/auth/server";
+import { type AuthInstance, REDIS_AUTH_PREFIX } from "@workspace/auth/server";
 import { type Database, schema } from "@workspace/db";
 import {
   REALTIME_EVENT_TYPES,
@@ -6,6 +6,7 @@ import {
   type SessionRevokeReason,
 } from "@workspace/shared";
 import { and, eq, gt } from "drizzle-orm";
+import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import type { RealtimeEventHub } from "../events/hub";
@@ -37,11 +38,6 @@ export interface UnbanUserInput {
   userId: string;
 }
 
-export interface ListUserSessionsInput {
-  headers: Headers;
-  userId: string;
-}
-
 export interface ActiveSessionSummary {
   id: string;
   userId: string;
@@ -54,15 +50,8 @@ export interface RevokeActiveSessionByIdInput {
   sessionId: string;
   reason?: SessionRevokeReason;
   message?: string;
-}
-
-export interface RevokeUserSessionInput {
-  headers: Headers;
-  sessionToken: string;
-  sessionId?: string;
-  userId?: string;
-  reason?: SessionRevokeReason;
-  message?: string;
+  /** Optional governance predicate evaluated after the single session lookup, before revocation. */
+  authorize?: (summary: ActiveSessionSummary) => Promise<void>;
 }
 
 export interface RevokeUserSessionsInput {
@@ -81,6 +70,23 @@ export interface RevokeUserSessionsInput {
 export interface RevokeUserSessionsResult {
   revokedImpersonationCount: number;
   notifyRevoked: () => Promise<void>;
+}
+
+export interface CapturedSessionForPurge {
+  id: string;
+  token: string;
+  userId: string;
+  impersonatedBy: string | null;
+  expiresAt: Date;
+}
+
+export interface PurgeDeletedUserSessionsInput {
+  headers: Headers;
+  userId: string;
+  sessions: readonly CapturedSessionForPurge[];
+  reason?: SessionRevokeReason;
+  message?: string;
+  impersonationMessage?: string;
 }
 
 export interface ImpersonateUserInput {
@@ -116,12 +122,13 @@ function isRecoverableImpersonationError(error: unknown): boolean {
  *
  * External HTTP access to `/api/auth/admin/*` is hard-blocked. RBAC business modules invoke these
  * methods in-process only after passing custom Permission and Data Scope checks. Owns the full
- * Session termination lifecycle: Better Auth revocation, operator Impersonation termination, and
- * real-time `session.revoked` SSE fan-out.
+ * Session termination lifecycle: Better Auth revocation, Redis secondary storage purge, operator
+ * Impersonation termination, and real-time `session.revoked` SSE fan-out.
  */
 export function createSessionGovernanceService(
   auth: AuthInstance,
   db: Database,
+  redis: Redis,
   eventHub: RealtimeEventHub,
 ) {
   /**
@@ -246,39 +253,6 @@ export function createSessionGovernanceService(
       });
     },
 
-    async listUserSessions(input: ListUserSessionsInput) {
-      const result = await auth.api.listUserSessions({
-        headers: input.headers,
-        body: { userId: input.userId },
-      });
-      return result.sessions;
-    },
-
-    async findActiveSessionSummaryById(sessionId: string): Promise<ActiveSessionSummary | null> {
-      const [row] = await db
-        .select({
-          id: schema.session.id,
-          userId: schema.session.userId,
-          ipAddress: schema.session.ipAddress,
-          impersonatedBy: schema.session.impersonatedBy,
-          expiresAt: schema.session.expiresAt,
-        })
-        .from(schema.session)
-        .where(eq(schema.session.id, sessionId))
-        .limit(1);
-
-      if (!row || row.expiresAt <= new Date()) {
-        return null;
-      }
-
-      return {
-        id: row.id,
-        userId: row.userId,
-        ipAddress: row.ipAddress,
-        impersonatedBy: row.impersonatedBy,
-      };
-    },
-
     async listActiveSessionSummariesByUser(
       userId: string,
     ): Promise<Array<{ id: string; impersonatedBy: string | null }>> {
@@ -322,6 +296,17 @@ export function createSessionGovernanceService(
         throw DomainError.notFound("在线会话不存在或已过期");
       }
 
+      const summary: ActiveSessionSummary = {
+        id: targetSession.id,
+        userId: targetSession.userId,
+        ipAddress: targetSession.ipAddress,
+        impersonatedBy: targetSession.impersonatedBy,
+      };
+
+      if (input.authorize) {
+        await input.authorize(summary);
+      }
+
       await auth.api.revokeUserSession({
         headers: input.headers,
         body: { sessionToken: targetSession.token },
@@ -338,32 +323,7 @@ export function createSessionGovernanceService(
         },
       });
 
-      return {
-        id: targetSession.id,
-        userId: targetSession.userId,
-        ipAddress: targetSession.ipAddress,
-        impersonatedBy: targetSession.impersonatedBy,
-      };
-    },
-
-    async revokeUserSession(input: RevokeUserSessionInput) {
-      const revoked = await auth.api.revokeUserSession({
-        headers: input.headers,
-        body: { sessionToken: input.sessionToken },
-      });
-      if (input.sessionId) {
-        await eventHub.publishToSession(input.sessionId, {
-          type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-          payload: {
-            reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
-            message: input.message ?? "您的当前会话已被管理员强制下线，请重新登录",
-            sessionId: input.sessionId,
-            ...(input.userId ? { userId: input.userId } : {}),
-            revokedAt: new Date().toISOString(),
-          },
-        });
-      }
-      return revoked;
+      return summary;
     },
 
     async revokeUserSessions(input: RevokeUserSessionsInput): Promise<RevokeUserSessionsResult> {
@@ -397,6 +357,50 @@ export function createSessionGovernanceService(
         revokedImpersonationCount: impersonationSessionIds.length,
         notifyRevoked,
       };
+    },
+
+    /**
+     * Post-commit purge for a User already deleted from PostgreSQL (`ON DELETE CASCADE` removes
+     * `session` rows atomically inside the DB transaction): clears remaining Better Auth Redis
+     * secondary-storage entries and impersonated Sessions, then broadcasts SSE `session.revoked`.
+     */
+    async purgeDeletedUserSessions(input: PurgeDeletedUserSessionsInput): Promise<void> {
+      const now = new Date();
+      const redisKeys = new Set<string>([`${REDIS_AUTH_PREFIX}active-sessions-${input.userId}`]);
+      const impersonationSessionIds: string[] = [];
+      const impersonationTokens: string[] = [];
+
+      for (const sess of input.sessions) {
+        redisKeys.add(`${REDIS_AUTH_PREFIX}${sess.token}`);
+        if (sess.impersonatedBy === input.userId && sess.userId !== input.userId) {
+          impersonationTokens.push(sess.token);
+          if (sess.expiresAt > now) {
+            impersonationSessionIds.push(sess.id);
+          }
+        }
+      }
+
+      // Revoke any Impersonation Sessions belonging to OTHER surviving Users in Better Auth + PG.
+      await Promise.allSettled(
+        impersonationTokens.map((sessionToken) =>
+          auth.api.revokeUserSession({
+            headers: input.headers,
+            body: { sessionToken },
+          }),
+        ),
+      );
+
+      if (redisKeys.size > 0) {
+        await redis.unlink(...Array.from(redisKeys)).catch(() => undefined);
+      }
+
+      await publishUserRevocationFanOut({
+        userId: input.userId,
+        reason: input.reason ?? SESSION_REVOKE_REASONS.USER_DELETED,
+        message: input.message ?? "您的用户已被管理员删除，当前会话已强制下线",
+        impersonationMessage: input.impersonationMessage,
+        impersonationSessionIds,
+      });
     },
 
     async impersonateUser(input: ImpersonateUserInput) {

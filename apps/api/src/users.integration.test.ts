@@ -498,8 +498,13 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
       ).status,
     ).toBe(400);
 
-    // 6. Scoped DELETE /api/users/{id}: self-delete 400, valid in-scope delete 200 + immediate session revocation
+    // 6. Scoped DELETE /api/users/{id}: self-delete 400, rejected delete preserves target Session, valid in-scope delete 200 + immediate session revocation
     expect((await eastOpsSession.json(`/api/users/${eastOps.id}`, "DELETE")).status).toBe(400);
+    expect(
+      (await globalAdminSession.json(`/api/users/${harness.seeded!.superAdminUserId}`, "DELETE"))
+        .status,
+    ).toBe(403);
+    expect((await admin.request("/api/me")).status).toBe(200);
 
     const victimSession = await harness.signIn("eastplain", "Password123!");
     expect((await victimSession.request("/api/me")).status).toBe(200);

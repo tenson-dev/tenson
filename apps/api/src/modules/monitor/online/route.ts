@@ -3,7 +3,6 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../../lib/runtime";
-import { setAuditDiff } from "../../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../../middlewares/auth";
 import {
   onlineSessionListQuerySchema,
@@ -103,7 +102,6 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
       { sessionId, headers: c.req.raw.headers },
       actor,
       authCtx.sessionId,
-      (diff) => setAuditDiff(c, diff),
     );
     return c.json(result, 200);
   });
@@ -116,7 +114,6 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
       { userId, headers: c.req.raw.headers },
       actor,
       authCtx.sessionId,
-      (diff) => setAuditDiff(c, diff),
     );
     return c.json(result, 200);
   });

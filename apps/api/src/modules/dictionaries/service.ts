@@ -6,7 +6,7 @@ import type { Redis } from "ioredis";
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./schema";
 
 function toDictTypeAuditSnapshot(row: schema.DictTypeRow) {
@@ -251,10 +251,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
       };
     },
 
-    async createType(
-      input: CreateDictTypeInput,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<DictTypeItemDto> {
+    async createType(input: CreateDictTypeInput): Promise<DictTypeItemDto> {
       const normalizedCode = input.code.trim().toLowerCase();
       const [existing] = await db
         .select({ id: schema.sysDictTypes.id })
@@ -280,8 +277,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
         throw new Error("Failed to insert dictionary type");
       }
 
+      recordAuditDiff({ before: null, after: toDictTypeAuditSnapshot(created) });
       await invalidateCode(created.code);
-      onAuditDiff?.({ before: null, after: toDictTypeAuditSnapshot(created) });
       return {
         id: created.id,
         code: created.code,
@@ -294,11 +291,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
       };
     },
 
-    async updateType(
-      id: number,
-      input: UpdateDictTypeInput,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<DictTypeItemDto> {
+    async updateType(id: number, input: UpdateDictTypeInput): Promise<DictTypeItemDto> {
       let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
       const updated = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -331,16 +324,13 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return saved;
       });
 
+      recordAuditDiff({ before: beforeSnapshot, after: toDictTypeAuditSnapshot(updated) });
       await invalidateCode(updated.code);
-      onAuditDiff?.({ before: beforeSnapshot, after: toDictTypeAuditSnapshot(updated) });
       const hydrated = await hydrateDictTypes([updated]);
       return hydrated[0]!;
     },
 
-    async removeType(
-      id: number,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<{ deleted: true; id: number }> {
+    async removeType(id: number): Promise<{ deleted: true; id: number }> {
       let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
       const removedCode = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -369,14 +359,14 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return locked.code;
       });
 
+      recordAuditDiff({ before: beforeSnapshot, after: null });
       await invalidateCode(removedCode);
-      onAuditDiff?.({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
 
-    async refreshCache(onAuditDiff?: AuditDiffRecorder): Promise<{ clearedKeys: number }> {
+    async refreshCache(): Promise<{ clearedKeys: number }> {
       const clearedKeys = await dictCache.flushPrefix();
-      onAuditDiff?.({ meta: { clearedKeys } });
+      recordAuditDiff({ meta: { clearedKeys } });
       return { clearedKeys };
     },
 
@@ -400,11 +390,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
       return rows.map(toDictItemDto);
     },
 
-    async createItem(
-      dictTypeId: number,
-      input: CreateDictItemInput,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<DictDataItemDto> {
+    async createItem(dictTypeId: number, input: CreateDictItemInput): Promise<DictDataItemDto> {
       const result = await db.transaction(async (tx) => {
         const [parent] = await tx
           .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
@@ -466,12 +452,12 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { code: parent.code, item: inserted };
       });
 
-      await invalidateCode(result.code);
-      onAuditDiff?.({
+      recordAuditDiff({
         before: null,
         after: toDictItemAuditSnapshot(result.item),
         meta: { dictCode: result.code },
       });
+      await invalidateCode(result.code);
       return toDictItemDto(result.item);
     },
 
@@ -479,7 +465,6 @@ export function createDictionaryService(db: Database, redis: Redis) {
       dictTypeId: number,
       itemId: number,
       input: UpdateDictItemInput,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<DictDataItemDto> {
       let beforeSnapshot: ReturnType<typeof toDictItemAuditSnapshot> | null = null;
       const result = await db.transaction(async (tx) => {
@@ -561,20 +546,16 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { code: parent.code, item: saved };
       });
 
-      await invalidateCode(result.code);
-      onAuditDiff?.({
+      recordAuditDiff({
         before: beforeSnapshot,
         after: toDictItemAuditSnapshot(result.item),
         meta: { dictCode: result.code },
       });
+      await invalidateCode(result.code);
       return toDictItemDto(result.item);
     },
 
-    async removeItem(
-      dictTypeId: number,
-      itemId: number,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<{ deleted: true; id: number }> {
+    async removeItem(dictTypeId: number, itemId: number): Promise<{ deleted: true; id: number }> {
       let beforeSnapshot: ReturnType<typeof toDictItemAuditSnapshot> | null = null;
       const removedCode = await db.transaction(async (tx) => {
         const [parent] = await tx
@@ -603,12 +584,12 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return parent.code;
       });
 
-      await invalidateCode(removedCode);
-      onAuditDiff?.({
+      recordAuditDiff({
         before: beforeSnapshot,
         after: null,
         meta: { dictCode: removedCode },
       });
+      await invalidateCode(removedCode);
       return { deleted: true, id: itemId };
     },
   };

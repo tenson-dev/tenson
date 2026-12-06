@@ -3,7 +3,7 @@ import { createRoute } from "@hono/zod-openapi";
 import { DomainError } from "../../lib/errors";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { setAuditDiff } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, toCurrentSessionDto } from "../../middlewares/auth";
 import { currentSessionResponseSchema } from "./schema";
 
@@ -44,7 +44,7 @@ export function createSessionsRoute(runtime: ApiRuntime) {
       headers: c.req.raw.headers,
     });
 
-    setAuditDiff(c, {
+    recordAuditDiff({
       meta: {
         restoredUserId: restored.user.id,
         previousTargetUserId: authCtx.userId,

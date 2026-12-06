@@ -13,7 +13,7 @@ import {
 import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
 import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
 
@@ -243,11 +243,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       return hydrateNotice(row);
     },
 
-    async create(
-      input: CreateNoticeInput,
-      actorUserId: string | null,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<NoticeItemDto> {
+    async create(input: CreateNoticeInput, actorUserId: string | null): Promise<NoticeItemDto> {
       const sanitizedContent = sanitizeRichTextOrThrow(input.content);
       const [created] = await db
         .insert(schema.sysNotices)
@@ -265,15 +261,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         throw new Error("Failed to insert notice");
       }
 
-      onAuditDiff?.({ before: null, after: toNoticeAuditSnapshot(created) });
+      recordAuditDiff({ before: null, after: toNoticeAuditSnapshot(created) });
       return hydrateNotice(created);
     },
 
-    async update(
-      id: number,
-      input: UpdateNoticeInput,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<NoticeItemDto> {
+    async update(id: number, input: UpdateNoticeInput): Promise<NoticeItemDto> {
       const sanitizedContent =
         input.content !== undefined ? sanitizeRichTextOrThrow(input.content) : undefined;
 
@@ -317,11 +309,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return saved;
       });
 
-      onAuditDiff?.({ before: beforeSnapshot, after: toNoticeAuditSnapshot(updated) });
+      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(updated) });
       return hydrateNotice(updated);
     },
 
-    async publish(id: number, onAuditDiff?: AuditDiffRecorder): Promise<NoticeItemDto> {
+    async publish(id: number): Promise<NoticeItemDto> {
       let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       const { saved: published, newlyPublished } = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -362,7 +354,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return { saved, newlyPublished: true };
       });
 
-      onAuditDiff?.({ before: beforeSnapshot, after: toNoticeAuditSnapshot(published) });
+      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(published) });
 
       if (newlyPublished && published.publishedAt) {
         await eventHub?.publishBroadcast({
@@ -379,7 +371,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       return hydrateNotice(published);
     },
 
-    async revoke(id: number, onAuditDiff?: AuditDiffRecorder): Promise<NoticeItemDto> {
+    async revoke(id: number): Promise<NoticeItemDto> {
       let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       const revoked = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -415,14 +407,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return saved;
       });
 
-      onAuditDiff?.({ before: beforeSnapshot, after: toNoticeAuditSnapshot(revoked) });
+      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(revoked) });
       return hydrateNotice(revoked);
     },
 
-    async remove(
-      id: number,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<{ deleted: true; id: number }> {
+    async remove(id: number): Promise<{ deleted: true; id: number }> {
       let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
       await db.transaction(async (tx) => {
         const deleted = await tx
@@ -437,7 +426,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         beforeSnapshot = toNoticeAuditSnapshot(deleted[0]);
       });
 
-      onAuditDiff?.({ before: beforeSnapshot, after: null });
+      recordAuditDiff({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
 

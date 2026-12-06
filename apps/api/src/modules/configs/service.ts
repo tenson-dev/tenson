@@ -6,7 +6,7 @@ import type { Redis } from "ioredis";
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
-import type { AuditDiffRecorder } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
 
 function toConfigAuditSnapshot(row: {
@@ -202,7 +202,6 @@ export function createConfigService(db: Database, redis: Redis) {
     async create(
       input: CreateConfigInput,
       actorUserId: string | null,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<SystemConfigItemDto> {
       const normalizedKey = input.configKey.trim();
       const [existing] = await db
@@ -231,8 +230,8 @@ export function createConfigService(db: Database, redis: Redis) {
         throw new Error("Failed to insert system config");
       }
 
+      recordAuditDiff({ before: null, after: toConfigAuditSnapshot(created) });
       await invalidateKeys(created.configKey);
-      onAuditDiff?.({ before: null, after: toConfigAuditSnapshot(created) });
       return hydrateConfig(created);
     },
 
@@ -240,7 +239,6 @@ export function createConfigService(db: Database, redis: Redis) {
       id: number,
       input: UpdateConfigInput,
       actorUserId: string | null,
-      onAuditDiff?: AuditDiffRecorder,
     ): Promise<SystemConfigItemDto> {
       const result = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -258,7 +256,7 @@ export function createConfigService(db: Database, redis: Redis) {
         const isSensitiveConfig =
           isSensitiveKey(locked.configKey) || (nextKey !== undefined && isSensitiveKey(nextKey));
         // Emit redaction directive BEFORE any validation/conflict throws; never stored in payload.meta.
-        onAuditDiff?.({
+        recordAuditDiff({
           redaction: isSensitiveConfig
             ? { redactRequestFields: ["configValue"] }
             : { allowRequestFields: ["configValue"] },
@@ -306,18 +304,15 @@ export function createConfigService(db: Database, redis: Redis) {
         return { previous: locked, saved };
       });
 
-      await invalidateKeys(result.previous.configKey, result.saved.configKey);
-      onAuditDiff?.({
+      recordAuditDiff({
         before: toConfigAuditSnapshot(result.previous),
         after: toConfigAuditSnapshot(result.saved),
       });
+      await invalidateKeys(result.previous.configKey, result.saved.configKey);
       return hydrateConfig(result.saved);
     },
 
-    async remove(
-      id: number,
-      onAuditDiff?: AuditDiffRecorder,
-    ): Promise<{ deleted: true; id: number }> {
+    async remove(id: number): Promise<{ deleted: true; id: number }> {
       const removed = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -338,13 +333,14 @@ export function createConfigService(db: Database, redis: Redis) {
         return locked;
       });
 
+      recordAuditDiff({ before: toConfigAuditSnapshot(removed), after: null });
       await invalidateKeys(removed.configKey);
-      onAuditDiff?.({ before: toConfigAuditSnapshot(removed), after: null });
       return { deleted: true, id };
     },
 
     async refreshCache(): Promise<{ clearedKeys: number }> {
       const clearedKeys = await configCache.flushPrefix();
+      recordAuditDiff({ meta: { clearedKeys } });
       return { clearedKeys };
     },
   };

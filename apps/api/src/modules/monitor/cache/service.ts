@@ -15,7 +15,7 @@ import {
   type RedisNamespaceSpec,
   resolveRedisNamespaceForRawKey,
 } from "../../../lib/redis-namespaces";
-import type { AuditDiffRecorder } from "../../../middlewares/audit";
+import { recordAuditDiff } from "../../../middlewares/audit";
 import type { CacheNamespaceId } from "./schema";
 
 const OPAQUE_KEY_REF_PREFIX = "ref:";
@@ -244,7 +244,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       };
     },
 
-    async deleteKey(inputKey: string, onAuditDiff?: AuditDiffRecorder) {
+    async deleteKey(inputKey: string) {
       const { rawKey, displayKey, namespace } = decodeAndAuthorizeKey(inputKey);
       if (namespace.readOnly) {
         throw DomainError.forbidden(
@@ -253,7 +253,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       }
       const unlinked = await redis.unlink(rawKey);
 
-      onAuditDiff?.({
+      recordAuditDiff({
         meta: {
           namespace: namespace.id,
           displayKey,
@@ -268,7 +268,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       };
     },
 
-    async clearNamespace(namespaceId: CacheNamespaceId, onAuditDiff?: AuditDiffRecorder) {
+    async clearNamespace(namespaceId: CacheNamespaceId) {
       const spec = getRedisNamespace(namespaceId);
       if (!spec) {
         throw DomainError.badRequest("未知的缓存命名空间");
@@ -280,7 +280,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       }
 
       const clearedKeys = await deleteRedisKeysByPrefix(redis, spec.prefix);
-      onAuditDiff?.({
+      recordAuditDiff({
         meta: {
           namespace: spec.id,
           prefix: spec.prefix,
