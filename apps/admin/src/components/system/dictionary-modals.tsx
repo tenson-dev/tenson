@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -55,7 +55,7 @@ export function DictTypeFormDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const ok = editing
       ? await action.run(
@@ -226,7 +226,7 @@ export function DictItemFormDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dictType) return;
 

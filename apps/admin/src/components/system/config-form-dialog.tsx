@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -45,7 +45,7 @@ export function ConfigFormDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const ok = editing
       ? await action.run(

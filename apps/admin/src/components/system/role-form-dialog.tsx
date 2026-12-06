@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -89,7 +89,7 @@ export function RoleFormDialog({
     });
   };
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const effectiveCustomDepts = dataScope === DATA_SCOPES.CUSTOM ? customDeptIds : [];
     const ok = editingRole

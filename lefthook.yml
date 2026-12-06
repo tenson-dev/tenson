@@ -7,7 +7,7 @@ pre-commit:
         - "**/routeTree.gen.ts"
         - "packages/api-client/src/generated/**"
         - "packages/db/drizzle/**"
-      run: pnpm exec oxlint --fix --no-error-on-unmatched-pattern {staged_files}
+      run: pnpm exec oxlint --type-aware --fix --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
     oxfmt:
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css,yml,yaml,md}"

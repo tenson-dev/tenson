@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { apiFetchClient } from "../../lib/api";
@@ -44,7 +44,7 @@ export function CreateDepartmentDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!parentId) {
       toast.error("请选择上级部门");
@@ -166,7 +166,7 @@ export function EditDepartmentDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!target) return;
     const ok = await action.run(
@@ -303,7 +303,7 @@ export function MoveDepartmentDialog({
     return set;
   }, [departments, target]);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!target || !targetParentId) {
       toast.error("请选择新的上级部门");
