@@ -30,4 +30,86 @@ export default defineConfig({
     ],
     "typescript/no-explicit-any": "warn",
   },
+  overrides: [
+    {
+      files: ["apps/admin/src/**/*.{ts,tsx}"],
+      rules: {
+        "react/forbid-elements": [
+          "error",
+          {
+            forbid: [
+              {
+                element: "input",
+                message:
+                  "禁止使用原生 <input>，请改用 @workspace/ui 的 Input / Checkbox / PasswordInput / NumberInput / DatePicker",
+              },
+              {
+                element: "select",
+                message: "禁止使用原生 <select>，请改用 @workspace/ui 的 Select 或 DictSelect",
+              },
+              {
+                element: "option",
+                message: "禁止使用原生 <option>，请改用 @workspace/ui 的 SelectItem",
+              },
+              {
+                element: "optgroup",
+                message: "禁止使用原生 <optgroup>，请改用 @workspace/ui 的 SelectGroup",
+              },
+              {
+                element: "textarea",
+                message: "禁止使用原生 <textarea>，请改用 @workspace/ui 的 Textarea",
+              },
+              {
+                element: "table",
+                message: "禁止使用原生 <table>，请改用 @workspace/ui 的 DataTable 或 Table",
+              },
+              {
+                element: "thead",
+                message: "禁止使用原生 <thead>，请改用 @workspace/ui 的 TableHeader",
+              },
+              {
+                element: "tbody",
+                message: "禁止使用原生 <tbody>，请改用 @workspace/ui 的 TableBody",
+              },
+              {
+                element: "tfoot",
+                message: "禁止使用原生 <tfoot>，请改用 @workspace/ui 的 TableFooter",
+              },
+              {
+                element: "tr",
+                message: "禁止使用原生 <tr>，请改用 @workspace/ui 的 TableRow",
+              },
+              {
+                element: "th",
+                message: "禁止使用原生 <th>，请改用 @workspace/ui 的 TableHead",
+              },
+              {
+                element: "td",
+                message: "禁止使用原生 <td>，请改用 @workspace/ui 的 TableCell",
+              },
+              {
+                element: "dialog",
+                message:
+                  "禁止使用原生 <dialog>，请改用 @workspace/ui 的 Dialog / AlertDialog / ConfirmDialog",
+              },
+              {
+                element: "progress",
+                message: "禁止使用原生 <progress>，请改用 @workspace/ui 的 Progress",
+              },
+              {
+                element: "hr",
+                message: "禁止使用原生 <hr>，请改用 @workspace/ui 的 Separator",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ["apps/admin/src/**/*.test.{ts,tsx}"],
+      rules: {
+        "react/forbid-elements": "off",
+      },
+    },
+  ],
 });
