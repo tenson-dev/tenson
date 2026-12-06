@@ -25,13 +25,15 @@ import {
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
 const EMPTY_AUDIT_LOGS: AuditLogItem[] = [];
 
+const statusCodeFilter = intRangeFilter(100, 599);
+
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
   filters: {
     keyword: stringFilter,
     action: stringFilter,
     impersonatedOnly: booleanStringFilter,
-    statusCode: intRangeFilter(100, 599),
+    statusCode: statusCodeFilter,
     startAt: isoDateFilter,
     endAt: isoDateFilter,
   },
@@ -259,10 +261,9 @@ function AuditLogsPage() {
               aria-label="按响应状态码筛选"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10);
                 updateSearch({
                   page: 1,
-                  statusCode: Number.isInteger(parsed) ? parsed : undefined,
+                  statusCode: statusCodeFilter.parse(event.target.value),
                 });
               }}
               value={search.statusCode !== undefined ? String(search.statusCode) : ""}
@@ -281,10 +282,9 @@ function AuditLogsPage() {
               aria-label="是否仅看模拟登录操作"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  impersonatedOnly: value === "true" ? "true" : undefined,
+                  impersonatedOnly: booleanStringFilter.parse(event.target.value),
                 });
               }}
               value={search.impersonatedOnly ?? ""}

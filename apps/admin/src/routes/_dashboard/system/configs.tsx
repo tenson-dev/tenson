@@ -269,10 +269,9 @@ function SystemConfigsPage() {
               aria-label="按参数类型筛选"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
-                const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  isBuiltin: value === "true" || value === "false" ? value : undefined,
+                  isBuiltin: booleanStringFilter.parse(event.target.value),
                 });
               }}
               value={search.isBuiltin ?? ""}

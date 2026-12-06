@@ -88,6 +88,12 @@ describe("Schema-driven URL Search Params codec for DataTable views", () => {
       sortOrder: "desc",
       endAt: "2026-12-06T23:59:59.999Z",
     });
+
+    // Empty/whitespace strings must NOT coerce to 0 when min <= 0
+    const zeroBasedRange = intRangeFilter(0, 10);
+    expect(zeroBasedRange.parse("")).toBeUndefined();
+    expect(zeroBasedRange.parse("   ")).toBeUndefined();
+    expect(zeroBasedRange.parse("0")).toBe(0);
   });
 
   it("validates ISO dates and numeric bounds symmetrically during serialize", () => {

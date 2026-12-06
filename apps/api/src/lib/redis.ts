@@ -97,6 +97,9 @@ export function createRedisJsonCache<T>(
   options: CreateRedisJsonCacheOptions<T>,
 ): RedisJsonCache<T> {
   assertLiteralPrefix(options.prefix);
+  if (!Number.isInteger(options.defaultTtlSeconds) || options.defaultTtlSeconds <= 0) {
+    throw new Error("Redis cache defaultTtlSeconds must be a positive integer");
+  }
   const {
     redis,
     prefix,
@@ -107,13 +110,16 @@ export function createRedisJsonCache<T>(
     label = prefix,
   } = options;
 
-  function key(id: string): string {
-    return `${prefix}${normalizeId(id)}`;
+  function keyFromNormalized(normalizedId: string): string {
+    return `${prefix}${normalizedId}`;
   }
 
-  async function get(id: string): Promise<T | null> {
-    const normalizedId = normalizeId(id);
-    const cacheKey = `${prefix}${normalizedId}`;
+  function key(id: string): string {
+    return keyFromNormalized(normalizeId(id));
+  }
+
+  async function getByNormalizedId(normalizedId: string): Promise<T | null> {
+    const cacheKey = keyFromNormalized(normalizedId);
     let raw: string | null;
     try {
       raw = await redis.get(cacheKey);
@@ -136,9 +142,22 @@ export function createRedisJsonCache<T>(
     }
   }
 
+  async function setByNormalizedId(
+    normalizedId: string,
+    value: T,
+    ttlSeconds = defaultTtlSeconds,
+  ): Promise<void> {
+    const cacheKey = keyFromNormalized(normalizedId);
+    const safeTtl = Math.max(1, Math.floor(ttlSeconds));
+    await redis.set(cacheKey, JSON.stringify(value), "EX", safeTtl);
+  }
+
+  async function get(id: string): Promise<T | null> {
+    return getByNormalizedId(normalizeId(id));
+  }
+
   async function set(id: string, value: T, ttlSeconds = defaultTtlSeconds): Promise<void> {
-    const cacheKey = key(id);
-    await redis.set(cacheKey, JSON.stringify(value), "EX", ttlSeconds);
+    await setByNormalizedId(normalizeId(id), value, ttlSeconds);
   }
 
   async function getOrLoad(
@@ -146,7 +165,7 @@ export function createRedisJsonCache<T>(
     loader: (normalizedId: string) => Promise<RedisJsonCacheLoadResult<T>>,
   ): Promise<T> {
     const normalizedId = normalizeId(id);
-    const cached = await get(normalizedId);
+    const cached = await getByNormalizedId(normalizedId);
     if (cached !== null) {
       return cached;
     }
@@ -155,11 +174,11 @@ export function createRedisJsonCache<T>(
     if (loaded.cache !== false) {
       const ttl = loaded.ttlSeconds ?? defaultTtlSeconds;
       try {
-        await set(normalizedId, loaded.value, ttl);
+        await setByNormalizedId(normalizedId, loaded.value, ttl);
       } catch (error) {
         if (!failOpenOnRead) throw error;
         console.error(`[redis-cache:${label}] Failed to populate key after DB load`, {
-          key: `${prefix}${normalizedId}`,
+          key: keyFromNormalized(normalizedId),
           error: error instanceof Error ? error.message : String(error),
         });
       }

@@ -121,9 +121,11 @@ export function resolveHttpError(err: unknown): ResolvedHttpError {
   }
 
   if (err instanceof HTTPException) {
+    const status: ContentfulStatusCode =
+      err.status >= 400 ? (err.status as ContentfulStatusCode) : 500;
     return {
-      status: err.status as ContentfulStatusCode,
-      code: mapStatusToErrorCode(err.status),
+      status,
+      code: mapStatusToErrorCode(status),
       message: err.message || "Request failed",
     };
   }

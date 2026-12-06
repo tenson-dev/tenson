@@ -33,11 +33,14 @@ export function configCacheKey(key: string): string {
   return `${CONFIG_CACHE_PREFIX}${key.trim()}`;
 }
 
-function isValidCachedConfigValue(value: unknown): value is SystemConfigValueDto {
+function isValidCachedConfigValue(
+  value: unknown,
+  expectedConfigKey: string,
+): value is SystemConfigValueDto {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<SystemConfigValueDto>;
   return (
-    typeof candidate.configKey === "string" &&
+    candidate.configKey === expectedConfigKey &&
     typeof candidate.name === "string" &&
     typeof candidate.configValue === "string" &&
     typeof candidate.isBuiltin === "boolean"

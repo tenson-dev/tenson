@@ -31,10 +31,14 @@ function createTestPorts(overrides: { fetch?: typeof fetch; isMounted?: () => bo
   };
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...extraHeaders },
   });
 }
 
@@ -252,5 +256,60 @@ describe("Admin Mutation Executor (api-action)", () => {
       "idem-key-3",
       "idem-key-4",
     ]);
+  });
+
+  it("preserves Idempotency-Key across 409 Idempotency-In-Flight retries while rotating on business 409", async () => {
+    let seq = 0;
+    const tracker = createIdempotencyKeyTracker(() => `idem-key-${++seq}`);
+    const seenKeys: Array<string | null> = [];
+    const responses: Array<() => Promise<Response>> = [
+      async () =>
+        jsonResponse({ message: "相同请求正在处理中" }, 409, { "Idempotency-In-Flight": "true" }),
+      async () => jsonResponse({ message: "业务唯一键冲突" }, 409),
+      async () => jsonResponse({ id: 3, configKey: "c" }, 201),
+    ];
+
+    let callIndex = 0;
+    const fakeFetch: typeof fetch = async (input) => {
+      const req = input instanceof Request ? input : new Request(input);
+      seenKeys.push(req.headers.get("Idempotency-Key"));
+      return responses[callIndex++]!();
+    };
+
+    const scopedClient = createIdempotentApiClient(tracker, fakeFetch, {
+      baseUrl: "http://localhost:3000",
+    });
+    const spy = createTestPorts({ fetch: fakeFetch });
+    const body = {
+      configKey: "demo.c",
+      name: "C",
+      configValue: "3",
+      isBuiltin: false,
+      remark: null,
+    };
+
+    await executeApiAction(
+      (api) => api.POST("/api/configs", { body }),
+      { fallbackError: "失败" },
+      spy.ports,
+      tracker,
+      scopedClient,
+    );
+    await executeApiAction(
+      (api) => api.POST("/api/configs", { body }),
+      { fallbackError: "失败" },
+      spy.ports,
+      tracker,
+      scopedClient,
+    );
+    await executeApiAction(
+      (api) => api.POST("/api/configs", { body }),
+      { fallbackError: "失败" },
+      spy.ports,
+      tracker,
+      scopedClient,
+    );
+
+    expect(seenKeys).toEqual(["idem-key-1", "idem-key-1", "idem-key-2"]);
   });
 });

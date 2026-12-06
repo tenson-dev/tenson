@@ -39,7 +39,7 @@ function createInMemoryRedisStub() {
 }
 
 describe("createRedisJsonCache", () => {
-  it("rejects empty or glob-containing prefixes at creation time", () => {
+  it("rejects empty or glob-containing prefixes and invalid defaultTtlSeconds at creation time", () => {
     const { redis } = createInMemoryRedisStub();
     const isString = (v: unknown): v is string => typeof v === "string";
 
@@ -49,6 +49,9 @@ describe("createRedisJsonCache", () => {
     expect(() =>
       createRedisJsonCache({ redis, prefix: "dict:*", defaultTtlSeconds: 60, isValid: isString }),
     ).toThrow(/prefix/);
+    expect(() =>
+      createRedisJsonCache({ redis, prefix: "dict:", defaultTtlSeconds: 0, isValid: isString }),
+    ).toThrow(/defaultTtlSeconds/);
   });
 
   it("caches valid values, self-heals corrupt/invalid JSON, and respects cache:false + TTL overrides", async () => {

@@ -1,6 +1,6 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { createApiClient } from "@workspace/api-client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
@@ -8,7 +8,7 @@ export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
 export interface ApiFetchResult<TData = unknown> {
   data?: TData;
   error?: { message?: string } | null;
-  response: Pick<Response, "ok"> & { status?: number };
+  response: Pick<Response, "ok"> & { status?: number; headers?: Pick<Headers, "get"> };
 }
 
 export interface ApiActionOptions<TData = unknown> {
@@ -34,7 +34,12 @@ export interface ApiActionPorts {
 
 export interface IdempotencyKeyTracker {
   acquire: (fingerprint: string) => string;
-  onOutcome: (outcome: { ok: boolean; status?: number; networkError?: boolean }) => void;
+  onOutcome: (outcome: {
+    ok: boolean;
+    status?: number;
+    networkError?: boolean;
+    inFlight?: boolean;
+  }) => void;
 }
 
 const DEFAULT_NETWORK_ERROR = "无法连接服务端，请检查网络后重试";
@@ -71,7 +76,7 @@ export function createIdempotencyKeyTracker(
         active = null;
         return;
       }
-      if (outcome.networkError) {
+      if (outcome.networkError || outcome.inFlight) {
         return;
       }
       const status = outcome.status;
@@ -81,6 +86,20 @@ export function createIdempotencyKeyTracker(
       active = null;
     },
   };
+}
+
+async function computeBodyFingerprint(request: Request): Promise<string> {
+  try {
+    const buffer = await request.clone().arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let hex = "";
+    for (const byte of bytes) {
+      hex += byte.toString(16).padStart(2, "0");
+    }
+    return hex;
+  } catch {
+    return `unreadable:${createIdempotencyKey()}`;
+  }
 }
 
 /**
@@ -93,26 +112,25 @@ export function createIdempotentApiClient(
   options?: { baseUrl?: string },
 ): ApiFetchClient {
   const customFetch: typeof fetch = async (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    const method = request.method.toUpperCase();
+    const baseRequest =
+      input instanceof Request && init === undefined ? input : new Request(input, init);
+    const method = baseRequest.method.toUpperCase();
 
     if (!MUTATING_METHODS.has(method)) {
-      return baseFetch(request);
+      return baseFetch(baseRequest);
     }
 
-    if (request.headers.has("Idempotency-Key")) {
-      return baseFetch(request);
+    if (baseRequest.headers.has("Idempotency-Key")) {
+      return baseFetch(baseRequest);
     }
 
-    const bodyText = await request
-      .clone()
-      .text()
-      .catch(() => "");
-    const fingerprint = `${method}|${request.url}|${bodyText}`;
+    const bodyFingerprint = await computeBodyFingerprint(baseRequest);
+    const fingerprint = `${method}|${baseRequest.url}|${bodyFingerprint}`;
     const idempotencyKey = tracker.acquire(fingerprint);
 
-    request.headers.set("Idempotency-Key", idempotencyKey);
-    return baseFetch(request);
+    const headers = new Headers(baseRequest.headers);
+    headers.set("Idempotency-Key", idempotencyKey);
+    return baseFetch(new Request(baseRequest, { headers }));
   };
 
   return createApiClient({
@@ -144,7 +162,10 @@ export async function executeApiAction<TData = unknown>(
   }
 
   if (!result.response.ok) {
-    idempotencyTracker.onOutcome({ ok: false, status: result.response.status });
+    const inFlight =
+      result.response.status === 409 &&
+      result.response.headers?.get("Idempotency-In-Flight") === "true";
+    idempotencyTracker.onOutcome({ ok: false, status: result.response.status, inFlight });
     ports.notifyError(result.error?.message || options.fallbackError);
     return { ok: false };
   }
@@ -197,46 +218,51 @@ export function useApiAction() {
     };
   }, []);
 
-  const run = async <TData = unknown>(
-    action: (api: ApiFetchClient) => Promise<ApiFetchResult<TData>>,
-    options: ApiActionOptions<TData>,
-  ): Promise<boolean> => {
-    if (pendingRef.current) {
-      return false;
-    }
-    if (!executorRef.current) {
-      const tracker = createIdempotencyKeyTracker();
-      executorRef.current = {
-        tracker,
-        client: createIdempotentApiClient(tracker),
-      };
-    }
-
-    pendingRef.current = true;
-    setPending(true);
-    try {
-      const outcome = await executeApiAction(
-        action,
-        options,
-        {
-          notifyError: (msg) => toast.error(msg),
-          notifySuccess: (msg) => toast.success(msg),
-          invalidateQueryKeys: async (keys) => {
-            await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-          },
-          isMounted: () => mountedRef.current,
-        },
-        executorRef.current.tracker,
-        executorRef.current.client,
-      );
-      return outcome.ok;
-    } finally {
-      pendingRef.current = false;
-      if (mountedRef.current) {
-        setPending(false);
+  const run = useCallback(
+    async <TData = unknown>(
+      action: (api: ApiFetchClient) => Promise<ApiFetchResult<TData>>,
+      options: ApiActionOptions<TData>,
+    ): Promise<boolean> => {
+      if (pendingRef.current) {
+        return false;
       }
-    }
-  };
+      if (!executorRef.current) {
+        const tracker = createIdempotencyKeyTracker();
+        executorRef.current = {
+          tracker,
+          client: createIdempotentApiClient(tracker),
+        };
+      }
+
+      pendingRef.current = true;
+      setPending(true);
+      try {
+        const outcome = await executeApiAction(
+          action,
+          options,
+          {
+            notifyError: (msg) => toast.error(msg),
+            notifySuccess: (msg) => toast.success(msg),
+            invalidateQueryKeys: async (keys) => {
+              await Promise.all(
+                keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+              );
+            },
+            isMounted: () => mountedRef.current,
+          },
+          executorRef.current.tracker,
+          executorRef.current.client,
+        );
+        return outcome.ok;
+      } finally {
+        pendingRef.current = false;
+        if (mountedRef.current) {
+          setPending(false);
+        }
+      }
+    },
+    [queryClient],
+  );
 
   return { pending, run };
 }

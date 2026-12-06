@@ -227,6 +227,7 @@ export function createIdempotencyMiddleware(
       const existing = existingRaw ? parseIdempotencyRecord(existingRaw) : null;
 
       if (!existing || existing.state === "pending") {
+        c.header("Idempotency-In-Flight", "true");
         return c.json(
           {
             code: ERROR_CODES.CONFLICT,

@@ -80,7 +80,11 @@ export function intRangeFilter(min: number, max: number): SearchFieldCodec<numbe
   return {
     parse(raw) {
       const num =
-        typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+        typeof raw === "number"
+          ? raw
+          : typeof raw === "string" && raw.trim().length > 0
+            ? Number(raw.trim())
+            : Number.NaN;
       return Number.isInteger(num) && num >= min && num <= max ? num : undefined;
     },
   };
