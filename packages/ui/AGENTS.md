@@ -14,6 +14,7 @@
 - **槽位属性覆写**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的 DOM 属性（如按钮上的 `aria-controls`）；需要覆写槽位原生属性时，统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`）。
 - **Select 可变选项类型**：`@ui-sdk/core` 的 `Select` `items` 类型为可变数组 `ListData<T>`，封装或调用时传入 `Array<{ value, label }>`，避免 `as const` 只读元组触发 `TS4104`。
 - **日期控件封装**：日历与日期选择统一基于 `@ui-sdk/react/calendar`、`@ui-sdk/react/date-input`、`@ui-sdk/react/date-picker`；范围选择走原生 `mode="range"`，不拼装双输入框。
+- **表格操作列组件**：`DataTableRowActions` 通过 `useOptionalDataTable` 在无 `DataTableProvider` 时回退到 `DATA_TABLE_LABELS.zh`，使其同时适配 `<DataTable>` 与独立 `<Table>`。
 
 ## 测试约定
 

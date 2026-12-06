@@ -2,6 +2,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { DataTableRowActions } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Input } from "@workspace/ui/components/input";
 import {
@@ -24,7 +25,7 @@ import {
 } from "../../../components/system/dictionary-modals";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { DICT_LOOKUP_INVALIDATE_KEY } from "../../../lib/dict";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
@@ -56,6 +57,8 @@ function DictionariesPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const keyword = search.keyword ?? "";
+  const canUpdateDict = useHasPermission(PERMISSIONS.SYSTEM_DICT_UPDATE);
+  const canDeleteDict = useHasPermission(PERMISSIONS.SYSTEM_DICT_DELETE);
 
   const typesQuery = $api.useQuery("get", "/api/dictionaries", {
     params: {
@@ -412,39 +415,37 @@ function DictionariesPage() {
                           <TableCell className="px-3.5 py-2.5 text-xs text-muted-foreground">
                             {item.remark ?? "-"}
                           </TableCell>
-                          <TableCell aria-label="字典项操作" className="px-3.5 py-2.5">
-                            <div className="flex items-center justify-end gap-1">
-                              <Can permission={PERMISSIONS.SYSTEM_DICT_UPDATE}>
-                                <Button
-                                  onClick={() => {
-                                    setEditingItem(item);
+                          <TableCell aria-label="字典项操作" className="px-3.5 py-2.5 text-right">
+                            <DataTableRowActions
+                              actions={[
+                                {
+                                  id: "edit",
+                                  label: "编辑",
+                                  hidden: !canUpdateDict,
+                                  onSelect: (target) => {
+                                    setEditingItem(target);
                                     setItemDialogOpen(true);
-                                  }}
-                                  size="xs"
-                                  type="button"
-                                  variant="ghost"
-                                >
-                                  编辑
-                                </Button>
-                              </Can>
-                              <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
-                                <Button
-                                  onClick={() => {
+                                  },
+                                },
+                                { type: "separator" },
+                                {
+                                  id: "delete",
+                                  label: "删除",
+                                  hidden: !canDeleteDict,
+                                  destructive: true,
+                                  onSelect: (target) => {
                                     setDeleteTarget({
                                       kind: "item",
                                       dictTypeId: selectedType.id,
-                                      target: item,
+                                      target,
                                     });
                                     setDeleteOpen(true);
-                                  }}
-                                  size="xs"
-                                  type="button"
-                                  variant="destructive"
-                                >
-                                  删除
-                                </Button>
-                              </Can>
-                            </div>
+                                  },
+                                },
+                              ]}
+                              maxInline={1}
+                              row={item}
+                            />
                           </TableCell>
                         </TableRow>
                       ))

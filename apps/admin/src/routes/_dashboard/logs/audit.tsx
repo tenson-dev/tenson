@@ -1,9 +1,9 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
+  createActionsColumn,
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
@@ -195,25 +195,20 @@ function AuditLogsPage() {
         <span className="font-mono text-xs text-muted-foreground">{row.original.ip ?? "-"}</span>
       ),
     },
-    {
-      id: "actions",
+    createActionsColumn<AuditLogItem>({
       header: "操作",
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <Button
-          onClick={() => {
-            setSelectedLogId(row.original.id);
+      maxInline: 1,
+      actions: [
+        {
+          id: "detail",
+          label: "查看详情",
+          onSelect: (targetRow) => {
+            setSelectedLogId(targetRow.original.id);
             setSheetOpen(true);
-          }}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          查看详情
-        </Button>
-      ),
-    },
+          },
+        },
+      ],
+    }),
   ];
 
   return (

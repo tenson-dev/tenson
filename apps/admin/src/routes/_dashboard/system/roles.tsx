@@ -9,6 +9,7 @@ import {
   type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
+  DataTableRowActions,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
@@ -26,7 +27,7 @@ import {
 } from "../../../components/system/role-form-dialog";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
+import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
@@ -63,6 +64,8 @@ function RolesPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
+  const canUpdateRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_UPDATE);
+  const canDeleteRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_DELETE);
   const { search, tableState } = rolesTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
@@ -187,39 +190,38 @@ function RolesPage() {
       header: "操作",
       enableHiding: false,
       enableSorting: false,
+      size: 160,
       cell: ({ row }) => {
         if (row.original.code === SUPER_ADMIN_ROLE_CODE) {
           return <span className="text-xs text-muted-foreground">受保护</span>;
         }
         return (
-          <div className="flex items-center gap-1.5">
-            <Can permission={PERMISSIONS.SYSTEM_ROLE_UPDATE}>
-              <Button
-                onClick={() => {
-                  setEditingRole(row.original);
+          <DataTableRowActions
+            actions={[
+              {
+                id: "edit",
+                label: "编辑权限",
+                hidden: !canUpdateRole,
+                onSelect: (targetRow) => {
+                  setEditingRole(targetRow.original);
                   setDialogOpen(true);
-                }}
-                size="xs"
-                type="button"
-                variant="ghost"
-              >
-                编辑权限
-              </Button>
-            </Can>
-            <Can permission={PERMISSIONS.SYSTEM_ROLE_DELETE}>
-              <Button
-                onClick={() => {
-                  setDeleteTarget(row.original);
+                },
+              },
+              { type: "separator" },
+              {
+                id: "delete",
+                label: "删除",
+                hidden: !canDeleteRole,
+                destructive: true,
+                onSelect: (targetRow) => {
+                  setDeleteTarget(targetRow.original);
                   setDeleteOpen(true);
-                }}
-                size="xs"
-                type="button"
-                variant="destructive"
-              >
-                删除
-              </Button>
-            </Can>
-          </div>
+                },
+              },
+            ]}
+            maxInline={1}
+            row={row}
+          />
         );
       },
     },

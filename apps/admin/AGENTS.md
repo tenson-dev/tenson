@@ -8,6 +8,7 @@
 ## 原语优先（Primitive-first UI）
 
 - **零原生表单与表格控件**：生产 `apps/admin/src` 中的所有表单与数据表格统一使用 `@workspace/ui` 原语——`Input`、`PasswordInput`、`NumberInput`、`Textarea`、`Checkbox`、`Select`、`DatePicker`、`DataTable`、`Table`、`Dialog`、`Progress`、`Separator`；原生 `<input>` / `<select>` / `<textarea>` / `<table>`（含 `thead`/`tbody`/`tfoot`/`tr`/`th`/`td`）/`<dialog>` / `<progress>` / `<hr>` 已在 `oxlint.config.ts` 中通过 `react/forbid-elements` 硬禁（`error`）。
+- **表格操作列规范**：`<DataTable>` 页面使用 `createActionsColumn`（含条件占位文本时在 `cell` 内使用 `DataTableRowActions`），基础 `<Table>` 页面使用 `DataTableRowActions`；统一采用高频操作外露（`maxInline` 1–2）+ 次要/危险操作（`destructive: true`）折叠进 `⋯` 下拉菜单，权限过滤结合 `useHasPermission` 传入 `hidden`，禁止在操作列平铺多颗独立 `<Button>`。
 - **标准日期范围**：日期区间筛选直接使用 `<DatePicker mode="range" months={2} clearable />`（如 `src/components/logs/log-date-range-filter.tsx`），禁止拼接两个单日期输入框。
 - **无障碍绑定**：每个 `@workspace/ui` `Checkbox` 显式传入 `id`，外层 `<label>` 配对 `htmlFor`，满足 `jsx-a11y(label-has-associated-control)`；仅含按钮或进度条的 `TableCell` 保留 `aria-label`。
 - **Select SSR 标签解析**：使用 `@workspace/ui/components/select` 时，向 `<Select items={...}>` 传入可变数组 `Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正确显示选中标签。

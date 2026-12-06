@@ -10,6 +10,7 @@ import {
   type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
+  DataTableRowActions,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
@@ -31,7 +32,7 @@ import {
 } from "../../../components/system/user-modals";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
+import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   defineTableSearch,
@@ -82,6 +83,10 @@ function UsersPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const authz = useAuthz();
+  const canUpdateUser = useHasPermission(PERMISSIONS.SYSTEM_USER_UPDATE);
+  const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
+  const canImpersonate = useHasPermission(PERMISSIONS.SYSTEM_USER_IMPERSONATE);
+  const canDeleteUser = useHasPermission(PERMISSIONS.SYSTEM_USER_DELETE);
   const { search, tableState, updateSearch } = usersTableSearch.createControls(
     rawSearch,
     (update) => {
@@ -305,6 +310,7 @@ function UsersPage() {
       header: "操作",
       enableHiding: false,
       enableSorting: false,
+      size: 160,
       cell: ({ row }) => {
         const user = row.original;
         const canMutate = !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
@@ -315,52 +321,48 @@ function UsersPage() {
         }
 
         return (
-          <div className="flex flex-wrap items-center gap-1">
-            <Can permission={PERMISSIONS.SYSTEM_USER_UPDATE}>
-              <Button onClick={() => setEditTarget(user)} size="xs" type="button" variant="ghost">
-                编辑
-              </Button>
-              {!isSelf ? (
-                <Button
-                  onClick={() => openConfirmModal({ kind: "status", user })}
-                  size="xs"
-                  type="button"
-                  variant={user.banned ? "outline" : "destructive"}
-                >
-                  {user.banned ? "启用" : "停用"}
-                </Button>
-              ) : null}
-            </Can>
-            <Can permission={PERMISSIONS.SYSTEM_USER_RESET_PASSWORD}>
-              <Button onClick={() => setResetTarget(user)} size="xs" type="button" variant="ghost">
-                重置密码
-              </Button>
-            </Can>
-            <Can permission={PERMISSIONS.SYSTEM_USER_IMPERSONATE}>
-              {!user.isSuperAdmin && !user.banned && !isSelf ? (
-                <Button
-                  onClick={() => openConfirmModal({ kind: "impersonate", user })}
-                  size="xs"
-                  type="button"
-                  variant="ghost"
-                >
-                  模拟登录
-                </Button>
-              ) : null}
-            </Can>
-            <Can permission={PERMISSIONS.SYSTEM_USER_DELETE}>
-              {!user.isSuperAdmin && !isSelf ? (
-                <Button
-                  onClick={() => openConfirmModal({ kind: "delete", user })}
-                  size="xs"
-                  type="button"
-                  variant="destructive"
-                >
-                  删除
-                </Button>
-              ) : null}
-            </Can>
-          </div>
+          <DataTableRowActions
+            actions={[
+              {
+                id: "edit",
+                label: "编辑",
+                hidden: !canUpdateUser,
+                onSelect: (targetRow) => setEditTarget(targetRow.original),
+              },
+              {
+                id: "toggle-status",
+                label: user.banned ? "启用" : "停用",
+                hidden: !canUpdateUser || isSelf,
+                destructive: !user.banned,
+                onSelect: (targetRow) =>
+                  openConfirmModal({ kind: "status", user: targetRow.original }),
+              },
+              {
+                id: "reset-password",
+                label: "重置密码",
+                hidden: !canResetPassword,
+                onSelect: (targetRow) => setResetTarget(targetRow.original),
+              },
+              {
+                id: "impersonate",
+                label: "模拟登录",
+                hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
+                onSelect: (targetRow) =>
+                  openConfirmModal({ kind: "impersonate", user: targetRow.original }),
+              },
+              { type: "separator" },
+              {
+                id: "delete",
+                label: "删除",
+                hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
+                destructive: true,
+                onSelect: (targetRow) =>
+                  openConfirmModal({ kind: "delete", user: targetRow.original }),
+              },
+            ]}
+            maxInline={1}
+            row={row}
+          />
         );
       },
     },

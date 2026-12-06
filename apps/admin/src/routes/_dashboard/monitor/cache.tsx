@@ -3,6 +3,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { DataTableRowActions } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Input } from "@workspace/ui/components/input";
 import {
@@ -26,7 +27,7 @@ import { Can } from "../../../components/can";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatBytes, formatDuration, formatTtl } from "../../../lib/format";
 
 type CacheNamespaceDescriptor = ApiComponents["schemas"]["CacheNamespaceDescriptor"];
@@ -49,6 +50,7 @@ export const Route = createFileRoute("/_dashboard/monitor/cache")({
 });
 
 function CacheMonitorPage() {
+  const canDeleteCache = useHasPermission(PERMISSIONS.MONITOR_CACHE_DELETE);
   const [selectedNamespace, setSelectedNamespace] = useState<CacheNamespaceId>("authz");
   const [cursor, setCursor] = useState("0");
   const [cursorHistory, setCursorHistory] = useState<string[]>([]);
@@ -344,32 +346,31 @@ function CacheMonitorPage() {
                         {formatTtl(item.ttlSeconds)}
                       </TableCell>
                       <TableCell aria-label="缓存键操作" className="px-3 py-2 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button
-                            onClick={() => {
-                              setInspectTarget(item);
-                              setSheetOpen(true);
-                            }}
-                            size="xs"
-                            type="button"
-                            variant="ghost"
-                          >
-                            查看值
-                          </Button>
-                          <Can permission={PERMISSIONS.MONITOR_CACHE_DELETE}>
-                            <Button
-                              onClick={() => {
-                                setConfirmAction({ kind: "key", item });
+                        <DataTableRowActions
+                          actions={[
+                            {
+                              id: "inspect",
+                              label: "查看值",
+                              onSelect: (target) => {
+                                setInspectTarget(target);
+                                setSheetOpen(true);
+                              },
+                            },
+                            { type: "separator" },
+                            {
+                              id: "delete",
+                              label: "删除",
+                              hidden: !canDeleteCache,
+                              destructive: true,
+                              onSelect: (target) => {
+                                setConfirmAction({ kind: "key", item: target });
                                 setConfirmOpen(true);
-                              }}
-                              size="xs"
-                              type="button"
-                              variant="destructive"
-                            >
-                              删除
-                            </Button>
-                          </Can>
-                        </div>
+                              },
+                            },
+                          ]}
+                          maxInline={1}
+                          row={item}
+                        />
                       </TableCell>
                     </TableRow>
                   ))

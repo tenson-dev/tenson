@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
+  createActionsColumn,
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
@@ -24,7 +25,7 @@ import {
 } from "../../../components/system/config-form-dialog";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import { booleanStringFilter, defineTableSearch, stringFilter } from "../../../lib/table-search";
 
@@ -53,6 +54,8 @@ export const Route = createFileRoute("/_dashboard/system/configs")({
 function SystemConfigsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const canUpdateConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
+  const canDeleteConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_DELETE);
   const { search, tableState } = configsTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
@@ -168,44 +171,33 @@ function SystemConfigsPage() {
         </div>
       ),
     },
-    {
-      id: "actions",
+    createActionsColumn<SystemConfigItem>({
       header: "操作",
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
-          <Can permission={PERMISSIONS.SYSTEM_CONFIG_UPDATE}>
-            <Button
-              onClick={() => {
-                setEditingConfig(row.original);
-                setDialogOpen(true);
-              }}
-              size="xs"
-              type="button"
-              variant="ghost"
-            >
-              编辑
-            </Button>
-          </Can>
-          <Can permission={PERMISSIONS.SYSTEM_CONFIG_DELETE}>
-            <Button
-              disabled={row.original.isBuiltin}
-              onClick={() => {
-                setDeleteTarget(row.original);
-                setDeleteOpen(true);
-              }}
-              size="xs"
-              title={row.original.isBuiltin ? "内置系统参数不可删除" : undefined}
-              type="button"
-              variant="destructive"
-            >
-              删除
-            </Button>
-          </Can>
-        </div>
-      ),
-    },
+      maxInline: 1,
+      actions: [
+        {
+          id: "edit",
+          label: "编辑",
+          hidden: !canUpdateConfig,
+          onSelect: (targetRow) => {
+            setEditingConfig(targetRow.original);
+            setDialogOpen(true);
+          },
+        },
+        { type: "separator" },
+        {
+          id: "delete",
+          label: "删除",
+          hidden: !canDeleteConfig,
+          disabled: (targetRow) => targetRow.original.isBuiltin,
+          destructive: true,
+          onSelect: (targetRow) => {
+            setDeleteTarget(targetRow.original);
+            setDeleteOpen(true);
+          },
+        },
+      ],
+    }),
   ];
 
   return (

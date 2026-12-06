@@ -10,6 +10,7 @@ import {
   type DataTableColumnDefList,
   DataTableContent,
   DataTablePagination,
+  DataTableRowActions,
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
@@ -18,11 +19,10 @@ import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useMemo, useState } from "react";
 
-import { Can } from "../../../components/can";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard, useAuthz } from "../../../lib/authz";
+import { evaluatePermissionGuard, useAuthz, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   booleanStringFilter,
@@ -66,6 +66,7 @@ function OnlineSessionsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
+  const canRevokeOnline = useHasPermission(PERMISSIONS.MONITOR_ONLINE_REVOKE);
 
   const { search, tableState, updateSearch } = onlineTableSearch.createControls(
     rawSearch,
@@ -218,6 +219,7 @@ function OnlineSessionsPage() {
       header: "操作",
       enableHiding: false,
       enableSorting: false,
+      size: 160,
       cell: ({ row }) => {
         const item = row.original;
         const canGovern = !item.isSuperAdmin || Boolean(authz?.isSuperAdmin);
@@ -231,34 +233,32 @@ function OnlineSessionsPage() {
         }
 
         return (
-          <Can permission={PERMISSIONS.MONITOR_ONLINE_REVOKE}>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                onClick={() => {
-                  setConfirmAction({ kind: "session", item });
+          <DataTableRowActions
+            actions={[
+              {
+                id: "revoke-session",
+                label: "强退会话",
+                hidden: !canRevokeOnline,
+                destructive: true,
+                onSelect: (targetRow) => {
+                  setConfirmAction({ kind: "session", item: targetRow.original });
                   setConfirmOpen(true);
-                }}
-                size="xs"
-                type="button"
-                variant="destructive"
-              >
-                强退会话
-              </Button>
-              {!isSelfUser ? (
-                <Button
-                  onClick={() => {
-                    setConfirmAction({ kind: "user", item });
-                    setConfirmOpen(true);
-                  }}
-                  size="xs"
-                  type="button"
-                  variant="outline"
-                >
-                  强退全部
-                </Button>
-              ) : null}
-            </div>
-          </Can>
+                },
+              },
+              {
+                id: "revoke-user",
+                label: "强退全部",
+                hidden: !canRevokeOnline || isSelfUser,
+                destructive: true,
+                onSelect: (targetRow) => {
+                  setConfirmAction({ kind: "user", item: targetRow.original });
+                  setConfirmOpen(true);
+                },
+              },
+            ]}
+            maxInline={1}
+            row={row}
+          />
         );
       },
     },

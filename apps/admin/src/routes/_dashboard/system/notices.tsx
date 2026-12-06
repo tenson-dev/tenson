@@ -3,6 +3,7 @@ import { DICT_CODES, NOTICE_STATUSES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
+  createActionsColumn,
   DataTable,
   DataTableColumnHeader,
   type DataTableColumnDefList,
@@ -28,7 +29,7 @@ import {
 } from "../../../components/system/notice-modals";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
@@ -61,6 +62,9 @@ export const Route = createFileRoute("/_dashboard/system/notices")({
 function NoticesPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const canUpdateNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_UPDATE);
+  const canPublishNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_PUBLISH);
+  const canDeleteNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_DELETE);
   const { search, tableState } = noticesTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
@@ -195,68 +199,51 @@ function NoticesPage() {
         </div>
       ),
     },
-    {
-      id: "actions",
+    createActionsColumn<NoticeItem>({
       header: "操作",
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => {
-        const notice = row.original;
+      maxInline: 2,
+      actions: (targetRow) => {
+        const notice = targetRow.original;
         const isPublished = notice.status === NOTICE_STATUSES.PUBLISHED;
-        return (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              onClick={() => {
-                setPreviewTarget(notice);
-                setPreviewOpen(true);
-              }}
-              size="xs"
-              type="button"
-              variant="ghost"
-            >
-              预览
-            </Button>
-            <Can permission={PERMISSIONS.SYSTEM_NOTICE_UPDATE}>
-              <Button
-                onClick={() => {
-                  setEditingNotice(notice);
-                  setFormOpen(true);
-                }}
-                size="xs"
-                type="button"
-                variant="ghost"
-              >
-                编辑
-              </Button>
-            </Can>
-            <Can permission={PERMISSIONS.SYSTEM_NOTICE_PUBLISH}>
-              <Button
-                disabled={publishAction.pending}
-                onClick={() => void handleTogglePublish(notice)}
-                size="xs"
-                type="button"
-                variant={isPublished ? "outline" : "secondary"}
-              >
-                {isPublished ? "撤回" : "发布"}
-              </Button>
-            </Can>
-            <Can permission={PERMISSIONS.SYSTEM_NOTICE_DELETE}>
-              <Button
-                onClick={() => {
-                  setDeleteTarget(notice);
-                  setDeleteOpen(true);
-                }}
-                size="xs"
-                type="button"
-                variant="destructive"
-              >
-                删除
-              </Button>
-            </Can>
-          </div>
-        );
+        return [
+          {
+            id: "preview",
+            label: "预览",
+            onSelect: () => {
+              setPreviewTarget(notice);
+              setPreviewOpen(true);
+            },
+          },
+          {
+            id: "edit",
+            label: "编辑",
+            hidden: !canUpdateNotice,
+            onSelect: () => {
+              setEditingNotice(notice);
+              setFormOpen(true);
+            },
+          },
+          {
+            id: "toggle-publish",
+            label: isPublished ? "撤回" : "发布",
+            hidden: !canPublishNotice,
+            disabled: publishAction.pending,
+            onSelect: () => void handleTogglePublish(notice),
+          },
+          { type: "separator" },
+          {
+            id: "delete",
+            label: "删除",
+            hidden: !canDeleteNotice,
+            destructive: true,
+            onSelect: () => {
+              setDeleteTarget(notice);
+              setDeleteOpen(true);
+            },
+          },
+        ];
       },
-    },
+    }),
   ];
 
   return (

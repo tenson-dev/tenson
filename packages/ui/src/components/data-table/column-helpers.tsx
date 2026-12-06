@@ -25,13 +25,14 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../dropdown-menu";
-import { useDataTable } from "./context";
+import { useDataTable, useOptionalDataTable } from "./context";
 import type {
   DataTableColumn,
   DataTableColumnDef,
   DataTableFeatures,
   DataTableRow,
 } from "./features";
+import { DATA_TABLE_LABELS } from "./labels";
 
 const SELECTION_COLUMN_DEFAULT_SIZE = 44;
 const EXPAND_COLUMN_DEFAULT_SIZE = 44;
@@ -589,7 +590,10 @@ export const DataTableColumnHeader = <TData extends RowData, TValue extends Cell
 };
 DataTableColumnHeader.displayName = "DataTableColumnHeader";
 
-export interface DataTableRowActionItem<TData extends RowData = RowData> {
+export interface DataTableRowActionItem<
+  TData extends RowData = RowData,
+  TRow = DataTableRow<TData>,
+> {
   type?: "item";
   /**
    * Optional stable key (defaults to `label` + index).
@@ -616,12 +620,12 @@ export interface DataTableRowActionItem<TData extends RowData = RowData> {
    * Disables the action; accepts a boolean or a per-row predicate.
    * @default false
    */
-  disabled?: boolean | ((row: DataTableRow<TData>) => boolean);
+  disabled?: boolean | ((row: TRow) => boolean);
   /**
    * Hides the action; accepts a boolean or a per-row predicate.
    * @default false
    */
-  hidden?: boolean | ((row: DataTableRow<TData>) => boolean);
+  hidden?: boolean | ((row: TRow) => boolean);
   /**
    * Explicitly pins the action inline (`true`) or forces it into the overflow menu (`false`). When omitted, falls back to `maxInline`.
    */
@@ -634,7 +638,7 @@ export interface DataTableRowActionItem<TData extends RowData = RowData> {
   /**
    * Action callback receiving the current row. Returning a Promise automatically activates `Button`'s pending protection when rendered inline.
    */
-  onSelect: (row: DataTableRow<TData>) => unknown;
+  onSelect: (row: TRow) => unknown;
 }
 
 export interface DataTableRowActionSeparator {
@@ -642,23 +646,26 @@ export interface DataTableRowActionSeparator {
   id?: string;
 }
 
-export type DataTableRowAction<TData extends RowData = RowData> =
-  | DataTableRowActionItem<TData>
+export type DataTableRowAction<TData extends RowData = RowData, TRow = DataTableRow<TData>> =
+  | DataTableRowActionItem<TData, TRow>
   | DataTableRowActionSeparator;
 
-export type DataTableRowActionsInput<TData extends RowData = RowData> =
-  | readonly DataTableRowAction<TData>[]
-  | ((row: DataTableRow<TData>) => readonly DataTableRowAction<TData>[]);
+export type DataTableRowActionsInput<TData extends RowData = RowData, TRow = DataTableRow<TData>> =
+  | readonly DataTableRowAction<TData, TRow>[]
+  | ((row: TRow) => readonly DataTableRowAction<TData, TRow>[]);
 
-export interface DataTableRowActionsProps<TData extends RowData = RowData> {
+export interface DataTableRowActionsProps<
+  TData extends RowData = RowData,
+  TRow = DataTableRow<TData>,
+> {
   /**
-   * Current TanStack Table v9 row instance.
+   * Current TanStack Table v9 row instance, or a plain row record when used outside `<DataTable>`.
    */
-  row: DataTableRow<TData>;
+  row: TRow;
   /**
    * Action list or per-row resolver returning actions and optional separators.
    */
-  actions: DataTableRowActionsInput<TData>;
+  actions: DataTableRowActionsInput<TData, TRow>;
   /**
    * Maximum number of actions rendered as inline buttons before collapsing the rest into an overflow `⋯` menu.
    * @default 0
@@ -679,30 +686,30 @@ export interface DataTableRowActionsProps<TData extends RowData = RowData> {
   className?: string;
 }
 
-interface ResolvedActionItem<TData extends RowData> {
+interface ResolvedActionItem<TData extends RowData, TRow = DataTableRow<TData>> {
   key: string;
-  item: DataTableRowActionItem<TData>;
+  item: DataTableRowActionItem<TData, TRow>;
   disabled: boolean;
 }
 
-type ResolvedMenuEntry<TData extends RowData> =
+type ResolvedMenuEntry<TData extends RowData, TRow = DataTableRow<TData>> =
   | {
       kind: "item";
       key: string;
-      item: DataTableRowActionItem<TData>;
+      item: DataTableRowActionItem<TData, TRow>;
       disabled: boolean;
     }
   | { kind: "separator"; key: string };
 
-const resolveBooleanFlag = <TData extends RowData>(
-  flag: boolean | ((row: DataTableRow<TData>) => boolean) | undefined,
-  row: DataTableRow<TData>,
+const resolveBooleanFlag = <TRow,>(
+  flag: boolean | ((row: TRow) => boolean) | undefined,
+  row: TRow,
 ): boolean => (typeof flag === "function" ? flag(row) : Boolean(flag));
 
-const cleanMenuSeparators = <TData extends RowData>(
-  entries: readonly ResolvedMenuEntry<TData>[],
-): ResolvedMenuEntry<TData>[] => {
-  const cleaned: ResolvedMenuEntry<TData>[] = [];
+const cleanMenuSeparators = <TData extends RowData, TRow = DataTableRow<TData>>(
+  entries: readonly ResolvedMenuEntry<TData, TRow>[],
+): ResolvedMenuEntry<TData, TRow>[] => {
+  const cleaned: ResolvedMenuEntry<TData, TRow>[] = [];
   for (const entry of entries) {
     if (entry.kind === "separator") {
       const previous = cleaned.at(-1);
@@ -718,17 +725,17 @@ const cleanMenuSeparators = <TData extends RowData>(
   return cleaned;
 };
 
-const partitionRowActions = <TData extends RowData>(
-  actionsInput: DataTableRowActionsInput<TData>,
-  row: DataTableRow<TData>,
+const partitionRowActions = <TData extends RowData, TRow = DataTableRow<TData>>(
+  actionsInput: DataTableRowActionsInput<TData, TRow>,
+  row: TRow,
   maxInline: number,
 ): {
-  inlineItems: ResolvedActionItem<TData>[];
-  menuEntries: ResolvedMenuEntry<TData>[];
+  inlineItems: ResolvedActionItem<TData, TRow>[];
+  menuEntries: ResolvedMenuEntry<TData, TRow>[];
 } => {
   const rawActions = typeof actionsInput === "function" ? actionsInput(row) : actionsInput;
-  const inlineItems: ResolvedActionItem<TData>[] = [];
-  const rawMenuEntries: ResolvedMenuEntry<TData>[] = [];
+  const inlineItems: ResolvedActionItem<TData, TRow>[] = [];
+  const rawMenuEntries: ResolvedMenuEntry<TData, TRow>[] = [];
   let autoInlineCount = 0;
 
   for (const [index, entry] of rawActions.entries()) {
@@ -770,15 +777,16 @@ const partitionRowActions = <TData extends RowData>(
  * overflow folding into a `⋯` dropdown menu (`maxInline`), dynamic per-row
  * `hidden`/`disabled` predicates, and `destructive` styling.
  */
-export const DataTableRowActions = <TData extends RowData = RowData>({
+export const DataTableRowActions = <TData extends RowData = RowData, TRow = DataTableRow<TData>>({
   actions,
   align = "end",
   className,
   maxInline = 0,
   row,
   triggerLabel,
-}: DataTableRowActionsProps<TData>) => {
-  const { labels } = useDataTable<TData>();
+}: DataTableRowActionsProps<TData, TRow>) => {
+  const dataTable = useOptionalDataTable<TData>();
+  const labels = dataTable?.labels ?? DATA_TABLE_LABELS.zh;
   const { inlineItems, menuEntries } = partitionRowActions(actions, row, Math.max(0, maxInline));
 
   if (inlineItems.length === 0 && menuEntries.length === 0) {

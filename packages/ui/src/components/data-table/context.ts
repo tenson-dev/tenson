@@ -45,6 +45,15 @@ export const DataTableProvider = <TData extends RowData>({
   );
 
 /**
+ * Reads the active `DataTable` context if present, returning `null` when used
+ * standalone (e.g. `DataTableRowActions` inside a plain `<Table>`).
+ */
+export const useOptionalDataTable = <
+  TData extends RowData = RowData,
+>(): DataTableContextValue<TData> | null =>
+  useContext(DataTableContext) as unknown as DataTableContextValue<TData> | null;
+
+/**
  * Reads the active `DataTable` context (including the TanStack Table v9 `table`
  * instance, visual configuration, and resolved localization labels).
  */
