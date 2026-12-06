@@ -49,6 +49,18 @@ const AUDIT_STATUS_CODES = [
   { label: "500 服务异常", value: "500" },
 ] as const;
 
+const AUDIT_ACTION_MODULES = [
+  { label: "用户管理", value: "system:user:" },
+  { label: "角色管理", value: "system:role:" },
+  { label: "部门管理", value: "system:dept:" },
+  { label: "数据字典", value: "system:dict:" },
+  { label: "系统参数", value: "system:config:" },
+  { label: "通知公告", value: "system:notice:" },
+  { label: "会话切换", value: "system:session:" },
+  { label: "在线用户", value: "monitor:online:" },
+  { label: "缓存监控", value: "monitor:cache:" },
+] as const;
+
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
   columnFilters: ["action", "statusCode"],
@@ -244,14 +256,15 @@ function AuditLogsPage() {
         <DataTableToolbar>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <DataTableSearch
-              aria-label="搜索操作人、路径或 IP"
-              placeholder="搜索操作人、路径或 IP…"
+              aria-label="搜索操作人、动作编码、路径或 IP"
+              placeholder="搜索操作人、动作编码、路径或 IP…"
             />
-            <DataTableSearch
-              aria-label="按动作编码筛选"
-              className="max-w-48"
+            <DataTableFacetedFilter
               columnId="action"
-              placeholder="动作编码（如 system:user）"
+              options={AUDIT_ACTION_MODULES}
+              selectionMode="single"
+              showCounts={false}
+              title="操作模块"
             />
             <DataTableFacetedFilter
               columnId="statusCode"
