@@ -2,7 +2,8 @@ import { redactSensitiveText } from "@workspace/shared";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
 
-import type { ApiEnv } from "../env";
+import type { WorkerEnv } from "../env";
+import { withTimeout } from "./async-utils";
 
 export type MailProviderKind = "none" | "resend" | "smtp";
 export type EffectiveMailProvider = "resend" | "smtp" | "log";
@@ -14,6 +15,8 @@ export interface MailMessage {
   readonly subject: string;
   readonly text: string;
   readonly html?: string;
+  /** Optional structured domain context attached to degraded or error log records. */
+  readonly context?: Record<string, unknown>;
 }
 
 export interface MailSendResult {
@@ -28,6 +31,7 @@ export interface MailNotificationAdapter {
   readonly provider: EffectiveMailProvider;
   readonly degraded: boolean;
   readonly degradedReason?: string;
+  /** Non-throwing delivery seam: always returns a `MailSendResult` and isolates transport failures. */
   sendMail: (message: MailMessage) => Promise<MailSendResult>;
 }
 
@@ -102,27 +106,30 @@ function defaultMailLogger(entry: StructuredNotificationLogEntry): void {
   console.error("[mail:notification]", JSON.stringify(entry));
 }
 
-async function runWithSendTimeout<T>(timeoutMs: number, operation: () => Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  const opPromise = Promise.resolve().then(operation);
-  const timeoutPromise = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      reject(new Error(`邮件发送超时（超过 ${timeoutMs} ms）`));
-    }, timeoutMs);
+function emitDegradedMailLog(params: {
+  logger: StructuredNotificationLogger;
+  event: "mail.degraded" | "mail.no_recipients";
+  provider: EffectiveMailProvider;
+  reason: string;
+  message: MailMessage;
+}): MailSendResult {
+  const { logger, event, provider, reason, message } = params;
+  logger({
+    ...message.context,
+    level: "warn",
+    event,
+    provider,
+    reason,
+    to: [...message.to],
+    subject: redactSensitiveText(message.subject),
+    text: redactSensitiveText(message.text),
   });
-
-  try {
-    return await Promise.race([opPromise, timeoutPromise]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    if (timedOut) {
-      void opPromise.catch(() => undefined);
-    }
-  }
+  return {
+    delivered: false,
+    provider: "log",
+    degraded: true,
+    reason,
+  };
 }
 
 function createDegradedLoggerAdapter(
@@ -134,20 +141,13 @@ function createDegradedLoggerAdapter(
     degraded: true,
     degradedReason: reason,
     async sendMail(message: MailMessage): Promise<MailSendResult> {
-      logger({
-        level: "warn",
-        event: "mail.degraded",
-        reason,
-        to: [...message.to],
-        subject: redactSensitiveText(message.subject),
-        text: redactSensitiveText(message.text),
-      });
-      return {
-        delivered: false,
+      return emitDegradedMailLog({
+        logger,
+        event: message.to.length === 0 ? "mail.no_recipients" : "mail.degraded",
         provider: "log",
-        degraded: true,
-        reason,
-      };
+        reason: message.to.length === 0 ? "未配置有效收件人，已自动降级为结构化告警日志" : reason,
+        message,
+      });
     },
   };
 }
@@ -167,23 +167,25 @@ function createTransportMailAdapter(params: {
     degraded: false,
     async sendMail(message: MailMessage): Promise<MailSendResult> {
       if (message.to.length === 0) {
-        const reason = "未配置有效收件人，已降级为结构化日志";
-        logger({
-          level: "warn",
+        return emitDegradedMailLog({
+          logger,
           event: "mail.no_recipients",
           provider,
-          reason,
-          subject: redactSensitiveText(message.subject),
-          text: redactSensitiveText(message.text),
+          reason: "未配置有效收件人，已自动降级为结构化告警日志",
+          message,
         });
-        return { delivered: false, provider: "log", degraded: true, reason };
       }
 
       try {
-        const outcome = await runWithSendTimeout(timeoutMs, () => dispatch(message));
+        const outcome = await withTimeout(
+          timeoutMs,
+          () => dispatch(message),
+          (ms) => new Error(`邮件发送超时（超过 ${ms} ms）`),
+        );
         if (!outcome.ok) {
           const safeReason = redactSensitiveText(outcome.reason);
           logger({
+            ...message.context,
             level: "error",
             event: "mail.send_failed",
             provider,
@@ -204,6 +206,7 @@ function createTransportMailAdapter(params: {
           error instanceof Error ? error.message : String(error),
         );
         logger({
+          ...message.context,
           level: "error",
           event: "mail.send_exception",
           provider,
@@ -310,7 +313,7 @@ export function createMailNotificationAdapter(
 
 export function createMailNotificationAdapterFromEnv(
   env: Pick<
-    ApiEnv,
+    WorkerEnv,
     | "MAIL_PROVIDER"
     | "MAIL_FROM"
     | "RESEND_API_KEY"

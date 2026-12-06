@@ -15,13 +15,13 @@ export const QUEUE_NAMES = {
   SCHEDULED_JOBS: "scheduled-jobs",
 } as const;
 
-export const JOB_SCHEDULER_ID_PREFIX = "scheduled-job:";
+const JOB_SCHEDULER_ID_PREFIX = "scheduled-job:";
 
-export function formatJobSchedulerId(jobId: number): string {
+function formatJobSchedulerId(jobId: number): string {
   return `${JOB_SCHEDULER_ID_PREFIX}${jobId}`;
 }
 
-export function parseJobIdFromSchedulerKey(schedulerKey: string): number | null {
+function parseJobIdFromSchedulerKey(schedulerKey: string): number | null {
   if (!schedulerKey.startsWith(JOB_SCHEDULER_ID_PREFIX)) {
     return null;
   }
@@ -36,6 +36,7 @@ export function parseJobIdFromSchedulerKey(schedulerKey: string): number | null 
 export interface ScheduledJobQueuePayload {
   jobId: number;
   jobName: string;
+  jobGroup?: string;
   handlerKey: string;
   payload: Record<string, unknown> | null;
   triggerType: JobTriggerType;
@@ -45,11 +46,17 @@ export interface ScheduledJobQueuePayload {
 export interface ScheduledJobSyncTarget {
   id: number;
   name: string;
+  jobGroup: string;
   handlerKey: string;
   cronExpression: string;
   payload: Record<string, unknown> | null;
   retryAttempts: number;
   timeoutMs: number | null;
+}
+
+export interface ManagedSchedulerEntry {
+  readonly jobId: number | null;
+  readonly prune: () => Promise<boolean>;
 }
 
 /**
@@ -80,7 +87,7 @@ export interface QueueRegistry {
 
 /**
  * Shared BullMQ queue registry used by Scheduled Jobs (Spec 07), async Export Jobs (Spec 08),
- * and the Super Admin `@bull-board/hono` dashboard.
+ * and the Super Admin `@bull-board/hono` dashboard. Owns closing every registered Queue once.
  */
 export function createQueueRegistry(): QueueRegistry {
   const queues = new Map<string, Queue>();
@@ -145,13 +152,14 @@ export function createBullMQQueue<TData = unknown>(
 export interface ScheduledJobsQueueHandle {
   readonly queueName: string;
   readonly prefix: string;
-  /** Lazily instantiates and registers the BullMQ Queue so static OpenAPI export never opens a Redis socket. */
+  /** Lazily instantiates and registers the BullMQ Queue on first operational access. */
   getQueue: () => Queue<ScheduledJobQueuePayload>;
   upsertJob: (job: ScheduledJobSyncTarget) => Promise<void>;
   enqueueManualRun: (job: ScheduledJobSyncTarget) => Promise<{ bullJobId: string }>;
   removeJob: (jobId: number) => Promise<boolean>;
-  listSchedulerKeys: () => Promise<string[]>;
-  removeSchedulerByKey: (schedulerKey: string) => Promise<boolean>;
+  hasScheduler: (jobId: number) => Promise<boolean>;
+  /** Lists all schedulers belonging to the managed `scheduled-job:*` namespace without leaking raw key strings. */
+  listManagedSchedulers: () => Promise<ManagedSchedulerEntry[]>;
   close: () => Promise<void>;
 }
 
@@ -184,6 +192,7 @@ export function createScheduledJobsQueueHandle(
     return {
       jobId: job.id,
       jobName: job.name,
+      jobGroup: job.jobGroup,
       handlerKey: job.handlerKey,
       payload: job.payload ?? null,
       triggerType,
@@ -198,9 +207,8 @@ export function createScheduledJobsQueueHandle(
 
     async upsertJob(job: ScheduledJobSyncTarget): Promise<void> {
       const queue = getQueue();
-      const schedulerId = formatJobSchedulerId(job.id);
       await queue.upsertJobScheduler(
-        schedulerId,
+        formatJobSchedulerId(job.id),
         {
           pattern: job.cronExpression,
           tz: DEFAULT_JOB_TIMEZONE,
@@ -234,22 +242,32 @@ export function createScheduledJobsQueueHandle(
       return queue.removeJobScheduler(formatJobSchedulerId(jobId));
     },
 
-    async listSchedulerKeys(): Promise<string[]> {
+    async hasScheduler(jobId: number): Promise<boolean> {
       const queue = getQueue();
+      const targetKey = formatJobSchedulerId(jobId);
       const schedulers = await queue.getJobSchedulers(0, -1, true);
-      return schedulers.map((entry) => entry.key);
+      return schedulers.some((entry) => entry.key === targetKey);
     },
 
-    async removeSchedulerByKey(schedulerKey: string): Promise<boolean> {
+    async listManagedSchedulers(): Promise<ManagedSchedulerEntry[]> {
       const queue = getQueue();
-      return queue.removeJobScheduler(schedulerKey);
+      const schedulers = await queue.getJobSchedulers(0, -1, true);
+      return schedulers
+        .filter((entry) => entry.key.startsWith(JOB_SCHEDULER_ID_PREFIX))
+        .map((entry) => ({
+          jobId: parseJobIdFromSchedulerKey(entry.key),
+          prune: () => queue.removeJobScheduler(entry.key),
+        }));
     },
 
     async close(): Promise<void> {
       if (!queueInstance) return;
       const target = queueInstance;
       queueInstance = null;
-      await target.close();
+      // When bound to a QueueRegistry, QueueRegistry.closeAll() is the sole owner of closing registered queues.
+      if (!options?.queueRegistry) {
+        await target.close();
+      }
     },
   };
 }

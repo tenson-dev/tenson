@@ -24,17 +24,22 @@ export interface JobsModule {
   readonly jobHandlerRegistry: JobHandlerRegistry;
   readonly scheduledJobsQueue: ScheduledJobsQueueHandle;
   readonly service: ScheduledJobService;
-  readonly reconcileSchedulers: () => Promise<ReconcileSchedulersResult>;
-  readonly startWorker: (options?: {
+  reconcileSchedulers: () => Promise<ReconcileSchedulersResult>;
+  /**
+   * Starts a BullMQ Worker consuming `scheduled-jobs` through this module's allowlisted registry.
+   * Supports spawning 1..N worker handles (e.g. multi-replica tests); all active workers are
+   * drained together on `close()`.
+   */
+  startWorker: (options?: {
     concurrency?: number;
     onFinalFailure?: JobFinalFailureCallback;
   }) => ScheduledJobsWorkerHandle;
-  readonly close: () => Promise<void>;
+  close: () => Promise<void>;
 }
 
 /**
- * Single assembly point for Scheduled Job infrastructure (queue registry, allowlisted handlers,
- * BullMQ scheduler handle, worker lifecycle, and service).
+ * Composes the Scheduled Jobs domain module (queue registry, allowlisted handler registry,
+ * BullMQ scheduler handle, DB service, and 1..N tracked Worker lifecycle) behind one seam.
  */
 export function createJobsModule(deps: {
   db: Database;
@@ -52,7 +57,7 @@ export function createJobsModule(deps: {
     registry: jobHandlerRegistry,
     queueHandle: scheduledJobsQueue,
   });
-  let activeWorker: ScheduledJobsWorkerHandle | null = null;
+  const activeWorkers = new Set<ScheduledJobsWorkerHandle>();
 
   return {
     queueRegistry,
@@ -61,26 +66,32 @@ export function createJobsModule(deps: {
     service,
     reconcileSchedulers: () => service.reconcileSchedulers(),
     startWorker(options) {
-      if (!activeWorker) {
-        activeWorker = createScheduledJobsWorker({
-          db: deps.db,
-          redis: deps.redis,
-          registry: jobHandlerRegistry,
-          queueName: scheduledJobsQueue.queueName,
-          prefix: scheduledJobsQueue.prefix,
-          concurrency: options?.concurrency,
-          onFinalFailure: options?.onFinalFailure,
-        });
-      }
-      return activeWorker;
+      const rawHandle = createScheduledJobsWorker({
+        db: deps.db,
+        redis: deps.redis,
+        registry: jobHandlerRegistry,
+        queueName: scheduledJobsQueue.queueName,
+        prefix: scheduledJobsQueue.prefix,
+        concurrency: options?.concurrency,
+        onFinalFailure: options?.onFinalFailure,
+      });
+
+      const trackedHandle: ScheduledJobsWorkerHandle = {
+        worker: rawHandle.worker,
+        waitUntilReady: () => rawHandle.waitUntilReady(),
+        async close() {
+          activeWorkers.delete(trackedHandle);
+          await rawHandle.close();
+        },
+      };
+      activeWorkers.add(trackedHandle);
+      return trackedHandle;
     },
     async close() {
-      // Drain active worker executions BEFORE closing queues and underlying Redis connections.
-      if (activeWorker) {
-        const target = activeWorker;
-        activeWorker = null;
-        await target.close().catch(() => undefined);
-      }
+      // Drain all active worker executions BEFORE closing queues (QueueRegistry is sole close owner).
+      const workersToDrain = Array.from(activeWorkers);
+      activeWorkers.clear();
+      await Promise.allSettled(workersToDrain.map((worker) => worker.close()));
       await scheduledJobsQueue.close().catch(() => undefined);
       await queueRegistry.closeAll().catch(() => undefined);
     },

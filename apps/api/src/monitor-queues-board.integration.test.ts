@@ -3,6 +3,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { REDIS_KEY_PREFIXES } from "./lib/redis-namespaces";
 import { createBullMQQueue, QUEUE_NAMES } from "./modules/jobs/queue";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
@@ -126,7 +127,7 @@ describe("Spec 07-04 — Super Admin-only @bull-board/hono dashboard & scoped CS
       },
     );
     expect(forbiddenMutateRes.status).toBe(403);
-    const leakedIdemKeys = await harness.redis.keys(`idem:*${forbiddenIdemKey}*`);
+    const leakedIdemKeys = await harness.redis.keys(`${REDIS_KEY_PREFIXES.idempotency}*`);
     expect(leakedIdemKeys).toHaveLength(0);
 
     // 4. Super Admin queues API lists `scheduled-jobs` and live-attaches Spec 08 `export-jobs`

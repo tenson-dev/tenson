@@ -9,6 +9,7 @@ import { UnrecoverableError, Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { truncateText, withTimeout } from "../../lib/async-utils";
 import { extractPgErrorCode } from "../../lib/errors";
 import {
   BULLMQ_KEY_PREFIX,
@@ -22,11 +23,7 @@ const MAX_RESULT_SUMMARY_CHARS = 4_000;
 const MAX_ERROR_STACK_CHARS = 16_000;
 
 export function sanitizeJobLogText(raw: string, maxChars: number): string {
-  const redacted = redactSensitiveText(raw);
-  if (redacted.length <= maxChars) {
-    return redacted;
-  }
-  return `${redacted.slice(0, maxChars)}\n... (已截断，共 ${redacted.length} 字符)`;
+  return truncateText(redactSensitiveText(raw), maxChars).text;
 }
 
 export interface JobFinalFailureEvent {
@@ -62,40 +59,6 @@ export interface ScheduledJobsWorkerHandle {
   close: () => Promise<void>;
 }
 
-async function runWithTimeout<T>(
-  timeoutMs: number | null,
-  task: (signal: AbortSignal) => Promise<T>,
-): Promise<T> {
-  const controller = new AbortController();
-  if (!timeoutMs || timeoutMs <= 0) {
-    return task(controller.signal);
-  }
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  const taskPromise = Promise.resolve().then(() => task(controller.signal));
-  const timeoutPromise = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      const timeoutError = new Error(`定时任务执行超时（超过 ${timeoutMs} ms）`);
-      controller.abort(timeoutError);
-      reject(timeoutError);
-    }, timeoutMs);
-  });
-
-  try {
-    return await Promise.race([taskPromise, timeoutPromise]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    if (timedOut) {
-      // Absorb late rejections from the aborted handler so Node never emits unhandledRejection.
-      void taskPromise.catch(() => undefined);
-    }
-  }
-}
-
 /**
  * Decoupled BullMQ Worker pipeline executing both `SCHEDULED` and `MANUAL` Scheduled Jobs
  * strictly through the allowlisted handler registry, recording every run into `sys_job_logs`.
@@ -111,7 +74,8 @@ export function createScheduledJobsWorker(
   const worker = new Worker<ScheduledJobQueuePayload>(
     queueName,
     async (bullJob) => {
-      const { jobId, jobName, handlerKey, payload, triggerType, timeoutMs } = bullJob.data;
+      const { jobId, jobName, jobGroup, handlerKey, payload, triggerType, timeoutMs } =
+        bullJob.data;
       const startedAt = new Date();
       const attemptNumber = bullJob.attemptsMade + 1;
       const maxAttempts = Math.max(1, bullJob.opts.attempts ?? 1);
@@ -154,16 +118,19 @@ export function createScheduledJobsWorker(
           );
         }
 
-        const result = await runWithTimeout(timeoutMs, (signal) =>
-          handler.execute(validatedPayload, {
-            signal,
-            jobId,
-            jobName,
-            triggerType,
-            attempt: attemptNumber,
-            db,
-            redis,
-          }),
+        const result = await withTimeout(
+          timeoutMs,
+          (signal) =>
+            handler.execute(validatedPayload, {
+              signal,
+              jobId,
+              jobName,
+              triggerType,
+              attempt: attemptNumber,
+              db,
+              redis,
+            }),
+          (ms) => new Error(`定时任务执行超时（超过 ${ms} ms）`),
         );
 
         const finishedAt = new Date();
@@ -218,25 +185,11 @@ export function createScheduledJobsWorker(
         const isFinalFailure = isUnrecoverable || attemptNumber >= maxAttempts;
 
         if (isFinalFailure && onFinalFailure) {
-          let jobGroup: string = DEFAULT_JOB_GROUP;
-          try {
-            const [jobRow] = await db
-              .select({ jobGroup: schema.sysJobs.jobGroup })
-              .from(schema.sysJobs)
-              .where(eq(schema.sysJobs.id, jobId))
-              .limit(1);
-            if (jobRow?.jobGroup) {
-              jobGroup = jobRow.jobGroup;
-            }
-          } catch {
-            // Keep fallback group name if job row lookup fails.
-          }
-
           try {
             await onFinalFailure({
               jobId,
               jobName,
-              jobGroup,
+              jobGroup: jobGroup?.trim() || DEFAULT_JOB_GROUP,
               handlerKey,
               triggerType,
               logId,

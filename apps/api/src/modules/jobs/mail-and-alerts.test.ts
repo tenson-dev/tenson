@@ -154,19 +154,24 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     expect(formatted.text.length).toBeLessThan(3_500);
 
     const logSpy = vi.fn();
-    const throwingMailer = {
-      provider: "smtp" as const,
-      degraded: false,
-      sendMail: vi.fn().mockRejectedValue(new Error("Unexpected crash")),
-    };
+    const degradedMailer = createMailNotificationAdapter(
+      { provider: "none", from: "" },
+      { logger: logSpy },
+    );
     const handler = createJobFailureAlertHandler({
-      mailer: throwingMailer,
-      recipients: ["ops@example.com"],
-      logger: logSpy,
+      mailer: degradedMailer,
+      recipients: [],
     });
 
     await expect(handler(SAMPLE_FAILURE_EVENT)).resolves.toBeUndefined();
-    expect(throwingMailer.sendMail).toHaveBeenCalledTimes(1);
     expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "mail.no_recipients",
+        jobId: 42,
+        jobGroup: "finance",
+        logId: 108,
+      }),
+    );
   });
 });

@@ -3,7 +3,6 @@ import { DATA_SCOPES, PERMISSIONS, SCHEDULED_JOB_STATUSES } from "@workspace/sha
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { formatJobSchedulerId } from "./modules/jobs/queue";
 import { BUILTIN_JOB_HANDLER_KEYS } from "./modules/jobs/registry";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
@@ -135,13 +134,12 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     expect(created.status).toBe(SCHEDULED_JOB_STATUSES.ENABLED);
     expect(created.nextRunAt).toBeTruthy();
 
-    const schedulerId = formatJobSchedulerId(created.id);
-    const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
+    const queueHandle = harness.jobsModule.scheduledJobsQueue;
+    const queue = queueHandle.getQueue();
 
+    expect(await queueHandle.hasScheduler(created.id)).toBe(true);
     let schedulers = await queue.getJobSchedulers();
-    expect(
-      schedulers.some((entry) => entry.key === schedulerId && entry.pattern === "*/10 * * * *"),
-    ).toBe(true);
+    expect(schedulers.some((entry) => entry.pattern === "*/10 * * * *")).toBe(true);
 
     // Verify ILIKE wildcard escaping on list search
     const literalPercentRes = await viewer.request(
@@ -169,9 +167,8 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     });
     expect(updateRes.status).toBe(200);
     schedulers = await queue.getJobSchedulers();
-    expect(
-      schedulers.some((entry) => entry.key === schedulerId && entry.pattern === "0 */2 * * *"),
-    ).toBe(true);
+    expect(await queueHandle.hasScheduler(created.id)).toBe(true);
+    expect(schedulers.some((entry) => entry.pattern === "0 */2 * * *")).toBe(true);
 
     // 6. Pause Scheduled Job -> removed from BullMQ Job Scheduler, nextRunAt becomes null
     const pauseRes = await admin.json(`/api/monitor/jobs/${created.id}/status`, "PATCH", {
@@ -182,27 +179,29 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     expect(paused.status).toBe(SCHEDULED_JOB_STATUSES.PAUSED);
     expect(paused.nextRunAt).toBeNull();
 
-    schedulers = await queue.getJobSchedulers();
-    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(false);
+    expect(await queueHandle.hasScheduler(created.id)).toBe(false);
 
     // 7. Resume Scheduled Job -> restored to BullMQ Job Scheduler
     const resumeRes = await admin.json(`/api/monitor/jobs/${created.id}/status`, "PATCH", {
       status: SCHEDULED_JOB_STATUSES.ENABLED,
     });
     expect(resumeRes.status).toBe(200);
+    expect(await queueHandle.hasScheduler(created.id)).toBe(true);
     schedulers = await queue.getJobSchedulers();
-    expect(
-      schedulers.some((entry) => entry.key === schedulerId && entry.pattern === "0 */2 * * *"),
-    ).toBe(true);
+    expect(schedulers.some((entry) => entry.pattern === "0 */2 * * *")).toBe(true);
 
     // 8. Startup idempotent reconciliation removes stale orphan schedulers and restores missing enabled jobs
-    const orphanId = formatJobSchedulerId(999_999);
-    await queue.upsertJobScheduler(
-      orphanId,
-      { pattern: "0 1 * * *", tz: "UTC" },
-      { name: "orphan" },
-    );
-    await queue.removeJobScheduler(schedulerId);
+    await queueHandle.upsertJob({
+      id: 999_999,
+      name: "orphan",
+      jobGroup: "ops",
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+      cronExpression: "0 1 * * *",
+      payload: null,
+      retryAttempts: 1,
+      timeoutMs: null,
+    });
+    await queueHandle.removeJob(created.id);
 
     const reconcileResult = await harness.jobsModule.reconcileSchedulers();
     expect(reconcileResult.upsertedCount).toBeGreaterThanOrEqual(1);
@@ -211,9 +210,8 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
       true,
     );
 
-    schedulers = await queue.getJobSchedulers();
-    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(true);
-    expect(schedulers.some((entry) => entry.key === orphanId)).toBe(false);
+    expect(await queueHandle.hasScheduler(created.id)).toBe(true);
+    expect(await queueHandle.hasScheduler(999_999)).toBe(false);
 
     // 8b. Concurrent update + pause stays serialized between PG and BullMQ without leaving a paused job scheduled
     await Promise.all([
@@ -227,8 +225,7 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
       .from(schema.sysJobs)
       .where(eq(schema.sysJobs.id, created.id))
       .limit(1);
-    schedulers = await queue.getJobSchedulers();
-    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(
+    expect(await queueHandle.hasScheduler(created.id)).toBe(
       latestRow?.status === SCHEDULED_JOB_STATUSES.ENABLED,
     );
 
@@ -236,8 +233,7 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     const deleteRes = await admin.json(`/api/monitor/jobs/${created.id}`, "DELETE");
     expect(deleteRes.status).toBe(200);
 
-    schedulers = await queue.getJobSchedulers();
-    expect(schedulers.some((entry) => entry.key === schedulerId)).toBe(false);
+    expect(await queueHandle.hasScheduler(created.id)).toBe(false);
 
     // 10. Verify Audit Logs recorded all mutations with diffs
     const auditRows = await harness.db

@@ -6,10 +6,10 @@ import {
 } from "@workspace/db";
 import type { Redis } from "ioredis";
 
+import { truncateText } from "../../../lib/async-utils";
 import { DomainError } from "../../../lib/errors";
 import { deleteRedisKeysByPrefix } from "../../../lib/redis";
 import {
-  formatDisplayCacheKey,
   getRedisNamespace,
   REDIS_NAMESPACES,
   type RedisNamespaceSpec,
@@ -17,10 +17,6 @@ import {
 } from "../../../lib/redis-namespaces";
 import type { AuditDiffRecorder } from "../../../middlewares/audit";
 import type { CacheNamespaceId } from "./schema";
-
-export type CacheNamespaceSpec = RedisNamespaceSpec;
-export const CACHE_NAMESPACES = REDIS_NAMESPACES;
-export { formatDisplayCacheKey };
 
 const OPAQUE_KEY_REF_PREFIX = "ref:";
 const MAX_SCAN_ROUNDS = 12;
@@ -46,17 +42,12 @@ function parseIntMetric(map: Map<string, string>, key: string): number {
 }
 
 function truncatePreview(text: string): { preview: string; truncated: boolean } {
-  if (text.length <= MAX_PREVIEW_CHARS) {
-    return { preview: text, truncated: false };
-  }
-  return {
-    preview: `${text.slice(0, MAX_PREVIEW_CHARS)}\n... (已截断，共 ${text.length} 字符)`,
-    truncated: true,
-  };
+  const result = truncateText(text, MAX_PREVIEW_CHARS);
+  return { preview: result.text, truncated: result.truncated };
 }
 
 export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: FieldCryptoKeyRing) {
-  function encodeKeyHandle(rawKey: string, namespace: CacheNamespaceSpec): string {
+  function encodeKeyHandle(rawKey: string, namespace: RedisNamespaceSpec): string {
     if (namespace.requireOpaqueHandle) {
       return `${OPAQUE_KEY_REF_PREFIX}${encryptField(rawKey, fieldCryptoKeyRing)}`;
     }
@@ -66,7 +57,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
   function decodeAndAuthorizeKey(inputKey: string): {
     rawKey: string;
     displayKey: string;
-    namespace: CacheNamespaceSpec;
+    namespace: RedisNamespaceSpec;
   } {
     let rawKey = inputKey;
     if (inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
@@ -135,7 +126,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
         keyspaceMisses: misses,
         hitRatePercent: totalLookups > 0 ? Number(((hits / totalLookups) * 100).toFixed(2)) : null,
         instantaneousOpsPerSec: parseIntMetric(info, "instantaneous_ops_per_sec"),
-        namespaces: CACHE_NAMESPACES.map((spec) => ({
+        namespaces: REDIS_NAMESPACES.map((spec) => ({
           id: spec.id,
           label: spec.label,
           prefix: spec.prefix,

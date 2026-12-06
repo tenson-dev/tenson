@@ -11,7 +11,6 @@ import {
   createBuiltinJobHandlerRegistry,
   defineJobHandler,
 } from "./modules/jobs/registry";
-import { createScheduledJobsWorker } from "./modules/jobs/worker";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 
 describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free structured-log degradation", () => {
@@ -58,16 +57,10 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       },
     );
 
-    const worker = createScheduledJobsWorker({
-      db: harness.db,
-      redis: harness.redis,
-      registry: harness.jobsModule.jobHandlerRegistry,
+    const worker = harness.jobsModule.startWorker({
       onFinalFailure: createJobFailureAlertHandler({
         mailer,
         recipients: ["ops@example.com"],
-        logger: (entry) => {
-          degradedLogs.push(entry);
-        },
       }),
     });
     await worker.waitUntilReady();

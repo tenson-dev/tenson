@@ -12,16 +12,10 @@ import type { AuditDiffRecorder } from "../../middlewares/audit";
 import {
   assertValidCronExpression,
   computeNextRunAt,
-  DEFAULT_JOB_TIMEZONE,
-  previewNextRuns,
+  previewCronExpression,
   validateCronExpression,
 } from "./cron";
-import {
-  formatJobSchedulerId,
-  JOB_SCHEDULER_ID_PREFIX,
-  parseJobIdFromSchedulerKey,
-  type ScheduledJobsQueueHandle,
-} from "./queue";
+import type { ScheduledJobsQueueHandle } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
 import type {
   CreateScheduledJobInput,
@@ -247,23 +241,7 @@ export function createScheduledJobService(deps: {
     },
 
     previewCron(expression: string, countArg: number) {
-      const check = validateCronExpression(expression);
-      if (!check.valid) {
-        return {
-          valid: false,
-          normalized: null,
-          timezone: DEFAULT_JOB_TIMEZONE,
-          nextRuns: [],
-          error: check.message,
-        };
-      }
-      return {
-        valid: true,
-        normalized: check.normalized,
-        timezone: DEFAULT_JOB_TIMEZONE,
-        nextRuns: previewNextRuns(check.normalized, countArg),
-        error: null,
-      };
+      return previewCronExpression(expression, countArg);
     },
 
     async listJobs(input: ListScheduledJobsInput) {
@@ -612,30 +590,29 @@ export function createScheduledJobService(deps: {
       queueHandle.getQueue();
 
       const allJobs = await db.select({ id: schema.sysJobs.id }).from(schema.sysJobs);
-      const syncedKeys = new Set<string>();
+      const syncedJobIds = new Set<number>();
       let upsertedCount = 0;
       let removedCount = 0;
 
       for (const { id } of allJobs) {
         const outcome = await syncJobFromAuthoritativeDb(id);
-        syncedKeys.add(formatJobSchedulerId(id));
+        syncedJobIds.add(id);
         if (outcome === "upserted") upsertedCount += 1;
         if (outcome === "removed") removedCount += 1;
       }
 
-      const existingKeys = await queueHandle.listSchedulerKeys();
-      for (const key of existingKeys) {
-        if (!key.startsWith(JOB_SCHEDULER_ID_PREFIX) || syncedKeys.has(key)) {
+      const managedSchedulers = await queueHandle.listManagedSchedulers();
+      for (const entry of managedSchedulers) {
+        if (entry.jobId !== null && syncedJobIds.has(entry.jobId)) {
           continue;
         }
-        const parsedId = parseJobIdFromSchedulerKey(key);
-        if (parsedId !== null) {
+        if (entry.jobId !== null) {
           // Re-verify against authoritative DB inside per-job lock so jobs created mid-reconcile are preserved.
-          const outcome = await syncJobFromAuthoritativeDb(parsedId);
+          const outcome = await syncJobFromAuthoritativeDb(entry.jobId);
           if (outcome === "upserted") upsertedCount += 1;
           if (outcome === "removed") removedCount += 1;
         } else {
-          const removed = await queueHandle.removeSchedulerByKey(key);
+          const removed = await entry.prune();
           if (removed) removedCount += 1;
         }
       }

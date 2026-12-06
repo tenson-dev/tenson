@@ -1,4 +1,4 @@
-import { CronExpressionParser } from "cron-parser";
+import { type CronExpression, CronExpressionParser } from "cron-parser";
 
 import { DomainError } from "../../lib/errors";
 
@@ -13,11 +13,14 @@ export function normalizeCronExpression(raw: string): string {
   return raw.trim().replace(/\s+/g, " ");
 }
 
-/**
- * Validates standard 5-field (minute..dow) or 6-field (second..dow) Cron expressions
- * matching BullMQ Job Scheduler's parser rules.
- */
-export function validateCronExpression(raw: string): CronValidationResult {
+type CronParseAttempt =
+  | { valid: true; normalized: string; parsed: CronExpression }
+  | { valid: false; message: string };
+
+function parseCronOnce(
+  raw: string,
+  options?: { currentDate?: Date; tz?: string },
+): CronParseAttempt {
   const normalized = normalizeCronExpression(raw);
   if (!normalized) {
     return { valid: false, message: "Cron 表达式不能为空" };
@@ -32,14 +35,29 @@ export function validateCronExpression(raw: string): CronValidationResult {
   }
 
   try {
-    CronExpressionParser.parse(normalized);
-    return { valid: true, normalized };
+    const parsed = CronExpressionParser.parse(normalized, {
+      currentDate: options?.currentDate ?? new Date(),
+      tz: options?.tz ?? DEFAULT_JOB_TIMEZONE,
+    });
+    return { valid: true, normalized, parsed };
   } catch (error) {
     return {
       valid: false,
       message: `无效的 Cron 表达式：${error instanceof Error ? error.message : String(error)}`,
     };
   }
+}
+
+/**
+ * Validates standard 5-field (minute..dow) or 6-field (second..dow) Cron expressions
+ * matching BullMQ Job Scheduler's parser rules.
+ */
+export function validateCronExpression(raw: string): CronValidationResult {
+  const attempt = parseCronOnce(raw);
+  if (!attempt.valid) {
+    return attempt;
+  }
+  return { valid: true, normalized: attempt.normalized };
 }
 
 export function assertValidCronExpression(raw: string): string {
@@ -55,10 +73,12 @@ export function computeNextRunAt(
   currentDate = new Date(),
   tz = DEFAULT_JOB_TIMEZONE,
 ): Date {
-  const normalized = assertValidCronExpression(expression);
+  const attempt = parseCronOnce(expression, { currentDate, tz });
+  if (!attempt.valid) {
+    throw DomainError.badRequest(attempt.message);
+  }
   try {
-    const parsed = CronExpressionParser.parse(normalized, { currentDate, tz });
-    return parsed.next().toDate();
+    return attempt.parsed.next().toDate();
   } catch (error) {
     throw DomainError.badRequest(
       `无法计算下次触发时间：${error instanceof Error ? error.message : String(error)}`,
@@ -72,18 +92,66 @@ export function previewNextRuns(
   currentDate = new Date(),
   tz = DEFAULT_JOB_TIMEZONE,
 ): string[] {
-  const normalized = assertValidCronExpression(expression);
+  const attempt = parseCronOnce(expression, { currentDate, tz });
+  if (!attempt.valid) {
+    throw DomainError.badRequest(attempt.message);
+  }
   const safeCount = Math.min(MAX_PREVIEW_COUNT, Math.max(1, Math.floor(count)));
   try {
-    const parsed = CronExpressionParser.parse(normalized, { currentDate, tz });
     const runs: string[] = [];
     for (let i = 0; i < safeCount; i += 1) {
-      runs.push(parsed.next().toDate().toISOString());
+      runs.push(attempt.parsed.next().toDate().toISOString());
     }
     return runs;
   } catch (error) {
     throw DomainError.badRequest(
       `无法预览触发时间：${error instanceof Error ? error.message : String(error)}`,
     );
+  }
+}
+
+export function previewCronExpression(
+  expression: string,
+  count = 5,
+  currentDate = new Date(),
+  tz = DEFAULT_JOB_TIMEZONE,
+): {
+  valid: boolean;
+  normalized: string | null;
+  timezone: string;
+  nextRuns: string[];
+  error: string | null;
+} {
+  const attempt = parseCronOnce(expression, { currentDate, tz });
+  if (!attempt.valid) {
+    return {
+      valid: false,
+      normalized: null,
+      timezone: tz,
+      nextRuns: [],
+      error: attempt.message,
+    };
+  }
+  const safeCount = Math.min(MAX_PREVIEW_COUNT, Math.max(1, Math.floor(count)));
+  try {
+    const nextRuns: string[] = [];
+    for (let i = 0; i < safeCount; i += 1) {
+      nextRuns.push(attempt.parsed.next().toDate().toISOString());
+    }
+    return {
+      valid: true,
+      normalized: attempt.normalized,
+      timezone: tz,
+      nextRuns,
+      error: null,
+    };
+  } catch (error) {
+    return {
+      valid: false,
+      normalized: null,
+      timezone: tz,
+      nextRuns: [],
+      error: `无法预览触发时间：${error instanceof Error ? error.message : String(error)}`,
+    };
   }
 }

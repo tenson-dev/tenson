@@ -16,7 +16,7 @@ import {
   createBuiltinJobHandlerRegistry,
   defineJobHandler,
 } from "./modules/jobs/registry";
-import { createScheduledJobsWorker, type JobFinalFailureEvent } from "./modules/jobs/worker";
+import type { JobFinalFailureEvent } from "./modules/jobs/worker";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 
 describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeout, multi-replica dedup & Job Logs", () => {
@@ -122,19 +122,13 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
     const logViewer = await harness.signIn("joblog_viewer", "Password123!");
     const noPerm = await harness.signIn("joblog_none", "Password123!");
 
-    // Start TWO real BullMQ Worker replicas against the same Redis queue
-    const workerA = createScheduledJobsWorker({
-      db: harness.db,
-      redis: harness.redis,
-      registry: harness.jobsModule.jobHandlerRegistry,
+    // Start TWO real BullMQ Worker replicas through the JobsModule seam against the same Redis queue
+    const workerA = harness.jobsModule.startWorker({
       onFinalFailure: (event) => {
         finalFailures.push(event);
       },
     });
-    const workerB = createScheduledJobsWorker({
-      db: harness.db,
-      redis: harness.redis,
-      registry: harness.jobsModule.jobHandlerRegistry,
+    const workerB = harness.jobsModule.startWorker({
       onFinalFailure: (event) => {
         finalFailures.push(event);
       },
