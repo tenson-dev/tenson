@@ -146,7 +146,7 @@ function LoginLogsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
+    <div className="mx-auto w-full space-y-5 py-6">
       <div className="space-y-1">
         <h1 className="text-xl font-semibold tracking-tight">登录日志</h1>
         <p className="text-xs text-muted-foreground">

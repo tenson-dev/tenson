@@ -1,4 +1,7 @@
+import { Search01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
+import { Button } from "@workspace/ui/components/button";
 import {
   Command,
   CommandDialog,
@@ -52,14 +55,25 @@ export function CommandMenu() {
 
   return (
     <>
-      <button
-        className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      <Button
+        aria-label="快捷搜索菜单"
+        className="size-8 shrink-0 gap-2 bg-muted/40 px-0 text-xs text-muted-foreground md:w-auto md:px-2.5"
         onClick={() => setOpen(true)}
+        size="sm"
         type="button"
+        variant="outline"
       >
-        <span>快捷搜索菜单...</span>
-        <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
-      </button>
+        <HugeiconsIcon
+          aria-hidden
+          className="size-4 md:hidden"
+          icon={Search01Icon}
+          strokeWidth={2}
+        />
+        <span className="hidden md:inline">快捷搜索菜单...</span>
+        <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] md:inline">
+          ⌘K
+        </kbd>
+      </Button>
 
       <CommandDialog
         description="搜索并跳转至当前有权访问的后台页面"

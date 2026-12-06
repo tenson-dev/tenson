@@ -1,3 +1,5 @@
+import { Menu01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -8,7 +10,15 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
-import { useMemo, useState } from "react";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@workspace/ui/components/sheet";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { CommandMenu } from "../../components/command-menu";
@@ -57,7 +67,13 @@ function DashboardLayoutWrapper() {
   );
 }
 
-function SidebarNav({ items }: { items: readonly AdminMenuItem[] }) {
+function SidebarNav({
+  items,
+  onNavigate,
+}: {
+  items: readonly AdminMenuItem[];
+  onNavigate?: () => void;
+}) {
   const location = useLocation();
 
   const renderItem = (item: AdminMenuItem) => {
@@ -86,6 +102,7 @@ function SidebarNav({ items }: { items: readonly AdminMenuItem[] }) {
             : "flex items-center rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         }
         key={item.id}
+        onClick={onNavigate}
         to={item.to}
       >
         {item.label}
@@ -93,7 +110,45 @@ function SidebarNav({ items }: { items: readonly AdminMenuItem[] }) {
     );
   };
 
-  return <nav className="space-y-1 p-3">{items.map(renderItem)}</nav>;
+  return (
+    <nav aria-label="后台导航" className="space-y-1 p-3">
+      {items.map(renderItem)}
+    </nav>
+  );
+}
+
+function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    // 切到桌面导航时释放抽屉的焦点限制。
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  return (
+    <Sheet onOpenChange={setOpen} open={open}>
+      <SheetTrigger
+        render={
+          <Button aria-label="打开导航菜单" className="md:hidden" size="icon-sm" variant="ghost" />
+        }
+      >
+        <HugeiconsIcon aria-hidden className="size-4" icon={Menu01Icon} strokeWidth={2} />
+      </SheetTrigger>
+      <SheetContent side="left">
+        <SheetHeader className="h-14 shrink-0 justify-center border-b px-4 py-0">
+          <SheetTitle>导航菜单</SheetTitle>
+        </SheetHeader>
+        <ScrollArea className="min-h-0 flex-1">
+          <SidebarNav items={items} onNavigate={() => setOpen(false)} />
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+  );
 }
 
 function DashboardShell() {
@@ -139,14 +194,14 @@ function DashboardShell() {
   const displayTarget = session.username ? `${session.name} (@${session.username})` : session.name;
 
   return (
-    <div className="flex min-h-svh flex-col bg-background">
+    <div className="flex h-dvh flex-col bg-background">
       <RealtimeProvider key={session.sessionId} sessionId={session.sessionId} />
       {session.impersonatedBy ? (
         <div
-          className="border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
+          className="shrink-0 border-b-2 border-amber-700 bg-amber-500 px-4 py-2.5 text-amber-950 shadow-xs"
           role="alert"
         >
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-semibold">
               当前处于模拟登录（Impersonation）模式：正在以「{displayTarget}」身份操作（原操作者
               ID：<code>{session.impersonatedBy}</code>）
@@ -166,27 +221,28 @@ function DashboardShell() {
         </div>
       ) : null}
 
-      <div className="flex flex-1">
-        <aside className="hidden w-60 shrink-0 border-r bg-card md:flex md:flex-col">
-          <div className="flex h-14 items-center border-b px-4">
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-60 shrink-0 flex-col border-r bg-card md:flex">
+          <div className="flex h-14 shrink-0 items-center border-b px-4">
             <span className="text-sm font-semibold tracking-tight">TanStack Admin</span>
           </div>
-          <div className="flex-1 overflow-y-auto">
+          <ScrollArea className="min-h-0 flex-1">
             <SidebarNav items={visibleMenus} />
-          </div>
+          </ScrollArea>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="border-b bg-card">
-            <div className="flex h-14 items-center justify-between gap-4 px-6">
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-semibold tracking-tight md:hidden">
+          <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
+            <div className="mx-auto flex h-full w-full items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <MobileNavigation items={visibleMenus} />
+                <span className="truncate text-sm font-semibold tracking-tight md:hidden">
                   TanStack Admin
                 </span>
                 <CommandMenu />
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                 <HeaderNoticeBell />
                 <UserMenu
                   departmentName={authz?.deptName ?? null}
@@ -203,9 +259,20 @@ function DashboardShell() {
             </div>
           </header>
 
-          <main className="flex-1 overflow-x-hidden">
-            <Outlet />
-          </main>
+          {/* 让选择器的隐藏表单字段随内容视口定位，避免撑开文档。 */}
+          <ScrollArea
+            className="min-h-0 flex-1"
+            viewportRender={
+              <main
+                className="relative overscroll-contain"
+                data-scroll-restoration-id="admin-content"
+              />
+            }
+          >
+            <div className="overflow-x-clip px-4 sm:px-6">
+              <Outlet />
+            </div>
+          </ScrollArea>
         </div>
       </div>
     </div>

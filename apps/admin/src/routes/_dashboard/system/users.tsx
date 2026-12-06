@@ -369,7 +369,7 @@ function UsersPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-6">
+    <div className="mx-auto w-full space-y-5 py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight">用户管理</h1>

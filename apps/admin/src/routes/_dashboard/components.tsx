@@ -38,7 +38,7 @@ function ComponentShowcase() {
   const [dateTime, setDateTime] = useState("2026-12-06T14:30:15");
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:py-8">
+    <div className="mx-auto flex w-full flex-col gap-6 py-6 lg:py-8">
       <h1 className="text-2xl font-semibold tracking-tight">组件展示</h1>
 
       <div className="grid gap-4 lg:grid-cols-2">
