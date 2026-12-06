@@ -9,6 +9,7 @@ import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 import type { Database } from "./client";
+import { user } from "./schema/auth";
 import { sysDepartments } from "./schema/departments";
 
 export const DEPT_TREE_ADVISORY_LOCK_KEY = 738201941;
@@ -18,6 +19,42 @@ export type DbSelectable = Pick<Database, "select">;
 export interface DataScopeColumns {
   deptId: PgColumn;
   createdBy: PgColumn;
+}
+
+/** Canonical Data Scope column mapping for `user` queries and mutations. */
+export const USER_DATA_SCOPE_COLS: DataScopeColumns = {
+  deptId: user.deptId,
+  createdBy: user.createdBy,
+};
+
+/**
+ * Builds a type-safe SQL predicate matching rows whose `deptIdCol` falls anywhere inside
+ * the Department `ltree` subtree rooted at `rootPath` (inclusive).
+ */
+export function buildDeptSubtreeFilter(deptIdCol: PgColumn, rootPath: string): SQL {
+  return sql`${deptIdCol} IN (SELECT ${sysDepartments.id} FROM ${sysDepartments} WHERE ${sysDepartments.path} <@ ${rootPath}::ltree)`;
+}
+
+/**
+ * Resolves a Department ID into an `ltree` subtree filter predicate for `deptIdCol`.
+ * Returns `null` when the Department ID does not exist (callers should short-circuit to empty results).
+ */
+export async function resolveDeptSubtreeFilter(
+  db: DbSelectable,
+  deptIdCol: PgColumn,
+  deptId: number,
+): Promise<SQL | null> {
+  const [dept] = await db
+    .select({ path: sysDepartments.path })
+    .from(sysDepartments)
+    .where(eq(sysDepartments.id, deptId))
+    .limit(1);
+
+  if (!dept) {
+    return null;
+  }
+
+  return buildDeptSubtreeFilter(deptIdCol, dept.path);
 }
 
 export interface TargetScopeAnchor {
@@ -123,9 +160,7 @@ export function buildDataScopeFilter(
   }
 
   if (includeDeptAndChild && authz.deptPath) {
-    clauses.push(
-      sql`${cols.deptId} IN (SELECT ${sysDepartments.id} FROM ${sysDepartments} WHERE ${sysDepartments.path} <@ ${authz.deptPath}::ltree)`,
-    );
+    clauses.push(buildDeptSubtreeFilter(cols.deptId, authz.deptPath));
   }
 
   if (includeSelf) {

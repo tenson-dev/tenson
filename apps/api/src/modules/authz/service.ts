@@ -1,8 +1,11 @@
 import {
+  assertCanGovernTargetUser,
+  buildDataScopeFilter,
   type Database,
   type DbSelectable,
   DEPT_TREE_ADVISORY_LOCK_KEY,
   schema,
+  USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import {
   ALL_PERMISSION_CODES,
@@ -15,6 +18,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 
@@ -226,6 +230,83 @@ export async function loadUserAuthzSnapshot(
 }
 
 /**
+ * Resolves all User IDs whose Department resides inside the `ltree` subtree rooted at `deptPath`.
+ */
+export async function findUserIdsInDeptSubtree(
+  db: DbSelectable,
+  deptPath: string,
+): Promise<Array<{ userId: string }>> {
+  return db
+    .select({ userId: schema.user.id })
+    .from(schema.user)
+    .innerJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+    .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`);
+}
+
+/**
+ * Verifies that an existing target User row is visible within `actor`'s five-level Data Scope.
+ * Throws `DomainError.forbidden` when outside scope.
+ */
+export async function assertUserInDataScope(
+  db: DbSelectable,
+  targetUserId: string,
+  actor: AuthzSnapshot,
+): Promise<void> {
+  const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
+  if (!scopeFilter) return;
+
+  const visible = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(and(eq(schema.user.id, targetUserId), scopeFilter))
+    .limit(1);
+
+  if (visible.length === 0) {
+    throw DomainError.forbidden("目标用户超出您的数据范围");
+  }
+}
+
+export interface GovernableTargetUser {
+  id: string;
+  username: string | null;
+  name: string;
+  snapshot: AuthzSnapshot;
+}
+
+/**
+ * Canonical 4-step target-User governance guard shared across User management and Online Session
+ * force-revocation: verifies existence (404), Data Scope visibility (403), loads authoritative
+ * Authorization Snapshot from PostgreSQL/tx, and enforces anti-privilege-escalation rules.
+ */
+export async function verifyTargetUserGovernable(
+  db: DbSelectable,
+  targetUserId: string,
+  actor: AuthzSnapshot,
+  options: { isImpersonation?: boolean } = {},
+): Promise<GovernableTargetUser> {
+  const [targetUser] = await db
+    .select({
+      id: schema.user.id,
+      username: schema.user.username,
+      name: schema.user.name,
+    })
+    .from(schema.user)
+    .where(eq(schema.user.id, targetUserId))
+    .limit(1);
+
+  if (!targetUser) {
+    throw DomainError.notFound("用户不存在");
+  }
+
+  await assertUserInDataScope(db, targetUserId, actor);
+
+  const snapshot = await loadUserAuthzSnapshot(db, targetUserId);
+  await assertCanGovernTargetUser(db, actor, snapshot, options);
+
+  return { ...targetUser, snapshot };
+}
+
+/**
  * Manages per-User Authorization Snapshots in Redis (`authz:user:{userId}`) and transactional
  * governance boundaries, strictly decoupled from Better Auth Sessions so Role/Department/Permission
  * mutations invalidate authorization immediately post-commit without ending Sessions (ADR-0003).
@@ -265,11 +346,7 @@ export function createAuthzService(db: Database, redis: Redis) {
     },
 
     async invalidateByDeptSubtree(deptPath: string): Promise<number> {
-      const rows = await db
-        .select({ userId: schema.user.id })
-        .from(schema.user)
-        .innerJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
-        .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`);
+      const rows = await findUserIdsInDeptSubtree(db, deptPath);
       return invalidateUsers(rows.map((row) => row.userId));
     },
 
@@ -322,13 +399,7 @@ export function createAuthzService(db: Database, redis: Redis) {
       }
 
       for (const deptPath of queuedDeptPaths) {
-        pendingQueries.push(
-          db
-            .select({ userId: schema.user.id })
-            .from(schema.user)
-            .innerJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
-            .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`),
-        );
+        pendingQueries.push(findUserIdsInDeptSubtree(db, deptPath));
       }
 
       if (pendingQueries.length > 0) {

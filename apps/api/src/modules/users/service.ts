@@ -1,5 +1,4 @@
 import {
-  assertCanGovernTargetUser,
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
   buildDataScopeFilter,
@@ -8,8 +7,10 @@ import {
   type DbSelectable,
   type FieldCryptoKeyRing,
   isDeptInDataScope,
+  resolveDeptSubtreeFilter,
   schema,
   type TargetScopeAnchor,
+  USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "@workspace/db";
 import {
@@ -21,14 +22,15 @@ import {
   SESSION_REVOKE_REASONS,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { AuditDiffRecorder } from "../../middlewares/audit";
 import {
+  assertUserInDataScope,
   type AuthzService,
   loadRoleBindingsByRoleId,
-  loadUserAuthzSnapshot,
+  verifyTargetUserGovernable,
 } from "../authz/service";
 import type { SessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
@@ -86,11 +88,6 @@ export interface DeleteUserRequest {
   targetId: string;
   headers: Headers;
 }
-
-const USER_SCOPE_COLS = {
-  deptId: schema.user.deptId,
-  createdBy: schema.user.createdBy,
-};
 
 export function createUserService(
   db: Database,
@@ -208,18 +205,7 @@ export function createUserService(
       throw DomainError.notFound("用户不存在");
     }
 
-    const scopeFilter = buildDataScopeFilter(USER_SCOPE_COLS, actor);
-    if (scopeFilter) {
-      const visible = await source
-        .select({ id: schema.user.id })
-        .from(schema.user)
-        .where(and(eq(schema.user.id, targetId), scopeFilter))
-        .limit(1);
-      if (visible.length === 0) {
-        throw DomainError.forbidden("目标用户超出您的数据范围");
-      }
-    }
-
+    await assertUserInDataScope(source, targetId, actor);
     return existing;
   }
 
@@ -239,12 +225,15 @@ export function createUserService(
     options: { isImpersonation?: boolean; source?: DbSelectable } = {},
   ): Promise<UserItemDto> {
     const source = options.source ?? db;
-    const target = await assertTargetUserInScope(targetId, actor, source);
-    const targetSnapshot = await loadUserAuthzSnapshot(source, targetId);
-    await assertCanGovernTargetUser(source, actor, targetSnapshot, {
+    await verifyTargetUserGovernable(source, targetId, actor, {
       isImpersonation: options.isImpersonation,
     });
-    return target;
+    const raw = await findRawUserById(targetId, source);
+    if (!raw) {
+      throw DomainError.notFound("用户不存在");
+    }
+    const hydrated = await hydrateUsers([raw], source);
+    return hydrated[0]!;
   }
 
   async function validateAssignableRoles(
@@ -319,23 +308,17 @@ export function createUserService(
     async list(input: ListUsersInput, actor: AuthzSnapshot) {
       const conditions: SQL[] = [];
 
-      const scopeFilter = buildDataScopeFilter(USER_SCOPE_COLS, actor);
+      const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
       if (scopeFilter) {
         conditions.push(scopeFilter);
       }
 
       if (input.deptId !== undefined) {
-        const [dept] = await db
-          .select({ path: schema.sysDepartments.path })
-          .from(schema.sysDepartments)
-          .where(eq(schema.sysDepartments.id, input.deptId))
-          .limit(1);
-        if (!dept) {
+        const deptFilter = await resolveDeptSubtreeFilter(db, schema.user.deptId, input.deptId);
+        if (!deptFilter) {
           return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
         }
-        conditions.push(
-          sql`${schema.user.deptId} IN (SELECT ${schema.sysDepartments.id} FROM ${schema.sysDepartments} WHERE ${schema.sysDepartments.path} <@ ${dept.path}::ltree)`,
-        );
+        conditions.push(deptFilter);
       }
 
       if (input.phone && input.phone.trim().length > 0) {
@@ -591,7 +574,7 @@ export function createUserService(
                 : {}),
               updatedAt: new Date(),
             })
-            .where(withDataScope(USER_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
+            .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
             .returning({ id: schema.user.id });
 
           if (updatedRows.length === 0) {
@@ -728,7 +711,7 @@ export function createUserService(
 
         const deletedRows = await tx
           .delete(schema.user)
-          .where(withDataScope(USER_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
+          .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
           .returning({ id: schema.user.id });
 
         if (deletedRows.length === 0) {

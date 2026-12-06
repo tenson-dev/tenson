@@ -2,7 +2,9 @@ import {
   assertCanGovernTargetUser,
   buildDataScopeFilter,
   type Database,
+  resolveDeptSubtreeFilter,
   schema,
+  USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import {
   type AuthzSnapshot,
@@ -21,19 +23,13 @@ import {
   isNotNull,
   or,
   type SQL,
-  sql,
 } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { AuditDiffRecorder } from "../../../middlewares/audit";
-import { loadUserAuthzSnapshot } from "../../authz/service";
+import { loadUserAuthzSnapshot, verifyTargetUserGovernable } from "../../authz/service";
 import type { SessionGovernanceService } from "../../sessions/service";
 import type { OnlineSessionItemDto } from "./schema";
-
-const USER_SCOPE_COLS = {
-  deptId: schema.user.deptId,
-  createdBy: schema.user.createdBy,
-};
 
 export interface ListOnlineSessionsInput {
   page: number;
@@ -49,41 +45,6 @@ export function createOnlineMonitorService(
   db: Database,
   sessionGovernance: SessionGovernanceService,
 ) {
-  async function assertTargetUserGovernable(
-    targetUserId: string,
-    actor: AuthzSnapshot,
-  ): Promise<{ id: string; username: string | null; name: string }> {
-    const [targetUser] = await db
-      .select({
-        id: schema.user.id,
-        username: schema.user.username,
-        name: schema.user.name,
-      })
-      .from(schema.user)
-      .where(eq(schema.user.id, targetUserId))
-      .limit(1);
-
-    if (!targetUser) {
-      throw DomainError.notFound("用户不存在");
-    }
-
-    const scopeFilter = buildDataScopeFilter(USER_SCOPE_COLS, actor);
-    if (scopeFilter) {
-      const visible = await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
-        .where(and(eq(schema.user.id, targetUserId), scopeFilter))
-        .limit(1);
-      if (visible.length === 0) {
-        throw DomainError.forbidden("目标用户超出您的数据范围");
-      }
-    }
-
-    const targetSnapshot = await loadUserAuthzSnapshot(db, targetUserId);
-    await assertCanGovernTargetUser(db, actor, targetSnapshot);
-    return targetUser;
-  }
-
   return {
     async list(
       input: ListOnlineSessionsInput,
@@ -93,23 +54,17 @@ export function createOnlineMonitorService(
       const now = new Date();
       const conditions: SQL[] = [gt(schema.session.expiresAt, now)];
 
-      const scopeFilter = buildDataScopeFilter(USER_SCOPE_COLS, actor);
+      const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
       if (scopeFilter) {
         conditions.push(scopeFilter);
       }
 
       if (input.deptId !== undefined) {
-        const [dept] = await db
-          .select({ path: schema.sysDepartments.path })
-          .from(schema.sysDepartments)
-          .where(eq(schema.sysDepartments.id, input.deptId))
-          .limit(1);
-        if (!dept) {
+        const deptFilter = await resolveDeptSubtreeFilter(db, schema.user.deptId, input.deptId);
+        if (!deptFilter) {
           return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
         }
-        conditions.push(
-          sql`${schema.user.deptId} IN (SELECT ${schema.sysDepartments.id} FROM ${schema.sysDepartments} WHERE ${schema.sysDepartments.path} <@ ${dept.path}::ltree)`,
-        );
+        conditions.push(deptFilter);
       }
 
       if (input.impersonatedOnly) {
@@ -268,7 +223,7 @@ export function createOnlineMonitorService(
         throw DomainError.notFound("在线会话不存在或已过期");
       }
 
-      const targetUser = await assertTargetUserGovernable(targetSession.userId, actor);
+      const targetUser = await verifyTargetUserGovernable(db, targetSession.userId, actor);
 
       if (targetSession.impersonatedBy && !actor.isSuperAdmin) {
         const operatorSnapshot = await loadUserAuthzSnapshot(db, targetSession.impersonatedBy);
@@ -310,7 +265,7 @@ export function createOnlineMonitorService(
         throw DomainError.badRequest("不能强退当前登录的自己");
       }
 
-      const targetUser = await assertTargetUserGovernable(input.userId, actor);
+      const targetUser = await verifyTargetUserGovernable(db, input.userId, actor);
 
       const now = new Date();
       const [activeOwnSessions, callerImpersonatedByTarget] = await Promise.all([
