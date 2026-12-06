@@ -1,6 +1,6 @@
 # 02: 统一 Worker 执行管线、立即执行一次与任务执行日志查询页
 
-**What to build:** 端到端交付 **Scheduled Job** 真实消费、手工即时触发与执行历史留痕闭环：在 `@workspace/db` 建立 `sys_job_logs` 执行记录表；在 `apps/api` 构建可独立进程运行、暴露干净 `close()` 排空方法（供 Spec 09 优雅停机编排调用）的统一 BullMQ Worker，统一消费定时触发（`SCHEDULED`）与手动触发（`MANUAL`）作业并严格执行白名单派发、超时控制、重试次数与多副本单次执行保障，完整落盘耗时、输出摘要与脱敏错误堆栈；同步 OpenAPI 契约并在 `apps/admin` 为 `/monitor/jobs` 接入「立即执行一次」与「查看日志」联动入口，交付「系统监控 -> 任务日志」（`/monitor/job-logs`）分页查询与错误堆栈详情抽屉页面。
+**What to build:** 运维管理员既可让已启用的 **Scheduled Job** 在多副本集群内按 Cron 表达式准点且仅执行一次，也可在「定时任务」页面点击「立即执行一次」手工补跑；每次执行（定时或手动）均按白名单处理器安全派发、受单任务超时与重试次数约束，并自动记录开始/结束时间、耗时、执行状态、输出摘要与脱敏后的完整错误堆栈；运维人员可一键从任务行跳转或在「系统监控 -> 任务日志」页面按任务、状态、触发方式与时间区间筛选检索，并在详情抽屉查看完整错误堆栈。后台 BullMQ Worker 与 HTTP 路由保持解耦，支持未来独立进程运行并暴露 `close()` 排空方法供 Spec 09 优雅停机编排复用。
 
 **Blocked by:** 01: 定时任务数据模型、白名单处理器注册表、BullMQ 调度同步与任务管理页
 
@@ -12,4 +12,4 @@
 - [ ] 新增手动立即触发接口 `POST /api/monitor/jobs/{id}/run`（声明 `monitor:job:run`、`rateTier: "sensitive"` 及 **Audit Log** 留痕）：向同一 BullMQ 队列追加一次性即时 Job（标记 `triggerType = "MANUAL"`），共用统一 Worker 与日志落盘管线
 - [ ] 新增执行日志只读 OpenAPI 接口 `GET /api/monitor/job-logs` 与 `GET /api/monitor/job-logs/{id}`（声明 `monitor:job-log:list`）：支持按 `jobId`、`handlerKey`、`triggerType`、`status`、起止时间区间及关键字（`ILIKE` 安全转义）分页筛选并按 `started_at DESC` 排序，详情接口返回完整 `result_summary` 与 `error_stack`
 - [ ] 执行 `pnpm openapi:sync`；在 `/monitor/jobs` 行操作中接入「立即执行一次」（受 `monitor:job:run` 权限控制，带确认/反馈提示）与「查看日志」（携带 `?jobId=` 跳转 `/monitor/job-logs`，受 `monitor:job-log:list` 控制）；注册 `/monitor/job-logs` 路由与「系统监控 -> 任务日志」侧边栏菜单，构建任务日志页面（全部采用 `@workspace/ui` 原语：任务筛选、绑定 `sys_job_status` 的 `DictSelect` / `DictTag`、触发方式筛选、`<DatePicker mode="range" months={2} clearable />` 日期范围筛选，以及展示完整输出摘要与可复制错误堆栈的详情抽屉）
-- [ ] 编写后端集成测试（Testcontainers PG 17 + Redis 7 与真实 BullMQ Worker，不 Mock 核心队列流转）：分别触发成功处理器与故意抛错处理器的「立即执行一次」，验证 `sys_job_logs` 准确记录成功耗时与失败堆栈；验证 `timeout_ms` 超时中止、`retry_attempts` 重试、双 Worker 副本并发下同一调度时刻仅执行一次、日志多条件筛选分页、无 **Permission** 返回 `403`、**Audit Log** 写入以及 `close()` 正常排空；确保 `pnpm check`、`pnpm openapi:check` 与受影响工作区测试全绿
+- [ ] 编写后端集成测试（Testcontainers PG 17 + Redis 7 与真实 BullMQ Worker，不 Mock 核心队列流转）：分别触发成功处理器与故意抛错处理器的「立即执行一次」，验证 `sys_job_logs` 准确记录成功耗时与失败堆栈；验证 `timeout_ms` 超时中止、`retry_attempts` 重试、双 Worker 副本并发下同一调度时刻仅执行一次、日志多条件筛选分页、无 **Permission** 返回 `403`、**Audit Log** 写入以及 `close()` 正常排空；同步文档站（`apps/web`）中执行管线与任务日志章节，并确保 `pnpm check`、`pnpm openapi:check`、`pnpm --filter web build` 与受影响工作区测试全绿
