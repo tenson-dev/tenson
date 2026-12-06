@@ -15,9 +15,10 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { createRedisJsonCache } from "../../lib/redis";
+
 export const AUTHZ_SNAPSHOT_TTL_SECONDS = 3600;
 const AUTHZ_KEY_PREFIX = "authz:user:";
-const INVALIDATION_BATCH_SIZE = 500;
 
 export type DatabaseTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -229,38 +230,23 @@ export async function loadUserAuthzSnapshot(
  * mutations invalidate authorization immediately post-commit without ending Sessions (ADR-0003).
  */
 export function createAuthzService(db: Database, redis: Redis) {
-  async function invalidateUsers(userIds: readonly string[]): Promise<number> {
-    const uniqueIds = Array.from(new Set(userIds.filter((id) => id.length > 0)));
-    if (uniqueIds.length === 0) {
-      return 0;
-    }
+  const snapshotCache = createRedisJsonCache<AuthzSnapshot>({
+    redis,
+    prefix: AUTHZ_KEY_PREFIX,
+    defaultTtlSeconds: AUTHZ_SNAPSHOT_TTL_SECONDS,
+    isValid: isValidSnapshot,
+    label: "authz",
+  });
 
-    let deleted = 0;
-    for (let i = 0; i < uniqueIds.length; i += INVALIDATION_BATCH_SIZE) {
-      const batch = uniqueIds.slice(i, i + INVALIDATION_BATCH_SIZE).map(authzSnapshotKey);
-      deleted += await redis.del(...batch);
-    }
-    return deleted;
+  async function invalidateUsers(userIds: readonly string[]): Promise<number> {
+    return snapshotCache.invalidate(...userIds);
   }
 
   return {
     async getSnapshot(userId: string): Promise<AuthzSnapshot> {
-      const key = authzSnapshotKey(userId);
-      const cached = await redis.get(key);
-      if (cached) {
-        try {
-          const parsed: unknown = JSON.parse(cached);
-          if (isValidSnapshot(parsed, userId)) {
-            return parsed;
-          }
-        } catch {
-          // Corrupted cache entry: recompute from PostgreSQL below.
-        }
-      }
-
-      const snapshot = await loadUserAuthzSnapshot(db, userId);
-      await redis.set(key, JSON.stringify(snapshot), "EX", AUTHZ_SNAPSHOT_TTL_SECONDS);
-      return snapshot;
+      return snapshotCache.getOrLoad(userId, async (normalizedUserId) => ({
+        value: await loadUserAuthzSnapshot(db, normalizedUserId),
+      }));
     },
 
     async invalidateUser(userId: string): Promise<number> {
