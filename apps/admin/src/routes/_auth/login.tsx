@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
+import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { type SubmitEvent, useState } from "react";
 import { toast } from "sonner";
@@ -139,9 +140,9 @@ function LoginPage() {
           <label className="block text-sm font-medium" htmlFor="login-username">
             用户名
           </label>
-          <input
+          <Input
             autoComplete="username"
-            className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-10 rounded-lg border-input bg-background"
             disabled={submitting}
             id="login-username"
             name="username"

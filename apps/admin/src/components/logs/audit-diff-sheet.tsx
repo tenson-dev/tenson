@@ -1,4 +1,3 @@
-import { Button } from "@workspace/ui/components/button";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
   Sheet,
@@ -7,9 +6,18 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
 
 import { $api } from "../../lib/api";
 import { formatDateTime } from "../../lib/date";
+import { QueryErrorAlert } from "../query-error-alert";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -101,18 +109,10 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
               <div className="h-40 animate-pulse rounded-lg bg-muted" />
             </div>
           ) : detailQuery.isError ? (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-              <p className="font-medium text-destructive">加载审计日志详情失败</p>
-              <Button
-                className="mt-2"
-                onClick={() => void detailQuery.refetch()}
-                size="xs"
-                type="button"
-                variant="outline"
-              >
-                重试
-              </Button>
-            </div>
+            <QueryErrorAlert
+              message="加载审计日志详情失败"
+              onRetry={() => void detailQuery.refetch()}
+            />
           ) : detail ? (
             <>
               {detail.impersonatedBy ? (
@@ -192,18 +192,24 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
                   </div>
 
                   {diffRows.length > 0 ? (
-                    <div className="overflow-x-auto rounded-lg border border-border/70">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-border/70 bg-muted/40 text-[11px] text-muted-foreground">
-                            <th className="px-2.5 py-2 font-medium">字段</th>
-                            <th className="px-2.5 py-2 font-medium">变更前 (Before)</th>
-                            <th className="px-2.5 py-2 font-medium">变更后 (After)</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/50">
+                    <div className="overflow-hidden rounded-lg border border-border/70">
+                      <Table className="text-xs">
+                        <TableHeader>
+                          <TableRow className="border-border/70 bg-muted/40 text-[11px] text-muted-foreground hover:bg-muted/40">
+                            <TableHead className="h-8 px-2.5 py-2 text-muted-foreground">
+                              字段
+                            </TableHead>
+                            <TableHead className="h-8 px-2.5 py-2 text-muted-foreground">
+                              变更前 (Before)
+                            </TableHead>
+                            <TableHead className="h-8 px-2.5 py-2 text-muted-foreground">
+                              变更后 (After)
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {diffRows.map((row) => (
-                            <tr
+                            <TableRow
                               className={
                                 row.kind === "changed"
                                   ? "bg-amber-500/5"
@@ -215,7 +221,7 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
                               }
                               key={row.key}
                             >
-                              <td className="px-2.5 py-2 align-top font-mono font-medium">
+                              <TableCell className="px-2.5 py-2 align-top font-mono font-medium">
                                 <div className="flex items-center gap-1.5">
                                   <span>{row.key}</span>
                                   {row.kind !== "unchanged" ? (
@@ -236,17 +242,17 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
                                     </span>
                                   ) : null}
                                 </div>
-                              </td>
-                              <td className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-muted-foreground">
+                              </TableCell>
+                              <TableCell className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-muted-foreground">
                                 {row.before}
-                              </td>
-                              <td className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-foreground">
+                              </TableCell>
+                              <TableCell className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-foreground">
                                 {row.after}
-                              </td>
-                            </tr>
+                              </TableCell>
+                            </TableRow>
                           ))}
-                        </tbody>
-                      </table>
+                        </TableBody>
+                      </Table>
                     </div>
                   ) : (
                     <div className="rounded-lg border border-border/70 bg-muted/20 p-3 text-muted-foreground">

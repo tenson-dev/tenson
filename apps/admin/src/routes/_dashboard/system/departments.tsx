@@ -3,6 +3,14 @@ import { buildTree, DICT_CODES, flattenTreeWithFilter, PERMISSIONS } from "@work
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DataTableSearchInput, DataTableToolbar } from "@workspace/ui/components/data-table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";
@@ -137,38 +145,44 @@ function DepartmentsPage() {
         </div>
       </DataTableToolbar>
 
-      <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead className="border-b bg-muted/60 text-xs font-medium text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3">部门名称</th>
-              <th className="px-4 py-3">组织路径 (ltree)</th>
-              <th className="px-4 py-3">排序</th>
-              <th className="px-4 py-3">状态</th>
-              <th className="px-4 py-3">更新时间</th>
-              <th className="px-4 py-3 text-right">操作</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <Table>
+          <TableHeader className="bg-muted/60 text-xs text-muted-foreground">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="h-10 px-4">部门名称</TableHead>
+              <TableHead className="h-10 px-4">组织路径 (ltree)</TableHead>
+              <TableHead className="h-10 px-4">排序</TableHead>
+              <TableHead className="h-10 px-4">状态</TableHead>
+              <TableHead className="h-10 px-4">更新时间</TableHead>
+              <TableHead className="h-10 px-4 text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {departmentsQuery.isPending ? (
-              <tr>
-                <td className="px-4 py-10 text-center text-sm text-muted-foreground" colSpan={6}>
+              <TableRow>
+                <TableCell
+                  className="px-4 py-10 text-center text-sm text-muted-foreground"
+                  colSpan={6}
+                >
                   正在加载组织架构树...
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ) : visibleRows.length === 0 ? (
-              <tr>
-                <td className="px-4 py-10 text-center text-sm text-muted-foreground" colSpan={6}>
+              <TableRow>
+                <TableCell
+                  className="px-4 py-10 text-center text-sm text-muted-foreground"
+                  colSpan={6}
+                >
                   暂无匹配部门
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ) : (
               visibleRows.map(({ item: dept, depth, hasChildren }) => {
                 const isCollapsed = collapsedIds.has(dept.id) && keyword.trim().length === 0;
                 const isRoot = dept.parentId === null;
                 return (
-                  <tr className="transition-colors hover:bg-muted/40" key={dept.id}>
-                    <td className="px-4 py-2.5">
+                  <TableRow key={dept.id}>
+                    <TableCell className="px-4 py-2.5">
                       <div
                         className="flex items-center gap-1.5"
                         style={{ paddingLeft: `${depth * 20}px` }}
@@ -192,18 +206,20 @@ function DepartmentsPage() {
                           </span>
                         ) : null}
                       </div>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
                       {dept.path}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">{dept.sortOrder}</td>
-                    <td className="px-4 py-2.5">
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5 text-xs text-muted-foreground">
+                      {dept.sortOrder}
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5">
                       <DictTag code={DICT_CODES.COMMON_STATUS} value={dept.status} />
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5 text-xs text-muted-foreground">
                       {formatDateTime(dept.updatedAt)}
-                    </td>
-                    <td aria-label="部门操作" className="px-4 py-2.5">
+                    </TableCell>
+                    <TableCell aria-label="部门操作" className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1.5">
                         <Can permission={PERMISSIONS.SYSTEM_DEPT_CREATE}>
                           <Button
@@ -251,13 +267,13 @@ function DepartmentsPage() {
                           ) : null}
                         </Can>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })
             )}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
       <CreateDepartmentDialog

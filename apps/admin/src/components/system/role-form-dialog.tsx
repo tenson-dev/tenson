@@ -7,6 +7,7 @@ import {
   type TreeNode,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import {
   Dialog,
@@ -15,6 +16,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { Input } from "@workspace/ui/components/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
 import { type SubmitEvent, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
@@ -31,6 +40,13 @@ export const DATA_SCOPE_LABELS: Record<DataScope, string> = {
   DEPT_AND_CHILD: "本部门及以下",
   SELF: "仅本人",
 };
+
+const DATA_SCOPE_SELECT_ITEMS = (
+  Object.entries(DATA_SCOPE_LABELS) as Array<[DataScope, string]>
+).map(([value, label]) => ({
+  value,
+  label: `${label} (${value})`,
+}));
 
 const ROLE_INVALIDATE_KEYS = [["get", "/api/roles"], ["authz"]] as const;
 
@@ -134,15 +150,13 @@ export function RoleFormDialog({
       return (
         <div key={node.id}>
           <label
-            className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted"
+            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted"
             style={{ paddingLeft: `${depth * 18 + 8}px` }}
           >
-            <input
+            <Checkbox
               checked={checked}
-              className="size-3.5 accent-primary"
               disabled={disabled}
-              onChange={(event) => togglePermissionNode(node, event.target.checked)}
-              type="checkbox"
+              onCheckedChange={(next) => togglePermissionNode(node, next === true)}
             />
             <span className="font-medium">{node.name}</span>
             <code className="text-[10px] text-muted-foreground">{node.code}</code>
@@ -175,8 +189,8 @@ export function RoleFormDialog({
               <label className="block text-sm font-medium" htmlFor="role-code">
                 角色编码
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-60"
+              <Input
+                className="rounded-lg border-input bg-background"
                 disabled={Boolean(editingRole)}
                 id="role-code"
                 onChange={(event) => setCode(event.target.value)}
@@ -189,8 +203,8 @@ export function RoleFormDialog({
               <label className="block text-sm font-medium" htmlFor="role-name">
                 角色名称
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="role-name"
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如：部门经理"
@@ -205,25 +219,33 @@ export function RoleFormDialog({
               <label className="block text-sm font-medium" htmlFor="role-datascope">
                 数据范围 (Data Scope)
               </label>
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="role-datascope"
-                onChange={(event) => setDataScope(event.target.value as DataScope)}
+              <Select<DataScope>
+                items={DATA_SCOPE_SELECT_ITEMS}
+                onValueChange={(next) => {
+                  if (next) setDataScope(next);
+                }}
                 value={dataScope}
               >
-                {Object.entries(DATA_SCOPE_LABELS).map(([scopeKey, label]) => (
-                  <option key={scopeKey} value={scopeKey}>
-                    {label} ({scopeKey})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  className="w-full rounded-lg border-input bg-background"
+                  id="role-datascope"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DATA_SCOPE_SELECT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <label className="block text-sm font-medium" htmlFor="role-status">
                 状态
               </label>
               <DictSelect
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
                 code={DICT_CODES.COMMON_STATUS}
                 id="role-status"
                 onChange={(nextStatus) => {

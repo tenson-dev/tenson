@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import { type SubmitEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -105,8 +106,8 @@ export function CreateDepartmentDialog({
             <label className="block text-sm font-medium" htmlFor="dept-create-name">
               部门名称
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            <Input
+              className="rounded-lg border-input bg-background"
               id="dept-create-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="例如：华东研发部"
@@ -210,8 +211,8 @@ export function EditDepartmentDialog({
             <label className="block text-sm font-medium" htmlFor="dept-edit-name">
               部门名称
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            <Input
+              className="rounded-lg border-input bg-background"
               id="dept-edit-name"
               onChange={(event) => setName(event.target.value)}
               required

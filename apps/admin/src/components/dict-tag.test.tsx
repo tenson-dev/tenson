@@ -91,7 +91,7 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     expect(emptyCodeHtml).not.toContain('data-loading="true"');
   });
 
-  it("renders <DictSelect/> options and preserves an unknown active value so clearing filters remains possible", () => {
+  it("renders <DictSelect/> using @workspace/ui Select and preserves unknown, known, and all-option labels", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(
       [
@@ -102,7 +102,7 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
       { code: "sys_user_status", items: SAMPLE_ITEMS },
     );
 
-    const html = renderToStaticMarkup(
+    const unknownHtml = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
         <DictSelect
           allLabel="全部状态"
@@ -115,9 +115,35 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
       </QueryClientProvider>,
     );
 
-    expect(html).toContain("全部状态");
-    expect(html).toContain('<option value="archived" selected="">archived</option>');
-    expect(html).toContain('<option value="active">正常</option>');
-    expect(html).toContain('<option value="disabled">停用</option>');
+    expect(unknownHtml).toContain('aria-label="状态筛选"');
+    expect(unknownHtml).toContain('role="combobox"');
+    expect(unknownHtml).toContain("archived");
+    expect(unknownHtml).not.toContain("<select");
+
+    const knownHtml = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}>
+        <DictSelect
+          allLabel="全部状态"
+          code="sys_user_status"
+          includeAll
+          onChange={() => {}}
+          value="active"
+        />
+      </QueryClientProvider>,
+    );
+    expect(knownHtml).toContain("正常");
+
+    const allHtml = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}>
+        <DictSelect
+          allLabel="全部状态"
+          code="sys_user_status"
+          includeAll
+          onChange={() => {}}
+          value=""
+        />
+      </QueryClientProvider>,
+    );
+    expect(allHtml).toContain("全部状态");
   });
 });

@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Input } from "@workspace/ui/components/input";
 import {
   Sheet,
   SheetContent,
@@ -11,6 +12,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
@@ -257,9 +266,9 @@ function CacheMonitorPage() {
                   setKeyword(draftKeyword.trim());
                 }}
               >
-                <input
+                <Input
                   aria-label="按当前命名空间键名过滤"
-                  className="h-8 w-52 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                  className="h-8 w-52 rounded-lg border-input bg-background px-2.5 text-xs md:text-xs"
                   onChange={(event) => setDraftKeyword(event.target.value)}
                   placeholder="过滤键名关键字..."
                   type="search"
@@ -295,44 +304,46 @@ function CacheMonitorPage() {
             />
           ) : null}
 
-          <div className="overflow-x-auto rounded-lg border border-border/70">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border/70 bg-muted/40 text-[11px] text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">缓存键</th>
-                  <th className="px-3 py-2 font-medium">类型</th>
-                  <th className="px-3 py-2 font-medium">剩余 TTL</th>
-                  <th className="px-3 py-2 text-right font-medium">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
+          <div className="overflow-hidden rounded-lg border border-border/70">
+            <Table className="text-xs">
+              <TableHeader>
+                <TableRow className="border-border/70 bg-muted/40 text-[11px] text-muted-foreground hover:bg-muted/40">
+                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">缓存键</TableHead>
+                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">类型</TableHead>
+                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">剩余 TTL</TableHead>
+                  <TableHead className="h-8 px-3 py-2 text-right text-muted-foreground">
+                    操作
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {keysQuery.isPending ? (
-                  <tr>
-                    <td className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
+                  <TableRow>
+                    <TableCell className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
                       正在通过 SCAN 游标读取缓存键...
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : keyItems.length === 0 ? (
-                  <tr>
-                    <td className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
+                  <TableRow>
+                    <TableCell className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
                       {keysQuery.data?.hasMore
                         ? "本批次 SCAN 未匹配到关键字，请点击下方「继续 SCAN 下一批」继续扫描"
                         : "当前命名空间下暂无匹配的缓存键"}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : (
                   keyItems.map((item) => (
-                    <tr className="hover:bg-muted/30" key={item.key}>
-                      <td className="max-w-md truncate px-3 py-2 font-mono text-xs">
+                    <TableRow className="hover:bg-muted/30" key={item.key}>
+                      <TableCell className="max-w-md truncate px-3 py-2 font-mono text-xs">
                         {item.displayKey}
-                      </td>
-                      <td className="px-3 py-2">
+                      </TableCell>
+                      <TableCell className="px-3 py-2">
                         <DictBadge variant="secondary">{item.type}</DictBadge>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-muted-foreground">
+                      </TableCell>
+                      <TableCell className="px-3 py-2 font-mono text-muted-foreground">
                         {formatTtl(item.ttlSeconds)}
-                      </td>
-                      <td aria-label="缓存键操作" className="px-3 py-2 text-right">
+                      </TableCell>
+                      <TableCell aria-label="缓存键操作" className="px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <Button
                             onClick={() => {
@@ -359,12 +370,12 @@ function CacheMonitorPage() {
                             </Button>
                           </Can>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))
                 )}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

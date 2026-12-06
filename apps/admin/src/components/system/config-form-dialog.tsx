@@ -1,5 +1,6 @@
 import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -7,6 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { Input } from "@workspace/ui/components/input";
+import { Textarea } from "@workspace/ui/components/textarea";
 import { type SubmitEvent, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
@@ -103,8 +106,8 @@ export function ConfigFormDialog({
             <label className="text-xs font-medium" htmlFor="cfg-key">
               参数键 (configKey) *
             </label>
-            <input
-              className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground"
+            <Input
+              className="rounded-lg border-input bg-background font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
               disabled={isLockedBuiltin}
               id="cfg-key"
               maxLength={100}
@@ -122,8 +125,8 @@ export function ConfigFormDialog({
             <label className="text-xs font-medium" htmlFor="cfg-name">
               参数名称 *
             </label>
-            <input
-              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            <Input
+              className="rounded-lg border-input bg-background text-xs"
               id="cfg-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="例如 导出文件保留天数"
@@ -136,8 +139,8 @@ export function ConfigFormDialog({
             <label className="text-xs font-medium" htmlFor="cfg-value">
               参数值 (configValue)
             </label>
-            <textarea
-              className="min-h-24 w-full rounded-lg border border-input bg-background p-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            <Textarea
+              className="min-h-24 rounded-lg border-input bg-background p-2.5 font-mono text-xs"
               id="cfg-value"
               maxLength={4000}
               onChange={(event) => setConfigValue(event.target.value)}
@@ -155,12 +158,15 @@ export function ConfigFormDialog({
                   : "开启后该参数将受到保护，禁止在后台删除或修改参数键。"}
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-medium">
-              <input
+            <label
+              className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
+              htmlFor="cfg-builtin"
+            >
+              <Checkbox
                 checked={isBuiltin}
                 disabled={isLockedBuiltin}
-                onChange={(event) => setIsBuiltin(event.target.checked)}
-                type="checkbox"
+                id="cfg-builtin"
+                onCheckedChange={(checked) => setIsBuiltin(checked === true)}
               />
               内置
             </label>
@@ -170,8 +176,8 @@ export function ConfigFormDialog({
             <label className="text-xs font-medium" htmlFor="cfg-remark">
               备注
             </label>
-            <textarea
-              className="min-h-16 w-full rounded-lg border border-input bg-background p-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            <Textarea
+              className="min-h-16 rounded-lg border-input bg-background p-2.5 text-xs"
               id="cfg-remark"
               maxLength={500}
               onChange={(event) => setRemark(event.target.value)}

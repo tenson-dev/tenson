@@ -1,6 +1,7 @@
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -9,7 +10,16 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
+import { Textarea } from "@workspace/ui/components/textarea";
 import { type SubmitEvent, useRef, useState } from "react";
 
 import { useApiAction } from "../../lib/api-action";
@@ -31,6 +41,16 @@ export const DICT_TAG_VARIANT_LABELS: Record<DictTagVariant, string> = {
   destructive: "危险红 (destructive)",
   info: "信息蓝 (info)",
 };
+
+const STATUS_SELECT_ITEMS: Array<{ value: "active" | "disabled"; label: string }> = [
+  { value: "active", label: "启用" },
+  { value: "disabled", label: "停用" },
+];
+
+const TAG_VARIANT_SELECT_ITEMS = DICT_TAG_VARIANT_VALUES.map((variant) => ({
+  value: variant,
+  label: DICT_TAG_VARIANT_LABELS[variant],
+}));
 
 const DICT_TYPES_INVALIDATE_KEYS = [
   ["get", "/api/dictionaries"],
@@ -119,8 +139,8 @@ export function DictTypeFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-type-code">
                 字典编码
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm disabled:opacity-60"
+              <Input
+                className="rounded-lg border-input bg-background font-mono"
                 disabled={Boolean(editing)}
                 id="dict-type-code"
                 maxLength={64}
@@ -137,8 +157,8 @@ export function DictTypeFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-type-name">
                 字典名称
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="dict-type-name"
                 onChange={(event) => setName(event.target.value)}
                 placeholder="例如：订单状态"
@@ -152,23 +172,37 @@ export function DictTypeFormDialog({
             <label className="block text-sm font-medium" htmlFor="dict-type-status">
               状态
             </label>
-            <select
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-              id="dict-type-status"
-              onChange={(event) => setStatus(event.target.value as "active" | "disabled")}
+            <Select<"active" | "disabled">
+              items={STATUS_SELECT_ITEMS}
+              onValueChange={(next) => {
+                if (next === "active" || next === "disabled") {
+                  setStatus(next);
+                }
+              }}
               value={status}
             >
-              <option value="active">启用</option>
-              <option value="disabled">停用</option>
-            </select>
+              <SelectTrigger
+                className="w-full rounded-lg border-input bg-background"
+                id="dict-type-status"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_SELECT_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">
             <label className="block text-sm font-medium" htmlFor="dict-type-remark">
               备注
             </label>
-            <textarea
-              className="min-h-20 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            <Textarea
+              className="min-h-20 rounded-lg border-input bg-background px-3 py-2"
               id="dict-type-remark"
               onChange={(event) => setRemark(event.target.value)}
               placeholder="可选：说明该字典的使用场景"
@@ -308,8 +342,8 @@ export function DictItemFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-item-label">
                 显示标签
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="dict-item-label"
                 onChange={(event) => setLabel(event.target.value)}
                 placeholder="例如：正常"
@@ -321,8 +355,8 @@ export function DictItemFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-item-value">
                 字典值
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm"
+              <Input
+                className="rounded-lg border-input bg-background font-mono"
                 id="dict-item-value"
                 onChange={(event) => setValue(event.target.value)}
                 placeholder="例如：active"
@@ -337,18 +371,27 @@ export function DictItemFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-item-variant">
                 标签样式
               </label>
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="dict-item-variant"
-                onChange={(event) => setTagVariant(event.target.value as DictTagVariant)}
+              <Select<DictTagVariant>
+                items={TAG_VARIANT_SELECT_ITEMS}
+                onValueChange={(next) => {
+                  if (next) setTagVariant(next);
+                }}
                 value={tagVariant}
               >
-                {DICT_TAG_VARIANT_VALUES.map((variant) => (
-                  <option key={variant} value={variant}>
-                    {DICT_TAG_VARIANT_LABELS[variant]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  className="w-full rounded-lg border-input bg-background"
+                  id="dict-item-variant"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TAG_VARIANT_SELECT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <div className="text-sm font-medium">实时预览</div>
@@ -378,23 +421,39 @@ export function DictItemFormDialog({
               <label className="block text-sm font-medium" htmlFor="dict-item-status">
                 状态
               </label>
-              <select
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                id="dict-item-status"
-                onChange={(event) => setStatus(event.target.value as "active" | "disabled")}
+              <Select<"active" | "disabled">
+                items={STATUS_SELECT_ITEMS}
+                onValueChange={(next) => {
+                  if (next === "active" || next === "disabled") {
+                    setStatus(next);
+                  }
+                }}
                 value={status}
               >
-                <option value="active">启用</option>
-                <option value="disabled">停用</option>
-              </select>
+                <SelectTrigger
+                  className="w-full rounded-lg border-input bg-background"
+                  id="dict-item-status"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_SELECT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-end pb-2">
-              <label className="flex cursor-pointer items-center gap-2 text-sm">
-                <input
+              <label
+                className="flex cursor-pointer items-center gap-2 text-sm"
+                htmlFor="dict-item-default"
+              >
+                <Checkbox
                   checked={isDefault}
-                  className="size-4 accent-primary"
-                  onChange={(event) => setIsDefault(event.target.checked)}
-                  type="checkbox"
+                  id="dict-item-default"
+                  onCheckedChange={(checked) => setIsDefault(checked === true)}
                 />
                 <span>设为默认项</span>
               </label>
@@ -405,8 +464,8 @@ export function DictItemFormDialog({
             <label className="block text-sm font-medium" htmlFor="dict-item-remark">
               备注
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            <Input
+              className="rounded-lg border-input bg-background"
               id="dict-item-remark"
               onChange={(event) => setRemark(event.target.value)}
               placeholder="可选备注"

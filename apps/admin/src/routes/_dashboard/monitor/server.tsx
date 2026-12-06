@@ -2,6 +2,21 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
 import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState } from "react";
 
@@ -171,18 +186,33 @@ function ServerMonitorPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <select
-            aria-label="自动刷新间隔"
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-            onChange={(event) => setRefreshIntervalMs(Number(event.target.value))}
-            value={refreshIntervalMs}
+          <Select<string>
+            items={SERVER_REFRESH_INTERVAL_OPTIONS.map((opt) => ({
+              value: String(opt.value),
+              label: opt.label,
+            }))}
+            onValueChange={(next) => {
+              if (next !== null) {
+                setRefreshIntervalMs(Number(next));
+              }
+            }}
+            value={String(refreshIntervalMs)}
           >
-            {SERVER_REFRESH_INTERVAL_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label="自动刷新间隔"
+              className="rounded-lg border-input bg-background text-xs"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SERVER_REFRESH_INTERVAL_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={String(opt.value)}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             disabled={serverQuery.isFetching}
             onClick={() => void serverQuery.refetch()}
@@ -339,40 +369,42 @@ function ServerMonitorPage() {
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border/70">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-border/70 bg-muted/40 text-[11px] text-muted-foreground">
-                <th className="px-3 py-2 font-medium">挂载路径</th>
-                <th className="px-3 py-2 font-medium">文件系统</th>
-                <th className="px-3 py-2 font-medium">类型</th>
-                <th className="px-3 py-2 font-medium">已用 / 总容量</th>
-                <th className="px-3 py-2 font-medium">可用容量</th>
-                <th className="px-3 py-2 font-medium">使用率</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
+        <div className="overflow-hidden rounded-lg border border-border/70">
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow className="border-border/70 bg-muted/40 text-[11px] text-muted-foreground hover:bg-muted/40">
+                <TableHead className="h-8 px-3 py-2 text-muted-foreground">挂载路径</TableHead>
+                <TableHead className="h-8 px-3 py-2 text-muted-foreground">文件系统</TableHead>
+                <TableHead className="h-8 px-3 py-2 text-muted-foreground">类型</TableHead>
+                <TableHead className="h-8 px-3 py-2 text-muted-foreground">已用 / 总容量</TableHead>
+                <TableHead className="h-8 px-3 py-2 text-muted-foreground">可用容量</TableHead>
+                <TableHead className="h-8 px-3 py-2 text-muted-foreground">使用率</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {!data || data.disks.length === 0 ? (
-                <tr>
-                  <td className="px-3 py-6 text-center text-muted-foreground" colSpan={6}>
+                <TableRow>
+                  <TableCell className="px-3 py-6 text-center text-muted-foreground" colSpan={6}>
                     {serverQuery.isPending ? "正在采集磁盘分区信息..." : "暂无可用磁盘挂载信息"}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
                 data.disks.map((disk) => (
-                  <tr className="hover:bg-muted/30" key={disk.mount}>
-                    <td className="px-3 py-2 font-mono font-medium">{disk.mount}</td>
-                    <td className="max-w-[200px] truncate px-3 py-2 font-mono text-muted-foreground">
+                  <TableRow className="hover:bg-muted/30" key={disk.mount}>
+                    <TableCell className="px-3 py-2 font-mono font-medium">{disk.mount}</TableCell>
+                    <TableCell className="max-w-[200px] truncate px-3 py-2 font-mono text-muted-foreground">
                       {disk.fs}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-muted-foreground">{disk.type}</td>
-                    <td className="px-3 py-2 font-mono">
+                    </TableCell>
+                    <TableCell className="px-3 py-2 font-mono text-muted-foreground">
+                      {disk.type}
+                    </TableCell>
+                    <TableCell className="px-3 py-2 font-mono">
                       {formatBytes(disk.usedBytes)} / {formatBytes(disk.sizeBytes)}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="px-3 py-2 font-mono text-muted-foreground">
                       {formatBytes(disk.availableBytes)}
-                    </td>
-                    <td aria-label={`使用率 ${disk.usagePercent}%`} className="px-3 py-2">
+                    </TableCell>
+                    <TableCell aria-label={`使用率 ${disk.usagePercent}%`} className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
                           <div
@@ -385,12 +417,12 @@ function ServerMonitorPage() {
                         </div>
                         <span className="font-mono font-medium">{disk.usagePercent}%</span>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </section>
     </div>

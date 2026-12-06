@@ -3,6 +3,15 @@ import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Input } from "@workspace/ui/components/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
 import { useState } from "react";
 
 import { Can } from "../../../components/can";
@@ -187,9 +196,9 @@ function DictionariesPage() {
               void navigate({ search: nextKeyword ? { keyword: nextKeyword } : {} });
             }}
           >
-            <input
+            <Input
               aria-label="搜索字典名称或编码"
-              className="h-8 flex-1 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="h-8 flex-1 rounded-lg border-input bg-background px-2.5 text-xs md:text-xs"
               defaultValue={keyword}
               name="keyword"
               placeholder="搜索字典名称或编码..."
@@ -324,32 +333,32 @@ function DictionariesPage() {
                 </Can>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead className="border-b bg-muted/60 text-xs font-medium text-muted-foreground">
-                    <tr>
-                      <th className="px-3.5 py-2.5">显示标签</th>
-                      <th className="px-3.5 py-2.5">字典值</th>
-                      <th className="px-3.5 py-2.5">排序</th>
-                      <th className="px-3.5 py-2.5">默认</th>
-                      <th className="px-3.5 py-2.5">状态</th>
-                      <th className="px-3.5 py-2.5">备注</th>
-                      <th className="px-3.5 py-2.5 text-right">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
+              <div className="overflow-hidden rounded-lg border">
+                <Table>
+                  <TableHeader className="bg-muted/60 text-xs text-muted-foreground">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="h-9 px-3.5">显示标签</TableHead>
+                      <TableHead className="h-9 px-3.5">字典值</TableHead>
+                      <TableHead className="h-9 px-3.5">排序</TableHead>
+                      <TableHead className="h-9 px-3.5">默认</TableHead>
+                      <TableHead className="h-9 px-3.5">状态</TableHead>
+                      <TableHead className="h-9 px-3.5">备注</TableHead>
+                      <TableHead className="h-9 px-3.5 text-right">操作</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {itemsQuery.isPending ? (
-                      <tr>
-                        <td
+                      <TableRow>
+                        <TableCell
                           className="px-4 py-10 text-center text-sm text-muted-foreground"
                           colSpan={7}
                         >
                           正在加载字典项...
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ) : itemsQuery.isError ? (
-                      <tr>
-                        <td
+                      <TableRow>
+                        <TableCell
                           aria-label="加载字典项失败"
                           className="px-4 py-10 text-center text-sm text-destructive"
                           colSpan={7}
@@ -365,30 +374,30 @@ function DictionariesPage() {
                               重试
                             </Button>
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ) : dictItems.length === 0 ? (
-                      <tr>
-                        <td
+                      <TableRow>
+                        <TableCell
                           className="px-4 py-10 text-center text-sm text-muted-foreground"
                           colSpan={7}
                         >
                           当前字典暂无字典项，点击右上角「新增字典项」添加。
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ) : (
                       dictItems.map((item) => (
-                        <tr className="transition-colors hover:bg-muted/40" key={item.id}>
-                          <td className="px-3.5 py-2.5">
+                        <TableRow key={item.id}>
+                          <TableCell className="px-3.5 py-2.5">
                             <DictBadge variant={item.tagVariant}>{item.label}</DictBadge>
-                          </td>
-                          <td className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
+                          </TableCell>
+                          <TableCell className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
                             {item.value}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                          </TableCell>
+                          <TableCell className="px-3.5 py-2.5 text-xs text-muted-foreground">
                             {item.sortOrder}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-xs">
+                          </TableCell>
+                          <TableCell className="px-3.5 py-2.5 text-xs">
                             {item.isDefault ? (
                               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
                                 默认
@@ -396,14 +405,14 @@ function DictionariesPage() {
                             ) : (
                               <span className="text-muted-foreground">-</span>
                             )}
-                          </td>
-                          <td className="px-3.5 py-2.5">
+                          </TableCell>
+                          <TableCell className="px-3.5 py-2.5">
                             <DictTag code={DICT_CODES.COMMON_STATUS} value={item.status} />
-                          </td>
-                          <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                          </TableCell>
+                          <TableCell className="px-3.5 py-2.5 text-xs text-muted-foreground">
                             {item.remark ?? "-"}
-                          </td>
-                          <td aria-label="字典项操作" className="px-3.5 py-2.5">
+                          </TableCell>
+                          <TableCell aria-label="字典项操作" className="px-3.5 py-2.5">
                             <div className="flex items-center justify-end gap-1">
                               <Can permission={PERMISSIONS.SYSTEM_DICT_UPDATE}>
                                 <Button
@@ -436,12 +445,12 @@ function DictionariesPage() {
                                 </Button>
                               </Can>
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))
                     )}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             </>
           ) : (

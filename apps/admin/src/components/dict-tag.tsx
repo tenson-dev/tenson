@@ -1,6 +1,16 @@
 import { DictBadge, type DictBadgeVariant } from "@workspace/ui/components/dict-badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
+import { cn } from "@workspace/ui/lib/utils";
 
 import { type DictPublicItem, useDict } from "../lib/dict";
+
+const DICT_SELECT_ALL_VALUE = "__all__";
 
 export interface DictTagViewProps {
   items: readonly DictPublicItem[];
@@ -88,6 +98,7 @@ export interface DictSelectProps {
   id?: string;
   ariaLabel?: string;
   disabled?: boolean;
+  size?: "sm" | "default";
   className?: string;
 }
 
@@ -101,28 +112,49 @@ export function DictSelect({
   id,
   ariaLabel,
   disabled = false,
-  className = "h-8 rounded-lg border border-input bg-background px-2 text-xs",
+  size = "default",
+  className,
 }: DictSelectProps) {
   const { items, map, isLoading } = useDict(code);
   const hasUnknownSelectedValue = value !== "" && !map.has(value);
 
+  const selectItems: Array<{ value: string; label: string }> = [];
+  if (includeAll) {
+    selectItems.push({ value: DICT_SELECT_ALL_VALUE, label: allLabel });
+  }
+  if (hasUnknownSelectedValue) {
+    selectItems.push({ value, label: value });
+  }
+  for (const item of items) {
+    selectItems.push({ value: item.value, label: item.label });
+  }
+
+  const resolvedValue = value === "" ? (includeAll ? DICT_SELECT_ALL_VALUE : null) : value;
+
   return (
-    <select
-      aria-label={ariaLabel}
-      className={className}
+    <Select<string>
       disabled={disabled || (isLoading && items.length === 0)}
-      id={id}
-      onChange={(event) => onChange(event.target.value)}
-      value={value}
+      items={selectItems}
+      onValueChange={(next) => {
+        onChange(next === null || next === DICT_SELECT_ALL_VALUE ? "" : next);
+      }}
+      value={resolvedValue}
     >
-      {includeAll ? <option value="">{allLabel}</option> : null}
-      {!includeAll && placeholder ? <option value="">{placeholder}</option> : null}
-      {hasUnknownSelectedValue ? <option value={value}>{value}</option> : null}
-      {items.map((item) => (
-        <option key={item.value} value={item.value}>
-          {item.label}
-        </option>
-      ))}
-    </select>
+      <SelectTrigger
+        aria-label={ariaLabel}
+        className={cn("w-full rounded-lg border-input bg-background text-xs", className)}
+        id={id}
+        size={size}
+      >
+        <SelectValue placeholder={placeholder ?? (includeAll ? allLabel : "请选择")} />
+      </SelectTrigger>
+      <SelectContent>
+        {selectItems.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

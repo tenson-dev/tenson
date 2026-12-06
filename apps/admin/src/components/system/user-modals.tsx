@@ -1,5 +1,6 @@
 import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import {
   Dialog,
@@ -8,12 +9,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { type SubmitEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
+import { QueryErrorAlert } from "../query-error-alert";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleItem"];
@@ -99,8 +102,8 @@ export function CreateUserDialog({
               <label className="block text-sm font-medium" htmlFor="user-create-username">
                 用户名
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="user-create-username"
                 onChange={(event) => setUsername(event.target.value)}
                 required
@@ -111,8 +114,8 @@ export function CreateUserDialog({
               <label className="block text-sm font-medium" htmlFor="user-create-name">
                 姓名
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="user-create-name"
                 onChange={(event) => setName(event.target.value)}
                 required
@@ -126,8 +129,8 @@ export function CreateUserDialog({
               <label className="block text-sm font-medium" htmlFor="user-create-email">
                 邮箱
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="user-create-email"
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -154,8 +157,8 @@ export function CreateUserDialog({
             <label className="block text-sm font-medium" htmlFor="user-create-phone">
               手机号（可选，AES-256-GCM 加密存储）
             </label>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            <Input
+              className="rounded-lg border-input bg-background"
               id="user-create-phone"
               onChange={(event) => setPhone(event.target.value)}
               placeholder="例如 13812348888"
@@ -179,11 +182,9 @@ export function CreateUserDialog({
             <div className="flex flex-wrap gap-2 rounded-lg border p-3">
               {assignableRoles.map((role) => (
                 <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
-                  <input
+                  <Checkbox
                     checked={roleIds.includes(role.id)}
-                    className="size-3.5 accent-primary"
-                    onChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
-                    type="checkbox"
+                    onCheckedChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
                   />
                   <span>{role.name}</span>
                 </label>
@@ -280,8 +281,8 @@ export function EditUserDialog({
               <label className="block text-sm font-medium" htmlFor="user-edit-name">
                 姓名
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="user-edit-name"
                 onChange={(event) => setName(event.target.value)}
                 required
@@ -292,8 +293,8 @@ export function EditUserDialog({
               <label className="block text-sm font-medium" htmlFor="user-edit-email">
                 邮箱
               </label>
-              <input
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="user-edit-email"
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -309,22 +310,25 @@ export function EditUserDialog({
                 手机号（可选，留空保持不变）
               </label>
               {target?.phoneMasked ? (
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-                  <input
+                <label
+                  className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground"
+                  htmlFor="user-edit-clear-phone"
+                >
+                  <Checkbox
                     checked={clearPhone}
-                    className="size-3.5 accent-primary"
-                    onChange={(event) => {
-                      setClearPhone(event.target.checked);
-                      if (event.target.checked) setPhone("");
+                    id="user-edit-clear-phone"
+                    onCheckedChange={(checked) => {
+                      const next = checked === true;
+                      setClearPhone(next);
+                      if (next) setPhone("");
                     }}
-                    type="checkbox"
                   />
                   <span>清空手机号</span>
                 </label>
               ) : null}
             </div>
-            <input
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-50"
+            <Input
+              className="rounded-lg border-input bg-background"
               disabled={clearPhone}
               id="user-edit-phone"
               onChange={(event) => setPhone(event.target.value)}
@@ -353,11 +357,9 @@ export function EditUserDialog({
             <div className="flex flex-wrap gap-2 rounded-lg border p-3">
               {assignableRoles.map((role) => (
                 <label className="flex cursor-pointer items-center gap-1.5 text-xs" key={role.id}>
-                  <input
+                  <Checkbox
                     checked={roleIds.includes(role.id)}
-                    className="size-3.5 accent-primary"
-                    onChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
-                    type="checkbox"
+                    onCheckedChange={() => setRoleIds((prev) => toggleId(prev, role.id))}
                   />
                   <span>{role.name}</span>
                 </label>
@@ -514,18 +516,10 @@ export function RevealPhoneDialog({
           {revealQuery.isPending ? (
             <div className="h-12 animate-pulse rounded-lg bg-muted" />
           ) : revealQuery.isError ? (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
-              <p>解密查看手机号失败，请检查权限或稍后重试。</p>
-              <Button
-                className="mt-2"
-                onClick={() => void revealQuery.refetch()}
-                size="xs"
-                type="button"
-                variant="outline"
-              >
-                重试
-              </Button>
-            </div>
+            <QueryErrorAlert
+              message="解密查看手机号失败，请检查权限或稍后重试。"
+              onRetry={() => void revealQuery.refetch()}
+            />
           ) : (
             <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
               <span className="font-mono text-base font-semibold tracking-wide">

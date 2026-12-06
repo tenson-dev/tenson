@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Input } from "@workspace/ui/components/input";
 import {
   type JSONContent,
   RichTextEditor,
@@ -119,8 +120,8 @@ export function NoticeFormDialog({
               <label className="text-xs font-medium" htmlFor="notice-title">
                 标题 *
               </label>
-              <input
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              <Input
+                className="rounded-lg border-input bg-background"
                 id="notice-title"
                 maxLength={200}
                 onChange={(event) => setTitle(event.target.value)}
