@@ -1,0 +1,496 @@
+"use client";
+
+import {
+  Cancel01Icon,
+  Columns3CogIcon,
+  FilterIcon,
+  ReloadIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import type { RowData } from "@tanstack/react-table";
+import { cn } from "cn";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
+
+import { Button } from "../button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../dropdown-menu";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../input-group";
+import { useDataTable } from "./context";
+import { getDataTableColumnLabel, type DataTableRow } from "./features";
+
+const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
+const SEARCH_HEIGHT_CLASSES = { sm: "h-8", md: "h-9", lg: "h-10" } as const;
+
+export type DataTableToolbarProps = ComponentPropsWithoutRef<"div">;
+
+export const DataTableToolbar = ({ className, ...props }: DataTableToolbarProps) => (
+  <div
+    className={cn("flex flex-wrap items-center justify-between gap-2.5", className)}
+    data-slot="data-table-toolbar"
+    {...props}
+  />
+);
+DataTableToolbar.displayName = "DataTableToolbar";
+
+export interface DataTableSearchProps {
+  /**
+   * Optional column ID to bind filtering to a specific column. When omitted, binds to `globalFilter`.
+   */
+  columnId?: string;
+  /**
+   * Placeholder text shown when empty.
+   */
+  placeholder?: string;
+  /**
+   * Debounce duration in milliseconds before pushing input changes into table filter state. Set to `0` for synchronous updates.
+   * @default 150
+   */
+  debounceMs?: number;
+  /**
+   * Visual size of the search input.
+   * @default "sm"
+   */
+  size?: "sm" | "md" | "lg";
+  /**
+   * Accessible label for the search input.
+   */
+  "aria-label"?: string;
+  /**
+   * Custom class name for the outer `InputGroup`.
+   */
+  className?: string;
+}
+
+export const DataTableSearch = ({
+  "aria-label": ariaLabel,
+  className,
+  columnId,
+  debounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
+  placeholder,
+  size = "sm",
+}: DataTableSearchProps) => {
+  const { labels, table } = useDataTable();
+  const targetColumn = columnId ? table.getColumn(columnId) : undefined;
+
+  const externalRaw = columnId ? targetColumn?.getFilterValue() : table.state.globalFilter;
+  const externalValue = typeof externalRaw === "string" ? externalRaw : "";
+
+  const [draft, setDraft] = useState<{ base: string; value: string }>(() => ({
+    base: externalValue,
+    value: externalValue,
+  }));
+  if (draft.base !== externalValue) {
+    setDraft({ base: externalValue, value: externalValue });
+  }
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const value = draft.base === externalValue ? draft.value : externalValue;
+
+  const applyFilter = (nextValue: string) => {
+    if (columnId) {
+      targetColumn?.setFilterValue(nextValue || undefined);
+    } else {
+      table.setGlobalFilter(nextValue);
+    }
+  };
+
+  // A restored external filter takes precedence over a pending search.
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    },
+    [externalValue],
+  );
+
+  const handleValueChange = (nextValue: string, immediate = false) => {
+    setDraft({ base: externalValue, value: nextValue });
+
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+
+    if (debounceMs <= 0 || immediate) {
+      applyFilter(nextValue);
+      return;
+    }
+
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      applyFilter(nextValue);
+    }, debounceMs);
+  };
+
+  return (
+    <InputGroup
+      className={cn("w-full max-w-64", SEARCH_HEIGHT_CLASSES[size], className)}
+      data-slot="data-table-search"
+    >
+      <InputGroupAddon>
+        <HugeiconsIcon aria-hidden icon={Search01Icon} strokeWidth={2} className="size-3.5" />
+      </InputGroupAddon>
+      <InputGroupInput
+        aria-label={ariaLabel ?? labels.searchLabel}
+        className="h-full"
+        onValueChange={(nextValue) => handleValueChange(nextValue)}
+        placeholder={placeholder ?? labels.searchPlaceholder}
+        ref={inputRef}
+        value={value}
+      />
+      {value ? (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            aria-label={labels.clearSearch}
+            onClick={() => {
+              handleValueChange("", true);
+              inputRef.current?.focus();
+            }}
+            size="icon-xs"
+          >
+            <HugeiconsIcon aria-hidden icon={Cancel01Icon} strokeWidth={2} />
+          </InputGroupButton>
+        </InputGroupAddon>
+      ) : null}
+    </InputGroup>
+  );
+};
+DataTableSearch.displayName = "DataTableSearch";
+
+export interface DataTableFacetedFilterOption {
+  label: string;
+  value: string;
+  icon?: ReactNode;
+}
+
+export interface DataTableFacetedFilterProps {
+  /**
+   * Column ID to filter (recommended to pair with `filterFn: "inArray"` on the column definition).
+   */
+  columnId: string;
+  /**
+   * Use single selection when the server accepts one value for this column.
+   * @default "multiple"
+   */
+  selectionMode?: "single" | "multiple";
+  disabled?: boolean;
+  /**
+   * Button label displayed on the filter trigger.
+   */
+  title: string;
+  /**
+   * Selectable facet options.
+   */
+  options: readonly DataTableFacetedFilterOption[];
+  /**
+   * Shows matching row counts next to each option when faceted unique values are available.
+   * @default true
+   */
+  showCounts?: boolean;
+  /**
+   * Custom class name for the trigger button.
+   */
+  className?: string;
+}
+
+export const DataTableFacetedFilter = ({
+  className,
+  columnId,
+  disabled,
+  options,
+  selectionMode = "multiple",
+  showCounts = true,
+  title,
+}: DataTableFacetedFilterProps) => {
+  const { labels, table } = useDataTable();
+  const column = table.getColumn(columnId);
+
+  if (!column) {
+    return null;
+  }
+
+  const facets = showCounts ? column.getFacetedUniqueValues() : undefined;
+  const rawFilterValue = column.getFilterValue();
+  const singleSelection = selectionMode === "single";
+  const selectedValue = typeof rawFilterValue === "string" ? rawFilterValue : undefined;
+  const selectedValues = new Set<string>(
+    Array.isArray(rawFilterValue) ? rawFilterValue.map(String) : [],
+  );
+  const selectedLabel = singleSelection
+    ? (options.find((option) => option.value === selectedValue)?.label ?? selectedValue)
+    : selectedValues.size || undefined;
+
+  const toggleOption = (optionValue: string, checked: boolean) => {
+    const next = new Set(selectedValues);
+    if (checked) {
+      next.add(optionValue);
+    } else {
+      next.delete(optionValue);
+    }
+    const nextArray = [...next];
+    column.setFilterValue(nextArray.length > 0 ? nextArray : undefined);
+  };
+
+  const items = options.map((option) => {
+    const count = facets?.get(option.value);
+    const label = (
+      <>
+        {option.icon}
+        <span className="flex-1 truncate">{option.label}</span>
+        {count !== undefined ? (
+          <span className="ml-auto pl-2 text-xs text-muted-foreground tabular-nums">{count}</span>
+        ) : null}
+      </>
+    );
+
+    if (singleSelection) {
+      return (
+        <DropdownMenuRadioItem closeOnSelect key={option.value} value={option.value}>
+          {label}
+        </DropdownMenuRadioItem>
+      );
+    }
+
+    return (
+      <DropdownMenuCheckboxItem
+        checked={selectedValues.has(option.value)}
+        closeOnSelect={false}
+        key={option.value}
+        onCheckedChange={(checked) => toggleOption(option.value, checked)}
+        value={option.value}
+      >
+        {label}
+      </DropdownMenuCheckboxItem>
+    );
+  });
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            className={cn("border-dashed", className)}
+            data-slot="data-table-faceted-filter"
+            disabled={disabled}
+            size="sm"
+            variant="outline"
+          />
+        }
+      >
+        <HugeiconsIcon
+          aria-hidden
+          icon={FilterIcon}
+          strokeWidth={2}
+          className="size-3.5 text-muted-foreground"
+        />
+        <span>{title}</span>
+        {selectedLabel ? (
+          <span className="ml-0.5 rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-medium text-secondary-foreground tabular-nums">
+            {selectedLabel}
+          </span>
+        ) : null}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{title}</DropdownMenuLabel>
+          {singleSelection ? (
+            <DropdownMenuRadioGroup
+              onValueChange={(value) => column.setFilterValue(value)}
+              value={selectedValue ?? ""}
+            >
+              {items}
+            </DropdownMenuRadioGroup>
+          ) : (
+            items
+          )}
+        </DropdownMenuGroup>
+        {selectedLabel ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                column.setFilterValue(undefined);
+              }}
+            >
+              <HugeiconsIcon aria-hidden icon={ReloadIcon} strokeWidth={2} />
+
+              {labels.clearFilters}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+DataTableFacetedFilter.displayName = "DataTableFacetedFilter";
+
+export interface DataTableViewOptionsProps {
+  /**
+   * Optional custom trigger button label.
+   */
+  label?: string;
+  /**
+   * Shows a "Reset view" menu action that restores default column visibility, pinning, and sizing.
+   * @default true
+   */
+  showReset?: boolean;
+  /**
+   * Custom class name for the trigger button.
+   */
+  className?: string;
+}
+
+export const DataTableViewOptions = ({
+  className,
+  label,
+  showReset = true,
+}: DataTableViewOptionsProps) => {
+  const { labels, table } = useDataTable();
+  const hideableColumns = table.getAllLeafColumns().filter((column) => column.getCanHide());
+
+  if (hideableColumns.length === 0) {
+    return null;
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            className={className}
+            data-slot="data-table-view-options"
+            size="sm"
+            variant="outline"
+          />
+        }
+      >
+        <HugeiconsIcon
+          aria-hidden
+          icon={Columns3CogIcon}
+          strokeWidth={2}
+          className="size-3.5 text-muted-foreground"
+        />
+        <span>{label ?? labels.viewOptions}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{labels.toggleColumns}</DropdownMenuLabel>
+          {hideableColumns.map((column) => {
+            const displayLabel = getDataTableColumnLabel(column, labels);
+
+            return (
+              <DropdownMenuCheckboxItem
+                checked={column.getIsVisible()}
+                closeOnSelect={false}
+                key={column.id}
+                onCheckedChange={(checked) => {
+                  column.toggleVisibility(checked);
+                }}
+                value={column.id}
+              >
+                <span className="truncate">{displayLabel}</span>
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuGroup>
+        {showReset ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                table.resetColumnVisibility();
+                table.resetColumnPinning();
+                table.resetColumnSizing();
+              }}
+            >
+              <HugeiconsIcon aria-hidden icon={ReloadIcon} strokeWidth={2} />
+
+              {labels.resetView}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+DataTableViewOptions.displayName = "DataTableViewOptions";
+
+export interface DataTableSelectionBarProps<TData extends RowData = RowData> {
+  /**
+   * Bulk action controls rendered alongside the selected count. Accepts a ReactNode or a render function receiving the selected rows.
+   */
+  children?: ReactNode | ((selectedRows: DataTableRow<TData>[]) => ReactNode);
+  /**
+   * Custom class name for the selection bar container.
+   */
+  className?: string;
+}
+
+export const DataTableSelectionBar = <TData extends RowData = RowData>({
+  children,
+  className,
+}: DataTableSelectionBarProps<TData>) => {
+  const { labels, table } = useDataTable<TData>();
+
+  return (
+    <table.Subscribe source={table.atoms.rowSelection}>
+      {() => {
+        const selectedRows = table.getSelectedRowModel().rows;
+        if (selectedRows.length === 0) {
+          return null;
+        }
+
+        const totalRows = table.getFilteredRowModel().rows.length;
+        const resolvedChildren = typeof children === "function" ? children(selectedRows) : children;
+
+        return (
+          <section
+            aria-label={labels.selectedCount(selectedRows.length, totalRows)}
+            aria-live="polite"
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/80 px-3 py-2 text-xs text-foreground",
+              className,
+            )}
+            data-slot="data-table-selection-bar"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="font-medium tabular-nums">
+                {labels.selectedCount(selectedRows.length, totalRows)}
+              </span>
+              <Button
+                className="h-7 px-2 text-xs"
+                onClick={() => {
+                  table.resetRowSelection();
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                {labels.clearSelection}
+              </Button>
+            </div>
+            {resolvedChildren ? (
+              <div className="flex flex-wrap items-center gap-2">{resolvedChildren}</div>
+            ) : null}
+          </section>
+        );
+      }}
+    </table.Subscribe>
+  );
+};
+DataTableSelectionBar.displayName = "DataTableSelectionBar";

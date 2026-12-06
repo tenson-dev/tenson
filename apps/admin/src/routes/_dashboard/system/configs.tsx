@@ -1,9 +1,18 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
-import { DataTable } from "@workspace/ui/components/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  DataTableContent,
+  DataTableFacetedFilter,
+  DataTablePagination,
+  DataTableSearch,
+  DataTableToolbar,
+  DataTableViewOptions,
+} from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useEffect, useRef, useState } from "react";
 
@@ -41,10 +50,9 @@ export const Route = createFileRoute("/_dashboard/system/configs")({
 function SystemConfigsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, sorting, updateSearch, onPaginationChange, onSortingChange } =
-    createUrlTableControls(rawSearch, (next) => {
-      void navigate({ search: next });
-    });
+  const { search, tableState } = createUrlTableControls(rawSearch, (update) => {
+    void navigate({ search: update });
+  });
 
   const sortByParam =
     search.sortBy === "updatedAt" ||
@@ -110,10 +118,11 @@ function SystemConfigsPage() {
     });
   };
 
-  const columns: ColumnDef<SystemConfigItem, unknown>[] = [
+  const columns: DataTableColumnDefList<SystemConfigItem> = [
     {
       accessorKey: "name",
-      header: "参数名称",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="参数名称" />,
+      meta: { label: "参数名称" },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="font-medium">{row.original.name}</div>
@@ -130,7 +139,8 @@ function SystemConfigsPage() {
     },
     {
       accessorKey: "configKey",
-      header: "参数键",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="参数键" />,
+      meta: { label: "参数键" },
       cell: ({ row }) => (
         <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
           {row.original.configKey}
@@ -162,7 +172,8 @@ function SystemConfigsPage() {
     },
     {
       accessorKey: "updatedAt",
-      header: "最近更新",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="最近更新" />,
+      meta: { label: "最近更新" },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.updatedAt)}</div>
@@ -252,57 +263,38 @@ function SystemConfigsPage() {
       <DataTable
         columns={columns}
         data={configs}
+        enableMultiSort={false}
+        enablePagination
         getRowId={(row) => String(row.id)}
         loading={configsQuery.isPending}
-        onPaginationChange={onPaginationChange}
-        onSortingChange={onSortingChange}
-        pagination={{
-          page: configsQuery.data?.page ?? search.page,
-          pageSize: configsQuery.data?.pageSize ?? search.pageSize,
-          total: configsQuery.data?.total ?? 0,
-        }}
-        sorting={sorting}
-        toolbar={
-          <form
-            className="flex flex-wrap items-center gap-2"
-            key={search.keyword ?? ""}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const formData = new FormData(event.currentTarget);
-              const value = formData.get("keyword");
-              updateSearch({ page: 1, keyword: typeof value === "string" ? value : "" });
-            }}
-          >
-            <input
+        manualFiltering
+        manualPagination
+        manualSorting
+        rowCount={configsQuery.data?.total ?? 0}
+        {...tableState}
+      >
+        <DataTableToolbar>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <DataTableSearch
               aria-label="搜索参数名称或参数键"
-              className="h-8 w-60 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              defaultValue={search.keyword ?? ""}
-              name="keyword"
-              placeholder="搜索参数名称或参数键..."
-              type="search"
+              placeholder="搜索参数名称或参数键…"
             />
-            <select
-              aria-label="按参数类型筛选"
-              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-              onChange={(event) => {
-                const value = event.target.value;
-                updateSearch({
-                  page: 1,
-                  isBuiltin: value === "true" || value === "false" ? value : undefined,
-                });
-              }}
-              value={search.isBuiltin ?? ""}
-            >
-              <option value="">全部类型</option>
-              <option value="true">内置参数</option>
-              <option value="false">自定义参数</option>
-            </select>
-            <Button size="xs" type="submit" variant="outline">
-              搜索
-            </Button>
-          </form>
-        }
-      />
+            <DataTableFacetedFilter
+              columnId="isBuiltin"
+              options={[
+                { label: "内置参数", value: "true" },
+                { label: "自定义参数", value: "false" },
+              ]}
+              selectionMode="single"
+              showCounts={false}
+              title="参数类型"
+            />
+          </div>
+          <DataTableViewOptions />
+        </DataTableToolbar>
+        <DataTableContent />
+        <DataTablePagination />
+      </DataTable>
 
       <ConfigFormDialog
         editing={editingConfig}

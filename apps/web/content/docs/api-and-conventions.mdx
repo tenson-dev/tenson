@@ -56,6 +56,18 @@ description: OpenAPI 3.1 静态生成管线、Scalar 交互文档入口、领域
 | **Notice**                 | 通知公告                 | Bulletin / Broadcast / Post        |
 | **Tenant**                 | 租户（多租户版预留）     | Workspace / Company                |
 
+## 后台表格
+
+后台列表从 `@workspace/ui/components/data-table` 引入 `DataTable`。分页、清除筛选、展开和收起等通用文案默认显示中文，集中在 `packages/ui/src/components/data-table/labels.ts`。页面只需提供自己的列名、搜索提示和筛选选项。
+
+```tsx
+import { DataTable } from "@workspace/ui/components/data-table";
+
+<DataTable columns={columns} data={rows} enablePagination />;
+```
+
+使用 `DataTableToolbar` 可以组合搜索、筛选和列显示控件。用户、角色、系统配置和通知公告四个列表使用 `createUrlTableControls` 将服务端查询的关键词、筛选、排序和分页保存在 URL 中，刷新后可以恢复。
+
 ## 测试与工程质量门禁
 
 - **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）与 Redis 7 容器运行集成测试，验证组织树防循环移动、五级 Data Scope、防提权、封禁与模拟登录、Redis 字典/参数缓存失效以及 Tiptap JSON 公告 AST 白名单等核心不变量。

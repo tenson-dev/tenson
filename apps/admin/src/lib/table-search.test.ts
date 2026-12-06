@@ -86,23 +86,79 @@ describe("URL Search Params serialization & restoration for DataTable views", ()
       { id: "name", desc: false },
     ]);
 
+    let current: SerializedTableSearchParams = {
+      page: 3,
+      keyword: "alice",
+      sortBy: "name",
+      sortOrder: "asc",
+    };
     const history: SerializedTableSearchParams[] = [];
-    const controls = createUrlTableControls(
-      { page: 3, keyword: "alice", sortBy: "name", sortOrder: "asc" },
-      (next) => {
-        history.push(next);
-      },
-    );
+    const { tableState } = createUrlTableControls(current, (update) => {
+      current = update(current);
+      history.push(current);
+    });
 
-    expect(controls.sorting).toEqual([{ id: "name", desc: false }]);
-    controls.onPaginationChange({ page: 4, pageSize: 50 });
-    controls.onSortingChange((prev) => [{ id: prev[0]!.id, desc: !prev[0]!.desc }]);
-    controls.onSortingChange([]);
+    expect(tableState.sorting).toEqual([{ id: "name", desc: false }]);
+    expect(tableState.pagination).toEqual({ pageIndex: 2, pageSize: 20 });
+    tableState.onPaginationChange((previous) => ({
+      ...previous,
+      pageIndex: previous.pageIndex + 1,
+    }));
+    tableState.onPaginationChange({ pageIndex: 3, pageSize: 50 });
+    tableState.onSortingChange((prev) => [{ id: prev[0]!.id, desc: !prev[0]!.desc }]);
+    tableState.onSortingChange([]);
 
     expect(history).toEqual([
-      { page: 4, pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "asc" },
-      { keyword: "alice", sortBy: "name", sortOrder: "desc" },
-      { keyword: "alice" },
+      { page: 4, keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      { pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "asc" },
+      { pageSize: 50, keyword: "alice", sortBy: "name", sortOrder: "desc" },
+      { pageSize: 50, keyword: "alice" },
     ]);
+  });
+
+  it("restores toolbar state and preserves other URL parameters when typing or clearing a filter", () => {
+    let current: SerializedTableSearchParams = {
+      page: 4,
+      pageSize: 50,
+      status: "draft",
+      noticeType: "announcement",
+      sortBy: "publishedAt",
+      sortOrder: "desc",
+    };
+    const { tableState } = createUrlTableControls(current, (update) => {
+      current = update(current);
+    });
+
+    expect(tableState.globalFilter).toBe("");
+    expect(tableState.columnFilters).toEqual([
+      { id: "status", value: "draft" },
+      { id: "noticeType", value: "announcement" },
+    ]);
+
+    tableState.onColumnFiltersChange((filters) =>
+      filters.map((filter) =>
+        filter.id === "status" ? { ...filter, value: "published" } : filter,
+      ),
+    );
+    tableState.onGlobalFilterChange("  holiday  ");
+    expect(current).toEqual({
+      keyword: "holiday",
+      noticeType: "announcement",
+      pageSize: 50,
+      sortBy: "publishedAt",
+      sortOrder: "desc",
+      status: "published",
+    });
+
+    tableState.onGlobalFilterChange("");
+    tableState.onColumnFiltersChange((filters) =>
+      filters.filter((filter) => filter.id !== "noticeType"),
+    );
+    expect(current).toEqual({
+      pageSize: 50,
+      sortBy: "publishedAt",
+      sortOrder: "desc",
+      status: "published",
+    });
   });
 });

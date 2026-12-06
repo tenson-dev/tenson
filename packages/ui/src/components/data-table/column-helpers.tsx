@@ -1,0 +1,964 @@
+"use client";
+
+import {
+  ArrowRight01Icon,
+  MoreHorizontalIcon,
+  PinIcon,
+  PinOffIcon,
+  SortByDown01Icon,
+  SortByUp01Icon,
+  Sorting01Icon,
+  ViewOffIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import type { CellData, RowData, Table as CoreTable } from "@tanstack/react-table";
+import { cn } from "cn";
+import type { ComponentProps, ReactNode } from "react";
+
+import { Button } from "../button";
+import { Checkbox } from "../checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "../dropdown-menu";
+import { useDataTable } from "./context";
+import type {
+  DataTableColumn,
+  DataTableColumnDef,
+  DataTableFeatures,
+  DataTableRow,
+} from "./features";
+
+const SELECTION_COLUMN_DEFAULT_SIZE = 44;
+const EXPAND_COLUMN_DEFAULT_SIZE = 44;
+const ACTIONS_COLUMN_MENU_SIZE = 56;
+const ACTIONS_COLUMN_INLINE_SIZE = 160;
+const DEFAULT_TREE_INDENT_PX = 20;
+
+export interface CreateSelectionColumnOptions {
+  /**
+   * Column identifier.
+   * @default "select"
+   */
+  id?: string;
+  /**
+   * Column width in pixels.
+   * @default 44
+   */
+  size?: number;
+  /**
+   * Whether the header checkbox toggles only the current page or all filtered rows.
+   * @default "page"
+   */
+  selectAllScope?: "page" | "all";
+  /**
+   * Custom aria-label for the header select-all checkbox.
+   */
+  selectAllLabel?: string;
+  /**
+   * Custom aria-label for each row checkbox.
+   */
+  selectRowLabel?: string;
+}
+
+const SelectionHeaderCell = <TData extends RowData>({
+  selectAllLabel,
+  selectAllScope,
+  table,
+}: {
+  table: CoreTable<DataTableFeatures, TData>;
+  selectAllScope: "page" | "all";
+  selectAllLabel?: string;
+}) => {
+  const { labels } = useDataTable<TData>();
+
+  if (table.options.enableMultiRowSelection === false) {
+    return null;
+  }
+
+  const allSelected =
+    selectAllScope === "all" ? table.getIsAllRowsSelected() : table.getIsAllPageRowsSelected();
+  const someSelected =
+    selectAllScope === "all" ? table.getIsSomeRowsSelected() : table.getIsSomePageRowsSelected();
+
+  let checked: boolean | "indeterminate" = false;
+  if (allSelected) {
+    checked = true;
+  } else if (someSelected) {
+    checked = "indeterminate";
+  }
+
+  const handleCheckedChange = (next: boolean | "indeterminate") => {
+    const isChecked = next === true;
+    if (selectAllScope === "all") {
+      table.toggleAllRowsSelected(isChecked);
+    } else {
+      table.toggleAllPageRowsSelected(isChecked);
+    }
+  };
+
+  return (
+    <span className="inline-flex items-center justify-center">
+      <Checkbox
+        aria-label={selectAllLabel ?? labels.selectAllRows}
+        checked={checked}
+        onCheckedChange={handleCheckedChange}
+      />
+    </span>
+  );
+};
+
+const SelectionRowCell = <TData extends RowData>({
+  row,
+  selectRowLabel,
+}: {
+  row: DataTableRow<TData>;
+  selectRowLabel?: string;
+}) => {
+  const { labels } = useDataTable<TData>();
+  const canSelect = row.getCanSelect();
+  const isSelected = row.getIsSelected();
+  const isSomeSubSelected = !isSelected && row.getIsSomeSelected();
+
+  let checked: boolean | "indeterminate" = false;
+  if (isSelected) {
+    checked = true;
+  } else if (isSomeSubSelected) {
+    checked = "indeterminate";
+  }
+
+  return (
+    <span className="inline-flex items-center justify-center">
+      <Checkbox
+        aria-label={selectRowLabel ?? labels.selectRow}
+        checked={checked}
+        disabled={!canSelect}
+        onCheckedChange={(next) => {
+          row.toggleSelected(next === true);
+        }}
+      />
+    </span>
+  );
+};
+
+/**
+ * Helper that constructs a ready-to-use row selection column using the shared
+ * `Checkbox` (including indeterminate header and sub-row states).
+ */
+export const createSelectionColumn = <TData extends RowData>(
+  options: CreateSelectionColumnOptions = {},
+): DataTableColumnDef<TData, unknown> => {
+  const {
+    id = "select",
+    selectAllLabel,
+    selectAllScope = "page",
+    selectRowLabel,
+    size = SELECTION_COLUMN_DEFAULT_SIZE,
+  } = options;
+
+  return {
+    cell: ({ row }) => <SelectionRowCell row={row} selectRowLabel={selectRowLabel} />,
+    enableColumnFilter: false,
+    enableGlobalFilter: false,
+    enableHiding: false,
+    enableResizing: false,
+    enableSorting: false,
+    header: ({ table }) => (
+      <SelectionHeaderCell
+        selectAllLabel={selectAllLabel}
+        selectAllScope={selectAllScope}
+        table={table}
+      />
+    ),
+    id,
+    maxSize: size,
+    meta: {
+      align: "center",
+      cellClassName: "w-11 px-2",
+      headerClassName: "w-11 px-2",
+      label: (labels) => labels.selectAllRows,
+    },
+    minSize: size,
+    size,
+  };
+};
+
+export interface CreateExpandColumnOptions {
+  /**
+   * Column identifier.
+   * @default "expand"
+   */
+  id?: string;
+  /**
+   * Column width in pixels.
+   * @default 44
+   */
+  size?: number;
+  /**
+   * Renders an expand/collapse-all toggle button in the column header.
+   * @default false
+   */
+  showExpandAll?: boolean;
+  /**
+   * Per-depth horizontal indentation in pixels for hierarchical tree rows.
+   * @default 20
+   */
+  indentSize?: number;
+}
+
+const ExpandHeaderCell = <TData extends RowData>({
+  table,
+}: {
+  table: CoreTable<DataTableFeatures, TData>;
+}) => {
+  const { labels } = useDataTable<TData>();
+  if (!table.getCanSomeRowsExpand()) {
+    return null;
+  }
+
+  const allExpanded = table.getIsAllRowsExpanded();
+
+  return (
+    <button
+      aria-expanded={allExpanded}
+      aria-label={allExpanded ? labels.collapseAllRows : labels.expandAllRows}
+      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      data-expanded={allExpanded ? "" : undefined}
+      data-slot="data-table-expand-all"
+      onClick={() => {
+        table.toggleAllRowsExpanded(!allExpanded);
+      }}
+      type="button"
+    >
+      <HugeiconsIcon
+        aria-hidden
+        icon={ArrowRight01Icon}
+        strokeWidth={2}
+        className={cn(
+          "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+          allExpanded && "rotate-90",
+        )}
+      />
+    </button>
+  );
+};
+
+const ExpandRowCell = <TData extends RowData>({
+  indentSize,
+  row,
+}: {
+  row: DataTableRow<TData>;
+  indentSize: number;
+}) => {
+  const { labels } = useDataTable<TData>();
+  const canExpand = row.getCanExpand();
+  const isExpanded = row.getIsExpanded();
+  const indentStyle =
+    row.depth > 0 ? { paddingInlineStart: `${row.depth * indentSize}px` } : undefined;
+
+  if (!canExpand) {
+    return <span className="inline-flex size-6 items-center justify-center" style={indentStyle} />;
+  }
+
+  return (
+    <span className="inline-flex items-center" style={indentStyle}>
+      <button
+        aria-expanded={isExpanded}
+        aria-label={isExpanded ? labels.collapseRow : labels.expandRow}
+        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        data-expanded={isExpanded ? "" : undefined}
+        data-slot="data-table-expand-trigger"
+        onClick={(event) => {
+          event.stopPropagation();
+          row.toggleExpanded();
+        }}
+        type="button"
+      >
+        <HugeiconsIcon
+          aria-hidden
+          icon={ArrowRight01Icon}
+          strokeWidth={2}
+          className={cn(
+            "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+            isExpanded && "rotate-90",
+          )}
+        />
+      </button>
+    </span>
+  );
+};
+
+/**
+ * Helper that constructs a row expansion / tree disclosure column supporting
+ * both detail panels (`renderSubComponent`) and nested sub-rows (`getSubRows`).
+ */
+export const createExpandColumn = <TData extends RowData>(
+  options: CreateExpandColumnOptions = {},
+): DataTableColumnDef<TData, unknown> => {
+  const {
+    id = "expand",
+    indentSize = DEFAULT_TREE_INDENT_PX,
+    showExpandAll = false,
+    size = EXPAND_COLUMN_DEFAULT_SIZE,
+  } = options;
+
+  return {
+    cell: ({ row }) => <ExpandRowCell indentSize={indentSize} row={row} />,
+    enableColumnFilter: false,
+    enableGlobalFilter: false,
+    enableHiding: false,
+    enableResizing: false,
+    enableSorting: false,
+    header: showExpandAll ? ({ table }) => <ExpandHeaderCell table={table} /> : () => null,
+    id,
+    maxSize: size * 2,
+    meta: {
+      align: "center",
+      cellClassName: "w-11 px-2",
+      headerClassName: "w-11 px-2",
+      label: (labels) => labels.expandRow,
+    },
+    minSize: size,
+    size,
+  };
+};
+
+export interface DataTableColumnHeaderProps<
+  TData extends RowData,
+  TValue extends CellData = unknown,
+> {
+  /**
+   * TanStack Table v9 column instance.
+   */
+  column: DataTableColumn<TData, TValue>;
+  /**
+   * Header display title.
+   */
+  title: ReactNode;
+  /**
+   * Interaction mode: `"toggle"` cycles sort direction on click; `"menu"` opens a dropdown with sort, pin, and hide actions.
+   * @default "toggle"
+   */
+  mode?: "toggle" | "menu";
+  /**
+   * Custom class name for the header control.
+   */
+  className?: string;
+}
+
+const renderSortIcon = (sorted: false | "asc" | "desc") => {
+  if (sorted === "asc") {
+    return (
+      <HugeiconsIcon
+        aria-hidden
+        icon={SortByUp01Icon}
+        strokeWidth={2}
+        className="size-3.5 shrink-0 text-foreground"
+      />
+    );
+  }
+  if (sorted === "desc") {
+    return (
+      <HugeiconsIcon
+        aria-hidden
+        icon={SortByDown01Icon}
+        strokeWidth={2}
+        className="size-3.5 shrink-0 text-foreground"
+      />
+    );
+  }
+  return (
+    <HugeiconsIcon
+      aria-hidden
+      icon={Sorting01Icon}
+      strokeWidth={2}
+      className="size-3.5 shrink-0 text-muted-foreground/70"
+    />
+  );
+};
+
+const ALIGN_JUSTIFY_CLASS_MAP = {
+  center: "justify-center",
+  left: "justify-start",
+  right: "justify-end",
+} as const;
+
+interface ColumnHeaderMenuProps<TData extends RowData, TValue extends CellData> {
+  column: DataTableColumn<TData, TValue>;
+  title: ReactNode;
+  alignJustifyClass: string;
+  className?: string;
+}
+
+const ColumnHeaderMenu = <TData extends RowData, TValue extends CellData>({
+  alignJustifyClass,
+  className,
+  column,
+  title,
+}: ColumnHeaderMenuProps<TData, TValue>) => {
+  const { labels } = useDataTable<TData>();
+  const canSort = column.getCanSort();
+  const canPin = column.getCanPin();
+  const canHide = column.getCanHide();
+  const sorted = column.getIsSorted();
+  const pinned = column.getIsPinned();
+
+  return (
+    <div
+      className={cn("inline-flex items-center gap-1", alignJustifyClass, className)}
+      data-slot="data-table-column-header"
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              className="-mx-2 h-7 gap-1 px-2 text-xs font-medium"
+              size="sm"
+              variant="ghost"
+            />
+          }
+        >
+          <span>{title}</span>
+          {canSort ? renderSortIcon(sorted) : null}
+          {pinned ? (
+            <HugeiconsIcon
+              aria-hidden
+              icon={PinIcon}
+              strokeWidth={2}
+              className="size-3 shrink-0 text-muted-foreground"
+            />
+          ) : null}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {canSort ? (
+            <>
+              <DropdownMenuItem
+                onSelect={() => {
+                  column.toggleSorting(false);
+                }}
+              >
+                <HugeiconsIcon aria-hidden icon={SortByUp01Icon} strokeWidth={2} />
+
+                {labels.sortAsc}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  column.toggleSorting(true);
+                }}
+              >
+                <HugeiconsIcon aria-hidden icon={SortByDown01Icon} strokeWidth={2} />
+
+                {labels.sortDesc}
+              </DropdownMenuItem>
+              {sorted ? (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    column.clearSorting();
+                  }}
+                >
+                  <HugeiconsIcon aria-hidden icon={Sorting01Icon} strokeWidth={2} />
+
+                  {labels.clearSort}
+                </DropdownMenuItem>
+              ) : null}
+            </>
+          ) : null}
+          {canSort && (canPin || canHide) ? <DropdownMenuSeparator /> : null}
+          {canPin ? (
+            <>
+              {pinned === "start" ? null : (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    column.pin("start");
+                  }}
+                >
+                  <HugeiconsIcon aria-hidden icon={PinIcon} strokeWidth={2} />
+
+                  {labels.pinStart}
+                </DropdownMenuItem>
+              )}
+              {pinned === "end" ? null : (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    column.pin("end");
+                  }}
+                >
+                  <HugeiconsIcon aria-hidden icon={PinIcon} strokeWidth={2} />
+
+                  {labels.pinEnd}
+                </DropdownMenuItem>
+              )}
+              {pinned ? (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    column.pin(false);
+                  }}
+                >
+                  <HugeiconsIcon aria-hidden icon={PinOffIcon} strokeWidth={2} />
+
+                  {labels.unpin}
+                </DropdownMenuItem>
+              ) : null}
+            </>
+          ) : null}
+          {canPin && canHide ? <DropdownMenuSeparator /> : null}
+          {canHide ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                column.toggleVisibility(false);
+              }}
+            >
+              <HugeiconsIcon aria-hidden icon={ViewOffIcon} strokeWidth={2} />
+
+              {labels.hideColumn}
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+};
+
+/**
+ * Interactive column header with sorting indicator and optional column action menu
+ * (sort ascending/descending, pin to start/end, unpin, hide).
+ */
+export const DataTableColumnHeader = <TData extends RowData, TValue extends CellData = unknown>({
+  className,
+  column,
+  mode = "toggle",
+  title,
+}: DataTableColumnHeaderProps<TData, TValue>) => {
+  const canSort = column.getCanSort();
+  const canPin = column.getCanPin();
+  const canHide = column.getCanHide();
+  const sorted = column.getIsSorted();
+  const sortIndex = column.getSortIndex();
+  const align = column.columnDef.meta?.align ?? "left";
+  const alignJustifyClass = ALIGN_JUSTIFY_CLASS_MAP[align];
+
+  if (!canSort && (mode === "toggle" || (!canPin && !canHide))) {
+    return (
+      <div
+        className={cn("inline-flex items-center gap-1.5", alignJustifyClass, className)}
+        data-slot="data-table-column-header"
+      >
+        <span>{title}</span>
+      </div>
+    );
+  }
+
+  if (mode === "menu") {
+    return (
+      <ColumnHeaderMenu
+        alignJustifyClass={alignJustifyClass}
+        className={className}
+        column={column}
+        title={title}
+      />
+    );
+  }
+
+  return (
+    <button
+      className={cn(
+        "-mx-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        alignJustifyClass,
+        className,
+      )}
+      data-slot="data-table-column-header"
+      data-sort={sorted || undefined}
+      onClick={(event) => {
+        const handler = column.getToggleSortingHandler();
+        handler?.(event);
+      }}
+      type="button"
+    >
+      <span>{title}</span>
+      {renderSortIcon(sorted)}
+      {sorted && sortIndex > 0 ? (
+        <span className="text-[10px] text-muted-foreground tabular-nums">{sortIndex + 1}</span>
+      ) : null}
+    </button>
+  );
+};
+DataTableColumnHeader.displayName = "DataTableColumnHeader";
+
+export interface DataTableRowActionItem<TData extends RowData = RowData> {
+  type?: "item";
+  /**
+   * Optional stable key (defaults to `label` + index).
+   */
+  id?: string;
+  /**
+   * Visible label for the action button or menu item.
+   */
+  label: string;
+  /**
+   * Optional leading icon.
+   */
+  icon?: ReactNode;
+  /**
+   * Optional keyboard shortcut hint displayed inside the overflow menu.
+   */
+  shortcut?: string;
+  /**
+   * Marks the action as destructive (danger styling in both inline buttons and menu items).
+   * @default false
+   */
+  destructive?: boolean;
+  /**
+   * Disables the action; accepts a boolean or a per-row predicate.
+   * @default false
+   */
+  disabled?: boolean | ((row: DataTableRow<TData>) => boolean);
+  /**
+   * Hides the action; accepts a boolean or a per-row predicate.
+   * @default false
+   */
+  hidden?: boolean | ((row: DataTableRow<TData>) => boolean);
+  /**
+   * Explicitly pins the action inline (`true`) or forces it into the overflow menu (`false`). When omitted, falls back to `maxInline`.
+   */
+  inline?: boolean;
+  /**
+   * Button visual variant when rendered inline.
+   * @default "ghost"
+   */
+  variant?: ComponentProps<typeof Button>["variant"];
+  /**
+   * Action callback receiving the current row. Returning a Promise automatically activates `Button`'s pending protection when rendered inline.
+   */
+  onSelect: (row: DataTableRow<TData>) => unknown;
+}
+
+export interface DataTableRowActionSeparator {
+  type: "separator";
+  id?: string;
+}
+
+export type DataTableRowAction<TData extends RowData = RowData> =
+  | DataTableRowActionItem<TData>
+  | DataTableRowActionSeparator;
+
+export type DataTableRowActionsInput<TData extends RowData = RowData> =
+  | readonly DataTableRowAction<TData>[]
+  | ((row: DataTableRow<TData>) => readonly DataTableRowAction<TData>[]);
+
+export interface DataTableRowActionsProps<TData extends RowData = RowData> {
+  /**
+   * Current TanStack Table v9 row instance.
+   */
+  row: DataTableRow<TData>;
+  /**
+   * Action list or per-row resolver returning actions and optional separators.
+   */
+  actions: DataTableRowActionsInput<TData>;
+  /**
+   * Maximum number of actions rendered as inline buttons before collapsing the rest into an overflow `⋯` menu.
+   * @default 0
+   */
+  maxInline?: number;
+  /**
+   * Accessible label for the overflow menu trigger button (defaults to `labels.rowActions`).
+   */
+  triggerLabel?: string;
+  /**
+   * Horizontal alignment of the overflow menu relative to its trigger.
+   * @default "end"
+   */
+  align?: "start" | "center" | "end";
+  /**
+   * Custom class name for the row actions wrapper.
+   */
+  className?: string;
+}
+
+interface ResolvedActionItem<TData extends RowData> {
+  key: string;
+  item: DataTableRowActionItem<TData>;
+  disabled: boolean;
+}
+
+type ResolvedMenuEntry<TData extends RowData> =
+  | {
+      kind: "item";
+      key: string;
+      item: DataTableRowActionItem<TData>;
+      disabled: boolean;
+    }
+  | { kind: "separator"; key: string };
+
+const resolveBooleanFlag = <TData extends RowData>(
+  flag: boolean | ((row: DataTableRow<TData>) => boolean) | undefined,
+  row: DataTableRow<TData>,
+): boolean => (typeof flag === "function" ? flag(row) : Boolean(flag));
+
+const cleanMenuSeparators = <TData extends RowData>(
+  entries: readonly ResolvedMenuEntry<TData>[],
+): ResolvedMenuEntry<TData>[] => {
+  const cleaned: ResolvedMenuEntry<TData>[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "separator") {
+      const previous = cleaned.at(-1);
+      if (!previous || previous.kind === "separator") {
+        continue;
+      }
+    }
+    cleaned.push(entry);
+  }
+  while (cleaned.at(-1)?.kind === "separator") {
+    cleaned.pop();
+  }
+  return cleaned;
+};
+
+const partitionRowActions = <TData extends RowData>(
+  actionsInput: DataTableRowActionsInput<TData>,
+  row: DataTableRow<TData>,
+  maxInline: number,
+): {
+  inlineItems: ResolvedActionItem<TData>[];
+  menuEntries: ResolvedMenuEntry<TData>[];
+} => {
+  const rawActions = typeof actionsInput === "function" ? actionsInput(row) : actionsInput;
+  const inlineItems: ResolvedActionItem<TData>[] = [];
+  const rawMenuEntries: ResolvedMenuEntry<TData>[] = [];
+  let autoInlineCount = 0;
+
+  for (const [index, entry] of rawActions.entries()) {
+    if (entry.type === "separator") {
+      rawMenuEntries.push({
+        key: entry.id ?? `sep-${index}`,
+        kind: "separator",
+      });
+      continue;
+    }
+
+    if (resolveBooleanFlag(entry.hidden, row)) {
+      continue;
+    }
+
+    const disabled = resolveBooleanFlag(entry.disabled, row);
+    const key = entry.id ?? `${entry.label}-${index}`;
+    const shouldRenderInline =
+      entry.inline === true || (entry.inline !== false && autoInlineCount < maxInline);
+
+    if (shouldRenderInline) {
+      if (entry.inline !== true) {
+        autoInlineCount += 1;
+      }
+      inlineItems.push({ disabled, item: entry, key });
+    } else {
+      rawMenuEntries.push({ disabled, item: entry, key, kind: "item" });
+    }
+  }
+
+  return {
+    inlineItems,
+    menuEntries: cleanMenuSeparators(rawMenuEntries),
+  };
+};
+
+/**
+ * Adaptive row actions control supporting inline action buttons, automatic
+ * overflow folding into a `⋯` dropdown menu (`maxInline`), dynamic per-row
+ * `hidden`/`disabled` predicates, and `destructive` styling.
+ */
+export const DataTableRowActions = <TData extends RowData = RowData>({
+  actions,
+  align = "end",
+  className,
+  maxInline = 0,
+  row,
+  triggerLabel,
+}: DataTableRowActionsProps<TData>) => {
+  const { labels } = useDataTable<TData>();
+  const { inlineItems, menuEntries } = partitionRowActions(actions, row, Math.max(0, maxInline));
+
+  if (inlineItems.length === 0 && menuEntries.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      className={cn("inline-flex items-center justify-end gap-1", className)}
+      data-slot="data-table-row-actions"
+    >
+      {inlineItems.map(({ disabled, item, key }) => {
+        const useGhostDangerStyle = Boolean(item.destructive) && item.variant === undefined;
+
+        return (
+          <Button
+            className={cn(
+              "h-7 px-2 text-xs",
+              useGhostDangerStyle &&
+                "text-destructive not-data-disabled:not-data-pending:hover:bg-destructive/10 not-data-disabled:not-data-pending:hover:text-destructive",
+            )}
+            disabled={disabled}
+            key={key}
+            onClick={() => item.onSelect(row)}
+            size="sm"
+            variant={item.variant ?? "ghost"}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </Button>
+        );
+      })}
+
+      {menuEntries.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                aria-label={triggerLabel ?? labels.rowActions}
+                className="size-7"
+                data-slot="data-table-row-actions-trigger"
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <HugeiconsIcon
+              aria-hidden
+              icon={MoreHorizontalIcon}
+              strokeWidth={2}
+              className="size-4"
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align={align}>
+            {menuEntries.map((entry) => {
+              if (entry.kind === "separator") {
+                return <DropdownMenuSeparator key={entry.key} />;
+              }
+
+              return (
+                <DropdownMenuItem
+                  variant={entry.item.destructive ? "destructive" : "default"}
+                  disabled={entry.disabled}
+                  key={entry.key}
+                  onSelect={() => {
+                    entry.item.onSelect(row);
+                  }}
+                >
+                  {entry.item.icon}
+                  <span>{entry.item.label}</span>
+                  {entry.item.shortcut ? (
+                    <DropdownMenuShortcut>{entry.item.shortcut}</DropdownMenuShortcut>
+                  ) : null}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </div>
+  );
+};
+DataTableRowActions.displayName = "DataTableRowActions";
+
+export interface CreateActionsColumnOptions<TData extends RowData = RowData> {
+  /**
+   * Column identifier.
+   * @default "actions"
+   */
+  id?: string;
+  /**
+   * Custom header content. Omit to display `labels.actionsColumn`, or pass `null` for an unlabeled header.
+   */
+  header?: ReactNode;
+  /**
+   * Column width in pixels. Defaults to `56` for menu-only mode or `160` when `maxInline > 0`.
+   */
+  size?: number;
+  /**
+   * Action list or per-row resolver returning actions and optional separators.
+   */
+  actions: DataTableRowActionsInput<TData>;
+  /**
+   * Maximum number of actions rendered inline before folding the remainder into the `⋯` menu.
+   * @default 0
+   */
+  maxInline?: number;
+  /**
+   * Accessible label for the overflow menu trigger button.
+   */
+  triggerLabel?: string;
+  /**
+   * Horizontal alignment of the overflow menu relative to its trigger.
+   * @default "end"
+   */
+  align?: "start" | "center" | "end";
+  /**
+   * Allows hiding the actions column via `DataTableViewOptions`.
+   * @default false
+   */
+  enableHiding?: boolean;
+  /**
+   * Allows resizing the actions column.
+   * @default false
+   */
+  enableResizing?: boolean;
+}
+
+const ActionsHeaderCell = ({ header }: { header?: ReactNode }) => {
+  const { labels } = useDataTable();
+  if (header === null) {
+    return null;
+  }
+  return header ?? labels.actionsColumn;
+};
+
+/**
+ * Helper that constructs a right-aligned row actions column supporting pure
+ * `⋯` dropdown menus (`maxInline = 0`) and hybrid inline + overflow layouts
+ * (`maxInline >= 1`). Pairs seamlessly with `defaultColumnPinning={{ end: ["actions"] }}`.
+ */
+export const createActionsColumn = <TData extends RowData>(
+  options: CreateActionsColumnOptions<TData>,
+): DataTableColumnDef<TData, unknown> => {
+  const {
+    actions,
+    align = "end",
+    enableHiding = false,
+    enableResizing = false,
+    header,
+    id = "actions",
+    maxInline = 0,
+    size = maxInline > 0 ? ACTIONS_COLUMN_INLINE_SIZE : ACTIONS_COLUMN_MENU_SIZE,
+    triggerLabel,
+  } = options;
+
+  return {
+    cell: ({ row }) => (
+      <DataTableRowActions
+        actions={actions}
+        align={align}
+        maxInline={maxInline}
+        row={row}
+        triggerLabel={triggerLabel}
+      />
+    ),
+    enableColumnFilter: false,
+    enableGlobalFilter: false,
+    enableHiding,
+    enableResizing,
+    enableSorting: false,
+    header: () => <ActionsHeaderCell header={header} />,
+    id,
+    meta: {
+      align: "right",
+      cellClassName: "whitespace-nowrap",
+      headerClassName: "whitespace-nowrap",
+      label: typeof header === "string" ? header : (labels) => labels.actionsColumn,
+    },
+    minSize: ACTIONS_COLUMN_MENU_SIZE,
+    size,
+  };
+};

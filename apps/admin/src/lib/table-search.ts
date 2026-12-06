@@ -1,4 +1,10 @@
-import type { OnChangeFn, SortingState } from "@tanstack/react-table";
+import {
+  functionalUpdate,
+  type ColumnFiltersState,
+  type OnChangeFn,
+  type PaginationState,
+  type SortingState,
+} from "@tanstack/react-table";
 
 export interface TableSearchParams {
   page: number;
@@ -123,45 +129,90 @@ export function buildSortingState(
   return search.sortBy ? [{ id: search.sortBy, desc: search.sortOrder === "desc" }] : [];
 }
 
+function buildColumnFilters(search: TableSearchParams): ColumnFiltersState {
+  const { status, isBuiltin, noticeType } = search;
+  return Object.entries({ status, isBuiltin, noticeType }).flatMap(([id, value]) =>
+    value === undefined ? [] : [{ id, value }],
+  );
+}
+
+function buildPaginationState(search: TableSearchParams): PaginationState {
+  return { pageIndex: search.page - 1, pageSize: search.pageSize };
+}
+
+type UpdateSearch = (current: SerializedTableSearchParams) => SerializedTableSearchParams;
+
 /**
- * Bridges TanStack Router URL Search Params with `DataTable` pagination and sorting state so
- * every server-paginated CRUD page shares identical URL-persistence behavior.
+ * Translate table controls into the URL parameters used by the server queries.
  */
 export function createUrlTableControls(
   rawSearch: SerializedTableSearchParams,
-  navigateSearch: (next: SerializedTableSearchParams) => void,
+  navigateSearch: (update: UpdateSearch) => void,
 ) {
   const search = parseTableSearchParams(rawSearch);
-  const sorting = buildSortingState(search);
 
-  const updateSearch = (patch: Partial<TableSearchParams>) => {
-    navigateSearch(
-      serializeTableSearchParams({
-        ...search,
-        ...patch,
-      }),
-    );
+  const updateSearch = (
+    patch:
+      | Partial<TableSearchParams>
+      | ((current: TableSearchParams) => Partial<TableSearchParams>),
+  ) => {
+    // Read the router's current search so a pending keyword update preserves a recent filter choice.
+    navigateSearch((raw) => {
+      const current = parseTableSearchParams(raw);
+      const next = typeof patch === "function" ? patch(current) : patch;
+      return serializeTableSearchParams({ ...current, ...next });
+    });
   };
 
-  const onPaginationChange = ({ page, pageSize }: { page: number; pageSize: number }) => {
-    updateSearch({ page, pageSize });
+  const onGlobalFilterChange: OnChangeFn<string> = (updater) => {
+    updateSearch((current) => ({
+      keyword: functionalUpdate(updater, current.keyword ?? ""),
+      page: 1,
+    }));
+  };
+
+  const onColumnFiltersChange: OnChangeFn<ColumnFiltersState> = (updater) => {
+    updateSearch((current) => {
+      const next = functionalUpdate(updater, buildColumnFilters(current));
+      const { status, isBuiltin, noticeType } = parseTableSearchParams(
+        Object.fromEntries(next.map(({ id, value }) => [id, value])),
+      );
+      return { status, isBuiltin, noticeType, page: 1 };
+    });
+  };
+
+  const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
+    updateSearch((current) => {
+      const pagination = buildPaginationState(current);
+      const { pageIndex, pageSize } = functionalUpdate(updater, pagination);
+      // Each change to the page size restarts the server list on the first page.
+      return { page: pageSize === pagination.pageSize ? pageIndex + 1 : 1, pageSize };
+    });
   };
 
   const onSortingChange: OnChangeFn<SortingState> = (updater) => {
-    const next = typeof updater === "function" ? updater(sorting) : updater;
-    const first = next[0];
-    updateSearch({
-      page: 1,
-      sortBy: first?.id,
-      sortOrder: first ? (first.desc ? "desc" : "asc") : "desc",
+    updateSearch((current) => {
+      const [first] = functionalUpdate(updater, buildSortingState(current));
+      return {
+        page: 1,
+        sortBy: first?.id,
+        sortOrder: first ? (first.desc ? "desc" : "asc") : "desc",
+      };
     });
   };
 
   return {
     search,
-    sorting,
     updateSearch,
-    onPaginationChange,
-    onSortingChange,
+    tableState: {
+      columnFilters: buildColumnFilters(search),
+      globalFilter: search.keyword ?? "",
+      onColumnFiltersChange,
+      onGlobalFilterChange,
+      onPaginationChange,
+      onSortingChange,
+      pagination: buildPaginationState(search),
+      sorting: buildSortingState(search),
+    },
   };
 }
