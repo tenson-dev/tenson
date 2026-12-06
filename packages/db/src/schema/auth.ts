@@ -28,6 +28,8 @@ export const user = pgTable(
     deptId: bigint("dept_id", { mode: "number" }).references(() => sysDepartments.id, {
       onDelete: "restrict",
     }),
+    phoneEncrypted: text("phone_encrypted"),
+    phoneHash: text("phone_hash"),
     createdBy: text("created_by").references((): AnyPgColumn => user.id, {
       onDelete: "set null",
     }),
@@ -37,6 +39,9 @@ export const user = pgTable(
   (table) => [
     index("user_dept_id_idx").on(table.deptId),
     index("user_created_by_idx").on(table.createdBy),
+    index("user_phone_hash_idx")
+      .on(table.phoneHash)
+      .where(sql`${table.phoneHash} IS NOT NULL`),
   ],
 );
 

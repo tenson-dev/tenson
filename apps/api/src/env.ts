@@ -1,5 +1,11 @@
 import { findInvalidTrustedProxyCidrs } from "@workspace/auth/server";
+import { parseLegacyEncryptionKeys } from "@workspace/db";
 import { z } from "zod";
+
+const DEV_PLACEHOLDER_ENCRYPTION_KEY =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const DEV_PLACEHOLDER_AUTH_SECRET = "replace_with_at_least_32_chars_random_secret_dev_only";
+const HEX_64_PATTERN = /^[0-9a-fA-F]{64}$/;
 
 const booleanStringSchema = z
   .union([z.boolean(), z.string()])
@@ -22,7 +28,20 @@ export const envSchema = z
     BETTER_AUTH_URL: z.url(),
     FIELD_ENCRYPTION_KEY: z
       .string()
-      .regex(/^[0-9a-fA-F]{64}$/, "FIELD_ENCRYPTION_KEY must be a 64-character hex string"),
+      .regex(HEX_64_PATTERN, "FIELD_ENCRYPTION_KEY must be a 64-character hex string"),
+    FIELD_ENCRYPTION_KEY_VERSION: z
+      .string()
+      .regex(/^v[1-9]\d*$/, "FIELD_ENCRYPTION_KEY_VERSION must match v<N> (e.g. v1)")
+      .default("v1"),
+    FIELD_ENCRYPTION_LEGACY_KEYS: z.string().optional().default(""),
+    BLIND_INDEX_KEY: z
+      .string()
+      .refine(
+        (value) => value.trim().length === 0 || HEX_64_PATTERN.test(value.trim()),
+        "BLIND_INDEX_KEY must be empty or a 64-character hex string",
+      )
+      .optional()
+      .default(""),
 
     S3_ENDPOINT: z.url(),
     S3_REGION: z.string().min(1),
@@ -48,6 +67,42 @@ export const envSchema = z
         path: ["TRUSTED_PROXIES"],
         message: `Invalid IP/CIDR entries: ${invalidCidrs.join(", ")}`,
       });
+    }
+
+    if (data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0) {
+      try {
+        parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS);
+      } catch (error) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
+          message: error instanceof Error ? error.message : "Invalid FIELD_ENCRYPTION_LEGACY_KEYS",
+        });
+      }
+    }
+
+    if (data.NODE_ENV === "production") {
+      if (data.FIELD_ENCRYPTION_KEY.toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["FIELD_ENCRYPTION_KEY"],
+          message: "FIELD_ENCRYPTION_KEY must not use the example placeholder in production",
+        });
+      }
+      if (data.BETTER_AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["BETTER_AUTH_SECRET"],
+          message: "BETTER_AUTH_SECRET must not use the example placeholder in production",
+        });
+      }
+      if (data.BLIND_INDEX_KEY.trim().toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["BLIND_INDEX_KEY"],
+          message: "BLIND_INDEX_KEY must not use the example placeholder in production",
+        });
+      }
     }
 
     if (data.CAPTCHA_PROVIDER === "altcha") {

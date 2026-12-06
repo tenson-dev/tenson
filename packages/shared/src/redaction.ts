@@ -1,0 +1,158 @@
+export const REDACTED_VALUE = "[REDACTED]" as const;
+
+const SAFE_EXPLICIT_KEYS = new Set(["phonemasked", "maskedphone", "hasphone"]);
+
+const SENSITIVE_KEY_EXACT = new Set([
+  "password",
+  "newpassword",
+  "oldpassword",
+  "currentpassword",
+  "confirmpassword",
+  "passwordhash",
+  "token",
+  "accesstoken",
+  "refreshtoken",
+  "idtoken",
+  "sessiontoken",
+  "csrftoken",
+  "captchatoken",
+  "secret",
+  "secretkey",
+  "apikey",
+  "privatekey",
+  "encryptionkey",
+  "blindindexkey",
+  "authorization",
+  "cookie",
+  "setcookie",
+  "credential",
+  "credentials",
+  "phone",
+  "mobile",
+  "telephone",
+  "phoneencrypted",
+  "phonehash",
+  "phonenumber",
+]);
+
+const SENSITIVE_KEY_SUBSTRINGS = [
+  "password",
+  "secret",
+  "token",
+  "apikey",
+  "privatekey",
+  "authorization",
+  "cookie",
+  "credential",
+  "phoneencrypted",
+  "phonehash",
+];
+
+function normalizeKeyForRedaction(key: string): string {
+  return key.toLowerCase().replace(/[-_\s]/g, "");
+}
+
+export function isSensitiveKey(key: string): boolean {
+  const normalized = normalizeKeyForRedaction(key);
+  if (SAFE_EXPLICIT_KEYS.has(normalized)) {
+    return false;
+  }
+  if (SENSITIVE_KEY_EXACT.has(normalized)) {
+    return true;
+  }
+  return SENSITIVE_KEY_SUBSTRINGS.some((fragment) => normalized.includes(fragment));
+}
+
+export interface RedactOptions {
+  maxDepth?: number;
+}
+
+/**
+ * Recursively redacts sensitive keys (passwords, secrets, tokens, cookies, raw/encrypted phones)
+ * from request payloads and Audit Log `before`/`after` snapshots so audit storage never leaks
+ * credentials or plaintext PII.
+ */
+export function redactSensitiveData(value: unknown, options: RedactOptions = {}): unknown {
+  const maxDepth = options.maxDepth ?? 12;
+  const seen = new WeakSet<object>();
+
+  const walk = (input: unknown, depth: number): unknown => {
+    if (input === null || input === undefined) {
+      return input;
+    }
+    if (typeof input !== "object") {
+      return input;
+    }
+    if (input instanceof Date) {
+      return input.toISOString();
+    }
+    if (depth > maxDepth) {
+      return "[MAX_DEPTH]";
+    }
+    if (seen.has(input)) {
+      return "[CIRCULAR]";
+    }
+    seen.add(input);
+
+    if (Array.isArray(input)) {
+      return input.map((item) => walk(item, depth + 1));
+    }
+
+    const result: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(input as Record<string, unknown>)) {
+      if (entry === undefined) continue;
+      if (isSensitiveKey(key)) {
+        result[key] = REDACTED_VALUE;
+      } else {
+        result[key] = walk(entry, depth + 1);
+      }
+    }
+    return result;
+  };
+
+  return walk(value, 0);
+}
+
+/**
+ * Normalizes a phone number string by trimming and removing common separators (` `, `-`, `(`, `)`).
+ * Preserves an optional leading `+` for international E.164 format.
+ */
+export function normalizePhoneNumber(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const hasPlus = trimmed.startsWith("+");
+  const digitsOnly = trimmed.replace(/[\s\-()]/g, "").replace(/^\+/, "");
+  return hasPlus ? `+${digitsOnly}` : digitsOnly;
+}
+
+export const PHONE_NUMBER_PATTERN = /^\+?\d{7,20}$/;
+
+export function isValidPhoneNumber(raw: string): boolean {
+  return PHONE_NUMBER_PATTERN.test(normalizePhoneNumber(raw));
+}
+
+/**
+ * Masks the middle digits of a normalized phone number (e.g. `13812348888` -> `138****8888`).
+ */
+export function maskPhone(rawPhone: string | null | undefined): string | null {
+  if (!rawPhone) return null;
+  const normalized = normalizePhoneNumber(rawPhone);
+  if (!normalized) return null;
+
+  const hasPlus = normalized.startsWith("+");
+  const digits = hasPlus ? normalized.slice(1) : normalized;
+
+  if (digits.length >= 11) {
+    const prefixLen = digits.length - 8;
+    const prefix = digits.slice(0, prefixLen);
+    const suffix = digits.slice(-4);
+    return `${hasPlus ? "+" : ""}${prefix}****${suffix}`;
+  }
+  if (digits.length >= 7) {
+    return `${hasPlus ? "+" : ""}${digits.slice(0, 2)}****${digits.slice(-2)}`;
+  }
+  if (digits.length >= 4) {
+    return `${hasPlus ? "+" : ""}${digits.slice(0, 1)}****${digits.slice(-1)}`;
+  }
+  return "****";
+}
