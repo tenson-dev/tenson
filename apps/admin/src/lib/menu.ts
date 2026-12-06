@@ -110,6 +110,13 @@ export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = [
         requiredPermission: PERMISSIONS.MONITOR_ONLINE_LIST,
         keywords: ["在线", "会话", "强退", "session", "online", "monitor"],
       },
+      {
+        id: "monitor-cache",
+        label: "缓存监控",
+        to: "/monitor/cache",
+        requiredPermission: PERMISSIONS.MONITOR_CACHE_LIST,
+        keywords: ["缓存", "redis", "scan", "ttl", "cache", "monitor"],
+      },
     ],
   },
 ] as const;
