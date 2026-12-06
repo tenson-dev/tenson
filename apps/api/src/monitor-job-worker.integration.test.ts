@@ -35,7 +35,9 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
         defaultPayload: {},
         payloadHint: "{}",
         async execute() {
-          throw new Error("Upstream failed with password=my-raw-secret-123 and token=abc999xyz");
+          throw new Error(
+            'Upstream failed with password=my-raw-secret-123, {"password": "json-secret-999"}, token=abc999xyz, redis://:redis-pw-888@127.0.0.1:6379',
+          );
         },
       }),
     );
@@ -254,8 +256,41 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
       expect(failDetail.status).toBe(JOB_LOG_STATUSES.FAILED);
       expect(failDetail.errorStack).toBeTruthy();
       expect(failDetail.errorStack).not.toContain("my-raw-secret-123");
+      expect(failDetail.errorStack).not.toContain("json-secret-999");
       expect(failDetail.errorStack).not.toContain("abc999xyz");
+      expect(failDetail.errorStack).not.toContain("redis-pw-888");
       expect(failDetail.errorStack).toContain(REDACTED_VALUE);
+
+      // Pagination, handlerKey, date range, keyword ILIKE escaping, and detail 403/404 checks
+      const page1Res = await logViewer.request(
+        `/api/monitor/job-logs?jobId=${failJob.id}&page=1&pageSize=1`,
+      );
+      const page2Res = await logViewer.request(
+        `/api/monitor/job-logs?jobId=${failJob.id}&page=2&pageSize=1`,
+      );
+      const page1 = (await page1Res.json()) as { items: Array<{ id: number }>; total: number };
+      const page2 = (await page2Res.json()) as { items: Array<{ id: number }>; total: number };
+      expect(page1.total).toBe(2);
+      expect(page1.items).toHaveLength(1);
+      expect(page2.items).toHaveLength(1);
+      expect(page1.items[0]!.id).toBeGreaterThan(page2.items[0]!.id);
+
+      const byHandlerRes = await logViewer.request(
+        `/api/monitor/job-logs?handlerKey=${encodeURIComponent("test.always-fail")}&startedFrom=${encodeURIComponent(new Date(Date.now() - 60_000).toISOString())}&startedTo=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}`,
+      );
+      expect(byHandlerRes.status).toBe(200);
+      expect(((await byHandlerRes.json()) as { total: number }).total).toBe(2);
+
+      const escapedLikeRes = await logViewer.request(
+        `/api/monitor/job-logs?keyword=${encodeURIComponent("%")}`,
+      );
+      expect(escapedLikeRes.status).toBe(200);
+      expect(((await escapedLikeRes.json()) as { total: number }).total).toBe(0);
+
+      expect(
+        (await noPerm.request(`/api/monitor/job-logs/${failLogsBody.items[0]!.id}`)).status,
+      ).toBe(403);
+      expect((await logViewer.request("/api/monitor/job-logs/999999")).status).toBe(404);
 
       // Final failure callback must fire exactly ONCE (only after retry exhaustion)
       expect(finalFailures.filter((event) => event.jobId === failJob.id)).toHaveLength(1);
@@ -289,19 +324,37 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
         .where(eq(schema.sysJobLogs.jobId, timeoutJob.id));
       expect(timeoutLogs[0]?.resultSummary).toMatch(/超时|timed out/i);
 
-      // 4. Multi-replica single execution: enable a 1-second 6-field Cron Scheduled Job across TWO workers,
-      // wait for at least 1 scheduled tick, immediately pause, and verify log count === execution count (zero duplicates)
+      // 4. Multi-replica single execution (non-tautological): register a 1-shot BullMQ Job Scheduler (`limit: 1`)
+      // with TWO active Workers and verify BOTH replicaRunCount === 1 AND sys_job_logs count === 1
       replicaRunCount = 0;
       const dedupJobRes = await admin.json("/api/monitor/jobs", "POST", {
         name: "双副本定时防重测试",
         jobGroup: "ops",
         handlerKey: "test.count-once",
-        cronExpression: "*/1 * * * * *",
-        status: SCHEDULED_JOB_STATUSES.ENABLED,
+        cronExpression: "0 5 * * *",
+        status: SCHEDULED_JOB_STATUSES.PAUSED,
         retryAttempts: 1,
       });
       expect(dedupJobRes.status).toBe(201);
       const dedupJob = (await dedupJobRes.json()) as { id: number };
+
+      const queue = harness.scheduledJobsQueue.getQueue();
+      await queue.upsertJobScheduler(
+        `test-dedup-oneshot:${dedupJob.id}`,
+        { every: 100, limit: 1 },
+        {
+          name: "test.count-once",
+          data: {
+            jobId: dedupJob.id,
+            jobName: "双副本定时防重测试",
+            handlerKey: "test.count-once",
+            payload: {},
+            triggerType: JOB_TRIGGER_TYPES.SCHEDULED,
+            timeoutMs: 5_000,
+          },
+          opts: { attempts: 1 },
+        },
+      );
 
       await waitForCondition(async () => {
         const rows = await harness.db
@@ -314,25 +367,44 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
             row.status === JOB_LOG_STATUSES.SUCCESS,
         );
       }, 10_000);
-
-      expect(
-        (
-          await admin.json(`/api/monitor/jobs/${dedupJob.id}/status`, "PATCH", {
-            status: SCHEDULED_JOB_STATUSES.PAUSED,
-          })
-        ).status,
-      ).toBe(200);
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await new Promise((resolve) => setTimeout(resolve, 400));
 
       const scheduledLogs = await harness.db
         .select()
         .from(schema.sysJobLogs)
         .where(eq(schema.sysJobLogs.jobId, dedupJob.id));
-      expect(scheduledLogs.length).toBeGreaterThanOrEqual(1);
-      expect(scheduledLogs.every((row) => row.triggerType === JOB_TRIGGER_TYPES.SCHEDULED)).toBe(
-        true,
+      expect(scheduledLogs).toHaveLength(1);
+      expect(scheduledLogs[0]?.triggerType).toBe(JOB_TRIGGER_TYPES.SCHEDULED);
+      expect(replicaRunCount).toBe(1);
+
+      // 4b. Unregistered handlerKey enqueued directly fails immediately without retries (UnrecoverableError)
+      await queue.add(
+        "unregistered.shell",
+        {
+          jobId: dedupJob.id,
+          jobName: "非法直推作业",
+          handlerKey: "unregistered.shell",
+          payload: {},
+          triggerType: JOB_TRIGGER_TYPES.MANUAL,
+          timeoutMs: 5_000,
+        },
+        { attempts: 3, backoff: { type: "fixed", delay: 100 } },
       );
-      expect(replicaRunCount).toBe(scheduledLogs.length);
+
+      await waitForCondition(async () => {
+        const rows = await harness.db
+          .select()
+          .from(schema.sysJobLogs)
+          .where(eq(schema.sysJobLogs.handlerKey, "unregistered.shell"));
+        return rows.some((row) => row.status === JOB_LOG_STATUSES.FAILED);
+      }, 10_000);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const unregisteredLogs = await harness.db
+        .select()
+        .from(schema.sysJobLogs)
+        .where(eq(schema.sysJobLogs.handlerKey, "unregistered.shell"));
+      expect(unregisteredLogs).toHaveLength(1);
+      expect(unregisteredLogs[0]?.resultSummary).toContain("未注册的白名单处理器");
 
       // 5. Verify Audit Log recorded manual trigger
       const runAudits = await harness.db

@@ -138,6 +138,29 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
   return walk(value, 0);
 }
 
+const QUOTED_KV_PATTERN =
+  /(["'])([A-Za-z0-9_.-]{2,64})\1(\s*:\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,}\]]+)/g;
+const PLAIN_KV_PATTERN =
+  /\b([A-Za-z][A-Za-z0-9_.-]{1,63})(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/g;
+const BEARER_PATTERN = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
+const URI_CREDENTIALS_PATTERN = /(\b[a-z][a-z0-9+.-]*:\/\/)([^/\s:@]*):([^/\s@]+)@/gi;
+
+/**
+ * Redacts credentials and sensitive key-value pairs inside free-form text (error messages,
+ * stack traces, log summaries) using the shared `isSensitiveKey` catalog as the single source of truth.
+ */
+export function redactSensitiveText(raw: string): string {
+  return raw
+    .replace(URI_CREDENTIALS_PATTERN, `$1$2:${REDACTED_VALUE}@`)
+    .replace(BEARER_PATTERN, `$1${REDACTED_VALUE}`)
+    .replace(QUOTED_KV_PATTERN, (match, quote: string, key: string, sep: string) =>
+      isSensitiveKey(key) ? `${quote}${key}${quote}${sep}"${REDACTED_VALUE}"` : match,
+    )
+    .replace(PLAIN_KV_PATTERN, (match, key: string, sep: string) =>
+      isSensitiveKey(key) ? `${key}${sep}${REDACTED_VALUE}` : match,
+    );
+}
+
 /**
  * Normalizes a phone number string by trimming and removing common separators (` `, `-`, `(`, `)`).
  * Preserves an optional leading `+` for international E.164 format.

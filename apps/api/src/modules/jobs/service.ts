@@ -33,6 +33,48 @@ import type {
   UpdateScheduledJobInput,
 } from "./schema";
 
+const JOB_LOG_BASE_SELECT = {
+  id: schema.sysJobLogs.id,
+  jobId: schema.sysJobLogs.jobId,
+  jobName: schema.sysJobs.name,
+  jobGroup: schema.sysJobs.jobGroup,
+  handlerKey: schema.sysJobLogs.handlerKey,
+  triggerType: schema.sysJobLogs.triggerType,
+  status: schema.sysJobLogs.status,
+  durationMs: schema.sysJobLogs.durationMs,
+  resultSummary: schema.sysJobLogs.resultSummary,
+  startedAt: schema.sysJobLogs.startedAt,
+  finishedAt: schema.sysJobLogs.finishedAt,
+} as const;
+
+function serializeJobLogRow(row: {
+  id: number;
+  jobId: number;
+  jobName: string | null;
+  jobGroup: string | null;
+  handlerKey: string;
+  triggerType: JobLogItemDto["triggerType"];
+  status: JobLogItemDto["status"];
+  durationMs: number | null;
+  resultSummary: string | null;
+  startedAt: Date;
+  finishedAt: Date | null;
+}): JobLogItemDto {
+  return {
+    id: row.id,
+    jobId: row.jobId,
+    jobName: row.jobName ?? null,
+    jobGroup: row.jobGroup ?? null,
+    handlerKey: row.handlerKey,
+    triggerType: row.triggerType,
+    status: row.status,
+    durationMs: row.durationMs,
+    resultSummary: row.resultSummary,
+    startedAt: row.startedAt.toISOString(),
+    finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+  };
+}
+
 function toJobAuditSnapshot(row: schema.ScheduledJobRow) {
   return {
     id: row.id,
@@ -522,19 +564,7 @@ export function createScheduledJobService(deps: {
           .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
           .where(whereClause),
         db
-          .select({
-            id: schema.sysJobLogs.id,
-            jobId: schema.sysJobLogs.jobId,
-            jobName: schema.sysJobs.name,
-            jobGroup: schema.sysJobs.jobGroup,
-            handlerKey: schema.sysJobLogs.handlerKey,
-            triggerType: schema.sysJobLogs.triggerType,
-            status: schema.sysJobLogs.status,
-            durationMs: schema.sysJobLogs.durationMs,
-            resultSummary: schema.sysJobLogs.resultSummary,
-            startedAt: schema.sysJobLogs.startedAt,
-            finishedAt: schema.sysJobLogs.finishedAt,
-          })
+          .select(JOB_LOG_BASE_SELECT)
           .from(schema.sysJobLogs)
           .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
           .where(whereClause)
@@ -544,19 +574,7 @@ export function createScheduledJobService(deps: {
       ]);
 
       return {
-        items: rows.map((row) => ({
-          id: row.id,
-          jobId: row.jobId,
-          jobName: row.jobName ?? null,
-          jobGroup: row.jobGroup ?? null,
-          handlerKey: row.handlerKey,
-          triggerType: row.triggerType,
-          status: row.status,
-          durationMs: row.durationMs,
-          resultSummary: row.resultSummary,
-          startedAt: row.startedAt.toISOString(),
-          finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
-        })),
+        items: rows.map(serializeJobLogRow),
         total: Number(totalRows[0]?.value ?? 0),
         page: input.page,
         pageSize: input.pageSize,
@@ -566,18 +584,8 @@ export function createScheduledJobService(deps: {
     async getJobLogById(id: number): Promise<JobLogDetailDto> {
       const [row] = await db
         .select({
-          id: schema.sysJobLogs.id,
-          jobId: schema.sysJobLogs.jobId,
-          jobName: schema.sysJobs.name,
-          jobGroup: schema.sysJobs.jobGroup,
-          handlerKey: schema.sysJobLogs.handlerKey,
-          triggerType: schema.sysJobLogs.triggerType,
-          status: schema.sysJobLogs.status,
-          durationMs: schema.sysJobLogs.durationMs,
-          resultSummary: schema.sysJobLogs.resultSummary,
+          ...JOB_LOG_BASE_SELECT,
           errorStack: schema.sysJobLogs.errorStack,
-          startedAt: schema.sysJobLogs.startedAt,
-          finishedAt: schema.sysJobLogs.finishedAt,
         })
         .from(schema.sysJobLogs)
         .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
@@ -589,18 +597,8 @@ export function createScheduledJobService(deps: {
       }
 
       return {
-        id: row.id,
-        jobId: row.jobId,
-        jobName: row.jobName ?? null,
-        jobGroup: row.jobGroup ?? null,
-        handlerKey: row.handlerKey,
-        triggerType: row.triggerType,
-        status: row.status,
-        durationMs: row.durationMs,
-        resultSummary: row.resultSummary,
+        ...serializeJobLogRow(row),
         errorStack: row.errorStack,
-        startedAt: row.startedAt.toISOString(),
-        finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
       };
     },
 

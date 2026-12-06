@@ -165,6 +165,20 @@ export function createScheduledJobsQueueHandle(
     return queueInstance;
   }
 
+  function buildQueuePayload(
+    job: ScheduledJobSyncTarget,
+    triggerType: JobTriggerType,
+  ): ScheduledJobQueuePayload {
+    return {
+      jobId: job.id,
+      jobName: job.name,
+      handlerKey: job.handlerKey,
+      payload: job.payload ?? null,
+      triggerType,
+      timeoutMs: job.timeoutMs ?? null,
+    };
+  }
+
   return {
     queueName,
     prefix,
@@ -181,19 +195,10 @@ export function createScheduledJobsQueueHandle(
         },
         {
           name: job.handlerKey,
-          data: {
-            jobId: job.id,
-            jobName: job.name,
-            handlerKey: job.handlerKey,
-            payload: job.payload ?? null,
-            triggerType: JOB_TRIGGER_TYPES.SCHEDULED,
-            timeoutMs: job.timeoutMs ?? null,
-          },
+          data: buildQueuePayload(job, JOB_TRIGGER_TYPES.SCHEDULED),
           opts: {
             attempts: Math.max(1, job.retryAttempts),
             backoff: { type: "exponential", delay: 2_000 },
-            removeOnComplete: 500,
-            removeOnFail: 500,
           },
         },
       );
@@ -203,19 +208,10 @@ export function createScheduledJobsQueueHandle(
       const queue = getQueue();
       const added = await queue.add(
         job.handlerKey,
-        {
-          jobId: job.id,
-          jobName: job.name,
-          handlerKey: job.handlerKey,
-          payload: job.payload ?? null,
-          triggerType: JOB_TRIGGER_TYPES.MANUAL,
-          timeoutMs: job.timeoutMs ?? null,
-        },
+        buildQueuePayload(job, JOB_TRIGGER_TYPES.MANUAL),
         {
           attempts: Math.max(1, job.retryAttempts),
           backoff: { type: "exponential", delay: 1_000 },
-          removeOnComplete: 500,
-          removeOnFail: 500,
         },
       );
       return { bullJobId: String(added.id ?? "") };

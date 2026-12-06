@@ -1,5 +1,10 @@
 import { type Database, schema } from "@workspace/db";
-import { JOB_LOG_STATUSES, type JobTriggerType, REDACTED_VALUE } from "@workspace/shared";
+import {
+  DEFAULT_JOB_GROUP,
+  JOB_LOG_STATUSES,
+  type JobTriggerType,
+  redactSensitiveText,
+} from "@workspace/shared";
 import { UnrecoverableError, Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -16,14 +21,8 @@ import type { JobHandlerRegistry } from "./registry";
 const MAX_RESULT_SUMMARY_CHARS = 4_000;
 const MAX_ERROR_STACK_CHARS = 16_000;
 
-const INLINE_SECRET_PATTERN =
-  /(\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization|cookie)\b\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
-const BEARER_TOKEN_PATTERN = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
-
 export function sanitizeJobLogText(raw: string, maxChars: number): string {
-  const redacted = raw
-    .replace(INLINE_SECRET_PATTERN, `$1${REDACTED_VALUE}`)
-    .replace(BEARER_TOKEN_PATTERN, `$1${REDACTED_VALUE}`);
+  const redacted = redactSensitiveText(raw);
   if (redacted.length <= maxChars) {
     return redacted;
   }
@@ -73,8 +72,11 @@ async function runWithTimeout<T>(
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const taskPromise = Promise.resolve().then(() => task(controller.signal));
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
+      timedOut = true;
       const timeoutError = new Error(`定时任务执行超时（超过 ${timeoutMs} ms）`);
       controller.abort(timeoutError);
       reject(timeoutError);
@@ -82,10 +84,14 @@ async function runWithTimeout<T>(
   });
 
   try {
-    return await Promise.race([task(controller.signal), timeoutPromise]);
+    return await Promise.race([taskPromise, timeoutPromise]);
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);
+    }
+    if (timedOut) {
+      // Absorb late rejections from the aborted handler so Node never emits unhandledRejection.
+      void taskPromise.catch(() => undefined);
     }
   }
 }
@@ -212,7 +218,7 @@ export function createScheduledJobsWorker(
         const isFinalFailure = isUnrecoverable || attemptNumber >= maxAttempts;
 
         if (isFinalFailure && onFinalFailure) {
-          let jobGroup = "default";
+          let jobGroup: string = DEFAULT_JOB_GROUP;
           try {
             const [jobRow] = await db
               .select({ jobGroup: schema.sysJobs.jobGroup })
@@ -266,16 +272,15 @@ export function createScheduledJobsWorker(
     });
   });
 
-  let closed = false;
+  let closePromise: Promise<void> | null = null;
   return {
     worker,
     async waitUntilReady() {
       await worker.waitUntilReady();
     },
-    async close() {
-      if (closed) return;
-      closed = true;
-      await worker.close();
+    close() {
+      closePromise ??= worker.close();
+      return closePromise;
     },
   };
 }

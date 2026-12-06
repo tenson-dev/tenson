@@ -5,6 +5,7 @@ import {
   JOB_LOG_STATUS_VALUES,
   JOB_TRIGGER_TYPES,
   JOB_TRIGGER_TYPE_VALUES,
+  type JobTriggerType,
   PERMISSIONS,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
@@ -21,13 +22,20 @@ import {
 } from "@workspace/ui/components/data-table";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select";
+import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -35,27 +43,36 @@ import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
-import { evaluatePermissionGuard } from "../../../lib/authz";
+import { evaluatePermissionGuard, useHasPermission } from "../../../lib/authz";
 import { formatDateTime } from "../../../lib/date";
 import {
   defineTableSearch,
   enumFilter,
-  intRangeFilter,
   isoDateFilter,
+  positiveIntFilter,
   stringFilter,
 } from "../../../lib/table-search";
 
 type JobLogItem = ApiComponents["schemas"]["JobLogItem"];
 const EMPTY_JOB_LOGS: JobLogItem[] = [];
+const ALL_JOBS_SENTINEL = "__all__";
 
-const jobIdFilter = intRangeFilter(1, 2_147_483_647);
+const TRIGGER_TYPE_LABELS: Record<JobTriggerType, string> = {
+  [JOB_TRIGGER_TYPES.SCHEDULED]: "定时调度",
+  [JOB_TRIGGER_TYPES.MANUAL]: "手动触发",
+};
+
+const TRIGGER_TYPE_OPTIONS = JOB_TRIGGER_TYPE_VALUES.map((value) => ({
+  label: TRIGGER_TYPE_LABELS[value],
+  value,
+}));
 
 const jobLogsTableSearch = defineTableSearch({
-  sortBy: ["startedAt"] as const,
+  sortBy: [] as const,
   columnFilters: ["status", "triggerType"],
   filters: {
     keyword: stringFilter,
-    jobId: jobIdFilter,
+    jobId: positiveIntFilter,
     handlerKey: stringFilter,
     status: enumFilter(JOB_LOG_STATUS_VALUES),
     triggerType: enumFilter(JOB_TRIGGER_TYPE_VALUES),
@@ -84,12 +101,48 @@ function formatDurationMs(durationMs: number | null): string {
 function JobLogsPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { search, tableState } = jobLogsTableSearch.createControls(rawSearch, (update) => {
-    void navigate({ search: update });
-  });
+  const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
+  const { search, tableState, updateSearch } = jobLogsTableSearch.createControls(
+    rawSearch,
+    (update) => {
+      void navigate({ search: update });
+    },
+  );
 
   const [detailLogId, setDetailLogId] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  const jobsDirectoryQuery = $api.useQuery(
+    "get",
+    "/api/monitor/jobs",
+    {
+      params: { query: { page: 1, pageSize: 100 } },
+    },
+    {
+      enabled: canListJobs,
+    },
+  );
+
+  const jobSelectItems = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [
+      { value: ALL_JOBS_SENTINEL, label: "全部定时任务" },
+    ];
+    const seen = new Set<number>();
+    for (const job of jobsDirectoryQuery.data?.items ?? []) {
+      seen.add(job.id);
+      options.push({
+        value: String(job.id),
+        label: `${job.name} (${job.jobGroup})`,
+      });
+    }
+    if (search.jobId !== undefined && !seen.has(search.jobId)) {
+      options.push({
+        value: String(search.jobId),
+        label: `任务 #${search.jobId}`,
+      });
+    }
+    return options;
+  }, [jobsDirectoryQuery.data?.items, search.jobId]);
 
   const logsQuery = $api.useQuery("get", "/api/monitor/job-logs", {
     params: {
@@ -161,7 +214,7 @@ function JobLogsPage() {
         <DictBadge
           variant={row.original.triggerType === JOB_TRIGGER_TYPES.MANUAL ? "info" : "secondary"}
         >
-          {row.original.triggerType === JOB_TRIGGER_TYPES.MANUAL ? "手动触发" : "定时调度"}
+          {TRIGGER_TYPE_LABELS[row.original.triggerType]}
         </DictBadge>
       ),
     },
@@ -240,16 +293,12 @@ function JobLogsPage() {
         <div className="flex items-center gap-2">
           {search.jobId !== undefined ? (
             <Button
-              onClick={() => {
-                void navigate({
-                  search: (prev) => ({ ...prev, jobId: undefined, page: 1 }),
-                });
-              }}
+              onClick={() => updateSearch({ jobId: undefined, page: 1 })}
               size="sm"
               type="button"
               variant="outline"
             >
-              当前仅看任务 #{search.jobId}（清除筛选）
+              清除任务 #{search.jobId} 筛选
             </Button>
           ) : null}
           <Button
@@ -279,7 +328,6 @@ function JobLogsPage() {
         loading={logsQuery.isPending}
         manualFiltering
         manualPagination
-        manualSorting
         rowCount={logsQuery.data?.total ?? 0}
         {...tableState}
       >
@@ -289,6 +337,37 @@ function JobLogsPage() {
               aria-label="搜索任务名称、处理器或执行摘要"
               placeholder="搜索任务名称、处理器或执行摘要…"
             />
+            {canListJobs ? (
+              <Select
+                items={jobSelectItems}
+                onValueChange={(next) => {
+                  if (!next || next === ALL_JOBS_SENTINEL) {
+                    updateSearch({ jobId: undefined, page: 1 });
+                    return;
+                  }
+                  const parsed = Number.parseInt(next, 10);
+                  if (Number.isInteger(parsed) && parsed > 0) {
+                    updateSearch({ jobId: parsed, page: 1 });
+                  }
+                }}
+                value={search.jobId !== undefined ? String(search.jobId) : ALL_JOBS_SENTINEL}
+              >
+                <SelectTrigger
+                  aria-label="按定时任务筛选"
+                  className="w-48 border-input bg-background text-xs"
+                  size="sm"
+                >
+                  <SelectValue placeholder="全部定时任务" />
+                </SelectTrigger>
+                <SelectContent>
+                  {jobSelectItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
             <DataTableDictionaryFilter
               code={DICT_CODES.JOB_STATUS}
               columnId="status"
@@ -296,10 +375,7 @@ function JobLogsPage() {
             />
             <DataTableFacetedFilter
               columnId="triggerType"
-              options={[
-                { label: "定时调度", value: JOB_TRIGGER_TYPES.SCHEDULED },
-                { label: "手动触发", value: JOB_TRIGGER_TYPES.MANUAL },
-              ]}
+              options={TRIGGER_TYPE_OPTIONS}
               selectionMode="single"
               showCounts={false}
               title="触发方式"
@@ -307,13 +383,10 @@ function JobLogsPage() {
             <LogDateRangeFilter
               endAt={search.startedTo}
               onChange={(patch) => {
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    page: 1,
-                    startedFrom: patch.startAt,
-                    startedTo: patch.endAt,
-                  }),
+                updateSearch({
+                  page: 1,
+                  startedFrom: patch.startAt,
+                  startedTo: patch.endAt,
                 });
               }}
               startAt={search.startedFrom}
@@ -359,9 +432,7 @@ function JobLogsPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground">触发方式：</span>
-                    <span>
-                      {detail.triggerType === JOB_TRIGGER_TYPES.MANUAL ? "手动触发" : "定时调度"}
-                    </span>
+                    <span>{TRIGGER_TYPE_LABELS[detail.triggerType]}</span>
                   </div>
                   <div>
                     <span className="text-muted-foreground">开始时间：</span>

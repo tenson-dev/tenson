@@ -7,6 +7,7 @@ import {
   normalizePhoneNumber,
   REDACTED_VALUE,
   redactSensitiveData,
+  redactSensitiveText,
 } from "./redaction";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
@@ -112,5 +113,19 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
       envName: "DATABASE_PASSWORD",
       envValue: REDACTED_VALUE,
     });
+  });
+
+  it("redacts inline credentials, JSON sensitive fields, Bearer tokens, and URI passwords in free-form text", () => {
+    const raw =
+      'Failed connect redis://:redis_secret@127.0.0.1:6379 postgres://admin:pg_pass@db/app {"password": "json_secret", "name": "ok"} Authorization: Bearer tok.123.xyz api_key=key_999';
+    const redacted = redactSensitiveText(raw);
+
+    expect(redacted).not.toContain("redis_secret");
+    expect(redacted).not.toContain("pg_pass");
+    expect(redacted).not.toContain("json_secret");
+    expect(redacted).not.toContain("tok.123.xyz");
+    expect(redacted).not.toContain("key_999");
+    expect(redacted).toContain('"name": "ok"');
+    expect(redacted).toContain(REDACTED_VALUE);
   });
 });
