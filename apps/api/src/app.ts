@@ -6,17 +6,13 @@ import {
   DEFAULT_TRUSTED_PROXIES,
   extractClientIp,
 } from "@workspace/auth/server";
-import {
-  createDb,
-  createFieldCryptoKeyRing,
-  type Database,
-  type FieldCryptoKeyRing,
-} from "@workspace/db";
+import { createDb, type Database, type FieldCryptoKeyRing } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import { secureHeaders } from "hono/secure-headers";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 
+import { resolveFieldCryptoKeyRing } from "./env";
 import { resolveHttpError } from "./lib/errors";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import { createApiRuntime } from "./lib/runtime";
@@ -35,9 +31,6 @@ import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import { createUsersRoute } from "./modules/users/route";
 
-const FALLBACK_NON_PROD_ENCRYPTION_KEY =
-  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
 export interface AppDeps {
   pool: Pool;
   db?: Database;
@@ -54,17 +47,7 @@ export function createApp(deps: AppDeps) {
   const app = createOpenAPIApp();
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
-  const fieldCryptoKeyRing =
-    deps.fieldCryptoKeyRing ??
-    (() => {
-      if (process.env.NODE_ENV === "production") {
-        throw new Error("fieldCryptoKeyRing is required when NODE_ENV=production");
-      }
-      return createFieldCryptoKeyRing({
-        primaryVersion: "v1",
-        primaryKeyHex: FALLBACK_NON_PROD_ENCRYPTION_KEY,
-      });
-    })();
+  const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
   const runtime = createApiRuntime({
     db,

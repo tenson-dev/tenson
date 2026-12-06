@@ -1,5 +1,9 @@
 import { findInvalidTrustedProxyCidrs } from "@workspace/auth/server";
-import { parseLegacyEncryptionKeys } from "@workspace/db";
+import {
+  createFieldCryptoKeyRing,
+  type FieldCryptoKeyRing,
+  parseLegacyEncryptionKeys,
+} from "@workspace/db";
 import { z } from "zod";
 
 const DEV_PLACEHOLDER_ENCRYPTION_KEY =
@@ -177,4 +181,34 @@ export function parseEnv(raw: Record<string, string | undefined>): ApiEnv {
     throw new Error(`Invalid API environment configuration: ${issues}`);
   }
   return result.data;
+}
+
+export function createFieldCryptoKeyRingFromEnv(
+  env: Pick<
+    ApiEnv,
+    | "FIELD_ENCRYPTION_KEY"
+    | "FIELD_ENCRYPTION_KEY_VERSION"
+    | "FIELD_ENCRYPTION_LEGACY_KEYS"
+    | "BLIND_INDEX_KEY"
+  >,
+): FieldCryptoKeyRing {
+  return createFieldCryptoKeyRing({
+    primaryVersion: env.FIELD_ENCRYPTION_KEY_VERSION,
+    primaryKeyHex: env.FIELD_ENCRYPTION_KEY,
+    legacyKeys: parseLegacyEncryptionKeys(env.FIELD_ENCRYPTION_LEGACY_KEYS),
+    blindIndexKeyHex: env.BLIND_INDEX_KEY || undefined,
+  });
+}
+
+export function resolveFieldCryptoKeyRing(override?: FieldCryptoKeyRing): FieldCryptoKeyRing {
+  if (override) {
+    return override;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("fieldCryptoKeyRing is required when NODE_ENV=production");
+  }
+  return createFieldCryptoKeyRing({
+    primaryVersion: "v1",
+    primaryKeyHex: DEV_PLACEHOLDER_ENCRYPTION_KEY,
+  });
 }

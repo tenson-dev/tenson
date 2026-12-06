@@ -36,4 +36,11 @@ export {
 export { migrateDatabase } from "./migrate";
 export type { AuditLogPayload } from "./schema/audit-logs";
 export * as schema from "./schema/index";
+export {
+  createEncryptedSearchableField,
+  type CreateEncryptedSearchableFieldOptions,
+  type EncryptedSearchableField,
+  type SealedFieldValue,
+  SearchableFieldValidationError,
+} from "./searchable-field";
 export { seedRbacCore, type SeedRbacCoreResult } from "./seed";
