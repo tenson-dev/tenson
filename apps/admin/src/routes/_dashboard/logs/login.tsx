@@ -21,7 +21,23 @@ const EMPTY_LOGIN_LOGS: LoginLogItem[] = [];
 
 function toLocalDateInputValue(iso: string | undefined): string {
   if (!iso) return "";
-  return iso.slice(0, 10);
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function toLocalDayBoundaryIso(dateValue: string, edge: "start" | "end"): string | undefined {
+  const parts = dateValue.split("-").map((part) => Number.parseInt(part, 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return undefined;
+  const [year, month, day] = parts as [number, number, number];
+  const localDate =
+    edge === "start"
+      ? new Date(year, month - 1, day, 0, 0, 0, 0)
+      : new Date(year, month - 1, day, 23, 59, 59, 999);
+  return Number.isNaN(localDate.getTime()) ? undefined : localDate.toISOString();
 }
 
 export const Route = createFileRoute("/_dashboard/logs/login")({
@@ -207,7 +223,7 @@ function LoginLogsPage() {
                 const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  startAt: value ? `${value}T00:00:00.000Z` : undefined,
+                  startAt: value ? toLocalDayBoundaryIso(value, "start") : undefined,
                 });
               }}
               type="date"
@@ -220,7 +236,7 @@ function LoginLogsPage() {
                 const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  endAt: value ? `${value}T23:59:59.999Z` : undefined,
+                  endAt: value ? toLocalDayBoundaryIso(value, "end") : undefined,
                 });
               }}
               type="date"

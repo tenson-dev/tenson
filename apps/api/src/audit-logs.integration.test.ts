@@ -80,6 +80,23 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     });
     expect(updateConfigRes.status).toBe(200);
 
+    // Failed PATCH on a built-in sensitive config MUST ALSO never leak configValue into sys_audit_logs
+    const builtinSecret = "BuiltinApiSecret#409";
+    const builtinConfigRes = await adminSession.json("/api/configs", "POST", {
+      configKey: "aws.api.key",
+      name: "AWS API Key",
+      configValue: "InitialAwsKey#1",
+      isBuiltin: true,
+    });
+    expect(builtinConfigRes.status).toBe(201);
+    const builtinConfig = (await builtinConfigRes.json()) as { id: number };
+
+    const failedPatchRes = await adminSession.json(`/api/configs/${builtinConfig.id}`, "PATCH", {
+      isBuiltin: false,
+      configValue: builtinSecret,
+    });
+    expect(failedPatchRes.status).toBe(409);
+
     // 6. Create & rename a Department (core entity Diff)
     const createDeptRes = await adminSession.json("/api/departments", "POST", {
       parentId: harness.seeded!.rootDepartment.id,
@@ -106,6 +123,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     expect(serializedAll).not.toContain(resetSecret);
     expect(serializedAll).not.toContain(smtpSecret);
     expect(serializedAll).not.toContain(updatedSmtpSecret);
+    expect(serializedAll).not.toContain(builtinSecret);
 
     // Verify Role update Diff via GET /api/logs/audit + GET /api/logs/audit/{id}
     const listRes = await adminSession.request("/api/logs/audit?action=system:role:update");
@@ -138,8 +156,10 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       REDACTED_VALUE,
     );
 
-    // Verify Config update log has configValue redacted in request, before, and after
-    const configUpdateLog = allLogs.find((row) => row.action === "system:config:update");
+    // Verify Config update log (200) has configValue redacted in request, before, and after
+    const configUpdateLog = allLogs.find(
+      (row) => row.action === "system:config:update" && row.statusCode === 200,
+    );
     expect(configUpdateLog).toBeDefined();
     expect((configUpdateLog?.payload?.request as { configValue?: string })?.configValue).toBe(
       REDACTED_VALUE,
@@ -148,6 +168,15 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       REDACTED_VALUE,
     );
     expect((configUpdateLog?.payload?.after as { configValue?: string })?.configValue).toBe(
+      REDACTED_VALUE,
+    );
+
+    // Verify failed Config update log (409) ALSO redacted request.configValue
+    const failedConfigUpdateLog = allLogs.find(
+      (row) => row.action === "system:config:update" && row.statusCode === 409,
+    );
+    expect(failedConfigUpdateLog).toBeDefined();
+    expect((failedConfigUpdateLog?.payload?.request as { configValue?: string })?.configValue).toBe(
       REDACTED_VALUE,
     );
 
@@ -178,7 +207,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
 
     const targetRes = await adminSession.json("/api/users", "POST", {
       username: "impersonated_worker",
-      name: "被模拟员工",
+      name: "被模拟用户",
       email: "impersonated_worker@example.com",
       password: "WorkerPassword123!",
       deptId: harness.seeded!.rootDepartment.id,

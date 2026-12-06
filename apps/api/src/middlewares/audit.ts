@@ -114,16 +114,20 @@ export function createAuditMiddlewareFactory(
         const rawPayload: Record<string, unknown> = {};
         if (rawRequestBody !== undefined) {
           if (
-            diff?.meta?.sensitiveConfigValue === true &&
             typeof rawRequestBody === "object" &&
             rawRequestBody !== null &&
             !Array.isArray(rawRequestBody) &&
             "configValue" in rawRequestBody
           ) {
-            rawPayload.request = {
-              ...(rawRequestBody as Record<string, unknown>),
-              configValue: REDACTED_VALUE,
-            };
+            const bodyRecord = rawRequestBody as Record<string, unknown>;
+            // Fail-closed: if `configValue` is patched without a sibling `configKey` (e.g. failed
+            // PATCH /api/configs/{id} before service inspection), redact unless explicitly marked non-sensitive.
+            const mustRedactConfigValue =
+              diff?.meta?.sensitiveConfigValue === true ||
+              (!("configKey" in bodyRecord) && diff?.meta?.sensitiveConfigValue !== false);
+            rawPayload.request = mustRedactConfigValue
+              ? { ...bodyRecord, configValue: REDACTED_VALUE }
+              : bodyRecord;
           } else {
             rawPayload.request = rawRequestBody;
           }

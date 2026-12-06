@@ -258,6 +258,10 @@ export function createConfigService(db: Database, redis: Redis) {
         }
 
         const nextKey = input.configKey !== undefined ? input.configKey.trim() : undefined;
+        const isSensitiveConfig =
+          isSensitiveKey(locked.configKey) || (nextKey !== undefined && isSensitiveKey(nextKey));
+        // Emit sensitivity flag BEFORE any validation/conflict throws so audit redaction never leaks secrets.
+        onAuditDiff?.({ meta: { sensitiveConfigValue: isSensitiveConfig } });
 
         if (locked.isBuiltin) {
           if (nextKey !== undefined && nextKey !== locked.configKey) {
@@ -305,9 +309,6 @@ export function createConfigService(db: Database, redis: Redis) {
       onAuditDiff?.({
         before: toConfigAuditSnapshot(result.previous),
         after: toConfigAuditSnapshot(result.saved),
-        ...(isSensitiveKey(result.previous.configKey) || isSensitiveKey(result.saved.configKey)
-          ? { meta: { sensitiveConfigValue: true } }
-          : {}),
       });
       return hydrateConfig(result.saved);
     },

@@ -85,11 +85,15 @@ export function parseTableSearchParams(
       ? parsedStatusCode
       : undefined;
   const startAt =
-    typeof record.startAt === "string" && record.startAt.trim().length > 0
+    typeof record.startAt === "string" &&
+    record.startAt.trim().length > 0 &&
+    !Number.isNaN(Date.parse(record.startAt.trim()))
       ? record.startAt.trim()
       : undefined;
   const endAt =
-    typeof record.endAt === "string" && record.endAt.trim().length > 0
+    typeof record.endAt === "string" &&
+    record.endAt.trim().length > 0 &&
+    !Number.isNaN(Date.parse(record.endAt.trim()))
       ? record.endAt.trim()
       : undefined;
 

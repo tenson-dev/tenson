@@ -130,7 +130,7 @@ export function createLogsService(db: Database) {
             path: schema.sysAuditLogs.path,
             durationMs: schema.sysAuditLogs.durationMs,
             statusCode: schema.sysAuditLogs.statusCode,
-            payload: schema.sysAuditLogs.payload,
+            hasDiff: sql<boolean>`COALESCE(${schema.sysAuditLogs.payload} ?| ARRAY['before', 'after'], false)`,
             ip: schema.sysAuditLogs.ip,
             createdAt: schema.sysAuditLogs.createdAt,
           })
@@ -159,7 +159,7 @@ export function createLogsService(db: Database) {
           durationMs: row.durationMs,
           statusCode: row.statusCode,
           ip: row.ip,
-          hasDiff: hasAuditDiff(row.payload),
+          hasDiff: Boolean(row.hasDiff),
           createdAt: row.createdAt.toISOString(),
         })),
         total: Number(totalResult[0]?.total ?? 0),

@@ -30,7 +30,23 @@ function getStatusVariant(statusCode: number) {
 
 function toLocalDateInputValue(iso: string | undefined): string {
   if (!iso) return "";
-  return iso.slice(0, 10);
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function toLocalDayBoundaryIso(dateValue: string, edge: "start" | "end"): string | undefined {
+  const parts = dateValue.split("-").map((part) => Number.parseInt(part, 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return undefined;
+  const [year, month, day] = parts as [number, number, number];
+  const localDate =
+    edge === "start"
+      ? new Date(year, month - 1, day, 0, 0, 0, 0)
+      : new Date(year, month - 1, day, 23, 59, 59, 999);
+  return Number.isNaN(localDate.getTime()) ? undefined : localDate.toISOString();
 }
 
 export const Route = createFileRoute("/_dashboard/logs/audit")({
@@ -260,6 +276,28 @@ function AuditLogsPage() {
               type="search"
             />
             <select
+              aria-label="按响应状态码筛选"
+              className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10);
+                updateSearch({
+                  page: 1,
+                  statusCode: Number.isInteger(parsed) ? parsed : undefined,
+                });
+              }}
+              value={search.statusCode !== undefined ? String(search.statusCode) : ""}
+            >
+              <option value="">全部状态码</option>
+              <option value="200">200 成功</option>
+              <option value="201">201 创建成功</option>
+              <option value="400">400 参数错误</option>
+              <option value="403">403 拒绝访问</option>
+              <option value="404">404 不存在</option>
+              <option value="409">409 冲突</option>
+              <option value="429">429 限流</option>
+              <option value="500">500 服务异常</option>
+            </select>
+            <select
               aria-label="是否仅看模拟登录操作"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
               onChange={(event) => {
@@ -281,7 +319,7 @@ function AuditLogsPage() {
                 const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  startAt: value ? `${value}T00:00:00.000Z` : undefined,
+                  startAt: value ? toLocalDayBoundaryIso(value, "start") : undefined,
                 });
               }}
               type="date"
@@ -294,7 +332,7 @@ function AuditLogsPage() {
                 const value = event.target.value;
                 updateSearch({
                   page: 1,
-                  endAt: value ? `${value}T23:59:59.999Z` : undefined,
+                  endAt: value ? toLocalDayBoundaryIso(value, "end") : undefined,
                 });
               }}
               type="date"

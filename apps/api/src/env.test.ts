@@ -30,21 +30,48 @@ describe("Spec 05-01 — API startup environment encryption key validation", () 
     expect(parsed.BLIND_INDEX_KEY).toHaveLength(64);
   });
 
-  it("rejects example placeholder encryption key in production and malformed legacy keys", () => {
+  it("rejects example placeholder keys in production, missing blind index key on rotation/production, and never echoes raw secrets", () => {
     expect(() =>
       parseEnv({
         ...BASE_ENV,
         NODE_ENV: "production",
         CAPTCHA_PROVIDER: "none",
         FIELD_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
       }),
     ).toThrow(/placeholder/i);
 
+    // Production requires explicit BLIND_INDEX_KEY
     expect(() =>
       parseEnv({
         ...BASE_ENV,
-        FIELD_ENCRYPTION_LEGACY_KEYS: "bad-format",
+        NODE_ENV: "production",
+        CAPTCHA_PROVIDER: "none",
       }),
-    ).toThrow(/FIELD_ENCRYPTION_LEGACY_KEYS/);
+    ).toThrow(/BLIND_INDEX_KEY/);
+
+    // Rotating FIELD_ENCRYPTION_KEY without explicit BLIND_INDEX_KEY is rejected
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        FIELD_ENCRYPTION_KEY_VERSION: "v2",
+        FIELD_ENCRYPTION_LEGACY_KEYS:
+          "v1:2222222222222222222222222222222222222222222222222222222222222222",
+      }),
+    ).toThrow(/BLIND_INDEX_KEY/);
+
+    // Malformed legacy entry MUST NOT echo the raw secret key in the error message
+    const leakedSecret = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    let caughtMessage = "";
+    try {
+      parseEnv({
+        ...BASE_ENV,
+        FIELD_ENCRYPTION_LEGACY_KEYS: leakedSecret,
+      });
+    } catch (error) {
+      caughtMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(caughtMessage).toContain("FIELD_ENCRYPTION_LEGACY_KEYS");
+    expect(caughtMessage).not.toContain(leakedSecret);
   });
 });

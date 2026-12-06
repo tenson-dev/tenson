@@ -1,6 +1,6 @@
 # Spec 05: 操作审计日志、高敏字段加密与接口安全防线
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 03-org-tree-and-rbac-datascope, 04-system-dictionaries-configs-notices
 **Related ADRs:** ADR-0001, ADR-0003, ADR-0004
 

@@ -77,6 +77,7 @@ function UsersPage() {
         pageSize: search.pageSize,
         ...(search.deptId !== undefined ? { deptId: search.deptId } : {}),
         ...(search.keyword ? { keyword: search.keyword } : {}),
+        ...(search.phone ? { phone: search.phone } : {}),
         ...(search.status === "active" || search.status === "disabled"
           ? { status: search.status }
           : {}),

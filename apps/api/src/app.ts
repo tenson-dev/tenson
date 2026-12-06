@@ -190,7 +190,7 @@ export function createApp(deps: AppDeps) {
     return apiSecureHeaders(c, next);
   });
 
-  app.use("/api/auth/config", publicRateLimit);
+  app.use("/api/auth-config", publicRateLimit);
 
   // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
   app.use("/api/auth/*", async (c, next) => {

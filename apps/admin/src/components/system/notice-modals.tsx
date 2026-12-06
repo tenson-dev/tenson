@@ -61,8 +61,9 @@ export function NoticeFormDialog({
     event.preventDefault();
     const ok = editing
       ? await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.PATCH("/api/notices/{id}", {
+              headers: { "Idempotency-Key": idempotencyKey },
               params: { path: { id: editing.id } },
               body: {
                 title: title.trim(),
@@ -77,8 +78,9 @@ export function NoticeFormDialog({
           },
         )
       : await action.run(
-          () =>
+          ({ idempotencyKey }) =>
             apiFetchClient.POST("/api/notices", {
+              headers: { "Idempotency-Key": idempotencyKey },
               body: {
                 title: title.trim(),
                 noticeType,

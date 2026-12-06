@@ -43,13 +43,14 @@ function parseHexKey(hex: string, label: string): Buffer {
 function assertValidVersion(version: string): string {
   const trimmed = version.trim();
   if (!KEY_VERSION_PATTERN.test(trimmed)) {
-    throw new FieldCryptoError(`Invalid encryption key version "${version}" (expected e.g. v1)`);
+    throw new FieldCryptoError('Invalid encryption key version (expected format "v<N>", e.g. v1)');
   }
   return trimmed;
 }
 
 /**
  * Parses comma-separated legacy key definitions `"v1:<64-hex>,v2:<64-hex>"` into a validated map.
+ * Never echoes raw entry values in error messages to avoid leaking key material into logs.
  */
 export function parseLegacyEncryptionKeys(raw: string | undefined): Record<string, string> {
   if (!raw || raw.trim().length === 0) {
@@ -57,13 +58,15 @@ export function parseLegacyEncryptionKeys(raw: string | undefined): Record<strin
   }
 
   const parsed: Record<string, string> = {};
+  let entryIndex = 0;
   for (const segment of raw.split(",")) {
+    entryIndex += 1;
     const entry = segment.trim();
     if (!entry) continue;
     const colonIndex = entry.indexOf(":");
     if (colonIndex <= 0) {
       throw new FieldCryptoError(
-        `Invalid legacy encryption key entry "${entry}" (expected "v<N>:<64-hex>")`,
+        `Invalid legacy encryption key entry #${entryIndex} (expected "v<N>:<64-hex>")`,
       );
     }
     const version = assertValidVersion(entry.slice(0, colonIndex));
@@ -92,6 +95,11 @@ export function createFieldCryptoKeyRing(
   if (options.legacyKeys) {
     for (const [rawVersion, keyHex] of Object.entries(options.legacyKeys)) {
       const version = assertValidVersion(rawVersion);
+      if (version === currentVersion) {
+        throw new FieldCryptoError(
+          `Legacy field encryption key version "${version}" collides with primary version`,
+        );
+      }
       keys[version] = parseHexKey(keyHex, `Legacy field encryption key (${version})`);
     }
   }

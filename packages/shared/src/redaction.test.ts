@@ -62,6 +62,9 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
   it("normalizes, validates, and masks domestic and international phone numbers", () => {
     expect(isSensitiveKey("phoneMasked")).toBe(false);
     expect(isSensitiveKey("phone")).toBe(true);
+    expect(isSensitiveKey("contactPhone")).toBe(true);
+    expect(isSensitiveKey("aws.api.key")).toBe(true);
+    expect(isSensitiveKey("jwt.private.key")).toBe(true);
     expect(normalizePhoneNumber(" 138-1234-8888 ")).toBe("13812348888");
     expect(normalizePhoneNumber("+86 (138) 1234-8888")).toBe("+8613812348888");
     expect(isValidPhoneNumber("13812348888")).toBe(true);

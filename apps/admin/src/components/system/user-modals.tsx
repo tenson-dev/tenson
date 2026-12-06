@@ -257,8 +257,9 @@ export function EditUserDialog({
       return;
     }
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.PATCH("/api/users/{id}", {
+          headers: { "Idempotency-Key": idempotencyKey },
           params: { path: { id: target.id } },
           body: {
             name: name.trim(),
@@ -428,8 +429,9 @@ export function ResetPasswordDialog({
     event.preventDefault();
     if (!target) return;
     const ok = await action.run(
-      () =>
+      ({ idempotencyKey }) =>
         apiFetchClient.POST("/api/users/{id}/reset-password", {
+          headers: { "Idempotency-Key": idempotencyKey },
           params: { path: { id: target.id } },
           body: { newPassword },
         }),

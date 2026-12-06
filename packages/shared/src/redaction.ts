@@ -44,12 +44,12 @@ const SENSITIVE_KEY_SUBSTRINGS = [
   "authorization",
   "cookie",
   "credential",
-  "phoneencrypted",
-  "phonehash",
+  "phone",
+  "mobile",
 ];
 
 function normalizeKeyForRedaction(key: string): string {
-  return key.toLowerCase().replace(/[-_\s]/g, "");
+  return key.toLowerCase().replace(/[-_.\s]/g, "");
 }
 
 export function isSensitiveKey(key: string): boolean {

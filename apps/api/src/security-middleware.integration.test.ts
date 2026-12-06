@@ -99,6 +99,11 @@ describe("Spec 05-04 — Security Headers, Redis Tiered Rate Limiting & Atomic I
     const thirdBody = (await third.json()) as { code: string };
     expect(thirdBody.code).toBe(ERROR_CODES.RATE_LIMITED);
 
+    // Public /api/auth-config also emits standard RateLimit headers
+    const authConfigRes = await harness.app.request("/api/auth-config");
+    expect(authConfigRes.status).toBe(200);
+    expect(authConfigRes.headers.get("ratelimit-limit")).toBe("30");
+
     // Different authenticated User still has their own clean bucket (per-userId isolation!)
     const operatorSession = await harness.signIn("rate_limit_operator", "OperatorPassword123!");
     const operatorRes = await operatorSession.request(`/api/users/${targetUser.id}/phone`);
