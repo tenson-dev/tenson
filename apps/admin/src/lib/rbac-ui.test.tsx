@@ -41,10 +41,21 @@ describe("Spec 03-03 — RBAC menu filtering, <Can>, and /403 route permission g
       "system-departments",
       "system-roles",
       "system-users",
+      "system-dictionaries",
+      "system-configs",
+      "system-notices",
     ]);
     expect(
       flattenAuthorizedMenus(ADMIN_MENU_TREE, makeAuthz({ isSuperAdmin: true })).map((i) => i.to),
-    ).toEqual(["/", "/system/departments", "/system/roles", "/system/users"]);
+    ).toEqual([
+      "/",
+      "/system/departments",
+      "/system/roles",
+      "/system/users",
+      "/system/dictionaries",
+      "/system/configs",
+      "/system/notices",
+    ]);
   });
 
   it("renders <Can> children strictly according to effective permissions and mode", () => {

@@ -1,11 +1,19 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { bigint, pgTable, text } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { checkDatabaseHealth, createDb, createDbPool, ltree } from "./index";
+import {
+  checkDatabaseHealth,
+  createDb,
+  createDbPool,
+  ltree,
+  migrateDatabase,
+  schema,
+  seedRbacCore,
+} from "./index";
 
 const sampleNodes = pgTable("test_ltree_nodes", {
   id: bigint("id", { mode: "number" }).primaryKey(),
@@ -90,5 +98,111 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       { id: 10, path: "1.10" },
       { id: 102, path: "1.10.102" },
     ]);
+  });
+
+  it("applies Spec 04 migrations, enforces DB constraints, and preserves operator edits across seedRbacCore re-runs", async () => {
+    await migrateDatabase(db);
+
+    const firstSeed = await seedRbacCore(db);
+    expect(firstSeed.seededDictionaryCount).toBe(5);
+    expect(firstSeed.seededConfigCount).toBe(3);
+
+    const [commonStatusDict] = await db
+      .select()
+      .from(schema.sysDictTypes)
+      .where(eq(schema.sysDictTypes.code, "sys_common_status"))
+      .limit(1);
+    expect(commonStatusDict).toBeDefined();
+
+    // Enforce unique (dict_type_id, value)
+    await expect(
+      db.insert(schema.sysDictData).values({
+        dictTypeId: commonStatusDict!.id,
+        label: "重复启用",
+        value: "active",
+      }),
+    ).rejects.toThrow();
+
+    // Enforce partial unique index sys_dict_data_single_default_uidx (at most one is_default = true)
+    await expect(
+      db.insert(schema.sysDictData).values({
+        dictTypeId: commonStatusDict!.id,
+        label: "第二个默认项",
+        value: "extra_default",
+        isDefault: true,
+      }),
+    ).rejects.toThrow();
+
+    // Simulate operator switching default item and deleting seeded `active` item, then re-seeding
+    await db
+      .delete(schema.sysDictData)
+      .where(
+        and(
+          eq(schema.sysDictData.dictTypeId, commonStatusDict!.id),
+          eq(schema.sysDictData.value, "active"),
+        ),
+      );
+    await db
+      .update(schema.sysDictData)
+      .set({ isDefault: true })
+      .where(
+        and(
+          eq(schema.sysDictData.dictTypeId, commonStatusDict!.id),
+          eq(schema.sysDictData.value, "disabled"),
+        ),
+      );
+
+    await seedRbacCore(db);
+
+    const afterReseedItems = await db
+      .select()
+      .from(schema.sysDictData)
+      .where(eq(schema.sysDictData.dictTypeId, commonStatusDict!.id));
+    expect(
+      afterReseedItems.map((item) => ({ value: item.value, isDefault: item.isDefault })),
+    ).toEqual([{ value: "disabled", isDefault: true }]);
+
+    // Enforce sys_configs unique config_key and sys_notice_reads composite PK
+    await expect(
+      db.insert(schema.sysConfigs).values({
+        configKey: "sys.name",
+        name: "重复键",
+        configValue: "duplicate",
+      }),
+    ).rejects.toThrow();
+
+    await db.insert(schema.user).values({
+      id: "notice_test_user",
+      name: "Notice Reader",
+      email: "notice_reader@example.com",
+      emailVerified: true,
+    });
+    const [notice] = await db
+      .insert(schema.sysNotices)
+      .values({
+        title: "维护通知",
+        noticeType: "notice",
+        content: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Planned maintenance" }] },
+          ],
+        },
+        status: "published",
+        createdBy: "notice_test_user",
+      })
+      .returning();
+    expect(notice).toBeDefined();
+
+    await db.insert(schema.sysNoticeReads).values({
+      noticeId: notice!.id,
+      userId: "notice_test_user",
+    });
+    await expect(
+      db.insert(schema.sysNoticeReads).values({
+        noticeId: notice!.id,
+        userId: "notice_test_user",
+      }),
+    ).rejects.toThrow();
   });
 });

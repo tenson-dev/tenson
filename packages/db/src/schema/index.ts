@@ -1,6 +1,22 @@
 export { account, session, user, verification } from "./auth";
+export { sysConfigs, type NewSystemConfigRow, type SystemConfigRow } from "./configs";
 export { sysDepartments, type DepartmentRow, type NewDepartmentRow } from "./departments";
+export {
+  sysDictData,
+  sysDictTypes,
+  type DictItemRow,
+  type DictTypeRow,
+  type NewDictItemRow,
+  type NewDictTypeRow,
+} from "./dictionaries";
 export { sysLoginLogs, type LoginLogRow, type NewLoginLogRow } from "./login-logs";
+export {
+  sysNoticeReads,
+  sysNotices,
+  type NewNoticeRow,
+  type NoticeReadRow,
+  type NoticeRow,
+} from "./notices";
 export {
   dataScopeEnum,
   permissionTypeEnum,

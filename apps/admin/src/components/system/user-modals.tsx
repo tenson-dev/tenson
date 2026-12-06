@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { apiFetchClient } from "../../lib/api";
@@ -52,7 +52,7 @@ export function CreateUserDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!deptId) {
       toast.error("新增用户必须选择归属部门");
@@ -230,7 +230,7 @@ export function EditUserDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!target) return;
     if (!deptId) {
@@ -369,7 +369,7 @@ export function ResetPasswordDialog({
     };
   }, []);
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!target) return;
     const ok = await action.run(

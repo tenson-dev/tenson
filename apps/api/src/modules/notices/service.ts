@@ -1,0 +1,564 @@
+import { type Database, schema } from "@workspace/db";
+import {
+  extractRichTextPlainText,
+  hasMeaningfulRichTextContent,
+  NOTICE_STATUSES,
+  type NoticeStatus,
+  type NoticeType,
+  type RichTextDoc,
+  RichTextValidationError,
+  validateAndSanitizeRichTextDoc,
+} from "@workspace/shared";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
+
+import { DomainError } from "../../lib/errors";
+import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
+
+const EXCERPT_MAX_LENGTH = 160;
+
+function sanitizeRichTextOrThrow(doc: unknown): RichTextDoc {
+  try {
+    return validateAndSanitizeRichTextDoc(doc);
+  } catch (err) {
+    if (err instanceof RichTextValidationError) {
+      throw DomainError.badRequest(err.message);
+    }
+    throw err;
+  }
+}
+
+function buildExcerpt(doc: RichTextDoc): string {
+  const plain = extractRichTextPlainText(doc);
+  if (plain.length <= EXCERPT_MAX_LENGTH) {
+    return plain;
+  }
+  return `${plain.slice(0, EXCERPT_MAX_LENGTH).trimEnd()}…`;
+}
+
+export interface ListNoticesInput {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  noticeType?: NoticeType;
+  status?: NoticeStatus;
+  sortBy: "id" | "title" | "publishedAt" | "createdAt" | "updatedAt";
+  sortOrder: "asc" | "desc";
+}
+
+export interface ListInboxNoticesInput {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  noticeType?: NoticeType;
+  unreadOnly?: boolean;
+}
+
+export interface CreateNoticeInput {
+  title: string;
+  noticeType: NoticeType;
+  content: RichTextDoc;
+}
+
+export interface UpdateNoticeInput {
+  title?: string;
+  noticeType?: NoticeType;
+  content?: RichTextDoc;
+}
+
+export function createNoticeService(db: Database) {
+  async function countUnreadPublished(
+    userId: string,
+    executor: Pick<Database, "select"> = db,
+  ): Promise<number> {
+    const [result] = await executor
+      .select({ total: count() })
+      .from(schema.sysNotices)
+      .leftJoin(
+        schema.sysNoticeReads,
+        and(
+          eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
+          eq(schema.sysNoticeReads.userId, userId),
+        ),
+      )
+      .where(
+        and(
+          eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+          isNull(schema.sysNoticeReads.noticeId),
+        ),
+      );
+    return Number(result?.total ?? 0);
+  }
+
+  async function hydrateNotice(row: schema.NoticeRow): Promise<NoticeItemDto> {
+    const [authorRows, readCountRows] = await Promise.all([
+      row.createdBy
+        ? db
+            .select({ name: schema.user.name })
+            .from(schema.user)
+            .where(eq(schema.user.id, row.createdBy))
+            .limit(1)
+        : Promise.resolve([]),
+      db
+        .select({ total: count() })
+        .from(schema.sysNoticeReads)
+        .where(eq(schema.sysNoticeReads.noticeId, row.id)),
+    ]);
+
+    return {
+      id: row.id,
+      title: row.title,
+      noticeType: row.noticeType,
+      content: row.content,
+      status: row.status,
+      publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+      createdBy: row.createdBy,
+      createdByName: authorRows[0]?.name ?? null,
+      readCount: Number(readCountRows[0]?.total ?? 0),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  return {
+    async listAdmin(input: ListNoticesInput) {
+      const conditions = [];
+      if (input.keyword && input.keyword.trim().length > 0) {
+        const pattern = `%${input.keyword.trim()}%`;
+        conditions.push(ilike(schema.sysNotices.title, pattern));
+      }
+      if (input.noticeType) {
+        conditions.push(eq(schema.sysNotices.noticeType, input.noticeType));
+      }
+      if (input.status) {
+        conditions.push(eq(schema.sysNotices.status, input.status));
+      }
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const orderExpr =
+        input.sortBy === "publishedAt"
+          ? input.sortOrder === "asc"
+            ? sql`${schema.sysNotices.publishedAt} ASC NULLS LAST`
+            : sql`${schema.sysNotices.publishedAt} DESC NULLS LAST`
+          : (() => {
+              const sortColumn =
+                input.sortBy === "title"
+                  ? schema.sysNotices.title
+                  : input.sortBy === "createdAt"
+                    ? schema.sysNotices.createdAt
+                    : input.sortBy === "id"
+                      ? schema.sysNotices.id
+                      : schema.sysNotices.updatedAt;
+              return input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+            })();
+
+      const [totalResult, rows] = await Promise.all([
+        db.select({ total: count() }).from(schema.sysNotices).where(whereClause),
+        db
+          .select({
+            id: schema.sysNotices.id,
+            title: schema.sysNotices.title,
+            noticeType: schema.sysNotices.noticeType,
+            content: schema.sysNotices.content,
+            status: schema.sysNotices.status,
+            publishedAt: schema.sysNotices.publishedAt,
+            createdBy: schema.sysNotices.createdBy,
+            createdByName: schema.user.name,
+            createdAt: schema.sysNotices.createdAt,
+            updatedAt: schema.sysNotices.updatedAt,
+          })
+          .from(schema.sysNotices)
+          .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
+          .where(whereClause)
+          .orderBy(orderExpr, desc(schema.sysNotices.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+
+      const readCountByNotice = new Map<number, number>();
+      if (rows.length > 0) {
+        const counts = await db
+          .select({
+            noticeId: schema.sysNoticeReads.noticeId,
+            readCount: count(schema.sysNoticeReads.userId),
+          })
+          .from(schema.sysNoticeReads)
+          .where(
+            inArray(
+              schema.sysNoticeReads.noticeId,
+              rows.map((row) => row.id),
+            ),
+          )
+          .groupBy(schema.sysNoticeReads.noticeId);
+
+        for (const entry of counts) {
+          readCountByNotice.set(entry.noticeId, Number(entry.readCount));
+        }
+      }
+
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          noticeType: row.noticeType,
+          content: row.content,
+          status: row.status,
+          publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+          createdBy: row.createdBy,
+          createdByName: row.createdByName ?? null,
+          readCount: readCountByNotice.get(row.id) ?? 0,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        })),
+        total: Number(totalResult[0]?.total ?? 0),
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    },
+
+    async getAdminById(id: number): Promise<NoticeItemDto> {
+      const [row] = await db
+        .select()
+        .from(schema.sysNotices)
+        .where(eq(schema.sysNotices.id, id))
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("通知公告不存在");
+      }
+
+      return hydrateNotice(row);
+    },
+
+    async create(input: CreateNoticeInput, actorUserId: string | null): Promise<NoticeItemDto> {
+      const sanitizedContent = sanitizeRichTextOrThrow(input.content);
+      const [created] = await db
+        .insert(schema.sysNotices)
+        .values({
+          title: input.title.trim(),
+          noticeType: input.noticeType,
+          content: sanitizedContent,
+          status: NOTICE_STATUSES.DRAFT,
+          publishedAt: null,
+          createdBy: actorUserId,
+        })
+        .returning();
+
+      if (!created) {
+        throw new Error("Failed to insert notice");
+      }
+
+      return hydrateNotice(created);
+    },
+
+    async update(id: number, input: UpdateNoticeInput): Promise<NoticeItemDto> {
+      const sanitizedContent =
+        input.content !== undefined ? sanitizeRichTextOrThrow(input.content) : undefined;
+
+      const updated = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysNotices)
+          .where(eq(schema.sysNotices.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+
+        if (
+          locked.status === NOTICE_STATUSES.PUBLISHED &&
+          sanitizedContent !== undefined &&
+          !hasMeaningfulRichTextContent(sanitizedContent)
+        ) {
+          throw DomainError.badRequest("已发布的通知公告正文不能为空");
+        }
+
+        const [saved] = await tx
+          .update(schema.sysNotices)
+          .set({
+            ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+            ...(input.noticeType !== undefined ? { noticeType: input.noticeType } : {}),
+            ...(sanitizedContent !== undefined ? { content: sanitizedContent } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.sysNotices.id, locked.id))
+          .returning();
+
+        if (!saved) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+        return saved;
+      });
+
+      return hydrateNotice(updated);
+    },
+
+    async publish(id: number): Promise<NoticeItemDto> {
+      const published = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysNotices)
+          .where(eq(schema.sysNotices.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+
+        if (!hasMeaningfulRichTextContent(locked.content)) {
+          throw DomainError.badRequest("公告正文不能为空，请补充内容后再发布");
+        }
+
+        if (locked.status === NOTICE_STATUSES.PUBLISHED) {
+          return locked;
+        }
+
+        const now = new Date();
+        const [saved] = await tx
+          .update(schema.sysNotices)
+          .set({
+            status: NOTICE_STATUSES.PUBLISHED,
+            publishedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(schema.sysNotices.id, locked.id))
+          .returning();
+
+        if (!saved) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+        return saved;
+      });
+
+      return hydrateNotice(published);
+    },
+
+    async revoke(id: number): Promise<NoticeItemDto> {
+      const revoked = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysNotices)
+          .where(eq(schema.sysNotices.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+
+        if (locked.status === NOTICE_STATUSES.DRAFT) {
+          return locked;
+        }
+
+        const [saved] = await tx
+          .update(schema.sysNotices)
+          .set({
+            status: NOTICE_STATUSES.DRAFT,
+            publishedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.sysNotices.id, locked.id))
+          .returning();
+
+        if (!saved) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+        return saved;
+      });
+
+      return hydrateNotice(revoked);
+    },
+
+    async remove(id: number): Promise<{ deleted: true; id: number }> {
+      await db.transaction(async (tx) => {
+        const deleted = await tx
+          .delete(schema.sysNotices)
+          .where(eq(schema.sysNotices.id, id))
+          .returning({ id: schema.sysNotices.id });
+
+        if (deleted.length === 0) {
+          throw DomainError.notFound("通知公告不存在");
+        }
+      });
+
+      return { deleted: true, id };
+    },
+
+    async listInbox(userId: string, input: ListInboxNoticesInput) {
+      const conditions = [eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED)];
+      if (input.keyword && input.keyword.trim().length > 0) {
+        conditions.push(ilike(schema.sysNotices.title, `%${input.keyword.trim()}%`));
+      }
+      if (input.noticeType) {
+        conditions.push(eq(schema.sysNotices.noticeType, input.noticeType));
+      }
+      if (input.unreadOnly) {
+        conditions.push(isNull(schema.sysNoticeReads.noticeId));
+      }
+
+      const whereClause = and(...conditions);
+
+      const [totalResult, unreadCount, rows] = await Promise.all([
+        db
+          .select({ total: count() })
+          .from(schema.sysNotices)
+          .leftJoin(
+            schema.sysNoticeReads,
+            and(
+              eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
+              eq(schema.sysNoticeReads.userId, userId),
+            ),
+          )
+          .where(whereClause),
+        countUnreadPublished(userId),
+        db
+          .select({
+            id: schema.sysNotices.id,
+            title: schema.sysNotices.title,
+            noticeType: schema.sysNotices.noticeType,
+            content: schema.sysNotices.content,
+            publishedAt: schema.sysNotices.publishedAt,
+            createdByName: schema.user.name,
+            readAt: schema.sysNoticeReads.readAt,
+          })
+          .from(schema.sysNotices)
+          .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
+          .leftJoin(
+            schema.sysNoticeReads,
+            and(
+              eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
+              eq(schema.sysNoticeReads.userId, userId),
+            ),
+          )
+          .where(whereClause)
+          .orderBy(desc(schema.sysNotices.publishedAt), desc(schema.sysNotices.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+
+      const items: NoticeInboxItemDto[] = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        noticeType: row.noticeType,
+        excerpt: buildExcerpt(row.content),
+        publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+        createdByName: row.createdByName ?? null,
+        isRead: row.readAt !== null,
+        readAt: row.readAt ? row.readAt.toISOString() : null,
+      }));
+
+      return {
+        items,
+        total: Number(totalResult[0]?.total ?? 0),
+        unreadCount,
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    },
+
+    async getInboxById(userId: string, id: number): Promise<NoticeInboxDetailDto> {
+      const [row] = await db
+        .select({
+          id: schema.sysNotices.id,
+          title: schema.sysNotices.title,
+          noticeType: schema.sysNotices.noticeType,
+          content: schema.sysNotices.content,
+          publishedAt: schema.sysNotices.publishedAt,
+          createdByName: schema.user.name,
+          readAt: schema.sysNoticeReads.readAt,
+        })
+        .from(schema.sysNotices)
+        .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
+        .leftJoin(
+          schema.sysNoticeReads,
+          and(
+            eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
+            eq(schema.sysNoticeReads.userId, userId),
+          ),
+        )
+        .where(
+          and(
+            eq(schema.sysNotices.id, id),
+            eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("通知公告不存在或尚未发布");
+      }
+
+      return {
+        id: row.id,
+        title: row.title,
+        noticeType: row.noticeType,
+        content: row.content,
+        publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+        createdByName: row.createdByName ?? null,
+        isRead: row.readAt !== null,
+        readAt: row.readAt ? row.readAt.toISOString() : null,
+      };
+    },
+
+    async markInboxRead(
+      userId: string,
+      id: number,
+    ): Promise<{ noticeId: number; read: true; readAt: string; unreadCount: number }> {
+      const { readAt, unreadCount } = await db.transaction(async (tx) => {
+        const [publishedNotice] = await tx
+          .select({ id: schema.sysNotices.id })
+          .from(schema.sysNotices)
+          .where(
+            and(
+              eq(schema.sysNotices.id, id),
+              eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+            ),
+          )
+          .for("share")
+          .limit(1);
+
+        if (!publishedNotice) {
+          throw DomainError.notFound("通知公告不存在或尚未发布");
+        }
+
+        await tx
+          .insert(schema.sysNoticeReads)
+          .values({
+            noticeId: publishedNotice.id,
+            userId,
+          })
+          .onConflictDoNothing({
+            target: [schema.sysNoticeReads.noticeId, schema.sysNoticeReads.userId],
+          });
+
+        const [readRecord] = await tx
+          .select({ readAt: schema.sysNoticeReads.readAt })
+          .from(schema.sysNoticeReads)
+          .where(
+            and(
+              eq(schema.sysNoticeReads.noticeId, publishedNotice.id),
+              eq(schema.sysNoticeReads.userId, userId),
+            ),
+          )
+          .limit(1);
+
+        const remainingUnread = await countUnreadPublished(userId, tx);
+        return {
+          readAt: readRecord?.readAt ?? new Date(),
+          unreadCount: remainingUnread,
+        };
+      });
+
+      return {
+        noticeId: id,
+        read: true,
+        readAt: readAt.toISOString(),
+        unreadCount,
+      };
+    },
+  };
+}
+
+export type NoticeService = ReturnType<typeof createNoticeService>;

@@ -1,0 +1,502 @@
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import { Button } from "@workspace/ui/components/button";
+import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { useEffect, useRef, useState } from "react";
+
+import { Can } from "../../../components/can";
+import { DictTag } from "../../../components/dict-tag";
+import {
+  type DictDataItem,
+  DictItemFormDialog,
+  DictTypeFormDialog,
+  type DictTypeItem,
+} from "../../../components/system/dictionary-modals";
+import { $api, apiFetchClient } from "../../../lib/api";
+import { useApiAction } from "../../../lib/api-action";
+import { evaluatePermissionGuard } from "../../../lib/authz";
+import { DICT_LOOKUP_INVALIDATE_KEY } from "../../../lib/dict";
+
+const EMPTY_TYPES: DictTypeItem[] = [];
+const EMPTY_ITEMS: DictDataItem[] = [];
+
+type DictDeleteTarget =
+  | { kind: "type"; target: DictTypeItem }
+  | { kind: "item"; dictTypeId: number; target: DictDataItem };
+
+export const Route = createFileRoute("/_dashboard/system/dictionaries")({
+  validateSearch: (search: Record<string, unknown>): { keyword?: string; typeId?: number } => {
+    const rawKeyword = typeof search.keyword === "string" ? search.keyword.trim() : "";
+    const rawTypeId = Number(search.typeId);
+    return {
+      ...(rawKeyword.length > 0 ? { keyword: rawKeyword } : {}),
+      ...(Number.isInteger(rawTypeId) && rawTypeId > 0 ? { typeId: rawTypeId } : {}),
+    };
+  },
+  beforeLoad: ({ context }) => {
+    const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.SYSTEM_DICT_LIST);
+    if (!decision.allowed) {
+      throw redirect({ to: decision.redirectTo });
+    }
+  },
+  component: DictionariesPage,
+});
+
+function DictionariesPage() {
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const keyword = search.keyword ?? "";
+
+  const typesQuery = $api.useQuery("get", "/api/dictionaries", {
+    params: {
+      query: {
+        page: 1,
+        pageSize: 100,
+        ...(keyword ? { keyword } : {}),
+      },
+    },
+  });
+
+  const dictTypes = typesQuery.data?.items ?? EMPTY_TYPES;
+  const selectedType = dictTypes.find((item) => item.id === search.typeId) ?? dictTypes[0] ?? null;
+
+  const itemsQuery = $api.useQuery(
+    "get",
+    "/api/dictionaries/{typeId}/items",
+    {
+      params: { path: { typeId: selectedType?.id ?? 0 } },
+    },
+    {
+      enabled: Boolean(selectedType),
+    },
+  );
+
+  const dictItems = selectedType ? (itemsQuery.data?.items ?? EMPTY_ITEMS) : EMPTY_ITEMS;
+
+  const [typeDialogOpen, setTypeDialogOpen] = useState(false);
+  const [editingType, setEditingType] = useState<DictTypeItem | null>(null);
+  const [itemDialogOpen, setItemDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<DictDataItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DictDeleteTarget | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const deleteAction = useApiAction();
+  const refreshAction = useApiAction();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const handleRefreshCache = async () => {
+    await refreshAction.run(() => apiFetchClient.POST("/api/dictionaries/refresh-cache"), {
+      fallbackError: "刷新字典缓存失败",
+      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 字典缓存`,
+      invalidateKeys: [DICT_LOOKUP_INVALIDATE_KEY],
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+
+    if (deleteTarget.kind === "type") {
+      const target = deleteTarget.target;
+      const ok = await deleteAction.run(
+        () =>
+          apiFetchClient.DELETE("/api/dictionaries/{id}", {
+            params: { path: { id: target.id } },
+          }),
+        {
+          fallbackError: "删除字典失败",
+          successMessage: `已删除字典「${target.name}」`,
+          invalidateKeys: [["get", "/api/dictionaries"], DICT_LOOKUP_INVALIDATE_KEY],
+        },
+      );
+      if (ok && mountedRef.current) {
+        setDeleteOpen(false);
+        if (search.typeId === target.id) {
+          void navigate({ search: keyword ? { keyword } : {} });
+        }
+      }
+      return;
+    }
+
+    const { dictTypeId, target } = deleteTarget;
+    const ok = await deleteAction.run(
+      () =>
+        apiFetchClient.DELETE("/api/dictionaries/{typeId}/items/{itemId}", {
+          params: { path: { typeId: dictTypeId, itemId: target.id } },
+        }),
+      {
+        fallbackError: "删除字典项失败",
+        successMessage: `已删除字典项「${target.label}」`,
+        invalidateKeys: [
+          ["get", "/api/dictionaries"],
+          ["get", "/api/dictionaries/{typeId}/items"],
+          DICT_LOOKUP_INVALIDATE_KEY,
+        ],
+      },
+    );
+    if (ok && mountedRef.current) {
+      setDeleteOpen(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight">数据字典</h1>
+          <p className="text-xs text-muted-foreground">
+            统一管理系统枚举分类与状态标签，写操作自动精准失效 Redis <code>dict:type:*</code> 缓存。
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Can permission={PERMISSIONS.SYSTEM_DICT_REFRESH}>
+            <Button
+              disabled={refreshAction.pending}
+              onClick={() => {
+                void handleRefreshCache();
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {refreshAction.pending ? "刷新中..." : "刷新缓存"}
+            </Button>
+          </Can>
+          <Can permission={PERMISSIONS.SYSTEM_DICT_CREATE}>
+            <Button
+              onClick={() => {
+                setEditingType(null);
+                setTypeDialogOpen(true);
+              }}
+              size="sm"
+            >
+              新增字典
+            </Button>
+          </Can>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <aside className="space-y-3 rounded-xl border bg-card p-4">
+          <form
+            className="flex items-center gap-2"
+            key={keyword}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const formData = new FormData(event.currentTarget);
+              const raw = formData.get("keyword");
+              const nextKeyword = typeof raw === "string" ? raw.trim() : "";
+              void navigate({ search: nextKeyword ? { keyword: nextKeyword } : {} });
+            }}
+          >
+            <input
+              aria-label="搜索字典名称或编码"
+              className="h-8 flex-1 rounded-lg border border-input bg-background px-2.5 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              defaultValue={keyword}
+              name="keyword"
+              placeholder="搜索字典名称或编码..."
+              type="search"
+            />
+            <Button size="xs" type="submit" variant="outline">
+              搜索
+            </Button>
+          </form>
+
+          <div className="max-h-[560px] space-y-1.5 overflow-y-auto">
+            {typesQuery.isPending ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                正在加载字典列表...
+              </div>
+            ) : typesQuery.isError ? (
+              <div className="space-y-2 py-8 text-center text-xs text-destructive">
+                <p>加载字典列表失败</p>
+                <Button
+                  onClick={() => void typesQuery.refetch()}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  重试
+                </Button>
+              </div>
+            ) : dictTypes.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">暂无匹配字典</div>
+            ) : (
+              dictTypes.map((dict) => {
+                const isSelected = selectedType?.id === dict.id;
+                return (
+                  <div
+                    className={
+                      isSelected
+                        ? "rounded-lg border border-primary/40 bg-primary/5 p-2.5 transition-colors"
+                        : "rounded-lg border border-transparent p-2.5 transition-colors hover:border-border hover:bg-muted/40"
+                    }
+                    key={dict.id}
+                  >
+                    <button
+                      aria-current={isSelected ? "true" : undefined}
+                      className="flex w-full items-start justify-between gap-2 text-left"
+                      onClick={() => {
+                        void navigate({
+                          search: {
+                            ...(keyword ? { keyword } : {}),
+                            typeId: dict.id,
+                          },
+                        });
+                      }}
+                      type="button"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="truncate text-sm font-medium">{dict.name}</div>
+                        <code className="block truncate text-[11px] text-muted-foreground">
+                          {dict.code}
+                        </code>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <DictTag code={DICT_CODES.COMMON_STATUS} value={dict.status} />
+                        <span className="text-[11px] text-muted-foreground">
+                          {dict.itemCount} 项
+                        </span>
+                      </div>
+                    </button>
+
+                    <div className="mt-2 flex items-center justify-end gap-1 border-t border-border/50 pt-1.5">
+                      <Can permission={PERMISSIONS.SYSTEM_DICT_UPDATE}>
+                        <Button
+                          onClick={() => {
+                            setEditingType(dict);
+                            setTypeDialogOpen(true);
+                          }}
+                          size="xs"
+                          type="button"
+                          variant="ghost"
+                        >
+                          编辑
+                        </Button>
+                      </Can>
+                      <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
+                        <Button
+                          onClick={() => {
+                            setDeleteTarget({ kind: "type", target: dict });
+                            setDeleteOpen(true);
+                          }}
+                          size="xs"
+                          type="button"
+                          variant="destructive"
+                        >
+                          删除
+                        </Button>
+                      </Can>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        <section className="space-y-4 rounded-xl border bg-card p-5">
+          {selectedType ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-semibold">{selectedType.name}</h2>
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      {selectedType.code}
+                    </code>
+                    <DictTag code={DICT_CODES.COMMON_STATUS} value={selectedType.status} />
+                  </div>
+                  {selectedType.remark ? (
+                    <p className="text-xs text-muted-foreground">{selectedType.remark}</p>
+                  ) : null}
+                </div>
+
+                <Can permission={PERMISSIONS.SYSTEM_DICT_CREATE}>
+                  <Button
+                    onClick={() => {
+                      setEditingItem(null);
+                      setItemDialogOpen(true);
+                    }}
+                    size="sm"
+                    type="button"
+                  >
+                    新增字典项
+                  </Button>
+                </Can>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="border-b bg-muted/60 text-xs font-medium text-muted-foreground">
+                    <tr>
+                      <th className="px-3.5 py-2.5">显示标签</th>
+                      <th className="px-3.5 py-2.5">字典值</th>
+                      <th className="px-3.5 py-2.5">排序</th>
+                      <th className="px-3.5 py-2.5">默认</th>
+                      <th className="px-3.5 py-2.5">状态</th>
+                      <th className="px-3.5 py-2.5">备注</th>
+                      <th className="px-3.5 py-2.5 text-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {itemsQuery.isPending ? (
+                      <tr>
+                        <td
+                          className="px-4 py-10 text-center text-sm text-muted-foreground"
+                          colSpan={7}
+                        >
+                          正在加载字典项...
+                        </td>
+                      </tr>
+                    ) : itemsQuery.isError ? (
+                      <tr>
+                        <td
+                          aria-label="加载字典项失败"
+                          className="px-4 py-10 text-center text-sm text-destructive"
+                          colSpan={7}
+                        >
+                          加载字典项失败
+                          <div className="mt-2">
+                            <Button
+                              onClick={() => void itemsQuery.refetch()}
+                              size="xs"
+                              type="button"
+                              variant="outline"
+                            >
+                              重试
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : dictItems.length === 0 ? (
+                      <tr>
+                        <td
+                          className="px-4 py-10 text-center text-sm text-muted-foreground"
+                          colSpan={7}
+                        >
+                          当前字典暂无字典项，点击右上角「新增字典项」添加。
+                        </td>
+                      </tr>
+                    ) : (
+                      dictItems.map((item) => (
+                        <tr className="transition-colors hover:bg-muted/40" key={item.id}>
+                          <td className="px-3.5 py-2.5">
+                            <DictBadge variant={item.tagVariant}>{item.label}</DictBadge>
+                          </td>
+                          <td className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
+                            {item.value}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                            {item.sortOrder}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-xs">
+                            {item.isDefault ? (
+                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+                                默认
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </td>
+                          <td className="px-3.5 py-2.5">
+                            <DictTag code={DICT_CODES.COMMON_STATUS} value={item.status} />
+                          </td>
+                          <td className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                            {item.remark ?? "-"}
+                          </td>
+                          <td aria-label="字典项操作" className="px-3.5 py-2.5">
+                            <div className="flex items-center justify-end gap-1">
+                              <Can permission={PERMISSIONS.SYSTEM_DICT_UPDATE}>
+                                <Button
+                                  onClick={() => {
+                                    setEditingItem(item);
+                                    setItemDialogOpen(true);
+                                  }}
+                                  size="xs"
+                                  type="button"
+                                  variant="ghost"
+                                >
+                                  编辑
+                                </Button>
+                              </Can>
+                              <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
+                                <Button
+                                  onClick={() => {
+                                    setDeleteTarget({
+                                      kind: "item",
+                                      dictTypeId: selectedType.id,
+                                      target: item,
+                                    });
+                                    setDeleteOpen(true);
+                                  }}
+                                  size="xs"
+                                  type="button"
+                                  variant="destructive"
+                                >
+                                  删除
+                                </Button>
+                              </Can>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <div className="py-16 text-center text-sm text-muted-foreground">
+              请先从左侧选择一个字典，或新建一个字典分类。
+            </div>
+          )}
+        </section>
+      </div>
+
+      <DictTypeFormDialog
+        editing={editingType}
+        key={typeDialogOpen ? `dict-type-${editingType?.id ?? "create"}` : "dict-type-closed"}
+        onOpenChange={setTypeDialogOpen}
+        open={typeDialogOpen}
+      />
+
+      <DictItemFormDialog
+        dictType={selectedType}
+        editing={editingItem}
+        key={
+          itemDialogOpen
+            ? `dict-item-${selectedType?.id ?? 0}-${editingItem?.id ?? "create"}`
+            : "dict-item-closed"
+        }
+        onOpenChange={setItemDialogOpen}
+        open={itemDialogOpen}
+      />
+
+      <ConfirmDialog
+        confirmText="确认删除"
+        description={
+          deleteTarget?.kind === "type"
+            ? `确认删除字典「${deleteTarget.target.name}」吗？若该字典下仍包含字典项，操作将被拒绝。`
+            : deleteTarget?.kind === "item"
+              ? `确认删除字典项「${deleteTarget.target.label}（${deleteTarget.target.value}）」吗？删除后对应缓存将立即失效。`
+              : undefined
+        }
+        loading={deleteAction.pending}
+        onConfirm={handleConfirmDelete}
+        onOpenChange={setDeleteOpen}
+        open={deleteOpen}
+        title={deleteTarget?.kind === "type" ? "删除字典" : "删除字典项"}
+        variant="destructive"
+      />
+    </div>
+  );
+}

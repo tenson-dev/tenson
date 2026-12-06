@@ -48,7 +48,15 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     const first = await seedSystem({ db: harness.db, auth: harness.auth });
     expect(first.createdSuperAdmin).toBe(true);
     expect(first.syncedPermissionCount).toBe(PERMISSION_CATALOG.length);
+    expect(first.seededDictionaryCount).toBe(5);
+    expect(first.seededConfigCount).toBe(3);
     expect(first.rootDepartment.path).toBe(String(first.rootDepartment.id));
+
+    // Customize a seeded System Config value to confirm re-running seed never overwrites operator edits
+    await harness.db
+      .update(schema.sysConfigs)
+      .set({ configValue: "Custom Portal" })
+      .where(eq(schema.sysConfigs.configKey, "sys.name"));
 
     // Add a custom role and assign it to the super admin user
     const [customRole] = await harness.db
@@ -61,7 +69,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
       roleId: customRole!.id,
     });
 
-    // Re-running seed must be idempotent and preserve custom bindings
+    // Re-running seed must be idempotent and preserve custom bindings & config values
     const second = await seedSystem({ db: harness.db, auth: harness.auth });
     expect(second.createdSuperAdmin).toBe(false);
     expect(second.rootDepartment.id).toBe(first.rootDepartment.id);
@@ -74,6 +82,13 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     const permCount = await harness.pool.query<{ count: string }>(
       "SELECT COUNT(*)::text AS count FROM sys_permissions",
     );
+    const dictCount = await harness.pool.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM sys_dict_types",
+    );
+    const [sysNameConfig] = await harness.db
+      .select()
+      .from(schema.sysConfigs)
+      .where(eq(schema.sysConfigs.configKey, "sys.name"));
     const userRoles = await harness.db
       .select()
       .from(schema.sysUserRoles)
@@ -81,6 +96,8 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
 
     expect(deptCount.rows[0]?.count).toBe("1");
     expect(Number(permCount.rows[0]?.count)).toBe(PERMISSION_CATALOG.length);
+    expect(Number(dictCount.rows[0]?.count)).toBe(5);
+    expect(sysNameConfig?.configValue).toBe("Custom Portal");
     expect(userRoles.map((r) => r.roleId)).toContain(customRole!.id);
     expect(userRoles.map((r) => r.roleId)).toContain(first.superAdminRole.id);
   });

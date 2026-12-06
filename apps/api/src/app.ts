@@ -15,9 +15,12 @@ import { createApiRuntime } from "./lib/runtime";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
+import { createConfigsRoute } from "./modules/configs/route";
 import { createDepartmentsRoute } from "./modules/departments/route";
+import { createDictionariesRoute } from "./modules/dictionaries/route";
 import { createHealthRoute } from "./modules/health/route";
 import { createMeRoute } from "./modules/me/route";
+import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import { createUsersRoute } from "./modules/users/route";
@@ -102,7 +105,7 @@ export function createApp(deps: AppDeps) {
   const app = createOpenAPIApp();
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
-  const runtime = createApiRuntime({ db, auth: deps.auth, authzService });
+  const runtime = createApiRuntime({ db, redis: deps.redis, auth: deps.auth, authzService });
 
   app.use("*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? randomUUID();
@@ -136,6 +139,9 @@ export function createApp(deps: AppDeps) {
   app.route("/", createMeRoute(runtime));
   app.route("/", createAuthzRoute(runtime));
   app.route("/", createDepartmentsRoute(runtime));
+  app.route("/", createDictionariesRoute(runtime));
+  app.route("/", createConfigsRoute(runtime));
+  app.route("/", createNoticesRoute(runtime));
   app.route("/", createRolesRoute(runtime));
   app.route("/", createUsersRoute(runtime));
   app.route("/", createSessionsRoute(runtime));

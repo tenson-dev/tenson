@@ -1,0 +1,158 @@
+import { z } from "@hono/zod-openapi";
+import {
+  EMPTY_RICH_TEXT_DOC,
+  NOTICE_STATUS_VALUES,
+  NOTICE_TYPE_VALUES,
+  type RichTextDoc,
+  type RichTextNode,
+} from "@workspace/shared";
+
+export const richTextMarkSchema = z
+  .object({
+    type: z.string(),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+  })
+  .openapi("RichTextMark");
+
+export const richTextNodeSchema: z.ZodType<RichTextNode> = z
+  .lazy(() =>
+    z.object({
+      type: z.string(),
+      attrs: z.record(z.string(), z.unknown()).optional(),
+      content: z.array(richTextNodeSchema).optional(),
+      marks: z.array(richTextMarkSchema).optional(),
+      text: z.string().optional(),
+    }),
+  )
+  .openapi("RichTextNode");
+
+export const richTextDocSchema: z.ZodType<RichTextDoc> = z
+  .object({
+    type: z.literal("doc"),
+    content: z.array(richTextNodeSchema).optional(),
+  })
+  .openapi("RichTextDoc");
+
+export const noticeItemSchema = z
+  .object({
+    id: z.number().int(),
+    title: z.string(),
+    noticeType: z.enum(NOTICE_TYPE_VALUES),
+    content: richTextDocSchema,
+    status: z.enum(NOTICE_STATUS_VALUES),
+    publishedAt: z.string().nullable(),
+    createdBy: z.string().nullable(),
+    createdByName: z.string().nullable(),
+    readCount: z.number().int(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi("NoticeItem");
+
+export const noticeInboxItemSchema = z
+  .object({
+    id: z.number().int(),
+    title: z.string(),
+    noticeType: z.enum(NOTICE_TYPE_VALUES),
+    excerpt: z.string(),
+    publishedAt: z.string().nullable(),
+    createdByName: z.string().nullable(),
+    isRead: z.boolean(),
+    readAt: z.string().nullable(),
+  })
+  .openapi("NoticeInboxItem");
+
+export const noticeInboxDetailSchema = z
+  .object({
+    id: z.number().int(),
+    title: z.string(),
+    noticeType: z.enum(NOTICE_TYPE_VALUES),
+    content: richTextDocSchema,
+    publishedAt: z.string().nullable(),
+    createdByName: z.string().nullable(),
+    isRead: z.boolean(),
+    readAt: z.string().nullable(),
+  })
+  .openapi("NoticeInboxDetail");
+
+export const listNoticesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  keyword: z.string().optional(),
+  noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
+  status: z.enum(NOTICE_STATUS_VALUES).optional(),
+  sortBy: z.enum(["id", "title", "publishedAt", "createdAt", "updatedAt"]).default("updatedAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export const listNoticesResponseSchema = z
+  .object({
+    items: z.array(noticeItemSchema),
+    total: z.number().int(),
+    page: z.number().int(),
+    pageSize: z.number().int(),
+  })
+  .openapi("ListNoticesResponse");
+
+export const listInboxNoticesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+  keyword: z.string().optional(),
+  noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
+  unreadOnly: z.enum(["true", "false"]).optional(),
+});
+
+export const listInboxNoticesResponseSchema = z
+  .object({
+    items: z.array(noticeInboxItemSchema),
+    total: z.number().int(),
+    unreadCount: z.number().int(),
+    page: z.number().int(),
+    pageSize: z.number().int(),
+  })
+  .openapi("ListInboxNoticesResponse");
+
+export const createNoticeBodySchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    noticeType: z.enum(NOTICE_TYPE_VALUES).default("notice"),
+    content: richTextDocSchema.default(EMPTY_RICH_TEXT_DOC),
+  })
+  .openapi("CreateNoticeRequest");
+
+export const updateNoticeBodySchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
+    content: richTextDocSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.title !== undefined || value.noticeType !== undefined || value.content !== undefined,
+    { message: "至少需要提供一个要更新的字段" },
+  )
+  .openapi("UpdateNoticeRequest");
+
+export const noticeIdParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
+export const markNoticeReadResponseSchema = z
+  .object({
+    noticeId: z.number().int(),
+    read: z.literal(true),
+    readAt: z.string(),
+    unreadCount: z.number().int(),
+  })
+  .openapi("MarkNoticeReadResponse");
+
+export const deleteNoticeResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    id: z.number().int(),
+  })
+  .openapi("DeleteNoticeResponse");
+
+export type NoticeItemDto = z.infer<typeof noticeItemSchema>;
+export type NoticeInboxItemDto = z.infer<typeof noticeInboxItemSchema>;
+export type NoticeInboxDetailDto = z.infer<typeof noticeInboxDetailSchema>;

@@ -3,6 +3,7 @@ import {
   collectSubtreeValues,
   DATA_SCOPES,
   type DataScope,
+  DICT_CODES,
   type TreeNode,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
@@ -14,10 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
+import { DictSelect } from "../dict-tag";
 
 export type RoleItem = ApiComponents["schemas"]["RoleItem"];
 export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
@@ -87,7 +89,7 @@ export function RoleFormDialog({
     });
   };
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const effectiveCustomDepts = dataScope === DATA_SCOPES.CUSTOM ? customDeptIds : [];
     const ok = editingRole
@@ -228,15 +230,17 @@ export function RoleFormDialog({
               <label className="block text-sm font-medium" htmlFor="role-status">
                 状态
               </label>
-              <select
+              <DictSelect
                 className="flex h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                code={DICT_CODES.COMMON_STATUS}
                 id="role-status"
-                onChange={(event) => setStatus(event.target.value as "active" | "disabled")}
+                onChange={(nextStatus) => {
+                  if (nextStatus === "active" || nextStatus === "disabled") {
+                    setStatus(nextStatus);
+                  }
+                }}
                 value={status}
-              >
-                <option value="active">启用</option>
-                <option value="disabled">停用</option>
-              </select>
+              />
             </div>
           </div>
 
