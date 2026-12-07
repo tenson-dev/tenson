@@ -14,7 +14,6 @@ import {
 } from "../../middlewares/auth";
 import {
   createExcelPassThroughStream,
-  DEFAULT_SYNC_EXPORT_MAX_ROWS,
   loadExcelDictTranslatorFromDb,
   XLSX_MIME_TYPE,
 } from "../excel";
@@ -271,15 +270,41 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const filters = parsed.data;
     const actor = requireAuthzContext(c);
     const total = await service.countForExport(filters, actor);
+    const fileName = buildUserExportFileName();
+    const auditFilterSummary = {
+      keyword: filters.keyword ?? null,
+      hasPhoneFilter: Boolean(filters.phone),
+      deptId: filters.deptId ?? null,
+      status: filters.status ?? null,
+      sortBy: filters.sortBy,
+      sortOrder: filters.sortOrder,
+    };
 
-    if (total > DEFAULT_SYNC_EXPORT_MAX_ROWS) {
-      throw DomainError.badRequest(
-        `当前匹配 ${total} 条记录，已超过同步导出上限（${DEFAULT_SYNC_EXPORT_MAX_ROWS} 条），请缩小筛选条件或等待异步导出任务接入`,
+    if (total > runtime.syncExportMaxRows) {
+      const job = await runtime.exportsModule.service.enqueueUserExport(
+        {
+          filters,
+          fileName,
+          estimatedRows: total,
+        },
+        actor,
       );
+
+      recordAuditDiff({
+        before: null,
+        after: {
+          mode: "async",
+          exportJobId: job.id,
+          estimatedRows: total,
+          fileName,
+          filters: auditFilterSummary,
+        },
+      });
+
+      return c.json({ mode: "async" as const, job }, 202);
     }
 
     const dictTranslator = await loadExcelDictTranslatorFromDb(runtime.db, USER_EXPORT_DICT_CODES);
-    const fileName = buildUserExportFileName();
     const { stream } = createExcelPassThroughStream({
       sheetName: USER_EXPORT_SHEET_NAME,
       columns: USER_EXPORT_COLUMNS,
@@ -293,14 +318,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
         mode: "sync",
         totalRows: total,
         fileName,
-        filters: {
-          keyword: filters.keyword ?? null,
-          hasPhoneFilter: Boolean(filters.phone),
-          deptId: filters.deptId ?? null,
-          status: filters.status ?? null,
-          sortBy: filters.sortBy,
-          sortOrder: filters.sortOrder,
-        },
+        filters: auditFilterSummary,
       },
     });
 

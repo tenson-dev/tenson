@@ -25,6 +25,8 @@ import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import type { RealtimeEventHub } from "./modules/events/hub";
 import { createEventsRoute } from "./modules/events/route";
+import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "./modules/excel";
+import { createExportsRoute, type ExportsModule } from "./modules/exports";
 import { createHealthRoute } from "./modules/health/route";
 import type { JobsModule } from "./modules/jobs";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
@@ -57,6 +59,8 @@ export interface AppDeps {
   sseHeartbeatMs?: number;
   rateLimit?: ApiRateLimitConfig;
   jobsModule?: JobsModule;
+  exportsModule?: ExportsModule;
+  syncExportMaxRows?: number;
   objectStorage?: ObjectStorageClient;
 }
 
@@ -99,6 +103,7 @@ function mountOpenApiRoutes(
   app.route("/", createServerMonitorRoute(runtime));
   app.route("/", createJobsRoute(runtime));
   app.route("/", createStorageRoute(runtime));
+  app.route("/", createExportsRoute(runtime));
   app.route("/", createEventsRoute(runtime, { heartbeatMs: options.sseHeartbeatMs }));
 }
 
@@ -116,6 +121,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     fieldCryptoKeyRing,
     eventHub: deps.eventHub,
     jobsModule: deps.jobsModule,
+    exportsModule: deps.exportsModule,
+    syncExportMaxRows: deps.syncExportMaxRows,
     objectStorage: deps.objectStorage,
     rateLimit: deps.rateLimit,
   });
@@ -269,6 +276,8 @@ export function createOpenApiDocument() {
     fieldCryptoKeyRing: undefined as unknown as FieldCryptoKeyRing,
     eventHub: undefined as unknown as RealtimeEventHub,
     jobsModule: { service: undefined } as unknown as JobsModule,
+    exportsModule: { service: undefined } as unknown as ExportsModule,
+    syncExportMaxRows: DEFAULT_SYNC_EXPORT_MAX_ROWS,
     objectStorage: createUnconfiguredObjectStorageClient(),
     publicRateLimit: async (_c, next) => {
       await next();

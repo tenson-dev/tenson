@@ -1,0 +1,40 @@
+import {
+  EXPORT_BIZ_TYPE_VALUES,
+  EXPORT_JOB_STATUS_VALUES,
+  EXPORT_JOB_STATUSES,
+} from "@workspace/shared";
+import { bigint, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { user } from "./auth";
+import { sysFiles } from "./files";
+
+export const sysExportJobs = pgTable(
+  "sys_export_jobs",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    bizType: text("biz_type", { enum: EXPORT_BIZ_TYPE_VALUES }).notNull(),
+    fileName: text("file_name").notNull(),
+    queryParams: jsonb("query_params").$type<Record<string, unknown>>().notNull().default({}),
+    status: text("status", { enum: EXPORT_JOB_STATUS_VALUES })
+      .notNull()
+      .default(EXPORT_JOB_STATUSES.PENDING),
+    totalRows: integer("total_rows").notNull().default(0),
+    fileId: bigint("file_id", { mode: "number" }).references(() => sysFiles.id, {
+      onDelete: "set null",
+    }),
+    errorMessage: text("error_message"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("sys_export_jobs_created_by_created_at_idx").on(table.createdBy, table.createdAt),
+    index("sys_export_jobs_status_expires_at_idx").on(table.status, table.expiresAt),
+  ],
+);
+
+export type ExportJobRow = typeof sysExportJobs.$inferSelect;
+export type NewExportJobRow = typeof sysExportJobs.$inferInsert;

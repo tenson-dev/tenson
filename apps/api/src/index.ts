@@ -40,6 +40,8 @@ const { app, runtime, close } = createAppWithRuntime({
 });
 
 await reconcileAndStartWorker(runtime.jobsModule, env, { logPrefix: "[api:jobs]" });
+const exportWorker = runtime.exportsModule.startWorker();
+await exportWorker.waitUntilReady();
 
 const server = serve(
   {

@@ -36,7 +36,7 @@ import {
   parseContentDispositionFileName,
   triggerBrowserBlobDownload,
 } from "../../../lib/download";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/query-keys";
 import {
   defineTableSearch,
   enumFilter,
@@ -143,6 +143,25 @@ function UsersPage() {
           // Ignore non-JSON error body.
         }
         toast.error(errorMsg);
+        return;
+      }
+
+      if (response.status === 202) {
+        let totalRowsText = "";
+        try {
+          const payload = (await response.json()) as {
+            job?: { totalRows?: number; fileName?: string };
+          };
+          if (typeof payload.job?.totalRows === "number") {
+            totalRowsText = `（约 ${payload.job.totalRows.toLocaleString()} 条）`;
+          }
+        } catch {
+          // Ignore malformed JSON body.
+        }
+        await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
+        toast.info(
+          `数据量较大${totalRowsText}，已转入后台异步导出。完成后将通过消息提醒，也可在右上角「我的导出记录」查看与下载`,
+        );
         return;
       }
 

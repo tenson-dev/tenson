@@ -15,6 +15,8 @@ import {
 } from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "../modules/excel";
+import { createExportsModule, type ExportsModule } from "../modules/exports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
 import {
   createSessionGovernanceService,
@@ -82,6 +84,8 @@ export interface ApiRuntime {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
+  exportsModule: ExportsModule;
+  syncExportMaxRows: number;
   objectStorage: ObjectStorageClient;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
@@ -105,6 +109,8 @@ export function createApiRuntime(deps: {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub?: RealtimeEventHub;
   jobsModule?: JobsModule;
+  exportsModule?: ExportsModule;
+  syncExportMaxRows?: number;
   objectStorage?: ObjectStorageClient;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
@@ -134,6 +140,18 @@ export function createApiRuntime(deps: {
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
   const jobsModule = deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis });
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
+  const exportsModule =
+    deps.exportsModule ??
+    createExportsModule({
+      db: deps.db,
+      redis: deps.redis,
+      authzService: deps.authzService,
+      fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+      objectStorage,
+      eventHub,
+      queueRegistry: jobsModule.queueRegistry,
+    });
+  const syncExportMaxRows = deps.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
   const sessionGovernance = createSessionGovernanceService(
     deps.auth,
     deps.db,
@@ -162,6 +180,8 @@ export function createApiRuntime(deps: {
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     eventHub,
     jobsModule,
+    exportsModule,
+    syncExportMaxRows,
     objectStorage,
     publicRateLimit: generalRateLimitMiddleware,
     protect(policy: RouteSecurityPolicy = {}) {
@@ -196,6 +216,9 @@ export function createApiRuntime(deps: {
         closePromise = (async () => {
           await eventHub.close().catch((error) => {
             console.error("[runtime] error closing SSE event hub", error);
+          });
+          await exportsModule.close().catch((error) => {
+            console.error("[runtime] error closing ExportsModule", error);
           });
           await jobsModule.close().catch((error) => {
             console.error("[runtime] error closing JobsModule", error);

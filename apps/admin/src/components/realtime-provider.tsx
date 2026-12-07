@@ -48,6 +48,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           toast.info(`新公告发布：${payload.title}`);
         },
         onExportCompleted: (payload) => {
+          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
           toast.success(`导出任务「${payload.fileName}」已完成`, {
             action: {
               label: "下载",

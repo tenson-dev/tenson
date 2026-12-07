@@ -154,12 +154,164 @@ function resolveTurnstileCaptcha(data: {
   };
 }
 
-export const workerEnvSchema = z.object({
-  ...baseEnvFields,
-  ...mailEnvFields,
-});
+const optionalWorkerCryptoEnvFields = {
+  FIELD_ENCRYPTION_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .regex(HEX_64_PATTERN, "FIELD_ENCRYPTION_KEY must be a 64-character hex string")
+      .optional(),
+  ),
+  FIELD_ENCRYPTION_KEY_VERSION: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .regex(/^v[1-9]\d*$/, "FIELD_ENCRYPTION_KEY_VERSION must match v<N> (e.g. v1)")
+      .default("v1"),
+  ),
+  FIELD_ENCRYPTION_LEGACY_KEYS: z.string().optional().default(""),
+  BLIND_INDEX_KEY: z
+    .string()
+    .refine(
+      (value) => value.trim().length === 0 || HEX_64_PATTERN.test(value.trim()),
+      "BLIND_INDEX_KEY must be empty or a 64-character hex string",
+    )
+    .optional()
+    .default(""),
+};
 
-export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+const optionalWorkerStorageEnvFields = {
+  S3_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
+  S3_REGION: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+  S3_BUCKET: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+  S3_ACCESS_KEY: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+  S3_SECRET_KEY: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+  S3_FORCE_PATH_STYLE: booleanTrueDefaultSchema,
+};
+
+function validateFieldCryptoConfig(
+  data: {
+    NODE_ENV: "development" | "test" | "production";
+    FIELD_ENCRYPTION_KEY: string;
+    FIELD_ENCRYPTION_KEY_VERSION: string;
+    FIELD_ENCRYPTION_LEGACY_KEYS: string;
+    BLIND_INDEX_KEY: string;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  let parsedLegacyKeys: Record<string, string> = {};
+  if (data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0) {
+    try {
+      parsedLegacyKeys = parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS);
+      if (data.FIELD_ENCRYPTION_KEY_VERSION in parsedLegacyKeys) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
+          message: `Legacy keys must not redeclare active FIELD_ENCRYPTION_KEY_VERSION (${data.FIELD_ENCRYPTION_KEY_VERSION})`,
+        });
+      }
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
+        message: error instanceof Error ? error.message : "Invalid FIELD_ENCRYPTION_LEGACY_KEYS",
+      });
+    }
+  }
+
+  const hasKeyRotation =
+    data.FIELD_ENCRYPTION_KEY_VERSION !== "v1" || Object.keys(parsedLegacyKeys).length > 0;
+  if (hasKeyRotation && data.BLIND_INDEX_KEY.trim().length === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["BLIND_INDEX_KEY"],
+      message:
+        "BLIND_INDEX_KEY is required when rotating FIELD_ENCRYPTION_KEY so existing blind-index lookups remain valid",
+    });
+  }
+
+  if (data.NODE_ENV === "production") {
+    if (data.FIELD_ENCRYPTION_KEY.toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["FIELD_ENCRYPTION_KEY"],
+        message: "FIELD_ENCRYPTION_KEY must not use the example placeholder in production",
+      });
+    }
+    if (
+      Object.values(parsedLegacyKeys).some(
+        (keyHex) => keyHex.toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY,
+      )
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
+        message: "FIELD_ENCRYPTION_LEGACY_KEYS must not use the example placeholder in production",
+      });
+    }
+    if (data.BLIND_INDEX_KEY.trim().length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BLIND_INDEX_KEY"],
+        message:
+          "BLIND_INDEX_KEY is required in production to keep blind indexes decoupled from key rotation",
+      });
+    } else if (data.BLIND_INDEX_KEY.trim().toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BLIND_INDEX_KEY"],
+        message: "BLIND_INDEX_KEY must not use the example placeholder in production",
+      });
+    }
+  }
+}
+
+export const workerEnvSchema = z
+  .object({
+    ...baseEnvFields,
+    ...mailEnvFields,
+    ...optionalWorkerCryptoEnvFields,
+    ...optionalWorkerStorageEnvFields,
+  })
+  .superRefine((data, ctx) => {
+    const storageFields = [
+      ["S3_ENDPOINT", data.S3_ENDPOINT],
+      ["S3_REGION", data.S3_REGION],
+      ["S3_BUCKET", data.S3_BUCKET],
+      ["S3_ACCESS_KEY", data.S3_ACCESS_KEY],
+      ["S3_SECRET_KEY", data.S3_SECRET_KEY],
+    ] as const;
+    const anyStorageSet = storageFields.some(([, value]) => value !== undefined);
+    if (anyStorageSet) {
+      for (const [key, value] of storageFields) {
+        if (!value) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when object storage is enabled on Worker`,
+          });
+        }
+      }
+    }
+
+    if (data.FIELD_ENCRYPTION_KEY) {
+      validateFieldCryptoConfig(
+        {
+          NODE_ENV: data.NODE_ENV,
+          FIELD_ENCRYPTION_KEY: data.FIELD_ENCRYPTION_KEY,
+          FIELD_ENCRYPTION_KEY_VERSION: data.FIELD_ENCRYPTION_KEY_VERSION,
+          FIELD_ENCRYPTION_LEGACY_KEYS: data.FIELD_ENCRYPTION_LEGACY_KEYS,
+          BLIND_INDEX_KEY: data.BLIND_INDEX_KEY,
+        },
+        ctx,
+      );
+    }
+  });
+
+export type WorkerEnv = z.infer<typeof workerEnvSchema> & {
+  readonly storage?: ObjectStorageConfig;
+  readonly fieldCryptoKeyRing?: FieldCryptoKeyRing;
+};
 
 export const seedEnvSchema = z
   .object({
@@ -365,7 +517,36 @@ export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerE
   if (!result.success) {
     throw formatZodIssues("Invalid Worker environment configuration", result.error);
   }
-  return result.data;
+  const data = result.data;
+  const storage: ObjectStorageConfig | undefined =
+    data.S3_ENDPOINT && data.S3_REGION && data.S3_BUCKET && data.S3_ACCESS_KEY && data.S3_SECRET_KEY
+      ? {
+          endpoint: data.S3_ENDPOINT,
+          region: data.S3_REGION,
+          bucket: data.S3_BUCKET,
+          accessKey: data.S3_ACCESS_KEY,
+          secretKey: data.S3_SECRET_KEY,
+          forcePathStyle: data.S3_FORCE_PATH_STYLE,
+        }
+      : undefined;
+
+  const fieldCryptoKeyRing: FieldCryptoKeyRing | undefined = data.FIELD_ENCRYPTION_KEY
+    ? createFieldCryptoKeyRing({
+        primaryVersion: data.FIELD_ENCRYPTION_KEY_VERSION,
+        primaryKeyHex: data.FIELD_ENCRYPTION_KEY,
+        legacyKeys:
+          data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0
+            ? parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS)
+            : {},
+        blindIndexKeyHex: data.BLIND_INDEX_KEY || undefined,
+      })
+    : undefined;
+
+  return {
+    ...data,
+    storage,
+    fieldCryptoKeyRing,
+  };
 }
 
 export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {

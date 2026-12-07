@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { CommandMenu } from "../../components/command-menu";
+import { HeaderExportCenter } from "../../components/header-export-center";
 import { HeaderNoticeBell } from "../../components/header-notice-bell";
 import { RealtimeProvider } from "../../components/realtime-provider";
 import { UserMenu } from "../../components/user-menu";
@@ -246,6 +247,7 @@ function DashboardShell() {
               </div>
 
               <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                <HeaderExportCenter />
                 <HeaderNoticeBell />
                 <UserMenu
                   departmentName={authz?.deptName ?? null}

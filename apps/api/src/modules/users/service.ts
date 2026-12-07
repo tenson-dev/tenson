@@ -23,7 +23,20 @@ import {
   SESSION_REVOKE_REASONS,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  or,
+  type SQL,
+} from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -440,10 +453,12 @@ export function createUserService(
 
       const batchSize = Math.max(1, Math.min(options.batchSize ?? 500, 2000));
       const { whereClause, orderExpr } = resolved;
+      const useKeyset = input.sortBy === "createdAt" || input.sortBy === "name";
+      let cursor: { sortValue: Date | string; id: string } | null = null;
       let offset = 0;
 
-      while (true) {
-        const rows = await db
+      const fetchBatch = async (batchWhere: SQL | undefined, batchOffset: number | null) => {
+        const query = db
           .select({
             id: schema.user.id,
             username: schema.user.username,
@@ -460,17 +475,56 @@ export function createUserService(
           })
           .from(schema.user)
           .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
-          .where(whereClause)
+          .where(batchWhere)
           .orderBy(orderExpr, asc(schema.user.id))
-          .limit(batchSize)
-          .offset(offset);
+          .limit(batchSize);
+
+        return batchOffset === null ? query : query.offset(batchOffset);
+      };
+
+      while (true) {
+        let batchWhere: SQL | undefined = whereClause;
+        if (useKeyset && cursor !== null) {
+          const cursorCond: SQL | undefined =
+            input.sortBy === "name"
+              ? or(
+                  input.sortOrder === "asc"
+                    ? gt(schema.user.name, cursor.sortValue as string)
+                    : lt(schema.user.name, cursor.sortValue as string),
+                  and(
+                    eq(schema.user.name, cursor.sortValue as string),
+                    gt(schema.user.id, cursor.id),
+                  ),
+                )
+              : or(
+                  input.sortOrder === "asc"
+                    ? gt(schema.user.createdAt, cursor.sortValue as Date)
+                    : lt(schema.user.createdAt, cursor.sortValue as Date),
+                  and(
+                    eq(schema.user.createdAt, cursor.sortValue as Date),
+                    gt(schema.user.id, cursor.id),
+                  ),
+                );
+          batchWhere = whereClause ? and(whereClause, cursorCond) : cursorCond;
+        }
+
+        const rows = await fetchBatch(batchWhere, useKeyset ? null : offset);
 
         if (rows.length === 0) {
           break;
         }
 
         yield await hydrateUsers(rows);
-        offset += rows.length;
+
+        if (useKeyset) {
+          const last = rows[rows.length - 1]!;
+          cursor = {
+            sortValue: input.sortBy === "name" ? last.name : last.createdAt,
+            id: last.id,
+          };
+        } else {
+          offset += rows.length;
+        }
 
         if (rows.length < batchSize) {
           break;

@@ -22,6 +22,7 @@ import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import type { RealtimeEventHub } from "../modules/events/hub";
+import type { ExportsModule } from "../modules/exports";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ObjectStorageClient } from "../modules/storage";
@@ -164,6 +165,8 @@ export interface ApiTestHarnessOptions {
   jobHandlerRegistry?: JobHandlerRegistry;
   /** Optional S3-compatible object storage client override (e.g. RustFS Testcontainer). */
   objectStorage?: ObjectStorageClient;
+  /** Optional sync export row-count threshold override for tests. */
+  syncExportMaxRows?: number;
 }
 
 export interface ApiTestHarness {
@@ -176,6 +179,7 @@ export interface ApiTestHarness {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
+  exportsModule: ExportsModule;
   objectStorage: ObjectStorageClient;
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
@@ -408,6 +412,7 @@ export async function createApiTestHarness(
       fieldCryptoKeyRing,
       jobsModule,
       objectStorage: options.objectStorage,
+      syncExportMaxRows: options.syncExportMaxRows,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
     });
@@ -446,6 +451,7 @@ export async function createApiTestHarness(
       fieldCryptoKeyRing,
       eventHub: runtime.eventHub,
       jobsModule: runtime.jobsModule,
+      exportsModule: runtime.exportsModule,
       objectStorage: runtime.objectStorage,
       app,
       seeded,

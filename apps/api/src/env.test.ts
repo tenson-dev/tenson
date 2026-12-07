@@ -118,6 +118,33 @@ describe("Profile-scoped startup environment validation", () => {
     expect(workerEnv.NODE_ENV).toBe("production");
     expect(workerEnv.MAIL_PROVIDER).toBe("none");
     expect(workerEnv.SMTP_PORT).toBe(587);
+    expect(workerEnv.storage).toBeUndefined();
+    expect(workerEnv.fieldCryptoKeyRing).toBeUndefined();
+  });
+
+  it("parses optional S3 storage and Field Crypto key ring on Worker env when provided", () => {
+    const workerEnv = parseWorkerEnv({
+      NODE_ENV: "development",
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      REDIS_URL: BASE_API_ENV.REDIS_URL,
+      FIELD_ENCRYPTION_KEY: BASE_API_ENV.FIELD_ENCRYPTION_KEY,
+      S3_ENDPOINT: BASE_API_ENV.S3_ENDPOINT,
+      S3_REGION: BASE_API_ENV.S3_REGION,
+      S3_BUCKET: BASE_API_ENV.S3_BUCKET,
+      S3_ACCESS_KEY: BASE_API_ENV.S3_ACCESS_KEY,
+      S3_SECRET_KEY: BASE_API_ENV.S3_SECRET_KEY,
+    });
+    expect(workerEnv.storage?.bucket).toBe("uploads");
+    expect(workerEnv.fieldCryptoKeyRing?.currentVersion).toBe("v1");
+
+    expect(() =>
+      parseWorkerEnv({
+        NODE_ENV: "development",
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        REDIS_URL: BASE_API_ENV.REDIS_URL,
+        S3_ENDPOINT: BASE_API_ENV.S3_ENDPOINT,
+      }),
+    ).toThrow(/S3_BUCKET/);
   });
 
   it("parses Seed env with Zod-validated superAdmin defaults and enforces production password", () => {

@@ -544,6 +544,7 @@ export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [
   { label: "系统参数", value: "system:config:" },
   { label: "通知公告", value: "system:notice:" },
   { label: "文件存储", value: "system:file:" },
+  { label: "数据导出", value: "system:export:" },
   { label: "会话切换", value: "system:session:" },
   { label: "在线用户", value: "monitor:online:" },
   { label: "缓存监控", value: "monitor:cache:" },
