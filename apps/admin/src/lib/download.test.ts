@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildQueryString, parseContentDispositionFileName } from "./download";
+import { buildQueryString, parseContentDispositionFileName } from "./file-transfer";
 
 describe("browser download helpers", () => {
   it("decodes RFC 5987 UTF-8 filenames from Content-Disposition headers", () => {

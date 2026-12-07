@@ -43,10 +43,11 @@ export type UserImportSubmitOutcome =
   | { readonly kind: "succeeded"; readonly importedCount: number; readonly totalRows: number };
 
 export function isValidUserImportFile(
-  file: Pick<File, "name" | "size">,
+  file: Pick<File, "name" | "size"> & { readonly type?: string },
 ): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
   const result = validateXlsxFileMeta({
     fileName: file.name,
+    mimeType: file.type,
     sizeBytes: file.size,
     maxSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   });

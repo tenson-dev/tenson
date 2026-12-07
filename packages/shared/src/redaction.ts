@@ -2,38 +2,8 @@ export const REDACTED_VALUE = "[REDACTED]" as const;
 
 const SAFE_EXPLICIT_KEYS = new Set(["phonemasked", "maskedphone", "hasphone"]);
 
-const SENSITIVE_KEY_EXACT = new Set([
-  "password",
-  "newpassword",
-  "oldpassword",
-  "currentpassword",
-  "confirmpassword",
-  "passwordhash",
-  "token",
-  "accesstoken",
-  "refreshtoken",
-  "idtoken",
-  "sessiontoken",
-  "csrftoken",
-  "captchatoken",
-  "secret",
-  "secretkey",
-  "apikey",
-  "privatekey",
-  "encryptionkey",
-  "blindindexkey",
-  "authorization",
-  "cookie",
-  "setcookie",
-  "credential",
-  "credentials",
-  "phone",
-  "mobile",
-  "telephone",
-  "phoneencrypted",
-  "phonehash",
-  "phonenumber",
-]);
+// Exact-match sensitive keys not already covered by SENSITIVE_KEY_SUBSTRINGS.
+const SENSITIVE_KEY_EXACT = new Set(["encryptionkey", "blindindexkey"]);
 
 const SENSITIVE_KEY_SUBSTRINGS = [
   "password",

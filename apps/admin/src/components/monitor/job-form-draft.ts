@@ -3,6 +3,7 @@ import {
   CRON_PRESETS,
   DEFAULT_JOB_GROUP,
   DEFAULT_JOB_RETRY_ATTEMPTS,
+  isPlainRecord,
   MAX_JOB_RETRY_ATTEMPTS,
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
@@ -34,11 +35,11 @@ export function parseJobPayloadInput(raw: string): ParsedJobPayloadResult {
     return { ok: false, error: "参数载荷必须为合法的 JSON 对象" };
   }
 
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return { ok: false, error: "参数载荷必须为 JSON 对象（例如 {}），不能为数组或基本类型" };
   }
 
-  return { ok: true, value: parsed as Record<string, unknown> };
+  return { ok: true, value: parsed };
 }
 
 export function formatJobPayloadForEditor(

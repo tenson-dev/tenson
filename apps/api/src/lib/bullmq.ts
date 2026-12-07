@@ -184,11 +184,6 @@ export function wrapManagedWorker<TData>(
   };
 }
 
-export interface ManagedWorkerPool<THandle extends ManagedWorkerHandle<never>> {
-  track: (rawHandle: THandle) => THandle;
-  drainAll: () => Promise<void>;
-}
-
 /**
  * Tracks 1..N active BullMQ Worker handles inside a domain module so `close()` drains every
  * spawned worker cleanly and calling `handle.close()` manually deregisters it automatically.

@@ -118,8 +118,8 @@ export interface UseConfirmActionResult<TTarget> {
 }
 
 /**
- * React hook wrapping `createConfirmActionController` with mounted-safe state updates, Sonner
- * toast notifications, and OpenAPI-typed TanStack Query invalidation.
+ * React hook wrapping `createConfirmActionController` with mounted-safe state updates, toast
+ * notifications, and OpenAPI-typed TanStack Query invalidation.
  */
 export function useConfirmAction<TTarget>(): UseConfirmActionResult<TTarget> {
   const queryClient = useQueryClient();

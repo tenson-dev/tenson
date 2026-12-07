@@ -93,9 +93,6 @@ export function normalizeTransferErrorMessage(error: unknown, fallback: string):
   ) {
     return error.message;
   }
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
   return fallback;
 }
 

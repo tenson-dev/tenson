@@ -8,18 +8,6 @@ export type ApiGetPath = {
 export type ApiQueryKey = readonly ["get", ApiGetPath, ...(readonly unknown[])];
 export type AppQueryKey = ApiQueryKey | readonly ["authz"];
 
-export function apiQueryKey<P extends ApiGetPath>(path: P): readonly ["get", P];
-export function apiQueryKey<P extends ApiGetPath>(
-  path: P,
-  params: Record<string, unknown>,
-): readonly ["get", P, Record<string, unknown>];
-export function apiQueryKey<P extends ApiGetPath>(
-  path: P,
-  params?: Record<string, unknown>,
-): readonly ["get", P] | readonly ["get", P, Record<string, unknown>] {
-  return params === undefined ? (["get", path] as const) : (["get", path, params] as const);
-}
-
 export const AUTHZ_QUERY_KEY = ["authz"] as const satisfies AppQueryKey;
 export const DICT_LOOKUP_QUERY_KEY = [
   "get",

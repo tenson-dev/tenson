@@ -1,4 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
+import { ERROR_CODES } from "@workspace/shared";
 
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
@@ -85,7 +86,7 @@ export function createExportsRoute(runtime: ApiRuntime) {
     if (!parsed.success) {
       return c.json(
         {
-          code: "VALIDATION_ERROR",
+          code: ERROR_CODES.VALIDATION_ERROR,
           message: "无效的导出任务 ID",
           requestId: c.get("requestId"),
         },

@@ -2,7 +2,6 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  apiQueryKey,
   AUTHZ_QUERY_KEY,
   DICT_LOOKUP_QUERY_KEY,
   INVALIDATE_SCOPES,
@@ -44,18 +43,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(INVALIDATE_SCOPES.cache).toContainEqual(["get", "/api/monitor/cache/value"]);
   });
 
-  it("builds typed query keys and invalidates every key in a scope", async () => {
-    expect(apiQueryKey("/api/users")).toEqual(["get", "/api/users"]);
-    expect(
-      apiQueryKey("/api/dictionaries/by-code/{code}", {
-        params: { path: { code: "sys_user_status" } },
-      }),
-    ).toEqual([
-      "get",
-      "/api/dictionaries/by-code/{code}",
-      { params: { path: { code: "sys_user_status" } } },
-    ]);
-
+  it("invalidates every key in a scope", async () => {
     const queryClient = new QueryClient();
     const spy = vi.spyOn(queryClient, "invalidateQueries");
     await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);

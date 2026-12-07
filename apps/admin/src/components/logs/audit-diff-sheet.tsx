@@ -1,3 +1,4 @@
+import { isPlainRecord } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
   Sheet,
@@ -20,10 +21,6 @@ import diff from "microdiff";
 import { $api } from "../../lib/api";
 import { formatDateTime } from "../../lib/date";
 import { QueryErrorAlert } from "../query-error-alert";
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function formatCellValue(value: unknown): string {
   if (value === undefined) return "—";
