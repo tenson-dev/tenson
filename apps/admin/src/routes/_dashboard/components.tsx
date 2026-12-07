@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PERMISSIONS } from "@workspace/shared";
 import {
   Card,
   CardContent,
@@ -24,6 +25,12 @@ import {
 } from "@workspace/ui/components/segmented-control";
 import { TimeInput } from "@workspace/ui/components/time-input";
 import { type ReactNode, useState } from "react";
+
+import { Can } from "../../components/can";
+import {
+  ControlledFileUploader,
+  type UploadedFileItem,
+} from "../../components/controlled-file-uploader";
 
 export const Route = createFileRoute("/_dashboard/components")({
   head: () => ({ meta: [{ title: "组件展示 | TanStack Admin" }] }),
@@ -81,6 +88,7 @@ function ComponentShowcase() {
         </ComponentExample>
 
         <FileInputExample />
+        <ControlledFileUploadExample />
       </div>
     </div>
   );
@@ -112,6 +120,35 @@ function FileInputExample() {
           </FileInputItem>
         </FileInputList>
       </FileInput>
+    </ComponentExample>
+  );
+}
+
+function ControlledFileUploadExample() {
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
+
+  return (
+    <ComponentExample
+      title="受控对象存储直传（S3 / RustFS）"
+      value={`${uploadedFiles.length} 个已落盘文件`}
+    >
+      <Can
+        fallback={
+          <p className="text-xs text-muted-foreground">
+            当前账号缺少 <code>system:file:upload</code> 权限，无法演示预签名直传。
+          </p>
+        }
+        permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}
+      >
+        <ControlledFileUploader
+          multiple
+          onRemoveUploaded={(fileId) =>
+            setUploadedFiles((prev) => prev.filter((item) => item.id !== fileId))
+          }
+          onUploaded={(item) => setUploadedFiles((prev) => [item, ...prev])}
+          uploadedFiles={uploadedFiles}
+        />
+      </Can>
     </ComponentExample>
   );
 }

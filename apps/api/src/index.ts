@@ -8,6 +8,7 @@ import {
   installGracefulShutdown,
   reconcileAndStartWorker,
 } from "./lib/bootstrap";
+import { createS3ObjectStorageClient } from "./modules/storage";
 
 const env = loadAndParseApiEnv();
 const stores = createBackingStores({
@@ -25,6 +26,8 @@ const auth = createAuth({
   captcha: env.captcha.server,
 });
 
+const objectStorage = createS3ObjectStorageClient(env.storage);
+
 const { app, runtime, close } = createAppWithRuntime({
   pool: stores.pool,
   db: stores.db,
@@ -32,6 +35,7 @@ const { app, runtime, close } = createAppWithRuntime({
   auth,
   captchaPublicConfig: env.captcha.publicConfig,
   fieldCryptoKeyRing: env.fieldCryptoKeyRing,
+  objectStorage,
   ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
 });
 

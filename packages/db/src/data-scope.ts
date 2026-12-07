@@ -11,6 +11,7 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./client";
 import { user } from "./schema/auth";
 import { sysDepartments } from "./schema/departments";
+import { sysFiles } from "./schema/files";
 
 export const DEPT_TREE_ADVISORY_LOCK_KEY = 738201941;
 
@@ -25,6 +26,12 @@ export interface DataScopeColumns {
 export const USER_DATA_SCOPE_COLS: DataScopeColumns = {
   deptId: user.deptId,
   createdBy: user.createdBy,
+};
+
+/** Canonical Data Scope column mapping for `sys_files` queries and controlled downloads. */
+export const FILE_DATA_SCOPE_COLS: DataScopeColumns = {
+  deptId: sysFiles.deptId,
+  createdBy: sysFiles.createdBy,
 };
 
 /**

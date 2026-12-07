@@ -20,6 +20,10 @@ import {
   createSessionGovernanceService,
   type SessionGovernanceService,
 } from "../modules/sessions/service";
+import {
+  createUnconfiguredObjectStorageClient,
+  type ObjectStorageClient,
+} from "../modules/storage/s3";
 import { apiErrorResponseSchema, type AppBindings } from "./openapi";
 
 export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409;
@@ -78,6 +82,7 @@ export interface ApiRuntime {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
+  objectStorage: ObjectStorageClient;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
   /**
@@ -100,6 +105,7 @@ export function createApiRuntime(deps: {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub?: RealtimeEventHub;
   jobsModule?: JobsModule;
+  objectStorage?: ObjectStorageClient;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
@@ -127,6 +133,7 @@ export function createApiRuntime(deps: {
   });
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
   const jobsModule = deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis });
+  const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const sessionGovernance = createSessionGovernanceService(
     deps.auth,
     deps.db,
@@ -155,6 +162,7 @@ export function createApiRuntime(deps: {
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     eventHub,
     jobsModule,
+    objectStorage,
     publicRateLimit: generalRateLimitMiddleware,
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
@@ -192,6 +200,7 @@ export function createApiRuntime(deps: {
           await jobsModule.close().catch((error) => {
             console.error("[runtime] error closing JobsModule", error);
           });
+          objectStorage.close();
         })();
       }
       return closePromise;

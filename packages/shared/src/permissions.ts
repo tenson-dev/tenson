@@ -52,6 +52,9 @@ export const PERMISSIONS = {
   SYSTEM_NOTICE_DELETE: "system:notice:delete",
   SYSTEM_NOTICE_PUBLISH: "system:notice:publish",
 
+  SYSTEM_FILE_UPLOAD: "system:file:upload",
+  SYSTEM_FILE_DOWNLOAD: "system:file:download",
+
   LOG: "log",
   LOG_AUDIT_LIST: "log:audit:list",
   LOG_LOGIN_LIST: "log:login:list",
@@ -360,6 +363,24 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     sortOrder: 40,
   },
   {
+    code: PERMISSIONS.SYSTEM_FILE_UPLOAD,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "上传受控文件",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 70,
+  },
+  {
+    code: PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "下载受控文件",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 80,
+  },
+  {
     code: PERMISSIONS.LOG,
     parentCode: null,
     name: "日志管理",
@@ -512,6 +533,7 @@ export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [
   { label: "数据字典", value: "system:dict:" },
   { label: "系统参数", value: "system:config:" },
   { label: "通知公告", value: "system:notice:" },
+  { label: "文件存储", value: "system:file:" },
   { label: "会话切换", value: "system:session:" },
   { label: "在线用户", value: "monitor:online:" },
   { label: "缓存监控", value: "monitor:cache:" },

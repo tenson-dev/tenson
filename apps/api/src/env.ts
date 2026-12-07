@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
+import type { ObjectStorageConfig } from "./modules/storage/s3";
 
 const DEV_PLACEHOLDER_ENCRYPTION_KEY =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -320,6 +321,7 @@ export type ApiEnv = z.infer<typeof envSchema> & {
     readonly publicConfig: PublicCaptchaConfig;
   };
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
+  readonly storage: ObjectStorageConfig;
 };
 
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
@@ -347,6 +349,14 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     trustedProxies: trustedProxyEntries.length > 0 ? trustedProxyEntries : undefined,
     captcha: resolveTurnstileCaptcha(data),
     fieldCryptoKeyRing,
+    storage: {
+      endpoint: data.S3_ENDPOINT,
+      region: data.S3_REGION,
+      bucket: data.S3_BUCKET,
+      accessKey: data.S3_ACCESS_KEY,
+      secretKey: data.S3_SECRET_KEY,
+      forcePathStyle: data.S3_FORCE_PATH_STYLE,
+    },
   };
 }
 

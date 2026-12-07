@@ -29,6 +29,7 @@ export {
   type DataScopeColumns,
   type DbSelectable,
   DEPT_TREE_ADVISORY_LOCK_KEY,
+  FILE_DATA_SCOPE_COLS,
   isDeptInDataScope,
   isLtreeDescendantOrEqual,
   isSubtreeInDataScope,

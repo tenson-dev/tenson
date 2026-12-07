@@ -1,0 +1,318 @@
+import { randomUUID } from "node:crypto";
+import type { Readable } from "node:stream";
+
+import {
+  CreateBucketCommand,
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  type S3ServiceException,
+} from "@aws-sdk/client-s3";
+import { Upload } from "@aws-sdk/lib-storage";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import {
+  DEFAULT_PRESIGNED_URL_TTL_SECONDS,
+  type FileBizType,
+  sanitizeFileName,
+} from "@workspace/shared";
+
+export interface ObjectStorageConfig {
+  readonly endpoint: string;
+  readonly region: string;
+  readonly bucket: string;
+  readonly accessKey: string;
+  readonly secretKey: string;
+  readonly forcePathStyle: boolean;
+}
+
+export interface PresignedUploadRequest {
+  readonly key: string;
+  readonly contentType: string;
+  readonly expiresInSeconds?: number;
+}
+
+export interface PresignedDownloadRequest {
+  readonly key: string;
+  readonly fileName: string;
+  readonly contentType?: string;
+  readonly expiresInSeconds?: number;
+}
+
+export type HeadObjectResult =
+  | {
+      readonly exists: true;
+      readonly sizeBytes: number;
+      readonly contentType: string | null;
+      readonly eTag: string | null;
+    }
+  | {
+      readonly exists: false;
+    };
+
+export interface UploadStreamRequest {
+  readonly key: string;
+  readonly body: Readable | Uint8Array | Buffer | string;
+  readonly contentType: string;
+}
+
+export interface ObjectStorageClient {
+  readonly bucket: string;
+  ensureBucketExists: () => Promise<void>;
+  createPresignedUploadUrl: (request: PresignedUploadRequest) => Promise<string>;
+  createPresignedDownloadUrl: (request: PresignedDownloadRequest) => Promise<string>;
+  headObject: (key: string) => Promise<HeadObjectResult>;
+  putObject: (request: {
+    readonly key: string;
+    readonly body: Uint8Array | Buffer | string;
+    readonly contentType: string;
+  }) => Promise<void>;
+  uploadStream: (request: UploadStreamRequest) => Promise<void>;
+  getObjectBytes: (key: string) => Promise<Uint8Array>;
+  deleteObject: (key: string) => Promise<void>;
+  deleteObjects: (keys: readonly string[]) => Promise<number>;
+  close: () => void;
+}
+
+const ASCII_PRINTABLE_RE = /[^\x20-\x7e]/g;
+
+/**
+ * Generates an unguessable, date-partitioned object key under the given business prefix.
+ */
+export function generateObjectKey(input: {
+  readonly bizType: FileBizType;
+  readonly extension: string;
+  readonly now?: Date;
+}): string {
+  const date = input.now ?? new Date();
+  const year = String(date.getUTCFullYear());
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const normalizedExt = input.extension.startsWith(".")
+    ? input.extension.toLowerCase()
+    : `.${input.extension.toLowerCase()}`;
+  return `${input.bizType}/${year}/${month}/${day}/${randomUUID()}${normalizedExt}`;
+}
+
+/**
+ * Builds an RFC 5987 safe `Content-Disposition: attachment` header value preserving Unicode filenames.
+ */
+export function buildAttachmentContentDisposition(fileName: string): string {
+  const safe = sanitizeFileName(fileName);
+  const asciiFallback = safe.replace(ASCII_PRINTABLE_RE, "_").replace(/["\\]/g, "_") || "file";
+  const encoded = encodeURIComponent(safe).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
+function isS3NotFoundError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const s3Err = error as Partial<S3ServiceException> & {
+    $metadata?: { httpStatusCode?: number };
+    Code?: string;
+  };
+  if (s3Err.$metadata?.httpStatusCode === 404) {
+    return true;
+  }
+  const name = s3Err.name ?? s3Err.Code ?? "";
+  return name === "NotFound" || name === "NoSuchKey" || name === "NoSuchBucket";
+}
+
+function isBucketAlreadyOwnedError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const s3Err = error as Partial<S3ServiceException> & {
+    $metadata?: { httpStatusCode?: number };
+    Code?: string;
+  };
+  const name = s3Err.name ?? s3Err.Code ?? "";
+  return (
+    name === "BucketAlreadyOwnedByYou" ||
+    name === "BucketAlreadyExists" ||
+    s3Err.$metadata?.httpStatusCode === 409
+  );
+}
+
+/**
+ * Creates an AWS SDK v3 S3-compatible object storage client targeting RustFS, OSS, R2, or AWS S3.
+ * Disables automatic CRC32 checksum injection on presigned URLs (`WHEN_REQUIRED`) so browsers and
+ * S3-compatible gateways accept direct PUT uploads without checksum header mismatches.
+ */
+export function createS3ObjectStorageClient(config: ObjectStorageConfig): ObjectStorageClient {
+  const client = new S3Client({
+    endpoint: config.endpoint,
+    region: config.region,
+    forcePathStyle: config.forcePathStyle,
+    credentials: {
+      accessKeyId: config.accessKey,
+      secretAccessKey: config.secretKey,
+    },
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+  });
+
+  const bucket = config.bucket;
+
+  return {
+    bucket,
+
+    async ensureBucketExists(): Promise<void> {
+      try {
+        await client.send(new HeadBucketCommand({ Bucket: bucket }));
+      } catch (error) {
+        if (!isS3NotFoundError(error)) {
+          throw error;
+        }
+        try {
+          await client.send(new CreateBucketCommand({ Bucket: bucket }));
+        } catch (createError) {
+          if (!isBucketAlreadyOwnedError(createError)) {
+            throw createError;
+          }
+        }
+      }
+    },
+
+    async createPresignedUploadUrl(request: PresignedUploadRequest): Promise<string> {
+      const command = new PutObjectCommand({
+        Bucket: bucket,
+        Key: request.key,
+        ContentType: request.contentType,
+      });
+      return getSignedUrl(client, command, {
+        expiresIn: request.expiresInSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS,
+      });
+    },
+
+    async createPresignedDownloadUrl(request: PresignedDownloadRequest): Promise<string> {
+      const command = new GetObjectCommand({
+        Bucket: bucket,
+        Key: request.key,
+        ResponseContentDisposition: buildAttachmentContentDisposition(request.fileName),
+        ...(request.contentType ? { ResponseContentType: request.contentType } : {}),
+      });
+      return getSignedUrl(client, command, {
+        expiresIn: request.expiresInSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS,
+      });
+    },
+
+    async headObject(key: string): Promise<HeadObjectResult> {
+      try {
+        const output = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return {
+          exists: true,
+          sizeBytes: typeof output.ContentLength === "number" ? output.ContentLength : 0,
+          contentType: output.ContentType ?? null,
+          eTag: output.ETag ?? null,
+        };
+      } catch (error) {
+        if (isS3NotFoundError(error)) {
+          return { exists: false };
+        }
+        throw error;
+      }
+    },
+
+    async putObject(request): Promise<void> {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: request.key,
+          Body: request.body,
+          ContentType: request.contentType,
+        }),
+      );
+    },
+
+    async uploadStream(request: UploadStreamRequest): Promise<void> {
+      const upload = new Upload({
+        client,
+        params: {
+          Bucket: bucket,
+          Key: request.key,
+          Body: request.body,
+          ContentType: request.contentType,
+        },
+      });
+      await upload.done();
+    },
+
+    async getObjectBytes(key: string): Promise<Uint8Array> {
+      const output = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!output.Body) {
+        return new Uint8Array();
+      }
+      return output.Body.transformToByteArray();
+    },
+
+    async deleteObject(key: string): Promise<void> {
+      try {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      } catch (error) {
+        if (!isS3NotFoundError(error)) {
+          throw error;
+        }
+      }
+    },
+
+    async deleteObjects(keys: readonly string[]): Promise<number> {
+      if (keys.length === 0) {
+        return 0;
+      }
+      let deleted = 0;
+      const chunkSize = 1000;
+      for (let i = 0; i < keys.length; i += chunkSize) {
+        const batch = keys.slice(i, i + chunkSize);
+        const output = await client.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: {
+              Objects: batch.map((Key) => ({ Key })),
+              Quiet: false,
+            },
+          }),
+        );
+        deleted += output.Deleted?.length ?? batch.length;
+      }
+      return deleted;
+    },
+
+    close(): void {
+      client.destroy();
+    },
+  };
+}
+
+/**
+ * Fallback storage client used when tests or dev invocations omit S3 configuration.
+ * Fails loudly only when an actual storage operation is attempted.
+ */
+export function createUnconfiguredObjectStorageClient(): ObjectStorageClient {
+  const notConfigured = (): never => {
+    throw new Error(
+      "Object storage client is not configured. Provide S3_* environment variables or inject objectStorage.",
+    );
+  };
+
+  return {
+    bucket: "",
+    ensureBucketExists: notConfigured,
+    createPresignedUploadUrl: notConfigured,
+    createPresignedDownloadUrl: notConfigured,
+    headObject: notConfigured,
+    putObject: notConfigured,
+    uploadStream: notConfigured,
+    getObjectBytes: notConfigured,
+    deleteObject: notConfigured,
+    deleteObjects: notConfigured,
+    close: () => {},
+  };
+}

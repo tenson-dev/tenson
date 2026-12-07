@@ -24,6 +24,7 @@ import { type AuthzService, createAuthzService } from "../modules/authz/service"
 import type { RealtimeEventHub } from "../modules/events/hub";
 import { createJobsModule, type JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
 export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
@@ -161,6 +162,8 @@ export interface ApiTestHarnessOptions {
   sseHeartbeatMs?: number;
   /** Optional custom Scheduled Job handler registry override. */
   jobHandlerRegistry?: JobHandlerRegistry;
+  /** Optional S3-compatible object storage client override (e.g. RustFS Testcontainer). */
+  objectStorage?: ObjectStorageClient;
 }
 
 export interface ApiTestHarness {
@@ -173,6 +176,7 @@ export interface ApiTestHarness {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
   jobsModule: JobsModule;
+  objectStorage: ObjectStorageClient;
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
@@ -403,6 +407,7 @@ export async function createApiTestHarness(
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       jobsModule,
+      objectStorage: options.objectStorage,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
     });
@@ -441,6 +446,7 @@ export async function createApiTestHarness(
       fieldCryptoKeyRing,
       eventHub: runtime.eventHub,
       jobsModule: runtime.jobsModule,
+      objectStorage: runtime.objectStorage,
       app,
       seeded,
       signIn,

@@ -1,0 +1,373 @@
+import type { Readable } from "node:stream";
+
+import {
+  buildDataScopeFilter,
+  type Database,
+  FILE_DATA_SCOPE_COLS,
+  schema,
+  withDataScope,
+} from "@workspace/db";
+import {
+  type AuthzSnapshot,
+  type ClientUploadFileBizType,
+  DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  DEFAULT_PRESIGNED_URL_TTL_SECONDS,
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  type FileBizType,
+  sanitizeFileName,
+  validateUploadFileMeta,
+} from "@workspace/shared";
+import { and, eq } from "drizzle-orm";
+
+import { DomainError } from "../../lib/errors";
+import { recordAuditDiff } from "../../middlewares/audit";
+import { generateObjectKey, type ObjectStorageClient } from "./s3";
+import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
+
+const PENDING_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface CreatePresignedUploadInput {
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly bizType: ClientUploadFileBizType;
+}
+
+export interface CreateManagedFileFromStreamInput {
+  readonly originalName: string;
+  readonly mimeType: string;
+  readonly extension: string;
+  readonly bizType: FileBizType;
+  readonly deptId: number;
+  readonly createdBy: string;
+  readonly expiresAt: Date | null;
+  readonly body: Readable | Uint8Array | Buffer;
+}
+
+export interface FileStorageServiceOptions {
+  readonly db: Database;
+  readonly storage: ObjectStorageClient;
+  readonly maxUploadSizeBytes?: number;
+  readonly presignedUrlTtlSeconds?: number;
+}
+
+function toFileItemDto(row: schema.FileRow): FileItemDto {
+  return {
+    id: row.id,
+    originalName: row.originalName,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    bizType: row.bizType,
+    status: row.status,
+    deptId: row.deptId,
+    createdBy: row.createdBy,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toFileAuditSnapshot(row: schema.FileRow) {
+  return {
+    id: row.id,
+    originalName: row.originalName,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    bizType: row.bizType,
+    status: row.status,
+    deptId: row.deptId,
+    createdBy: row.createdBy,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+  };
+}
+
+function isOwnerOnlyBizType(bizType: FileBizType): boolean {
+  return (
+    bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT || bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT
+  );
+}
+
+export function createFileStorageService(options: FileStorageServiceOptions) {
+  const { db, storage } = options;
+  const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
+  const presignedUrlTtlSeconds =
+    options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
+
+  return {
+    async createPresignedUpload(
+      input: CreatePresignedUploadInput,
+      actor: AuthzSnapshot,
+    ): Promise<PresignUploadResponseDto> {
+      const validation = validateUploadFileMeta({
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+        maxSizeBytes: maxUploadSizeBytes,
+      });
+
+      if (!validation.ok) {
+        throw DomainError.badRequest(validation.reason);
+      }
+
+      if (actor.deptId === null) {
+        throw DomainError.forbidden("当前用户未绑定所属部门，无法发起文件上传");
+      }
+
+      const objectKey = generateObjectKey({
+        bizType: input.bizType,
+        extension: validation.extension,
+      });
+      const pendingExpiresAt = new Date(Date.now() + PENDING_UPLOAD_TTL_MS);
+
+      const [created] = await db
+        .insert(schema.sysFiles)
+        .values({
+          objectKey,
+          originalName: validation.normalizedFileName,
+          mimeType: validation.normalizedMimeType,
+          sizeBytes: input.sizeBytes,
+          bizType: input.bizType,
+          status: FILE_STATUSES.PENDING,
+          deptId: actor.deptId,
+          createdBy: actor.userId,
+          expiresAt: pendingExpiresAt,
+        })
+        .returning();
+
+      if (!created) {
+        throw new Error("Failed to insert sys_files record");
+      }
+
+      const uploadUrl = await storage.createPresignedUploadUrl({
+        key: created.objectKey,
+        contentType: created.mimeType,
+        expiresInSeconds: presignedUrlTtlSeconds,
+      });
+
+      recordAuditDiff({ before: null, after: toFileAuditSnapshot(created) });
+
+      return {
+        fileId: created.id,
+        uploadUrl,
+        method: "PUT",
+        headers: {
+          "Content-Type": created.mimeType,
+        },
+        expiresInSeconds: presignedUrlTtlSeconds,
+        expiresAt: new Date(Date.now() + presignedUrlTtlSeconds * 1000).toISOString(),
+      };
+    },
+
+    async confirmUpload(fileId: number, actor: AuthzSnapshot): Promise<FileItemDto> {
+      const [existing] = await db
+        .select()
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.id, fileId))
+        .limit(1);
+
+      if (!existing) {
+        throw DomainError.notFound("文件记录不存在");
+      }
+
+      if (existing.createdBy !== actor.userId && !actor.isSuperAdmin) {
+        throw DomainError.forbidden("无权确认他人发起的文件上传");
+      }
+
+      if (existing.status === FILE_STATUSES.READY) {
+        return toFileItemDto(existing);
+      }
+
+      if (existing.status === FILE_STATUSES.CLEANED) {
+        throw DomainError.conflict("文件记录已被清理，无法确认落盘");
+      }
+
+      const head = await storage.headObject(existing.objectKey);
+      if (!head.exists) {
+        throw DomainError.badRequest("对象存储中未找到已上传的文件，请先完成直传后再确认");
+      }
+
+      if (head.sizeBytes <= 0 || head.sizeBytes > maxUploadSizeBytes) {
+        await storage.deleteObject(existing.objectKey).catch(() => undefined);
+        throw DomainError.badRequest("上传文件实际大小超出允许范围，已拒绝落盘");
+      }
+
+      if (head.sizeBytes !== existing.sizeBytes) {
+        await storage.deleteObject(existing.objectKey).catch(() => undefined);
+        throw DomainError.badRequest(
+          `上传文件实际字节大小（${head.sizeBytes}）与预签名声明（${existing.sizeBytes}）不一致`,
+        );
+      }
+
+      let beforeSnapshot: ReturnType<typeof toFileAuditSnapshot> | null = null;
+      const updated = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(schema.sysFiles)
+          .where(eq(schema.sysFiles.id, fileId))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("文件记录不存在");
+        }
+        if (locked.status === FILE_STATUSES.READY) {
+          return locked;
+        }
+        if (locked.status === FILE_STATUSES.CLEANED) {
+          throw DomainError.conflict("文件记录已被清理，无法确认落盘");
+        }
+
+        beforeSnapshot = toFileAuditSnapshot(locked);
+
+        const [saved] = await tx
+          .update(schema.sysFiles)
+          .set({
+            status: FILE_STATUSES.READY,
+            sizeBytes: head.sizeBytes,
+            expiresAt: null,
+          })
+          .where(eq(schema.sysFiles.id, locked.id))
+          .returning();
+
+        if (!saved) {
+          throw DomainError.notFound("文件记录不存在");
+        }
+        return saved;
+      });
+
+      if (beforeSnapshot) {
+        recordAuditDiff({ before: beforeSnapshot, after: toFileAuditSnapshot(updated) });
+      }
+
+      return toFileItemDto(updated);
+    },
+
+    async createControlledDownloadUrl(
+      fileId: number,
+      actor: AuthzSnapshot,
+    ): Promise<FileDownloadUrlResponseDto> {
+      const [row] = await db
+        .select()
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.id, fileId))
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("文件记录不存在");
+      }
+
+      if (isOwnerOnlyBizType(row.bizType)) {
+        if (row.createdBy !== actor.userId) {
+          throw DomainError.forbidden("仅文件发起人可下载该导出或错误报告文件");
+        }
+      } else {
+        const scopeFilter = buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor);
+        if (scopeFilter) {
+          const [scopedMatch] = await db
+            .select({ id: schema.sysFiles.id })
+            .from(schema.sysFiles)
+            .where(withDataScope(FILE_DATA_SCOPE_COLS, actor, eq(schema.sysFiles.id, fileId)))
+            .limit(1);
+
+          if (!scopedMatch) {
+            throw DomainError.forbidden("当前数据范围无权下载该文件");
+          }
+        }
+      }
+
+      if (row.status === FILE_STATUSES.PENDING) {
+        throw DomainError.conflict("文件尚未完成上传确认，暂不可下载");
+      }
+
+      if (
+        row.status === FILE_STATUSES.CLEANED ||
+        (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
+      ) {
+        throw DomainError.notFound("文件已过期或已被清理");
+      }
+
+      const downloadUrl = await storage.createPresignedDownloadUrl({
+        key: row.objectKey,
+        fileName: row.originalName,
+        contentType: row.mimeType,
+        expiresInSeconds: presignedUrlTtlSeconds,
+      });
+
+      recordAuditDiff({
+        before: null,
+        after: {
+          id: row.id,
+          originalName: row.originalName,
+          bizType: row.bizType,
+          sizeBytes: row.sizeBytes,
+        },
+      });
+
+      return {
+        fileId: row.id,
+        fileName: row.originalName,
+        mimeType: row.mimeType,
+        sizeBytes: row.sizeBytes,
+        downloadUrl,
+        expiresInSeconds: presignedUrlTtlSeconds,
+        expiresAt: new Date(Date.now() + presignedUrlTtlSeconds * 1000).toISOString(),
+      };
+    },
+
+    /**
+     * Server-side helper used by Export Jobs and Import error-report generators to stream a
+     * managed private artifact into object storage and persist its `sys_files` record atomically.
+     */
+    async createManagedFileFromStream(
+      input: CreateManagedFileFromStreamInput,
+    ): Promise<FileItemDto> {
+      const safeName = sanitizeFileName(input.originalName);
+      const objectKey = generateObjectKey({
+        bizType: input.bizType,
+        extension: input.extension,
+      });
+
+      await storage.uploadStream({
+        key: objectKey,
+        body: input.body,
+        contentType: input.mimeType,
+      });
+
+      const head = await storage.headObject(objectKey);
+      const sizeBytes = head.exists ? head.sizeBytes : 0;
+
+      const [created] = await db
+        .insert(schema.sysFiles)
+        .values({
+          objectKey,
+          originalName: safeName,
+          mimeType: input.mimeType,
+          sizeBytes,
+          bizType: input.bizType,
+          status: FILE_STATUSES.READY,
+          deptId: input.deptId,
+          createdBy: input.createdBy,
+          expiresAt: input.expiresAt,
+        })
+        .returning();
+
+      if (!created) {
+        await storage.deleteObject(objectKey).catch(() => undefined);
+        throw new Error("Failed to insert managed sys_files record");
+      }
+
+      return toFileItemDto(created);
+    },
+
+    async getOwnedFileMeta(fileId: number, ownerUserId: string): Promise<schema.FileRow | null> {
+      const [row] = await db
+        .select()
+        .from(schema.sysFiles)
+        .where(and(eq(schema.sysFiles.id, fileId), eq(schema.sysFiles.createdBy, ownerUserId)))
+        .limit(1);
+      return row ?? null;
+    },
+  };
+}
+
+export type FileStorageService = ReturnType<typeof createFileStorageService>;

@@ -1,0 +1,165 @@
+export const FILE_STATUSES = {
+  PENDING: "pending",
+  READY: "ready",
+  CLEANED: "cleaned",
+} as const;
+
+export const FILE_STATUS_VALUES = [
+  FILE_STATUSES.PENDING,
+  FILE_STATUSES.READY,
+  FILE_STATUSES.CLEANED,
+] as const;
+
+export type FileStatus = (typeof FILE_STATUS_VALUES)[number];
+
+export const FILE_BIZ_TYPES = {
+  GENERAL_ATTACHMENT: "general_attachment",
+  USER_AVATAR: "user_avatar",
+  EXPORT_ARTIFACT: "export_artifact",
+  IMPORT_ERROR_REPORT: "import_error_report",
+} as const;
+
+export const FILE_BIZ_TYPE_VALUES = [
+  FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  FILE_BIZ_TYPES.USER_AVATAR,
+  FILE_BIZ_TYPES.EXPORT_ARTIFACT,
+  FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+] as const;
+
+export type FileBizType = (typeof FILE_BIZ_TYPE_VALUES)[number];
+
+/**
+ * Business categories allowed for browser-initiated presigned uploads.
+ * System-generated categories (`export_artifact`, `import_error_report`) are reserved for server workers.
+ */
+export const CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES = [
+  FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  FILE_BIZ_TYPES.USER_AVATAR,
+] as const;
+
+export type ClientUploadFileBizType = (typeof CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES)[number];
+
+export const DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024;
+export const DEFAULT_PRESIGNED_URL_TTL_SECONDS = 5 * 60;
+
+export const ALLOWED_UPLOAD_MIME_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
+  "image/png": [".png"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/webp": [".webp"],
+  "image/gif": [".gif"],
+  "application/pdf": [".pdf"],
+  "text/plain": [".txt"],
+  "text/csv": [".csv"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.ms-excel": [".xls"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+  "application/zip": [".zip"],
+};
+
+export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = Object.keys(
+  ALLOWED_UPLOAD_MIME_EXTENSIONS,
+);
+
+export const ALLOWED_UPLOAD_EXTENSIONS: readonly string[] = Array.from(
+  new Set(Object.values(ALLOWED_UPLOAD_MIME_EXTENSIONS).flat()),
+);
+
+export const FILE_UPLOAD_ACCEPT_ATTRIBUTE: string = [
+  ...ALLOWED_UPLOAD_MIME_TYPES,
+  ...ALLOWED_UPLOAD_EXTENSIONS,
+].join(",");
+
+const CONTROL_CHARS_RE = /[\p{Cc}\p{Cf}]/gu;
+const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]+/g;
+
+/**
+ * Extracts a safe basename suitable for metadata storage and RFC 5987 `Content-Disposition` headers.
+ */
+export function sanitizeFileName(rawName: string): string {
+  const withoutPath = rawName.split(/[\\/]/).pop() ?? "";
+  const cleaned = withoutPath
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(UNSAFE_FILENAME_CHARS_RE, "_")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (cleaned.length === 0 || cleaned === "." || cleaned === "..") {
+    return "file";
+  }
+
+  return cleaned.length > 200 ? cleaned.slice(0, 200) : cleaned;
+}
+
+/**
+ * Extracts the lowercased trailing file extension (including leading dot), or `null` if absent.
+ */
+export function extractFileExtension(fileName: string): string | null {
+  const sanitized = sanitizeFileName(fileName);
+  const dotIdx = sanitized.lastIndexOf(".");
+  if (dotIdx <= 0 || dotIdx === sanitized.length - 1) {
+    return null;
+  }
+  return sanitized.slice(dotIdx).toLowerCase();
+}
+
+export type UploadFileMetaValidationResult =
+  | {
+      readonly ok: true;
+      readonly normalizedFileName: string;
+      readonly normalizedMimeType: string;
+      readonly extension: string;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+    };
+
+/**
+ * Validates file name, MIME allowlist, extension-to-MIME consistency, and byte size bounds.
+ * Shared between API presign boundary and Admin upload controls.
+ */
+export function validateUploadFileMeta(input: {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  maxSizeBytes?: number;
+  allowedMimeExtensions?: Readonly<Record<string, readonly string[]>>;
+}): UploadFileMetaValidationResult {
+  const maxSizeBytes = input.maxSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
+  const allowlist = input.allowedMimeExtensions ?? ALLOWED_UPLOAD_MIME_EXTENSIONS;
+
+  const normalizedFileName = sanitizeFileName(input.fileName);
+  const extension = extractFileExtension(normalizedFileName);
+  if (!extension) {
+    return { ok: false, reason: "文件名缺少合法后缀" };
+  }
+
+  const normalizedMimeType = input.mimeType.trim().toLowerCase().split(";")[0]?.trim() ?? "";
+  const allowedExts = allowlist[normalizedMimeType];
+  if (!allowedExts) {
+    return { ok: false, reason: `不支持的文件 MIME 类型：${input.mimeType || "未知"}` };
+  }
+
+  if (!allowedExts.includes(extension)) {
+    return {
+      ok: false,
+      reason: `文件后缀（${extension}）与声明的 MIME 类型（${normalizedMimeType}）不匹配`,
+    };
+  }
+
+  if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
+    return { ok: false, reason: "文件大小必须为大于 0 的整数字节" };
+  }
+
+  if (input.sizeBytes > maxSizeBytes) {
+    const maxMb = Math.round((maxSizeBytes / (1024 * 1024)) * 10) / 10;
+    return { ok: false, reason: `文件大小超过上限（最大允许 ${maxMb} MB）` };
+  }
+
+  return {
+    ok: true,
+    normalizedFileName,
+    normalizedMimeType,
+    extension,
+  };
+}

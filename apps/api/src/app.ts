@@ -37,6 +37,11 @@ import { createServerMonitorRoute } from "./modules/monitor/server/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createSessionsRoute } from "./modules/sessions/route";
+import {
+  createStorageRoute,
+  createUnconfiguredObjectStorageClient,
+  type ObjectStorageClient,
+} from "./modules/storage";
 import { createUsersRoute } from "./modules/users/route";
 
 export interface AppDeps {
@@ -52,6 +57,7 @@ export interface AppDeps {
   sseHeartbeatMs?: number;
   rateLimit?: ApiRateLimitConfig;
   jobsModule?: JobsModule;
+  objectStorage?: ObjectStorageClient;
 }
 
 export interface ApiAppInstance {
@@ -92,6 +98,7 @@ function mountOpenApiRoutes(
   app.route("/", createCacheMonitorRoute(runtime));
   app.route("/", createServerMonitorRoute(runtime));
   app.route("/", createJobsRoute(runtime));
+  app.route("/", createStorageRoute(runtime));
   app.route("/", createEventsRoute(runtime, { heartbeatMs: options.sseHeartbeatMs }));
 }
 
@@ -109,6 +116,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     fieldCryptoKeyRing,
     eventHub: deps.eventHub,
     jobsModule: deps.jobsModule,
+    objectStorage: deps.objectStorage,
     rateLimit: deps.rateLimit,
   });
 
@@ -261,6 +269,7 @@ export function createOpenApiDocument() {
     fieldCryptoKeyRing: undefined as unknown as FieldCryptoKeyRing,
     eventHub: undefined as unknown as RealtimeEventHub,
     jobsModule: { service: undefined } as unknown as JobsModule,
+    objectStorage: createUnconfiguredObjectStorageClient(),
     publicRateLimit: async (_c, next) => {
       await next();
     },

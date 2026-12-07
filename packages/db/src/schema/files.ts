@@ -1,0 +1,42 @@
+import {
+  FILE_BIZ_TYPE_VALUES,
+  FILE_BIZ_TYPES,
+  FILE_STATUS_VALUES,
+  FILE_STATUSES,
+} from "@workspace/shared";
+import { bigint, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { user } from "./auth";
+import { sysDepartments } from "./departments";
+
+export const sysFiles = pgTable(
+  "sys_files",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    objectKey: text("object_key").notNull().unique(),
+    originalName: text("original_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    bizType: text("biz_type", { enum: FILE_BIZ_TYPE_VALUES })
+      .notNull()
+      .default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+    status: text("status", { enum: FILE_STATUS_VALUES }).notNull().default(FILE_STATUSES.PENDING),
+    deptId: bigint("dept_id", { mode: "number" })
+      .notNull()
+      .references(() => sysDepartments.id, { onDelete: "restrict" }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sys_files_status_expires_at_idx").on(table.status, table.expiresAt),
+    index("sys_files_dept_id_idx").on(table.deptId),
+    index("sys_files_created_by_idx").on(table.createdBy),
+    index("sys_files_biz_type_created_at_idx").on(table.bizType, table.createdAt),
+  ],
+);
+
+export type FileRow = typeof sysFiles.$inferSelect;
+export type NewFileRow = typeof sysFiles.$inferInsert;

@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  extractFileExtension,
+  sanitizeFileName,
+  validateUploadFileMeta,
+} from "./files";
+
+describe("shared file upload validation and filename sanitization", () => {
+  it("accepts allowlisted MIME types with matching extensions", () => {
+    const res = validateUploadFileMeta({
+      fileName: "季度报表.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      sizeBytes: 4096,
+    });
+
+    expect(res).toEqual({
+      ok: true,
+      normalizedFileName: "季度报表.xlsx",
+      normalizedMimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      extension: ".xlsx",
+    });
+  });
+
+  it("rejects disallowed MIME types, mismatched extensions, and oversized files", () => {
+    expect(
+      validateUploadFileMeta({
+        fileName: "shell.sh",
+        mimeType: "application/x-sh",
+        sizeBytes: 128,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateUploadFileMeta({
+        fileName: "payload.exe",
+        mimeType: "image/png",
+        sizeBytes: 128,
+      }),
+    ).toEqual({
+      ok: false,
+      reason: expect.stringContaining("不匹配"),
+    });
+
+    expect(
+      validateUploadFileMeta({
+        fileName: "huge.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES + 1,
+      }),
+    ).toEqual({
+      ok: false,
+      reason: expect.stringContaining("超过上限"),
+    });
+
+    expect(
+      validateUploadFileMeta({
+        fileName: "empty.txt",
+        mimeType: "text/plain",
+        sizeBytes: 0,
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("strips path traversal segments and control characters from file names", () => {
+    expect(sanitizeFileName("../../etc/passwd.txt")).toBe("passwd.txt");
+    expect(sanitizeFileName('report\r\n"bad".pdf')).toBe("report_bad_.pdf");
+    expect(extractFileExtension("avatar.JPG")).toBe(".jpg");
+    expect(extractFileExtension("no-extension")).toBeNull();
+  });
+});
