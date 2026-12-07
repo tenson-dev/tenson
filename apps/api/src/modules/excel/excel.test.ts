@@ -9,6 +9,7 @@ import {
   createExcelDictTranslator,
   type ExcelColumnDef,
   ExcelImportError,
+  inspectZipArchiveSafety,
   maskPhoneCell,
   readExcelRowsStream,
   streamExcelWorkbookToWritable,
@@ -257,6 +258,24 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
         maxUncompressedBytes: 512,
       }),
     ).rejects.toMatchObject({ code: "ZIP_BOMB_LIMIT" });
+
+    // Enforce streaming real decompressed bytes even if Central Directory declared sizes are forged to 1 byte
+    const forgedBuf = Buffer.from(bombBuf);
+    const eocdOffset = forgedBuf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    expect(eocdOffset).toBeGreaterThan(0);
+    const cdOffset = forgedBuf.readUInt32LE(eocdOffset + 16);
+    const cdSize = forgedBuf.readUInt32LE(eocdOffset + 12);
+    let cursor = cdOffset;
+    while (cursor + 46 <= cdOffset + cdSize) {
+      forgedBuf.writeUInt32LE(1, cursor + 24);
+      const nameLen = forgedBuf.readUInt16LE(cursor + 28);
+      const extraLen = forgedBuf.readUInt16LE(cursor + 30);
+      const commentLen = forgedBuf.readUInt16LE(cursor + 32);
+      cursor += 46 + nameLen + extraLen + commentLen;
+    }
+    expect(() => inspectZipArchiveSafety(forgedBuf, { maxUncompressedBytes: 512 })).toThrow(
+      ExcelImportError,
+    );
   });
 
   it("validates User import rows with Zod v4 schema and normalizes role codes, emails, and phones", () => {

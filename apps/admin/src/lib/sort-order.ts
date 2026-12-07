@@ -1,10 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-
 /**
- * Shared integer formatting, range clamping, and synchronized ref state for `NumberInput` fields.
- * Base UI / `@ui-sdk/react` commits typed numeric edits synchronously on blur/Enter just before
- * form submission, so pairing React state with a ref ensures submit handlers always read the
- * freshest committed value.
+ * Shared integer formatting and range clamping utilities for numeric form fields.
  */
 export const INTEGER_NUMBER_FORMAT: Intl.NumberFormatOptions = {
   maximumFractionDigits: 0,
@@ -41,20 +36,4 @@ export function clampOptionalInteger(
  */
 export function normalizeSortOrder(value: number | null | undefined, max: number): number {
   return clampInteger(value, 0, max, 0);
-}
-
-/**
- * Synchronizes a controlled `NumberInput` value with a ref so form submission immediately after
- * typing + Enter reads the latest committed numeric value.
- */
-export function useSyncedNumberInput(initialValue: number | null) {
-  const [value, setValue] = useState<number | null>(initialValue);
-  const latestRef = useRef<number | null>(initialValue);
-
-  const onValueChange = useCallback((next: number | null) => {
-    latestRef.current = next;
-    setValue(next);
-  }, []);
-
-  return { value, latestRef, onValueChange };
 }

@@ -1,7 +1,9 @@
+import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import {
@@ -12,15 +14,15 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
-import { useState } from "react";
+import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
+import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import {
   DICT_ITEM_SORT_ORDER_MAX,
   INTEGER_NUMBER_FORMAT,
   normalizeSortOrder,
-  useSyncedNumberInput,
 } from "../../lib/sort-order";
 import { FormDialog } from "../form-dialog";
 
@@ -46,6 +48,28 @@ const TAG_VARIANT_SELECT_ITEMS = DICT_TAG_VARIANT_VALUES.map((variant) => ({
   label: DICT_TAG_VARIANT_LABELS[variant],
 }));
 
+const dictTypeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, "字典编码长度需在 2–64 个字符之间")
+    .max(64, "字典编码长度需在 2–64 个字符之间")
+    .regex(/^[a-z][a-z0-9_]*$/, "仅允许小写字母、数字和下划线，且须以字母开头"),
+  name: z.string().trim().min(1, "请输入字典名称").max(100, "字典名称不能超过 100 个字符"),
+  status: z.enum(["active", "disabled"]),
+  remark: z.string().max(500, "备注不能超过 500 个字符"),
+});
+
+const dictItemSchema = z.object({
+  label: z.string().trim().min(1, "请输入显示标签").max(100, "显示标签不能超过 100 个字符"),
+  value: z.string().trim().min(1, "请输入字典值").max(100, "字典值不能超过 100 个字符"),
+  tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
+  sortOrder: z.number().nullable(),
+  isDefault: z.boolean(),
+  status: z.enum(["active", "disabled"]),
+  remark: z.string().max(500, "备注不能超过 500 个字符"),
+});
+
 export interface DictTypeFormDialogProps {
   open: boolean;
   editing: DictTypeItem | null;
@@ -58,52 +82,59 @@ export function DictTypeFormDialog(props: DictTypeFormDialogProps) {
 }
 
 function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDialogProps) {
-  const [code, setCode] = useState(editing?.code ?? "");
-  const [name, setName] = useState(editing?.name ?? "");
-  const [status, setStatus] = useState<"active" | "disabled">(editing?.status ?? "active");
-  const [remark, setRemark] = useState(editing?.remark ?? "");
   const action = useApiAction();
 
-  const handleSubmit = async () => {
-    if (editing) {
+  const form = useForm({
+    defaultValues: {
+      code: editing?.code ?? "",
+      name: editing?.name ?? "",
+      status: (editing?.status ?? "active") as "active" | "disabled",
+      remark: editing?.remark ?? "",
+    },
+    validators: {
+      onSubmit: dictTypeSchema,
+    },
+    onSubmit: async ({ value }) => {
+      if (editing) {
+        await action.run(
+          (api) =>
+            api.PATCH("/api/dictionaries/{id}", {
+              params: { path: { id: editing.id } },
+              body: {
+                name: value.name.trim(),
+                status: value.status,
+                remark: value.remark.trim() || null,
+              },
+            }),
+          {
+            fallbackError: "更新字典失败",
+            successMessage: "字典已更新，对应 Redis 缓存已刷新",
+            invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
+            onSuccess: () => onOpenChange(false),
+          },
+        );
+        return;
+      }
+
       await action.run(
         (api) =>
-          api.PATCH("/api/dictionaries/{id}", {
-            params: { path: { id: editing.id } },
+          api.POST("/api/dictionaries", {
             body: {
-              name: name.trim(),
-              status,
-              remark: remark.trim() || null,
+              code: value.code.trim().toLowerCase(),
+              name: value.name.trim(),
+              status: value.status,
+              remark: value.remark.trim() || null,
             },
           }),
         {
-          fallbackError: "更新字典失败",
-          successMessage: "字典已更新，对应 Redis 缓存已刷新",
+          fallbackError: "新增字典失败",
+          successMessage: "字典创建成功",
           invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
           onSuccess: () => onOpenChange(false),
         },
       );
-      return;
-    }
-
-    await action.run(
-      (api) =>
-        api.POST("/api/dictionaries", {
-          body: {
-            code: code.trim().toLowerCase(),
-            name: name.trim(),
-            status,
-            remark: remark.trim() || null,
-          },
-        }),
-      {
-        fallbackError: "新增字典失败",
-        successMessage: "字典创建成功",
-        invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
-        onSuccess: () => onOpenChange(false),
-      },
-    );
-  };
+    },
+  });
 
   return (
     <FormDialog
@@ -113,83 +144,114 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
         </>
       }
       onOpenChange={onOpenChange}
-      onSubmit={handleSubmit}
+      onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
       submitLabel="保存字典"
       title={editing ? `编辑字典：${editing.name}` : "新增字典"}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-type-code">
-            字典编码
-          </label>
-          <Input
-            className="font-mono"
-            disabled={Boolean(editing)}
-            id="dict-type-code"
-            maxLength={64}
-            minLength={2}
-            onChange={(event) => setCode(event.target.value)}
-            pattern="^[a-z][a-z0-9_]*$"
-            placeholder="例如：order_status"
-            required
-            title="长度 2–64，仅允许小写字母、数字和下划线，且须以字母开头"
-            value={code}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-type-name">
-            字典名称
-          </label>
-          <Input
-            id="dict-type-name"
-            onChange={(event) => setName(event.target.value)}
-            placeholder="例如：订单状态"
-            required
-            value={name}
-          />
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium" htmlFor="dict-type-status">
-          状态
-        </label>
-        <Select<"active" | "disabled">
-          items={STATUS_SELECT_ITEMS}
-          onValueChange={(next) => {
-            if (next === "active" || next === "disabled") {
-              setStatus(next);
-            }
+        <form.Field name="code">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor="dict-type-code">字典编码</FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  className="font-mono"
+                  disabled={Boolean(editing)}
+                  id="dict-type-code"
+                  maxLength={64}
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：order_status"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
           }}
-          value={status}
-        >
-          <SelectTrigger className="w-full" id="dict-type-status">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_SELECT_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        </form.Field>
+
+        <form.Field name="name">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor="dict-type-name">字典名称</FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  id="dict-type-name"
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：订单状态"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium" htmlFor="dict-type-remark">
-          备注
-        </label>
-        <Textarea
-          className="min-h-20 px-3 py-2"
-          id="dict-type-remark"
-          onChange={(event) => setRemark(event.target.value)}
-          placeholder="可选：说明该字典的使用场景"
-          value={remark}
-        />
-      </div>
+      <form.Field name="status">
+        {(field) => (
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="dict-type-status">状态</FieldLabel>
+            <Select<"active" | "disabled">
+              items={STATUS_SELECT_ITEMS}
+              onValueChange={(next) => {
+                if (next === "active" || next === "disabled") {
+                  field.handleChange(next);
+                }
+              }}
+              value={field.state.value}
+            >
+              <SelectTrigger className="w-full" id="dict-type-status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_SELECT_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+      </form.Field>
+
+      <form.Field name="remark">
+        {(field) => {
+          const invalid = isFieldInvalid(field.state.meta);
+          return (
+            <Field className="gap-1.5" data-invalid={invalid || undefined}>
+              <FieldLabel htmlFor="dict-type-remark">备注</FieldLabel>
+              <Textarea
+                aria-invalid={invalid || undefined}
+                className="min-h-20 px-3 py-2"
+                id="dict-type-remark"
+                name={field.name}
+                onBlur={field.handleBlur}
+                onChange={(event) => field.handleChange(event.target.value)}
+                placeholder="可选：说明该字典的使用场景"
+                value={field.state.value}
+              />
+              {invalid ? (
+                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+              ) : null}
+            </Field>
+          );
+        }}
+      </form.Field>
     </FormDialog>
   );
 }
@@ -225,64 +287,64 @@ function DictItemFormDialogBody({
   editing: DictDataItem | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [label, setLabel] = useState(editing?.label ?? "");
-  const [value, setValue] = useState(editing?.value ?? "");
-  const [tagVariant, setTagVariant] = useState<DictTagVariant>(editing?.tagVariant ?? "default");
-  const sortOrder = useSyncedNumberInput(editing?.sortOrder ?? 0);
-  const [isDefault, setIsDefault] = useState(editing?.isDefault ?? false);
-  const [status, setStatus] = useState<"active" | "disabled">(editing?.status ?? "active");
-  const [remark, setRemark] = useState(editing?.remark ?? "");
   const action = useApiAction();
 
-  const handleSubmit = async () => {
-    const parsedSort = normalizeSortOrder(sortOrder.latestRef.current, DICT_ITEM_SORT_ORDER_MAX);
-    if (editing) {
+  const form = useForm({
+    defaultValues: {
+      label: editing?.label ?? "",
+      value: editing?.value ?? "",
+      tagVariant: (editing?.tagVariant ?? "default") as DictTagVariant,
+      sortOrder: (editing?.sortOrder ?? 0) as number | null,
+      isDefault: editing?.isDefault ?? false,
+      status: (editing?.status ?? "active") as "active" | "disabled",
+      remark: editing?.remark ?? "",
+    },
+    validators: {
+      onSubmit: dictItemSchema,
+    },
+    onSubmit: async ({ value }) => {
+      const body = {
+        label: value.label.trim(),
+        value: value.value.trim(),
+        tagVariant: value.tagVariant,
+        sortOrder: normalizeSortOrder(value.sortOrder, DICT_ITEM_SORT_ORDER_MAX),
+        isDefault: value.isDefault,
+        status: value.status,
+        remark: value.remark.trim() || null,
+      };
+
+      if (editing) {
+        await action.run(
+          (api) =>
+            api.PATCH("/api/dictionaries/{typeId}/items/{itemId}", {
+              params: { path: { typeId: dictType.id, itemId: editing.id } },
+              body,
+            }),
+          {
+            fallbackError: "更新字典项失败",
+            successMessage: "字典项已更新，前端字典缓存已同步刷新",
+            invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
+            onSuccess: () => onOpenChange(false),
+          },
+        );
+        return;
+      }
+
       await action.run(
         (api) =>
-          api.PATCH("/api/dictionaries/{typeId}/items/{itemId}", {
-            params: { path: { typeId: dictType.id, itemId: editing.id } },
-            body: {
-              label: label.trim(),
-              value: value.trim(),
-              tagVariant,
-              sortOrder: parsedSort,
-              isDefault,
-              status,
-              remark: remark.trim() || null,
-            },
+          api.POST("/api/dictionaries/{typeId}/items", {
+            params: { path: { typeId: dictType.id } },
+            body,
           }),
         {
-          fallbackError: "更新字典项失败",
-          successMessage: "字典项已更新，前端字典缓存已同步刷新",
+          fallbackError: "新增字典项失败",
+          successMessage: "字典项创建成功",
           invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
           onSuccess: () => onOpenChange(false),
         },
       );
-      return;
-    }
-
-    await action.run(
-      (api) =>
-        api.POST("/api/dictionaries/{typeId}/items", {
-          params: { path: { typeId: dictType.id } },
-          body: {
-            label: label.trim(),
-            value: value.trim(),
-            tagVariant,
-            sortOrder: parsedSort,
-            isDefault,
-            status,
-            remark: remark.trim() || null,
-          },
-        }),
-      {
-        fallbackError: "新增字典项失败",
-        successMessage: "字典项创建成功",
-        invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
-        onSuccess: () => onOpenChange(false),
-      },
-    );
-  };
+    },
+  });
 
   return (
     <FormDialog
@@ -292,139 +354,193 @@ function DictItemFormDialogBody({
         </>
       }
       onOpenChange={onOpenChange}
-      onSubmit={handleSubmit}
+      onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
       submitLabel="保存字典项"
       title={editing ? `编辑字典项：${editing.label}` : "新增字典项"}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-item-label">
-            显示标签
-          </label>
-          <Input
-            id="dict-item-label"
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="例如：正常"
-            required
-            value={label}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-item-value">
-            字典值
-          </label>
-          <Input
-            className="font-mono"
-            id="dict-item-value"
-            onChange={(event) => setValue(event.target.value)}
-            placeholder="例如：active"
-            required
-            value={value}
-          />
-        </div>
+        <form.Field name="label">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor="dict-item-label">显示标签</FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  id="dict-item-label"
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：正常"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
+
+        <form.Field name="value">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor="dict-item-value">字典值</FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  className="font-mono"
+                  id="dict-item-value"
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：active"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-item-variant">
-            标签样式
-          </label>
-          <Select<DictTagVariant>
-            items={TAG_VARIANT_SELECT_ITEMS}
-            onValueChange={(next) => {
-              if (next) setTagVariant(next);
-            }}
-            value={tagVariant}
-          >
-            <SelectTrigger className="w-full" id="dict-item-variant">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {TAG_VARIANT_SELECT_ITEMS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <div className="text-sm font-medium">实时预览</div>
-          <div className="flex h-9 items-center rounded-lg border bg-muted/30 px-3">
-            <DictBadge variant={tagVariant}>{label.trim() || "示例标签"}</DictBadge>
-          </div>
-        </div>
+        <form.Field name="tagVariant">
+          {(field) => (
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor="dict-item-variant">标签样式</FieldLabel>
+              <Select<DictTagVariant>
+                items={TAG_VARIANT_SELECT_ITEMS}
+                onValueChange={(next) => {
+                  if (next) field.handleChange(next);
+                }}
+                value={field.state.value}
+              >
+                <SelectTrigger className="w-full" id="dict-item-variant">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TAG_VARIANT_SELECT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </form.Field>
+
+        <form.Subscribe
+          selector={(state) => ({
+            label: state.values.label,
+            tagVariant: state.values.tagVariant,
+          })}
+        >
+          {({ label, tagVariant }) => (
+            <div className="space-y-1.5">
+              <div className="text-sm font-medium">实时预览</div>
+              <div className="flex h-9 items-center rounded-lg border bg-muted/30 px-3">
+                <DictBadge variant={tagVariant}>{label.trim() || "示例标签"}</DictBadge>
+              </div>
+            </div>
+          )}
+        </form.Subscribe>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-item-sort">
-            排序值
-          </label>
-          <NumberInput
-            controls="stacked"
-            format={INTEGER_NUMBER_FORMAT}
-            inputId="dict-item-sort"
-            max={DICT_ITEM_SORT_ORDER_MAX}
-            min={0}
-            onValueChange={sortOrder.onValueChange}
-            smallStep={1}
-            value={sortOrder.value}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="dict-item-status">
-            状态
-          </label>
-          <Select<"active" | "disabled">
-            items={STATUS_SELECT_ITEMS}
-            onValueChange={(next) => {
-              if (next === "active" || next === "disabled") {
-                setStatus(next);
-              }
-            }}
-            value={status}
-          >
-            <SelectTrigger className="w-full" id="dict-item-status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_SELECT_ITEMS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-end pb-2">
-          <label
-            className="flex cursor-pointer items-center gap-2 text-sm"
-            htmlFor="dict-item-default"
-          >
-            <Checkbox
-              checked={isDefault}
-              id="dict-item-default"
-              onCheckedChange={(checked) => setIsDefault(checked === true)}
-            />
-            <span>设为默认项</span>
-          </label>
-        </div>
+        <form.Field name="sortOrder">
+          {(field) => (
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor="dict-item-sort">排序值</FieldLabel>
+              <NumberInput
+                controls="stacked"
+                format={INTEGER_NUMBER_FORMAT}
+                inputId="dict-item-sort"
+                max={DICT_ITEM_SORT_ORDER_MAX}
+                min={0}
+                onValueChange={(next) => field.handleChange(next)}
+                smallStep={1}
+                value={field.state.value}
+              />
+            </Field>
+          )}
+        </form.Field>
+
+        <form.Field name="status">
+          {(field) => (
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor="dict-item-status">状态</FieldLabel>
+              <Select<"active" | "disabled">
+                items={STATUS_SELECT_ITEMS}
+                onValueChange={(next) => {
+                  if (next === "active" || next === "disabled") {
+                    field.handleChange(next);
+                  }
+                }}
+                value={field.state.value}
+              >
+                <SelectTrigger className="w-full" id="dict-item-status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_SELECT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </form.Field>
+
+        <form.Field name="isDefault">
+          {(field) => (
+            <div className="flex items-end pb-2">
+              <label
+                className="flex cursor-pointer items-center gap-2 text-sm"
+                htmlFor="dict-item-default"
+              >
+                <Checkbox
+                  checked={field.state.value}
+                  id="dict-item-default"
+                  onCheckedChange={(checked) => field.handleChange(checked === true)}
+                />
+                <span>设为默认项</span>
+              </label>
+            </div>
+          )}
+        </form.Field>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium" htmlFor="dict-item-remark">
-          备注
-        </label>
-        <Input
-          id="dict-item-remark"
-          onChange={(event) => setRemark(event.target.value)}
-          placeholder="可选备注"
-          value={remark}
-        />
-      </div>
+      <form.Field name="remark">
+        {(field) => {
+          const invalid = isFieldInvalid(field.state.meta);
+          return (
+            <Field className="gap-1.5" data-invalid={invalid || undefined}>
+              <FieldLabel htmlFor="dict-item-remark">备注</FieldLabel>
+              <Input
+                aria-invalid={invalid || undefined}
+                id="dict-item-remark"
+                name={field.name}
+                onBlur={field.handleBlur}
+                onChange={(event) => field.handleChange(event.target.value)}
+                placeholder="可选备注"
+                value={field.state.value}
+              />
+              {invalid ? (
+                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+              ) : null}
+            </Field>
+          );
+        }}
+      </form.Field>
     </FormDialog>
   );
 }

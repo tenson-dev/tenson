@@ -19,6 +19,7 @@ import {
   type FileBizType,
   sanitizeFileName,
 } from "@workspace/shared";
+import { create as createContentDisposition } from "content-disposition";
 
 export interface ObjectStorageConfig {
   readonly endpoint: string;
@@ -98,16 +99,15 @@ export function generateObjectKey(input: {
 }
 
 /**
- * Builds an RFC 5987 safe `Content-Disposition: attachment` header value preserving Unicode filenames.
+ * Builds an RFC 6266 / 5987 safe `Content-Disposition: attachment` header value preserving Unicode filenames.
  */
 export function buildAttachmentContentDisposition(fileName: string): string {
   const safe = sanitizeFileName(fileName);
   const asciiFallback = safe.replace(ASCII_PRINTABLE_RE, "_").replace(/["\\]/g, "_") || "file";
-  const encoded = encodeURIComponent(safe).replace(
-    /[!'()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+  return createContentDisposition(safe, {
+    type: "attachment",
+    fallback: asciiFallback,
+  });
 }
 
 function isS3NotFoundError(error: unknown): boolean {

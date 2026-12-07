@@ -7,6 +7,7 @@ import {
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
+import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "./api";
@@ -26,7 +27,7 @@ export type ControlledDownloadUrlPayload = {
 };
 
 /**
- * Parses an RFC 5987 `Content-Disposition` header and extracts the downloaded filename.
+ * Parses an RFC 6266 / 5987 `Content-Disposition` header and extracts the downloaded filename.
  */
 export function parseContentDispositionFileName(
   headerValue: string | null,
@@ -36,24 +37,9 @@ export function parseContentDispositionFileName(
     return fallback;
   }
 
-  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(headerValue);
-  if (utf8Match?.[1]) {
-    try {
-      const decoded = decodeURIComponent(utf8Match[1]);
-      if (decoded.trim().length > 0) {
-        return decoded;
-      }
-    } catch {
-      // Fall back to ASCII filename parameter below.
-    }
-  }
-
-  const asciiMatch = /filename="([^"]+)"/i.exec(headerValue);
-  if (asciiMatch?.[1] && asciiMatch[1].trim().length > 0) {
-    return asciiMatch[1];
-  }
-
-  return fallback;
+  const parsed = parseContentDisposition(headerValue);
+  const candidate = parsed.parameters.filename?.trim();
+  return candidate && candidate.length > 0 ? candidate : fallback;
 }
 
 /**

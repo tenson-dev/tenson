@@ -6,6 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -14,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
+import diff from "microdiff";
 
 import { $api } from "../../lib/api";
 import { formatDateTime } from "../../lib/date";
@@ -31,23 +33,29 @@ function formatCellValue(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function buildFieldDiffRows(before: unknown, after: unknown) {
+export function buildFieldDiffRows(before: unknown, after: unknown) {
   const beforeObj = isPlainRecord(before) ? before : {};
   const afterObj = isPlainRecord(after) ? after : {};
   const keys = Array.from(new Set([...Object.keys(beforeObj), ...Object.keys(afterObj)])).sort();
 
+  const changedTopLevelKeys = new Set<string>();
+  for (const change of diff(beforeObj, afterObj)) {
+    const topKey = change.path[0];
+    if (typeof topKey === "string") {
+      changedTopLevelKeys.add(topKey);
+    }
+  }
+
   return keys.map((key) => {
     const prev = beforeObj[key];
     const next = afterObj[key];
-    const prevSerialized = JSON.stringify(prev);
-    const nextSerialized = JSON.stringify(next);
 
     let kind: "added" | "removed" | "changed" | "unchanged" = "unchanged";
     if (prev === undefined && next !== undefined) {
       kind = "added";
     } else if (prev !== undefined && next === undefined) {
       kind = "removed";
-    } else if (prevSerialized !== nextSerialized) {
+    } else if (changedTopLevelKeys.has(key)) {
       kind = "changed";
     }
 
@@ -105,8 +113,8 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
         <div className="space-y-5 p-6 text-xs">
           {detailQuery.isPending ? (
             <div className="space-y-3">
-              <div className="h-16 animate-pulse rounded-lg bg-muted" />
-              <div className="h-40 animate-pulse rounded-lg bg-muted" />
+              <Skeleton className="h-16 w-full rounded-lg" />
+              <Skeleton className="h-40 w-full rounded-lg" />
             </div>
           ) : detailQuery.isError ? (
             <QueryErrorAlert

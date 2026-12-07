@@ -1,4 +1,9 @@
 import {
+  EventStreamContentType,
+  type FetchEventSourceInit,
+  fetchEventSource,
+} from "@microsoft/fetch-event-source";
+import {
   type ExportCompletedPayload,
   type NoticePublishedPayload,
   parseRealtimeEvent,
@@ -13,13 +18,11 @@ export interface RealtimeEventHandlers {
   onSessionRevoked?: (payload: SessionRevokedPayload) => void;
   onNoticePublished?: (payload: NoticePublishedPayload) => void;
   onExportCompleted?: (payload: ExportCompletedPayload) => void;
+  onAuthError?: (status: 401 | 403) => void;
 }
 
-export interface EventSourceLike {
-  addEventListener: (type: string, listener: (event: MessageEvent<string>) => void) => void;
-  removeEventListener: (type: string, listener: (event: MessageEvent<string>) => void) => void;
-  close: () => void;
-}
+class FatalRealtimeError extends Error {}
+class RetriableRealtimeError extends Error {}
 
 export function dispatchRealtimeEvent(event: RealtimeEvent, handlers: RealtimeEventHandlers): void {
   switch (event.type) {
@@ -41,53 +44,64 @@ export function dispatchRealtimeEvent(event: RealtimeEvent, handlers: RealtimeEv
 export interface RealtimeSubscriptionOptions {
   url?: string;
   handlers: RealtimeEventHandlers;
-  createEventSource?: (url: string) => EventSourceLike;
+  baseRetryDelayMs?: number;
+  maxRetryDelayMs?: number;
+  fetchImpl?: typeof fetch;
+  startStream?: (url: string, init: FetchEventSourceInit) => Promise<void>;
 }
 
-const SUBSCRIBED_EVENTS = [
-  REALTIME_EVENT_TYPES.CONNECTED,
-  REALTIME_EVENT_TYPES.SESSION_REVOKED,
-  REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
-  REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
-] as const;
-
 /**
- * Manages a single authenticated browser `EventSource` subscription to `/api/events/stream`.
- * Deduplicates `session.revoked` notifications and closes the stream immediately once revoked
- * so a kicked browser does not loop reconnecting against 401.
+ * Manages a single authenticated SSE subscription to `/api/events/stream` via
+ * `@microsoft/fetch-event-source`. Stops immediately on 401/403 (invoking `onAuthError`)
+ * and on `session.revoked`, while applying bounded exponential backoff on transient failures.
  */
 export function createRealtimeSubscription(options: RealtimeSubscriptionOptions): {
   close: () => void;
 } {
   const url = options.url ?? "/api/events/stream";
-  const createEventSource =
-    options.createEventSource ??
-    ((targetUrl: string) =>
-      new EventSource(targetUrl, { withCredentials: true }) as unknown as EventSourceLike);
+  const baseRetryDelayMs = Math.max(100, options.baseRetryDelayMs ?? 1_000);
+  const maxRetryDelayMs = Math.max(baseRetryDelayMs, options.maxRetryDelayMs ?? 30_000);
+  const startStream = options.startStream ?? fetchEventSource;
 
-  const source = createEventSource(url);
+  const controller = new AbortController();
   let closed = false;
   let revokedHandled = false;
-
-  const registeredListeners: Array<{
-    type: string;
-    listener: (event: MessageEvent<string>) => void;
-  }> = [];
+  let retryAttempt = 0;
 
   const close = () => {
     if (closed) return;
     closed = true;
-    for (const { type, listener } of registeredListeners) {
-      source.removeEventListener(type, listener);
-    }
-    registeredListeners.length = 0;
-    source.close();
+    controller.abort();
   };
 
-  for (const eventType of SUBSCRIBED_EVENTS) {
-    const listener = (messageEvent: MessageEvent<string>) => {
-      if (closed) return;
-      const parsed = parseRealtimeEvent(eventType, String(messageEvent.data ?? ""));
+  void startStream(url, {
+    credentials: "include",
+    openWhenHidden: true,
+    signal: controller.signal,
+    ...(options.fetchImpl ? { fetch: options.fetchImpl } : {}),
+    async onopen(response) {
+      const contentType = response.headers.get("content-type") ?? "";
+      if (response.ok && contentType.toLowerCase().includes(EventStreamContentType)) {
+        retryAttempt = 0;
+        return;
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        close();
+        options.handlers.onAuthError?.(response.status);
+        throw new FatalRealtimeError(`Realtime stream unauthorized (${response.status})`);
+      }
+
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        close();
+        throw new FatalRealtimeError(`Realtime stream rejected (${response.status})`);
+      }
+
+      throw new RetriableRealtimeError(`Realtime stream transient failure (${response.status})`);
+    },
+    onmessage(message) {
+      if (closed || !message.event) return;
+      const parsed = parseRealtimeEvent(message.event, message.data);
       if (!parsed) return;
 
       if (parsed.type === REALTIME_EVENT_TYPES.SESSION_REVOKED) {
@@ -99,11 +113,23 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
       }
 
       dispatchRealtimeEvent(parsed, options.handlers);
-    };
-
-    source.addEventListener(eventType, listener);
-    registeredListeners.push({ type: eventType, listener });
-  }
+    },
+    onclose() {
+      if (!closed) {
+        throw new RetriableRealtimeError("Realtime stream closed unexpectedly");
+      }
+    },
+    onerror(err) {
+      if (closed || err instanceof FatalRealtimeError) {
+        throw err;
+      }
+      const delayMs = Math.min(maxRetryDelayMs, baseRetryDelayMs * 2 ** retryAttempt);
+      retryAttempt += 1;
+      return delayMs;
+    },
+  }).catch(() => {
+    // Expected on explicit abort or fatal auth rejection; reconnection is governed by `onerror`.
+  });
 
   return { close };
 }

@@ -1,20 +1,32 @@
+import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { toast } from "@workspace/ui/components/toast";
-import { type SubmitEvent, useState } from "react";
+import { useMemo, useState } from "react";
+import { z } from "zod";
 
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { authClient } from "../../lib/auth-client";
+import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
 const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
 
 interface LoginSearch {
   redirect?: string;
+}
+
+function createLoginSchema(requireCaptcha: boolean) {
+  return z.object({
+    username: z.string().trim().min(1, "请输入用户名"),
+    password: z.string().min(1, "请输入密码"),
+    captchaToken: requireCaptcha ? z.string().min(1, "请先完成人机安全验证") : z.string(),
+  });
 }
 
 function mapLoginErrorMessage(error: { status?: number; code?: string; message?: string }): string {
@@ -67,135 +79,174 @@ function LoginPage() {
       ? (authConfig.captcha.siteKey ?? BUILD_TIME_TURNSTILE_SITE_KEY)
       : BUILD_TIME_TURNSTILE_SITE_KEY;
 
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [captchaToken, setCaptchaToken] = useState("");
+  const loginSchema = useMemo(
+    () => createLoginSchema(Boolean(turnstileSiteKey)),
+    [turnstileSiteKey],
+  );
+
   const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setErrorMessage(null);
+  const form = useForm({
+    defaultValues: {
+      username: "",
+      password: "",
+      captchaToken: "",
+    },
+    validators: {
+      onSubmit: loginSchema,
+    },
+    onSubmit: async ({ value }) => {
+      setErrorMessage(null);
+      try {
+        const result = await authClient.signIn.username(
+          {
+            username: value.username.trim(),
+            password: value.password,
+          },
+          value.captchaToken
+            ? {
+                headers: {
+                  "x-captcha-response": value.captchaToken,
+                },
+              }
+            : undefined,
+        );
 
-    const trimmedUsername = username.trim();
-    if (!trimmedUsername || !password) {
-      setErrorMessage("请输入用户名和密码。");
-      return;
-    }
-
-    if (turnstileSiteKey && !captchaToken) {
-      setErrorMessage("请先完成人机安全验证。");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const result = await authClient.signIn.username(
-        {
-          username: trimmedUsername,
-          password,
-        },
-        captchaToken
-          ? {
-              headers: {
-                "x-captcha-response": captchaToken,
-              },
-            }
-          : undefined,
-      );
-
-      if (result.error) {
-        const message = mapLoginErrorMessage(result.error);
-        setErrorMessage(message);
-        if (turnstileSiteKey) {
-          setCaptchaResetNonce((value) => value + 1);
+        if (result.error) {
+          const message = mapLoginErrorMessage(result.error);
+          setErrorMessage(message);
+          if (turnstileSiteKey) {
+            setCaptchaResetNonce((prev) => prev + 1);
+          }
+          return;
         }
-        return;
-      }
 
-      queryClient.clear();
-      toast.success("登录成功");
-      const target = sanitizeRedirectTarget(search.redirect, "/");
-      await router.navigate({ href: target, replace: true });
-    } catch {
-      setErrorMessage("无法连接到认证服务，请确认后端服务运行正常。");
-      if (turnstileSiteKey) {
-        setCaptchaResetNonce((value) => value + 1);
+        queryClient.clear();
+        toast.success("登录成功");
+        const target = sanitizeRedirectTarget(search.redirect, "/");
+        await router.navigate({ href: target, replace: true });
+      } catch {
+        setErrorMessage("无法连接到认证服务，请确认后端服务运行正常。");
+        if (turnstileSiteKey) {
+          setCaptchaResetNonce((prev) => prev + 1);
+        }
       }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+  });
 
   return (
     <section className="rounded-xl border bg-card p-6 shadow-xs">
-      <form
-        className="space-y-4"
-        onSubmit={(event) => {
-          void handleSubmit(event);
-        }}
-      >
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="login-username">
-            用户名
-          </label>
-          <Input
-            autoComplete="username"
-            className="h-10"
-            disabled={submitting}
-            id="login-username"
-            name="username"
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="请输入用户名"
-            required
-            type="text"
-            value={username}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="login-password">
-            密码
-          </label>
-          <PasswordInput
-            autoComplete="current-password"
-            disabled={submitting}
-            inputId="login-password"
-            name="password"
-            onValueChange={setPassword}
-            placeholder="请输入密码"
-            required
-            size="lg"
-            value={password}
-          />
-        </div>
-
-        {turnstileSiteKey ? (
-          <TurnstileWidget
-            onTokenChange={setCaptchaToken}
-            resetNonce={captchaResetNonce}
-            siteKey={turnstileSiteKey}
-          />
-        ) : null}
-
-        {errorMessage ? (
-          <div
-            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            role="alert"
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(isSubmitting) => (
+          <form
+            className="space-y-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void form.handleSubmit();
+            }}
           >
-            {errorMessage}
-          </div>
-        ) : null}
+            <form.Field name="username">
+              {(field) => {
+                const invalid = isFieldInvalid(field.state.meta);
+                return (
+                  <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                    <FieldLabel htmlFor="login-username">用户名</FieldLabel>
+                    <Input
+                      aria-invalid={invalid || undefined}
+                      autoComplete="username"
+                      className="h-10"
+                      disabled={isSubmitting}
+                      id="login-username"
+                      name={field.name}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                      placeholder="请输入用户名"
+                      type="text"
+                      value={field.state.value}
+                    />
+                    {invalid ? (
+                      <FieldError
+                        className="text-xs"
+                        errors={toFieldErrors(field.state.meta.errors)}
+                      />
+                    ) : null}
+                  </Field>
+                );
+              }}
+            </form.Field>
 
-        <Button className="w-full" disabled={submitting} type="submit">
-          {submitting ? "正在登录..." : "登录"}
-        </Button>
+            <form.Field name="password">
+              {(field) => {
+                const invalid = isFieldInvalid(field.state.meta);
+                return (
+                  <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                    <FieldLabel htmlFor="login-password">密码</FieldLabel>
+                    <PasswordInput
+                      aria-invalid={invalid || undefined}
+                      autoComplete="current-password"
+                      disabled={isSubmitting}
+                      inputId="login-password"
+                      name={field.name}
+                      onValueChange={(next) => field.handleChange(next)}
+                      placeholder="请输入密码"
+                      size="lg"
+                      value={field.state.value}
+                    />
+                    {invalid ? (
+                      <FieldError
+                        className="text-xs"
+                        errors={toFieldErrors(field.state.meta.errors)}
+                      />
+                    ) : null}
+                  </Field>
+                );
+              }}
+            </form.Field>
 
-        <p className="text-center text-xs text-muted-foreground">
-          本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
-        </p>
-      </form>
+            {turnstileSiteKey ? (
+              <form.Field name="captchaToken">
+                {(field) => {
+                  const invalid = isFieldInvalid(field.state.meta);
+                  return (
+                    <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                      <TurnstileWidget
+                        onTokenChange={(token) => field.handleChange(token)}
+                        resetNonce={captchaResetNonce}
+                        siteKey={turnstileSiteKey}
+                      />
+                      {invalid ? (
+                        <FieldError
+                          className="text-xs"
+                          errors={toFieldErrors(field.state.meta.errors)}
+                        />
+                      ) : null}
+                    </Field>
+                  );
+                }}
+              </form.Field>
+            ) : null}
+
+            {errorMessage ? (
+              <div
+                className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                role="alert"
+              >
+                {errorMessage}
+              </div>
+            ) : null}
+
+            <Button className="w-full" disabled={isSubmitting} type="submit">
+              {isSubmitting ? "正在登录..." : "登录"}
+            </Button>
+
+            <p className="text-center text-xs text-muted-foreground">
+              本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
+            </p>
+          </form>
+        )}
+      </form.Subscribe>
     </section>
   );
 }

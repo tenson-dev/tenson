@@ -10,6 +10,21 @@ describe("browser download helpers", () => {
     expect(
       parseContentDispositionFileName('attachment; filename="users.xlsx"', "fallback.xlsx"),
     ).toBe("users.xlsx");
+    expect(
+      parseContentDispositionFileName("attachment; filename=users.xlsx", "fallback.xlsx"),
+    ).toBe("users.xlsx");
+    expect(
+      parseContentDispositionFileName(
+        'attachment; filename="report \\"Q4\\".xlsx"',
+        "fallback.xlsx",
+      ),
+    ).toBe('report "Q4".xlsx');
+    expect(
+      parseContentDispositionFileName(
+        "attachment; filename=fallback.xlsx; filename*=UTF-8'en'%E6%8A%A5%E5%91%8A.xlsx",
+        "fallback.xlsx",
+      ),
+    ).toBe("报告.xlsx");
     expect(parseContentDispositionFileName(null, "fallback.xlsx")).toBe("fallback.xlsx");
   });
 

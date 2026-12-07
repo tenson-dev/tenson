@@ -14,7 +14,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useState } from "react";
 
 import { openControlledDownloadUrl } from "../lib/file-transfer";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
+import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
 
 export interface RealtimeProviderProps {
@@ -32,12 +32,15 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   const [revoked, setRevoked] = useState<SessionRevokedPayload | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof EventSource === "undefined") {
+    if (typeof window === "undefined") {
       return;
     }
 
     const subscription = createRealtimeSubscription({
       handlers: {
+        onAuthError: () => {
+          void queryClient.invalidateQueries({ queryKey: AUTHZ_QUERY_KEY });
+        },
         onSessionRevoked: (payload) => {
           // Cancel in-flight queries without clearing active cache observers so AuthzProvider does
           // not trigger a 401 redirect that unmounts the forced-logout dialog before the user reads it.

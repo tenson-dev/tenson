@@ -2,6 +2,7 @@ import { ERROR_CODES } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
+import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -26,16 +27,6 @@ const DEFAULT_RATE_LIMITS: Record<"general" | "mutation" | "sensitive", RateLimi
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-const RATE_LIMIT_INCR_LUA = `
-local current = redis.call("INCR", KEYS[1])
-local pttl = redis.call("PTTL", KEYS[1])
-if current == 1 or pttl < 0 then
-  redis.call("PEXPIRE", KEYS[1], ARGV[1])
-  pttl = tonumber(ARGV[1])
-end
-return { current, pttl }
-`;
-
 export type RateLimitTier = "general" | "mutation" | "sensitive";
 
 function defaultTierForMethod(method: string): RateLimitTier {
@@ -47,12 +38,19 @@ export interface CreateRateLimitFactoryOptions {
   config?: ApiRateLimitConfig;
 }
 
-interface RateLimitRedis extends Redis {
-  apiRateLimitIncr?: (key: string, windowMs: string) => Promise<[number | string, number | string]>;
+function createTierLimiter(redis: Redis, tier: RateLimitTier, rule: RateLimitTierRule) {
+  const points = Math.max(1, Math.floor(rule.max));
+  const duration = Math.max(1, Math.ceil(rule.windowMs / 1000));
+  return new RateLimiterRedis({
+    storeClient: redis,
+    keyPrefix: `${REDIS_KEY_PREFIXES.rateLimit}${tier}`,
+    points,
+    duration,
+  });
 }
 
 /**
- * Builds a rate-limit middleware factory backed by atomic Redis Lua fixed-window counters.
+ * Builds a rate-limit middleware factory backed by `rate-limiter-flexible` (`RateLimiterRedis`).
  * Routes declare sensitive-tier overrides declaratively via `runtime.protect({ rateTier: "sensitive" })`
  * rather than relying on detached path regexes.
  */
@@ -66,16 +64,11 @@ export function createRateLimitFactory(
     sensitive: options.config?.sensitive ?? DEFAULT_RATE_LIMITS.sensitive,
   };
 
-  const cmdRedis = options.redis as RateLimitRedis;
-  if (
-    typeof options.redis.defineCommand === "function" &&
-    typeof cmdRedis.apiRateLimitIncr !== "function"
-  ) {
-    options.redis.defineCommand("apiRateLimitIncr", {
-      numberOfKeys: 1,
-      lua: RATE_LIMIT_INCR_LUA,
-    });
-  }
+  const limiters: Record<RateLimitTier, RateLimiterRedis> = {
+    general: createTierLimiter(options.redis, "general", tiers.general),
+    mutation: createTierLimiter(options.redis, "mutation", tiers.mutation),
+    sensitive: createTierLimiter(options.redis, "sensitive", tiers.sensitive),
+  };
 
   return (tierOverride?: RateLimitTier) =>
     createMiddleware<AppBindings>(async (c, next) => {
@@ -85,27 +78,32 @@ export function createRateLimitFactory(
       }
 
       const tier = tierOverride ?? defaultTierForMethod(c.req.method);
-      const rule = tiers[tier];
-      const windowMs = Math.max(1000, Math.floor(rule.windowMs));
-      const max = Math.max(1, Math.floor(rule.max));
-
+      const limiter = limiters[tier];
       const actorKey = resolveActorScopeKey(c);
-      const redisKey = `${REDIS_KEY_PREFIXES.rateLimit}${tier}:${actorKey}`;
-
-      let current = 1;
-      let pttl = windowMs;
 
       try {
-        const raw =
-          typeof cmdRedis.apiRateLimitIncr === "function"
-            ? await cmdRedis.apiRateLimitIncr(redisKey, String(windowMs))
-            : ((await options.redis.eval(RATE_LIMIT_INCR_LUA, 1, redisKey, String(windowMs))) as [
-                number | string,
-                number | string,
-              ]);
-        current = Number(raw[0]);
-        pttl = Math.max(0, Number(raw[1]));
+        const result = await limiter.consume(actorKey);
+        const resetSeconds = Math.max(1, Math.ceil(result.msBeforeNext / 1000));
+        c.header("RateLimit-Limit", String(limiter.points));
+        c.header("RateLimit-Remaining", String(Math.max(0, result.remainingPoints)));
+        c.header("RateLimit-Reset", String(resetSeconds));
       } catch (error) {
+        if (error instanceof RateLimiterRes) {
+          const resetSeconds = Math.max(1, Math.ceil(error.msBeforeNext / 1000));
+          c.header("RateLimit-Limit", String(limiter.points));
+          c.header("RateLimit-Remaining", "0");
+          c.header("RateLimit-Reset", String(resetSeconds));
+          c.header("Retry-After", String(resetSeconds));
+          return c.json(
+            {
+              code: ERROR_CODES.RATE_LIMITED,
+              message: "请求过于频繁，请稍后再试",
+              requestId: c.get("requestId"),
+            },
+            429,
+          );
+        }
+
         // Fail open on transient Redis error while logging high-priority alert so API remains available.
         console.error("[rate-limit] Redis evaluation failed; failing open", {
           tier,
@@ -114,25 +112,6 @@ export function createRateLimitFactory(
         });
         await next();
         return undefined;
-      }
-
-      const remaining = Math.max(0, max - current);
-      const resetSeconds = Math.max(1, Math.ceil(pttl / 1000));
-
-      c.header("RateLimit-Limit", String(max));
-      c.header("RateLimit-Remaining", String(remaining));
-      c.header("RateLimit-Reset", String(resetSeconds));
-
-      if (current > max) {
-        c.header("Retry-After", String(resetSeconds));
-        return c.json(
-          {
-            code: ERROR_CODES.RATE_LIMITED,
-            message: "请求过于频繁，请稍后再试",
-            requestId: c.get("requestId"),
-          },
-          429,
-        );
       }
 
       await next();

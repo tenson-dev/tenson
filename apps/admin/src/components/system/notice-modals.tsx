@@ -1,3 +1,4 @@
+import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   DICT_CODES,
@@ -18,6 +19,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
   type JSONContent,
@@ -25,17 +27,32 @@ import {
   RichTextViewer,
 } from "@workspace/ui/components/rich-text-editor";
 import { Skeleton } from "@workspace/ui/components/skeleton";
-import { toast } from "@workspace/ui/components/toast";
-import { useState } from "react";
+import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
+import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
+
+const noticeFormSchema = z.object({
+  title: z.string().trim().min(1, "请输入公告标题").max(200, "公告标题不能超过 200 个字符"),
+  noticeType: z.enum([NOTICE_TYPES.NOTICE, NOTICE_TYPES.ANNOUNCEMENT]),
+  content: z.custom<JSONContent>().superRefine((val, ctx) => {
+    try {
+      validateAndSanitizeRichTextDoc(val);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message: error instanceof RichTextValidationError ? error.message : "公告正文格式无效",
+      });
+    }
+  }),
+});
 
 export interface NoticeFormDialogProps {
   open: boolean;
@@ -49,110 +66,132 @@ export function NoticeFormDialog(props: NoticeFormDialogProps) {
 }
 
 function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogProps) {
-  const [title, setTitle] = useState(editing?.title ?? "");
-  const [noticeType, setNoticeType] = useState<NoticeType>(
-    editing?.noticeType ?? NOTICE_TYPES.NOTICE,
-  );
-  const [content, setContent] = useState<JSONContent>(editing?.content ?? EMPTY_RICH_TEXT_DOC);
   const action = useApiAction();
 
-  const handleSubmit = async () => {
-    let document: RichTextDoc;
-    try {
-      document = validateAndSanitizeRichTextDoc(content);
-    } catch (error) {
-      if (error instanceof RichTextValidationError) {
-        toast.error(error.message);
+  const form = useForm({
+    defaultValues: {
+      title: editing?.title ?? "",
+      noticeType: (editing?.noticeType ?? NOTICE_TYPES.NOTICE) as NoticeType,
+      content: (editing?.content ?? EMPTY_RICH_TEXT_DOC) as JSONContent,
+    },
+    validators: {
+      onSubmit: noticeFormSchema,
+    },
+    onSubmit: async ({ value }) => {
+      const document = validateAndSanitizeRichTextDoc(value.content);
+      const body = { title: value.title.trim(), noticeType: value.noticeType, content: document };
+
+      if (editing) {
+        await action.run(
+          (api) =>
+            api.PATCH("/api/notices/{id}", {
+              params: { path: { id: editing.id } },
+              body,
+            }),
+          {
+            fallbackError: "更新通知公告失败",
+            successMessage: "通知公告已保存",
+            invalidateKeys: INVALIDATE_SCOPES.notices,
+            onSuccess: () => onOpenChange(false),
+          },
+        );
         return;
       }
-      throw error;
-    }
-    const body = { title: title.trim(), noticeType, content: document };
 
-    if (editing) {
       await action.run(
         (api) =>
-          api.PATCH("/api/notices/{id}", {
-            params: { path: { id: editing.id } },
+          api.POST("/api/notices", {
             body,
           }),
         {
-          fallbackError: "更新通知公告失败",
-          successMessage: "通知公告已保存",
+          fallbackError: "创建草稿失败",
+          successMessage: "通知公告草稿已创建，确认后可点击「发布」推送给全员",
           invalidateKeys: INVALIDATE_SCOPES.notices,
           onSuccess: () => onOpenChange(false),
         },
       );
-      return;
-    }
-
-    await action.run(
-      (api) =>
-        api.POST("/api/notices", {
-          body,
-        }),
-      {
-        fallbackError: "创建草稿失败",
-        successMessage: "通知公告草稿已创建，确认后可点击「发布」推送给全员",
-        invalidateKeys: INVALIDATE_SCOPES.notices,
-        onSuccess: () => onOpenChange(false),
-      },
-    );
-  };
+    },
+  });
 
   return (
     <FormDialog
       contentClassName="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
       description="支持标题、列表、粗斜体、链接、代码块与表格；正文以结构化 Tiptap JSON 存储并经服务端严格 AST 白名单校验。"
       onOpenChange={onOpenChange}
-      onSubmit={handleSubmit}
+      onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
       submitLabel={editing ? "保存修改" : "保存为草稿"}
       title={editing ? "编辑通知公告" : "起草通知公告"}
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium" htmlFor="notice-title">
-            标题 *
-          </label>
-          <Input
-            id="notice-title"
-            maxLength={200}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="例如：系统本周六凌晨例行维护通知"
-            required
-            value={title}
-          />
-        </div>
+        <form.Field name="title">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel className="text-xs" htmlFor="notice-title">
+                  标题 *
+                </FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  id="notice-title"
+                  maxLength={200}
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：系统本周六凌晨例行维护通知"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium" htmlFor="notice-type">
-            公告类型 *
-          </label>
-          <DictSelect
-            code={DICT_CODES.NOTICE_TYPE}
-            id="notice-type"
-            onChange={(nextType) => {
-              if (nextType === NOTICE_TYPES.NOTICE || nextType === NOTICE_TYPES.ANNOUNCEMENT) {
-                setNoticeType(nextType);
-              }
-            }}
-            value={noticeType}
-          />
-        </div>
+        <form.Field name="noticeType">
+          {(field) => (
+            <Field className="gap-1.5">
+              <FieldLabel className="text-xs" htmlFor="notice-type">
+                公告类型 *
+              </FieldLabel>
+              <DictSelect
+                code={DICT_CODES.NOTICE_TYPE}
+                id="notice-type"
+                onChange={(nextType) => {
+                  if (nextType === NOTICE_TYPES.NOTICE || nextType === NOTICE_TYPES.ANNOUNCEMENT) {
+                    field.handleChange(nextType);
+                  }
+                }}
+                value={field.state.value}
+              />
+            </Field>
+          )}
+        </form.Field>
       </div>
 
-      <div className="space-y-1.5">
-        <span className="text-xs font-medium">公告正文</span>
-        <RichTextEditor
-          disabled={action.pending}
-          label="公告正文富文本编辑器"
-          onChange={setContent}
-          placeholder="输入正文，或键入 / 插入内容…"
-          value={content}
-        />
-      </div>
+      <form.Field name="content">
+        {(field) => {
+          const invalid = isFieldInvalid(field.state.meta);
+          return (
+            <Field className="gap-1.5" data-invalid={invalid || undefined}>
+              <span className="text-xs font-medium">公告正文</span>
+              <RichTextEditor
+                disabled={action.pending}
+                label="公告正文富文本编辑器"
+                onChange={(next) => field.handleChange(next)}
+                placeholder="输入正文，或键入 / 插入内容…"
+                value={field.state.value}
+              />
+              {invalid ? (
+                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+              ) : null}
+            </Field>
+          );
+        }}
+      </form.Field>
     </FormDialog>
   );
 }

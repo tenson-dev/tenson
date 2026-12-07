@@ -59,6 +59,7 @@ export function FormDialog({
 
         <form
           className="space-y-4"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             if (pending || submitDisabled) return;

@@ -1,13 +1,16 @@
+import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   collectSubtreeValues,
   DATA_SCOPES,
   type DataScope,
+  dataScopeSchema,
   DICT_CODES,
   type TreeNode,
 } from "@workspace/shared";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
   Select,
@@ -16,9 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
-import { useState } from "react";
+import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
+import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
@@ -41,6 +45,20 @@ const DATA_SCOPE_SELECT_ITEMS = (
   value,
   label: `${label} (${value})`,
 }));
+
+const roleFormSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, "角色编码长度需在 2–64 个字符之间")
+    .max(64, "角色编码长度需在 2–64 个字符之间")
+    .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/, "须以字母开头，仅允许字母、数字、下划线和连字符"),
+  name: z.string().trim().min(1, "请输入角色名称").max(100, "角色名称不能超过 100 个字符"),
+  status: z.enum(["active", "disabled"]),
+  dataScope: dataScopeSchema,
+  permCodes: z.array(z.string()),
+  customDeptIds: z.array(z.number()),
+});
 
 export interface RoleFormDialogProps {
   open: boolean;
@@ -66,84 +84,76 @@ function RoleFormDialogBody({
   heldPermSet,
   onOpenChange,
 }: RoleFormDialogProps) {
-  const [code, setCode] = useState(editingRole?.code ?? "");
-  const [name, setName] = useState(editingRole?.name ?? "");
-  const [status, setStatus] = useState<"active" | "disabled">(editingRole?.status ?? "active");
-  const [dataScope, setDataScope] = useState<DataScope>(editingRole?.dataScope ?? DATA_SCOPES.SELF);
-  const [permCodes, setPermCodes] = useState<string[]>(() => [
-    ...(editingRole?.permissionCodes ?? []),
-  ]);
-  const [customDeptIds, setCustomDeptIds] = useState<number[]>(() => [
-    ...(editingRole?.customDeptIds ?? []),
-  ]);
   const action = useApiAction();
 
-  const togglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
-    const affected = collectSubtreeValues(node, (item) => item.code).filter(
-      (itemCode) => isSuperAdmin || heldPermSet.has(itemCode),
-    );
-    setPermCodes((prev) => {
-      const next = new Set(prev);
-      for (const itemCode of affected) {
-        if (checked) {
-          next.add(itemCode);
-        } else {
-          next.delete(itemCode);
-        }
+  const form = useForm({
+    defaultValues: {
+      code: editingRole?.code ?? "",
+      name: editingRole?.name ?? "",
+      status: (editingRole?.status ?? "active") as "active" | "disabled",
+      dataScope: (editingRole?.dataScope ?? DATA_SCOPES.SELF) as DataScope,
+      permCodes: [...(editingRole?.permissionCodes ?? [])],
+      customDeptIds: [...(editingRole?.customDeptIds ?? [])],
+    },
+    validators: {
+      onSubmit: roleFormSchema,
+    },
+    onSubmit: async ({ value }) => {
+      const effectiveCustomDepts =
+        value.dataScope === DATA_SCOPES.CUSTOM ? value.customDeptIds : [];
+      if (editingRole) {
+        await action.run(
+          (api) =>
+            api.PATCH("/api/roles/{id}", {
+              params: { path: { id: editingRole.id } },
+              body: {
+                name: value.name.trim(),
+                status: value.status,
+                dataScope: value.dataScope,
+                permissionCodes: value.permCodes,
+                customDeptIds: effectiveCustomDepts,
+              },
+            }),
+          {
+            fallbackError: "更新角色失败",
+            successMessage: "角色权限与数据范围已更新，关联用户无需重新登录即可生效",
+            invalidateKeys: INVALIDATE_SCOPES.roles,
+            onSuccess: () => onOpenChange(false),
+          },
+        );
+        return;
       }
-      return Array.from(next);
-    });
-  };
 
-  const handleSubmit = async () => {
-    const effectiveCustomDepts = dataScope === DATA_SCOPES.CUSTOM ? customDeptIds : [];
-    if (editingRole) {
       await action.run(
         (api) =>
-          api.PATCH("/api/roles/{id}", {
-            params: { path: { id: editingRole.id } },
+          api.POST("/api/roles", {
             body: {
-              name: name.trim(),
-              status,
-              dataScope,
-              permissionCodes: permCodes,
+              code: value.code.trim().toLowerCase(),
+              name: value.name.trim(),
+              status: value.status,
+              dataScope: value.dataScope,
+              permissionCodes: value.permCodes,
               customDeptIds: effectiveCustomDepts,
             },
           }),
         {
-          fallbackError: "更新角色失败",
-          successMessage: "角色权限与数据范围已更新，关联用户无需重新登录即可生效",
+          fallbackError: "新增角色失败",
+          successMessage: "角色创建成功",
           invalidateKeys: INVALIDATE_SCOPES.roles,
           onSuccess: () => onOpenChange(false),
         },
       );
-      return;
-    }
+    },
+  });
 
-    await action.run(
-      (api) =>
-        api.POST("/api/roles", {
-          body: {
-            code: code.trim().toLowerCase(),
-            name: name.trim(),
-            status,
-            dataScope,
-            permissionCodes: permCodes,
-            customDeptIds: effectiveCustomDepts,
-          },
-        }),
-      {
-        fallbackError: "新增角色失败",
-        successMessage: "角色创建成功",
-        invalidateKeys: INVALIDATE_SCOPES.roles,
-        onSuccess: () => onOpenChange(false),
-      },
-    );
-  };
-
-  const renderPermissionNodes = (nodes: readonly PermissionTreeNode[], depth: number) =>
+  const renderPermissionNodes = (
+    nodes: readonly PermissionTreeNode[],
+    depth: number,
+    selectedCodes: readonly string[],
+    onToggle: (node: PermissionTreeNode, checked: boolean) => void,
+  ) =>
     nodes.map((node) => {
-      const checked = permCodes.includes(node.code);
+      const checked = selectedCodes.includes(node.code);
       const disabled = !isSuperAdmin && !heldPermSet.has(node.code);
       const checkboxId = `role-perm-${node.id}`;
       return (
@@ -157,12 +167,14 @@ function RoleFormDialogBody({
               checked={checked}
               disabled={disabled}
               id={checkboxId}
-              onCheckedChange={(next) => togglePermissionNode(node, next === true)}
+              onCheckedChange={(next) => onToggle(node, next === true)}
             />
             <span className="font-medium">{node.name}</span>
             <code className="text-[10px] text-muted-foreground">{node.code}</code>
           </label>
-          {node.children.length > 0 ? renderPermissionNodes(node.children, depth + 1) : null}
+          {node.children.length > 0
+            ? renderPermissionNodes(node.children, depth + 1, selectedCodes, onToggle)
+            : null}
         </div>
       );
     });
@@ -172,102 +184,166 @@ function RoleFormDialogBody({
       contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
       description="非超级管理员仅可授予自身持有的权限码与数据范围。"
       onOpenChange={onOpenChange}
-      onSubmit={handleSubmit}
+      onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
       submitLabel="保存角色"
       title={editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="role-code">
-            角色编码
-          </label>
-          <Input
-            disabled={Boolean(editingRole)}
-            id="role-code"
-            onChange={(event) => setCode(event.target.value)}
-            placeholder="例如：dept_manager"
-            required
-            value={code}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="role-name">
-            角色名称
-          </label>
-          <Input
-            id="role-name"
-            onChange={(event) => setName(event.target.value)}
-            placeholder="例如：部门经理"
-            required
-            value={name}
-          />
-        </div>
+        <form.Field name="code">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor="role-code">角色编码</FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  disabled={Boolean(editingRole)}
+                  id="role-code"
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：dept_manager"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
+
+        <form.Field name="name">
+          {(field) => {
+            const invalid = isFieldInvalid(field.state.meta);
+            return (
+              <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                <FieldLabel htmlFor="role-name">角色名称</FieldLabel>
+                <Input
+                  aria-invalid={invalid || undefined}
+                  id="role-name"
+                  name={field.name}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如：部门经理"
+                  value={field.state.value}
+                />
+                {invalid ? (
+                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                ) : null}
+              </Field>
+            );
+          }}
+        </form.Field>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="role-datascope">
-            数据范围 (Data Scope)
-          </label>
-          <Select<DataScope>
-            items={DATA_SCOPE_SELECT_ITEMS}
-            onValueChange={(next) => {
-              if (next) setDataScope(next);
-            }}
-            value={dataScope}
-          >
-            <SelectTrigger className="w-full" id="role-datascope">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DATA_SCOPE_SELECT_ITEMS.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium" htmlFor="role-status">
-            状态
-          </label>
-          <DictSelect
-            code={DICT_CODES.COMMON_STATUS}
-            id="role-status"
-            onChange={(nextStatus) => {
-              if (nextStatus === "active" || nextStatus === "disabled") {
-                setStatus(nextStatus);
+        <form.Field name="dataScope">
+          {(field) => (
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor="role-datascope">数据范围 (Data Scope)</FieldLabel>
+              <Select<DataScope>
+                items={DATA_SCOPE_SELECT_ITEMS}
+                onValueChange={(next) => {
+                  if (next) field.handleChange(next);
+                }}
+                value={field.state.value}
+              >
+                <SelectTrigger className="w-full" id="role-datascope">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DATA_SCOPE_SELECT_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </form.Field>
+
+        <form.Field name="status">
+          {(field) => (
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor="role-status">状态</FieldLabel>
+              <DictSelect
+                code={DICT_CODES.COMMON_STATUS}
+                id="role-status"
+                onChange={(nextStatus) => {
+                  if (nextStatus === "active" || nextStatus === "disabled") {
+                    field.handleChange(nextStatus);
+                  }
+                }}
+                value={field.state.value}
+              />
+            </Field>
+          )}
+        </form.Field>
+      </div>
+
+      <form.Subscribe selector={(state) => state.values.dataScope}>
+        {(dataScope) =>
+          dataScope === DATA_SCOPES.CUSTOM ? (
+            <form.Field name="customDeptIds">
+              {(field) => (
+                <Field className="gap-1.5">
+                  <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
+                  <DeptTreeSelect
+                    mode="multiple"
+                    nodes={deptTreeOptions}
+                    onChange={(next) => field.handleChange(next)}
+                    value={field.state.value}
+                  />
+                </Field>
+              )}
+            </form.Field>
+          ) : null
+        }
+      </form.Subscribe>
+
+      <form.Field name="permCodes">
+        {(field) => {
+          const handleTogglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
+            const affected = collectSubtreeValues(node, (item) => item.code).filter(
+              (itemCode) => isSuperAdmin || heldPermSet.has(itemCode),
+            );
+            field.handleChange((prev) => {
+              const next = new Set(prev);
+              for (const itemCode of affected) {
+                if (checked) {
+                  next.add(itemCode);
+                } else {
+                  next.delete(itemCode);
+                }
               }
-            }}
-            value={status}
-          />
-        </div>
-      </div>
+              return Array.from(next);
+            });
+          };
 
-      {dataScope === DATA_SCOPES.CUSTOM ? (
-        <div className="space-y-1.5">
-          <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
-          <DeptTreeSelect
-            mode="multiple"
-            nodes={deptTreeOptions}
-            onChange={setCustomDeptIds}
-            value={customDeptIds}
-          />
-        </div>
-      ) : null}
-
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">功能权限树</span>
-          <span className="text-xs text-muted-foreground">已勾选 {permCodes.length} 项</span>
-        </div>
-        <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
-          {renderPermissionNodes(permissionTree, 0)}
-        </div>
-      </div>
+          return (
+            <Field className="gap-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">功能权限树</span>
+                <span className="text-xs text-muted-foreground">
+                  已勾选 {field.state.value.length} 项
+                </span>
+              </div>
+              <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
+                {renderPermissionNodes(
+                  permissionTree,
+                  0,
+                  field.state.value,
+                  handleTogglePermissionNode,
+                )}
+              </div>
+            </Field>
+          );
+        }}
+      </form.Field>
     </FormDialog>
   );
 }

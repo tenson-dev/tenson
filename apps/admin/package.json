@@ -14,7 +14,10 @@
   "dependencies": {
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
+    "@marsidev/react-turnstile": "^1.6.4",
+    "@microsoft/fetch-event-source": "^2.0.1",
     "@tailwindcss/vite": "catalog:",
+    "@tanstack/react-form": "^1.33.6",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
@@ -25,10 +28,13 @@
     "@workspace/auth": "workspace:*",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
+    "content-disposition": "catalog:",
     "date-fns": "^4.4.0",
+    "microdiff": "^1.6.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "tailwindcss": "catalog:"
+    "tailwindcss": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@tanstack/router-cli": "^1.168.1",

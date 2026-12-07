@@ -6,6 +6,7 @@ import {
   validateXlsxFileMeta,
 } from "@workspace/shared";
 import ExcelJS from "exceljs";
+import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync } from "fflate";
 
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 import { createExcelPassThroughStream, type ExcelColumnDef } from "./engine";
@@ -164,8 +165,7 @@ export function validateXlsxUploadBuffer(input: {
   }
 }
 
-const ZIP_EOCD_SIGNATURE = 0x06054b50;
-const ZIP_CENTRAL_DIR_SIGNATURE = 0x02014b50;
+const ZIP_STREAM_VERIFY_CHUNK_BYTES = 64 * 1024;
 
 interface ZipInspectionResult {
   readonly entryCount: number;
@@ -173,10 +173,19 @@ interface ZipInspectionResult {
   readonly hasOutOfOrderWorkbookEntries: boolean;
 }
 
+function createZipBombSizeError(maxUncompressedBytes: number): ExcelImportError {
+  const maxMb = Math.max(1, Math.round(maxUncompressedBytes / (1024 * 1024)));
+  return new ExcelImportError(
+    "ZIP_BOMB_LIMIT",
+    `工作簿解压后体积超过安全上限（${maxMb} MB），疑似 Zip Bomb，已中止解析`,
+  );
+}
+
 /**
- * Inspects the ZIP Central Directory headers in `buffer` BEFORE any decompression occurs.
- * Enforces entry count and cumulative uncompressed byte ceilings to neutralize Zip Bombs,
- * and detects whether worksheet XML precedes `workbook.xml` / `sharedStrings.xml` in ZIP order.
+ * Inspects the ZIP Central Directory via `fflate` (covering EOCD comments and ZIP64 headers)
+ * and verifies actual streaming decompressed byte output to neutralize both standard and
+ * forged-header Zip Bombs before handing the buffer to ExcelJS. Also detects whether worksheet
+ * XML precedes `workbook.xml` / `sharedStrings.xml` in ZIP order.
  */
 export function inspectZipArchiveSafety(
   buffer: Buffer,
@@ -190,79 +199,91 @@ export function inspectZipArchiveSafety(
     throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包结构不完整");
   }
 
-  const searchStart = Math.max(0, buffer.byteLength - 65_557);
-  let eocdOffset = -1;
-  for (let i = buffer.byteLength - 22; i >= searchStart; i -= 1) {
-    if (buffer.readUInt32LE(i) === ZIP_EOCD_SIGNATURE) {
-      eocdOffset = i;
-      break;
-    }
-  }
-  if (eocdOffset === -1) {
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "无法读取 Excel（ZIP）中央目录索引");
-  }
-
-  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
-  const centralDirSize = buffer.readUInt32LE(eocdOffset + 12);
-  const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
-
-  if (totalEntries > maxZipEntries) {
-    throw new ExcelImportError(
-      "ZIP_BOMB_LIMIT",
-      `压缩包内文件数量（${totalEntries}）超过安全上限（${maxZipEntries}），已拒绝解析`,
-    );
-  }
-
-  if (centralDirOffset + centralDirSize > buffer.byteLength) {
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包中央目录偏移异常");
-  }
-
-  let offset = centralDirOffset;
-  let totalUncompressedBytes = 0;
+  let declaredUncompressedBytes = 0;
   let firstWorksheetIdx = -1;
   let workbookIdx = -1;
   let sharedStringsIdx = -1;
   let entryCount = 0;
 
-  while (offset + 46 <= centralDirOffset + centralDirSize && entryCount < totalEntries) {
-    if (buffer.readUInt32LE(offset) !== ZIP_CENTRAL_DIR_SIGNATURE) {
-      throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包条目签名异常");
+  // Phase 1: Validate Central Directory (including ZIP64) without decompressing any entry.
+  try {
+    unzipSync(buffer, {
+      filter(entry) {
+        entryCount += 1;
+        if (entryCount > maxZipEntries) {
+          throw new ExcelImportError(
+            "ZIP_BOMB_LIMIT",
+            `压缩包内文件数量超过安全上限（${maxZipEntries}），已拒绝解析`,
+          );
+        }
+
+        if (!Number.isSafeInteger(entry.originalSize) || entry.originalSize < 0) {
+          throw new ExcelImportError("ZIP_BOMB_LIMIT", "检测到超大 ZIP64 条目，已拒绝解析");
+        }
+
+        declaredUncompressedBytes += entry.originalSize;
+        if (declaredUncompressedBytes > maxUncompressedBytes) {
+          throw createZipBombSizeError(maxUncompressedBytes);
+        }
+
+        const idx = entryCount - 1;
+        if (firstWorksheetIdx === -1 && /^xl\/worksheets\/sheet\d+\.xml$/.test(entry.name)) {
+          firstWorksheetIdx = idx;
+        } else if (entry.name === "xl/workbook.xml") {
+          workbookIdx = idx;
+        } else if (entry.name === "xl/sharedStrings.xml") {
+          sharedStringsIdx = idx;
+        }
+
+        // Skip decompression here; Phase 2 enforces real streaming decompressed bytes.
+        return false;
+      },
+    });
+  } catch (error) {
+    if (error instanceof ExcelImportError) {
+      throw error;
     }
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "无法读取 Excel（ZIP）中央目录索引");
+  }
 
-    const uncompressedSize = buffer.readUInt32LE(offset + 24);
-    const fileNameLen = buffer.readUInt16LE(offset + 28);
-    const extraLen = buffer.readUInt16LE(offset + 30);
-    const commentLen = buffer.readUInt16LE(offset + 32);
-
-    if (offset + 46 + fileNameLen + extraLen + commentLen > buffer.byteLength) {
-      throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包条目长度越界");
-    }
-
-    // Reject ZIP64 sentinel (0xFFFFFFFF) as oversized for an Excel import upload
-    if (uncompressedSize === 0xffffffff) {
-      throw new ExcelImportError("ZIP_BOMB_LIMIT", "检测到超大 ZIP64 条目，已拒绝解析");
-    }
-
-    totalUncompressedBytes += uncompressedSize;
-    if (totalUncompressedBytes > maxUncompressedBytes) {
-      const maxMb = Math.max(1, Math.round(maxUncompressedBytes / (1024 * 1024)));
+  // Phase 2: Stream-inflate incrementally to enforce real output byte limits even when ZIP headers lie.
+  let actualUncompressedBytes = 0;
+  let streamedEntryCount = 0;
+  const unzipper = new Unzip((file) => {
+    streamedEntryCount += 1;
+    if (streamedEntryCount > maxZipEntries) {
       throw new ExcelImportError(
         "ZIP_BOMB_LIMIT",
-        `工作簿解压后体积超过安全上限（${maxMb} MB），疑似 Zip Bomb，已中止解析`,
+        `压缩包内文件数量超过安全上限（${maxZipEntries}），已拒绝解析`,
       );
     }
 
-    const entryName = buffer.toString("utf8", offset + 46, offset + 46 + fileNameLen);
-    if (firstWorksheetIdx === -1 && /^xl\/worksheets\/sheet\d+\.xml$/.test(entryName)) {
-      firstWorksheetIdx = entryCount;
-    } else if (entryName === "xl/workbook.xml") {
-      workbookIdx = entryCount;
-    } else if (entryName === "xl/sharedStrings.xml") {
-      sharedStringsIdx = entryCount;
-    }
+    file.ondata = (err, chunk) => {
+      if (err) {
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包解压失败，文件可能已损坏");
+      }
+      if (chunk) {
+        actualUncompressedBytes += chunk.byteLength;
+        if (actualUncompressedBytes > maxUncompressedBytes) {
+          throw createZipBombSizeError(maxUncompressedBytes);
+        }
+      }
+    };
+    file.start();
+  });
+  unzipper.register(UnzipPassThrough);
+  unzipper.register(UnzipInflate);
 
-    entryCount += 1;
-    offset += 46 + fileNameLen + extraLen + commentLen;
+  try {
+    for (let offset = 0; offset < buffer.byteLength; offset += ZIP_STREAM_VERIFY_CHUNK_BYTES) {
+      const end = Math.min(offset + ZIP_STREAM_VERIFY_CHUNK_BYTES, buffer.byteLength);
+      unzipper.push(buffer.subarray(offset, end), end >= buffer.byteLength);
+    }
+  } catch (error) {
+    if (error instanceof ExcelImportError) {
+      throw error;
+    }
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包结构损坏，无法安全解压");
   }
 
   const hasOutOfOrderWorkbookEntries =
@@ -272,7 +293,7 @@ export function inspectZipArchiveSafety(
 
   return {
     entryCount,
-    totalUncompressedBytes,
+    totalUncompressedBytes: Math.max(declaredUncompressedBytes, actualUncompressedBytes),
     hasOutOfOrderWorkbookEntries,
   };
 }
