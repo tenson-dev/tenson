@@ -8,7 +8,7 @@
 
 ## 目录库保留策略
 
-- **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，禁止删除尚未被 `apps/admin` 消费的组件及其目录依赖（如 `recharts`、`shiki`、`@shadcn/react` 等）。
+- **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，禁止删除尚未被 `apps/admin` 消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。图表原语（`src/components/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
 
 ## `@ui-sdk/react` 封装约定与避坑
 

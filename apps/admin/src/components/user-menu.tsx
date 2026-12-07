@@ -17,7 +17,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
-import { toast } from "sonner";
+import { toast } from "@workspace/ui/components/toast";
 
 import { useAdminColorScheme } from "../lib/color-scheme";
 

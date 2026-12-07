@@ -3,8 +3,8 @@ import { DICT_CODES, isLtreeDescendantOrEqual } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
+import { toast } from "@workspace/ui/components/toast";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";

@@ -6,8 +6,8 @@ import {
   type UserImportValidationFailureResponse,
   validateXlsxFileMeta,
 } from "@workspace/shared";
+import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { normalizeTransferErrorMessage, readResponseErrorMessage } from "./file-transfer";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";

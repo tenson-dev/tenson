@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
-import { toast } from "sonner";
+import { toast } from "@workspace/ui/components/toast";
 
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
 import { $api } from "../../lib/api";

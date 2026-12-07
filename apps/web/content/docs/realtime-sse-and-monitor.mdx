@@ -88,7 +88,7 @@ API Replica B (RealtimeEventHub)
 
 - **受控遥测采集（`apps/api/src/modules/monitor/server/service.ts`）**：结合 `systeminformation` 与 Node.js 原生 `os` / `process` 采集 CPU 型号/核心数/负载/使用率、宿主机内存、主机名/架构/运行时长、Node.js 版本/堆内存与 RSS、以及磁盘分区使用率；服务层显式禁止读取或透出 `process.env` 环境变量。
 - **短时缓存与单飞合并**：内置 2 秒采样 TTL 与 `inFlight` 并发请求合并，多人同时打开监控页或开启自动轮询时不会放大宿主机系统调用开销。
-- **客户端安全按需 ECharts（`apps/admin/src/components/monitor/echarts-panel.tsx`）**：
-  - 仅按需注册 `GaugeChart`、`BarChart`、`TooltipComponent`、`GridComponent`、`TitleComponent` 与 `CanvasRenderer`，控制前端产物体积；
+- **客户端安全按需 ECharts（`@workspace/ui/components/chart` + `apps/admin/src/components/monitor/echarts-panel.tsx`）**：
+  - 统一由 `@workspace/ui/components/chart` 按需注册常用图表组件与 `CanvasRenderer`，`EChartsPanel` 仅负责绑定后台主题色偏好，控制前端产物体积；
   - 严格隔离 SSR 渲染（服务端不触碰 `window`、`document` 或 `ResizeObserver`），客户端自动监听根元素暗黑模式类变化与容器尺寸缩放，组件卸载时保证幂等 `dispose()`；
   - 默认关闭自动刷新，顶部提供可控轮询间隔切换（关闭 / 每 5 秒 / 每 10 秒 / 每 30 秒），格式化与轮询策略集中沉淀于 `apps/admin/src/lib/format.ts`。

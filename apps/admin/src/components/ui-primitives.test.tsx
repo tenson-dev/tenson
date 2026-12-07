@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
+import { Toaster } from "@workspace/ui/components/toast";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -107,5 +108,10 @@ describe("@workspace/ui primitive defaults and deepened seams", () => {
 
     expect(html).toContain("受保护");
     expect(html).toContain("编辑");
+  });
+
+  it("renders @workspace/ui Toaster safely during SSR", () => {
+    const html = renderToStaticMarkup(<Toaster />);
+    expect(typeof html).toBe("string");
   });
 });

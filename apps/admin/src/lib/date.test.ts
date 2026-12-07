@@ -28,6 +28,7 @@ describe("date utilities & local day boundary codec", () => {
     expect(toLocalDayBoundaryIso("", "start")).toBeUndefined();
     expect(toLocalDayBoundaryIso("2026-13-01", "start")).toBeUndefined();
     expect(toLocalDayBoundaryIso("2026-02-30", "end")).toBeUndefined();
+    expect(toLocalDayBoundaryIso("2026-2-5", "start")).toBeUndefined();
     expect(toLocalDayBoundaryIso("2026/12/06", "start")).toBeUndefined();
     expect(toLocalDateInputValue(undefined)).toBe("");
     expect(toLocalDateInputValue("invalid-iso")).toBe("");

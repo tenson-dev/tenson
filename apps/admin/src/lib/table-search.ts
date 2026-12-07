@@ -5,6 +5,7 @@ import {
   type PaginationState,
   type SortingState,
 } from "@tanstack/react-table";
+import { isValid, parseISO } from "date-fns";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 20;
@@ -129,7 +130,7 @@ export const isoDateFilter: SearchFieldCodec<string> = {
   parse(raw) {
     if (typeof raw !== "string") return undefined;
     const trimmed = raw.trim();
-    if (trimmed.length === 0 || Number.isNaN(Date.parse(trimmed))) return undefined;
+    if (trimmed.length === 0 || !isValid(parseISO(trimmed))) return undefined;
     return trimmed;
   },
 };

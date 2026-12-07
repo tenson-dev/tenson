@@ -6,8 +6,8 @@ import {
   FILE_BIZ_TYPES,
   validateUploadFileMeta,
 } from "@workspace/shared";
+import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { apiFetchClient } from "./api";
 import {

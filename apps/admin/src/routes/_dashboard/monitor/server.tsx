@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { usePreference } from "@ui-sdk/react/preferences";
 import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import type { EChartsCoreOption } from "@workspace/ui/components/chart";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
   Select,
@@ -17,13 +19,13 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
-import type { EChartsCoreOption } from "echarts/core";
 import { useMemo, useState } from "react";
 
 import { EChartsPanel } from "../../../components/monitor/echarts-panel";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
+import { useAdminColorScheme } from "../../../lib/color-scheme";
 import { formatDateTime } from "../../../lib/date";
 import {
   formatBytes,
@@ -32,7 +34,35 @@ import {
   SERVER_REFRESH_INTERVAL_OPTIONS,
 } from "../../../lib/format";
 
-function buildGaugeOption(title: string, value: number, accentColor: string): EChartsCoreOption {
+interface MonitorChartPalette {
+  axisLabel: string;
+  track: string;
+  splitLine: string;
+  barAccent: string;
+}
+
+function getMonitorChartPalette(isDark: boolean): MonitorChartPalette {
+  return isDark
+    ? {
+        axisLabel: "#94a3b8",
+        track: "rgba(148, 163, 184, 0.22)",
+        splitLine: "rgba(148, 163, 184, 0.16)",
+        barAccent: "#60a5fa",
+      }
+    : {
+        axisLabel: "#64748b",
+        track: "rgba(148, 163, 184, 0.2)",
+        splitLine: "rgba(148, 163, 184, 0.18)",
+        barAccent: "#3b82f6",
+      };
+}
+
+function buildGaugeOption(
+  title: string,
+  value: number,
+  accentColor: string,
+  palette: MonitorChartPalette,
+): EChartsCoreOption {
   return {
     tooltip: { formatter: `{b}: {c}%` },
     series: [
@@ -51,7 +81,7 @@ function buildGaugeOption(title: string, value: number, accentColor: string): EC
         },
         axisLine: {
           roundCap: true,
-          lineStyle: { width: 14, color: [[1, "rgba(148, 163, 184, 0.2)"]] },
+          lineStyle: { width: 14, color: [[1, palette.track]] },
         },
         pointer: { show: false },
         axisTick: { show: false },
@@ -61,7 +91,7 @@ function buildGaugeOption(title: string, value: number, accentColor: string): EC
           show: true,
           offsetCenter: [0, "30%"],
           fontSize: 12,
-          color: "#64748b",
+          color: palette.axisLabel,
         },
         detail: {
           valueAnimation: true,
@@ -89,6 +119,8 @@ export const Route = createFileRoute("/_dashboard/monitor/server")({
 });
 
 function ServerMonitorPage() {
+  const { resolved } = usePreference(useAdminColorScheme());
+  const chartPalette = useMemo(() => getMonitorChartPalette(resolved === "dark"), [resolved]);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState<number>(0);
 
   const serverQuery = $api.useQuery(
@@ -108,8 +140,9 @@ function ServerMonitorPage() {
         "CPU 使用率",
         data?.cpu.usagePercent ?? 0,
         resolveUsageAccent(data?.cpu.usagePercent ?? 0),
+        chartPalette,
       ),
-    [data?.cpu.usagePercent],
+    [chartPalette, data?.cpu.usagePercent],
   );
 
   const memoryGaugeOption = useMemo(
@@ -118,8 +151,9 @@ function ServerMonitorPage() {
         "内存使用率",
         data?.memory.usagePercent ?? 0,
         resolveUsageAccent(data?.memory.usagePercent ?? 0),
+        chartPalette,
       ),
-    [data?.memory.usagePercent],
+    [chartPalette, data?.memory.usagePercent],
   );
 
   const nodeMemoryBarOption = useMemo<EChartsCoreOption>(() => {
@@ -135,20 +169,20 @@ function ServerMonitorPage() {
       xAxis: {
         type: "category",
         data: ["RSS", "Heap Total", "Heap Used", "External"],
-        axisLabel: { color: "#64748b", fontSize: 11 },
+        axisLabel: { color: chartPalette.axisLabel, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         name: "MB",
-        nameTextStyle: { color: "#64748b", fontSize: 11 },
-        axisLabel: { color: "#64748b", fontSize: 11 },
-        splitLine: { lineStyle: { color: "rgba(148, 163, 184, 0.18)" } },
+        nameTextStyle: { color: chartPalette.axisLabel, fontSize: 11 },
+        axisLabel: { color: chartPalette.axisLabel, fontSize: 11 },
+        splitLine: { lineStyle: { color: chartPalette.splitLine } },
       },
       series: [
         {
           type: "bar",
           barWidth: "44%",
-          itemStyle: { borderRadius: [6, 6, 0, 0], color: "#3b82f6" },
+          itemStyle: { borderRadius: [6, 6, 0, 0], color: chartPalette.barAccent },
           data: proc
             ? [
                 toMb(proc.rssBytes),
@@ -160,7 +194,7 @@ function ServerMonitorPage() {
         },
       ],
     };
-  }, [data?.nodeProcess]);
+  }, [chartPalette, data?.nodeProcess]);
 
   return (
     <div className="mx-auto w-full space-y-5 py-6">

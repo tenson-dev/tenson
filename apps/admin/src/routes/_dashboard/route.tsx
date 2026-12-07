@@ -18,8 +18,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
+import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";

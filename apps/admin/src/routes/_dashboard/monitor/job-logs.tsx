@@ -29,8 +29,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
+import { toast } from "@workspace/ui/components/toast";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";

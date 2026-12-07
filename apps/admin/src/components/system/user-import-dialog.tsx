@@ -24,7 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
-import { toast } from "sonner";
+import { toast } from "@workspace/ui/components/toast";
 
 import { apiFetchClient } from "../../lib/api";
 import { useBinaryDownload, useControlledDownload } from "../../lib/file-transfer";

@@ -24,8 +24,8 @@ import {
   RichTextEditor,
   RichTextViewer,
 } from "@workspace/ui/components/rich-text-editor";
+import { toast } from "@workspace/ui/components/toast";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";

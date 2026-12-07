@@ -10,8 +10,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { openControlledDownloadUrl } from "../lib/file-transfer";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
@@ -53,7 +53,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           toast.success(`导出任务「${payload.fileName}」已完成`, {
             action: {
               label: "下载",
-              onClick: () => {
+              onAction: () => {
                 openControlledDownloadUrl(payload.downloadUrl);
               },
             },

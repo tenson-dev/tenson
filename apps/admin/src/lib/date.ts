@@ -1,5 +1,7 @@
-import { format, isValid, parseISO } from "date-fns";
+import { endOfDay, format, isValid, parse, parseISO, startOfDay } from "date-fns";
 import { zhCN } from "date-fns/locale";
+
+const LOCAL_DATE_FORMAT = "yyyy-MM-dd";
 
 function toValidDate(input: string | Date | null | undefined): Date | null {
   if (!input) return null;
@@ -17,48 +19,29 @@ export function formatDateTime(
 }
 
 /**
- * Formats an ISO timestamp into a local `YYYY-MM-DD` string suitable for `<input type="date">`.
+ * Formats an ISO timestamp into a local `YYYY-MM-DD` date string.
  */
 export function toLocalDateInputValue(iso: string | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const date = toValidDate(iso);
+  return date ? format(date, LOCAL_DATE_FORMAT) : "";
 }
 
-const LOCAL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 /**
- * Converts a local `YYYY-MM-DD` date input value to an ISO-8601 UTC timestamp representing the
+ * Converts a local `YYYY-MM-DD` date string to an ISO-8601 UTC timestamp representing the
  * start (`00:00:00.000`) or end (`23:59:59.999`) of that local calendar day.
  */
 export function toLocalDayBoundaryIso(
   dateValue: string,
   edge: "start" | "end",
 ): string | undefined {
-  const match = LOCAL_DATE_PATTERN.exec(dateValue.trim());
-  if (!match) return undefined;
+  const trimmed = dateValue.trim();
+  if (!trimmed) return undefined;
 
-  const year = Number.parseInt(match[1]!, 10);
-  const month = Number.parseInt(match[2]!, 10);
-  const day = Number.parseInt(match[3]!, 10);
-
-  const localDate =
-    edge === "start"
-      ? new Date(year, month - 1, day, 0, 0, 0, 0)
-      : new Date(year, month - 1, day, 23, 59, 59, 999);
-
-  if (
-    Number.isNaN(localDate.getTime()) ||
-    localDate.getFullYear() !== year ||
-    localDate.getMonth() !== month - 1 ||
-    localDate.getDate() !== day
-  ) {
+  const parsed = parse(trimmed, LOCAL_DATE_FORMAT, new Date());
+  if (!isValid(parsed) || format(parsed, LOCAL_DATE_FORMAT) !== trimmed) {
     return undefined;
   }
 
-  return localDate.toISOString();
+  const boundary = edge === "start" ? startOfDay(parsed) : endOfDay(parsed);
+  return boundary.toISOString();
 }

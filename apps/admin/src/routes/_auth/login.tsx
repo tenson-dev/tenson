@@ -3,8 +3,8 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
+import { toast } from "@workspace/ui/components/toast";
 import { type SubmitEvent, useState } from "react";
-import { toast } from "sonner";
 
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { adminAuth } from "../../lib/auth-bootstrap";

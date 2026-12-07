@@ -3,8 +3,8 @@ import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { Preferences, usePreference } from "@ui-sdk/react/preferences";
+import { Toaster } from "@workspace/ui/components/toast";
 import { useState } from "react";
-import { Toaster } from "sonner";
 
 import {
   AdminColorSchemeContext,
@@ -54,7 +54,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           <Preferences preferences={[colorScheme]}>
             <QueryClientProvider client={queryClient}>
               {children}
-              <Toaster position="top-right" richColors theme={value} />
+              <Toaster />
             </QueryClientProvider>
           </Preferences>
         </AdminColorSchemeContext>

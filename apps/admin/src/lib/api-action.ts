@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createApiClient } from "@workspace/api-client";
+import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 

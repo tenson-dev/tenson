@@ -11,8 +11,8 @@ import {
 } from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
+import { toast } from "@workspace/ui/components/toast";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";

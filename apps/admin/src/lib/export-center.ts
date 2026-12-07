@@ -5,6 +5,7 @@ import {
   type ExportJobStatus,
 } from "@workspace/shared";
 import type { DictBadgeVariant } from "@workspace/ui/components/dict-badge";
+import { isValid, parseISO } from "date-fns";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -50,11 +51,11 @@ export function formatExportExpiryCountdown(
   if (!expiresAt) {
     return "-";
   }
-  const expiresMs = Date.parse(expiresAt);
-  if (Number.isNaN(expiresMs)) {
+  const expiresDate = parseISO(expiresAt);
+  if (!isValid(expiresDate)) {
     return "-";
   }
-  const remaining = expiresMs - nowMs;
+  const remaining = expiresDate.getTime() - nowMs;
   if (remaining <= 0) {
     return "已过期";
   }
@@ -89,8 +90,8 @@ export function isExportJobDownloadable(
   if (!job.expiresAt) {
     return true;
   }
-  const expiresMs = Date.parse(job.expiresAt);
-  return Number.isNaN(expiresMs) ? true : expiresMs > nowMs;
+  const expiresDate = parseISO(job.expiresAt);
+  return isValid(expiresDate) ? expiresDate.getTime() > nowMs : true;
 }
 
 export interface ExportJobViewState {
