@@ -95,6 +95,12 @@ const SAFE_DATA_IMAGE_PREFIXES = [
   "data:image/avif;",
 ] as const;
 
+const SAFE_DATA_VIDEO_PREFIXES = [
+  "data:video/mp4;",
+  "data:video/webm;",
+  "data:video/ogg;",
+] as const;
+
 export const isSafeMediaSrc = (src: unknown, kind: MediaKind): src is string => {
   if (typeof src !== "string") {
     return false;
@@ -110,7 +116,7 @@ export const isSafeMediaSrc = (src: unknown, kind: MediaKind): src is string => 
   if (kind === "image" && SAFE_DATA_IMAGE_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
     return true;
   }
-  if (kind === "video" && lower.startsWith("data:video/")) {
+  if (kind === "video" && SAFE_DATA_VIDEO_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
     return true;
   }
   const parsed = URL.parse(trimmed);

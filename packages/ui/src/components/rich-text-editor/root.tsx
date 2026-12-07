@@ -2,7 +2,7 @@
 
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { Editor, JSONContent } from "@tiptap/core";
+import type { AnyExtension, Editor, JSONContent } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { TextAlign } from "@tiptap/extension-text-align";
@@ -792,8 +792,8 @@ export const RichTextEditorRoot = ({
     return true;
   }, []);
 
-  const extensions = useMemo(
-    () => [
+  const extensions = useMemo(() => {
+    const baseExtensions: AnyExtension[] = [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
         link: {
@@ -826,22 +826,40 @@ export const RichTextEditorRoot = ({
       }),
       // oxlint-disable-next-line react/refs -- The decoration plugin reads this callback after mount.
       Placeholder.configure({ placeholder: getPlaceholder }),
-      /* oxlint-disable react/refs -- The URL predicates run when ProseMirror parses pasted HTML. */
-      SafeImage.configure({
-        canPasteUrl: (url) => canPasteMediaUrl("image", url),
-        resize: {
-          enabled: true,
-          directions: ["bottom-left", "bottom-right"],
-          alwaysPreserveAspectRatio: true,
-          minWidth: 50,
-          minHeight: 50,
-        },
-      }),
-      Video.configure({ canPasteUrl: (url, embed) => canPasteMediaUrl("video", url, embed) }),
-      /* oxlint-enable react/refs */
-    ],
-    [canPasteMediaUrl, countLocaleWords, getPlaceholder, readOnly, taskLabel],
-  );
+    ];
+
+    /* oxlint-disable react/refs -- The URL predicates run when ProseMirror parses pasted HTML. */
+    if (imageConfig.enabled) {
+      baseExtensions.push(
+        SafeImage.configure({
+          canPasteUrl: (url) => canPasteMediaUrl("image", url),
+          resize: {
+            enabled: true,
+            directions: ["bottom-left", "bottom-right"],
+            alwaysPreserveAspectRatio: true,
+            minWidth: 50,
+            minHeight: 50,
+          },
+        }),
+      );
+    }
+    if (videoConfig.enabled) {
+      baseExtensions.push(
+        Video.configure({ canPasteUrl: (url, embed) => canPasteMediaUrl("video", url, embed) }),
+      );
+    }
+    /* oxlint-enable react/refs */
+
+    return baseExtensions;
+  }, [
+    canPasteMediaUrl,
+    countLocaleWords,
+    getPlaceholder,
+    imageConfig.enabled,
+    readOnly,
+    taskLabel,
+    videoConfig.enabled,
+  ]);
 
   const fallbackAriaLabel = resolvedLabelledBy ? undefined : messages.content;
   const resolvedAriaLabel = label ?? fallbackAriaLabel;
@@ -871,35 +889,38 @@ export const RichTextEditorRoot = ({
     ],
   );
 
-  const editor = useEditor({
-    extensions,
-    // oxlint-disable-next-line react/refs -- Initial document is fixed once; external updates sync in an effect.
-    content: initialContentRef.current,
-    editable: isEditable,
-    immediatelyRender: false,
-    shouldRerenderOnTransaction: false,
-    editorProps,
-    onBlur: ({ event }) => {
-      onBlur?.(event);
+  const editor = useEditor(
+    {
+      extensions,
+      // oxlint-disable-next-line react/refs -- Initial document is fixed once; external updates sync in an effect.
+      content: initialContentRef.current,
+      editable: isEditable,
+      immediatelyRender: false,
+      shouldRerenderOnTransaction: false,
+      editorProps,
+      onBlur: ({ event }) => {
+        onBlur?.(event);
+      },
+      onContentError: ({ error }) => {
+        onContentErrorRef.current?.(toError(error));
+      },
+      onFocus: ({ event }) => {
+        onFocus?.(event);
+      },
+      onUpdate: ({ editor: instance }) => {
+        setMediaError((previous) => (previous ? null : previous));
+        if (!onChange) {
+          return;
+        }
+        const snapshot = instance.getJSON();
+        const changes = localChanges.current;
+        changes.emitted += 1;
+        changes.revisions.set(snapshot, changes.emitted);
+        onChange(snapshot);
+      },
     },
-    onContentError: ({ error }) => {
-      onContentErrorRef.current?.(toError(error));
-    },
-    onFocus: ({ event }) => {
-      onFocus?.(event);
-    },
-    onUpdate: ({ editor: instance }) => {
-      setMediaError((previous) => (previous ? null : previous));
-      if (!onChange) {
-        return;
-      }
-      const snapshot = instance.getJSON();
-      const changes = localChanges.current;
-      changes.emitted += 1;
-      changes.revisions.set(snapshot, changes.emitted);
-      onChange(snapshot);
-    },
-  });
+    [imageConfig.enabled, videoConfig.enabled],
+  );
 
   useEffect(() => {
     if (!editor || value === undefined) {

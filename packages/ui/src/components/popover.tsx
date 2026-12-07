@@ -8,6 +8,8 @@ import {
 import { cn } from "cn";
 import * as React from "react";
 
+import { mergePartClassName } from "../lib/merge-part-class-name";
+
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
   return <PopoverPrimitive {...props} />;
 }
@@ -30,7 +32,7 @@ function PopoverContent({
       alignOffset={alignOffset}
       side={side}
       sideOffset={sideOffset}
-      className={cn(
+      className={mergePartClassName(
         // 弹层在退出动画结束后卸载，期间保留透明末帧以免恢复可见。
         "flex w-72 origin-(--transform-origin) flex-col gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95",
         className,
@@ -51,7 +53,12 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function PopoverTitle({ className, ...props }: React.ComponentProps<typeof PopoverTitlePrimitive>) {
-  return <PopoverTitlePrimitive className={cn("text-base font-medium", className)} {...props} />;
+  return (
+    <PopoverTitlePrimitive
+      className={mergePartClassName("text-base font-medium", className)}
+      {...props}
+    />
+  );
 }
 
 function PopoverDescription({
@@ -59,7 +66,10 @@ function PopoverDescription({
   ...props
 }: React.ComponentProps<typeof PopoverDescriptionPrimitive>) {
   return (
-    <PopoverDescriptionPrimitive className={cn("text-muted-foreground", className)} {...props} />
+    <PopoverDescriptionPrimitive
+      className={mergePartClassName("text-muted-foreground", className)}
+      {...props}
+    />
   );
 }
 

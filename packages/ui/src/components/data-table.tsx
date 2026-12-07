@@ -1,6 +1,6 @@
 "use client";
 
-import { functionalUpdate, useTable } from "@tanstack/react-table";
+import { makeStateUpdater, useTable } from "@tanstack/react-table";
 import type {
   ColumnFiltersState,
   ColumnPinningState,
@@ -13,10 +13,11 @@ import type {
   RowSelectionState,
   SortingState,
   TableOptions,
+  TableState,
 } from "@tanstack/react-table";
 import { cn } from "cn";
-import { useCallback, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { DataTableContent } from "./data-table/content";
 import { DataTableProvider } from "./data-table/context";
@@ -42,26 +43,9 @@ const DENSITY_ROW_HEIGHT_MAP: Record<DataTableDensity, number> = {
   default: 44,
 };
 
-const useControllableTableState = <T,>(
-  controlledValue: T | undefined,
-  defaultValue: T,
-  onChange: OnChangeFn<T> | undefined,
-): [T, OnChangeFn<T>] => {
-  const [uncontrolledValue, setUncontrolledValue] = useState<T>(defaultValue);
-  const isControlled = controlledValue !== undefined;
-  const value = isControlled ? controlledValue : uncontrolledValue;
-
-  const handleChange = useCallback<OnChangeFn<T>>(
-    (updater) => {
-      if (!isControlled) {
-        setUncontrolledValue((prev) => functionalUpdate(updater, prev));
-      }
-      onChange?.(updater);
-    },
-    [isControlled, onChange],
-  );
-
-  return [value, handleChange];
+const UNPAGINATED_STATE: PaginationState = {
+  pageIndex: 0,
+  pageSize: Number.POSITIVE_INFINITY,
 };
 
 const DEFAULT_EMPTY_SORTING: SortingState = [];
@@ -71,6 +55,38 @@ const DEFAULT_EMPTY_SELECTION: RowSelectionState = {};
 const DEFAULT_EMPTY_EXPANDED: ExpandedState = {};
 const DEFAULT_EMPTY_PINNING: ColumnPinningState = { end: [], start: [] };
 const DEFAULT_EMPTY_SIZING: ColumnSizingState = {};
+
+type DataTableStateSliceKey =
+  | "columnFilters"
+  | "columnPinning"
+  | "columnSizing"
+  | "columnVisibility"
+  | "expanded"
+  | "globalFilter"
+  | "pagination"
+  | "rowSelection"
+  | "sorting";
+
+const bindStateHandler = <TData extends RowData, K extends DataTableStateSliceKey, TValue>(
+  key: K,
+  isControlled: boolean,
+  onChange: OnChangeFn<TValue> | undefined,
+  tableRef: RefObject<DataTableInstance<TData> | null>,
+): OnChangeFn<TValue> | undefined => {
+  if (!onChange) {
+    return undefined;
+  }
+  if (isControlled) {
+    return onChange;
+  }
+  return (updater) => {
+    const instance = tableRef.current;
+    if (instance) {
+      (makeStateUpdater(key, instance) as OnChangeFn<TValue>)(updater);
+    }
+    onChange(updater);
+  };
+};
 
 interface DataTableAutoLayoutProps<TData extends RowData> {
   searchable: boolean | string;
@@ -281,112 +297,218 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
   );
 };
 
-const useDataTableStates = <TData extends RowData>(props: DataTableProps<TData>) => {
+const useDataTableStates = <TData extends RowData>(
+  props: DataTableProps<TData>,
+  tableRef: RefObject<DataTableInstance<TData> | null>,
+) => {
   const enablePagination = props.enablePagination ?? false;
-  const { defaultPagination } = props;
+  const {
+    columnFilters,
+    columnPinning,
+    columnSizing,
+    columnVisibility,
+    defaultColumnFilters,
+    defaultColumnPinning,
+    defaultColumnSizing,
+    defaultColumnVisibility,
+    defaultExpanded,
+    defaultGlobalFilter,
+    defaultPagination,
+    defaultRowSelection,
+    defaultSorting,
+    expanded,
+    globalFilter,
+    onColumnFiltersChange,
+    onColumnPinningChange,
+    onColumnSizingChange,
+    onColumnVisibilityChange,
+    onExpandedChange,
+    onGlobalFilterChange,
+    onPaginationChange,
+    onRowSelectionChange,
+    onSortingChange,
+    pagination,
+    rowSelection,
+    sorting,
+  } = props;
 
-  const initialPagination = useMemo<PaginationState>(
-    () =>
-      defaultPagination ?? {
-        pageIndex: 0,
-        pageSize: enablePagination ? DEFAULT_PAGE_SIZE : Number.POSITIVE_INFINITY,
-      },
-    [defaultPagination, enablePagination],
-  );
-
-  const [sorting, onSortingChange] = useControllableTableState(
-    props.sorting,
-    props.defaultSorting ?? DEFAULT_EMPTY_SORTING,
-    props.onSortingChange,
-  );
-  const [columnFilters, onColumnFiltersChange] = useControllableTableState(
-    props.columnFilters,
-    props.defaultColumnFilters ?? DEFAULT_EMPTY_FILTERS,
-    props.onColumnFiltersChange,
-  );
-  const [globalFilter, onGlobalFilterChange] = useControllableTableState(
-    props.globalFilter,
-    props.defaultGlobalFilter ?? "",
-    props.onGlobalFilterChange,
-  );
-  const [columnVisibility, onColumnVisibilityChange] = useControllableTableState(
-    props.columnVisibility,
-    props.defaultColumnVisibility ?? DEFAULT_EMPTY_VISIBILITY,
-    props.onColumnVisibilityChange,
-  );
-  const [rowSelection, onRowSelectionChange] = useControllableTableState(
-    props.rowSelection,
-    props.defaultRowSelection ?? DEFAULT_EMPTY_SELECTION,
-    props.onRowSelectionChange,
-  );
-  const [pagination, onPaginationChange] = useControllableTableState(
-    props.pagination,
-    initialPagination,
-    props.onPaginationChange,
-  );
-  const [expanded, onExpandedChange] = useControllableTableState(
-    props.expanded,
-    props.defaultExpanded ?? DEFAULT_EMPTY_EXPANDED,
-    props.onExpandedChange,
-  );
-  const [columnPinning, onColumnPinningChange] = useControllableTableState(
-    props.columnPinning,
-    props.defaultColumnPinning ?? DEFAULT_EMPTY_PINNING,
-    props.onColumnPinningChange,
-  );
-  const [columnSizing, onColumnSizingChange] = useControllableTableState(
-    props.columnSizing,
-    props.defaultColumnSizing ?? DEFAULT_EMPTY_SIZING,
-    props.onColumnSizingChange,
-  );
-
-  const effectivePagination = useMemo<PaginationState>(
-    () =>
-      enablePagination || props.pagination !== undefined
-        ? pagination
-        : { pageIndex: 0, pageSize: Number.POSITIVE_INFINITY },
-    [enablePagination, pagination, props.pagination],
+  const initialState = useMemo(
+    () => ({
+      columnFilters: defaultColumnFilters ?? DEFAULT_EMPTY_FILTERS,
+      columnPinning: defaultColumnPinning ?? DEFAULT_EMPTY_PINNING,
+      columnSizing: defaultColumnSizing ?? DEFAULT_EMPTY_SIZING,
+      columnVisibility: defaultColumnVisibility ?? DEFAULT_EMPTY_VISIBILITY,
+      expanded: defaultExpanded ?? DEFAULT_EMPTY_EXPANDED,
+      globalFilter: defaultGlobalFilter ?? "",
+      pagination:
+        defaultPagination ??
+        (enablePagination ? { pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE } : UNPAGINATED_STATE),
+      rowSelection: defaultRowSelection ?? DEFAULT_EMPTY_SELECTION,
+      sorting: defaultSorting ?? DEFAULT_EMPTY_SORTING,
+    }),
+    [
+      defaultColumnFilters,
+      defaultColumnPinning,
+      defaultColumnSizing,
+      defaultColumnVisibility,
+      defaultExpanded,
+      defaultGlobalFilter,
+      defaultPagination,
+      defaultRowSelection,
+      defaultSorting,
+      enablePagination,
+    ],
   );
 
-  return {
-    handlers: {
-      onColumnFiltersChange,
-      onColumnPinningChange,
-      onColumnSizingChange,
-      onColumnVisibilityChange,
-      onExpandedChange,
-      onGlobalFilterChange,
-      onPaginationChange,
-      onRowSelectionChange,
+  // Partial controlled state: only forward slices explicitly controlled by caller so
+  // uncontrolled slices stay natively managed inside TanStack Table v9's internal store.
+  const state = useMemo<Partial<TableState<DataTableFeatures>>>(() => {
+    const controlled: Partial<TableState<DataTableFeatures>> = {};
+    if (sorting !== undefined) controlled.sorting = sorting;
+    if (columnFilters !== undefined) controlled.columnFilters = columnFilters;
+    if (globalFilter !== undefined) controlled.globalFilter = globalFilter;
+    if (columnVisibility !== undefined) controlled.columnVisibility = columnVisibility;
+    if (rowSelection !== undefined) controlled.rowSelection = rowSelection;
+    if (pagination !== undefined) {
+      controlled.pagination = pagination;
+    } else if (!enablePagination) {
+      controlled.pagination = UNPAGINATED_STATE;
+    }
+    if (expanded !== undefined) controlled.expanded = expanded;
+    if (columnPinning !== undefined) controlled.columnPinning = columnPinning;
+    if (columnSizing !== undefined) controlled.columnSizing = columnSizing;
+    return controlled;
+  }, [
+    columnFilters,
+    columnPinning,
+    columnSizing,
+    columnVisibility,
+    enablePagination,
+    expanded,
+    globalFilter,
+    pagination,
+    rowSelection,
+    sorting,
+  ]);
+
+  const handlers = useMemo(() => {
+    const resolved: Partial<
+      Pick<
+        TableOptions<DataTableFeatures, TData>,
+        | "onColumnFiltersChange"
+        | "onColumnPinningChange"
+        | "onColumnSizingChange"
+        | "onColumnVisibilityChange"
+        | "onExpandedChange"
+        | "onGlobalFilterChange"
+        | "onPaginationChange"
+        | "onRowSelectionChange"
+        | "onSortingChange"
+      >
+    > = {};
+
+    const sortingHandler = bindStateHandler(
+      "sorting",
+      sorting !== undefined,
       onSortingChange,
-    },
-    initialState: {
-      columnFilters: props.defaultColumnFilters ?? DEFAULT_EMPTY_FILTERS,
-      columnPinning: props.defaultColumnPinning ?? DEFAULT_EMPTY_PINNING,
-      columnSizing: props.defaultColumnSizing ?? DEFAULT_EMPTY_SIZING,
-      columnVisibility: props.defaultColumnVisibility ?? DEFAULT_EMPTY_VISIBILITY,
-      expanded: props.defaultExpanded ?? DEFAULT_EMPTY_EXPANDED,
-      globalFilter: props.defaultGlobalFilter ?? "",
-      pagination: initialPagination,
-      rowSelection: props.defaultRowSelection ?? DEFAULT_EMPTY_SELECTION,
-      sorting: props.defaultSorting ?? DEFAULT_EMPTY_SORTING,
-    },
-    state: {
-      columnFilters,
-      columnPinning,
-      columnSizing,
-      columnVisibility,
-      expanded,
-      globalFilter,
-      pagination: effectivePagination,
-      rowSelection,
-      sorting,
-    },
-  };
+      tableRef,
+    );
+    if (sortingHandler) resolved.onSortingChange = sortingHandler;
+
+    const columnFiltersHandler = bindStateHandler(
+      "columnFilters",
+      columnFilters !== undefined,
+      onColumnFiltersChange,
+      tableRef,
+    );
+    if (columnFiltersHandler) resolved.onColumnFiltersChange = columnFiltersHandler;
+
+    const globalFilterHandler = bindStateHandler(
+      "globalFilter",
+      globalFilter !== undefined,
+      onGlobalFilterChange,
+      tableRef,
+    );
+    if (globalFilterHandler) resolved.onGlobalFilterChange = globalFilterHandler;
+
+    const columnVisibilityHandler = bindStateHandler(
+      "columnVisibility",
+      columnVisibility !== undefined,
+      onColumnVisibilityChange,
+      tableRef,
+    );
+    if (columnVisibilityHandler) resolved.onColumnVisibilityChange = columnVisibilityHandler;
+
+    const rowSelectionHandler = bindStateHandler(
+      "rowSelection",
+      rowSelection !== undefined,
+      onRowSelectionChange,
+      tableRef,
+    );
+    if (rowSelectionHandler) resolved.onRowSelectionChange = rowSelectionHandler;
+
+    const paginationHandler = bindStateHandler(
+      "pagination",
+      pagination !== undefined || !enablePagination,
+      onPaginationChange,
+      tableRef,
+    );
+    if (paginationHandler) resolved.onPaginationChange = paginationHandler;
+
+    const expandedHandler = bindStateHandler(
+      "expanded",
+      expanded !== undefined,
+      onExpandedChange,
+      tableRef,
+    );
+    if (expandedHandler) resolved.onExpandedChange = expandedHandler;
+
+    const columnPinningHandler = bindStateHandler(
+      "columnPinning",
+      columnPinning !== undefined,
+      onColumnPinningChange,
+      tableRef,
+    );
+    if (columnPinningHandler) resolved.onColumnPinningChange = columnPinningHandler;
+
+    const columnSizingHandler = bindStateHandler(
+      "columnSizing",
+      columnSizing !== undefined,
+      onColumnSizingChange,
+      tableRef,
+    );
+    if (columnSizingHandler) resolved.onColumnSizingChange = columnSizingHandler;
+
+    return resolved;
+  }, [
+    columnFilters,
+    columnPinning,
+    columnSizing,
+    columnVisibility,
+    enablePagination,
+    expanded,
+    globalFilter,
+    onColumnFiltersChange,
+    onColumnPinningChange,
+    onColumnSizingChange,
+    onColumnVisibilityChange,
+    onExpandedChange,
+    onGlobalFilterChange,
+    onPaginationChange,
+    onRowSelectionChange,
+    onSortingChange,
+    pagination,
+    rowSelection,
+    sorting,
+    tableRef,
+  ]);
+
+  return { handlers, initialState, state };
 };
 
 const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) => {
-  const { handlers, initialState, state } = useDataTableStates(props);
+  const tableRef = useRef<DataTableInstance<TData> | null>(null);
+  const { handlers, initialState, state } = useDataTableStates(props, tableRef);
   const { getRowCanExpand, renderSubComponent } = props;
 
   const resolvedGetRowCanExpand = useMemo(() => {
@@ -427,6 +549,10 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
     ...handlers,
     state,
   });
+
+  useEffect(() => {
+    tableRef.current = table;
+  }, [table]);
 
   return <DataTableShell props={props} table={table} />;
 };

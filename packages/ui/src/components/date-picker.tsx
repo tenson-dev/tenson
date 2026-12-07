@@ -35,7 +35,7 @@ export const datePickerFieldVariants = cva(
     "transition-[color,background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
     "focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
     "has-[[aria-invalid=true],[data-invalid]]:border-destructive has-[[aria-invalid=true],[data-invalid]]:focus-within:border-destructive has-[[aria-invalid=true],[data-invalid]]:focus-within:ring-destructive/20",
-    "has-[data-disabled]:cursor-not-allowed has-[data-disabled]:opacity-50",
+    "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50",
   ],
   {
     variants: {

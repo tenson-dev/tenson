@@ -7,8 +7,9 @@ import {
   ProgressTrack as ProgressTrackPrimitive,
   ProgressValue as ProgressValuePrimitive,
 } from "@ui-sdk/react/progress";
-import { cn } from "cn";
 import * as React from "react";
+
+import { mergePartClassName } from "../lib/merge-part-class-name";
 
 function Progress({
   className,
@@ -22,7 +23,7 @@ function Progress({
     <ProgressRoot
       value={value}
       data-slot="progress"
-      className={cn("flex flex-wrap gap-3", className)}
+      className={mergePartClassName("flex flex-wrap gap-3", className)}
       {...props}
     >
       {children}
@@ -39,7 +40,7 @@ function ProgressTrack({
 }: React.ComponentProps<typeof ProgressTrackPrimitive>) {
   return (
     <ProgressTrackPrimitive
-      className={cn(
+      className={mergePartClassName(
         "relative flex h-3 w-full items-center overflow-x-hidden rounded-full bg-muted",
         className,
       )}
@@ -55,7 +56,7 @@ function ProgressIndicator({
 }: React.ComponentProps<typeof ProgressIndicatorPrimitive>) {
   return (
     <ProgressIndicatorPrimitive
-      className={cn("h-full bg-primary transition-all", className)}
+      className={mergePartClassName("h-full bg-primary transition-all", className)}
       {...props}
     />
   );
@@ -67,7 +68,7 @@ function ProgressLabel({
 }: React.ComponentProps<typeof ProgressLabelPrimitive>) {
   return (
     <ProgressLabelPrimitive
-      className={cn("text-sm font-medium", className)}
+      className={mergePartClassName("text-sm font-medium", className)}
       data-slot="progress-label"
       {...props}
     />
@@ -80,7 +81,10 @@ function ProgressValue({
 }: React.ComponentProps<typeof ProgressValuePrimitive>) {
   return (
     <ProgressValuePrimitive
-      className={cn("ml-auto text-sm text-muted-foreground tabular-nums", className)}
+      className={mergePartClassName(
+        "ml-auto text-sm text-muted-foreground tabular-nums",
+        className,
+      )}
       data-slot="progress-value"
       {...props}
     />

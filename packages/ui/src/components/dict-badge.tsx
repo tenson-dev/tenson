@@ -23,7 +23,9 @@ export interface DictBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 export function DictBadge({ variant = "default", className, children, ...props }: DictBadgeProps) {
-  const resolvedVariant: DictBadgeVariant = variant in VARIANT_CLASSES ? variant : "default";
+  const resolvedVariant: DictBadgeVariant = Object.hasOwn(VARIANT_CLASSES, variant)
+    ? variant
+    : "default";
   return (
     <span
       className={cn(

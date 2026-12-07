@@ -167,6 +167,9 @@ export function DateTimePicker({
   const initialValue = value ?? defaultValue;
   const [entry, setEntry] = useState(() => getInitialEntry(initialValue, showSeconds));
   const [open, setOpen] = useState(false);
+  const [nowSnapshot, setNowSnapshot] = useState<ReturnType<typeof getCurrentDateTime> | null>(
+    null,
+  );
   const inputRef = useRef<HTMLInputElement>(null);
 
   if (value !== undefined) {
@@ -178,8 +181,10 @@ export function DateTimePicker({
   const parsed = parseDateTime(entry.text, showSeconds);
   const minBound = parseBound(min, showSeconds, "min");
   const maxBound = parseBound(max, showSeconds, "max");
-  const now = getCurrentDateTime(showSeconds);
-  const activeDate = parsed?.date ?? clampDate(now.date, minBound?.date, maxBound?.date);
+  const fallbackDate = minBound?.date ?? maxBound?.date ?? "1970-01-01";
+  const activeDate =
+    parsed?.date ??
+    (nowSnapshot ? clampDate(nowSnapshot.date, minBound?.date, maxBound?.date) : fallbackDate);
   const bounds = getDayBounds(activeDate, minBound, maxBound);
   const [activeHour, activeMinute, activeSecond] = parsed?.time.split(":") ?? [];
   const placeholder = showSeconds ? "YYYY-MM-DD HH:mm:ss" : "YYYY-MM-DD HH:mm";
@@ -269,8 +274,15 @@ export function DateTimePicker({
     setOpen(false);
   }
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      setNowSnapshot(getCurrentDateTime(showSeconds));
+    }
+    setOpen(nextOpen);
+  }
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <InputGroup className={cn(showSeconds ? "min-w-52" : "min-w-44", className)}>
         <InputGroupInput
           {...props}
@@ -368,7 +380,10 @@ export function DateTimePicker({
             type="button"
             variant="ghost"
             size="xs"
-            disabled={interactionDisabled || !isWithinBounds(now, minBound, maxBound)}
+            disabled={
+              interactionDisabled ||
+              (nowSnapshot !== null && !isWithinBounds(nowSnapshot, minBound, maxBound))
+            }
             onClick={selectNow}
           >
             {text.now}
