@@ -19,6 +19,7 @@ import {
 } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { UserImportDialog } from "../../../components/system/user-import-dialog";
 import {
   type AssignableRole,
   CreateUserDialog,
@@ -104,6 +105,7 @@ function UsersPage() {
   );
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
@@ -340,6 +342,11 @@ function UsersPage() {
     <AdminPage
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <Can permission={PERMISSIONS.SYSTEM_USER_IMPORT}>
+            <Button onClick={() => setImportOpen(true)} size="sm" type="button" variant="outline">
+              导入用户
+            </Button>
+          </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
             <Button
               disabled={exporting}
@@ -399,6 +406,8 @@ function UsersPage() {
         onOpenChange={setCreateOpen}
         open={createOpen}
       />
+
+      <UserImportDialog onOpenChange={setImportOpen} open={importOpen} />
 
       <EditUserDialog
         assignableRoles={assignableRoles}

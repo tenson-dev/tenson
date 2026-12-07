@@ -1,0 +1,417 @@
+import { schema } from "@workspace/db";
+import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { desc, eq } from "drizzle-orm";
+import ExcelJS from "exceljs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { extractExcelCellText, XLSX_MIME_TYPE } from "./modules/excel";
+import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
+import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
+
+async function createXlsxBuffer(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("用户导入数据");
+  ws.addRow([...headers]);
+  for (const row of rows) {
+    ws.addRow([...row]);
+  }
+  const raw = await wb.xlsx.writeBuffer();
+  return Buffer.from(raw);
+}
+
+async function parseXlsxBuffer(buffer: Buffer): Promise<{
+  sheetNames: string[];
+  firstSheetRows: string[][];
+  secondSheetText: string;
+}> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  const sheetNames = wb.worksheets.map((ws) => ws.name);
+  const firstSheetRows: string[][] = [];
+  const firstSheet = wb.worksheets[0];
+  firstSheet?.eachRow((row) => {
+    const cells: string[] = [];
+    for (let col = 1; col <= firstSheet.columnCount; col += 1) {
+      cells.push(extractExcelCellText(row.getCell(col).value));
+    }
+    firstSheetRows.push(cells);
+  });
+
+  const secondSheetChunks: string[] = [];
+  const secondSheet = wb.worksheets[1];
+  secondSheet?.eachRow((row) => {
+    row.eachCell((cell) => {
+      const text = extractExcelCellText(cell.value);
+      if (text.length > 0) {
+        secondSheetChunks.push(text);
+      }
+    });
+  });
+
+  return {
+    sheetNames,
+    firstSheetRows,
+    secondSheetText: secondSheetChunks.join("\n"),
+  };
+}
+
+function buildMultipartUpload(fileName: string, buffer: Buffer): FormData {
+  const formData = new FormData();
+  const blob = new Blob([new Uint8Array(buffer)], { type: XLSX_MIME_TYPE });
+  formData.append("file", blob, fileName);
+  return formData;
+}
+
+const IMPORT_HEADERS = [
+  "用户名",
+  "姓名",
+  "邮箱",
+  "手机号",
+  "初始密码",
+  "所属部门",
+  "角色编码",
+  "状态",
+] as const;
+
+describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation, error report, and transactional persistence", () => {
+  let rustfs: RustFsTestContainer;
+  let harness: ApiTestHarness;
+
+  beforeAll(async () => {
+    rustfs = await startRustFsTestContainer();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await harness?.dispose();
+    await rustfs?.stop();
+  });
+
+  it("enforces Permission, serves two-sheet template, rejects invalid/escalated rows atomically with private error report, and imports valid Users with encrypted phone and login credentials", async () => {
+    const adminSession = await harness.signIn("admin", "Admin123!");
+    const rootDeptId = harness.seeded!.rootDepartment.id;
+
+    // Create Dept A and Dept B
+    const deptARes = await adminSession.json("/api/departments", "POST", {
+      parentId: rootDeptId,
+      name: "导入研发部",
+      sortOrder: 10,
+    });
+    expect(deptARes.status).toBe(201);
+    const deptA = (await deptARes.json()) as { id: number; name: string };
+
+    const deptBRes = await adminSession.json("/api/departments", "POST", {
+      parentId: rootDeptId,
+      name: "导入财务部",
+      sortOrder: 20,
+    });
+    expect(deptBRes.status).toBe(201);
+    const deptB = (await deptBRes.json()) as { id: number; name: string };
+
+    // Create Roles:
+    // 1) `dept_importer`: DEPT scope, has USER_LIST + USER_IMPORT + USER_VIEW_PHONE
+    const importerRoleRes = await adminSession.json("/api/roles", "POST", {
+      code: "dept_importer",
+      name: "部门导入员",
+      dataScope: DATA_SCOPES.DEPT,
+      permissionCodes: [
+        PERMISSIONS.SYSTEM_USER_LIST,
+        PERMISSIONS.SYSTEM_USER_IMPORT,
+        PERMISSIONS.SYSTEM_USER_VIEW_PHONE,
+      ],
+    });
+    expect(importerRoleRes.status).toBe(201);
+    const importerRole = (await importerRoleRes.json()) as { id: number };
+
+    // 2) `dept_member`: subset role assignable by `dept_importer`
+    const memberRoleRes = await adminSession.json("/api/roles", "POST", {
+      code: "dept_member",
+      name: "普通成员",
+      dataScope: DATA_SCOPES.SELF,
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST],
+    });
+    expect(memberRoleRes.status).toBe(201);
+    const memberRole = (await memberRoleRes.json()) as { id: number };
+
+    // 3) `privileged_role`: has SYSTEM_ROLE_DELETE (outside `dept_importer`'s permissions)
+    const privRoleRes = await adminSession.json("/api/roles", "POST", {
+      code: "privileged_role",
+      name: "高权角色",
+      dataScope: DATA_SCOPES.ALL,
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_ROLE_DELETE],
+    });
+    expect(privRoleRes.status).toBe(201);
+
+    // Create Users: importer in Dept A, and another user in Dept A without import permission
+    const importerUserRes = await adminSession.json("/api/users", "POST", {
+      username: "imp_dept_a_mgr",
+      name: "部门导入经理",
+      email: "imp_a_mgr@example.com",
+      password: "Password123!",
+      deptId: deptA.id,
+      roleIds: [importerRole.id],
+    });
+    expect(importerUserRes.status).toBe(201);
+    const importerUser = (await importerUserRes.json()) as { id: string };
+
+    const observerUserRes = await adminSession.json("/api/users", "POST", {
+      username: "imp_observer",
+      name: "无导入权限员",
+      email: "imp_observer@example.com",
+      password: "Password123!",
+      deptId: deptA.id,
+      roleIds: [memberRole.id],
+    });
+    expect(observerUserRes.status).toBe(201);
+
+    const peerImporterRes = await adminSession.json("/api/users", "POST", {
+      username: "imp_peer_mgr",
+      name: "同部门另一导入员",
+      email: "imp_peer@example.com",
+      password: "Password123!",
+      deptId: deptA.id,
+      roleIds: [importerRole.id],
+    });
+    expect(peerImporterRes.status).toBe(201);
+
+    const importerSession = await harness.signIn("imp_dept_a_mgr", "Password123!");
+    const observerSession = await harness.signIn("imp_observer", "Password123!");
+    const peerImporterSession = await harness.signIn("imp_peer_mgr", "Password123!");
+
+    // 1. User without `system:user:import` gets 403 on template & import
+    expect((await observerSession.request("/api/users/import/template")).status).toBe(403);
+    const dummyBuf = await createXlsxBuffer(IMPORT_HEADERS, [
+      ["u_unauth", "测试", "u_unauth@example.com", "", "Password123!", deptA.name, "", "正常"],
+    ]);
+    expect(
+      (
+        await observerSession.request("/api/users/import", {
+          method: "POST",
+          body: buildMultipartUpload("unauth.xlsx", dummyBuf),
+        })
+      ).status,
+    ).toBe(403);
+
+    // 2. Download standard template and verify 2 sheets + Dictionary labels + scoped Dept hints
+    const tplRes = await importerSession.request("/api/users/import/template");
+    expect(tplRes.status).toBe(200);
+    expect(tplRes.headers.get("content-type")).toBe(XLSX_MIME_TYPE);
+    expect(tplRes.headers.get("content-disposition")).toContain("filename*=UTF-8''");
+    const tplParsed = await parseXlsxBuffer(Buffer.from(await tplRes.arrayBuffer()));
+    expect(tplParsed.sheetNames).toEqual(["用户导入数据", "填写说明"]);
+    expect(tplParsed.firstSheetRows[0]).toEqual([...IMPORT_HEADERS]);
+    expect(tplParsed.firstSheetRows.length).toBeGreaterThanOrEqual(2);
+    expect(tplParsed.secondSheetText).toContain("正常 / 停用");
+    expect(tplParsed.secondSheetText).toContain(deptA.name);
+    expect(tplParsed.secondSheetText).not.toContain(deptB.name);
+
+    // 3. Submit workbook with 1 valid row + 6 distinct failure cases -> 422 atomic zero-write + error report
+    const badWorkbook = await createXlsxBuffer(IMPORT_HEADERS, [
+      // Row 2: completely valid (must NOT be written due to atomicity!)
+      [
+        "imp_valid_should_rollback",
+        "应回滚用户",
+        "imp_valid_rb@example.com",
+        "13811112222",
+        "SecretPass123!",
+        deptA.name,
+        "dept_member",
+        "正常",
+      ],
+      // Row 3: intra-file duplicate username with row 2 + invalid phone
+      [
+        "imp_valid_should_rollback",
+        "重复用户名",
+        "imp_dup@example.com",
+        "123",
+        "SecretPass123!",
+        deptA.name,
+        "",
+        "正常",
+      ],
+      // Row 4: out-of-scope Department (Dept B) + invalid Dictionary label
+      [
+        "imp_oob_dept",
+        "越权部门用户",
+        "imp_oob@example.com",
+        "13900001111",
+        "SecretPass123!",
+        deptB.name,
+        "",
+        "已注销",
+      ],
+      // Row 5: privilege escalation (super_admin + privileged_role)
+      [
+        "imp_escalate",
+        "越权角色用户",
+        "imp_esc@example.com",
+        "",
+        "SecretPass123!",
+        deptA.name,
+        "super_admin,privileged_role",
+        "正常",
+      ],
+      // Row 6: existing DB username + unknown Department
+      [
+        "admin",
+        "冲突账号",
+        "imp_conflict@example.com",
+        "",
+        "SecretPass123!",
+        "根本不存在的部门",
+        "",
+        "正常",
+      ],
+    ]);
+
+    const badRes = await importerSession.request("/api/users/import", {
+      method: "POST",
+      body: buildMultipartUpload("bad-users.xlsx", badWorkbook),
+    });
+    expect(badRes.status, await badRes.clone().text()).toBe(422);
+    const badBody = (await badRes.json()) as {
+      code: string;
+      totalRows: number;
+      failedRowCount: number;
+      importedCount: number;
+      errors: Array<{ rowNumber: number; field: string; message: string; value: string }>;
+      errorReportFileId: number | null;
+      errorReportFileName: string | null;
+    };
+
+    expect(badBody.code).toBe("IMPORT_VALIDATION_FAILED");
+    expect(badBody.totalRows).toBe(5);
+    expect(badBody.failedRowCount).toBe(4);
+    expect(badBody.importedCount).toBe(0);
+    expect(badBody.errorReportFileId).not.toBeNull();
+    expect(JSON.stringify(badBody)).not.toContain("SecretPass123!");
+
+    // Check exact row numbers & reasons reported
+    expect(badBody.errors.some((e) => e.rowNumber === 3 && e.field === "phone")).toBe(true);
+    expect(badBody.errors.some((e) => e.rowNumber === 4 && e.field === "dept")).toBe(true);
+    expect(badBody.errors.some((e) => e.rowNumber === 4 && e.field === "status")).toBe(true);
+    expect(badBody.errors.some((e) => e.rowNumber === 5 && e.field === "roleCodes")).toBe(true);
+    expect(badBody.errors.some((e) => e.rowNumber === 6 && e.field === "username")).toBe(true);
+    expect(badBody.errors.some((e) => e.rowNumber === 6 && e.field === "dept")).toBe(true);
+
+    // Zero dirty writes: even Row 2 (`imp_valid_should_rollback`) must NOT exist in DB!
+    const rollbackCheck = await harness.db
+      .select({ id: schema.user.id })
+      .from(schema.user)
+      .where(eq(schema.user.username, "imp_valid_should_rollback"));
+    expect(rollbackCheck).toHaveLength(0);
+
+    // Another importer in the SAME dept cannot download someone else's error report (strict owner-only!)
+    const peerErrDownload = await peerImporterSession.request(
+      `/api/users/import/error-reports/${badBody.errorReportFileId}/download-url`,
+    );
+    expect(peerErrDownload.status).toBe(403);
+
+    // Initiator CAN download the error report `.xlsx` from RustFS and inspect failed rows + masked password
+    const ownerErrDownload = await importerSession.request(
+      `/api/users/import/error-reports/${badBody.errorReportFileId}/download-url`,
+    );
+    expect(ownerErrDownload.status).toBe(200);
+    const errDownloadData = (await ownerErrDownload.json()) as { downloadUrl: string };
+    const reportResp = await fetch(errDownloadData.downloadUrl);
+    expect(reportResp.status).toBe(200);
+    const reportParsed = await parseXlsxBuffer(Buffer.from(await reportResp.arrayBuffer()));
+    expect(reportParsed.firstSheetRows[0]?.[0]).toBe("原行号");
+    expect(reportParsed.firstSheetRows[0]?.at(-1)).toBe("错误原因");
+    // Header + 4 failed rows
+    expect(reportParsed.firstSheetRows).toHaveLength(5);
+    const reportSerialized = JSON.stringify(reportParsed.firstSheetRows);
+    expect(reportSerialized).not.toContain("SecretPass123!");
+    expect(reportSerialized).toContain("******");
+    expect(reportSerialized).toContain("超出您的数据范围");
+
+    // 4. Submit completely valid `.xlsx` with 2 Users (by Dept name & by Dept ID, active & disabled via Chinese labels)
+    const goodWorkbook = await createXlsxBuffer(IMPORT_HEADERS, [
+      [
+        "imp_ok_alice",
+        "导入爱丽丝",
+        "imp_ok_alice@example.com",
+        "13866667777",
+        "AlicePass123!",
+        deptA.name,
+        "dept_member",
+        "正常",
+      ],
+      [
+        "imp_ok_bob",
+        "导入鲍勃",
+        "imp_ok_bob@example.com",
+        "",
+        "BobPass123!",
+        String(deptA.id),
+        "",
+        "停用",
+      ],
+    ]);
+
+    const goodRes = await importerSession.request("/api/users/import", {
+      method: "POST",
+      body: buildMultipartUpload("valid-users.xlsx", goodWorkbook),
+    });
+    expect(goodRes.status).toBe(200);
+    const goodBody = (await goodRes.json()) as { totalRows: number; importedCount: number };
+    expect(goodBody).toEqual({ totalRows: 2, importedCount: 2 });
+
+    // Verify encrypted phone & blind index in DB + reveal endpoint returns exact plaintext
+    const [aliceDb] = await harness.db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.username, "imp_ok_alice"));
+    expect(aliceDb).toBeDefined();
+    expect(aliceDb?.phoneEncrypted).toBeTruthy();
+    expect(aliceDb?.phoneEncrypted).not.toContain("13866667777");
+    expect(aliceDb?.phoneHash).toBeTruthy();
+    expect(aliceDb?.banned).toBe(false);
+    expect(aliceDb?.deptId).toBe(deptA.id);
+
+    const revealRes = await importerSession.request(`/api/users/${aliceDb!.id}/phone`);
+    expect(revealRes.status).toBe(200);
+    expect((await revealRes.json()) as { phone: string }).toMatchObject({
+      phone: "13866667777",
+      phoneMasked: "138****7777",
+    });
+
+    // Verify disabled imported User has `banned === true`
+    const [bobDb] = await harness.db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.username, "imp_ok_bob"));
+    expect(bobDb?.banned).toBe(true);
+    expect(bobDb?.deptId).toBe(deptA.id);
+
+    // Verify Better Auth credential compatibility: imported active user `imp_ok_alice` can actually sign in!
+    const aliceSession = await harness.signIn("imp_ok_alice", "AlicePass123!");
+    const meRes = await aliceSession.request("/api/me");
+    expect(meRes.status).toBe(200);
+
+    // Verify Audit Log recorded `system:user:import` cleanly with ZERO plaintext secrets
+    const auditLogs = await harness.db
+      .select({
+        action: schema.sysAuditLogs.action,
+        statusCode: schema.sysAuditLogs.statusCode,
+        payload: schema.sysAuditLogs.payload,
+      })
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.userId, importerUser.id))
+      .orderBy(desc(schema.sysAuditLogs.id));
+
+    expect(
+      auditLogs.some((log) => log.action === "system:user:import" && log.statusCode === 200),
+    ).toBe(true);
+    const serializedAudit = JSON.stringify(auditLogs);
+    expect(serializedAudit).not.toContain("AlicePass123!");
+    expect(serializedAudit).not.toContain("BobPass123!");
+    expect(serializedAudit).not.toContain("13866667777");
+  });
+});

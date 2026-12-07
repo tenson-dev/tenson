@@ -35,6 +35,7 @@ export const PERMISSIONS = {
   SYSTEM_USER_IMPERSONATE: "system:user:impersonate",
   SYSTEM_USER_VIEW_PHONE: "system:user:view-phone",
   SYSTEM_USER_EXPORT: "system:user:export",
+  SYSTEM_USER_IMPORT: "system:user:import",
 
   SYSTEM_DICT_LIST: "system:dict:list",
   SYSTEM_DICT_CREATE: "system:dict:create",
@@ -245,6 +246,15 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     routeKey: null,
     icon: null,
     sortOrder: 70,
+  },
+  {
+    code: PERMISSIONS.SYSTEM_USER_IMPORT,
+    parentCode: PERMISSIONS.SYSTEM_USER_LIST,
+    name: "导入用户",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 80,
   },
   {
     code: PERMISSIONS.SYSTEM_DICT_LIST,

@@ -19,12 +19,14 @@ import {
 } from "../excel";
 import { currentSessionResponseSchema } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
+import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import {
   buildUserExportFileName,
   USER_EXPORT_COLUMNS,
   USER_EXPORT_DICT_CODES,
   USER_EXPORT_SHEET_NAME,
 } from "./export";
+import { createUserImportService, USER_IMPORT_TEMPLATE_FILE_NAME } from "./import";
 import {
   createUserBodySchema,
   deleteUserResponseSchema,
@@ -34,6 +36,7 @@ import {
   updateUserStatusBodySchema,
   userExportQuerySchema,
   userIdParamSchema,
+  userImportErrorFileIdParamSchema,
   userItemSchema,
   userListQuerySchema,
   userListResponseSchema,
@@ -49,6 +52,12 @@ export function createUsersRoute(runtime: ApiRuntime) {
     runtime.sessionGovernance,
     runtime.fieldCryptoKeyRing,
   );
+  const importService = createUserImportService({
+    db: runtime.db,
+    authzService: runtime.authzService,
+    fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
+    objectStorage: runtime.objectStorage,
+  });
 
   const listUsersRoute = createRoute({
     method: "get",
@@ -242,6 +251,27 @@ export function createUsersRoute(runtime: ApiRuntime) {
     },
   });
 
+  const getImportErrorReportDownloadUrlRoute = createRoute({
+    method: "get",
+    path: "/api/users/import/error-reports/{fileId}/download-url",
+    tags: ["Users"],
+    summary:
+      "Issue a short-lived controlled presigned GET URL for an owned User import error report",
+    middleware: runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_IMPORT,
+      rateTier: "general",
+      audit: "system:user:import-error-download",
+    }),
+    request: { params: userImportErrorFileIdParamSchema },
+    responses: {
+      200: {
+        description: "Controlled download URL for the import error report",
+        content: { "application/json": { schema: fileDownloadUrlResponseSchema } },
+      },
+      ...errorResponses(400, 401, 403, 404, 409),
+    },
+  });
+
   router.openapi(listUsersRoute, async (c) => {
     const query = c.req.valid("query");
     const actor = requireAuthzContext(c);
@@ -329,6 +359,91 @@ export function createUsersRoute(runtime: ApiRuntime) {
       "Cache-Control": "no-store",
       "X-Export-Total-Rows": String(total),
     });
+  });
+
+  // Binary Excel import template download (native Hono route, registered before `/api/users/{id}`).
+  router.use(
+    "/api/users/import/template",
+    ...runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_IMPORT,
+      rateTier: "general",
+    }),
+  );
+  router.get("/api/users/import/template", async (c) => {
+    const actor = requireAuthzContext(c);
+    const buffer = await importService.generateTemplate(actor);
+    return c.newResponse(new Uint8Array(buffer), 200, {
+      "Content-Type": XLSX_MIME_TYPE,
+      "Content-Disposition": buildAttachmentContentDisposition(USER_IMPORT_TEMPLATE_FILE_NAME),
+      "Cache-Control": "no-store",
+    });
+  });
+
+  // Streaming multipart `.xlsx` User import (native Hono route, registered before `/api/users/{id}`).
+  router.use(
+    "/api/users/import",
+    ...runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_IMPORT,
+      rateTier: "mutation",
+      audit: "system:user:import",
+    }),
+  );
+  router.post("/api/users/import", async (c) => {
+    const actor = requireAuthzContext(c);
+    let formData: FormData;
+    try {
+      formData = await c.req.formData();
+    } catch {
+      throw DomainError.badRequest("请以 multipart/form-data 格式上传 .xlsx 文件");
+    }
+
+    const uploaded = formData.get("file");
+    if (!uploaded || typeof uploaded === "string") {
+      throw DomainError.badRequest("请选择要导入的 .xlsx 文件（字段名：file）");
+    }
+
+    const arrayBuffer = await uploaded.arrayBuffer();
+    const result = await importService.importUsersFromXlsx(
+      {
+        fileName: uploaded.name || "import.xlsx",
+        mimeType: uploaded.type || "",
+        buffer: Buffer.from(arrayBuffer),
+      },
+      actor,
+    );
+
+    if (!result.ok) {
+      return c.json(
+        {
+          code: "IMPORT_VALIDATION_FAILED",
+          message: `共解析 ${result.totalRows} 行，其中 ${result.failedRowCount} 行存在校验错误，未写入任何数据`,
+          totalRows: result.totalRows,
+          failedRowCount: result.failedRowCount,
+          importedCount: 0,
+          errorCount: result.errorCount,
+          errors: result.errors,
+          errorsTruncated: result.errorsTruncated,
+          errorReportFileId: result.errorReportFileId,
+          errorReportFileName: result.errorReportFileName,
+        },
+        422,
+      );
+    }
+
+    return c.json(
+      {
+        totalRows: result.totalRows,
+        importedCount: result.importedCount,
+      },
+      200,
+    );
+  });
+
+  router.openapi(getImportErrorReportDownloadUrlRoute, async (c) => {
+    const actor = requireAuthzContext(c);
+    const { fileId } = c.req.valid("param");
+    const result = await importService.createErrorReportDownloadUrl(fileId, actor);
+    return c.json(result, 200);
   });
 
   router.openapi(getUserRoute, async (c) => {

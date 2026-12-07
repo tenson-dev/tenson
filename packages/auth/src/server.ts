@@ -2,6 +2,7 @@ import { type Database, schema } from "@workspace/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { hashPassword } from "better-auth/crypto";
 import { admin } from "better-auth/plugins/admin";
 import { adminAc } from "better-auth/plugins/admin/access";
 import { captcha } from "better-auth/plugins/captcha";
@@ -14,7 +15,7 @@ import {
   findInvalidTrustedProxyCidrs,
 } from "./client-ip";
 
-export { DEFAULT_TRUSTED_PROXIES, extractClientIp, findInvalidTrustedProxyCidrs };
+export { DEFAULT_TRUSTED_PROXIES, extractClientIp, findInvalidTrustedProxyCidrs, hashPassword };
 
 export type CaptchaConfig =
   | {

@@ -3,11 +3,17 @@ import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
+import { userImportRowSchema } from "../users/import";
 import {
+  buildExcelImportTemplateBuffer,
   createExcelDictTranslator,
   type ExcelColumnDef,
+  ExcelImportError,
   maskPhoneCell,
+  readExcelRowsStream,
   streamExcelWorkbookToWritable,
+  validateXlsxUploadBuffer,
+  XLSX_MIME_TYPE,
 } from "./index";
 
 async function collectStreamToBuffer(
@@ -136,5 +142,160 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
     expect(sheet?.getRow(4).getCell(2).value).toBe('\'=HYPERLINK("http://evil.example")');
     expect(sheet?.getRow(4).getCell(3).value ?? "").toBe("");
     expect(sheet?.getRow(4).getCell(4).value).toBe("停用");
+  });
+
+  it("generates two-sheet import templates with Dictionary hints and streams rows back with Zip Bomb / row-limit guards", async () => {
+    const translator = createExcelDictTranslator({
+      sys_user_status: [
+        { value: "active", label: "正常" },
+        { value: "disabled", label: "停用" },
+      ],
+    });
+
+    const templateBuf = await buildExcelImportTemplateBuffer({
+      dataSheetName: "用户导入数据",
+      columns: [
+        {
+          key: "username",
+          header: "用户名",
+          required: true,
+          example: "alice",
+          description: "登录名",
+        },
+        {
+          key: "status",
+          header: "状态",
+          required: false,
+          example: "正常",
+          description: "用户状态",
+          dictCode: "sys_user_status",
+        },
+      ],
+      dictTranslator: translator,
+    });
+
+    validateXlsxUploadBuffer({
+      fileName: "template.xlsx",
+      mimeType: XLSX_MIME_TYPE,
+      buffer: templateBuf,
+    });
+
+    const parsed = await readExcelRowsStream({
+      buffer: templateBuf,
+      requiredHeaders: ["用户名"],
+    });
+    expect(parsed.headers).toEqual(["用户名", "状态"]);
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.rows[0]).toEqual({
+      rowNumber: 2,
+      cells: { 用户名: "alice", 状态: "正常" },
+    });
+
+    // Reject non-.xlsx, invalid magic bytes, and oversized files
+    expect(() =>
+      validateXlsxUploadBuffer({
+        fileName: "users.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("a,b\n1,2"),
+      }),
+    ).toThrow(ExcelImportError);
+
+    expect(() =>
+      validateXlsxUploadBuffer({
+        fileName: "fake.xlsx",
+        mimeType: XLSX_MIME_TYPE,
+        buffer: Buffer.from("not-a-zip-archive"),
+      }),
+    ).toThrow(ExcelImportError);
+
+    // Enforce row limit during streaming read
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Sheet1");
+    ws.addRow(["用户名 *", "姓名（必填）"]);
+    ws.addRow(["u1", "用户1"]);
+    ws.addRow(["", ""]); // blank row skipped
+    ws.addRow(["u2", "用户2"]);
+    ws.addRow(["u3", "用户3"]);
+    const multiRowBuf = Buffer.from(await wb.xlsx.writeBuffer());
+
+    const okTwo = await readExcelRowsStream({
+      buffer: multiRowBuf,
+      requiredHeaders: ["用户名", "姓名"],
+      maxRows: 3,
+    });
+    expect(okTwo.rows).toHaveLength(3);
+    expect(okTwo.rows[1]?.rowNumber).toBe(4);
+
+    await expect(
+      readExcelRowsStream({
+        buffer: multiRowBuf,
+        requiredHeaders: ["用户名", "姓名"],
+        maxRows: 2,
+      }),
+    ).rejects.toMatchObject({ code: "ROW_LIMIT_EXCEEDED" });
+
+    // Enforce Zip Bomb / per-cell character ceiling
+    const bombWb = new ExcelJS.Workbook();
+    const bombWs = bombWb.addWorksheet("Sheet1");
+    bombWs.addRow(["用户名"]);
+    bombWs.addRow(["x".repeat(500)]);
+    const bombBuf = Buffer.from(await bombWb.xlsx.writeBuffer());
+
+    await expect(
+      readExcelRowsStream({
+        buffer: bombBuf,
+        requiredHeaders: ["用户名"],
+        maxCellChars: 100,
+      }),
+    ).rejects.toMatchObject({ code: "ZIP_BOMB_LIMIT" });
+
+    // Enforce pre-decompression ZIP Central Directory uncompressed-bytes Zip Bomb ceiling
+    await expect(
+      readExcelRowsStream({
+        buffer: bombBuf,
+        requiredHeaders: ["用户名"],
+        maxUncompressedBytes: 512,
+      }),
+    ).rejects.toMatchObject({ code: "ZIP_BOMB_LIMIT" });
+  });
+
+  it("validates User import rows with Zod v4 schema and normalizes role codes, emails, and phones", () => {
+    const valid = userImportRowSchema.safeParse({
+      username: "  Alice_01 ",
+      name: "爱丽丝",
+      email: "ALICE@Example.com",
+      phone: "13812345678",
+      password: "Password123!",
+      dept: "研发部",
+      roleCodes: "dept_viewer，operator、dept_viewer",
+      statusRaw: "正常",
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.username).toBe("alice_01");
+      expect(valid.data.email).toBe("alice@example.com");
+      expect(valid.data.roleCodes).toEqual(["dept_viewer", "operator"]);
+    }
+
+    const invalid = userImportRowSchema.safeParse({
+      username: "a!",
+      name: "",
+      email: "not-email",
+      phone: "123",
+      password: "short",
+      dept: "",
+      roleCodes: "",
+      statusRaw: "",
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      const fields = new Set(invalid.error.issues.map((i) => i.path[0]));
+      expect(fields.has("username")).toBe(true);
+      expect(fields.has("name")).toBe(true);
+      expect(fields.has("email")).toBe(true);
+      expect(fields.has("phone")).toBe(true);
+      expect(fields.has("password")).toBe(true);
+      expect(fields.has("dept")).toBe(true);
+    }
   });
 });
