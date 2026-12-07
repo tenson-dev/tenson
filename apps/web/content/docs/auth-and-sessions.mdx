@@ -1,6 +1,7 @@
 ---
 title: 认证与会话治理
 description: Better Auth 双平面解耦、纯 HttpOnly Cookie 零窗口吊销、登录日志、限流与模拟登录（Impersonation）安全机制。
+icon: KeyRound
 ---
 
 遵循 **ADR-0003**，TanStack Admin 将 **身份认证（AuthN）** 与 **业务授权（AuthZ）** 明确拆分到两个平面：Better Auth 负责会话与凭证治理，业务 RBAC 与行级 Data Scope 独立存放于自定义领域表与 Redis 权限快照中。
