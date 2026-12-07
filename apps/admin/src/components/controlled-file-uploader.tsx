@@ -1,11 +1,9 @@
-import type { ApiComponents } from "@workspace/api-client";
 import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
   FILE_UPLOAD_ACCEPT_ATTRIBUTE,
   PERMISSIONS,
-  validateUploadFileMeta,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
@@ -18,129 +16,27 @@ import {
   FileInputTrigger,
   formatFileSize,
 } from "@workspace/ui/components/file-input";
-import { useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 
 import { apiFetchClient } from "../lib/api";
+import {
+  type DirectUploadTransport,
+  executeControlledUploadBatch,
+  requestControlledDownloadUrl,
+  uploadControlledFile,
+  type UploadControlledFileOptions,
+  type UploadedFileItem,
+  useControlledDownload,
+} from "../lib/file-transfer";
 import { Can } from "./can";
 
-export type UploadedFileItem = ApiComponents["schemas"]["FileItem"];
-
-export interface DirectUploadTransport {
-  putObject: (input: {
-    readonly url: string;
-    readonly headers: Record<string, string>;
-    readonly file: File;
-  }) => Promise<void>;
-}
-
-const defaultDirectUploadTransport: DirectUploadTransport = {
-  async putObject({ url, headers, file }) {
-    const response = await fetch(url, {
-      method: "PUT",
-      headers,
-      body: file,
-    });
-    if (!response.ok) {
-      throw new Error(`对象存储直传失败（HTTP ${response.status}）`);
-    }
-  },
+export {
+  type DirectUploadTransport,
+  requestControlledDownloadUrl,
+  uploadControlledFile,
+  type UploadControlledFileOptions,
+  type UploadedFileItem,
 };
-
-function extractApiErrorMessage(error: unknown, fallback: string): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string" &&
-    error.message.trim().length > 0
-  ) {
-    return error.message;
-  }
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return fallback;
-}
-
-export interface UploadControlledFileOptions {
-  readonly file: File;
-  readonly bizType?: ClientUploadFileBizType;
-  readonly maxSizeBytes?: number;
-  readonly api?: typeof apiFetchClient;
-  readonly transport?: DirectUploadTransport;
-}
-
-/**
- * Executes the three-step private S3 upload protocol:
- * 1) Request short-lived presigned PUT URL from API
- * 2) Upload bytes directly to object storage via PUT
- * 3) Confirm metadata and HeadObject integrity with API
- */
-export async function uploadControlledFile(
-  options: UploadControlledFileOptions,
-): Promise<UploadedFileItem> {
-  const {
-    file,
-    bizType = FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
-    maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
-    api = apiFetchClient,
-    transport = defaultDirectUploadTransport,
-  } = options;
-
-  const metaCheck = validateUploadFileMeta({
-    fileName: file.name,
-    mimeType: file.type,
-    sizeBytes: file.size,
-    maxSizeBytes,
-  });
-  if (!metaCheck.ok) {
-    throw new Error(metaCheck.reason);
-  }
-
-  const presignResult = await api.POST("/api/files/presign-upload", {
-    body: {
-      fileName: metaCheck.normalizedFileName,
-      mimeType: metaCheck.normalizedMimeType,
-      sizeBytes: file.size,
-      bizType,
-    },
-  });
-  if (presignResult.error || !presignResult.data) {
-    throw new Error(extractApiErrorMessage(presignResult.error, "申请上传预签名链接失败"));
-  }
-
-  await transport.putObject({
-    url: presignResult.data.uploadUrl,
-    headers: presignResult.data.headers,
-    file,
-  });
-
-  const confirmResult = await api.POST("/api/files/{id}/confirm", {
-    params: { path: { id: presignResult.data.fileId } },
-  });
-  if (confirmResult.error || !confirmResult.data) {
-    throw new Error(extractApiErrorMessage(confirmResult.error, "文件落盘确认失败"));
-  }
-
-  return confirmResult.data;
-}
-
-/**
- * Requests a short-lived controlled presigned GET URL from the API for a ready `sys_files` record.
- */
-export async function requestControlledDownloadUrl(
-  fileId: number,
-  api: typeof apiFetchClient = apiFetchClient,
-): Promise<ApiComponents["schemas"]["FileDownloadUrlResponse"]> {
-  const result = await api.GET("/api/files/{id}/download-url", {
-    params: { path: { id: fileId } },
-  });
-  if (result.error || !result.data) {
-    throw new Error(extractApiErrorMessage(result.error, "获取受控下载链接失败"));
-  }
-  return result.data;
-}
 
 export interface ControlledFileUploaderProps {
   readonly bizType?: ClientUploadFileBizType;
@@ -164,52 +60,56 @@ export function ControlledFileUploader({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [internalUploaded, setInternalUploaded] = useState<UploadedFileItem[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const uploadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const controlledDownload = useControlledDownload<number>();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const items = uploadedFiles ?? internalUploaded;
   const maxMb = Math.round((maxSizeBytes / (1024 * 1024)) * 10) / 10;
 
   const handleUploadSelected = async () => {
-    if (selectedFiles.length === 0 || uploading) return;
+    if (selectedFiles.length === 0 || uploadingRef.current) return;
+    uploadingRef.current = true;
     setUploading(true);
     setErrorMessage(null);
 
-    const remaining: File[] = [];
-    for (const file of selectedFiles) {
-      try {
-        const confirmed = await uploadControlledFile({
-          file,
-          bizType,
-          maxSizeBytes,
-        });
-        if (!uploadedFiles) {
-          setInternalUploaded((prev) => [confirmed, ...prev]);
-        }
-        onUploaded?.(confirmed);
-        toast.success(`文件「${confirmed.originalName}」已上传并确认落盘`);
-      } catch (error) {
-        remaining.push(file);
-        const msg = extractApiErrorMessage(error, `上传「${file.name}」失败`);
-        setErrorMessage(msg);
-        toast.error(msg);
+    try {
+      const result = await executeControlledUploadBatch(selectedFiles, {
+        bizType,
+        maxSizeBytes,
+        onFileUploaded: (confirmed) => {
+          if (!mountedRef.current) return;
+          if (!uploadedFiles) {
+            setInternalUploaded((prev) => [confirmed, ...prev]);
+          }
+          onUploaded?.(confirmed);
+        },
+      });
+      if (!mountedRef.current) return;
+      setSelectedFiles(result.remaining);
+      setErrorMessage(result.lastError);
+    } finally {
+      uploadingRef.current = false;
+      if (mountedRef.current) {
+        setUploading(false);
       }
     }
-
-    setSelectedFiles(remaining);
-    setUploading(false);
   };
 
   const handleDownload = async (file: UploadedFileItem) => {
-    setDownloadingId(file.id);
-    try {
-      const data = await requestControlledDownloadUrl(file.id);
-      window.open(data.downloadUrl, "_blank", "noopener,noreferrer");
-    } catch (error) {
-      toast.error(extractApiErrorMessage(error, "获取受控下载链接失败"));
-    } finally {
-      setDownloadingId(null);
-    }
+    await controlledDownload.download(file.id, () =>
+      apiFetchClient.GET("/api/files/{id}/download-url", {
+        params: { path: { id: file.id } },
+      }),
+    );
   };
 
   const handleRemoveUploaded = (fileId: number) => {
@@ -308,7 +208,7 @@ export function ControlledFileUploader({
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
                     <Button
-                      disabled={downloadingId === item.id}
+                      disabled={controlledDownload.pending}
                       onClick={() => {
                         void handleDownload(item);
                       }}
@@ -316,7 +216,7 @@ export function ControlledFileUploader({
                       type="button"
                       variant="outline"
                     >
-                      {downloadingId === item.id ? "签发中..." : "受控下载"}
+                      {controlledDownload.isDownloading(item.id) ? "签发中..." : "受控下载"}
                     </Button>
                   </Can>
                   <Button

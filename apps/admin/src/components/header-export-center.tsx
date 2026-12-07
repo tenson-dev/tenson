@@ -1,8 +1,8 @@
 import { Download04Icon, FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@workspace/shared";
+import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { DictBadge, type DictBadgeVariant } from "@workspace/ui/components/dict-badge";
+import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
   Sheet,
   SheetContent,
@@ -11,90 +11,25 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { $api, apiFetchClient } from "../lib/api";
 import { formatDateTime } from "../lib/date";
+import {
+  formatExportExpiryCountdown,
+  getExportStatusBadge,
+  isExportJobDownloadable,
+  resolveExportJobViewState,
+  resolveExportPollInterval,
+} from "../lib/export-center";
+import { useControlledDownload } from "../lib/file-transfer";
 import { QueryErrorAlert } from "./query-error-alert";
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-
-const BIZ_TYPE_LABELS: Record<string, string> = {
-  users: "用户列表",
-};
-
-export function getExportStatusBadge(status: ExportJobStatus): {
-  label: string;
-  variant: DictBadgeVariant;
-} {
-  switch (status) {
-    case EXPORT_JOB_STATUSES.PENDING:
-      return { label: "排队中", variant: "warning" };
-    case EXPORT_JOB_STATUSES.PROCESSING:
-      return { label: "生成中", variant: "info" };
-    case EXPORT_JOB_STATUSES.COMPLETED:
-      return { label: "已完成", variant: "success" };
-    case EXPORT_JOB_STATUSES.FAILED:
-      return { label: "已失败", variant: "destructive" };
-    case EXPORT_JOB_STATUSES.EXPIRED:
-      return { label: "已过期", variant: "secondary" };
-    default:
-      return { label: status, variant: "secondary" };
-  }
-}
-
-export function formatExportExpiryCountdown(
-  expiresAt: string | null,
-  nowMs: number = Date.now(),
-): string {
-  if (!expiresAt) {
-    return "-";
-  }
-  const expiresMs = Date.parse(expiresAt);
-  if (Number.isNaN(expiresMs)) {
-    return "-";
-  }
-  const remaining = expiresMs - nowMs;
-  if (remaining <= 0) {
-    return "已过期";
-  }
-  if (remaining >= DAY_MS) {
-    const days = Math.floor(remaining / DAY_MS);
-    const hours = Math.floor((remaining % DAY_MS) / HOUR_MS);
-    return hours > 0 ? `剩余 ${days} 天 ${hours} 小时` : `剩余 ${days} 天`;
-  }
-  if (remaining >= HOUR_MS) {
-    const hours = Math.floor(remaining / HOUR_MS);
-    const minutes = Math.floor((remaining % HOUR_MS) / MINUTE_MS);
-    return minutes > 0 ? `剩余 ${hours} 小时 ${minutes} 分钟` : `剩余 ${hours} 小时`;
-  }
-  if (remaining >= MINUTE_MS) {
-    const minutes = Math.floor(remaining / MINUTE_MS);
-    return `剩余 ${minutes} 分钟`;
-  }
-  return "即将过期";
-}
-
-export function isExportJobDownloadable(
-  job: { status: ExportJobStatus; fileId: number | null; expiresAt: string | null },
-  nowMs: number = Date.now(),
-): boolean {
-  if (job.status !== EXPORT_JOB_STATUSES.COMPLETED || job.fileId === null) {
-    return false;
-  }
-  if (!job.expiresAt) {
-    return true;
-  }
-  const expiresMs = Date.parse(job.expiresAt);
-  return Number.isNaN(expiresMs) ? true : expiresMs > nowMs;
-}
+export { formatExportExpiryCountdown, getExportStatusBadge, isExportJobDownloadable };
 
 export function HeaderExportCenter() {
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const controlledDownload = useControlledDownload<number>();
 
   const exportsQuery = $api.useQuery(
     "get",
@@ -103,22 +38,17 @@ export function HeaderExportCenter() {
       params: {
         query: {
           page: 1,
-          pageSize: sheetOpen ? 20 : 5,
+          pageSize: sheetOpen ? 20 : 1,
         },
       },
     },
     {
       staleTime: 60_000,
-      refetchInterval: (query) => {
-        if (!sheetOpen) return false;
-        const list = query.state.data?.items ?? [];
-        const hasActive = list.some(
-          (item) =>
-            item.status === EXPORT_JOB_STATUSES.PENDING ||
-            item.status === EXPORT_JOB_STATUSES.PROCESSING,
-        );
-        return hasActive ? 3_000 : false;
-      },
+      refetchInterval: (query) =>
+        resolveExportPollInterval({
+          activeCount: query.state.data?.activeCount ?? 0,
+          sheetOpen,
+        }),
     },
   );
 
@@ -138,35 +68,14 @@ export function HeaderExportCenter() {
   };
 
   const items = exportsQuery.data?.items ?? [];
-  const activeCount = items.filter(
-    (item) =>
-      item.status === EXPORT_JOB_STATUSES.PENDING || item.status === EXPORT_JOB_STATUSES.PROCESSING,
-  ).length;
+  const activeCount = exportsQuery.data?.activeCount ?? 0;
 
   const handleDownload = async (jobId: number) => {
-    if (downloadingId !== null) return;
-    setDownloadingId(jobId);
-    try {
-      const { data, error } = await apiFetchClient.GET("/api/exports/{id}/download-url", {
+    await controlledDownload.download(jobId, () =>
+      apiFetchClient.GET("/api/exports/{id}/download-url", {
         params: { path: { id: jobId } },
-      });
-      if (error || !data) {
-        const message =
-          error &&
-          typeof error === "object" &&
-          "message" in error &&
-          typeof error.message === "string"
-            ? error.message
-            : "获取受控下载链接失败";
-        toast.error(message);
-        return;
-      }
-      window.open(data.downloadUrl, "_blank", "noopener,noreferrer");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "获取受控下载链接失败");
-    } finally {
-      setDownloadingId(null);
-    }
+      }),
+    );
   };
 
   return (
@@ -239,18 +148,12 @@ export function HeaderExportCenter() {
               />
             ) : items.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                暂无异步导出记录。超过 5,000 条数据的导出会自动进入后台队列并在此展示。
+                暂无异步导出记录。超过 {DEFAULT_SYNC_EXPORT_MAX_ROWS.toLocaleString()}{" "}
+                条数据的导出会自动进入后台队列并在此展示。
               </div>
             ) : (
               items.map((job) => {
-                const statusMeta = getExportStatusBadge(job.status);
-                const downloadable = isExportJobDownloadable(job, nowMs);
-                const countdown = formatExportExpiryCountdown(job.expiresAt, nowMs);
-                const isExpiredDisplay =
-                  job.status === EXPORT_JOB_STATUSES.COMPLETED && !downloadable;
-                const effectiveBadge = isExpiredDisplay
-                  ? { label: "已过期", variant: "secondary" as const }
-                  : statusMeta;
+                const view = resolveExportJobViewState(job, nowMs);
 
                 return (
                   <div
@@ -266,11 +169,10 @@ export function HeaderExportCenter() {
                           {job.fileName}
                         </div>
                         <div className="text-[11px] text-muted-foreground">
-                          {BIZ_TYPE_LABELS[job.bizType] ?? job.bizType} · 共{" "}
-                          {job.totalRows.toLocaleString()} 行
+                          {view.bizTypeLabel} · 共 {job.totalRows.toLocaleString()} 行
                         </div>
                       </div>
-                      <DictBadge variant={effectiveBadge.variant}>{effectiveBadge.label}</DictBadge>
+                      <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
                     </div>
 
                     {job.errorMessage ? (
@@ -282,12 +184,12 @@ export function HeaderExportCenter() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted-foreground">
                       <div className="space-y-0.5">
                         <div>创建于 {formatDateTime(job.createdAt)}</div>
-                        {job.expiresAt ? <div>有效期：{countdown}</div> : null}
+                        {job.expiresAt ? <div>有效期：{view.countdown}</div> : null}
                       </div>
 
-                      {downloadable ? (
+                      {view.downloadable ? (
                         <Button
-                          disabled={downloadingId !== null}
+                          disabled={controlledDownload.pending}
                           onClick={() => {
                             void handleDownload(job.id);
                           }}
@@ -301,7 +203,7 @@ export function HeaderExportCenter() {
                             icon={Download04Icon}
                             strokeWidth={2}
                           />
-                          {downloadingId === job.id ? "签发中..." : "受控下载"}
+                          {controlledDownload.isDownloading(job.id) ? "签发中..." : "受控下载"}
                         </Button>
                       ) : null}
                     </div>

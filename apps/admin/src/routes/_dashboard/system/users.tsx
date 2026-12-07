@@ -8,7 +8,6 @@ import {
   type DataTableColumnDefList,
 } from "@workspace/ui/components/data-table";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -32,12 +31,8 @@ import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
-import {
-  buildQueryString,
-  parseContentDispositionFileName,
-  triggerBrowserBlobDownload,
-} from "../../../lib/download";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/query-keys";
+import { useBinaryDownload } from "../../../lib/file-transfer";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
   enumFilter,
@@ -106,7 +101,7 @@ function UsersPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const exportDownload = useBinaryDownload();
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
@@ -119,66 +114,20 @@ function UsersPage() {
   };
 
   const handleExportUsers = async () => {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const qs = buildQueryString({
+    await exportDownload.download({
+      url: "/api/users/export",
+      query: {
         keyword: query.keyword,
         phone: query.phone,
         deptId: query.deptId,
         status: query.status,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder,
-      });
-      const response = await fetch(`/api/users/export${qs}`, {
-        method: "GET",
-        credentials: "include",
-      });
-      if (!response.ok) {
-        let errorMsg = `导出用户失败（HTTP ${response.status}）`;
-        try {
-          const payload = (await response.json()) as { message?: string };
-          if (payload.message) {
-            errorMsg = payload.message;
-          }
-        } catch {
-          // Ignore non-JSON error body.
-        }
-        toast.error(errorMsg);
-        return;
-      }
-
-      if (response.status === 202) {
-        let totalRowsText = "";
-        try {
-          const payload = (await response.json()) as {
-            job?: { totalRows?: number; fileName?: string };
-          };
-          if (typeof payload.job?.totalRows === "number") {
-            totalRowsText = `（约 ${payload.job.totalRows.toLocaleString()} 条）`;
-          }
-        } catch {
-          // Ignore malformed JSON body.
-        }
-        await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
-        toast.info(
-          `数据量较大${totalRowsText}，已转入后台异步导出。完成后将通过消息提醒，也可在右上角「我的导出记录」查看与下载`,
-        );
-        return;
-      }
-
-      const blob = await response.blob();
-      const fileName = parseContentDispositionFileName(
-        response.headers.get("content-disposition"),
-        "用户列表.xlsx",
-      );
-      triggerBrowserBlobDownload(blob, fileName);
-      toast.success(`已开始下载「${fileName}」`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "导出用户失败，请稍后重试");
-    } finally {
-      setExporting(false);
-    }
+      },
+      fallbackFileName: "用户列表.xlsx",
+      errorPrefix: "导出用户失败",
+      supportAsyncExport: true,
+    });
   };
 
   const columns: DataTableColumnDefList<UserItem> = [
@@ -349,7 +298,7 @@ function UsersPage() {
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
             <Button
-              disabled={exporting}
+              disabled={exportDownload.pending}
               onClick={() => {
                 void handleExportUsers();
               }}
@@ -357,7 +306,7 @@ function UsersPage() {
               type="button"
               variant="outline"
             >
-              {exporting ? "导出中..." : "导出 Excel"}
+              {exportDownload.pending ? "导出中..." : "导出 Excel"}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>

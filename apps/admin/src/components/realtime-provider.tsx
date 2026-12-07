@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { openControlledDownloadUrl } from "../lib/file-transfer";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
 
@@ -53,7 +54,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
             action: {
               label: "下载",
               onClick: () => {
-                window.open(payload.downloadUrl, "_blank", "noopener,noreferrer");
+                openControlledDownloadUrl(payload.downloadUrl);
               },
             },
           });

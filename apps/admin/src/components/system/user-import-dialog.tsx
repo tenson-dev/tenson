@@ -1,6 +1,10 @@
 import { Download04Icon, FileExportIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useQueryClient } from "@tanstack/react-query";
+import {
+  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  DEFAULT_MAX_IMPORT_ROWS,
+  XLSX_ACCEPT_ATTRIBUTE,
+} from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
@@ -20,48 +24,21 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
-import { useState } from "react";
 import { toast } from "sonner";
 
 import { apiFetchClient } from "../../lib/api";
-import { parseContentDispositionFileName, triggerBrowserBlobDownload } from "../../lib/download";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
+import { useBinaryDownload, useControlledDownload } from "../../lib/file-transfer";
+import {
+  isValidUserImportFile,
+  type UserImportErrorItem,
+  type UserImportFailureState,
+  useUserImportController,
+} from "../../lib/user-import-controller";
 import { FormDialog } from "../form-dialog";
 
-const XLSX_ACCEPT = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+export { isValidUserImportFile, type UserImportErrorItem, type UserImportFailureState };
 
-export interface UserImportErrorItem {
-  readonly rowNumber: number;
-  readonly field: string;
-  readonly fieldLabel: string;
-  readonly value: string;
-  readonly message: string;
-}
-
-export interface UserImportFailureState {
-  readonly message: string;
-  readonly totalRows: number;
-  readonly failedRowCount: number;
-  readonly errorCount: number;
-  readonly errors: readonly UserImportErrorItem[];
-  readonly errorsTruncated: boolean;
-  readonly errorReportFileId: number | null;
-  readonly errorReportFileName: string | null;
-}
-
-export function isValidUserImportFile(file: File): { ok: true } | { ok: false; reason: string } {
-  if (!file.name.toLowerCase().endsWith(".xlsx")) {
-    return { ok: false, reason: "仅支持上传 .xlsx 格式的 Excel 文件" };
-  }
-  if (file.size <= 0) {
-    return { ok: false, reason: "所选文件为空，请重新选择" };
-  }
-  if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
-    return { ok: false, reason: "单个导入文件大小不能超过 10 MB" };
-  }
-  return { ok: true };
-}
+const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)));
 
 export interface UserImportDialogProps {
   readonly open: boolean;
@@ -69,162 +46,53 @@ export interface UserImportDialogProps {
 }
 
 export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) {
-  const queryClient = useQueryClient();
-  const [files, setFiles] = useState<File[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
-  const [downloadingErrorReport, setDownloadingErrorReport] = useState(false);
-  const [failure, setFailure] = useState<UserImportFailureState | null>(null);
+  const controller = useUserImportController({
+    onCompleted: () => onOpenChange(false),
+  });
+  const templateDownload = useBinaryDownload();
+  const errorReportDownload = useControlledDownload<number>();
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && submitting) return;
+    if (!nextOpen && !controller.canClose()) return;
     if (!nextOpen) {
-      setFiles([]);
-      setFailure(null);
+      controller.reset();
     }
     onOpenChange(nextOpen);
   };
 
   const handleDownloadTemplate = async () => {
-    if (downloadingTemplate) return;
-    setDownloadingTemplate(true);
-    try {
-      const response = await fetch("/api/users/import/template", {
-        method: "GET",
-        credentials: "include",
-      });
-      if (!response.ok) {
-        let errorMsg = `下载导入模板失败（HTTP ${response.status}）`;
-        try {
-          const payload = (await response.json()) as { message?: string };
-          if (payload.message) errorMsg = payload.message;
-        } catch {
-          // Ignore non-JSON error body.
-        }
-        toast.error(errorMsg);
-        return;
-      }
-
-      const blob = await response.blob();
-      const fileName = parseContentDispositionFileName(
-        response.headers.get("content-disposition"),
-        "用户导入模板.xlsx",
-      );
-      triggerBrowserBlobDownload(blob, fileName);
-      toast.success(`已下载模板「${fileName}」`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "下载导入模板失败");
-    } finally {
-      setDownloadingTemplate(false);
-    }
+    await templateDownload.download({
+      url: "/api/users/import/template",
+      fallbackFileName: "用户导入模板.xlsx",
+      errorPrefix: "下载导入模板失败",
+      successMessage: (fileName) => `已下载模板「${fileName}」`,
+    });
   };
 
   const handleDownloadErrorReport = async (fileId: number) => {
-    if (downloadingErrorReport) return;
-    setDownloadingErrorReport(true);
-    try {
-      const { data, error } = await apiFetchClient.GET(
-        "/api/users/import/error-reports/{fileId}/download-url",
-        {
+    await errorReportDownload.download(
+      fileId,
+      () =>
+        apiFetchClient.GET("/api/users/import/error-reports/{fileId}/download-url", {
           params: { path: { fileId } },
-        },
-      );
-      if (error || !data) {
-        const msg =
-          error &&
-          typeof error === "object" &&
-          "message" in error &&
-          typeof error.message === "string"
-            ? error.message
-            : "获取错误报告下载链接失败";
-        toast.error(msg);
-        return;
-      }
-      window.open(data.downloadUrl, "_blank", "noopener,noreferrer");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "获取错误报告下载链接失败");
-    } finally {
-      setDownloadingErrorReport(false);
-    }
+        }),
+      { fallbackError: "获取错误报告下载链接失败" },
+    );
   };
 
-  const handleSubmit = async () => {
-    const file = files[0];
-    if (!file) {
-      toast.error("请先选择要导入的 .xlsx 文件");
-      return;
-    }
-
-    const validation = isValidUserImportFile(file);
-    if (!validation.ok) {
-      toast.error(validation.reason);
-      return;
-    }
-
-    setSubmitting(true);
-    setFailure(null);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await fetch("/api/users/import", {
-        method: "POST",
-        credentials: "include",
-        body: formData,
-      });
-
-      if (response.status === 422) {
-        const payload = (await response.json()) as Partial<UserImportFailureState>;
-        const nextFailure: UserImportFailureState = {
-          message: payload.message ?? "导入数据存在校验错误，未写入任何数据",
-          totalRows: payload.totalRows ?? 0,
-          failedRowCount: payload.failedRowCount ?? 0,
-          errorCount: payload.errorCount ?? payload.errors?.length ?? 0,
-          errors: payload.errors ?? [],
-          errorsTruncated: Boolean(payload.errorsTruncated),
-          errorReportFileId: payload.errorReportFileId ?? null,
-          errorReportFileName: payload.errorReportFileName ?? null,
-        };
-        setFailure(nextFailure);
-        toast.error(nextFailure.message);
-        return;
-      }
-
-      if (!response.ok) {
-        let errorMsg = `批量导入失败（HTTP ${response.status}）`;
-        try {
-          const payload = (await response.json()) as { message?: string };
-          if (payload.message) errorMsg = payload.message;
-        } catch {
-          // Ignore non-JSON error body.
-        }
-        toast.error(errorMsg);
-        return;
-      }
-
-      const successPayload = (await response.json()) as { importedCount?: number };
-      const importedCount = successPayload.importedCount ?? 0;
-      await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.users);
-      toast.success(`成功导入 ${importedCount} 名用户`);
-      setFiles([]);
-      setFailure(null);
-      onOpenChange(false);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "批量导入失败，请稍后重试");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const failure = controller.failure;
 
   return (
     <FormDialog
       contentClassName="sm:max-w-2xl"
       description="请先下载标准模板并按「填写说明」工作表规范录入数据。导入采用原子校验：任一行出错将零写入并提供可下载的错误明细报告。"
       onOpenChange={handleOpenChange}
-      onSubmit={handleSubmit}
+      onSubmit={() => {
+        void controller.submit();
+      }}
       open={open}
-      pending={submitting}
-      submitDisabled={files.length === 0}
+      pending={controller.submitting}
+      submitDisabled={controller.files.length === 0}
       submitLabel="开始导入"
       submitPendingLabel="校验与导入中..."
       title="批量导入用户"
@@ -238,7 +106,7 @@ export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) 
             </div>
           </div>
           <Button
-            disabled={downloadingTemplate}
+            disabled={templateDownload.pending}
             onClick={() => {
               void handleDownloadTemplate();
             }}
@@ -252,7 +120,7 @@ export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) 
               icon={Download04Icon}
               strokeWidth={2}
             />
-            {downloadingTemplate ? "下载中..." : "下载导入模板"}
+            {templateDownload.pending ? "下载中..." : "下载导入模板"}
           </Button>
         </div>
 
@@ -261,19 +129,18 @@ export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) 
             步骤 2：上传填写完成的 .xlsx 文件
           </div>
           <FileInput
-            accept={XLSX_ACCEPT}
-            disabled={submitting}
+            accept={XLSX_ACCEPT_ATTRIBUTE}
+            disabled={controller.submitting}
             maxFiles={1}
-            maxSize={MAX_IMPORT_FILE_SIZE_BYTES}
+            maxSize={DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES}
             multiple={false}
             onReject={() => {
-              toast.error("文件不符合上传要求，请选择不超过 10 MB 的 .xlsx 文件");
+              toast.error(`文件不符合上传要求，请选择不超过 ${MAX_IMPORT_MB} MB 的 .xlsx 文件`);
             }}
             onValueChange={(nextFiles) => {
-              setFiles(nextFiles.slice(0, 1));
-              setFailure(null);
+              controller.selectFiles(nextFiles);
             }}
-            value={files}
+            value={[...controller.files]}
           >
             <FileInputDropzone className="min-h-28 flex-col gap-2 py-5 text-center">
               <HugeiconsIcon
@@ -285,7 +152,8 @@ export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) 
               <div className="space-y-0.5 text-xs">
                 <p className="font-medium text-foreground">将 .xlsx 文件拖拽至此，或点击选择</p>
                 <p className="text-muted-foreground">
-                  仅支持 .xlsx 格式，单次最多 5,000 行，文件不超过 10 MB
+                  仅支持 .xlsx 格式，单次最多 {DEFAULT_MAX_IMPORT_ROWS.toLocaleString()}{" "}
+                  行，文件不超过 {MAX_IMPORT_MB} MB
                 </p>
               </div>
               <FileInputTrigger>选择 .xlsx 文件</FileInputTrigger>
@@ -322,7 +190,7 @@ export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) 
 
               {failure.errorReportFileId !== null ? (
                 <Button
-                  disabled={downloadingErrorReport}
+                  disabled={errorReportDownload.pending}
                   onClick={() => {
                     void handleDownloadErrorReport(failure.errorReportFileId!);
                   }}
@@ -336,7 +204,7 @@ export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) 
                     icon={Download04Icon}
                     strokeWidth={2}
                   />
-                  {downloadingErrorReport ? "签发中..." : "下载错误报告 (.xlsx)"}
+                  {errorReportDownload.pending ? "签发中..." : "下载错误报告 (.xlsx)"}
                 </Button>
               ) : null}
             </div>
