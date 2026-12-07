@@ -21,16 +21,23 @@ const stores = createBackingStores({
   databaseUrl: env.DATABASE_URL,
   redisUrl: env.REDIS_URL,
 });
-const jobsModule = createJobsModule({ db: stores.db, redis: stores.redis });
+
+const objectStorage: ObjectStorageClient | null = env.storage
+  ? createS3ObjectStorageClient(env.storage)
+  : null;
+
+const jobsModule = createJobsModule({
+  db: stores.db,
+  redis: stores.redis,
+  ...(objectStorage ? { objectStorage } : {}),
+});
 
 await reconcileAndStartWorker(jobsModule, env, { logPrefix: "[worker]" });
 
-let objectStorage: ObjectStorageClient | null = null;
 let eventHub: ReturnType<typeof createRealtimeEventHub> | null = null;
 let exportsModule: ExportsModule | null = null;
 
-if (env.storage) {
-  objectStorage = createS3ObjectStorageClient(env.storage);
+if (objectStorage) {
   eventHub = createRealtimeEventHub({ redis: stores.redis });
   const authzService = createAuthzService(stores.db, stores.redis);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing);

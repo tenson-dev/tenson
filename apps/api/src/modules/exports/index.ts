@@ -9,6 +9,12 @@ import { createExportJobsQueueHandle, type ExportJobsQueueHandle } from "./queue
 import { createExportJobsService, type ExportJobsService } from "./service";
 import { createExportJobsWorker, type ExportJobsWorkerHandle } from "./worker";
 
+export {
+  type CleanupExpiredExportsInput,
+  type CleanupExpiredExportsResult,
+  executeExpiredExportsCleanup,
+  type RetentionDaysSource,
+} from "./cleanup";
 export { createExportsRoute } from "./route";
 export {
   type ExportDownloadUrlResponseDto,

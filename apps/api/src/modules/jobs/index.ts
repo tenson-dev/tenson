@@ -1,6 +1,7 @@
 import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
+import type { ObjectStorageClient } from "../storage";
 import {
   createQueueRegistry,
   createScheduledJobsQueueHandle,
@@ -44,6 +45,7 @@ export interface JobsModule {
 export function createJobsModule(deps: {
   db: Database;
   redis: Redis;
+  objectStorage?: ObjectStorageClient;
   queueRegistry?: QueueRegistry;
   jobHandlerRegistry?: JobHandlerRegistry;
   scheduledJobsQueue?: ScheduledJobsQueueHandle;
@@ -70,6 +72,7 @@ export function createJobsModule(deps: {
         db: deps.db,
         redis: deps.redis,
         registry: jobHandlerRegistry,
+        objectStorage: deps.objectStorage,
         queueName: scheduledJobsQueue.queueName,
         prefix: scheduledJobsQueue.prefix,
         concurrency: options?.concurrency,

@@ -138,8 +138,9 @@ export function createApiRuntime(deps: {
     redis: deps.redis,
   });
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
-  const jobsModule = deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis });
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
+  const jobsModule =
+    deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis, objectStorage });
   const exportsModule =
     deps.exportsModule ??
     createExportsModule({

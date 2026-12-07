@@ -5,6 +5,8 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
+import { executeExpiredExportsCleanup } from "../exports/cleanup";
+import type { ObjectStorageClient } from "../storage";
 
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 
@@ -21,6 +23,7 @@ export interface JobHandlerContext {
   readonly attempt: number;
   readonly db: Database;
   readonly redis: Redis;
+  readonly objectStorage: ObjectStorageClient;
 }
 
 export interface JobHandlerExecutionResult {
@@ -151,7 +154,7 @@ const healthCheckPayloadSchema = z
 
 const cleanupExpiredExportsPayloadSchema = z
   .object({
-    retentionDays: z.number().int().min(1).max(365).default(7),
+    retentionDays: z.number().int().min(1).max(365).optional(),
     dryRun: z.boolean().default(false),
   })
   .strict();
@@ -186,16 +189,20 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
     }),
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS,
-      name: "清理过期导出文件（Spec 08 预留）",
+      name: "清理过期导出与临时文件",
       description:
-        "按保留天数清理对象存储中已过期的异步 Export Job 产物（Spec 08 接入对象存储后生效）",
+        "按系统参数（sys.export.retentionDays，或显式 retentionDays 覆盖）清理已过期的异步 Export Job 产物、导入错误报告及超期未确认上传文件",
       payloadSchema: cleanupExpiredExportsPayloadSchema,
-      defaultPayload: { retentionDays: 7, dryRun: false },
-      payloadHint: '{"retentionDays": 7, "dryRun": false}',
-      async execute(payload) {
-        return {
-          summary: `过期导出文件清理占位执行完成（retentionDays=${payload.retentionDays}, dryRun=${payload.dryRun}，等待 Spec 08 绑定对象存储）`,
-        };
+      defaultPayload: { dryRun: false },
+      payloadHint: '{"dryRun": false}（可选 "retentionDays": 7 覆盖系统参数）',
+      async execute(payload, ctx) {
+        const result = await executeExpiredExportsCleanup({
+          db: ctx.db,
+          objectStorage: ctx.objectStorage,
+          retentionDaysOverride: payload.retentionDays,
+          dryRun: payload.dryRun,
+        });
+        return { summary: result.summary };
       },
     }),
   ]);

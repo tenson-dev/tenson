@@ -12,6 +12,7 @@
     "audit-and-api-security",
     "realtime-sse-and-monitor",
     "async-jobs-and-scheduler",
+    "storage-and-excel-io",
     "---工程与部署---",
     "api-and-conventions",
     "deployment"

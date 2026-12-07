@@ -354,6 +354,7 @@ export async function createApiTestHarness(
   const jobsModule = createJobsModule({
     db,
     redis,
+    objectStorage: options.objectStorage,
     jobHandlerRegistry: options.jobHandlerRegistry,
   });
 

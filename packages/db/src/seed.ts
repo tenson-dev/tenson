@@ -1,8 +1,11 @@
 import {
+  DEFAULT_EXPORT_RETENTION_DAYS,
   DICT_CODES,
   DICT_TAG_VARIANTS,
   type DictTagVariant,
+  EXPORT_RETENTION_CONFIG_KEY,
   PERMISSION_CATALOG,
+  SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
 import { eq, isNull, sql } from "drizzle-orm";
@@ -12,6 +15,7 @@ import { DEPT_TREE_ADVISORY_LOCK_KEY } from "./data-scope";
 import { sysConfigs } from "./schema/configs";
 import { sysDepartments, type DepartmentRow } from "./schema/departments";
 import { sysDictData, sysDictTypes } from "./schema/dictionaries";
+import { sysJobs } from "./schema/jobs";
 import { sysPermissions, sysRoles, type RoleRow } from "./schema/rbac";
 
 export interface SeedRbacCoreResult {
@@ -20,6 +24,7 @@ export interface SeedRbacCoreResult {
   syncedPermissionCount: number;
   seededDictionaryCount: number;
   seededConfigCount: number;
+  seededJobCount: number;
 }
 
 interface DefaultDictionarySeed {
@@ -144,11 +149,26 @@ const DEFAULT_SYSTEM_CONFIGS = [
     remark: "管理员创建用户或重置密码时的最小密码位数",
   },
   {
-    configKey: "sys.export.retentionDays",
+    configKey: EXPORT_RETENTION_CONFIG_KEY,
     name: "导出文件保留天数",
-    configValue: "7",
+    configValue: String(DEFAULT_EXPORT_RETENTION_DAYS),
     isBuiltin: true,
     remark: "异步导出任务产物在对象存储中的默认保留天数",
+  },
+] as const;
+
+const DEFAULT_SCHEDULED_JOBS = [
+  {
+    name: "清理过期导出与临时文件",
+    jobGroup: "system",
+    handlerKey: "cleanup-expired-exports",
+    cronExpression: "0 3 * * *",
+    payload: { dryRun: false },
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark:
+      "每日凌晨 03:00（UTC）自动清理已过期的异步导出产物、导入错误报告及超期未确认上传文件（保留天数默认读取系统参数 sys.export.retentionDays）",
   },
 ] as const;
 
@@ -300,12 +320,31 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
       )
       .onConflictDoNothing({ target: sysConfigs.configKey });
 
+    // 6. Ensure built-in Scheduled Jobs exist (preserve operator cron/status edits via onConflictDoNothing)
+    await tx
+      .insert(sysJobs)
+      .values(
+        DEFAULT_SCHEDULED_JOBS.map((job) => ({
+          name: job.name,
+          jobGroup: job.jobGroup,
+          handlerKey: job.handlerKey,
+          cronExpression: job.cronExpression,
+          payload: job.payload,
+          status: job.status,
+          retryAttempts: job.retryAttempts,
+          timeoutMs: job.timeoutMs,
+          remark: job.remark,
+        })),
+      )
+      .onConflictDoNothing({ target: [sysJobs.jobGroup, sysJobs.name] });
+
     return {
       rootDepartment,
       superAdminRole,
       syncedPermissionCount: codeToId.size,
       seededDictionaryCount: DEFAULT_DICTIONARIES.length,
       seededConfigCount: DEFAULT_SYSTEM_CONFIGS.length,
+      seededJobCount: DEFAULT_SCHEDULED_JOBS.length,
     };
   });
 }

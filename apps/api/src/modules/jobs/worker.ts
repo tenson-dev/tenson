@@ -11,6 +11,7 @@ import type { Redis } from "ioredis";
 
 import { truncateText, withTimeout } from "../../lib/async-utils";
 import { extractPgErrorCode } from "../../lib/errors";
+import { createUnconfiguredObjectStorageClient, type ObjectStorageClient } from "../storage";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
@@ -46,6 +47,7 @@ export interface CreateScheduledJobsWorkerOptions {
   db: Database;
   redis: Redis;
   registry: JobHandlerRegistry;
+  objectStorage?: ObjectStorageClient;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
@@ -67,6 +69,7 @@ export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
   const { db, redis, registry, onFinalFailure } = options;
+  const objectStorage = options.objectStorage ?? createUnconfiguredObjectStorageClient();
   const queueName = options.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
   const concurrency = Math.max(1, options.concurrency ?? 4);
@@ -129,6 +132,7 @@ export function createScheduledJobsWorker(
               attempt: attemptNumber,
               db,
               redis,
+              objectStorage,
             }),
           (ms) => new Error(`定时任务执行超时（超过 ${ms} ms）`),
         );

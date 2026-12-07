@@ -1,0 +1,53 @@
+---
+title: 对象存储与流式 Excel 导入导出
+description: 私有对象存储（RustFS / S3 / OSS / R2）预签名直传与受控下载、声明式流式 Excel 导出（同步/异步分流）、原子化批量导入与过期自动清理。
+---
+
+本页说明 TanStack Admin 基于 S3 协议对象存储与 ExcelJS 流式引擎构建的受控文件存储、**Export Job** 异步导出与流式批量导入架构。
+
+## 私有对象存储与安全直传协议
+
+所有后台文件与导出产物均托管于**全私有桶（Private Bucket）**，禁止公网直链访问，统一通过 AWS SDK v3（`@aws-sdk/client-s3`、`@aws-sdk/s3-request-presigner`、`@aws-sdk/lib-storage`）对接兼容 S3 的对象存储服务：
+
+- **本地开发与生产切换**：本地通过 `docker-compose.yml` 中的 RustFS 容器提供开箱即用的 S3 兼容服务；生产环境只需替换环境变量（`S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_FORCE_PATH_STYLE`）即可零代码切换至阿里云 OSS、Cloudflare R2 或 AWS S3。
+- **元数据落盘（`sys_files`）**：记录 `object_key`（按 `biz_type/YYYY/MM/DD/<uuid>.<ext>` 生成不可预测路径）、原始文件名、MIME、真实字节大小、`status`（`pending` / `ready` / `cleaned`）、`dept_id`、`created_by` 与可选 `expires_at`。
+- **三步直传闭环**：
+  1. `POST /api/files/presign-upload`：校验 `system:file:upload` **Permission**、扩展名与 MIME 白名单及体积上限，写入 `pending` 元数据并签发 5 分钟短期预签名 `PUT` URL（禁用非必需的自动 CRC32 头校验以兼容浏览器直传与 RustFS）。
+  2. 浏览器直接向对象存储执行 `PUT` 直传，二进制流量不经 API 内存缓冲。
+  3. `POST /api/files/{id}/confirm`：后端通过 `HeadObject` 核对真实对象存在且字节大小与声明一致后，在事务内将状态置为 `ready` 并记录 **Audit Log**；校验失败自动删除已上传脏对象。
+- **受控下载隔离**：`GET /api/files/{id}/download-url` 按业务类型强制二次校验：
+  - 普通附件（`general_attachment` / `avatar`）按五级 **Data Scope** 校验访问权限；
+  - 导出产物（`export_artifact`）与导入错误报告（`import_error_report`）强制仅允许发起人本人（`created_by === actor.userId`）下载，校验通过后实时签发带 RFC 5987 文件名头的短期预签名 `GET` URL。
+
+## 声明式流式 Excel 导出与同步/异步分流
+
+后端导出引擎（`apps/api/src/modules/excel/`）采用 ExcelJS `WorkbookWriter` 逐行流式输出，避免将大表全量对象常驻内存：
+
+- **声明式列映射与多级表头**：通过 `ExcelColumnDef<TRow>` 声明列宽、对齐、分组多级表头、`dictCode` 字典翻译与脱敏回调（如 `maskPhoneCell`），并自动对 `=` / `@` 开头内容进行 Excel 公式注入中和。
+- **双向 Dictionary 翻译器**：导出时自动将系统编码（如 `active` / `disabled`）翻译为当前有效的 **Dictionary Item** 中文标签（`正常` / `停用`）；导入时反向映射回系统编码并在非法值时提示全部可选标签。
+- **5,000 行智能分流（`GET /api/users/export`）**：
+  - 匹配行数 `<= 5,000`：后端按游标分批查询（`(createdAt, id)` / `(name, id)` Keyset Pagination）并经 `PassThrough` 直接流式响应 `200` `.xlsx` 文件；
+  - 匹配行数 `> 5,000`：写入 `pending` 态 `sys_export_jobs`、投递至 BullMQ `export-jobs` 队列并立即返回 `202 Accepted` 与任务元信息。
+
+## 异步 Export Job、权限二次校验与实时中心
+
+- **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
+- **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人账号状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
+- **SSE 完成推送与「我的导出记录」中心**：导出文件经流式分片上传写入私有桶并登记 `sys_files`（过期时间读取 **System Config** `sys.export.retentionDays`，默认 7 天）后，通过 Spec 06 `eventHub.publishToUser` 向目标 **User** 推送 `export.completed` 事件（下载入口为后端受控端点 `/api/exports/:id/download`，避免在 Redis Pub/Sub 中暴露原始预签名链接）。Admin 顶部栏提供「我的导出记录」抽屉（`GET /api/exports` 强制 `created_by = currentUser.id`），实时展示状态、行数、过期倒计时与受控下载入口。
+
+## 流式 Excel 批量导入（Zip Bomb 防护与原子校验）
+
+「用户管理」页面集成「导入用户」弹窗（受 `system:user:import` **Permission** 控制），完整链路包含：
+
+1. **双工作表标准模板（`GET /api/users/import/template`）**：生成包含「用户导入数据」（规范列头 + 示例行）与「填写说明」（实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。
+2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，在解压前解析 ZIP 中央目录头检查条目数与解压总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
+3. **原子校验与失败报告**：逐行执行 Zod v4 校验、**Dictionary** 反向翻译、文件内与数据库查重（用户名/邮箱）、**Department** 存在性与 **Data Scope** 校验及 **Role** 防越权检查（禁止非 **Super Admin** 授予 `super_admin` 或越权角色）。若任意一行出错则**零数据写入**，返回 `422` 结构化行级错误明细，并生成带「原行号」「错误原因」列（密码列自动脱敏为 `******`）的 `.xlsx` 失败报告存入私有桶，仅允许发起人经 `GET /api/users/import/error-reports/{fileId}/download-url` 受控下载。
+4. **事务落库**：全量校验通过后，在单一事务内分批写入 `user`、Better Auth 兼容的 scrypt 凭据 `account`（支持直接登录）、AES-GCM 加密手机号与盲索引及 `sys_user_roles`，并记录不含明文密码与未脱敏手机号的 **Audit Log**。
+
+## 过期清理定时任务与 System Config 联动
+
+- **内置系统参数**：`seedRbacCore` 幂等写入受保护 **System Config** `sys.export.retentionDays`（默认值 `"7"`，`isBuiltin: true`），管理员可在「系统参数」在线调节保留天数，实时同步生效于新生成的 **Export Job** 过期时间与定时清理扫描窗口。
+- **每日内置定时任务**：`seedRbacCore` 幂等写入默认启用的每日 **Scheduled Job**（`cleanup-expired-exports`，Cron `0 3 * * *`），优先按任务参数 `retentionDays`（可选覆盖）、其次按 `sys.export.retentionDays`、兜底 7 天执行清理：
+  - 扫描并批量幂等删除私有桶中已过期的 **Export Job** 产物、已过期的短期导入错误报告及超期未确认的 `pending` 上传文件（绝不触碰永久 `ready` 普通附件）；
+  - 在事务内将对应 `sys_export_jobs.status` 更新为 `expired`、将 `sys_files.status` 更新为 `cleaned`；
+  - 支持 `{"dryRun": true}` 试运行模式（仅统计待清理数量，零对象删除与零数据库改动），所有清理摘要均完整落盘至「系统监控 -> 任务日志」。

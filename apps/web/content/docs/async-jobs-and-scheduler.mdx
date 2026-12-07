@@ -8,7 +8,7 @@ description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名
 ## 持久化模型与队列基础设施
 
 - **`sys_jobs`（`@workspace/db`）**：持久化每个 **Scheduled Job** 的元数据（`id`、`name`、`job_group`、`handler_key`、`cron_expression`、`payload`、`status`、`retry_attempts`、`timeout_ms`、`remark`、`created_by`、`created_at`、`updated_at`），并对 `(job_group, name)` 建立唯一约束。
-- **共享队列注册表（`apps/api/src/modules/jobs/queue.ts`）**：基于现有 Redis 基础设施构造带 `maxRetriesPerRequest: null` 的独立 BullMQ 连接配置，按需懒加载 `scheduled-jobs` 队列（避免静态 OpenAPI 导出阶段打开 Redis 连接），并预留统一队列注册表供后续 Spec 08 异步 **Export Job** 队列直接接入。
+- **共享队列注册表（`apps/api/src/modules/jobs/queue.ts`）**：基于现有 Redis 基础设施构造带 `maxRetriesPerRequest: null` 的独立 BullMQ 连接配置，按需懒加载 `scheduled-jobs` 队列（避免静态 OpenAPI 导出阶段打开 Redis 连接），并与 Spec 08 异步 **Export Job** 队列（`export-jobs`）共享统一 `QueueRegistry`。
 - **只读 `bull:` Redis 命名空间**：`bull:` 前缀已登记至统一 Redis 命名空间注册表（`apps/api/src/lib/redis-namespaces.ts`）并标记为 `readOnly: true`——允许在 `/monitor/cache` 中经非阻塞 `SCAN` 只读巡检，但禁止经缓存监控执行单键或整前缀 `UNLINK` 清理，防止误删活跃调度元数据。
 
 ## 零反射白名单处理器注册表
@@ -18,7 +18,7 @@ description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名
 - 每个处理器声明唯一 `handlerKey`、中文名称、描述、参数 Zod v4 Schema、默认参数模板与异步执行函数。
 - 首批内置处理器：
   - `system.health-check`（系统健康巡检）：校验 PostgreSQL 与 Redis 连通性并输出摘要。
-  - `cleanup-expired-exports`（清理过期导出文件）：面向 Spec 08 的过期 **Export Job** 产物清理预留处理器。
+  - `cleanup-expired-exports`（清理过期导出与临时文件）：按 **System Config** `sys.export.retentionDays`（或显式 `retentionDays` 参数）扫描并清理对象存储中已过期的 **Export Job** 产物、导入错误报告与超期未确认上传文件，支持 `dryRun: true` 试运行。
 - 创建、更新或恢复 **Scheduled Job** 时，后端同时校验 `handlerKey` 是否在白名单内、Cron 表达式是否符合 5/6 段标准格式（统一按 `UTC` 解析计算触发时间），以及 `payload` 是否满足对应处理器的 Zod v4 Schema；任意不合法输入直接返回 `400`。
 
 ## 动态调度同步与启动幂等对账
@@ -45,6 +45,6 @@ description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名
 
 ## Super Admin 专属 `@bull-board/hono` 队列看板
 
-- **同源挂载与自动接入（`apps/api/src/modules/jobs/board.ts`）**：队列看板挂载于 `/api/monitor/queues`，直接复用 Vite 开发代理与生产 Caddy `/api/*` 同源反代；看板订阅共享 `QueueRegistry`，默认呈现 `scheduled-jobs` 队列，后续 Spec 08 注册异步 **Export Job** 队列时零改造自动出现在看板中。
+- **同源挂载与自动接入（`apps/api/src/modules/jobs/board.ts`）**：队列看板挂载于 `/api/monitor/queues`，直接复用 Vite 开发代理与生产 Caddy `/api/*` 同源反代；看板订阅共享 `QueueRegistry`，自动展示 `scheduled-jobs` 与 Spec 08 `export-jobs` 队列。
 - **双重安全隔离与操作审计**：`/api/monitor/queues` 及其全部子路径/静态资源/内部操作 API 强制经过会话鉴权（未登录返回 `401`）与显式 **Super Admin** 守卫（位于幂等中间件之前，任何非 **Super Admin** **User** 即便拥有全部 `monitor:job:*` **Permission** 仍返回 `403`）；对看板内的 `POST`/`PUT`/`PATCH`/`DELETE` 运维写操作自动落盘 `monitor:queue:mutate` **Audit Log**（只读轮询与静态资源不记审计）；前端仅在 `isSuperAdmin === true` 时于 `/monitor/jobs` 顶部展示外链入口。
 - **路径级 CSP**：仅对 `/api/monitor/queues` 及 `/api/monitor/queues/*` 放宽看板 SPA 所需的最小内联样式与本地静态资源策略（维持 `script-src 'self'`、`base-uri 'self'`、`form-action 'self'`、`frame-ancestors 'none'` 与 `object-src 'none'`），其余 `/api/*` 接口维持默认严苛安全响应头不变。
