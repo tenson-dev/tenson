@@ -1,10 +1,13 @@
 import {
   assertCanGovernTargetUser,
+  assertDataScopeWithinActorScope,
+  assertPermissionsWithinActorScope,
   buildDataScopeFilter,
   type Database,
   type DbSelectable,
   DEPT_TREE_ADVISORY_LOCK_KEY,
   schema,
+  type TargetScopeAnchor,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import {
@@ -12,6 +15,7 @@ import {
   type AuthzDataScopeRule,
   type AuthzSnapshot,
   DATA_SCOPES,
+  type DataScope,
   type PermissionCode,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
@@ -369,6 +373,46 @@ export async function assertCanGovernImpersonators(
       await assertCanGovernTargetUser(db, actor, operatorSnapshot);
     }),
   );
+}
+
+export interface RoleGovernanceTarget {
+  readonly code: string;
+  readonly dataScope: DataScope;
+}
+
+export interface AssertRoleGovernableOptions {
+  readonly anchor?: TargetScopeAnchor;
+  readonly superAdminDeniedMessage?: string;
+}
+
+/**
+ * Single anti-privilege-escalation gate for governing or assigning a Role.
+ * Shared across Role CRUD, User CRUD, and bulk User Excel import so Permission subset checks,
+ * Data Scope dominance checks, and `super_admin` guards never drift across entry points.
+ */
+export async function assertRoleGovernableByActor(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  role: RoleGovernanceTarget,
+  bindings: RoleBindingsDetail | undefined,
+  options: AssertRoleGovernableOptions = {},
+): Promise<void> {
+  if (actor.isSuperAdmin) {
+    return;
+  }
+
+  if (role.code === SUPER_ADMIN_ROLE_CODE) {
+    throw DomainError.forbidden(
+      options.superAdminDeniedMessage ?? "非超级管理员不能分配 super_admin 角色",
+    );
+  }
+
+  const rolePerms = bindings?.permissionCodes ?? [];
+  const roleCustomDepts =
+    role.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
+
+  assertPermissionsWithinActorScope(actor, rolePerms);
+  await assertDataScopeWithinActorScope(db, actor, role.dataScope, roleCustomDepts, options.anchor);
 }
 
 /**

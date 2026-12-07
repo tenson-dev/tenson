@@ -1,12 +1,61 @@
 import { z } from "@hono/zod-openapi";
-import { isValidPhoneNumber } from "@workspace/shared";
+import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@workspace/db";
+import { isValidPhoneNumber, maskPhone, normalizePhoneNumber } from "@workspace/shared";
 
-const optionalPhoneInputSchema = z
+import { DomainError } from "../../lib/errors";
+
+export const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone" as const;
+
+/**
+ * Single authoritative encrypted-phone codec shared across User CRUD, read/export queries,
+ * and bulk Excel import so blind-index context and decrypt-error handling never drift.
+ */
+export function createUserPhoneField(keyRing: FieldCryptoKeyRing) {
+  return createEncryptedSearchableField({
+    keyRing,
+    blindIndexContext: USER_PHONE_BLIND_INDEX_CONTEXT,
+    normalize: normalizePhoneNumber,
+    validate: isValidPhoneNumber,
+    invalidMessage: "请输入合法的手机号",
+    createValidationError: (message) => DomainError.badRequest(message),
+    mask: maskPhone,
+    onMaskDecryptError: (error, meta) => {
+      console.error("[users] Failed to decrypt user phone for masking", {
+        ...meta,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+}
+
+export type UserPhoneField = ReturnType<typeof createUserPhoneField>;
+
+export const usernameFieldSchema = z
+  .string()
+  .trim()
+  .min(3, "用户名至少 3 个字符")
+  .max(30, "用户名最多 30 个字符")
+  .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符");
+
+export const nameFieldSchema = z
+  .string()
+  .trim()
+  .min(1, "姓名不能为空")
+  .max(100, "姓名最多 100 个字符");
+
+export const emailFieldSchema = z.email("请输入合法的邮箱地址");
+
+export const optionalPhoneInputSchema = z
   .string()
   .trim()
   .refine((value) => value === "" || isValidPhoneNumber(value), {
     message: "请输入合法的手机号（7-20 位数字，可选国际区号前缀 +）",
   });
+
+export const passwordFieldSchema = z
+  .string()
+  .min(8, "初始密码至少 8 位")
+  .max(128, "初始密码最多 128 位");
 
 export const userStatusFilterSchema = z.enum(["active", "disabled"]);
 
@@ -59,16 +108,11 @@ export const userIdParamSchema = z.object({
 
 export const createUserBodySchema = z
   .object({
-    username: z
-      .string()
-      .trim()
-      .min(3, "用户名至少 3 个字符")
-      .max(30)
-      .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符"),
-    name: z.string().trim().min(1, "姓名不能为空").max(100),
-    email: z.email("请输入合法的邮箱地址"),
+    username: usernameFieldSchema,
+    name: nameFieldSchema,
+    email: emailFieldSchema,
     phone: optionalPhoneInputSchema.nullable().optional(),
-    password: z.string().min(8, "初始密码至少 8 位").max(128),
+    password: passwordFieldSchema,
     deptId: z.number().int().positive("请选择归属部门"),
     roleIds: z.array(z.number().int().positive()).default([]),
   })
@@ -76,8 +120,8 @@ export const createUserBodySchema = z
 
 export const updateUserBodySchema = z
   .object({
-    name: z.string().trim().min(1, "姓名不能为空").max(100).optional(),
-    email: z.email("请输入合法的邮箱地址").optional(),
+    name: nameFieldSchema.optional(),
+    email: emailFieldSchema.optional(),
     phone: optionalPhoneInputSchema.nullable().optional(),
     deptId: z.number().int().positive().optional(),
     roleIds: z.array(z.number().int().positive()).optional(),

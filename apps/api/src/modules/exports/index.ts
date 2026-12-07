@@ -1,11 +1,16 @@
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
+import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
-import type { AuthzService } from "../authz/service";
+import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
+import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
 import type { RealtimeEventHub } from "../events/hub";
-import type { QueueRegistry } from "../jobs/queue";
-import type { ObjectStorageClient } from "../storage";
-import { createExportJobsQueueHandle, type ExportJobsQueueHandle } from "./queue";
+import type { FileStorageService } from "../storage";
+import {
+  createExportJobsQueueHandle,
+  type ExportJobQueuePayload,
+  type ExportJobsQueueHandle,
+} from "./queue";
+import { type ExportDefinitionRegistry } from "./registry";
 import { createExportJobsService, type ExportJobsService } from "./service";
 import { createExportJobsWorker, type ExportJobsWorkerHandle } from "./worker";
 
@@ -15,17 +20,29 @@ export {
   executeExpiredExportsCleanup,
   type RetentionDaysSource,
 } from "./cleanup";
+export {
+  type AnyExportDefinition,
+  createExportDefinitionRegistry,
+  defineExportDefinition,
+  type ExportDefinition,
+  type ExportDefinitionRegistry,
+} from "./registry";
 export { createExportsRoute } from "./route";
 export {
   type ExportDownloadUrlResponseDto,
   type ExportJobItemDto,
   type ExportJobListResponseDto,
 } from "./schema";
-export { resolveExportRetentionDays, toExportJobItemDto } from "./service";
+export {
+  type ExecuteExportResult,
+  resolveExportRetentionDays,
+  toExportJobItemDto,
+} from "./service";
 export { type ExportJobsWorkerHandle } from "./worker";
 
 export interface ExportsModule {
   readonly queue: ExportJobsQueueHandle;
+  readonly registry: ExportDefinitionRegistry;
   readonly service: ExportJobsService;
   startWorker: (options?: { concurrency?: number }) => ExportJobsWorkerHandle;
   close: () => Promise<void>;
@@ -34,53 +51,48 @@ export interface ExportsModule {
 export function createExportsModule(deps: {
   readonly db: Database;
   readonly redis: Redis;
-  readonly authzService: AuthzService;
-  readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
-  readonly objectStorage: ObjectStorageClient;
+  readonly fileStorage: FileStorageService;
   readonly eventHub: RealtimeEventHub;
+  readonly registry: ExportDefinitionRegistry;
+  readonly configReader?: ConfigRuntimeReader;
   readonly queueRegistry?: QueueRegistry;
+  readonly syncExportMaxRows?: number;
 }): ExportsModule {
+  const configReader =
+    deps.configReader ?? createConfigRuntimeReader({ db: deps.db, redis: deps.redis });
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
   });
   const service = createExportJobsService({
     db: deps.db,
-    storage: deps.objectStorage,
+    fileStorage: deps.fileStorage,
     queue,
+    registry: deps.registry,
+    syncExportMaxRows: deps.syncExportMaxRows,
   });
-  const activeWorkers = new Set<ExportJobsWorkerHandle>();
+  const workerPool = createManagedWorkerPool<ExportJobQueuePayload>();
 
   return {
     queue,
+    registry: deps.registry,
     service,
     startWorker(options) {
-      const rawHandle = createExportJobsWorker({
-        db: deps.db,
-        redis: deps.redis,
-        authzService: deps.authzService,
-        fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-        objectStorage: deps.objectStorage,
-        eventHub: deps.eventHub,
-        queueName: queue.queueName,
-        prefix: queue.prefix,
-        concurrency: options?.concurrency,
-      });
-
-      const tracked: ExportJobsWorkerHandle = {
-        worker: rawHandle.worker,
-        waitUntilReady: () => rawHandle.waitUntilReady(),
-        async close() {
-          activeWorkers.delete(tracked);
-          await rawHandle.close();
-        },
-      };
-      activeWorkers.add(tracked);
-      return tracked;
+      return workerPool.track(
+        createExportJobsWorker({
+          db: deps.db,
+          redis: deps.redis,
+          fileStorage: deps.fileStorage,
+          eventHub: deps.eventHub,
+          registry: deps.registry,
+          configReader,
+          queueName: queue.queueName,
+          prefix: queue.prefix,
+          concurrency: options?.concurrency,
+        }),
+      );
     },
     async close() {
-      const workersToDrain = Array.from(activeWorkers);
-      activeWorkers.clear();
-      await Promise.allSettled(workersToDrain.map((w) => w.close()));
+      await workerPool.drainAll();
       await queue.close().catch(() => undefined);
     },
   };

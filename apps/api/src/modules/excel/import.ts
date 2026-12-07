@@ -1,23 +1,20 @@
 import { PassThrough } from "node:stream";
 
+import {
+  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  DEFAULT_MAX_IMPORT_ROWS,
+  validateXlsxFileMeta,
+} from "@workspace/shared";
 import ExcelJS from "exceljs";
 
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
-import { createExcelPassThroughStream, type ExcelColumnDef, XLSX_MIME_TYPE } from "./engine";
+import { createExcelPassThroughStream, type ExcelColumnDef } from "./engine";
 
-export const DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB
+export { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, DEFAULT_MAX_IMPORT_ROWS };
 export const DEFAULT_MAX_IMPORT_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MiB Zip Bomb ceiling
 export const DEFAULT_MAX_IMPORT_ZIP_ENTRIES = 500;
-export const DEFAULT_MAX_IMPORT_ROWS = 5_000;
 export const DEFAULT_MAX_IMPORT_CELL_CHARS = 2_000;
 export const DEFAULT_MAX_IMPORT_TOTAL_CHARS = 10_000_000;
-
-const ALLOWED_XLSX_MIME_TYPES = new Set<string>([
-  XLSX_MIME_TYPE,
-  "application/octet-stream",
-  "application/zip",
-  "application/x-zip-compressed",
-]);
 
 const HEADER_FILL: ExcelJS.Fill = {
   type: "pattern",
@@ -146,26 +143,14 @@ export function validateXlsxUploadBuffer(input: {
   readonly maxSizeBytes?: number;
 }): void {
   const maxSizeBytes = input.maxSizeBytes ?? DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES;
-  const trimmedName = input.fileName.trim();
-  if (!trimmedName.toLowerCase().endsWith(".xlsx")) {
-    throw new ExcelImportError("INVALID_FILE", "仅支持上传 .xlsx 格式的 Excel 文件");
-  }
-
-  const normalizedMime = input.mimeType.trim().toLowerCase().split(";")[0] ?? "";
-  if (normalizedMime.length > 0 && !ALLOWED_XLSX_MIME_TYPES.has(normalizedMime)) {
-    throw new ExcelImportError(
-      "INVALID_FILE",
-      `不支持的文件类型（${normalizedMime}），请上传 .xlsx 文件`,
-    );
-  }
-
-  if (input.buffer.byteLength === 0) {
-    throw new ExcelImportError("INVALID_FILE", "上传的 Excel 文件为空");
-  }
-
-  if (input.buffer.byteLength > maxSizeBytes) {
-    const maxMb = Math.max(1, Math.round(maxSizeBytes / (1024 * 1024)));
-    throw new ExcelImportError("FILE_TOO_LARGE", `上传文件大小不能超过 ${maxMb} MB`);
+  const metaCheck = validateXlsxFileMeta({
+    fileName: input.fileName,
+    mimeType: input.mimeType,
+    sizeBytes: input.buffer.byteLength,
+    maxSizeBytes,
+  });
+  if (!metaCheck.ok) {
+    throw new ExcelImportError(metaCheck.code, metaCheck.reason);
   }
 
   const hasZipMagic =

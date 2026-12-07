@@ -21,15 +21,21 @@ import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
 import { createConfigsRoute } from "./modules/configs/route";
+import type { ConfigRuntimeReader } from "./modules/configs/service";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import type { RealtimeEventHub } from "./modules/events/hub";
 import { createEventsRoute } from "./modules/events/route";
 import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "./modules/excel";
-import { createExportsRoute, type ExportsModule } from "./modules/exports";
+import {
+  createExportsRoute,
+  type ExportDefinitionRegistry,
+  type ExportsModule,
+} from "./modules/exports";
 import { createHealthRoute } from "./modules/health/route";
 import type { JobsModule } from "./modules/jobs";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
+import type { JobHandlerRegistry } from "./modules/jobs/registry";
 import { createJobsRoute } from "./modules/jobs/route";
 import { createLogsRoute } from "./modules/logs/route";
 import { createMeRoute } from "./modules/me/route";
@@ -42,6 +48,7 @@ import { createSessionsRoute } from "./modules/sessions/route";
 import {
   createStorageRoute,
   createUnconfiguredObjectStorageClient,
+  type FileStorageService,
   type ObjectStorageClient,
 } from "./modules/storage";
 import { createUsersRoute } from "./modules/users/route";
@@ -58,10 +65,14 @@ export interface AppDeps {
   eventHub?: RealtimeEventHub;
   sseHeartbeatMs?: number;
   rateLimit?: ApiRateLimitConfig;
+  jobHandlerRegistry?: JobHandlerRegistry;
+  exportRegistry?: ExportDefinitionRegistry;
   jobsModule?: JobsModule;
   exportsModule?: ExportsModule;
   syncExportMaxRows?: number;
   objectStorage?: ObjectStorageClient;
+  fileStorage?: FileStorageService;
+  configReader?: ConfigRuntimeReader;
 }
 
 export interface ApiAppInstance {
@@ -120,10 +131,14 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     authzService,
     fieldCryptoKeyRing,
     eventHub: deps.eventHub,
+    jobHandlerRegistry: deps.jobHandlerRegistry,
+    exportRegistry: deps.exportRegistry,
     jobsModule: deps.jobsModule,
     exportsModule: deps.exportsModule,
     syncExportMaxRows: deps.syncExportMaxRows,
     objectStorage: deps.objectStorage,
+    fileStorage: deps.fileStorage,
+    configReader: deps.configReader,
     rateLimit: deps.rateLimit,
   });
 
@@ -279,10 +294,15 @@ export function createOpenApiDocument() {
     exportsModule: { service: undefined } as unknown as ExportsModule,
     syncExportMaxRows: DEFAULT_SYNC_EXPORT_MAX_ROWS,
     objectStorage: createUnconfiguredObjectStorageClient(),
+    fileStorage: undefined as unknown as FileStorageService,
+    configReader: undefined as unknown as ConfigRuntimeReader,
     publicRateLimit: async (_c, next) => {
       await next();
     },
     protect: () => [] as MiddlewareHandler<AppBindings>[],
+    startWorkers: async () => {
+      throw new Error("startWorkers cannot be called on inert OpenAPI runtime");
+    },
     close: async () => {},
   };
 

@@ -6,6 +6,7 @@ export {
   type ReverseDictLookupResult,
 } from "./dict-translator";
 export {
+  buildTimestampedExcelFileName,
   createExcelPassThroughStream,
   DEFAULT_SYNC_EXPORT_MAX_ROWS,
   type ExcelCellRawValue,

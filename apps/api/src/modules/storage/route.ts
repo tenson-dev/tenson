@@ -11,14 +11,10 @@ import {
   presignUploadBodySchema,
   presignUploadResponseSchema,
 } from "./schema";
-import { createFileStorageService } from "./service";
 
 export function createStorageRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createFileStorageService({
-    db: runtime.db,
-    storage: runtime.objectStorage,
-  });
+  const service = runtime.fileStorage;
 
   const presignUploadRoute = createRoute({
     method: "post",

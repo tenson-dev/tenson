@@ -1,7 +1,5 @@
 import {
-  assertDataScopeWithinActorScope,
   assertNotSuperAdminRole,
-  assertPermissionsWithinActorScope,
   type Database,
   type DbSelectable,
   schema,
@@ -12,7 +10,11 @@ import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { type AuthzService, loadRoleBindingsByRoleId } from "../authz/service";
+import {
+  assertRoleGovernableByActor,
+  type AuthzService,
+  loadRoleBindingsByRoleId,
+} from "../authz/service";
 import type { PermissionCatalogItemDto, RoleItemDto } from "./schema";
 
 export interface ListRolesInput {
@@ -200,10 +202,13 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       const effectiveCustomDeptIds =
         input.dataScope === DATA_SCOPES.CUSTOM ? Array.from(new Set(input.customDeptIds)) : [];
 
-      assertPermissionsWithinActorScope(actor, uniquePermCodes);
-
       const insertedRole = await authzService.withTransaction(async (tx) => {
-        await assertDataScopeWithinActorScope(tx, actor, input.dataScope, effectiveCustomDeptIds);
+        await assertRoleGovernableByActor(
+          tx,
+          actor,
+          { code: normalizedCode, dataScope: input.dataScope },
+          { permissionCodes: uniquePermCodes, customDeptIds: effectiveCustomDeptIds },
+        );
 
         const [existingCode] = await tx
           .select({ id: schema.sysRoles.id })
@@ -291,13 +296,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         };
 
         // Non-Super-Admin cannot touch a Role that already holds permissions/scopes beyond their own
-        assertPermissionsWithinActorScope(actor, currentPermCodes);
-        await assertDataScopeWithinActorScope(
-          tx,
-          actor,
-          lockedRole.dataScope,
-          currentCustomDeptIds,
-        );
+        await assertRoleGovernableByActor(tx, actor, lockedRole, bindings);
 
         const nextDataScope = input.dataScope ?? lockedRole.dataScope;
         const nextPermCodes =
@@ -309,8 +308,12 @@ export function createRoleService(db: Database, authzService: AuthzService) {
             ? Array.from(new Set(input.customDeptIds ?? currentCustomDeptIds))
             : [];
 
-        assertPermissionsWithinActorScope(actor, nextPermCodes);
-        await assertDataScopeWithinActorScope(tx, actor, nextDataScope, nextCustomDeptIds);
+        await assertRoleGovernableByActor(
+          tx,
+          actor,
+          { code: lockedRole.code, dataScope: nextDataScope },
+          { permissionCodes: nextPermCodes, customDeptIds: nextCustomDeptIds },
+        );
 
         const permissionIds =
           input.permissionCodes !== undefined
@@ -400,14 +403,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         const currentPermCodes = bindings?.permissionCodes ?? [];
         const currentCustomDeptIds =
           lockedRole.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
-
-        assertPermissionsWithinActorScope(actor, currentPermCodes);
-        await assertDataScopeWithinActorScope(
-          tx,
-          actor,
-          lockedRole.dataScope,
-          currentCustomDeptIds,
-        );
+        await assertRoleGovernableByActor(tx, actor, lockedRole, bindings);
 
         const [boundUser] = await tx
           .select({ userId: schema.sysUserRoles.userId })

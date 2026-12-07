@@ -1,14 +1,11 @@
 import { PassThrough, type Writable } from "node:stream";
 
-import { maskPhone } from "@workspace/shared";
+import { DEFAULT_SYNC_EXPORT_MAX_ROWS, maskPhone, XLSX_MIME_TYPE } from "@workspace/shared";
 import ExcelJS from "exceljs";
 
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 
-export const XLSX_MIME_TYPE =
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" as const;
-
-export const DEFAULT_SYNC_EXPORT_MAX_ROWS = 5_000;
+export { DEFAULT_SYNC_EXPORT_MAX_ROWS, XLSX_MIME_TYPE };
 
 export type ExcelCellRawValue = string | number | boolean | Date | null | undefined;
 
@@ -86,6 +83,24 @@ export function formatExportDateTime(input: string | Date | null | undefined): s
   const mi = String(shifted.getUTCMinutes()).padStart(2, "0");
   const ss = String(shifted.getUTCSeconds()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+}
+
+/**
+ * Builds a UTC+8 (Asia/Shanghai) timestamped `.xlsx` filename shared across exports and error reports.
+ */
+export function buildTimestampedExcelFileName(prefix: string, now: Date = new Date()): string {
+  const shanghaiMs = now.getTime() + 8 * 60 * 60 * 1000;
+  const shifted = new Date(shanghaiMs);
+  const stamp = [
+    shifted.getUTCFullYear(),
+    String(shifted.getUTCMonth() + 1).padStart(2, "0"),
+    String(shifted.getUTCDate()).padStart(2, "0"),
+    "_",
+    String(shifted.getUTCHours()).padStart(2, "0"),
+    String(shifted.getUTCMinutes()).padStart(2, "0"),
+    String(shifted.getUTCSeconds()).padStart(2, "0"),
+  ].join("");
+  return `${prefix}_${stamp}.xlsx`;
 }
 
 /**

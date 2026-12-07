@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 
 import { createRoute } from "@hono/zod-openapi";
-import { PERMISSIONS } from "@workspace/shared";
+import { EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
 import { createOpenAPIApp } from "../../lib/openapi";
@@ -12,20 +12,10 @@ import {
   requireAuthzContext,
   toCurrentSessionDto,
 } from "../../middlewares/auth";
-import {
-  createExcelPassThroughStream,
-  loadExcelDictTranslatorFromDb,
-  XLSX_MIME_TYPE,
-} from "../excel";
+import { XLSX_MIME_TYPE } from "../excel";
 import { currentSessionResponseSchema } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
-import {
-  buildUserExportFileName,
-  USER_EXPORT_COLUMNS,
-  USER_EXPORT_DICT_CODES,
-  USER_EXPORT_SHEET_NAME,
-} from "./export";
 import { createUserImportService, USER_IMPORT_TEMPLATE_FILE_NAME } from "./import";
 import {
   createUserBodySchema,
@@ -34,7 +24,6 @@ import {
   resetUserPasswordResponseSchema,
   updateUserBodySchema,
   updateUserStatusBodySchema,
-  userExportQuerySchema,
   userIdParamSchema,
   userImportErrorFileIdParamSchema,
   userItemSchema,
@@ -56,7 +45,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     db: runtime.db,
     authzService: runtime.authzService,
     fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
-    objectStorage: runtime.objectStorage,
+    fileStorage: runtime.fileStorage,
   });
 
   const listUsersRoute = createRoute({
@@ -289,75 +278,23 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
   );
   router.get("/api/users/export", async (c) => {
-    const parsed = userExportQuerySchema.safeParse(c.req.query());
-    if (!parsed.success) {
-      const message = parsed.error.issues
-        .map((issue) => `${issue.path.join(".") || "query"}: ${issue.message}`)
-        .join("; ");
-      throw DomainError.badRequest(`导出筛选参数非法：${message}`);
-    }
-
-    const filters = parsed.data;
     const actor = requireAuthzContext(c);
-    const total = await service.countForExport(filters, actor);
-    const fileName = buildUserExportFileName();
-    const auditFilterSummary = {
-      keyword: filters.keyword ?? null,
-      hasPhoneFilter: Boolean(filters.phone),
-      deptId: filters.deptId ?? null,
-      status: filters.status ?? null,
-      sortBy: filters.sortBy,
-      sortOrder: filters.sortOrder,
-    };
+    const result = await runtime.exportsModule.service.executeExport(
+      EXPORT_BIZ_TYPES.USERS,
+      c.req.query(),
+      actor,
+    );
 
-    if (total > runtime.syncExportMaxRows) {
-      const job = await runtime.exportsModule.service.enqueueUserExport(
-        {
-          filters,
-          fileName,
-          estimatedRows: total,
-        },
-        actor,
-      );
-
-      recordAuditDiff({
-        before: null,
-        after: {
-          mode: "async",
-          exportJobId: job.id,
-          estimatedRows: total,
-          fileName,
-          filters: auditFilterSummary,
-        },
-      });
-
-      return c.json({ mode: "async" as const, job }, 202);
+    if (result.mode === "async") {
+      return c.json({ mode: "async" as const, job: result.job }, 202);
     }
 
-    const dictTranslator = await loadExcelDictTranslatorFromDb(runtime.db, USER_EXPORT_DICT_CODES);
-    const { stream } = createExcelPassThroughStream({
-      sheetName: USER_EXPORT_SHEET_NAME,
-      columns: USER_EXPORT_COLUMNS,
-      batches: service.iterateExportBatches(filters, actor),
-      dictTranslator,
-    });
-
-    recordAuditDiff({
-      before: null,
-      after: {
-        mode: "sync",
-        totalRows: total,
-        fileName,
-        filters: auditFilterSummary,
-      },
-    });
-
-    const webStream = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+    const webStream = Readable.toWeb(result.stream) as ReadableStream<Uint8Array>;
     return c.newResponse(webStream, 200, {
       "Content-Type": XLSX_MIME_TYPE,
-      "Content-Disposition": buildAttachmentContentDisposition(fileName),
+      "Content-Disposition": buildAttachmentContentDisposition(result.fileName),
       "Cache-Control": "no-store",
-      "X-Export-Total-Rows": String(total),
+      "X-Export-Total-Rows": String(result.totalRows),
     });
   });
 

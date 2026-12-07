@@ -6081,6 +6081,7 @@ export interface components {
         ExportJobListResponse: {
             items: components["schemas"]["ExportJobItem"][];
             total: number;
+            activeCount: number;
             page: number;
             pageSize: number;
         };

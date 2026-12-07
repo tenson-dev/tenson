@@ -1,20 +1,28 @@
 import { JOB_TRIGGER_TYPES, type JobTriggerType } from "@workspace/shared";
-import { type ConnectionOptions, type JobsOptions, Queue } from "bullmq";
+import type { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import {
+  BULLMQ_KEY_PREFIX,
+  createBullMQConnectionOptions,
+  createBullMQQueue,
+  type CreateBullMQQueueOptions,
+  createManagedQueueHandle,
+  createQueueRegistry,
+  QUEUE_NAMES,
+  type QueueRegistry,
+} from "../../lib/bullmq";
 import { DEFAULT_JOB_TIMEZONE } from "./cron";
 
-/**
- * BullMQ prepends `${prefix}:` to every internal key, aligning cleanly with
- * `REDIS_KEY_PREFIXES.bull` (`"bull:"`) in the canonical Redis namespace registry.
- */
-export const BULLMQ_KEY_PREFIX = REDIS_KEY_PREFIXES.bull.replace(/:$/, "");
-
-export const QUEUE_NAMES = {
-  SCHEDULED_JOBS: "scheduled-jobs",
-  EXPORT_JOBS: "export-jobs",
-} as const;
+export {
+  BULLMQ_KEY_PREFIX,
+  createBullMQConnectionOptions,
+  createBullMQQueue,
+  type CreateBullMQQueueOptions,
+  createQueueRegistry,
+  QUEUE_NAMES,
+  type QueueRegistry,
+};
 
 const JOB_SCHEDULER_ID_PREFIX = "scheduled-job:";
 
@@ -60,96 +68,6 @@ export interface ManagedSchedulerEntry {
   readonly prune: () => Promise<boolean>;
 }
 
-/**
- * Extracts BullMQ-compatible connection options (with `maxRetriesPerRequest: null`)
- * from an existing ioredis client without mutating the shared client instance.
- */
-export function createBullMQConnectionOptions(redis: Redis): ConnectionOptions {
-  const opts = redis.options;
-  return {
-    host: opts.host ?? "127.0.0.1",
-    port: opts.port ?? 6379,
-    ...(opts.username !== undefined ? { username: opts.username } : {}),
-    ...(opts.password !== undefined ? { password: opts.password } : {}),
-    ...(opts.db !== undefined ? { db: opts.db } : {}),
-    ...(opts.tls !== undefined ? { tls: opts.tls } : {}),
-    maxRetriesPerRequest: null,
-    enableReadyCheck: false,
-  };
-}
-
-export interface QueueRegistry {
-  register: (queue: Queue) => void;
-  get: (name: string) => Queue | undefined;
-  list: () => Queue[];
-  onRegister: (listener: (queue: Queue) => void) => () => void;
-  closeAll: () => Promise<void>;
-}
-
-/**
- * Shared BullMQ queue registry used by Scheduled Jobs (Spec 07), async Export Jobs (Spec 08),
- * and the Super Admin `@bull-board/hono` dashboard. Owns closing every registered Queue once.
- */
-export function createQueueRegistry(): QueueRegistry {
-  const queues = new Map<string, Queue>();
-  const listeners = new Set<(queue: Queue) => void>();
-
-  return {
-    register(queue: Queue) {
-      queues.set(queue.name, queue);
-      for (const listener of listeners) {
-        listener(queue);
-      }
-    },
-    get(name: string) {
-      return queues.get(name);
-    },
-    list() {
-      return Array.from(queues.values());
-    },
-    onRegister(listener: (queue: Queue) => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    async closeAll() {
-      const instances = Array.from(queues.values());
-      queues.clear();
-      listeners.clear();
-      await Promise.allSettled(instances.map((queue) => queue.close()));
-    },
-  };
-}
-
-export interface CreateBullMQQueueOptions {
-  prefix?: string;
-  queueRegistry?: QueueRegistry;
-  defaultJobOptions?: JobsOptions;
-}
-
-/**
- * Generic BullMQ Queue factory reusable across Scheduled Jobs (Spec 07) and Export Jobs (Spec 08).
- * Automatically registers created queues into `queueRegistry` when provided.
- */
-export function createBullMQQueue<TData = unknown>(
-  redis: Redis,
-  queueName: string,
-  options?: CreateBullMQQueueOptions,
-): Queue<TData> {
-  const queue = new Queue<TData>(queueName, {
-    connection: createBullMQConnectionOptions(redis),
-    prefix: options?.prefix ?? BULLMQ_KEY_PREFIX,
-    defaultJobOptions: {
-      removeOnComplete: 500,
-      removeOnFail: 500,
-      ...options?.defaultJobOptions,
-    },
-  });
-  options?.queueRegistry?.register(queue);
-  return queue;
-}
-
 export interface ScheduledJobsQueueHandle {
   readonly queueName: string;
   readonly prefix: string;
@@ -174,17 +92,10 @@ export function createScheduledJobsQueueHandle(
 ): ScheduledJobsQueueHandle {
   const queueName = options?.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options?.prefix ?? BULLMQ_KEY_PREFIX;
-  let queueInstance: Queue<ScheduledJobQueuePayload> | null = null;
-
-  function getQueue(): Queue<ScheduledJobQueuePayload> {
-    if (!queueInstance) {
-      queueInstance = createBullMQQueue<ScheduledJobQueuePayload>(redis, queueName, {
-        prefix,
-        queueRegistry: options?.queueRegistry,
-      });
-    }
-    return queueInstance;
-  }
+  const managedQueue = createManagedQueueHandle<ScheduledJobQueuePayload>(redis, queueName, {
+    prefix,
+    queueRegistry: options?.queueRegistry,
+  });
 
   function buildQueuePayload(
     job: ScheduledJobSyncTarget,
@@ -202,12 +113,12 @@ export function createScheduledJobsQueueHandle(
   }
 
   return {
-    queueName,
-    prefix,
-    getQueue,
+    queueName: managedQueue.queueName,
+    prefix: managedQueue.prefix,
+    getQueue: managedQueue.getQueue,
 
     async upsertJob(job: ScheduledJobSyncTarget): Promise<void> {
-      const queue = getQueue();
+      const queue = managedQueue.getQueue();
       await queue.upsertJobScheduler(
         formatJobSchedulerId(job.id),
         {
@@ -226,7 +137,7 @@ export function createScheduledJobsQueueHandle(
     },
 
     async enqueueManualRun(job: ScheduledJobSyncTarget): Promise<{ bullJobId: string }> {
-      const queue = getQueue();
+      const queue = managedQueue.getQueue();
       const added = await queue.add(
         job.handlerKey,
         buildQueuePayload(job, JOB_TRIGGER_TYPES.MANUAL),
@@ -239,19 +150,19 @@ export function createScheduledJobsQueueHandle(
     },
 
     async removeJob(jobId: number): Promise<boolean> {
-      const queue = getQueue();
+      const queue = managedQueue.getQueue();
       return queue.removeJobScheduler(formatJobSchedulerId(jobId));
     },
 
     async hasScheduler(jobId: number): Promise<boolean> {
-      const queue = getQueue();
+      const queue = managedQueue.getQueue();
       const targetKey = formatJobSchedulerId(jobId);
       const schedulers = await queue.getJobSchedulers(0, -1, true);
       return schedulers.some((entry) => entry.key === targetKey);
     },
 
     async listManagedSchedulers(): Promise<ManagedSchedulerEntry[]> {
-      const queue = getQueue();
+      const queue = managedQueue.getQueue();
       const schedulers = await queue.getJobSchedulers(0, -1, true);
       return schedulers
         .filter((entry) => entry.key.startsWith(JOB_SCHEDULER_ID_PREFIX))
@@ -261,14 +172,6 @@ export function createScheduledJobsQueueHandle(
         }));
     },
 
-    async close(): Promise<void> {
-      if (!queueInstance) return;
-      const target = queueInstance;
-      queueInstance = null;
-      // When bound to a QueueRegistry, QueueRegistry.closeAll() is the sole owner of closing registered queues.
-      if (!options?.queueRegistry) {
-        await target.close();
-      }
-    },
+    close: managedQueue.close,
   };
 }

@@ -1,3 +1,8 @@
+export {
+  createInMemoryObjectStorageClient,
+  type InMemoryObjectStorageClient,
+  type StoredInMemoryObject,
+} from "./memory";
 export { createStorageRoute } from "./route";
 export {
   buildAttachmentContentDisposition,
@@ -18,9 +23,12 @@ export {
   type PresignUploadResponseDto,
 } from "./schema";
 export {
+  type ControlledDownloadOptions,
   type CreateManagedFileFromStreamInput,
   type CreatePresignedUploadInput,
   createFileStorageService,
   type FileStorageService,
   type FileStorageServiceOptions,
+  type PurgeExpiredFilesInput,
+  type PurgeExpiredFilesResult,
 } from "./service";

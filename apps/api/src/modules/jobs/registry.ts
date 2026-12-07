@@ -5,8 +5,9 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
+import type { ConfigRuntimeReader } from "../configs/service";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
-import type { ObjectStorageClient } from "../storage";
+import type { FileStorageService, ObjectStorageClient } from "../storage";
 
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 
@@ -24,6 +25,8 @@ export interface JobHandlerContext {
   readonly db: Database;
   readonly redis: Redis;
   readonly objectStorage: ObjectStorageClient;
+  readonly fileStorage: FileStorageService;
+  readonly configReader: ConfigRuntimeReader;
 }
 
 export interface JobHandlerExecutionResult {
@@ -198,7 +201,8 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       async execute(payload, ctx) {
         const result = await executeExpiredExportsCleanup({
           db: ctx.db,
-          objectStorage: ctx.objectStorage,
+          fileStorage: ctx.fileStorage,
+          configReader: ctx.configReader,
           retentionDaysOverride: payload.retentionDays,
           dryRun: payload.dryRun,
         });

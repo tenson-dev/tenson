@@ -14,18 +14,17 @@ import {
   type RateLimitTier,
 } from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
-import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
-import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "../modules/excel";
-import { createExportsModule, type ExportsModule } from "../modules/exports";
-import { createJobsModule, type JobsModule } from "../modules/jobs";
+import type { ConfigRuntimeReader } from "../modules/configs/service";
+import type { RealtimeEventHub } from "../modules/events/hub";
+import type { ExportDefinitionRegistry, ExportsModule } from "../modules/exports";
+import type { JobsModule } from "../modules/jobs";
+import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
 } from "../modules/sessions/service";
-import {
-  createUnconfiguredObjectStorageClient,
-  type ObjectStorageClient,
-} from "../modules/storage/s3";
+import type { FileStorageService, ObjectStorageClient } from "../modules/storage";
+import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
 import { apiErrorResponseSchema, type AppBindings } from "./openapi";
 
 export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409;
@@ -75,18 +74,13 @@ export interface RouteSecurityPolicy {
   allowImpersonationEscape?: boolean;
 }
 
-export interface ApiRuntime {
+export interface ApiRuntime extends BackgroundRuntime {
   db: Database;
   redis: Redis;
   auth: AuthInstance;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
-  eventHub: RealtimeEventHub;
-  jobsModule: JobsModule;
-  exportsModule: ExportsModule;
-  syncExportMaxRows: number;
-  objectStorage: ObjectStorageClient;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
   /**
@@ -94,11 +88,6 @@ export interface ApiRuntime {
    * `Session auth -> tiered rate limit -> optional Super Admin / Permission -> atomic Idempotency -> optional Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
-  /**
-   * Idempotently drains long-lived runtime handles owned by `ApiRuntime`
-   * (SSE connections first, then BullMQ workers and queues).
-   */
-  close: () => Promise<void>;
 }
 
 export function createApiRuntime(deps: {
@@ -108,10 +97,14 @@ export function createApiRuntime(deps: {
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub?: RealtimeEventHub;
+  jobHandlerRegistry?: JobHandlerRegistry;
+  exportRegistry?: ExportDefinitionRegistry;
   jobsModule?: JobsModule;
   exportsModule?: ExportsModule;
   syncExportMaxRows?: number;
   objectStorage?: ObjectStorageClient;
+  fileStorage?: FileStorageService;
+  configReader?: ConfigRuntimeReader;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const authMiddleware = createAuthMiddleware({
@@ -137,27 +130,27 @@ export function createApiRuntime(deps: {
   const idempotencyMiddleware = createIdempotencyMiddleware({
     redis: deps.redis,
   });
-  const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
-  const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
-  const jobsModule =
-    deps.jobsModule ?? createJobsModule({ db: deps.db, redis: deps.redis, objectStorage });
-  const exportsModule =
-    deps.exportsModule ??
-    createExportsModule({
-      db: deps.db,
-      redis: deps.redis,
-      authzService: deps.authzService,
-      fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-      objectStorage,
-      eventHub,
-      queueRegistry: jobsModule.queueRegistry,
-    });
-  const syncExportMaxRows = deps.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
+
+  const background = createBackgroundRuntime({
+    db: deps.db,
+    redis: deps.redis,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+    objectStorage: deps.objectStorage,
+    fileStorage: deps.fileStorage,
+    configReader: deps.configReader,
+    eventHub: deps.eventHub,
+    jobHandlerRegistry: deps.jobHandlerRegistry,
+    exportRegistry: deps.exportRegistry,
+    jobsModule: deps.jobsModule,
+    exportsModule: deps.exportsModule,
+    syncExportMaxRows: deps.syncExportMaxRows,
+  });
+
   const sessionGovernance = createSessionGovernanceService(
     deps.auth,
     deps.db,
     deps.redis,
-    eventHub,
+    background.eventHub,
   );
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
@@ -170,20 +163,14 @@ export function createApiRuntime(deps: {
     return defaultRateLimitMiddleware;
   }
 
-  let closePromise: Promise<void> | null = null;
-
   return {
+    ...background,
     db: deps.db,
     redis: deps.redis,
     auth: deps.auth,
     authzService: deps.authzService,
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-    eventHub,
-    jobsModule,
-    exportsModule,
-    syncExportMaxRows,
-    objectStorage,
     publicRateLimit: generalRateLimitMiddleware,
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
@@ -211,23 +198,6 @@ export function createApiRuntime(deps: {
       }
 
       return middlewares;
-    },
-    close() {
-      if (!closePromise) {
-        closePromise = (async () => {
-          await eventHub.close().catch((error) => {
-            console.error("[runtime] error closing SSE event hub", error);
-          });
-          await exportsModule.close().catch((error) => {
-            console.error("[runtime] error closing ExportsModule", error);
-          });
-          await jobsModule.close().catch((error) => {
-            console.error("[runtime] error closing JobsModule", error);
-          });
-          objectStorage.close();
-        })();
-      }
-      return closePromise;
     },
   };
 }

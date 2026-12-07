@@ -1,50 +1,44 @@
-import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
+import { type Database, schema } from "@workspace/db";
 import {
-  EXPORT_BIZ_TYPES,
+  DEFAULT_EXPORT_RETENTION_DAYS,
   EXPORT_JOB_STATUSES,
+  EXPORT_RETENTION_CONFIG_KEY,
   FILE_BIZ_TYPES,
   hasPermissions,
-  PERMISSIONS,
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
-import type { AuthzService } from "../authz/service";
+import {
+  BULLMQ_KEY_PREFIX,
+  createBullMQConnectionOptions,
+  type ManagedWorkerHandle,
+  QUEUE_NAMES,
+  wrapManagedWorker,
+} from "../../lib/bullmq";
 import { loadUserAuthzSnapshot } from "../authz/service";
+import type { ConfigRuntimeReader } from "../configs/service";
 import type { RealtimeEventHub } from "../events/hub";
 import {
   createExcelPassThroughStream,
   loadExcelDictTranslatorFromDb,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { BULLMQ_KEY_PREFIX, createBullMQConnectionOptions, QUEUE_NAMES } from "../jobs/queue";
-import type { SessionGovernanceService } from "../sessions/service";
-import { createFileStorageService, type ObjectStorageClient } from "../storage";
-import {
-  USER_EXPORT_COLUMNS,
-  USER_EXPORT_DICT_CODES,
-  USER_EXPORT_SHEET_NAME,
-} from "../users/export";
-import { userExportQuerySchema } from "../users/schema";
-import { createUserService } from "../users/service";
+import type { FileStorageService } from "../storage";
 import type { ExportJobQueuePayload } from "./queue";
-import { resolveExportRetentionDays } from "./service";
+import type { ExportDefinitionRegistry } from "./registry";
 
-export interface ExportJobsWorkerHandle {
-  readonly worker: Worker<ExportJobQueuePayload>;
-  waitUntilReady: () => Promise<void>;
-  close: () => Promise<void>;
-}
+export type ExportJobsWorkerHandle = ManagedWorkerHandle<ExportJobQueuePayload>;
 
 export interface CreateExportJobsWorkerOptions {
   readonly db: Database;
   readonly redis: Redis;
-  readonly authzService: AuthzService;
-  readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
-  readonly objectStorage: ObjectStorageClient;
+  readonly fileStorage: FileStorageService;
   readonly eventHub: RealtimeEventHub;
+  readonly registry: ExportDefinitionRegistry;
+  readonly configReader: ConfigRuntimeReader;
   readonly queueName?: string;
   readonly prefix?: string;
   readonly concurrency?: number;
@@ -55,18 +49,9 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
-  const { db, redis, authzService, fieldCryptoKeyRing, objectStorage, eventHub } = options;
+  const { db, redis, fileStorage, eventHub, registry, configReader } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.EXPORT_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
-
-  const fileStorageService = createFileStorageService({ db, storage: objectStorage });
-  // Export worker only reads Users; sessionGovernance is never invoked on read-only export batches.
-  const userService = createUserService(
-    db,
-    authzService,
-    undefined as unknown as SessionGovernanceService,
-    fieldCryptoKeyRing,
-  );
 
   async function markJobFailed(exportJobId: number, reason: string): Promise<void> {
     await db
@@ -107,6 +92,12 @@ export function createExportJobsWorker(
         })
         .where(eq(schema.sysExportJobs.id, row.id));
 
+      const definition = registry.get(row.bizType);
+      if (!definition) {
+        await markJobFailed(row.id, `不支持的导出业务类型：${String(row.bizType)}`);
+        return;
+      }
+
       // Re-validate actor account status and latest Authorization Snapshot directly from DB
       // so permissions revoked while queued can never leak unauthorized data.
       const [creator] = await db
@@ -124,43 +115,37 @@ export function createExportJobsWorker(
       if (
         !freshAuthz ||
         freshAuthz.deptId === null ||
-        !hasPermissions(
-          freshAuthz.permissions,
-          freshAuthz.isSuperAdmin,
-          PERMISSIONS.SYSTEM_USER_EXPORT,
-        )
+        !hasPermissions(freshAuthz.permissions, freshAuthz.isSuperAdmin, definition.permission)
       ) {
         await markJobFailed(row.id, "发起人导出权限已撤销或缺少部门归属，导出任务已终止");
         return;
       }
 
       try {
-        if (row.bizType !== EXPORT_BIZ_TYPES.USERS) {
-          await markJobFailed(row.id, `不支持的导出业务类型：${String(row.bizType)}`);
-          return;
-        }
-
-        const parsedFilters = userExportQuerySchema.safeParse(row.queryParams ?? {});
+        const parsedFilters = definition.filterSchema.safeParse(row.queryParams ?? {});
         if (!parsedFilters.success) {
           await markJobFailed(row.id, "导出筛选参数已失效，无法执行");
           return;
         }
 
-        const retentionDays = await resolveExportRetentionDays(db);
+        const { value: retentionDays } = await configReader.getInt({
+          key: EXPORT_RETENTION_CONFIG_KEY,
+          defaultValue: DEFAULT_EXPORT_RETENTION_DAYS,
+          min: 1,
+          max: 365,
+        });
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
-        const dictTranslator = await loadExcelDictTranslatorFromDb(db, USER_EXPORT_DICT_CODES);
+        const dictTranslator = await loadExcelDictTranslatorFromDb(db, definition.dictCodes);
 
         const { stream, completion } = createExcelPassThroughStream({
-          sheetName: USER_EXPORT_SHEET_NAME,
-          columns: USER_EXPORT_COLUMNS,
-          batches: userService.iterateExportBatches(parsedFilters.data, freshAuthz, {
-            batchSize: 1000,
-          }),
+          sheetName: definition.sheetName,
+          columns: definition.columns,
+          batches: definition.iterateBatches(parsedFilters.data, freshAuthz),
           dictTranslator,
         });
 
         const [managedFile, streamResult] = await Promise.all([
-          fileStorageService.createManagedFileFromStream({
+          fileStorage.createManagedFileFromStream({
             originalName: row.fileName,
             mimeType: XLSX_MIME_TYPE,
             extension: ".xlsx",
@@ -211,13 +196,8 @@ export function createExportJobsWorker(
     },
   );
 
-  return {
-    worker,
-    async waitUntilReady() {
-      await worker.waitUntilReady();
-    },
-    async close() {
-      await worker.close();
-    },
-  };
+  return wrapManagedWorker(worker, {
+    logTag: "exports:worker",
+    queueName,
+  });
 }

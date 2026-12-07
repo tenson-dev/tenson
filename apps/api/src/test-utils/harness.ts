@@ -23,7 +23,7 @@ import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportsModule } from "../modules/exports";
-import { createJobsModule, type JobsModule } from "../modules/jobs";
+import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
@@ -351,12 +351,6 @@ export async function createApiTestHarness(
   const pool = createDbPool(pgUri);
   const db = createDb(pool);
   const redis = createRedisClient(redisUri);
-  const jobsModule = createJobsModule({
-    db,
-    redis,
-    objectStorage: options.objectStorage,
-    jobHandlerRegistry: options.jobHandlerRegistry,
-  });
 
   let closeRuntime: (() => Promise<void>) | null = null;
   let disposed = false;
@@ -365,8 +359,6 @@ export async function createApiTestHarness(
     disposed = true;
     if (closeRuntime) {
       await closeRuntime().catch(() => undefined);
-    } else {
-      await jobsModule.close().catch(() => undefined);
     }
     await redis.flushdb().catch(() => undefined);
     await Promise.allSettled([redis.quit(), pool.end()]);
@@ -411,7 +403,7 @@ export async function createApiTestHarness(
       authzService,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
-      jobsModule,
+      jobHandlerRegistry: options.jobHandlerRegistry,
       objectStorage: options.objectStorage,
       syncExportMaxRows: options.syncExportMaxRows,
       sseHeartbeatMs: options.sseHeartbeatMs,

@@ -60,6 +60,7 @@ export interface UploadStreamRequest {
 }
 
 export interface ObjectStorageClient {
+  readonly isConfigured: boolean;
   readonly bucket: string;
   ensureBucketExists: () => Promise<void>;
   createPresignedUploadUrl: (request: PresignedUploadRequest) => Promise<string>;
@@ -71,7 +72,6 @@ export interface ObjectStorageClient {
     readonly contentType: string;
   }) => Promise<void>;
   uploadStream: (request: UploadStreamRequest) => Promise<void>;
-  getObjectBytes: (key: string) => Promise<Uint8Array>;
   deleteObject: (key: string) => Promise<void>;
   deleteObjects: (keys: readonly string[]) => Promise<number>;
   close: () => void;
@@ -162,6 +162,7 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
   const bucket = config.bucket;
 
   return {
+    isConfigured: true,
     bucket,
 
     async ensureBucketExists(): Promise<void> {
@@ -245,14 +246,6 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
       await upload.done();
     },
 
-    async getObjectBytes(key: string): Promise<Uint8Array> {
-      const output = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-      if (!output.Body) {
-        return new Uint8Array();
-      }
-      return output.Body.transformToByteArray();
-    },
-
     async deleteObject(key: string): Promise<void> {
       try {
         await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
@@ -303,6 +296,7 @@ export function createUnconfiguredObjectStorageClient(): ObjectStorageClient {
   };
 
   return {
+    isConfigured: false,
     bucket: "",
     ensureBucketExists: notConfigured,
     createPresignedUploadUrl: notConfigured,
@@ -310,7 +304,6 @@ export function createUnconfiguredObjectStorageClient(): ObjectStorageClient {
     headObject: notConfigured,
     putObject: notConfigured,
     uploadStream: notConfigured,
-    getObjectBytes: notConfigured,
     deleteObject: notConfigured,
     deleteObjects: notConfigured,
     close: () => {},

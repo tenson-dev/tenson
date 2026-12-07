@@ -1,6 +1,6 @@
 import { redactSensitiveText } from "@workspace/shared";
 
-import type { WorkerEnv } from "../../env";
+import type { MailAlertEnv } from "../../env";
 import { truncateText } from "../../lib/async-utils";
 import {
   createMailNotificationAdapterFromEnv,
@@ -89,20 +89,7 @@ export function createJobFailureAlertHandler(deps: {
   };
 }
 
-export function createJobFailureAlertHandlerFromEnv(
-  env: Pick<
-    WorkerEnv,
-    | "MAIL_PROVIDER"
-    | "MAIL_FROM"
-    | "RESEND_API_KEY"
-    | "SMTP_HOST"
-    | "SMTP_PORT"
-    | "SMTP_SECURE"
-    | "SMTP_USER"
-    | "SMTP_PASS"
-    | "JOB_ALERT_EMAIL_TO"
-  >,
-): JobFinalFailureCallback {
+export function createJobFailureAlertHandlerFromEnv(env: MailAlertEnv): JobFinalFailureCallback {
   const mailer = createMailNotificationAdapterFromEnv(env);
   const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
   return createJobFailureAlertHandler({ mailer, recipients });

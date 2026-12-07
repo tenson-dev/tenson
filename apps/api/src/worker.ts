@@ -1,20 +1,13 @@
 import { loadAndParseWorkerEnv, resolveFieldCryptoKeyRing } from "./env";
-import {
-  createBackingStores,
-  installGracefulShutdown,
-  reconcileAndStartWorker,
-} from "./lib/bootstrap";
-import { createAuthzService } from "./modules/authz/service";
-import { createRealtimeEventHub } from "./modules/events/hub";
-import { createExportsModule, type ExportsModule } from "./modules/exports";
-import { createJobsModule } from "./modules/jobs";
-import { createS3ObjectStorageClient, type ObjectStorageClient } from "./modules/storage";
+import { createBackgroundRuntime } from "./lib/background-runtime";
+import { createBackingStores, installGracefulShutdown } from "./lib/bootstrap";
+import { createS3ObjectStorageClient } from "./modules/storage";
 
 /**
  * Standalone BullMQ Worker process entrypoint.
- * Shares the exact same allowlisted handler registry and execution pipeline as `apps/api`,
- * using the isolated Worker env profile (no HTTP Auth/Turnstile secrets required; optional S3
- * and field-crypto keys enable the async Export Jobs consumer alongside Scheduled Jobs).
+ * Shares the exact same `createBackgroundRuntime` composition root and graceful shutdown
+ * sequence as `apps/api`, using the isolated Worker env profile (no HTTP Auth/Turnstile secrets
+ * required; optional S3 and field-crypto keys enable async Export Jobs alongside Scheduled Jobs).
  */
 const env = loadAndParseWorkerEnv();
 const stores = createBackingStores({
@@ -22,54 +15,24 @@ const stores = createBackingStores({
   redisUrl: env.REDIS_URL,
 });
 
-const objectStorage: ObjectStorageClient | null = env.storage
-  ? createS3ObjectStorageClient(env.storage)
-  : null;
-
-const jobsModule = createJobsModule({
-  db: stores.db,
-  redis: stores.redis,
-  ...(objectStorage ? { objectStorage } : {}),
+const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
+const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
+  // When S3 is not configured on a Scheduled-Jobs-only Worker, Export Jobs are disabled so a dev ring is never used.
+  allowDevFallback: !env.storage,
 });
 
-await reconcileAndStartWorker(jobsModule, env, { logPrefix: "[worker]" });
+const background = createBackgroundRuntime({
+  db: stores.db,
+  redis: stores.redis,
+  fieldCryptoKeyRing,
+  objectStorage,
+});
 
-let eventHub: ReturnType<typeof createRealtimeEventHub> | null = null;
-let exportsModule: ExportsModule | null = null;
-
-if (objectStorage) {
-  eventHub = createRealtimeEventHub({ redis: stores.redis });
-  const authzService = createAuthzService(stores.db, stores.redis);
-  const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing);
-  exportsModule = createExportsModule({
-    db: stores.db,
-    redis: stores.redis,
-    authzService,
-    fieldCryptoKeyRing,
-    objectStorage,
-    eventHub,
-    queueRegistry: jobsModule.queueRegistry,
-  });
-  const exportWorker = exportsModule.startWorker();
-  await exportWorker.waitUntilReady();
-  console.info("[worker] Export Jobs Worker ready and listening for export-jobs");
-} else {
-  console.info("[worker] S3 storage not configured; running Scheduled Jobs Worker only");
-}
-
+await background.startWorkers(env, { logPrefix: "[worker]" });
 console.info("[worker] Scheduled Jobs Worker ready and listening for jobs");
 
 installGracefulShutdown({
-  closeRuntime: async () => {
-    await exportsModule?.close().catch((error) => {
-      console.error("[worker] error closing ExportsModule", error);
-    });
-    await eventHub?.close().catch((error) => {
-      console.error("[worker] error closing RealtimeEventHub", error);
-    });
-    await jobsModule.close();
-    objectStorage?.close();
-  },
+  closeRuntime: background.close,
   closeStores: stores.close,
   logPrefix: "[worker]",
 });

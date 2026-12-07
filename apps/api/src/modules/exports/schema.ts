@@ -37,6 +37,7 @@ export const listExportJobsResponseSchema = z
   .object({
     items: z.array(exportJobItemSchema),
     total: z.number().int().nonnegative(),
+    activeCount: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     pageSize: z.number().int().positive(),
   })

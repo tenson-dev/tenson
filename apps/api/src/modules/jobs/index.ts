@@ -1,11 +1,14 @@
 import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
-import type { ObjectStorageClient } from "../storage";
+import { createManagedWorkerPool } from "../../lib/bullmq";
+import type { ConfigRuntimeReader } from "../configs/service";
+import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
   createQueueRegistry,
   createScheduledJobsQueueHandle,
   type QueueRegistry,
+  type ScheduledJobQueuePayload,
   type ScheduledJobsQueueHandle,
 } from "./queue";
 import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "./registry";
@@ -46,6 +49,8 @@ export function createJobsModule(deps: {
   db: Database;
   redis: Redis;
   objectStorage?: ObjectStorageClient;
+  fileStorage?: FileStorageService;
+  configReader?: ConfigRuntimeReader;
   queueRegistry?: QueueRegistry;
   jobHandlerRegistry?: JobHandlerRegistry;
   scheduledJobsQueue?: ScheduledJobsQueueHandle;
@@ -59,7 +64,7 @@ export function createJobsModule(deps: {
     registry: jobHandlerRegistry,
     queueHandle: scheduledJobsQueue,
   });
-  const activeWorkers = new Set<ScheduledJobsWorkerHandle>();
+  const workerPool = createManagedWorkerPool<ScheduledJobQueuePayload>();
 
   return {
     queueRegistry,
@@ -68,33 +73,24 @@ export function createJobsModule(deps: {
     service,
     reconcileSchedulers: () => service.reconcileSchedulers(),
     startWorker(options) {
-      const rawHandle = createScheduledJobsWorker({
-        db: deps.db,
-        redis: deps.redis,
-        registry: jobHandlerRegistry,
-        objectStorage: deps.objectStorage,
-        queueName: scheduledJobsQueue.queueName,
-        prefix: scheduledJobsQueue.prefix,
-        concurrency: options?.concurrency,
-        onFinalFailure: options?.onFinalFailure,
-      });
-
-      const trackedHandle: ScheduledJobsWorkerHandle = {
-        worker: rawHandle.worker,
-        waitUntilReady: () => rawHandle.waitUntilReady(),
-        async close() {
-          activeWorkers.delete(trackedHandle);
-          await rawHandle.close();
-        },
-      };
-      activeWorkers.add(trackedHandle);
-      return trackedHandle;
+      return workerPool.track(
+        createScheduledJobsWorker({
+          db: deps.db,
+          redis: deps.redis,
+          registry: jobHandlerRegistry,
+          objectStorage: deps.objectStorage,
+          fileStorage: deps.fileStorage,
+          configReader: deps.configReader,
+          queueName: scheduledJobsQueue.queueName,
+          prefix: scheduledJobsQueue.prefix,
+          concurrency: options?.concurrency,
+          onFinalFailure: options?.onFinalFailure,
+        }),
+      );
     },
     async close() {
       // Drain all active worker executions BEFORE closing queues (QueueRegistry is sole close owner).
-      const workersToDrain = Array.from(activeWorkers);
-      activeWorkers.clear();
-      await Promise.allSettled(workersToDrain.map((worker) => worker.close()));
+      await workerPool.drainAll();
       await scheduledJobsQueue.close().catch(() => undefined);
       await queueRegistry.closeAll().catch(() => undefined);
     },

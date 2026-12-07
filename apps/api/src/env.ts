@@ -313,6 +313,20 @@ export type WorkerEnv = z.infer<typeof workerEnvSchema> & {
   readonly fieldCryptoKeyRing?: FieldCryptoKeyRing;
 };
 
+export type MailEnv = Pick<
+  WorkerEnv,
+  | "MAIL_PROVIDER"
+  | "MAIL_FROM"
+  | "RESEND_API_KEY"
+  | "SMTP_HOST"
+  | "SMTP_PORT"
+  | "SMTP_SECURE"
+  | "SMTP_USER"
+  | "SMTP_PASS"
+>;
+
+export type MailAlertEnv = MailEnv & Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO">;
+
 export const seedEnvSchema = z
   .object({
     ...baseEnvFields,
@@ -369,78 +383,23 @@ export const envSchema = z
       });
     }
 
-    let parsedLegacyKeys: Record<string, string> = {};
-    if (data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0) {
-      try {
-        parsedLegacyKeys = parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS);
-        if (data.FIELD_ENCRYPTION_KEY_VERSION in parsedLegacyKeys) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
-            message: `Legacy keys must not redeclare active FIELD_ENCRYPTION_KEY_VERSION (${data.FIELD_ENCRYPTION_KEY_VERSION})`,
-          });
-        }
-      } catch (error) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
-          message: error instanceof Error ? error.message : "Invalid FIELD_ENCRYPTION_LEGACY_KEYS",
-        });
-      }
-    }
+    validateFieldCryptoConfig(
+      {
+        NODE_ENV: data.NODE_ENV,
+        FIELD_ENCRYPTION_KEY: data.FIELD_ENCRYPTION_KEY,
+        FIELD_ENCRYPTION_KEY_VERSION: data.FIELD_ENCRYPTION_KEY_VERSION,
+        FIELD_ENCRYPTION_LEGACY_KEYS: data.FIELD_ENCRYPTION_LEGACY_KEYS,
+        BLIND_INDEX_KEY: data.BLIND_INDEX_KEY,
+      },
+      ctx,
+    );
 
-    const hasKeyRotation =
-      data.FIELD_ENCRYPTION_KEY_VERSION !== "v1" || Object.keys(parsedLegacyKeys).length > 0;
-    if (hasKeyRotation && data.BLIND_INDEX_KEY.trim().length === 0) {
+    if (data.NODE_ENV === "production" && data.BETTER_AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
       ctx.addIssue({
         code: "custom",
-        path: ["BLIND_INDEX_KEY"],
-        message:
-          "BLIND_INDEX_KEY is required when rotating FIELD_ENCRYPTION_KEY so existing blind-index lookups remain valid",
+        path: ["BETTER_AUTH_SECRET"],
+        message: "BETTER_AUTH_SECRET must not use the example placeholder in production",
       });
-    }
-
-    if (data.NODE_ENV === "production") {
-      if (data.FIELD_ENCRYPTION_KEY.toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["FIELD_ENCRYPTION_KEY"],
-          message: "FIELD_ENCRYPTION_KEY must not use the example placeholder in production",
-        });
-      }
-      if (
-        Object.values(parsedLegacyKeys).some(
-          (keyHex) => keyHex.toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY,
-        )
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["FIELD_ENCRYPTION_LEGACY_KEYS"],
-          message:
-            "FIELD_ENCRYPTION_LEGACY_KEYS must not use the example placeholder in production",
-        });
-      }
-      if (data.BETTER_AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["BETTER_AUTH_SECRET"],
-          message: "BETTER_AUTH_SECRET must not use the example placeholder in production",
-        });
-      }
-      if (data.BLIND_INDEX_KEY.trim().length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["BLIND_INDEX_KEY"],
-          message:
-            "BLIND_INDEX_KEY is required in production to keep blind indexes decoupled from key rotation",
-        });
-      } else if (data.BLIND_INDEX_KEY.trim().toLowerCase() === DEV_PLACEHOLDER_ENCRYPTION_KEY) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["BLIND_INDEX_KEY"],
-          message: "BLIND_INDEX_KEY must not use the example placeholder in production",
-        });
-      }
     }
 
     if (data.CAPTCHA_PROVIDER === "altcha") {
@@ -476,6 +435,41 @@ export type ApiEnv = z.infer<typeof envSchema> & {
   readonly storage: ObjectStorageConfig;
 };
 
+function buildFieldCryptoKeyRingFromEnv(data: {
+  FIELD_ENCRYPTION_KEY: string;
+  FIELD_ENCRYPTION_KEY_VERSION: string;
+  FIELD_ENCRYPTION_LEGACY_KEYS: string;
+  BLIND_INDEX_KEY: string;
+}): FieldCryptoKeyRing {
+  return createFieldCryptoKeyRing({
+    primaryVersion: data.FIELD_ENCRYPTION_KEY_VERSION,
+    primaryKeyHex: data.FIELD_ENCRYPTION_KEY,
+    legacyKeys:
+      data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0
+        ? parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS)
+        : {},
+    blindIndexKeyHex: data.BLIND_INDEX_KEY || undefined,
+  });
+}
+
+function buildObjectStorageConfigFromEnv(data: {
+  S3_ENDPOINT: string;
+  S3_REGION: string;
+  S3_BUCKET: string;
+  S3_ACCESS_KEY: string;
+  S3_SECRET_KEY: string;
+  S3_FORCE_PATH_STYLE: boolean;
+}): ObjectStorageConfig {
+  return {
+    endpoint: data.S3_ENDPOINT,
+    region: data.S3_REGION,
+    bucket: data.S3_BUCKET,
+    accessKey: data.S3_ACCESS_KEY,
+    secretKey: data.S3_SECRET_KEY,
+    forcePathStyle: data.S3_FORCE_PATH_STYLE,
+  };
+}
+
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
   const result = envSchema.safeParse(raw);
   if (!result.success) {
@@ -485,30 +479,13 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
   const trustedProxyEntries = data.TRUSTED_PROXIES.split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
-  const legacyKeys =
-    data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0
-      ? parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS)
-      : {};
-  const fieldCryptoKeyRing = createFieldCryptoKeyRing({
-    primaryVersion: data.FIELD_ENCRYPTION_KEY_VERSION,
-    primaryKeyHex: data.FIELD_ENCRYPTION_KEY,
-    legacyKeys,
-    blindIndexKeyHex: data.BLIND_INDEX_KEY || undefined,
-  });
 
   return {
     ...data,
     trustedProxies: trustedProxyEntries.length > 0 ? trustedProxyEntries : undefined,
     captcha: resolveTurnstileCaptcha(data),
-    fieldCryptoKeyRing,
-    storage: {
-      endpoint: data.S3_ENDPOINT,
-      region: data.S3_REGION,
-      bucket: data.S3_BUCKET,
-      accessKey: data.S3_ACCESS_KEY,
-      secretKey: data.S3_SECRET_KEY,
-      forcePathStyle: data.S3_FORCE_PATH_STYLE,
-    },
+    fieldCryptoKeyRing: buildFieldCryptoKeyRingFromEnv(data),
+    storage: buildObjectStorageConfigFromEnv(data),
   };
 }
 
@@ -520,25 +497,22 @@ export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerE
   const data = result.data;
   const storage: ObjectStorageConfig | undefined =
     data.S3_ENDPOINT && data.S3_REGION && data.S3_BUCKET && data.S3_ACCESS_KEY && data.S3_SECRET_KEY
-      ? {
-          endpoint: data.S3_ENDPOINT,
-          region: data.S3_REGION,
-          bucket: data.S3_BUCKET,
-          accessKey: data.S3_ACCESS_KEY,
-          secretKey: data.S3_SECRET_KEY,
-          forcePathStyle: data.S3_FORCE_PATH_STYLE,
-        }
+      ? buildObjectStorageConfigFromEnv({
+          S3_ENDPOINT: data.S3_ENDPOINT,
+          S3_REGION: data.S3_REGION,
+          S3_BUCKET: data.S3_BUCKET,
+          S3_ACCESS_KEY: data.S3_ACCESS_KEY,
+          S3_SECRET_KEY: data.S3_SECRET_KEY,
+          S3_FORCE_PATH_STYLE: data.S3_FORCE_PATH_STYLE,
+        })
       : undefined;
 
   const fieldCryptoKeyRing: FieldCryptoKeyRing | undefined = data.FIELD_ENCRYPTION_KEY
-    ? createFieldCryptoKeyRing({
-        primaryVersion: data.FIELD_ENCRYPTION_KEY_VERSION,
-        primaryKeyHex: data.FIELD_ENCRYPTION_KEY,
-        legacyKeys:
-          data.FIELD_ENCRYPTION_LEGACY_KEYS.trim().length > 0
-            ? parseLegacyEncryptionKeys(data.FIELD_ENCRYPTION_LEGACY_KEYS)
-            : {},
-        blindIndexKeyHex: data.BLIND_INDEX_KEY || undefined,
+    ? buildFieldCryptoKeyRingFromEnv({
+        FIELD_ENCRYPTION_KEY: data.FIELD_ENCRYPTION_KEY,
+        FIELD_ENCRYPTION_KEY_VERSION: data.FIELD_ENCRYPTION_KEY_VERSION,
+        FIELD_ENCRYPTION_LEGACY_KEYS: data.FIELD_ENCRYPTION_LEGACY_KEYS,
+        BLIND_INDEX_KEY: data.BLIND_INDEX_KEY,
       })
     : undefined;
 

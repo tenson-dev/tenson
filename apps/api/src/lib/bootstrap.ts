@@ -1,7 +1,7 @@
 import { createDb, createDbPool, type Database, type DbPool } from "@workspace/db";
 import type { Redis } from "ioredis";
 
-import type { WorkerEnv } from "../env";
+import type { MailAlertEnv } from "../env";
 import type { JobsModule } from "../modules/jobs";
 import { createJobFailureAlertHandlerFromEnv } from "../modules/jobs/alerts";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
@@ -46,18 +46,7 @@ export function createBackingStores(config: {
  */
 export async function reconcileAndStartWorker(
   jobsModule: JobsModule,
-  env: Pick<
-    WorkerEnv,
-    | "MAIL_PROVIDER"
-    | "MAIL_FROM"
-    | "RESEND_API_KEY"
-    | "SMTP_HOST"
-    | "SMTP_PORT"
-    | "SMTP_SECURE"
-    | "SMTP_USER"
-    | "SMTP_PASS"
-    | "JOB_ALERT_EMAIL_TO"
-  >,
+  env: MailAlertEnv,
   options?: { logPrefix?: string },
 ): Promise<ScheduledJobsWorkerHandle> {
   const logPrefix = options?.logPrefix ?? "[jobs]";

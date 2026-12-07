@@ -3,11 +3,7 @@ import { createAuth } from "@workspace/auth/server";
 
 import { createAppWithRuntime } from "./app";
 import { loadAndParseApiEnv } from "./env";
-import {
-  createBackingStores,
-  installGracefulShutdown,
-  reconcileAndStartWorker,
-} from "./lib/bootstrap";
+import { createBackingStores, installGracefulShutdown } from "./lib/bootstrap";
 import { createS3ObjectStorageClient } from "./modules/storage";
 
 const env = loadAndParseApiEnv();
@@ -39,9 +35,10 @@ const { app, runtime, close } = createAppWithRuntime({
   ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
 });
 
-await reconcileAndStartWorker(runtime.jobsModule, env, { logPrefix: "[api:jobs]" });
-const exportWorker = runtime.exportsModule.startWorker();
-await exportWorker.waitUntilReady();
+await runtime.startWorkers(env, {
+  logPrefix: "[api:jobs]",
+  enableExports: true,
+});
 
 const server = serve(
   {
@@ -55,7 +52,9 @@ const server = serve(
 
 installGracefulShutdown({
   server,
-  drainConnections: () => runtime.eventHub.close(),
+  // Drain active SSE HTTP streams so `server.close()` completes without closing Redis Pub/Sub early;
+  // in-flight Export Jobs can still publish final `export.completed` events before `close()` runs.
+  drainConnections: () => runtime.eventHub.drainStreams(),
   closeRuntime: close,
   closeStores: stores.close,
   logPrefix: "[api]",

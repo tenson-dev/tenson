@@ -1,5 +1,6 @@
 export * from "./authz";
 export * from "./data-scope";
+export * from "./excel";
 export * from "./exports";
 export * from "./files";
 export * from "./health";

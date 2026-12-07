@@ -73,6 +73,97 @@ export interface UpdateConfigInput {
   remark?: string | null;
 }
 
+export type ConfigValueSource = "payload" | "config" | "default";
+
+export interface ResolvedIntConfig {
+  readonly value: number;
+  readonly source: ConfigValueSource;
+}
+
+export interface ResolveIntConfigOptions {
+  readonly key: string;
+  readonly defaultValue: number;
+  readonly min: number;
+  readonly max: number;
+  readonly override?: number;
+}
+
+export interface ConfigRuntimeReader {
+  getInt: (options: ResolveIntConfigOptions) => Promise<ResolvedIntConfig>;
+}
+
+/**
+ * Typed non-throwing runtime reader for System Config values backed by the shared
+ * `config:key:*` Redis cache (invalidated immediately on System Config writes) with DB fallback.
+ */
+export function createConfigRuntimeReader(deps: {
+  readonly db: Database;
+  readonly redis?: Redis;
+}): ConfigRuntimeReader {
+  const { db, redis } = deps;
+  const cache = redis
+    ? createRedisJsonCache<SystemConfigValueDto>({
+        redis,
+        prefix: CONFIG_CACHE_PREFIX,
+        defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
+        normalizeId: (key) => key.trim(),
+        isValid: isValidCachedConfigValue,
+        label: "configs",
+      })
+    : null;
+
+  async function loadRawConfigValue(rawKey: string): Promise<string | null> {
+    const normalizedKey = rawKey.trim();
+    if (!normalizedKey) return null;
+
+    if (cache) {
+      const cached = await cache.get(normalizedKey);
+      if (cached) {
+        return cached.configValue;
+      }
+    }
+
+    const [row] = await db
+      .select({
+        configKey: schema.sysConfigs.configKey,
+        name: schema.sysConfigs.name,
+        configValue: schema.sysConfigs.configValue,
+        isBuiltin: schema.sysConfigs.isBuiltin,
+      })
+      .from(schema.sysConfigs)
+      .where(eq(schema.sysConfigs.configKey, normalizedKey))
+      .limit(1);
+
+    if (!row) {
+      return null;
+    }
+
+    if (cache) {
+      await cache.set(normalizedKey, row);
+    }
+
+    return row.configValue;
+  }
+
+  return {
+    async getInt(options: ResolveIntConfigOptions): Promise<ResolvedIntConfig> {
+      if (options.override !== undefined) {
+        return { value: options.override, source: "payload" };
+      }
+
+      const rawValue = await loadRawConfigValue(options.key);
+      if (rawValue !== null) {
+        const parsed = Number.parseInt(rawValue.trim(), 10);
+        if (Number.isInteger(parsed) && parsed >= options.min && parsed <= options.max) {
+          return { value: parsed, source: "config" };
+        }
+      }
+
+      return { value: options.defaultValue, source: "default" };
+    },
+  };
+}
+
 export function createConfigService(db: Database, redis: Redis) {
   const configCache = createRedisJsonCache<SystemConfigValueDto>({
     redis,

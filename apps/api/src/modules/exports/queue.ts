@@ -4,10 +4,10 @@ import type { Redis } from "ioredis";
 
 import {
   BULLMQ_KEY_PREFIX,
-  createBullMQQueue,
+  createManagedQueueHandle,
   QUEUE_NAMES,
   type QueueRegistry,
-} from "../jobs/queue";
+} from "../../lib/bullmq";
 
 export interface ExportJobQueuePayload {
   readonly exportJobId: number;
@@ -32,44 +32,29 @@ export function createExportJobsQueueHandle(
 ): ExportJobsQueueHandle {
   const queueName = options?.queueName ?? QUEUE_NAMES.EXPORT_JOBS;
   const prefix = options?.prefix ?? BULLMQ_KEY_PREFIX;
-  let queueInstance: Queue<ExportJobQueuePayload> | null = null;
-
-  function getQueue(): Queue<ExportJobQueuePayload> {
-    if (!queueInstance) {
-      queueInstance = createBullMQQueue<ExportJobQueuePayload>(redis, queueName, {
-        prefix,
-        queueRegistry: options?.queueRegistry,
-        defaultJobOptions: {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 2000 },
-          removeOnComplete: 500,
-          removeOnFail: 500,
-        },
-      });
-    }
-    return queueInstance;
-  }
+  const managedQueue = createManagedQueueHandle<ExportJobQueuePayload>(redis, queueName, {
+    prefix,
+    queueRegistry: options?.queueRegistry,
+    defaultJobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 2000 },
+      removeOnComplete: 500,
+      removeOnFail: 500,
+    },
+  });
 
   return {
-    queueName,
-    prefix,
-    getQueue,
+    queueName: managedQueue.queueName,
+    prefix: managedQueue.prefix,
+    getQueue: managedQueue.getQueue,
     async enqueue(payload: ExportJobQueuePayload): Promise<{ bullJobId: string }> {
-      const queue = getQueue();
+      const queue = managedQueue.getQueue();
       const bullJobId = `export-job-${payload.exportJobId}`;
       const job = await queue.add(`export:${payload.bizType}:${payload.exportJobId}`, payload, {
         jobId: bullJobId,
       });
       return { bullJobId: job.id ?? bullJobId };
     },
-    async close(): Promise<void> {
-      if (queueInstance && !options?.queueRegistry) {
-        const instance = queueInstance;
-        queueInstance = null;
-        await instance.close();
-      } else {
-        queueInstance = null;
-      }
-    },
+    close: managedQueue.close,
   };
 }

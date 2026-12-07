@@ -18,7 +18,7 @@ import {
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, ne, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -87,6 +87,26 @@ function isOwnerOnlyBizType(bizType: FileBizType): boolean {
   );
 }
 
+export interface ControlledDownloadOptions {
+  readonly expectedBizType?: FileBizType;
+  readonly notFoundMessage?: string;
+  /** Set `true` when an outer domain caller records its own richer Audit Log diff. */
+  readonly skipAudit?: boolean;
+}
+
+export interface PurgeExpiredFilesInput {
+  readonly now: Date;
+  readonly exportCutoff: Date;
+  readonly linkedFileIds?: readonly number[];
+  readonly dryRun?: boolean;
+}
+
+export interface PurgeExpiredFilesResult {
+  readonly scannedFileCount: number;
+  readonly deletedObjectCount: number;
+  readonly updatedFileCount: number;
+}
+
 export function createFileStorageService(options: FileStorageServiceOptions) {
   const { db, storage } = options;
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
@@ -94,6 +114,9 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
 
   return {
+    get isConfigured(): boolean {
+      return storage.isConfigured;
+    },
     async createPresignedUpload(
       input: CreatePresignedUploadInput,
       actor: AuthzSnapshot,
@@ -245,6 +268,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     async createControlledDownloadUrl(
       fileId: number,
       actor: AuthzSnapshot,
+      downloadOptions: ControlledDownloadOptions = {},
     ): Promise<FileDownloadUrlResponseDto> {
       const [row] = await db
         .select()
@@ -252,8 +276,12 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .where(eq(schema.sysFiles.id, fileId))
         .limit(1);
 
-      if (!row) {
-        throw DomainError.notFound("文件记录不存在");
+      if (
+        !row ||
+        (downloadOptions.expectedBizType !== undefined &&
+          row.bizType !== downloadOptions.expectedBizType)
+      ) {
+        throw DomainError.notFound(downloadOptions.notFoundMessage ?? "文件记录不存在");
       }
 
       if (isOwnerOnlyBizType(row.bizType)) {
@@ -293,15 +321,17 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         expiresInSeconds: presignedUrlTtlSeconds,
       });
 
-      recordAuditDiff({
-        before: null,
-        after: {
-          id: row.id,
-          originalName: row.originalName,
-          bizType: row.bizType,
-          sizeBytes: row.sizeBytes,
-        },
-      });
+      if (!downloadOptions.skipAudit) {
+        recordAuditDiff({
+          before: null,
+          after: {
+            id: row.id,
+            originalName: row.originalName,
+            bizType: row.bizType,
+            sizeBytes: row.sizeBytes,
+          },
+        });
+      }
 
       return {
         fileId: row.id,
@@ -359,13 +389,71 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       return toFileItemDto(created);
     },
 
-    async getOwnedFileMeta(fileId: number, ownerUserId: string): Promise<schema.FileRow | null> {
-      const [row] = await db
-        .select()
+    /**
+     * Sole owner of `sys_files` expiration & stale-pending purge (never touches permanent ready
+     * attachments where `expires_at IS NULL` and `biz_type` is not an export artifact).
+     */
+    async purgeExpiredFiles(input: PurgeExpiredFilesInput): Promise<PurgeExpiredFilesResult> {
+      const pendingCutoff = new Date(input.now.getTime() - PENDING_UPLOAD_TTL_MS);
+      const conditions = [
+        and(isNotNull(schema.sysFiles.expiresAt), lte(schema.sysFiles.expiresAt, input.now)),
+        and(
+          eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.EXPORT_ARTIFACT),
+          lte(schema.sysFiles.createdAt, input.exportCutoff),
+        ),
+        and(
+          eq(schema.sysFiles.status, FILE_STATUSES.PENDING),
+          lte(schema.sysFiles.createdAt, pendingCutoff),
+        ),
+      ];
+
+      if (input.linkedFileIds && input.linkedFileIds.length > 0) {
+        conditions.push(inArray(schema.sysFiles.id, [...input.linkedFileIds]));
+      }
+
+      const expiredFiles = await db
+        .select({
+          id: schema.sysFiles.id,
+          objectKey: schema.sysFiles.objectKey,
+        })
         .from(schema.sysFiles)
-        .where(and(eq(schema.sysFiles.id, fileId), eq(schema.sysFiles.createdBy, ownerUserId)))
-        .limit(1);
-      return row ?? null;
+        .where(and(ne(schema.sysFiles.status, FILE_STATUSES.CLEANED), or(...conditions)));
+
+      if (input.dryRun) {
+        return {
+          scannedFileCount: expiredFiles.length,
+          deletedObjectCount: 0,
+          updatedFileCount: 0,
+        };
+      }
+
+      const uniqueObjectKeys = Array.from(new Set(expiredFiles.map((file) => file.objectKey)));
+      const deletedObjectCount =
+        uniqueObjectKeys.length > 0 ? await storage.deleteObjects(uniqueObjectKeys) : 0;
+
+      let updatedFileCount = 0;
+      if (expiredFiles.length > 0) {
+        const updated = await db
+          .update(schema.sysFiles)
+          .set({ status: FILE_STATUSES.CLEANED })
+          .where(
+            and(
+              inArray(
+                schema.sysFiles.id,
+                expiredFiles.map((file) => file.id),
+              ),
+              ne(schema.sysFiles.status, FILE_STATUSES.CLEANED),
+            ),
+          )
+          .returning({ id: schema.sysFiles.id });
+        updatedFileCount = updated.length;
+      }
+
+      return {
+        scannedFileCount: expiredFiles.length,
+        deletedObjectCount,
+        updatedFileCount,
+      };
     },
   };
 }

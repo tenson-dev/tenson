@@ -1,7 +1,10 @@
-import { DICT_CODES } from "@workspace/shared";
+import type { Database, FieldCryptoKeyRing } from "@workspace/db";
+import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 
-import { type ExcelColumnDef, formatExportDateTime } from "../excel";
-import type { UserItemDto } from "./schema";
+import { buildTimestampedExcelFileName, type ExcelColumnDef, formatExportDateTime } from "../excel";
+import { type AnyExportDefinition, defineExportDefinition } from "../exports/registry";
+import { createUserQueryRepo } from "./query";
+import { userExportQuerySchema, type UserItemDto } from "./schema";
 
 export const USER_EXPORT_SHEET_NAME = "用户列表" as const;
 
@@ -66,16 +69,37 @@ export const USER_EXPORT_COLUMNS: readonly ExcelColumnDef<UserItemDto>[] = [
 ];
 
 export function buildUserExportFileName(now: Date = new Date()): string {
-  const shanghaiMs = now.getTime() + 8 * 60 * 60 * 1000;
-  const shifted = new Date(shanghaiMs);
-  const stamp = [
-    shifted.getUTCFullYear(),
-    String(shifted.getUTCMonth() + 1).padStart(2, "0"),
-    String(shifted.getUTCDate()).padStart(2, "0"),
-    "_",
-    String(shifted.getUTCHours()).padStart(2, "0"),
-    String(shifted.getUTCMinutes()).padStart(2, "0"),
-    String(shifted.getUTCSeconds()).padStart(2, "0"),
-  ].join("");
-  return `用户列表_${stamp}.xlsx`;
+  return buildTimestampedExcelFileName(USER_EXPORT_SHEET_NAME, now);
+}
+
+/**
+ * Registers User export into the generic `ExportDefinitionRegistry` backed strictly by the
+ * read-only `UserQueryRepo` (zero dependency on `SessionGovernanceService` or mutation services).
+ */
+export function createUserExportDefinition(deps: {
+  readonly db: Database;
+  readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
+}): AnyExportDefinition {
+  const userQuery = createUserQueryRepo(deps.db, deps.fieldCryptoKeyRing);
+
+  return defineExportDefinition({
+    bizType: EXPORT_BIZ_TYPES.USERS,
+    permission: PERMISSIONS.SYSTEM_USER_EXPORT,
+    filterSchema: userExportQuerySchema,
+    sheetName: USER_EXPORT_SHEET_NAME,
+    dictCodes: USER_EXPORT_DICT_CODES,
+    columns: USER_EXPORT_COLUMNS,
+    buildFileName: buildUserExportFileName,
+    countRows: (filters, actor) => userQuery.countForExport(filters, actor),
+    iterateBatches: (filters, actor, options) =>
+      userQuery.iterateExportBatches(filters, actor, options),
+    summarizeFiltersForAudit: (filters) => ({
+      keyword: filters.keyword ?? null,
+      hasPhoneFilter: Boolean(filters.phone),
+      deptId: filters.deptId ?? null,
+      status: filters.status ?? null,
+      sortBy: filters.sortBy,
+      sortOrder: filters.sortOrder,
+    }),
+  });
 }

@@ -2,7 +2,7 @@ import { redactSensitiveText } from "@workspace/shared";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
 
-import type { WorkerEnv } from "../env";
+import type { MailEnv } from "../env";
 import { withTimeout } from "./async-utils";
 
 export type MailProviderKind = "none" | "resend" | "smtp";
@@ -312,17 +312,7 @@ export function createMailNotificationAdapter(
 }
 
 export function createMailNotificationAdapterFromEnv(
-  env: Pick<
-    WorkerEnv,
-    | "MAIL_PROVIDER"
-    | "MAIL_FROM"
-    | "RESEND_API_KEY"
-    | "SMTP_HOST"
-    | "SMTP_PORT"
-    | "SMTP_SECURE"
-    | "SMTP_USER"
-    | "SMTP_PASS"
-  >,
+  env: MailEnv,
   deps?: CreateMailAdapterDeps,
 ): MailNotificationAdapter {
   return createMailNotificationAdapter(

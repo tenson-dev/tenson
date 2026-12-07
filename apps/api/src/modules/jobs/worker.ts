@@ -10,14 +10,22 @@ import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { truncateText, withTimeout } from "../../lib/async-utils";
-import { extractPgErrorCode } from "../../lib/errors";
-import { createUnconfiguredObjectStorageClient, type ObjectStorageClient } from "../storage";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
+  type ManagedWorkerHandle,
   QUEUE_NAMES,
-  type ScheduledJobQueuePayload,
-} from "./queue";
+  wrapManagedWorker,
+} from "../../lib/bullmq";
+import { extractPgErrorCode } from "../../lib/errors";
+import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
+import {
+  createFileStorageService,
+  createUnconfiguredObjectStorageClient,
+  type FileStorageService,
+  type ObjectStorageClient,
+} from "../storage";
+import type { ScheduledJobQueuePayload } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
 
 const MAX_RESULT_SUMMARY_CHARS = 4_000;
@@ -48,18 +56,15 @@ export interface CreateScheduledJobsWorkerOptions {
   redis: Redis;
   registry: JobHandlerRegistry;
   objectStorage?: ObjectStorageClient;
+  fileStorage?: FileStorageService;
+  configReader?: ConfigRuntimeReader;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
   onFinalFailure?: JobFinalFailureCallback;
 }
 
-export interface ScheduledJobsWorkerHandle {
-  readonly worker: Worker<ScheduledJobQueuePayload>;
-  waitUntilReady: () => Promise<void>;
-  /** Idempotently stops accepting new jobs and waits for in-flight executions to drain. */
-  close: () => Promise<void>;
-}
+export type ScheduledJobsWorkerHandle = ManagedWorkerHandle<ScheduledJobQueuePayload>;
 
 /**
  * Decoupled BullMQ Worker pipeline executing both `SCHEDULED` and `MANUAL` Scheduled Jobs
@@ -70,6 +75,9 @@ export function createScheduledJobsWorker(
 ): ScheduledJobsWorkerHandle {
   const { db, redis, registry, onFinalFailure } = options;
   const objectStorage = options.objectStorage ?? createUnconfiguredObjectStorageClient();
+  const fileStorage =
+    options.fileStorage ?? createFileStorageService({ db, storage: objectStorage });
+  const configReader = options.configReader ?? createConfigRuntimeReader({ db, redis });
   const queueName = options.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
   const concurrency = Math.max(1, options.concurrency ?? 4);
@@ -133,6 +141,8 @@ export function createScheduledJobsWorker(
               db,
               redis,
               objectStorage,
+              fileStorage,
+              configReader,
             }),
           (ms) => new Error(`定时任务执行超时（超过 ${ms} ms）`),
         );
@@ -222,22 +232,8 @@ export function createScheduledJobsWorker(
     },
   );
 
-  worker.on("error", (error) => {
-    console.error("[jobs:worker] Worker error", {
-      queueName,
-      error: error instanceof Error ? error.message : String(error),
-    });
+  return wrapManagedWorker(worker, {
+    logTag: "jobs:worker",
+    queueName,
   });
-
-  let closePromise: Promise<void> | null = null;
-  return {
-    worker,
-    async waitUntilReady() {
-      await worker.waitUntilReady();
-    },
-    close() {
-      closePromise ??= worker.close();
-      return closePromise;
-    },
-  };
 }

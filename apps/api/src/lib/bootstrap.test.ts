@@ -1,8 +1,15 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import type { Database, FieldCryptoKeyRing } from "@workspace/db";
+import type { Redis } from "ioredis";
+import { describe, expect, it, vi } from "vitest";
 
 import { createOpenApiDocument } from "../app";
+import type { RealtimeEventHub } from "../modules/events/hub";
+import type { ExportsModule } from "../modules/exports";
+import type { JobsModule } from "../modules/jobs";
+import type { ObjectStorageClient } from "../modules/storage";
+import { createBackgroundRuntime } from "./background-runtime";
 import { installGracefulShutdown } from "./bootstrap";
 
 describe("Backend process host & static OpenAPI assembly", () => {
@@ -114,5 +121,55 @@ describe("Backend process host & static OpenAPI assembly", () => {
     } finally {
       process.env.NODE_ENV = previousNodeEnv;
     }
+  });
+
+  it("drains ExportsModule and JobsModule BEFORE closing RealtimeEventHub in BackgroundRuntime.close()", async () => {
+    const order: string[] = [];
+    const bg = createBackgroundRuntime({
+      db: {} as Database,
+      redis: {} as Redis,
+      fieldCryptoKeyRing: {} as FieldCryptoKeyRing,
+      objectStorage: {
+        isConfigured: true,
+        bucket: "test",
+        createPresignedPutUrl: vi.fn(),
+        createPresignedGetUrl: vi.fn(),
+        putObjectStream: vi.fn(),
+        headObject: vi.fn(),
+        deleteObjects: vi.fn(),
+        close() {
+          order.push("objectStorage.close");
+        },
+      } as unknown as ObjectStorageClient,
+      eventHub: {
+        drainStreams: async () => {
+          order.push("eventHub.drainStreams");
+        },
+        close: async () => {
+          order.push("eventHub.close");
+        },
+      } as unknown as RealtimeEventHub,
+      jobsModule: {
+        queueRegistry: {} as JobsModule["queueRegistry"],
+        close: async () => {
+          order.push("jobsModule.close");
+        },
+      } as unknown as JobsModule,
+      exportsModule: {
+        close: async () => {
+          order.push("exportsModule.close");
+        },
+      } as unknown as ExportsModule,
+    });
+
+    await bg.close();
+    await bg.close(); // Idempotent
+
+    expect(order).toEqual([
+      "exportsModule.close",
+      "jobsModule.close",
+      "eventHub.close",
+      "objectStorage.close",
+    ]);
   });
 });

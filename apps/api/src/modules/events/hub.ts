@@ -55,6 +55,11 @@ export interface RealtimeEventHub {
   attachStream: (stream: SSEStreamingApi, options: AttachRealtimeStreamOptions) => Promise<void>;
   getActiveConnectionCount: () => number;
   getSubscribedChannelCount: () => number;
+  /**
+   * Closes all active HTTP SSE client streams without shutting down Redis Pub/Sub publishing so
+   * in-flight background workers can still deliver final events during graceful shutdown.
+   */
+  drainStreams: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -374,6 +379,12 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
 
     getSubscribedChannelCount() {
       return listenersByChannel.size;
+    },
+
+    async drainStreams() {
+      const closeHandlers = Array.from(activeConnections);
+      activeConnections.clear();
+      await Promise.allSettled(closeHandlers.map((handler) => Promise.resolve().then(handler)));
     },
 
     async close() {

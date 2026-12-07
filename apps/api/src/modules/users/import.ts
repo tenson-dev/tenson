@@ -1,33 +1,27 @@
 import { randomUUID } from "node:crypto";
 
 import { hashPassword } from "@workspace/auth/server";
-import {
-  assertDataScopeWithinActorScope,
-  assertPermissionsWithinActorScope,
-  createEncryptedSearchableField,
-  type Database,
-  type FieldCryptoKeyRing,
-  isDeptInDataScope,
-  schema,
-} from "@workspace/db";
+import { type Database, type FieldCryptoKeyRing, isDeptInDataScope, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
-  DATA_SCOPES,
   DICT_CODES,
   FILE_BIZ_TYPES,
-  isValidPhoneNumber,
-  maskPhone,
-  normalizePhoneNumber,
   SUPER_ADMIN_ROLE_CODE,
+  type UserImportRowError,
 } from "@workspace/shared";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { type AuthzService, loadRoleBindingsByRoleId } from "../authz/service";
+import {
+  assertRoleGovernableByActor,
+  type AuthzService,
+  loadRoleBindingsByRoleId,
+} from "../authz/service";
 import {
   buildExcelImportTemplateBuffer,
+  buildTimestampedExcelFileName,
   createImportErrorReportStream,
   ExcelImportError,
   type ExcelImportColumnSpec,
@@ -38,8 +32,16 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { createFileStorageService, type ObjectStorageClient } from "../storage";
+import type { FileStorageService } from "../storage";
 import type { FileDownloadUrlResponseDto } from "../storage/schema";
+import {
+  createUserPhoneField,
+  emailFieldSchema,
+  nameFieldSchema,
+  optionalPhoneInputSchema,
+  passwordFieldSchema,
+  usernameFieldSchema,
+} from "./schema";
 
 export const USER_IMPORT_SHEET_NAME = "用户导入数据" as const;
 export const USER_IMPORT_TEMPLATE_FILE_NAME = "用户导入模板.xlsx" as const;
@@ -133,27 +135,15 @@ const HEADER_TO_FIELD_MAP = new Map<string, { key: string; header: string }>(
 );
 
 export const userImportRowSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(3, "用户名至少 3 个字符")
-    .max(30, "用户名最多 30 个字符")
-    .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符")
-    .transform((v) => v.toLowerCase()),
-  name: z.string().trim().min(1, "姓名不能为空").max(100, "姓名最多 100 个字符"),
+  username: usernameFieldSchema.transform((v) => v.toLowerCase()),
+  name: nameFieldSchema,
   email: z
     .string()
     .trim()
-    .pipe(z.email("请输入合法的邮箱地址"))
+    .pipe(emailFieldSchema)
     .transform((v) => v.toLowerCase()),
-  phone: z
-    .string()
-    .trim()
-    .refine((value) => value === "" || isValidPhoneNumber(value), {
-      message: "请输入合法的手机号（7-20 位数字，可选国际区号前缀 +）",
-    })
-    .transform((value) => (value === "" ? null : value)),
-  password: z.string().min(8, "初始密码至少 8 位").max(128, "初始密码最多 128 位"),
+  phone: optionalPhoneInputSchema.transform((value) => (value === "" ? null : value)),
+  password: passwordFieldSchema,
   dept: z.string().trim().min(1, "所属部门不能为空"),
   roleCodes: z
     .string()
@@ -172,13 +162,7 @@ export const userImportRowSchema = z.object({
   statusRaw: z.string().trim(),
 });
 
-export interface UserImportRowError {
-  readonly rowNumber: number;
-  readonly field: string;
-  readonly fieldLabel: string;
-  readonly value: string;
-  readonly message: string;
-}
+export type { UserImportRowError };
 
 export type UserImportExecutionResult =
   | {
@@ -210,29 +194,6 @@ function extractRowRawInput(row: ParsedExcelRow) {
   };
 }
 
-function buildErrorReportFileName(now: Date = new Date()): string {
-  const shanghaiMs = now.getTime() + 8 * 60 * 60 * 1000;
-  const shifted = new Date(shanghaiMs);
-  const stamp = [
-    shifted.getUTCFullYear(),
-    String(shifted.getUTCMonth() + 1).padStart(2, "0"),
-    String(shifted.getUTCDate()).padStart(2, "0"),
-    "_",
-    String(shifted.getUTCHours()).padStart(2, "0"),
-    String(shifted.getUTCMinutes()).padStart(2, "0"),
-    String(shifted.getUTCSeconds()).padStart(2, "0"),
-  ].join("");
-  return `用户导入错误报告_${stamp}.xlsx`;
-}
-
-function isPgUniqueViolation(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-  const pgError = error as { code?: unknown; cause?: { code?: unknown } };
-  return pgError.code === "23505" || pgError.cause?.code === "23505";
-}
-
 async function hashPasswordsInBatches(passwords: readonly string[]): Promise<string[]> {
   const results: string[] = [];
   for (let i = 0; i < passwords.length; i += PASSWORD_HASH_CONCURRENCY) {
@@ -247,21 +208,12 @@ export interface UserImportServiceDeps {
   readonly db: Database;
   readonly authzService: AuthzService;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
-  readonly objectStorage: ObjectStorageClient;
+  readonly fileStorage: FileStorageService;
 }
 
 export function createUserImportService(deps: UserImportServiceDeps) {
-  const { db, authzService, fieldCryptoKeyRing, objectStorage } = deps;
-  const fileStorageService = createFileStorageService({ db, storage: objectStorage });
-  const phoneField = createEncryptedSearchableField({
-    keyRing: fieldCryptoKeyRing,
-    blindIndexContext: "user.phone",
-    normalize: normalizePhoneNumber,
-    validate: isValidPhoneNumber,
-    invalidMessage: "请输入合法的手机号",
-    createValidationError: (message) => DomainError.badRequest(message),
-    mask: maskPhone,
-  });
+  const { db, authzService, fieldCryptoKeyRing, fileStorage } = deps;
+  const phoneField = createUserPhoneField(fieldCryptoKeyRing);
 
   return {
     async generateTemplate(actor: AuthzSnapshot): Promise<Buffer> {
@@ -630,31 +582,16 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           }
 
           if (!actor.isSuperAdmin) {
-            if (role.code === SUPER_ADMIN_ROLE_CODE) {
-              rowHasError = true;
-              pushError(
-                row.rowNumber,
-                "roleCodes",
-                roleCode,
-                "非超级管理员不能分配 super_admin 角色",
-              );
-              continue;
-            }
-
-            const detail = roleBindings.get(role.id);
-            const rolePerms = detail?.permissionCodes ?? [];
-            const roleCustomDepts =
-              role.dataScope === DATA_SCOPES.CUSTOM ? (detail?.customDeptIds ?? []) : [];
-
             try {
-              assertPermissionsWithinActorScope(actor, rolePerms);
-              if (dept) {
-                await assertDataScopeWithinActorScope(db, actor, role.dataScope, roleCustomDepts, {
-                  targetDeptId: dept.id,
-                  targetDeptPath: dept.path,
-                  targetUserId: "__new__",
-                });
-              }
+              await assertRoleGovernableByActor(db, actor, role, roleBindings.get(role.id), {
+                anchor: dept
+                  ? {
+                      targetDeptId: dept.id,
+                      targetDeptPath: dept.path,
+                      targetUserId: "__new__",
+                    }
+                  : undefined,
+              });
             } catch (err) {
               rowHasError = true;
               const reason = err instanceof Error ? err.message : "角色超出当前操作者可授予范围";
@@ -662,7 +599,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
                 row.rowNumber,
                 "roleCodes",
                 roleCode,
-                `角色「${role.name}」越权：${reason}`,
+                role.code === SUPER_ADMIN_ROLE_CODE
+                  ? reason
+                  : `角色「${role.name}」越权：${reason}`,
               );
               continue;
             }
@@ -703,8 +642,8 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         let errorReportFileId: number | null = null;
         let errorReportFileName: string | null = null;
 
-        if (objectStorage.bucket) {
-          const reportFileName = buildErrorReportFileName();
+        if (fileStorage.isConfigured) {
+          const reportFileName = buildTimestampedExcelFileName("用户导入错误报告");
           const { stream, completion } = createImportErrorReportStream({
             columns: USER_IMPORT_COLUMNS.map((col) => ({
               key: col.key,
@@ -716,7 +655,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           });
 
           const [managedFile] = await Promise.all([
-            fileStorageService.createManagedFileFromStream({
+            fileStorage.createManagedFileFromStream({
               originalName: reportFileName,
               mimeType: XLSX_MIME_TYPE,
               extension: ".xlsx",
@@ -816,7 +755,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           }
         });
       } catch (error) {
-        if (isPgUniqueViolation(error)) {
+        if (extractPgErrorCode(error) === "23505") {
           throw DomainError.conflict("导入期间检测到并发用户名或邮箱冲突，事务已整体回滚，请重试");
         }
         throw error;
@@ -845,20 +784,10 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       fileId: number,
       actor: AuthzSnapshot,
     ): Promise<FileDownloadUrlResponseDto> {
-      const [fileRow] = await db
-        .select({
-          id: schema.sysFiles.id,
-          bizType: schema.sysFiles.bizType,
-        })
-        .from(schema.sysFiles)
-        .where(eq(schema.sysFiles.id, fileId))
-        .limit(1);
-
-      if (!fileRow || fileRow.bizType !== FILE_BIZ_TYPES.IMPORT_ERROR_REPORT) {
-        throw DomainError.notFound("导入错误报告不存在");
-      }
-
-      return fileStorageService.createControlledDownloadUrl(fileId, actor);
+      return fileStorage.createControlledDownloadUrl(fileId, actor, {
+        expectedBizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+        notFoundMessage: "导入错误报告不存在",
+      });
     },
   };
 }
