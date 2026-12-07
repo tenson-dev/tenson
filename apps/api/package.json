@@ -28,6 +28,7 @@
     "bullmq": "^6.7.12",
     "cron-parser": "^5.10.7",
     "drizzle-orm": "catalog:",
+    "exceljs": "catalog:",
     "hono": "catalog:",
     "ioredis": "catalog:",
     "nodemailer": "^10.6.3",

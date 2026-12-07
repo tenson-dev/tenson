@@ -30,15 +30,18 @@ export const userItemSchema = z
   })
   .openapi("UserItem");
 
-export const userListQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+export const userExportQuerySchema = z.object({
   keyword: z.string().trim().optional(),
   phone: z.string().trim().optional(),
   deptId: z.coerce.number().int().positive().optional(),
   status: userStatusFilterSchema.optional(),
   sortBy: z.enum(["createdAt", "name", "username"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export const userListQuerySchema = userExportQuerySchema.extend({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export const userListResponseSchema = z

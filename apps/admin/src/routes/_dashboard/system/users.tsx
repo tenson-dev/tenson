@@ -8,6 +8,7 @@ import {
   type DataTableColumnDefList,
 } from "@workspace/ui/components/data-table";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -30,6 +31,11 @@ import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { formatDateTime } from "../../../lib/date";
+import {
+  buildQueryString,
+  parseContentDispositionFileName,
+  triggerBrowserBlobDownload,
+} from "../../../lib/download";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
@@ -98,6 +104,7 @@ function UsersPage() {
   );
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
@@ -107,6 +114,50 @@ function UsersPage() {
   const openCreateModal = () => {
     setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
     setCreateOpen(true);
+  };
+
+  const handleExportUsers = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const qs = buildQueryString({
+        keyword: query.keyword,
+        phone: query.phone,
+        deptId: query.deptId,
+        status: query.status,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
+      });
+      const response = await fetch(`/api/users/export${qs}`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        let errorMsg = `导出用户失败（HTTP ${response.status}）`;
+        try {
+          const payload = (await response.json()) as { message?: string };
+          if (payload.message) {
+            errorMsg = payload.message;
+          }
+        } catch {
+          // Ignore non-JSON error body.
+        }
+        toast.error(errorMsg);
+        return;
+      }
+
+      const blob = await response.blob();
+      const fileName = parseContentDispositionFileName(
+        response.headers.get("content-disposition"),
+        "用户列表.xlsx",
+      );
+      triggerBrowserBlobDownload(blob, fileName);
+      toast.success(`已开始下载「${fileName}」`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "导出用户失败，请稍后重试");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const columns: DataTableColumnDefList<UserItem> = [
@@ -269,11 +320,26 @@ function UsersPage() {
   return (
     <AdminPage
       actions={
-        <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
-          <Button onClick={openCreateModal} size="sm">
-            新增用户
-          </Button>
-        </Can>
+        <div className="flex flex-wrap items-center gap-2">
+          <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+            <Button
+              disabled={exporting}
+              onClick={() => {
+                void handleExportUsers();
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {exporting ? "导出中..." : "导出 Excel"}
+            </Button>
+          </Can>
+          <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
+            <Button onClick={openCreateModal} size="sm" type="button">
+              新增用户
+            </Button>
+          </Can>
+        </div>
       }
       description="读写全链路强制受五级 Data Scope 隔离保护；选中左侧部门自动包含其全部子部门，筛选条件持久化在 URL 中。"
       title="用户管理"

@@ -36,15 +36,18 @@ import {
 import type { SessionGovernanceService } from "../sessions/service";
 import type { UserItemDto } from "./schema";
 
-export interface ListUsersInput {
-  page: number;
-  pageSize: number;
+export interface UserFilterInput {
   keyword?: string;
   phone?: string;
   deptId?: number;
   status?: "active" | "disabled";
   sortBy: "createdAt" | "name" | "username";
   sortOrder: "asc" | "desc";
+}
+
+export interface ListUsersInput extends UserFilterInput {
+  page: number;
+  pageSize: number;
 }
 
 export interface CreateUserInput {
@@ -305,66 +308,80 @@ export function createUserService(
     return { id: dept.id, path: dept.path };
   }
 
+  async function resolveUserFilterQuery(
+    input: UserFilterInput,
+    actor: AuthzSnapshot,
+  ): Promise<{ empty: true } | { empty: false; whereClause: SQL | undefined; orderExpr: SQL }> {
+    const conditions: SQL[] = [];
+
+    const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
+    if (scopeFilter) {
+      conditions.push(scopeFilter);
+    }
+
+    if (input.deptId !== undefined) {
+      const deptFilter = await resolveDeptSubtreeFilter(db, schema.user.deptId, input.deptId);
+      if (!deptFilter) {
+        return { empty: true };
+      }
+      conditions.push(deptFilter);
+    }
+
+    if (input.phone && input.phone.trim().length > 0) {
+      const phoneHash = phoneField.blindIndex(input.phone);
+      if (!phoneHash) {
+        return { empty: true };
+      }
+      conditions.push(eq(schema.user.phoneHash, phoneHash));
+    }
+
+    if (input.keyword && input.keyword.trim().length > 0) {
+      const trimmedKeyword = input.keyword.trim();
+      const pattern = toContainsLikePattern(trimmedKeyword);
+      const keywordBranches: SQL[] = [
+        ilike(schema.user.username, pattern),
+        ilike(schema.user.name, pattern),
+        ilike(schema.user.email, pattern),
+      ];
+      const keywordPhoneHash = phoneField.blindIndex(trimmedKeyword);
+      if (keywordPhoneHash) {
+        keywordBranches.push(eq(schema.user.phoneHash, keywordPhoneHash));
+      }
+      const keywordCond = or(...keywordBranches);
+      if (keywordCond) {
+        conditions.push(keywordCond);
+      }
+    }
+
+    if (input.status === "disabled") {
+      conditions.push(eq(schema.user.banned, true));
+    } else if (input.status === "active") {
+      const activeCond = or(eq(schema.user.banned, false), isNull(schema.user.banned));
+      if (activeCond) {
+        conditions.push(activeCond);
+      }
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const sortColumn =
+      input.sortBy === "name"
+        ? schema.user.name
+        : input.sortBy === "username"
+          ? schema.user.username
+          : schema.user.createdAt;
+    const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+
+    return { empty: false, whereClause, orderExpr };
+  }
+
   return {
     async list(input: ListUsersInput, actor: AuthzSnapshot) {
-      const conditions: SQL[] = [];
-
-      const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
-      if (scopeFilter) {
-        conditions.push(scopeFilter);
+      const resolved = await resolveUserFilterQuery(input, actor);
+      if (resolved.empty) {
+        return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
       }
 
-      if (input.deptId !== undefined) {
-        const deptFilter = await resolveDeptSubtreeFilter(db, schema.user.deptId, input.deptId);
-        if (!deptFilter) {
-          return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
-        }
-        conditions.push(deptFilter);
-      }
-
-      if (input.phone && input.phone.trim().length > 0) {
-        const phoneHash = phoneField.blindIndex(input.phone);
-        if (!phoneHash) {
-          return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
-        }
-        conditions.push(eq(schema.user.phoneHash, phoneHash));
-      }
-
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const trimmedKeyword = input.keyword.trim();
-        const pattern = toContainsLikePattern(trimmedKeyword);
-        const keywordBranches: SQL[] = [
-          ilike(schema.user.username, pattern),
-          ilike(schema.user.name, pattern),
-          ilike(schema.user.email, pattern),
-        ];
-        const keywordPhoneHash = phoneField.blindIndex(trimmedKeyword);
-        if (keywordPhoneHash) {
-          keywordBranches.push(eq(schema.user.phoneHash, keywordPhoneHash));
-        }
-        const keywordCond = or(...keywordBranches);
-        if (keywordCond) {
-          conditions.push(keywordCond);
-        }
-      }
-
-      if (input.status === "disabled") {
-        conditions.push(eq(schema.user.banned, true));
-      } else if (input.status === "active") {
-        const activeCond = or(eq(schema.user.banned, false), isNull(schema.user.banned));
-        if (activeCond) {
-          conditions.push(activeCond);
-        }
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn =
-        input.sortBy === "name"
-          ? schema.user.name
-          : input.sortBy === "username"
-            ? schema.user.username
-            : schema.user.createdAt;
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+      const { whereClause, orderExpr } = resolved;
 
       const [totalResult, rows] = await Promise.all([
         db.select({ total: count() }).from(schema.user).where(whereClause),
@@ -397,6 +414,68 @@ export function createUserService(
         page: input.page,
         pageSize: input.pageSize,
       };
+    },
+
+    async countForExport(input: UserFilterInput, actor: AuthzSnapshot): Promise<number> {
+      const resolved = await resolveUserFilterQuery(input, actor);
+      if (resolved.empty) {
+        return 0;
+      }
+      const [totalResult] = await db
+        .select({ total: count() })
+        .from(schema.user)
+        .where(resolved.whereClause);
+      return Number(totalResult?.total ?? 0);
+    },
+
+    async *iterateExportBatches(
+      input: UserFilterInput,
+      actor: AuthzSnapshot,
+      options: { batchSize?: number } = {},
+    ): AsyncGenerator<readonly UserItemDto[]> {
+      const resolved = await resolveUserFilterQuery(input, actor);
+      if (resolved.empty) {
+        return;
+      }
+
+      const batchSize = Math.max(1, Math.min(options.batchSize ?? 500, 2000));
+      const { whereClause, orderExpr } = resolved;
+      let offset = 0;
+
+      while (true) {
+        const rows = await db
+          .select({
+            id: schema.user.id,
+            username: schema.user.username,
+            name: schema.user.name,
+            email: schema.user.email,
+            phoneEncrypted: schema.user.phoneEncrypted,
+            deptId: schema.user.deptId,
+            deptName: schema.sysDepartments.name,
+            banned: schema.user.banned,
+            banReason: schema.user.banReason,
+            createdBy: schema.user.createdBy,
+            createdAt: schema.user.createdAt,
+            updatedAt: schema.user.updatedAt,
+          })
+          .from(schema.user)
+          .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+          .where(whereClause)
+          .orderBy(orderExpr, asc(schema.user.id))
+          .limit(batchSize)
+          .offset(offset);
+
+        if (rows.length === 0) {
+          break;
+        }
+
+        yield await hydrateUsers(rows);
+        offset += rows.length;
+
+        if (rows.length < batchSize) {
+          break;
+        }
+      }
     },
 
     async getById(id: string, actor: AuthzSnapshot): Promise<UserItemDto> {

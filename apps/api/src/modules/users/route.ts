@@ -1,6 +1,9 @@
+import { Readable } from "node:stream";
+
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
+import { DomainError } from "../../lib/errors";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -9,7 +12,20 @@ import {
   requireAuthzContext,
   toCurrentSessionDto,
 } from "../../middlewares/auth";
+import {
+  createExcelPassThroughStream,
+  DEFAULT_SYNC_EXPORT_MAX_ROWS,
+  loadExcelDictTranslatorFromDb,
+  XLSX_MIME_TYPE,
+} from "../excel";
 import { currentSessionResponseSchema } from "../sessions/schema";
+import { buildAttachmentContentDisposition } from "../storage";
+import {
+  buildUserExportFileName,
+  USER_EXPORT_COLUMNS,
+  USER_EXPORT_DICT_CODES,
+  USER_EXPORT_SHEET_NAME,
+} from "./export";
 import {
   createUserBodySchema,
   deleteUserResponseSchema,
@@ -17,6 +33,7 @@ import {
   resetUserPasswordResponseSchema,
   updateUserBodySchema,
   updateUserStatusBodySchema,
+  userExportQuerySchema,
   userIdParamSchema,
   userItemSchema,
   userListQuerySchema,
@@ -231,6 +248,69 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const actor = requireAuthzContext(c);
     const result = await service.list(query, actor);
     return c.json(result, 200);
+  });
+
+  // Binary streaming Excel export remains on a native Hono route (ADR-0002), registered before `/api/users/{id}`.
+  router.use(
+    "/api/users/export",
+    ...runtime.protect({
+      permission: PERMISSIONS.SYSTEM_USER_EXPORT,
+      rateTier: "mutation",
+      audit: "system:user:export",
+    }),
+  );
+  router.get("/api/users/export", async (c) => {
+    const parsed = userExportQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      const message = parsed.error.issues
+        .map((issue) => `${issue.path.join(".") || "query"}: ${issue.message}`)
+        .join("; ");
+      throw DomainError.badRequest(`导出筛选参数非法：${message}`);
+    }
+
+    const filters = parsed.data;
+    const actor = requireAuthzContext(c);
+    const total = await service.countForExport(filters, actor);
+
+    if (total > DEFAULT_SYNC_EXPORT_MAX_ROWS) {
+      throw DomainError.badRequest(
+        `当前匹配 ${total} 条记录，已超过同步导出上限（${DEFAULT_SYNC_EXPORT_MAX_ROWS} 条），请缩小筛选条件或等待异步导出任务接入`,
+      );
+    }
+
+    const dictTranslator = await loadExcelDictTranslatorFromDb(runtime.db, USER_EXPORT_DICT_CODES);
+    const fileName = buildUserExportFileName();
+    const { stream } = createExcelPassThroughStream({
+      sheetName: USER_EXPORT_SHEET_NAME,
+      columns: USER_EXPORT_COLUMNS,
+      batches: service.iterateExportBatches(filters, actor),
+      dictTranslator,
+    });
+
+    recordAuditDiff({
+      before: null,
+      after: {
+        mode: "sync",
+        totalRows: total,
+        fileName,
+        filters: {
+          keyword: filters.keyword ?? null,
+          hasPhoneFilter: Boolean(filters.phone),
+          deptId: filters.deptId ?? null,
+          status: filters.status ?? null,
+          sortBy: filters.sortBy,
+          sortOrder: filters.sortOrder,
+        },
+      },
+    });
+
+    const webStream = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+    return c.newResponse(webStream, 200, {
+      "Content-Type": XLSX_MIME_TYPE,
+      "Content-Disposition": buildAttachmentContentDisposition(fileName),
+      "Cache-Control": "no-store",
+      "X-Export-Total-Rows": String(total),
+    });
   });
 
   router.openapi(getUserRoute, async (c) => {

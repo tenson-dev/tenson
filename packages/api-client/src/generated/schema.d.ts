@@ -2566,14 +2566,14 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    page?: number;
-                    pageSize?: number;
                     keyword?: string;
                     phone?: string;
                     deptId?: number;
                     status?: "active" | "disabled";
                     sortBy?: "createdAt" | "name" | "username";
                     sortOrder?: "asc" | "desc";
+                    page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path?: never;
