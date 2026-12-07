@@ -7,6 +7,7 @@ import * as React from "react";
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Item renders <div>/<a> via renderElement rather than <li>.
       role="list"
       data-slot="item-group"
       className={cn(

@@ -70,6 +70,7 @@ function Field({
 }: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
   return (
     <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- FieldSet already renders <fieldset>; Field represents a single field container.
       role="group"
       data-slot="field"
       data-orientation={orientation}

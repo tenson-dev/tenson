@@ -55,6 +55,7 @@ function BreadcrumbPage({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="breadcrumb-page"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- WAI-ARIA breadcrumb current page uses a non-interactive <span role="link" aria-disabled="true">.
       role="link"
       aria-disabled="true"
       aria-current="page"

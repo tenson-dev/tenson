@@ -8,6 +8,7 @@ function Spinner({ className, ...props }: Omit<React.ComponentProps<"svg">, "str
       icon={Loading03Icon}
       strokeWidth={2}
       data-slot="spinner"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Spinner forwards ComponentProps<"svg">; <output> cannot accept SVG props.
       role="status"
       aria-label="Loading"
       className={cn("size-4 animate-spin", className)}
