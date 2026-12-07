@@ -316,6 +316,7 @@ export interface GovernableTargetUser {
   id: string;
   username: string | null;
   name: string;
+  banned: boolean;
   snapshot: AuthzSnapshot;
 }
 
@@ -328,23 +329,44 @@ export async function verifyTargetUserGovernable(
   db: DbSelectable,
   targetUserId: string,
   actor: AuthzSnapshot,
-  options: { isImpersonation?: boolean } = {},
+  options: {
+    isImpersonation?: boolean;
+    knownTargetUser?: {
+      id: string;
+      username: string | null;
+      name: string;
+      banned: boolean;
+    };
+    skipScopeCheck?: boolean;
+  } = {},
 ): Promise<GovernableTargetUser> {
-  const [targetUser] = await db
-    .select({
-      id: schema.user.id,
-      username: schema.user.username,
-      name: schema.user.name,
-    })
-    .from(schema.user)
-    .where(eq(schema.user.id, targetUserId))
-    .limit(1);
-
+  let targetUser = options.knownTargetUser;
   if (!targetUser) {
-    throw DomainError.notFound("用户不存在");
+    const [row] = await db
+      .select({
+        id: schema.user.id,
+        username: schema.user.username,
+        name: schema.user.name,
+        banned: schema.user.banned,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.id, targetUserId))
+      .limit(1);
+
+    if (!row) {
+      throw DomainError.notFound("用户不存在");
+    }
+    targetUser = {
+      id: row.id,
+      username: row.username,
+      name: row.name,
+      banned: Boolean(row.banned),
+    };
   }
 
-  await assertUserInDataScope(db, targetUserId, actor);
+  if (!options.skipScopeCheck) {
+    await assertUserInDataScope(db, targetUserId, actor);
+  }
 
   const snapshot = await loadUserAuthzSnapshot(db, targetUserId);
   await assertCanGovernTargetUser(db, actor, snapshot, options);

@@ -51,7 +51,9 @@ const THIN_BORDER: Partial<ExcelJS.Borders> = {
   right: { style: "thin", color: { argb: "FFD1D5DB" } },
 };
 
-const FORMULA_INJECTION_PREFIX_RE = /^[=@]/;
+// Neutralize OWASP spreadsheet formula injection prefixes (including leading whitespace/control chars).
+// oxlint-disable-next-line no-control-regex -- Intentionally matches ASCII control characters to prevent Excel formula injection.
+const FORMULA_INJECTION_PREFIX_RE = /^[\s\u0000-\u001f]*[=+\-@\t\r]/;
 
 /**
  * Default phone cell masking helper shared across declarative export column configs.

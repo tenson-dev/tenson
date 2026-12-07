@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { serverMonitorResponseSchema } from "./modules/monitor/server/schema";
-import { createServerMonitorService } from "./modules/monitor/server/service";
+import {
+  createServerMonitorService,
+  normalizeDiskTelemetry,
+} from "./modules/monitor/server/service";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("Spec 06-04 — Server Monitor telemetry, throttling & RBAC", () => {
@@ -126,5 +129,71 @@ describe("Spec 06-04 — Server Monitor telemetry, throttling & RBAC", () => {
     const refreshed = await service.getSnapshot();
     expect(refreshed.cached).toBe(false);
     expect(collectCalls).toBe(2);
+  });
+
+  it("deduplicates repeated disk mount points and filters zero-size filesystems", () => {
+    const disks = normalizeDiskTelemetry([
+      {
+        fs: "/dev/disk1",
+        type: "apfs",
+        size: 1000,
+        used: 400,
+        available: 600,
+        use: 40,
+        mount: "/",
+        rw: true,
+      },
+      {
+        fs: "/dev/disk1-dup",
+        type: "apfs",
+        size: 1000,
+        used: 900,
+        available: 100,
+        use: 90,
+        mount: "/",
+        rw: true,
+      },
+      {
+        fs: "tmpfs",
+        type: "tmpfs",
+        size: 0,
+        used: 0,
+        available: 0,
+        use: 0,
+        mount: "/tmp",
+        rw: true,
+      },
+      {
+        fs: "/dev/disk2",
+        type: "ext4",
+        size: 2000,
+        used: 500,
+        available: 1500,
+        use: Number.NaN,
+        mount: "/data",
+        rw: true,
+      },
+    ]);
+
+    expect(disks).toEqual([
+      {
+        mount: "/",
+        fs: "/dev/disk1",
+        type: "apfs",
+        sizeBytes: 1000,
+        usedBytes: 400,
+        availableBytes: 600,
+        usagePercent: 40,
+      },
+      {
+        mount: "/data",
+        fs: "/dev/disk2",
+        type: "ext4",
+        sizeBytes: 2000,
+        usedBytes: 500,
+        availableBytes: 1500,
+        usagePercent: 25,
+      },
+    ]);
   });
 });

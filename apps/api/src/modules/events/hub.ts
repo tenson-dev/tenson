@@ -296,11 +296,21 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
       };
 
       const enqueueWrite = (task: () => Promise<void>) => {
-        if (closing) return;
+        if (closing || stream.aborted || stream.closed) {
+          void cleanup();
+          return;
+        }
         writeChain = writeChain
           .then(async () => {
-            if (closing) return;
+            if (closing || stream.aborted || stream.closed) {
+              await cleanup();
+              return;
+            }
             await task();
+            // Hono's `StreamingApi.write` swallows write errors internally, so inspect flags explicitly.
+            if (stream.aborted || stream.closed) {
+              await cleanup();
+            }
           })
           .catch(() => {
             void cleanup();

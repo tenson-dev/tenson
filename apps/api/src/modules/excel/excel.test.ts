@@ -145,6 +145,51 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
     expect(sheet?.getRow(4).getCell(4).value).toBe("停用");
   });
 
+  it("neutralizes OWASP formula injection prefixes (=, +, -, @, tab, CR, leading whitespace) while preserving numbers", async () => {
+    interface FormulaRow {
+      text: string;
+      amount: number;
+    }
+
+    const cases: ReadonlyArray<{ input: string; expected: string }> = [
+      { input: "=CMD|' /C calc'!A0", expected: "'=CMD|' /C calc'!A0" },
+      { input: "+1+1", expected: "'+1+1" },
+      { input: "-2+3", expected: "'-2+3" },
+      { input: "@SUM(1,2)", expected: "'@SUM(1,2)" },
+      { input: "\tplain", expected: "'\tplain" },
+      // XML 1.0 normalizes bare CR (\r) to LF (\n) when parsing .xlsx back
+      { input: "\rplain", expected: "'\nplain" },
+      { input: "  =HYPERLINK()", expected: "'  =HYPERLINK()" },
+      { input: "safe text", expected: "safe text" },
+    ];
+
+    async function* batches(): AsyncGenerator<readonly FormulaRow[]> {
+      yield cases.map(({ input }, index) => ({ text: input, amount: index - 2 }));
+    }
+
+    const buffer = await collectStreamToBuffer((stream) =>
+      streamExcelWorkbookToWritable({
+        sheetName: "安全校验",
+        columns: [
+          { key: "text", header: "文本", value: (r) => r.text },
+          { key: "amount", header: "数值", value: (r) => r.amount },
+        ],
+        batches: batches(),
+        stream,
+      }),
+    );
+
+    const parsed = new ExcelJS.Workbook();
+    await parsed.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = parsed.getWorksheet("安全校验");
+    expect(sheet?.rowCount).toBe(cases.length + 1);
+
+    for (let i = 0; i < cases.length; i++) {
+      expect(sheet?.getRow(i + 2).getCell(1).value).toBe(cases[i]?.expected);
+    }
+    expect(sheet?.getRow(2).getCell(2).value).toBe(-2);
+  });
+
   it("generates two-sheet import templates with Dictionary hints and streams rows back with Zip Bomb / row-limit guards", async () => {
     const translator = createExcelDictTranslator({
       sys_user_status: [

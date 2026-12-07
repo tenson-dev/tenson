@@ -8,6 +8,59 @@ export const DEFAULT_SERVER_TELEMETRY_TTL_MS = 4_000;
 
 type TelemetryPayload = Omit<ServerMonitorResponseDto, "cached" | "cacheTtlMs">;
 
+interface StaticHostInfo {
+  readonly cpuInfo: si.Systeminformation.CpuData;
+  readonly osInfo: si.Systeminformation.OsData;
+}
+
+let staticHostInfoPromise: Promise<StaticHostInfo> | null = null;
+
+function getStaticHostInfo(): Promise<StaticHostInfo> {
+  if (!staticHostInfoPromise) {
+    staticHostInfoPromise = Promise.all([si.cpu(), si.osInfo()])
+      .then(([cpuInfo, osInfo]) => ({ cpuInfo, osInfo }))
+      .catch((error) => {
+        staticHostInfoPromise = null;
+        throw error;
+      });
+  }
+  return staticHostInfoPromise;
+}
+
+export function normalizeDiskTelemetry(
+  fsList: readonly si.Systeminformation.FsSizeData[],
+): TelemetryPayload["disks"] {
+  const seenMounts = new Set<string>();
+  const disks: TelemetryPayload["disks"] = [];
+
+  for (const item of fsList) {
+    if (!(item.size > 0) || !item.mount || seenMounts.has(item.mount)) {
+      continue;
+    }
+    seenMounts.add(item.mount);
+    const sizeBytes = safeNonNegative(item.size);
+    const usedBytes = safeNonNegative(item.used);
+    const availableDiskBytes = safeNonNegative(item.available);
+    const usagePercent =
+      Number.isFinite(item.use) && item.use >= 0
+        ? clampPercent(item.use)
+        : sizeBytes > 0
+          ? clampPercent((usedBytes / sizeBytes) * 100)
+          : 0;
+    disks.push({
+      mount: item.mount,
+      fs: item.fs || item.mount,
+      type: item.type || "unknown",
+      sizeBytes,
+      usedBytes,
+      availableBytes: availableDiskBytes,
+      usagePercent,
+    });
+  }
+
+  return disks;
+}
+
 function clampPercent(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Number(Math.min(100, Math.max(0, value)).toFixed(2));
@@ -19,12 +72,11 @@ function safeNonNegative(value: number): number {
 }
 
 export async function collectHostTelemetry(): Promise<TelemetryPayload> {
-  const [cpuInfo, currentLoad, mem, fsList, osInfo] = await Promise.all([
-    si.cpu(),
+  const [{ cpuInfo, osInfo }, currentLoad, mem, fsList] = await Promise.all([
+    getStaticHostInfo(),
     si.currentLoad(),
     si.mem(),
     si.fsSize().catch(() => []),
-    si.osInfo(),
   ]);
 
   const memoryUsage = process.memoryUsage();
@@ -34,30 +86,7 @@ export async function collectHostTelemetry(): Promise<TelemetryPayload> {
   const availableBytes = safeNonNegative(mem.available > 0 ? mem.available : mem.free);
   const memUsagePercent = totalBytes > 0 ? clampPercent((activeOrUsedBytes / totalBytes) * 100) : 0;
 
-  const seenMounts = new Set<string>();
-  const disks = fsList
-    .filter((item) => item.size > 0 && item.mount && !seenMounts.has(item.mount))
-    .map((item) => {
-      seenMounts.add(item.mount);
-      const sizeBytes = safeNonNegative(item.size);
-      const usedBytes = safeNonNegative(item.used);
-      const availableDiskBytes = safeNonNegative(item.available);
-      const usagePercent =
-        Number.isFinite(item.use) && item.use >= 0
-          ? clampPercent(item.use)
-          : sizeBytes > 0
-            ? clampPercent((usedBytes / sizeBytes) * 100)
-            : 0;
-      return {
-        mount: item.mount,
-        fs: item.fs || item.mount,
-        type: item.type || "unknown",
-        sizeBytes,
-        usedBytes,
-        availableBytes: availableDiskBytes,
-        usagePercent,
-      };
-    });
+  const disks = normalizeDiskTelemetry(fsList);
 
   const heapTotalBytes = safeNonNegative(memoryUsage.heapTotal);
   const heapUsedBytes = safeNonNegative(memoryUsage.heapUsed);

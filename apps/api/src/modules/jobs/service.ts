@@ -307,23 +307,21 @@ export function createScheduledJobService(deps: {
 
       let created: schema.ScheduledJobRow | undefined;
       try {
-        [created] = await db.transaction(async (tx) => {
-          return tx
-            .insert(schema.sysJobs)
-            .values({
-              name: input.name,
-              jobGroup: input.jobGroup,
-              handlerKey: input.handlerKey,
-              cronExpression: normalizedCron,
-              payload: validatedPayload,
-              status: input.status,
-              retryAttempts: input.retryAttempts,
-              timeoutMs: input.timeoutMs ?? null,
-              remark: input.remark ?? null,
-              createdBy: actorUserId,
-            })
-            .returning();
-        });
+        [created] = await db
+          .insert(schema.sysJobs)
+          .values({
+            name: input.name,
+            jobGroup: input.jobGroup,
+            handlerKey: input.handlerKey,
+            cronExpression: normalizedCron,
+            payload: validatedPayload,
+            status: input.status,
+            retryAttempts: input.retryAttempts,
+            timeoutMs: input.timeoutMs ?? null,
+            remark: input.remark ?? null,
+            createdBy: actorUserId,
+          })
+          .returning();
       } catch (error) {
         if (extractPgErrorCode(error) === "23505") {
           throw DomainError.conflict(`分组「${input.jobGroup}」下已存在同名定时任务`);
@@ -437,9 +435,10 @@ export function createScheduledJobService(deps: {
     },
 
     async deleteJob(id: number) {
-      const [deleted] = await db.transaction(async (tx) => {
-        return tx.delete(schema.sysJobs).where(eq(schema.sysJobs.id, id)).returning();
-      });
+      const [deleted] = await db
+        .delete(schema.sysJobs)
+        .where(eq(schema.sysJobs.id, id))
+        .returning();
 
       if (!deleted) {
         throw DomainError.notFound("定时任务不存在");

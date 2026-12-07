@@ -273,7 +273,15 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
             },
           }),
         );
-        deleted += output.Deleted?.length ?? batch.length;
+        const realErrors = (output.Errors ?? []).filter((err) => err.Code !== "NoSuchKey");
+        if (realErrors.length > 0) {
+          const sample = realErrors
+            .slice(0, 5)
+            .map((err) => `${err.Key ?? "<unknown>"} (${err.Code ?? "Unknown"})`)
+            .join(", ");
+          throw new Error(`S3 DeleteObjects failed for ${realErrors.length} object(s): ${sample}`);
+        }
+        deleted += output.Deleted?.length ?? 0;
       }
       return deleted;
     },

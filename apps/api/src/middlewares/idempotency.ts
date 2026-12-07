@@ -189,8 +189,10 @@ export function createIdempotencyMiddleware(
     const bodyHash = hashBodyBytes(bodyBuffer);
 
     const actorScope = resolveActorScopeKey(c);
+    const parsedUrl = URL.parse(c.req.url);
+    const pathWithQuery = parsedUrl ? `${parsedUrl.pathname}${parsedUrl.search}` : c.req.path;
     const keyFingerprint = createHash("sha256")
-      .update(`${actorScope}|${method}|${c.req.path}|${idempotencyKey}`)
+      .update(`${actorScope}|${method}|${pathWithQuery}|${idempotencyKey}`)
       .digest("hex");
     const redisKey = `${REDIS_KEY_PREFIXES.idempotency}${keyFingerprint}`;
 
@@ -266,6 +268,9 @@ export function createIdempotencyMiddleware(
       }
 
       c.header("Idempotency-Replayed", "true");
+      if (existing.status === 204 || existing.status === 205 || existing.status === 304) {
+        return new Response(null, { status: existing.status, headers: c.res.headers });
+      }
       c.header("Content-Type", existing.contentType);
       return c.body(existing.body, existing.status as ContentfulStatusCode);
     }
@@ -283,13 +288,29 @@ export function createIdempotencyMiddleware(
       return undefined;
     }
 
+    const rawContentType = c.res.headers.get("content-type") ?? "";
+    const normalizedContentType = rawContentType.toLowerCase().split(";")[0]?.trim() ?? "";
+    const isNoBodyStatus = status === 204 || status === 205 || status === 304;
+    const isTextLikeContentType =
+      normalizedContentType === "" ||
+      normalizedContentType.startsWith("text/") ||
+      normalizedContentType === "application/json" ||
+      normalizedContentType.endsWith("+json") ||
+      normalizedContentType === "application/xml" ||
+      normalizedContentType.endsWith("+xml");
+
+    if (!isNoBodyStatus && !isTextLikeContentType) {
+      await releaseOwnedLock(redisKey, pendingJson);
+      return undefined;
+    }
+
     try {
-      const responseBody = await c.res.clone().text();
+      const responseBody = isNoBodyStatus ? "" : await c.res.clone().text();
       if (Buffer.byteLength(responseBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
         await releaseOwnedLock(redisKey, pendingJson);
         return undefined;
       }
-      const contentType = c.res.headers.get("content-type") ?? "application/json; charset=UTF-8";
+      const contentType = rawContentType || "application/json; charset=UTF-8";
       const completedRecord: CompletedIdempotencyRecord = {
         state: "completed",
         bodyHash,

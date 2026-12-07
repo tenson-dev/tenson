@@ -100,7 +100,7 @@ export function createConfigRuntimeReader(deps: {
 }): ConfigRuntimeReader {
   const { db, redis } = deps;
   const cache = redis
-    ? createRedisJsonCache<SystemConfigValueDto>({
+    ? createRedisJsonCache<SystemConfigValueDto | null>({
         redis,
         prefix: CONFIG_CACHE_PREFIX,
         defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
@@ -110,17 +110,7 @@ export function createConfigRuntimeReader(deps: {
       })
     : null;
 
-  async function loadRawConfigValue(rawKey: string): Promise<string | null> {
-    const normalizedKey = rawKey.trim();
-    if (!normalizedKey) return null;
-
-    if (cache) {
-      const cached = await cache.get(normalizedKey);
-      if (cached) {
-        return cached.configValue;
-      }
-    }
-
+  async function queryConfigRow(normalizedKey: string): Promise<SystemConfigValueDto | null> {
     const [row] = await db
       .select({
         configKey: schema.sysConfigs.configKey,
@@ -131,16 +121,21 @@ export function createConfigRuntimeReader(deps: {
       .from(schema.sysConfigs)
       .where(eq(schema.sysConfigs.configKey, normalizedKey))
       .limit(1);
+    return row ?? null;
+  }
 
-    if (!row) {
-      return null;
-    }
+  async function loadRawConfigValue(rawKey: string): Promise<string | null> {
+    const normalizedKey = rawKey.trim();
+    if (!normalizedKey) return null;
 
-    if (cache) {
-      await cache.set(normalizedKey, row);
-    }
+    const record = cache
+      ? await cache.getOrLoad(normalizedKey, async (key) => {
+          const row = await queryConfigRow(key);
+          return row ? { value: row } : { value: null, cache: false };
+        })
+      : await queryConfigRow(normalizedKey);
 
-    return row.configValue;
+    return record?.configValue ?? null;
   }
 
   return {

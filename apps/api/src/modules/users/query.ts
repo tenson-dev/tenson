@@ -21,6 +21,7 @@ import {
   isNull,
   lt,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 
@@ -50,6 +51,7 @@ export interface RawUserRecord {
   readonly phoneEncrypted: string | null;
   readonly deptId: number | null;
   readonly deptName: string | null;
+  readonly deptPath?: string | null;
   readonly banned: boolean | null;
   readonly banReason: string | null;
   readonly createdBy: string | null;
@@ -114,8 +116,12 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
   async function findRawUserById(
     id: string,
     source: DbSelectable = db,
-  ): Promise<RawUserRecord | null> {
-    const rows = await source
+    options: { lockForUpdate?: boolean; actor?: AuthzSnapshot } = {},
+  ): Promise<(RawUserRecord & { readonly inScope: boolean }) | null> {
+    const scopeFilter = options.actor
+      ? buildDataScopeFilter(USER_DATA_SCOPE_COLS, options.actor)
+      : undefined;
+    const baseQuery = source
       .select({
         id: schema.user.id,
         username: schema.user.username,
@@ -124,17 +130,25 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
         phoneEncrypted: schema.user.phoneEncrypted,
         deptId: schema.user.deptId,
         deptName: schema.sysDepartments.name,
+        deptPath: schema.sysDepartments.path,
         banned: schema.user.banned,
         banReason: schema.user.banReason,
         createdBy: schema.user.createdBy,
         createdAt: schema.user.createdAt,
         updatedAt: schema.user.updatedAt,
+        inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
       })
       .from(schema.user)
       .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
       .where(eq(schema.user.id, id))
       .limit(1);
-    return rows[0] ?? null;
+
+    const rows = options.lockForUpdate
+      ? await baseQuery.for("update", { of: schema.user })
+      : await baseQuery;
+    const row = rows[0];
+    if (!row) return null;
+    return { ...row, inScope: Boolean(row.inScope) };
   }
 
   async function resolveUserFilterQuery(

@@ -65,13 +65,16 @@ export type StructuredNotificationLogger = (entry: StructuredNotificationLogEntr
 
 interface ResendClientLike {
   emails: {
-    send: (payload: {
-      from: string;
-      to: string[];
-      subject: string;
-      text: string;
-      html?: string;
-    }) => Promise<{ data: { id: string } | null; error: { message: string } | null }>;
+    send: (
+      payload: {
+        from: string;
+        to: string[];
+        subject: string;
+        text: string;
+        html?: string;
+      },
+      requestOptions?: { signal?: AbortSignal },
+    ) => Promise<{ data: { id: string } | null; error: { message: string } | null }>;
   };
 }
 
@@ -159,6 +162,7 @@ function createTransportMailAdapter(params: {
   readonly logger: StructuredNotificationLogger;
   readonly dispatch: (
     message: MailMessage,
+    signal: AbortSignal,
   ) => Promise<{ ok: true; messageId?: string } | { ok: false; reason: string }>;
 }): MailNotificationAdapter {
   const { provider, timeoutMs, logger, dispatch } = params;
@@ -180,7 +184,7 @@ function createTransportMailAdapter(params: {
       try {
         const outcome = await withTimeout(
           timeoutMs,
-          () => dispatch(message),
+          (signal) => dispatch(message, signal),
           (ms) => new Error(`邮件发送超时（超过 ${ms} ms）`),
         );
         if (!outcome.ok) {
@@ -258,14 +262,17 @@ export function createMailNotificationAdapter(
       provider: "resend",
       timeoutMs,
       logger,
-      async dispatch(message) {
-        const response = await client.emails.send({
-          from,
-          to: [...message.to],
-          subject: message.subject,
-          text: message.text,
-          ...(message.html ? { html: message.html } : {}),
-        });
+      async dispatch(message, signal) {
+        const response = await client.emails.send(
+          {
+            from,
+            to: [...message.to],
+            subject: message.subject,
+            text: message.text,
+            ...(message.html ? { html: message.html } : {}),
+          },
+          { signal },
+        );
         if (response.error) {
           return { ok: false, reason: response.error.message };
         }

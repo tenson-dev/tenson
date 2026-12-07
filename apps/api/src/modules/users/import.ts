@@ -211,9 +211,525 @@ export interface UserImportServiceDeps {
   readonly fileStorage: FileStorageService;
 }
 
+interface ImportUsersInput {
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly buffer: Buffer;
+  readonly maxRows?: number;
+  readonly maxFileSizeBytes?: number;
+}
+
+interface ValidatedImportUser {
+  readonly rowNumber: number;
+  readonly username: string;
+  readonly name: string;
+  readonly email: string;
+  readonly phone: string | null;
+  readonly password: string;
+  readonly deptId: number;
+  readonly roleIds: number[];
+  readonly banned: boolean;
+}
+
+async function parseImportWorkbook(input: ImportUsersInput): Promise<readonly ParsedExcelRow[]> {
+  try {
+    validateXlsxUploadBuffer({
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      buffer: input.buffer,
+      maxSizeBytes: input.maxFileSizeBytes,
+    });
+    const parsedWorkbook = await readExcelRowsStream({
+      buffer: input.buffer,
+      requiredHeaders: USER_IMPORT_REQUIRED_HEADERS,
+      maxRows: input.maxRows,
+    });
+    return parsedWorkbook.rows;
+  } catch (error) {
+    if (error instanceof ExcelImportError) {
+      throw DomainError.badRequest(error.message);
+    }
+    throw error;
+  }
+}
+
 export function createUserImportService(deps: UserImportServiceDeps) {
   const { db, authzService, fieldCryptoKeyRing, fileStorage } = deps;
   const phoneField = createUserPhoneField(fieldCryptoKeyRing);
+
+  async function preloadImportContext(rows: readonly ParsedExcelRow[]) {
+    // Preload reference catalogs in parallel once for the entire batch
+    const [dictTranslator, deptRows, roleRows] = await Promise.all([
+      loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES),
+      db
+        .select({
+          id: schema.sysDepartments.id,
+          name: schema.sysDepartments.name,
+          path: schema.sysDepartments.path,
+          status: schema.sysDepartments.status,
+        })
+        .from(schema.sysDepartments),
+      db
+        .select({
+          id: schema.sysRoles.id,
+          code: schema.sysRoles.code,
+          name: schema.sysRoles.name,
+          dataScope: schema.sysRoles.dataScope,
+        })
+        .from(schema.sysRoles),
+    ]);
+
+    const deptById = new Map(deptRows.map((d) => [d.id, d]));
+    const deptsByName = Map.groupBy(deptRows, (d) => d.name.trim().toLowerCase());
+    const roleByCode = new Map(roleRows.map((r) => [r.code.trim().toLowerCase(), r]));
+
+    // Collect normalized candidate usernames/emails for one batched DB duplicate lookup
+    const candidateUsernames = new Set<string>();
+    const candidateEmails = new Set<string>();
+    for (const row of rows) {
+      const raw = extractRowRawInput(row);
+      if (raw.username.trim()) candidateUsernames.add(raw.username.trim().toLowerCase());
+      if (raw.email.trim()) candidateEmails.add(raw.email.trim().toLowerCase());
+    }
+
+    const [roleBindings, existingUsernameRows, existingEmailRows] = await Promise.all([
+      loadRoleBindingsByRoleId(
+        db,
+        roleRows.map((r) => r.id),
+      ),
+      candidateUsernames.size > 0
+        ? db
+            .select({ username: schema.user.username })
+            .from(schema.user)
+            .where(inArray(schema.user.username, Array.from(candidateUsernames)))
+        : Promise.resolve([]),
+      candidateEmails.size > 0
+        ? db
+            .select({ email: schema.user.email })
+            .from(schema.user)
+            .where(inArray(schema.user.email, Array.from(candidateEmails)))
+        : Promise.resolve([]),
+    ]);
+
+    const existingUsernames = new Set(
+      existingUsernameRows
+        .map((r) => r.username?.toLowerCase())
+        .filter((v): v is string => Boolean(v)),
+    );
+    const existingEmails = new Set(existingEmailRows.map((r) => r.email.toLowerCase()));
+
+    return {
+      dictTranslator,
+      deptById,
+      deptsByName,
+      roleByCode,
+      roleBindings,
+      existingUsernames,
+      existingEmails,
+    };
+  }
+
+  async function validateImportRows(
+    rows: readonly ParsedExcelRow[],
+    context: Awaited<ReturnType<typeof preloadImportContext>>,
+    actor: AuthzSnapshot,
+  ) {
+    const {
+      dictTranslator,
+      deptById,
+      deptsByName,
+      roleByCode,
+      roleBindings,
+      existingUsernames,
+      existingEmails,
+    } = context;
+
+    const seenUsernameRow = new Map<string, number>();
+    const seenEmailRow = new Map<string, number>();
+    const deptScopeCache = new Map<number, boolean>();
+    const roleGovernableCache = new Map<string, string | null>();
+
+    const allErrors: UserImportRowError[] = [];
+    const rowErrorsMap = new Map<number, string[]>();
+    const validatedUsers: ValidatedImportUser[] = [];
+
+    const pushError = (rowNumber: number, field: string, value: string, message: string): void => {
+      const fieldMeta = HEADER_TO_FIELD_MAP.get(field) ?? { key: field, header: field };
+      const safeValue = field === "password" ? (value ? "******" : "") : value.slice(0, 120);
+      allErrors.push({
+        rowNumber,
+        field: fieldMeta.key,
+        fieldLabel: fieldMeta.header,
+        value: safeValue,
+        message,
+      });
+      const list = rowErrorsMap.get(rowNumber) ?? [];
+      list.push(`[${fieldMeta.header}] ${message}`);
+      rowErrorsMap.set(rowNumber, list);
+    };
+
+    for (const row of rows) {
+      const raw = extractRowRawInput(row);
+      const parsed = userImportRowSchema.safeParse(raw);
+      let rowHasError = false;
+
+      if (!parsed.success) {
+        rowHasError = true;
+        for (const issue of parsed.error.issues) {
+          const key = String(issue.path[0] ?? "row");
+          const rawVal = key in raw ? String(raw[key as keyof typeof raw] ?? "") : "";
+          pushError(row.rowNumber, key, rawVal, issue.message);
+        }
+      }
+
+      // Validate status via Dictionary reverse lookup even if other fields had issues
+      let banned = false;
+      if (raw.statusRaw.trim().length > 0) {
+        const dictLookup = dictTranslator.toValue(DICT_CODES.USER_STATUS, raw.statusRaw);
+        if (!dictLookup.ok) {
+          rowHasError = true;
+          const allowedText =
+            dictLookup.allowedLabels.length > 0
+              ? `可选值：${dictLookup.allowedLabels.join(" / ")}`
+              : "字典未配置可用项";
+          pushError(
+            row.rowNumber,
+            "status",
+            raw.statusRaw,
+            `无效的用户状态「${raw.statusRaw}」（${allowedText}）`,
+          );
+        } else if (dictLookup.value === "disabled") {
+          banned = true;
+        } else if (dictLookup.value !== "active") {
+          rowHasError = true;
+          pushError(
+            row.rowNumber,
+            "status",
+            raw.statusRaw,
+            `不支持的用户状态编码「${dictLookup.value}」`,
+          );
+        }
+      }
+
+      if (!parsed.success) {
+        continue;
+      }
+
+      const data = parsed.data;
+
+      // Intra-file & DB duplicate checks for username and email
+      const firstUsernameRow = seenUsernameRow.get(data.username);
+      if (firstUsernameRow !== undefined) {
+        rowHasError = true;
+        pushError(
+          row.rowNumber,
+          "username",
+          data.username,
+          `用户名与第 ${firstUsernameRow} 行重复`,
+        );
+      } else {
+        seenUsernameRow.set(data.username, row.rowNumber);
+        if (existingUsernames.has(data.username)) {
+          rowHasError = true;
+          pushError(row.rowNumber, "username", data.username, `用户名「${data.username}」已存在`);
+        }
+      }
+
+      const firstEmailRow = seenEmailRow.get(data.email);
+      if (firstEmailRow !== undefined) {
+        rowHasError = true;
+        pushError(row.rowNumber, "email", data.email, `邮箱与第 ${firstEmailRow} 行重复`);
+      } else {
+        seenEmailRow.set(data.email, row.rowNumber);
+        if (existingEmails.has(data.email)) {
+          rowHasError = true;
+          pushError(row.rowNumber, "email", data.email, `邮箱「${data.email}」已存在`);
+        }
+      }
+
+      // Department resolution (by numeric ID or unique name) & Data Scope guard
+      const trimmedDeptInput = data.dept.trim();
+      let dept = /^\d+$/.test(trimmedDeptInput)
+        ? deptById.get(Number(trimmedDeptInput))
+        : undefined;
+      let deptAmbiguous = false;
+
+      if (!dept) {
+        const matches = deptsByName.get(trimmedDeptInput.toLowerCase()) ?? [];
+        if (matches.length === 1) {
+          dept = matches[0];
+        } else if (matches.length > 1) {
+          deptAmbiguous = true;
+        }
+      }
+
+      if (deptAmbiguous) {
+        rowHasError = true;
+        pushError(
+          row.rowNumber,
+          "dept",
+          data.dept,
+          `部门名称「${data.dept}」存在多个同名部门，请改用具体部门 ID`,
+        );
+      } else if (!dept) {
+        rowHasError = true;
+        pushError(row.rowNumber, "dept", data.dept, `部门「${data.dept}」不存在`);
+      } else if (dept.status === "disabled") {
+        rowHasError = true;
+        pushError(
+          row.rowNumber,
+          "dept",
+          data.dept,
+          `部门「${dept.name}（ID: ${dept.id}）」已停用，无法分配用户`,
+        );
+      } else {
+        let allowed = deptScopeCache.get(dept.id);
+        if (allowed === undefined) {
+          allowed = await isDeptInDataScope(db, actor, dept.id, { allowOwnDeptForSelf: true });
+          deptScopeCache.set(dept.id, allowed);
+        }
+        if (!allowed) {
+          rowHasError = true;
+          pushError(
+            row.rowNumber,
+            "dept",
+            data.dept,
+            `目标部门「${dept.name}（ID: ${dept.id}）」超出您的数据范围`,
+          );
+        }
+      }
+
+      // Role resolution & anti-privilege-escalation guard
+      const resolvedRoleIds: number[] = [];
+      for (const roleCode of data.roleCodes) {
+        const role = roleByCode.get(roleCode.toLowerCase());
+        if (!role) {
+          rowHasError = true;
+          pushError(row.rowNumber, "roleCodes", roleCode, `角色编码「${roleCode}」不存在`);
+          continue;
+        }
+
+        if (!actor.isSuperAdmin) {
+          const cacheKey = `${role.id}:${dept?.id ?? "none"}`;
+          let denialReason = roleGovernableCache.get(cacheKey);
+          if (denialReason === undefined) {
+            try {
+              await assertRoleGovernableByActor(db, actor, role, roleBindings.get(role.id), {
+                anchor: dept
+                  ? {
+                      targetDeptId: dept.id,
+                      targetDeptPath: dept.path,
+                      targetUserId: "__new__",
+                    }
+                  : undefined,
+              });
+              denialReason = null;
+            } catch (err) {
+              denialReason = err instanceof Error ? err.message : "角色超出当前操作者可授予范围";
+            }
+            roleGovernableCache.set(cacheKey, denialReason);
+          }
+
+          if (denialReason !== null) {
+            rowHasError = true;
+            pushError(
+              row.rowNumber,
+              "roleCodes",
+              roleCode,
+              role.code === SUPER_ADMIN_ROLE_CODE
+                ? denialReason
+                : `角色「${role.name}」越权：${denialReason}`,
+            );
+            continue;
+          }
+        }
+
+        resolvedRoleIds.push(role.id);
+      }
+
+      if (!rowHasError && dept) {
+        validatedUsers.push({
+          rowNumber: row.rowNumber,
+          username: data.username,
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          password: data.password,
+          deptId: dept.id,
+          roleIds: resolvedRoleIds,
+          banned,
+        });
+      }
+    }
+
+    return { validatedUsers, allErrors, rowErrorsMap };
+  }
+
+  async function emitImportValidationFailure(
+    input: ImportUsersInput,
+    rows: readonly ParsedExcelRow[],
+    allErrors: readonly UserImportRowError[],
+    rowErrorsMap: ReadonlyMap<number, string[]>,
+    actor: AuthzSnapshot & { readonly deptId: number },
+  ): Promise<UserImportExecutionResult> {
+    const failedRows: FailedImportRowRecord[] = [];
+    for (const row of rows) {
+      const reasons = rowErrorsMap.get(row.rowNumber);
+      if (reasons && reasons.length > 0) {
+        failedRows.push({
+          rowNumber: row.rowNumber,
+          cells: row.cells,
+          errorSummary: reasons.join("；"),
+        });
+      }
+    }
+
+    let errorReportFileId: number | null = null;
+    let errorReportFileName: string | null = null;
+
+    if (fileStorage.isConfigured) {
+      const reportFileName = buildTimestampedExcelFileName("用户导入错误报告");
+      const { stream, completion } = createImportErrorReportStream({
+        columns: USER_IMPORT_COLUMNS.map((col) => ({
+          key: col.key,
+          header: col.header,
+          width: col.width,
+          sanitizeValue: col.key === "password" ? (v) => (v ? "******" : "") : undefined,
+        })),
+        failedRows,
+      });
+
+      const [managedFile] = await Promise.all([
+        fileStorage.createManagedFileFromStream({
+          originalName: reportFileName,
+          mimeType: XLSX_MIME_TYPE,
+          extension: ".xlsx",
+          bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+          deptId: actor.deptId,
+          createdBy: actor.userId,
+          expiresAt: new Date(Date.now() + ERROR_REPORT_TTL_MS),
+          body: stream,
+        }),
+        completion,
+      ]);
+
+      errorReportFileId = managedFile.id;
+      errorReportFileName = managedFile.originalName;
+    }
+
+    recordAuditDiff({
+      before: null,
+      after: {
+        status: "validation_failed",
+        fileName: input.fileName,
+        totalRows: rows.length,
+        failedRowCount: failedRows.length,
+        errorCount: allErrors.length,
+        errorReportFileId,
+      },
+    });
+
+    return {
+      ok: false,
+      totalRows: rows.length,
+      failedRowCount: failedRows.length,
+      errorCount: allErrors.length,
+      errors: allErrors.slice(0, MAX_INLINE_ERRORS),
+      errorsTruncated: allErrors.length > MAX_INLINE_ERRORS,
+      errorReportFileId,
+      errorReportFileName,
+    };
+  }
+
+  async function persistValidatedImportUsers(
+    validatedUsers: readonly ValidatedImportUser[],
+    input: ImportUsersInput,
+    totalRows: number,
+    actor: AuthzSnapshot,
+  ): Promise<UserImportExecutionResult> {
+    // Prepare password hashes and encrypted phones outside DB transaction
+    const passwordHashes = await hashPasswordsInBatches(
+      validatedUsers.map((item) => item.password),
+    );
+    const now = new Date();
+
+    const preparedUsers = validatedUsers.map((item, idx) => {
+      const userId = randomUUID();
+      const sealedPhone = phoneField.seal(item.phone);
+      return {
+        userId,
+        userRow: {
+          id: userId,
+          name: item.name,
+          email: item.email,
+          emailVerified: true,
+          username: item.username,
+          displayUsername: item.username,
+          role: "user",
+          banned: item.banned,
+          banReason: item.banned ? "批量导入初始停用" : null,
+          deptId: item.deptId,
+          phoneEncrypted: sealedPhone.encrypted,
+          phoneHash: sealedPhone.hash,
+          createdBy: actor.userId,
+          createdAt: now,
+          updatedAt: now,
+        },
+        accountRow: {
+          id: randomUUID(),
+          accountId: userId,
+          providerId: "credential",
+          userId,
+          password: passwordHashes[idx]!,
+          createdAt: now,
+          updatedAt: now,
+        },
+        roleBindings: item.roleIds.map((roleId) => ({
+          userId,
+          roleId,
+        })),
+      };
+    });
+
+    try {
+      await authzService.withTransaction(async (tx) => {
+        for (let i = 0; i < preparedUsers.length; i += USER_INSERT_CHUNK_SIZE) {
+          const chunk = preparedUsers.slice(i, i + USER_INSERT_CHUNK_SIZE);
+          await tx.insert(schema.user).values(chunk.map((item) => item.userRow));
+          await tx.insert(schema.account).values(chunk.map((item) => item.accountRow));
+        }
+
+        const allRoleRows = preparedUsers.flatMap((item) => item.roleBindings);
+        for (let i = 0; i < allRoleRows.length; i += ROLE_INSERT_CHUNK_SIZE) {
+          const chunk = allRoleRows.slice(i, i + ROLE_INSERT_CHUNK_SIZE);
+          await tx.insert(schema.sysUserRoles).values(chunk);
+        }
+      });
+    } catch (error) {
+      if (extractPgErrorCode(error) === "23505") {
+        throw DomainError.conflict("导入期间检测到并发用户名或邮箱冲突，事务已整体回滚，请重试");
+      }
+      throw error;
+    }
+
+    // Audit Log records only safe summary (never plaintext passwords or unmasked phones)
+    recordAuditDiff({
+      before: null,
+      after: {
+        status: "succeeded",
+        fileName: input.fileName,
+        totalRows,
+        importedCount: preparedUsers.length,
+        usernamesSample: validatedUsers.slice(0, 20).map((u) => u.username),
+      },
+    });
+
+    return {
+      ok: true,
+      totalRows,
+      importedCount: preparedUsers.length,
+    };
+  }
 
   return {
     async generateTemplate(actor: AuthzSnapshot): Promise<Buffer> {
@@ -296,482 +812,28 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     },
 
     async importUsersFromXlsx(
-      input: {
-        readonly fileName: string;
-        readonly mimeType: string;
-        readonly buffer: Buffer;
-        readonly maxRows?: number;
-        readonly maxFileSizeBytes?: number;
-      },
+      input: ImportUsersInput,
       actor: AuthzSnapshot,
     ): Promise<UserImportExecutionResult> {
       if (actor.deptId === null) {
         throw DomainError.forbidden("当前用户未绑定所属部门，无法执行批量导入");
       }
+      const scopedActor = { ...actor, deptId: actor.deptId };
 
-      let parsedWorkbook;
-      try {
-        validateXlsxUploadBuffer({
-          fileName: input.fileName,
-          mimeType: input.mimeType,
-          buffer: input.buffer,
-          maxSizeBytes: input.maxFileSizeBytes,
-        });
-        parsedWorkbook = await readExcelRowsStream({
-          buffer: input.buffer,
-          requiredHeaders: USER_IMPORT_REQUIRED_HEADERS,
-          maxRows: input.maxRows,
-        });
-      } catch (error) {
-        if (error instanceof ExcelImportError) {
-          throw DomainError.badRequest(error.message);
-        }
-        throw error;
-      }
-
-      const rows = parsedWorkbook.rows;
-
-      // Preload reference catalogs in parallel once for the entire batch
-      const [dictTranslator, deptRows, roleRows] = await Promise.all([
-        loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES),
-        db
-          .select({
-            id: schema.sysDepartments.id,
-            name: schema.sysDepartments.name,
-            path: schema.sysDepartments.path,
-            status: schema.sysDepartments.status,
-          })
-          .from(schema.sysDepartments),
-        db
-          .select({
-            id: schema.sysRoles.id,
-            code: schema.sysRoles.code,
-            name: schema.sysRoles.name,
-            dataScope: schema.sysRoles.dataScope,
-          })
-          .from(schema.sysRoles),
-      ]);
-
-      const deptById = new Map(deptRows.map((d) => [d.id, d]));
-      const deptsByName = Map.groupBy(deptRows, (d) => d.name.trim().toLowerCase());
-      const roleByCode = new Map(roleRows.map((r) => [r.code.trim().toLowerCase(), r]));
-      const roleBindings = await loadRoleBindingsByRoleId(
-        db,
-        roleRows.map((r) => r.id),
+      const rows = await parseImportWorkbook(input);
+      const context = await preloadImportContext(rows);
+      const { validatedUsers, allErrors, rowErrorsMap } = await validateImportRows(
+        rows,
+        context,
+        scopedActor,
       );
-
-      // Collect normalized candidate usernames/emails for one batched DB duplicate lookup
-      const candidateUsernames = new Set<string>();
-      const candidateEmails = new Set<string>();
-      for (const row of rows) {
-        const raw = extractRowRawInput(row);
-        if (raw.username.trim()) candidateUsernames.add(raw.username.trim().toLowerCase());
-        if (raw.email.trim()) candidateEmails.add(raw.email.trim().toLowerCase());
-      }
-
-      const [existingUsernameRows, existingEmailRows] = await Promise.all([
-        candidateUsernames.size > 0
-          ? db
-              .select({ username: schema.user.username })
-              .from(schema.user)
-              .where(inArray(schema.user.username, Array.from(candidateUsernames)))
-          : Promise.resolve([]),
-        candidateEmails.size > 0
-          ? db
-              .select({ email: schema.user.email })
-              .from(schema.user)
-              .where(inArray(schema.user.email, Array.from(candidateEmails)))
-          : Promise.resolve([]),
-      ]);
-
-      const existingUsernames = new Set(
-        existingUsernameRows
-          .map((r) => r.username?.toLowerCase())
-          .filter((v): v is string => Boolean(v)),
-      );
-      const existingEmails = new Set(existingEmailRows.map((r) => r.email.toLowerCase()));
-
-      const seenUsernameRow = new Map<string, number>();
-      const seenEmailRow = new Map<string, number>();
-      const deptScopeCache = new Map<number, boolean>();
-
-      const allErrors: UserImportRowError[] = [];
-      const rowErrorsMap = new Map<number, string[]>();
-
-      const pushError = (
-        rowNumber: number,
-        field: string,
-        value: string,
-        message: string,
-      ): void => {
-        const fieldMeta = HEADER_TO_FIELD_MAP.get(field) ?? { key: field, header: field };
-        const safeValue = field === "password" ? (value ? "******" : "") : value.slice(0, 120);
-        allErrors.push({
-          rowNumber,
-          field: fieldMeta.key,
-          fieldLabel: fieldMeta.header,
-          value: safeValue,
-          message,
-        });
-        const list = rowErrorsMap.get(rowNumber) ?? [];
-        list.push(`[${fieldMeta.header}] ${message}`);
-        rowErrorsMap.set(rowNumber, list);
-      };
-
-      interface ValidatedImportUser {
-        readonly rowNumber: number;
-        readonly username: string;
-        readonly name: string;
-        readonly email: string;
-        readonly phone: string | null;
-        readonly password: string;
-        readonly deptId: number;
-        readonly roleIds: number[];
-        readonly banned: boolean;
-      }
-
-      const validatedUsers: ValidatedImportUser[] = [];
-
-      for (const row of rows) {
-        const raw = extractRowRawInput(row);
-        const parsed = userImportRowSchema.safeParse(raw);
-        let rowHasError = false;
-
-        if (!parsed.success) {
-          rowHasError = true;
-          for (const issue of parsed.error.issues) {
-            const key = String(issue.path[0] ?? "row");
-            const rawVal = key in raw ? String(raw[key as keyof typeof raw] ?? "") : "";
-            pushError(row.rowNumber, key, rawVal, issue.message);
-          }
-        }
-
-        // Validate status via Dictionary reverse lookup even if other fields had issues
-        let banned = false;
-        if (raw.statusRaw.trim().length > 0) {
-          const dictLookup = dictTranslator.toValue(DICT_CODES.USER_STATUS, raw.statusRaw);
-          if (!dictLookup.ok) {
-            rowHasError = true;
-            const allowedText =
-              dictLookup.allowedLabels.length > 0
-                ? `可选值：${dictLookup.allowedLabels.join(" / ")}`
-                : "字典未配置可用项";
-            pushError(
-              row.rowNumber,
-              "status",
-              raw.statusRaw,
-              `无效的用户状态「${raw.statusRaw}」（${allowedText}）`,
-            );
-          } else if (dictLookup.value === "disabled") {
-            banned = true;
-          } else if (dictLookup.value !== "active") {
-            rowHasError = true;
-            pushError(
-              row.rowNumber,
-              "status",
-              raw.statusRaw,
-              `不支持的用户状态编码「${dictLookup.value}」`,
-            );
-          }
-        }
-
-        if (!parsed.success) {
-          // Also check obvious username/email/dept/role issues when non-empty for complete feedback
-          continue;
-        }
-
-        const data = parsed.data;
-
-        // Intra-file & DB duplicate checks for username and email
-        const firstUsernameRow = seenUsernameRow.get(data.username);
-        if (firstUsernameRow !== undefined) {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "username",
-            data.username,
-            `用户名与第 ${firstUsernameRow} 行重复`,
-          );
-        } else {
-          seenUsernameRow.set(data.username, row.rowNumber);
-          if (existingUsernames.has(data.username)) {
-            rowHasError = true;
-            pushError(row.rowNumber, "username", data.username, `用户名「${data.username}」已存在`);
-          }
-        }
-
-        const firstEmailRow = seenEmailRow.get(data.email);
-        if (firstEmailRow !== undefined) {
-          rowHasError = true;
-          pushError(row.rowNumber, "email", data.email, `邮箱与第 ${firstEmailRow} 行重复`);
-        } else {
-          seenEmailRow.set(data.email, row.rowNumber);
-          if (existingEmails.has(data.email)) {
-            rowHasError = true;
-            pushError(row.rowNumber, "email", data.email, `邮箱「${data.email}」已存在`);
-          }
-        }
-
-        // Department resolution (by numeric ID or unique name) & Data Scope guard
-        const trimmedDeptInput = data.dept.trim();
-        let dept: (typeof deptRows)[number] | undefined;
-        let deptAmbiguous = false;
-
-        if (/^\d+$/.test(trimmedDeptInput)) {
-          dept = deptById.get(Number(trimmedDeptInput));
-        }
-        if (!dept) {
-          const matches = deptsByName.get(trimmedDeptInput.toLowerCase()) ?? [];
-          if (matches.length === 1) {
-            dept = matches[0];
-          } else if (matches.length > 1) {
-            deptAmbiguous = true;
-          }
-        }
-
-        if (deptAmbiguous) {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "dept",
-            data.dept,
-            `部门名称「${data.dept}」存在多个同名部门，请改用具体部门 ID`,
-          );
-        } else if (!dept) {
-          rowHasError = true;
-          pushError(row.rowNumber, "dept", data.dept, `部门「${data.dept}」不存在`);
-        } else if (dept.status === "disabled") {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "dept",
-            data.dept,
-            `部门「${dept.name}（ID: ${dept.id}）」已停用，无法分配用户`,
-          );
-        } else {
-          let allowed = deptScopeCache.get(dept.id);
-          if (allowed === undefined) {
-            allowed = await isDeptInDataScope(db, actor, dept.id, { allowOwnDeptForSelf: true });
-            deptScopeCache.set(dept.id, allowed);
-          }
-          if (!allowed) {
-            rowHasError = true;
-            pushError(
-              row.rowNumber,
-              "dept",
-              data.dept,
-              `目标部门「${dept.name}（ID: ${dept.id}）」超出您的数据范围`,
-            );
-          }
-        }
-
-        // Role resolution & anti-privilege-escalation guard
-        const resolvedRoleIds: number[] = [];
-        for (const roleCode of data.roleCodes) {
-          const role = roleByCode.get(roleCode.toLowerCase());
-          if (!role) {
-            rowHasError = true;
-            pushError(row.rowNumber, "roleCodes", roleCode, `角色编码「${roleCode}」不存在`);
-            continue;
-          }
-
-          if (!actor.isSuperAdmin) {
-            try {
-              await assertRoleGovernableByActor(db, actor, role, roleBindings.get(role.id), {
-                anchor: dept
-                  ? {
-                      targetDeptId: dept.id,
-                      targetDeptPath: dept.path,
-                      targetUserId: "__new__",
-                    }
-                  : undefined,
-              });
-            } catch (err) {
-              rowHasError = true;
-              const reason = err instanceof Error ? err.message : "角色超出当前操作者可授予范围";
-              pushError(
-                row.rowNumber,
-                "roleCodes",
-                roleCode,
-                role.code === SUPER_ADMIN_ROLE_CODE
-                  ? reason
-                  : `角色「${role.name}」越权：${reason}`,
-              );
-              continue;
-            }
-          }
-
-          resolvedRoleIds.push(role.id);
-        }
-
-        if (!rowHasError && dept) {
-          validatedUsers.push({
-            rowNumber: row.rowNumber,
-            username: data.username,
-            name: data.name,
-            email: data.email,
-            phone: data.phone,
-            password: data.password,
-            deptId: dept.id,
-            roleIds: resolvedRoleIds,
-            banned,
-          });
-        }
-      }
 
       // Atomic validation gate: if ANY row failed, write ZERO users and emit downloadable .xlsx report
       if (allErrors.length > 0) {
-        const failedRows: FailedImportRowRecord[] = [];
-        for (const row of rows) {
-          const reasons = rowErrorsMap.get(row.rowNumber);
-          if (reasons && reasons.length > 0) {
-            failedRows.push({
-              rowNumber: row.rowNumber,
-              cells: row.cells,
-              errorSummary: reasons.join("；"),
-            });
-          }
-        }
-
-        let errorReportFileId: number | null = null;
-        let errorReportFileName: string | null = null;
-
-        if (fileStorage.isConfigured) {
-          const reportFileName = buildTimestampedExcelFileName("用户导入错误报告");
-          const { stream, completion } = createImportErrorReportStream({
-            columns: USER_IMPORT_COLUMNS.map((col) => ({
-              key: col.key,
-              header: col.header,
-              width: col.width,
-              sanitizeValue: col.key === "password" ? (v) => (v ? "******" : "") : undefined,
-            })),
-            failedRows,
-          });
-
-          const [managedFile] = await Promise.all([
-            fileStorage.createManagedFileFromStream({
-              originalName: reportFileName,
-              mimeType: XLSX_MIME_TYPE,
-              extension: ".xlsx",
-              bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
-              deptId: actor.deptId,
-              createdBy: actor.userId,
-              expiresAt: new Date(Date.now() + ERROR_REPORT_TTL_MS),
-              body: stream,
-            }),
-            completion,
-          ]);
-
-          errorReportFileId = managedFile.id;
-          errorReportFileName = managedFile.originalName;
-        }
-
-        recordAuditDiff({
-          before: null,
-          after: {
-            status: "validation_failed",
-            fileName: input.fileName,
-            totalRows: rows.length,
-            failedRowCount: failedRows.length,
-            errorCount: allErrors.length,
-            errorReportFileId,
-          },
-        });
-
-        return {
-          ok: false,
-          totalRows: rows.length,
-          failedRowCount: failedRows.length,
-          errorCount: allErrors.length,
-          errors: allErrors.slice(0, MAX_INLINE_ERRORS),
-          errorsTruncated: allErrors.length > MAX_INLINE_ERRORS,
-          errorReportFileId,
-          errorReportFileName,
-        };
+        return emitImportValidationFailure(input, rows, allErrors, rowErrorsMap, scopedActor);
       }
 
-      // All rows passed: prepare password hashes and encrypted phones outside DB transaction
-      const passwordHashes = await hashPasswordsInBatches(
-        validatedUsers.map((item) => item.password),
-      );
-      const now = new Date();
-
-      const preparedUsers = validatedUsers.map((item, idx) => {
-        const userId = randomUUID();
-        const sealedPhone = phoneField.seal(item.phone);
-        return {
-          userId,
-          userRow: {
-            id: userId,
-            name: item.name,
-            email: item.email,
-            emailVerified: true,
-            username: item.username,
-            displayUsername: item.username,
-            role: "user",
-            banned: item.banned,
-            banReason: item.banned ? "批量导入初始停用" : null,
-            deptId: item.deptId,
-            phoneEncrypted: sealedPhone.encrypted,
-            phoneHash: sealedPhone.hash,
-            createdBy: actor.userId,
-            createdAt: now,
-            updatedAt: now,
-          },
-          accountRow: {
-            id: randomUUID(),
-            accountId: userId,
-            providerId: "credential",
-            userId,
-            password: passwordHashes[idx]!,
-            createdAt: now,
-            updatedAt: now,
-          },
-          roleBindings: item.roleIds.map((roleId) => ({
-            userId,
-            roleId,
-          })),
-        };
-      });
-
-      try {
-        await authzService.withTransaction(async (tx) => {
-          for (let i = 0; i < preparedUsers.length; i += USER_INSERT_CHUNK_SIZE) {
-            const chunk = preparedUsers.slice(i, i + USER_INSERT_CHUNK_SIZE);
-            await tx.insert(schema.user).values(chunk.map((item) => item.userRow));
-            await tx.insert(schema.account).values(chunk.map((item) => item.accountRow));
-          }
-
-          const allRoleRows = preparedUsers.flatMap((item) => item.roleBindings);
-          for (let i = 0; i < allRoleRows.length; i += ROLE_INSERT_CHUNK_SIZE) {
-            const chunk = allRoleRows.slice(i, i + ROLE_INSERT_CHUNK_SIZE);
-            await tx.insert(schema.sysUserRoles).values(chunk);
-          }
-        });
-      } catch (error) {
-        if (extractPgErrorCode(error) === "23505") {
-          throw DomainError.conflict("导入期间检测到并发用户名或邮箱冲突，事务已整体回滚，请重试");
-        }
-        throw error;
-      }
-
-      // Audit Log records only safe summary (never plaintext passwords or unmasked phones)
-      recordAuditDiff({
-        before: null,
-        after: {
-          status: "succeeded",
-          fileName: input.fileName,
-          totalRows: rows.length,
-          importedCount: preparedUsers.length,
-          usernamesSample: validatedUsers.slice(0, 20).map((u) => u.username),
-        },
-      });
-
-      return {
-        ok: true,
-        totalRows: rows.length,
-        importedCount: preparedUsers.length,
-      };
+      return persistValidatedImportUsers(validatedUsers, input, rows.length, scopedActor);
     },
 
     async createErrorReportDownloadUrl(

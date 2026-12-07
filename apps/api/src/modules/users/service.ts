@@ -15,7 +15,6 @@ import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertRoleGovernableByActor,
-  assertUserInDataScope,
   type AuthzService,
   loadRoleBindingsByRoleId,
   verifyTargetUserGovernable,
@@ -82,13 +81,18 @@ export function createUserService(
     targetId: string,
     actor: AuthzSnapshot,
     source: DbSelectable = db,
+    options: { lockForUpdate?: boolean } = {},
   ) {
-    const existing = await findRawUserById(targetId, source);
+    const existing = await findRawUserById(targetId, source, {
+      actor,
+      lockForUpdate: options.lockForUpdate,
+    });
     if (!existing) {
       throw DomainError.notFound("用户不存在");
     }
-
-    await assertUserInDataScope(source, targetId, actor);
+    if (!existing.inScope) {
+      throw DomainError.forbidden("目标用户超出您的数据范围");
+    }
     return existing;
   }
 
@@ -102,21 +106,36 @@ export function createUserService(
     return hydrated[0]!;
   }
 
+  async function assertTargetUserGovernableWithRaw(
+    targetId: string,
+    actor: AuthzSnapshot,
+    options: { isImpersonation?: boolean; source?: DbSelectable; lockForUpdate?: boolean } = {},
+  ) {
+    const source = options.source ?? db;
+    const raw = await findScopedRawUserById(targetId, actor, source, {
+      lockForUpdate: options.lockForUpdate,
+    });
+    await verifyTargetUserGovernable(source, targetId, actor, {
+      isImpersonation: options.isImpersonation,
+      knownTargetUser: {
+        id: raw.id,
+        username: raw.username,
+        name: raw.name,
+        banned: Boolean(raw.banned),
+      },
+      skipScopeCheck: true,
+    });
+    const hydrated = await hydrateUsers([raw], source);
+    return { dto: hydrated[0]!, raw };
+  }
+
   async function assertTargetUserGovernable(
     targetId: string,
     actor: AuthzSnapshot,
-    options: { isImpersonation?: boolean; source?: DbSelectable } = {},
+    options: { isImpersonation?: boolean; source?: DbSelectable; lockForUpdate?: boolean } = {},
   ): Promise<UserItemDto> {
-    const source = options.source ?? db;
-    await verifyTargetUserGovernable(source, targetId, actor, {
-      isImpersonation: options.isImpersonation,
-    });
-    const raw = await findRawUserById(targetId, source);
-    if (!raw) {
-      throw DomainError.notFound("用户不存在");
-    }
-    const hydrated = await hydrateUsers([raw], source);
-    return hydrated[0]!;
+    const { dto } = await assertTargetUserGovernableWithRaw(targetId, actor, options);
+    return dto;
   }
 
   async function validateAssignableRoles(
@@ -279,38 +298,20 @@ export function createUserService(
       let beforeSnapshot: UserItemDto | null = null;
 
       await authzService.withTransaction(async (tx, invalidate) => {
-        const [lockedUser] = await tx
-          .select({
-            id: schema.user.id,
-            email: schema.user.email,
-            deptId: schema.user.deptId,
-          })
-          .from(schema.user)
-          .where(eq(schema.user.id, input.id))
-          .for("update")
-          .limit(1);
-
-        if (!lockedUser) {
-          throw DomainError.notFound("用户不存在");
-        }
-
-        const target = await assertTargetUserGovernable(input.id, actor, { source: tx });
+        const { dto: target, raw: lockedUser } = await assertTargetUserGovernableWithRaw(
+          input.id,
+          actor,
+          { source: tx, lockForUpdate: true },
+        );
         beforeSnapshot = target;
 
         let effectiveDeptId = lockedUser.deptId;
-        let effectiveDeptPath: string | null = null;
+        let effectiveDeptPath: string | null = lockedUser.deptPath ?? null;
 
         if (input.deptId !== undefined && input.deptId !== lockedUser.deptId) {
           const nextDept = await ensureDepartmentExistsAndWritable(tx, input.deptId, actor);
           effectiveDeptId = nextDept.id;
           effectiveDeptPath = nextDept.path;
-        } else if (lockedUser.deptId !== null) {
-          const [currentDept] = await tx
-            .select({ path: schema.sysDepartments.path })
-            .from(schema.sysDepartments)
-            .where(eq(schema.sysDepartments.id, lockedUser.deptId))
-            .limit(1);
-          effectiveDeptPath = currentDept?.path ?? null;
         }
 
         const rolesToValidate =
@@ -423,7 +424,7 @@ export function createUserService(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
     ): Promise<{ success: true }> {
-      const target = await assertTargetUserGovernable(input.id, actor);
+      const target = await verifyTargetUserGovernable(db, input.id, actor);
 
       await sessionGovernance.setUserPassword({
         headers: input.headers,
@@ -445,7 +446,7 @@ export function createUserService(
       if (input.targetId === actor.userId) {
         throw DomainError.badRequest("不能模拟登录当前自己");
       }
-      const target = await assertTargetUserGovernable(input.targetId, actor, {
+      const target = await verifyTargetUserGovernable(db, input.targetId, actor, {
         isImpersonation: true,
       });
       if (target.banned) {
@@ -470,19 +471,9 @@ export function createUserService(
       // Redis secondary storage or SSE so any rollback never revokes a surviving User's Sessions.
       const { target, capturedSessions } = await authzService.withTransaction(
         async (tx, invalidate) => {
-          const [lockedUser] = await tx
-            .select({ id: schema.user.id })
-            .from(schema.user)
-            .where(eq(schema.user.id, input.targetId))
-            .for("update")
-            .limit(1);
-
-          if (!lockedUser) {
-            throw DomainError.notFound("用户不存在");
-          }
-
           const governableTarget = await assertTargetUserGovernable(input.targetId, actor, {
             source: tx,
+            lockForUpdate: true,
           });
 
           const capturedSessions = await sessionGovernance.captureSessionsForUserDeletion(

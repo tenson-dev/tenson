@@ -363,30 +363,34 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         contentType: input.mimeType,
       });
 
-      const head = await storage.headObject(objectKey);
-      const sizeBytes = head.exists ? head.sizeBytes : 0;
+      try {
+        const head = await storage.headObject(objectKey);
+        const sizeBytes = head.exists ? head.sizeBytes : 0;
 
-      const [created] = await db
-        .insert(schema.sysFiles)
-        .values({
-          objectKey,
-          originalName: safeName,
-          mimeType: input.mimeType,
-          sizeBytes,
-          bizType: input.bizType,
-          status: FILE_STATUSES.READY,
-          deptId: input.deptId,
-          createdBy: input.createdBy,
-          expiresAt: input.expiresAt,
-        })
-        .returning();
+        const [created] = await db
+          .insert(schema.sysFiles)
+          .values({
+            objectKey,
+            originalName: safeName,
+            mimeType: input.mimeType,
+            sizeBytes,
+            bizType: input.bizType,
+            status: FILE_STATUSES.READY,
+            deptId: input.deptId,
+            createdBy: input.createdBy,
+            expiresAt: input.expiresAt,
+          })
+          .returning();
 
-      if (!created) {
+        if (!created) {
+          throw new Error("Failed to insert managed sys_files record");
+        }
+
+        return toFileItemDto(created);
+      } catch (error) {
         await storage.deleteObject(objectKey).catch(() => undefined);
-        throw new Error("Failed to insert managed sys_files record");
+        throw error;
       }
-
-      return toFileItemDto(created);
     },
 
     /**

@@ -412,21 +412,16 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     },
 
     async remove(id: number): Promise<{ deleted: true; id: number }> {
-      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
-      await db.transaction(async (tx) => {
-        const deleted = await tx
-          .delete(schema.sysNotices)
-          .where(eq(schema.sysNotices.id, id))
-          .returning();
+      const [deleted] = await db
+        .delete(schema.sysNotices)
+        .where(eq(schema.sysNotices.id, id))
+        .returning();
 
-        if (deleted.length === 0 || !deleted[0]) {
-          throw DomainError.notFound("通知公告不存在");
-        }
+      if (!deleted) {
+        throw DomainError.notFound("通知公告不存在");
+      }
 
-        beforeSnapshot = toNoticeAuditSnapshot(deleted[0]);
-      });
-
-      recordAuditDiff({ before: beforeSnapshot, after: null });
+      recordAuditDiff({ before: toNoticeAuditSnapshot(deleted), after: null });
       return { deleted: true, id };
     },
 
@@ -550,7 +545,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       userId: string,
       id: number,
     ): Promise<{ noticeId: number; read: true; readAt: string; unreadCount: number }> {
-      const { readAt, unreadCount } = await db.transaction(async (tx) => {
+      const { readAt, unreadCount, inserted } = await db.transaction(async (tx) => {
         const [publishedNotice] = await tx
           .select({ id: schema.sysNotices.id })
           .from(schema.sysNotices)
@@ -567,7 +562,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           throw DomainError.notFound("通知公告不存在或尚未发布");
         }
 
-        await tx
+        const insertedRows = await tx
           .insert(schema.sysNoticeReads)
           .values({
             noticeId: publishedNotice.id,
@@ -575,30 +570,44 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           })
           .onConflictDoNothing({
             target: [schema.sysNoticeReads.noticeId, schema.sysNoticeReads.userId],
-          });
+          })
+          .returning({ readAt: schema.sysNoticeReads.readAt });
 
-        const [readRecord] = await tx
-          .select({ readAt: schema.sysNoticeReads.readAt })
-          .from(schema.sysNoticeReads)
-          .where(
-            and(
-              eq(schema.sysNoticeReads.noticeId, publishedNotice.id),
-              eq(schema.sysNoticeReads.userId, userId),
-            ),
-          )
-          .limit(1);
+        let resolvedReadAt = insertedRows[0]?.readAt;
+        if (!resolvedReadAt) {
+          const [readRecord] = await tx
+            .select({ readAt: schema.sysNoticeReads.readAt })
+            .from(schema.sysNoticeReads)
+            .where(
+              and(
+                eq(schema.sysNoticeReads.noticeId, publishedNotice.id),
+                eq(schema.sysNoticeReads.userId, userId),
+              ),
+            )
+            .limit(1);
+          resolvedReadAt = readRecord?.readAt ?? new Date();
+        }
 
         const remainingUnread = await countUnreadPublished(userId, tx);
         return {
-          readAt: readRecord?.readAt ?? new Date(),
+          readAt: resolvedReadAt,
           unreadCount: remainingUnread,
+          inserted: insertedRows.length > 0,
         };
+      });
+
+      const readAtIso = readAt.toISOString();
+      recordAuditDiff({
+        before: inserted
+          ? { noticeId: id, userId, isRead: false }
+          : { noticeId: id, userId, isRead: true, readAt: readAtIso },
+        after: { noticeId: id, userId, isRead: true, readAt: readAtIso },
       });
 
       return {
         noticeId: id,
         read: true,
-        readAt: readAt.toISOString(),
+        readAt: readAtIso,
         unreadCount,
       };
     },

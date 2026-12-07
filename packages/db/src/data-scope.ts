@@ -201,6 +201,72 @@ export function withDataScope(
 }
 
 /**
+ * Batch-checks whether every `targetDeptIds` entry falls inside `authz`'s department Data Scope
+ * in at most ONE SQL query, returning the first out-of-scope department ID (or `null` if all pass).
+ */
+async function findFirstOutOfScopeDeptId(
+  db: DbSelectable,
+  authz: AuthzSnapshot,
+  targetDeptIds: readonly number[],
+): Promise<number | null> {
+  if (targetDeptIds.length === 0 || authz.isSuperAdmin) {
+    return null;
+  }
+  if (authz.dataScopes.length === 0) {
+    return targetDeptIds[0] ?? null;
+  }
+  if (authz.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.ALL)) {
+    return null;
+  }
+
+  const directAllowedIds = new Set<number>();
+  for (const rule of authz.dataScopes) {
+    if (rule.dataScope === DATA_SCOPES.CUSTOM) {
+      for (const id of rule.customDeptIds) {
+        directAllowedIds.add(id);
+      }
+    } else if (rule.dataScope === DATA_SCOPES.DEPT && authz.deptId !== null) {
+      directAllowedIds.add(authz.deptId);
+    }
+  }
+
+  const pendingSubtreeIds: number[] = [];
+  for (const deptId of targetDeptIds) {
+    if (!directAllowedIds.has(deptId)) {
+      pendingSubtreeIds.push(deptId);
+    }
+  }
+  if (pendingSubtreeIds.length === 0) {
+    return null;
+  }
+
+  const hasSubtreeScope = authz.dataScopes.some(
+    (rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD,
+  );
+  if (!hasSubtreeScope || !authz.deptPath) {
+    return pendingSubtreeIds[0] ?? null;
+  }
+
+  const uniquePending = Array.from(new Set(pendingSubtreeIds));
+  const matchedRows = await db
+    .select({ id: sysDepartments.id })
+    .from(sysDepartments)
+    .where(
+      and(
+        inArray(sysDepartments.id, uniquePending),
+        sql`${sysDepartments.path} <@ ${authz.deptPath}::ltree`,
+      ),
+    );
+  const matchedSet = new Set(matchedRows.map((row) => row.id));
+  for (const deptId of pendingSubtreeIds) {
+    if (!matchedSet.has(deptId)) {
+      return deptId;
+    }
+  }
+  return null;
+}
+
+/**
  * Checks whether a target Department ID is writable/reachable within an operator's Data Scope
  * (used when creating Users in a Department, transferring Users, or configuring `CUSTOM` Roles).
  */
@@ -384,14 +450,12 @@ export async function assertDataScopeWithinActorScope(
       }
       return;
     case DATA_SCOPES.CUSTOM: {
-      for (const deptId of targetCustomDeptIds) {
-        const allowed = await isDeptInDataScope(db, actor, deptId);
-        if (!allowed) {
-          throw new AuthorizationGuardError(
-            "FORBIDDEN",
-            `Cannot grant or govern CUSTOM Data Scope for out-of-scope department ${deptId}`,
-          );
-        }
+      const outOfScopeDeptId = await findFirstOutOfScopeDeptId(db, actor, targetCustomDeptIds);
+      if (outOfScopeDeptId !== null) {
+        throw new AuthorizationGuardError(
+          "FORBIDDEN",
+          `Cannot grant or govern CUSTOM Data Scope for out-of-scope department ${outOfScopeDeptId}`,
+        );
       }
       return;
     }
