@@ -24,18 +24,10 @@ export function CommandMenu() {
 
   const items = useMemo(() => flattenAuthorizedMenus(ADMIN_MENU_TREE, authz), [authz]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, typeof items>();
-    for (const item of items) {
-      const list = map.get(item.group);
-      if (list) {
-        list.push(item);
-      } else {
-        map.set(item.group, [item]);
-      }
-    }
-    return Array.from(map.entries());
-  }, [items]);
+  const grouped = useMemo(
+    () => Array.from(Map.groupBy(items, (item) => item.group).entries()),
+    [items],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

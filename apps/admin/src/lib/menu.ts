@@ -95,23 +95,17 @@ function routeKeyToMenuId(routeKey: string): string {
 }
 
 function buildAdminMenuTree(): readonly AdminMenuItem[] {
-  const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).sort(
+  const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).toSorted(
     (a, b) => a.sortOrder - b.sortOrder,
   );
-  const menusByParent = new Map<PermissionCode, Array<(typeof PERMISSION_CATALOG)[number]>>();
-
-  for (const entry of PERMISSION_CATALOG) {
-    if (entry.type !== PERMISSION_TYPES.MENU || !entry.parentCode) {
-      continue;
-    }
-    const list = menusByParent.get(entry.parentCode) ?? [];
-    list.push(entry);
-    menusByParent.set(entry.parentCode, list);
-  }
+  const menusByParent = Map.groupBy(
+    PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU && entry.parentCode),
+    (entry) => entry.parentCode!,
+  );
 
   const derivedGroups: AdminMenuItem[] = dirs.map((dir) => {
-    const children = [...(menusByParent.get(dir.code) ?? [])]
-      .sort((a, b) => a.sortOrder - b.sortOrder)
+    const children = (menusByParent.get(dir.code) ?? [])
+      .toSorted((a, b) => a.sortOrder - b.sortOrder)
       .map((menu): AdminMenuItem => {
         if (!isMenuLeafRoutePath(menu.routeKey)) {
           throw new Error(

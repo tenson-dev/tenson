@@ -47,11 +47,22 @@ export interface IdempotencyKeyTracker {
 const DEFAULT_NETWORK_ERROR = "无法连接服务端，请检查网络后重试";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+function bytesToHex(bytes: Uint8Array): string {
+  let hex = "";
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
 export function createIdempotencyKey(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
     return globalThis.crypto.randomUUID();
   }
-  return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    return `idem-${bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)))}`;
+  }
+  return `idem-${Date.now().toString(36)}`;
 }
 
 /**
@@ -93,12 +104,11 @@ export function createIdempotencyKeyTracker(
 async function computeBodyFingerprint(request: Request): Promise<string> {
   try {
     const buffer = await request.clone().arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    let hex = "";
-    for (const byte of bytes) {
-      hex += byte.toString(16).padStart(2, "0");
+    if (typeof globalThis.crypto?.subtle?.digest === "function") {
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", buffer);
+      return bytesToHex(new Uint8Array(digest));
     }
-    return hex;
+    return bytesToHex(new Uint8Array(buffer));
   } catch {
     return `unreadable:${createIdempotencyKey()}`;
   }

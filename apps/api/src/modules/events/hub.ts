@@ -259,10 +259,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
 
       const heartbeatMs = streamOptions.heartbeatMs ?? DEFAULT_SSE_HEARTBEAT_MS;
 
-      let resolveClosed!: () => void;
-      const closedPromise = new Promise<void>((resolve) => {
-        resolveClosed = resolve;
-      });
+      const { promise: closedPromise, resolve: resolveClosed } = Promise.withResolvers<void>();
 
       let closing = false;
       let writeChain = Promise.resolve();

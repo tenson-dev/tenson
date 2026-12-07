@@ -20,7 +20,7 @@ export interface ExcelDictTranslator {
  * Pure bidirectional Dictionary translator (`code <-> Chinese label`) for Excel export and import.
  */
 export function createExcelDictTranslator(
-  entriesByCode: Readonly<Record<string, readonly ExcelDictEntry[]>>,
+  entriesByCode: Readonly<Record<string, readonly ExcelDictEntry[] | undefined>>,
 ): ExcelDictTranslator {
   const valueToLabelMap = new Map<string, Map<string, string>>();
   const labelToValueMap = new Map<string, Map<string, string>>();
@@ -28,6 +28,7 @@ export function createExcelDictTranslator(
   const allowedLabelsMap = new Map<string, readonly string[]>();
 
   for (const [rawCode, entries] of Object.entries(entriesByCode)) {
+    if (!entries) continue;
     const dictCode = rawCode.trim().toLowerCase();
     const v2l = new Map<string, string>();
     const l2v = new Map<string, string>();
@@ -120,13 +121,7 @@ export async function loadExcelDictTranslatorFromDb(
     )
     .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
 
-  const grouped: Record<string, ExcelDictEntry[]> = {};
-  for (const row of rows) {
-    const code = row.dictCode.toLowerCase();
-    const list = grouped[code] ?? [];
-    list.push({ value: row.value, label: row.label });
-    grouped[code] = list;
-  }
+  const grouped = Object.groupBy(rows, (row) => row.dictCode.toLowerCase());
 
   return createExcelDictTranslator(grouped);
 }

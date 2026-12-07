@@ -63,6 +63,17 @@ export function maskPhoneCell(value: string | null | undefined): string {
   return maskPhone(value) ?? "";
 }
 
+const SHANGHAI_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
 /**
  * Formats an ISO timestamp or `Date` into `YYYY-MM-DD HH:mm:ss` (UTC+8 Asia/Shanghai) for Excel cells.
  */
@@ -74,32 +85,14 @@ export function formatExportDateTime(input: string | Date | null | undefined): s
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  const shanghaiMs = date.getTime() + 8 * 60 * 60 * 1000;
-  const shifted = new Date(shanghaiMs);
-  const yyyy = shifted.getUTCFullYear();
-  const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(shifted.getUTCDate()).padStart(2, "0");
-  const hh = String(shifted.getUTCHours()).padStart(2, "0");
-  const mi = String(shifted.getUTCMinutes()).padStart(2, "0");
-  const ss = String(shifted.getUTCSeconds()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+  return SHANGHAI_DATE_TIME_FORMATTER.format(date);
 }
 
 /**
  * Builds a UTC+8 (Asia/Shanghai) timestamped `.xlsx` filename shared across exports and error reports.
  */
 export function buildTimestampedExcelFileName(prefix: string, now: Date = new Date()): string {
-  const shanghaiMs = now.getTime() + 8 * 60 * 60 * 1000;
-  const shifted = new Date(shanghaiMs);
-  const stamp = [
-    shifted.getUTCFullYear(),
-    String(shifted.getUTCMonth() + 1).padStart(2, "0"),
-    String(shifted.getUTCDate()).padStart(2, "0"),
-    "_",
-    String(shifted.getUTCHours()).padStart(2, "0"),
-    String(shifted.getUTCMinutes()).padStart(2, "0"),
-    String(shifted.getUTCSeconds()).padStart(2, "0"),
-  ].join("");
+  const stamp = SHANGHAI_DATE_TIME_FORMATTER.format(now).replaceAll(/[-:]/g, "").replace(" ", "_");
   return `${prefix}_${stamp}.xlsx`;
 }
 

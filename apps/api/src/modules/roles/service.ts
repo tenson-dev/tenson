@@ -74,8 +74,8 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         name: role.name,
         dataScope: role.dataScope,
         status: role.status,
-        permissionCodes: [...(detail?.permissionCodes ?? [])].sort(),
-        customDeptIds: [...(detail?.customDeptIds ?? [])].sort((a, b) => a - b),
+        permissionCodes: (detail?.permissionCodes ?? []).toSorted(),
+        customDeptIds: (detail?.customDeptIds ?? []).toSorted((a, b) => a - b),
         userCount: userCountByRole.get(role.id) ?? 0,
         createdAt: role.createdAt.toISOString(),
         updatedAt: role.updatedAt.toISOString(),
@@ -291,8 +291,8 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           name: lockedRole.name,
           dataScope: lockedRole.dataScope,
           status: lockedRole.status,
-          permissionCodes: [...currentPermCodes].sort(),
-          customDeptIds: [...currentCustomDeptIds].sort((a, b) => a - b),
+          permissionCodes: currentPermCodes.toSorted(),
+          customDeptIds: currentCustomDeptIds.toSorted((a, b) => a - b),
         };
 
         // Non-Super-Admin cannot touch a Role that already holds permissions/scopes beyond their own
@@ -421,8 +421,8 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           name: lockedRole.name,
           dataScope: lockedRole.dataScope,
           status: lockedRole.status,
-          permissionCodes: [...currentPermCodes].sort(),
-          customDeptIds: [...currentCustomDeptIds].sort((a, b) => a - b),
+          permissionCodes: currentPermCodes.toSorted(),
+          customDeptIds: currentCustomDeptIds.toSorted((a, b) => a - b),
         };
 
         await tx.delete(schema.sysRoles).where(eq(schema.sysRoles.id, lockedRole.id));

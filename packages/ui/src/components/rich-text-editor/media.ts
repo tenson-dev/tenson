@@ -113,10 +113,8 @@ export const isSafeMediaSrc = (src: unknown, kind: MediaKind): src is string => 
   if (kind === "video" && lower.startsWith("data:video/")) {
     return true;
   }
-  if (!URL.canParse(trimmed)) {
-    return false;
-  }
-  return SAFE_MEDIA_PROTOCOLS.has(new URL(trimmed).protocol);
+  const parsed = URL.parse(trimmed);
+  return parsed !== null && SAFE_MEDIA_PROTOCOLS.has(parsed.protocol);
 };
 
 export const isSafeExternalMediaUrl = (url: string): boolean => {
@@ -127,10 +125,8 @@ export const isSafeExternalMediaUrl = (url: string): boolean => {
   if (isRelativePath(trimmed)) {
     return true;
   }
-  if (!URL.canParse(trimmed)) {
-    return false;
-  }
-  return SAFE_EXTERNAL_PROTOCOLS.has(new URL(trimmed).protocol);
+  const parsed = URL.parse(trimmed);
+  return parsed !== null && SAFE_EXTERNAL_PROTOCOLS.has(parsed.protocol);
 };
 
 const parsePositiveInt = (raw: string | null): string | null => {
@@ -264,8 +260,8 @@ export const resolveVideoEmbed = (rawUrl: unknown): VideoEmbedInfo | null => {
   if (!normalized || isRelativePath(normalized)) {
     return null;
   }
-  const parsed = new URL(normalized);
-  if (!SAFE_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
+  const parsed = URL.parse(normalized);
+  if (!parsed || !SAFE_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
     return null;
   }
   return resolveYouTubeEmbed(parsed) ?? resolveVimeoEmbed(parsed) ?? resolveBilibiliEmbed(parsed);

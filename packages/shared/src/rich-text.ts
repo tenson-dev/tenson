@@ -68,15 +68,11 @@ export function normalizeSafeRichTextUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.startsWith("//")) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (!ALLOWED_LINK_PROTOCOLS.has(parsed.protocol)) {
-      return null;
-    }
-    return parsed.toString();
-  } catch {
+  const parsed = URL.parse(trimmed);
+  if (!parsed || !ALLOWED_LINK_PROTOCOLS.has(parsed.protocol)) {
     return null;
   }
+  return parsed.toString();
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {

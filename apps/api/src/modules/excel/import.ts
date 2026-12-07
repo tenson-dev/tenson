@@ -1,4 +1,4 @@
-import { PassThrough } from "node:stream";
+import { Readable } from "node:stream";
 
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
@@ -357,8 +357,7 @@ export async function readExcelRowsStream(
   };
 
   if (!zipSafety.hasOutOfOrderWorkbookEntries) {
-    const sourceStream = new PassThrough();
-    sourceStream.end(options.buffer);
+    const sourceStream = Readable.from([options.buffer]);
     const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
       entries: "emit",
       sharedStrings: "cache",

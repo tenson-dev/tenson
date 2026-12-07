@@ -353,13 +353,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       ]);
 
       const deptById = new Map(deptRows.map((d) => [d.id, d]));
-      const deptsByName = new Map<string, (typeof deptRows)[number][]>();
-      for (const d of deptRows) {
-        const key = d.name.trim().toLowerCase();
-        const list = deptsByName.get(key) ?? [];
-        list.push(d);
-        deptsByName.set(key, list);
-      }
+      const deptsByName = Map.groupBy(deptRows, (d) => d.name.trim().toLowerCase());
       const roleByCode = new Map(roleRows.map((r) => [r.code.trim().toLowerCase(), r]));
       const roleBindings = await loadRoleBindingsByRoleId(
         db,

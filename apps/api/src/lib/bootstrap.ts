@@ -66,8 +66,12 @@ export async function reconcileAndStartWorker(
   return workerHandle;
 }
 
+const DEFAULT_SERVER_CLOSE_TIMEOUT_MS = 10_000;
+
 export interface CloseableHttpServer {
   close: (callback?: (err?: Error) => void) => unknown;
+  closeIdleConnections?: () => void;
+  closeAllConnections?: () => void;
 }
 
 export interface GracefulShutdownOptions {
@@ -86,18 +90,35 @@ export interface GracefulShutdownOptions {
   exit?: (code: number) => void;
   /** Signal target (defaults to `process`). Injectable for deterministic tests. */
   signalTarget?: Pick<NodeJS.Process, "on" | "off">;
+  /** Optional shutdown timeout in milliseconds before forcing remaining HTTP connections closed. */
+  serverCloseTimeoutMs?: number;
   /** Optional shutdown log prefix. */
   logPrefix?: string;
 }
 
-function closeHttpServer(server: CloseableHttpServer): Promise<void> {
+function closeHttpServer(server: CloseableHttpServer, timeoutMs: number): Promise<void> {
   return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+
+    const timer = setTimeout(() => {
+      server.closeAllConnections?.();
+      finish();
+    }, timeoutMs);
+    timer.unref?.();
+
     try {
       server.close(() => {
-        resolve();
+        finish();
       });
+      server.closeIdleConnections?.();
     } catch {
-      resolve();
+      finish();
     }
   });
 }
@@ -126,7 +147,12 @@ export function installGracefulShutdown(options: GracefulShutdownOptions): {
         if (options.logPrefix) {
           console.info(`${prefix} draining active work and shutting down...`);
         }
-        const serverClosed = options.server ? closeHttpServer(options.server) : null;
+        const serverClosed = options.server
+          ? closeHttpServer(
+              options.server,
+              options.serverCloseTimeoutMs ?? DEFAULT_SERVER_CLOSE_TIMEOUT_MS,
+            )
+          : null;
         if (options.drainConnections) {
           await options.drainConnections().catch((error) => {
             console.error(`${prefix} error draining active connections`, error);

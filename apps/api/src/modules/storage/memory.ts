@@ -1,4 +1,5 @@
 import type { Readable } from "node:stream";
+import { buffer as streamToBuffer } from "node:stream/consumers";
 
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS } from "@workspace/shared";
 
@@ -25,12 +26,7 @@ async function toBuffer(body: Readable | Uint8Array | Buffer | string): Promise<
   if (Buffer.isBuffer(body)) return body;
   if (typeof body === "string") return Buffer.from(body, "utf8");
   if (body instanceof Uint8Array) return Buffer.from(body);
-
-  const chunks: Buffer[] = [];
-  for await (const chunk of body) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
-  }
-  return Buffer.concat(chunks);
+  return streamToBuffer(body);
 }
 
 /**

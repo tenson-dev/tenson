@@ -83,16 +83,14 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       .innerJoin(schema.sysRoles, eq(schema.sysUserRoles.roleId, schema.sysRoles.id))
       .where(inArray(schema.sysUserRoles.userId, userIds));
 
-    const rolesByUser = new Map<string, Array<{ id: number; code: string; name: string }>>();
-    for (const row of roleRows) {
-      const list = rolesByUser.get(row.userId);
-      const entry = { id: row.roleId, code: row.roleCode, name: row.roleName };
-      if (list) list.push(entry);
-      else rolesByUser.set(row.userId, [entry]);
-    }
+    const rolesByUser = Map.groupBy(roleRows, (row) => row.userId);
 
     return rows.map((row) => {
-      const assignedRoles = rolesByUser.get(row.id) ?? [];
+      const assignedRoles = (rolesByUser.get(row.id) ?? []).map((entry) => ({
+        id: entry.roleId,
+        code: entry.roleCode,
+        name: entry.roleName,
+      }));
       return {
         id: row.id,
         username: row.username,
