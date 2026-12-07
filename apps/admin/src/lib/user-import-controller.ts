@@ -185,7 +185,11 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         const totalRows =
           typeof successPayload.totalRows === "number" ? successPayload.totalRows : importedCount;
 
-        await ports.invalidateUsers();
+        try {
+          await ports.invalidateUsers();
+        } catch {
+          // Import already committed (HTTP 200); do not misreport success as failure or invite duplicate retries.
+        }
         ports.notifySuccess(`成功导入 ${importedCount} 名用户`);
         submittingLock = false;
         setState({

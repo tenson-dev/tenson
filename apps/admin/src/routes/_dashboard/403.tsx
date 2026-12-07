@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Button } from "@workspace/ui/components/button";
+import { buttonVariants } from "@workspace/ui/components/button";
 
 export const Route = createFileRoute("/_dashboard/403")({
   component: ForbiddenPage,
@@ -15,10 +15,8 @@ function ForbiddenPage() {
       <p className="max-w-lg text-sm text-muted-foreground">
         您当前的角色未被授予访问该页面的权限，如需开通请联系系统管理员。
       </p>
-      <Link to="/">
-        <Button size="sm" variant="outline">
-          返回工作台
-        </Button>
+      <Link className={buttonVariants({ size: "sm", variant: "outline" })} to="/">
+        返回工作台
       </Link>
     </section>
   );

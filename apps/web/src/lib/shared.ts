@@ -4,8 +4,11 @@ export const appName = "TanStack Admin";
 export const appDescription =
   "企业级 RBAC 后台管理平台官网与技术文档站：PostgreSQL ltree 组织树、五级 Data Scope、Better Auth 双平面会话治理与 OpenAPI 3.1 静态契约。";
 export const docsRoute = "/docs";
-export const localAdminUrl = "http://localhost:3000";
-export const localApiReferenceUrl = "http://localhost:3001/reference";
+export const localAdminUrl =
+  (import.meta.env.VITE_ADMIN_URL as string | undefined)?.trim() || "http://localhost:3000";
+export const localApiReferenceUrl =
+  (import.meta.env.VITE_API_REFERENCE_URL as string | undefined)?.trim() ||
+  "http://localhost:3001/reference";
 
 export const zhCnTranslations: Partial<Translations> = {
   displayName: "简体中文",

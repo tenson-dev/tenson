@@ -166,6 +166,18 @@ const QUICK_DOCS = [
     params: { _splat: "realtime-sse-and-monitor" },
   },
   {
+    title: "动态定时任务与异步作业调度（BullMQ）",
+    description:
+      "基于 BullMQ Job Scheduler 的多副本防重定时任务、白名单处理器注册表、动态 Cron 校验与执行日志告警。",
+    params: { _splat: "async-jobs-and-scheduler" },
+  },
+  {
+    title: "对象存储与流式 Excel 导入导出",
+    description:
+      "RustFS / S3 预签名直传与受控下载、同步/异步流式 Excel 导出、原子化批量导入与过期自动清理。",
+    params: { _splat: "storage-and-excel-io" },
+  },
+  {
     title: "API 契约、术语与开发规范",
     description: "OpenAPI 3.1 静态生成管线、Scalar /reference 入口、领域术语与工程门禁。",
     params: { _splat: "api-and-conventions" },

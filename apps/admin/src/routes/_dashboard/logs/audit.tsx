@@ -189,12 +189,12 @@ function AuditLogsPage() {
   return (
     <AdminPage
       description="只读审计系统所有写操作与敏感查看记录，支持追溯模拟登录（Impersonation）操作人归属与核心实体 Before / After Diff。"
-      title="操作日志"
+      title="操作审计日志"
     >
       <ServerDataTable
         columns={columns}
         data={auditQuery.data?.items}
-        errorMessage="加载操作日志失败，请稍后重试。"
+        errorMessage="加载操作审计日志失败，请稍后重试。"
         filters={
           <>
             <DataTableFacetedFilter

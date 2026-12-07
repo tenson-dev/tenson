@@ -45,7 +45,12 @@ export interface UserImportDialogProps {
   readonly onOpenChange: (open: boolean) => void;
 }
 
-export function UserImportDialog({ open, onOpenChange }: UserImportDialogProps) {
+export function UserImportDialog(props: UserImportDialogProps) {
+  if (!props.open) return null;
+  return <UserImportDialogBody {...props} />;
+}
+
+function UserImportDialogBody({ open, onOpenChange }: UserImportDialogProps) {
   const controller = useUserImportController({
     onCompleted: () => onOpenChange(false),
   });

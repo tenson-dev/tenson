@@ -135,7 +135,7 @@ function ControlledFileUploadExample() {
       <Can
         fallback={
           <p className="text-xs text-muted-foreground">
-            当前账号缺少 <code>system:file:upload</code> 权限，无法演示预签名直传。
+            当前用户缺少 <code>system:file:upload</code> 权限，无法演示预签名直传。
           </p>
         }
         permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}

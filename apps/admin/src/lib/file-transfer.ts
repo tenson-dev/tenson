@@ -215,7 +215,11 @@ export async function executeBinaryDownload(
       }
       const invalidateKeys = options.asyncInvalidateKeys ?? INVALIDATE_SCOPES.exports;
       if (ports?.invalidateQueryKeys && invalidateKeys.length > 0) {
-        await ports.invalidateQueryKeys(invalidateKeys);
+        try {
+          await ports.invalidateQueryKeys(invalidateKeys);
+        } catch {
+          // Export job already queued (HTTP 202); avoid misreporting failure on query refetch error.
+        }
       }
       const totalRowsText =
         totalRows !== undefined ? `（约 ${totalRows.toLocaleString()} 条）` : "";
