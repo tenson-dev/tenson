@@ -1,0 +1,51 @@
+---
+title: 数据字典与系统参数
+description: Redis 按键缓存、fail-open 自动降级校验、字典单一默认项互斥与内置系统参数保护。
+icon: SlidersHorizontal
+status: updated
+---
+
+本页说明 TanStack Admin 内置的两大基础配置模块：**Dictionary（数据字典）** 与 **System Config（系统参数）**，重点涵盖数据建模、行锁一致性与 Redis fail-open 缓存设计。
+
+## 数据字典（Dictionary & Dictionary Item）
+
+为避免状态标签与表单下拉选项在各业务模块间硬编码漂移，平台提供统一的字典目录与字典项管理（后台入口：`/system/dictionaries`）：
+
+- **数据表与约束**：
+  - `sys_dict_types` 维护唯一字典编码 `code`（格式 `^[a-z][a-z0-9_]{1,63}$`）、名称、启用状态与备注。
+  - `sys_dict_data` 通过 `ON DELETE RESTRICT` 外键关联 `sys_dict_types`，对 `(dict_type_id, value)` 建立唯一索引，并通过部分唯一索引 `sys_dict_data_single_default_uidx`（`WHERE is_default = true`）在数据库层保证同一字典下至多存在一个默认项。
+- **删除保护与事务互斥**：删除仍包含 **Dictionary Item** 的字典会返回 `409 Conflict`；新增或编辑字典项勾选「默认」时在父字典 `FOR UPDATE` 行锁事务内原子清除其他默认项。
+- **Redis 按键缓存与精准失效**：
+  - 只读查询 `GET /api/dictionaries/by-code/{code}` 对任意已登录 **User** 开放，按 `dict:type:{code}` 缓存启用字典项（TTL 3600s；停用字典短缓存 300s；非法或不存在的 `code` 不写入 Redis，防止低权限缓存穿透）。
+  - 任意字典或字典项写变更在数据库事务 **commit 之后** 精准删除对应 `dict:type:{code}` 键；手动刷新接口 `POST /api/dictionaries/refresh-cache`（需 `system:dict:refresh`）通过渐进式 `SCAN` + 分批 `UNLINK` 清理，严禁 `KEYS *`。
+
+### 前端字典复用组件
+
+`apps/admin` 封装了基于 TanStack Query 的 `useDict(code)`、`<DictTag/>` 与 `<DictSelect/>`，部门、角色与用户管理页的列表状态、工具栏筛选及编辑表单均由字典驱动：
+
+```tsx
+import { DICT_CODES } from "@workspace/shared";
+import { DictSelect, DictTag } from "@/components/dict-tag";
+
+// 状态列渲染语义标签（自动处理加载态与未知值回退）
+<DictTag code={DICT_CODES.USER_STATUS} value={row.original.status} />
+
+// 列表筛选或表单下拉（保留未知当前值回退选项，防止筛选卡死）
+<DictSelect
+  allLabel="全部状态"
+  code={DICT_CODES.COMMON_STATUS}
+  includeAll
+  onChange={setStatus}
+  value={status}
+/>
+```
+
+## 系统参数（System Config）
+
+**System Config** 用于在运行期安全调节全局行为而无需重新部署（后台入口：`/system/configs`）：
+
+- **内置参数与种子初始化**：幂等 `seedRbacCore` 预置 3 项内置参数（`sys.name`、`sys.user.initPasswordMinLength`、`sys.export.retentionDays`），重跑种子脚本绝不覆盖管理员修改。
+- **内置保护守卫**：内置参数（`is_builtin = true`）在 `FOR UPDATE` 行锁事务内禁止删除、禁止修改 `configKey`、禁止取消内置标识（违反返回 `409 Conflict`），界面同步锁定对应字段并禁用删除按钮。
+- **Redis 缓存与 fail-open 运行时读取**：
+  - 按 `config:key:{key}` 缓存参数值（`GET /api/configs/by-key/{key}`），更新、删除或自定义参数更名时在事务提交后精准失效旧键与新键，并支持受 `system:config:update` 保护的手动 `SCAN` + `UNLINK` 刷新缓存。
+  - `createConfigRuntimeReader` 通过共享 `createRedisJsonCache.getOrLoad` 读取参数（搭配 `isValidCachedConfigValue` 校验 DTO 结构与 `configKey` 一致性），Redis 短时异常时自动 **fail-open** 回退 PostgreSQL 与默认值，确保导出清理等后台任务不因缓存抖动中断。

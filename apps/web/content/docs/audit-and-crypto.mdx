@@ -1,0 +1,49 @@
+---
+title: 审计日志与字段加密
+description: 双层 Audit Log、AsyncLocalStorage 实体 Diff 与递归脱敏、模拟登录归属、AES-256-GCM 版本化字段加密与盲索引检索。
+icon: FileSearch
+status: updated
+---
+
+本页说明 TanStack Admin 面向企业合规的核心防线：**双层 Audit Log（操作审计日志）与 Login Log（登录日志）**，以及 **AES-256-GCM 高敏字段加密与盲索引检索**。
+
+## 双层 Audit Log 与日志管理
+
+平台对全部状态变更接口建立「通用写审计中间件 + 核心实体脱敏 `before / after` Diff」双层审计体系，后台入口位于「日志管理」菜单组（`/logs/audit` 与 `/logs/login`）：
+
+### 数据模型与非中断保障
+
+- **审计表 `sys_audit_logs`**：采用 `BIGINT GENERATED ALWAYS AS IDENTITY` 主键，记录 `user_id`（操作者 **User**）、`impersonated_by`（可选 **Impersonation** 真实操作者，建局部索引）、`session_id`、`action`、`method`、`path`、`duration_ms`、`status_code`、`payload JSONB`、`ip INET`（写库前经 `node:net` `isIP` 严格校验）与 `created_at`。
+- **非中断主业务**：路由级 `runtime.audit(action)` 中间件在业务响应生成后将审计记录写入 PostgreSQL；若审计写库发生异常，仅输出高优先级结构化错误日志（`[audit-log] Failed to persist audit record`），绝不阻断或回滚已提交的主业务响应。
+- **全量写路由覆盖**：`users`（含 `impersonate` 与明文手机号查看 `view-phone`）、`sessions`（`stop-impersonating`）、`roles`、`departments`、`configs`、`dictionaries`、`notices` 与 `jobs` 的全部写路由均显式挂载 `runtime.audit(...)`。
+
+### 核心实体 Diff 与递归敏感脱敏
+
+- **上下文透传快照对比**：**User**、**Role**、**Department**、**Dictionary**、**System Config**、**Notice**、**Scheduled Job** 与监控运维写服务在事务提交前后采集变更快照，通过 `AsyncLocalStorage` 驱动的 `recordAuditDiff` 注入当前请求上下文（无需层层透传回调）；前端列表 Diff 抽屉基于标准 `microdiff` 直观展示字段级新增、修改与移除差异。
+- **全链路递归脱敏（`@workspace/shared`）**：`redactSensitiveData` 会在落盘前递归遮蔽嵌套对象与数组中的敏感键（`password`、`newPassword`、`secret`、`token`、`apiKey`、`privateKey`、`authorization`、`cookie`、`credential`、`phone`、`mobile`、`phoneEncrypted`、`phoneHash` 等，兼容连字符、下划线与点号分隔如 `aws.api.key`，内部通过 `Object.hasOwn` 做原型链安全查表），同时显式保留已脱敏的 `phoneMasked`。
+- **Fail-Closed 配置值保护**：针对 `PATCH /api/configs/{id}` 这类请求体可能不含 `configKey` 的场景，服务层在读取配置行后立即上报敏感标识，且审计中间件对缺失 `configKey` 的 `configValue` 默认 fail-closed 遮蔽，即使请求因参数错误（`400`）或内置冲突（`409`）失败也不会泄漏明文密钥。
+- **模拟登录（Impersonation）零抵赖归属**：当管理员处于 **Impersonation** 会话期间执行任意写操作时，**Audit Log** 自动同时记录 `user_id`（被模拟用户）与 `impersonated_by`（真实管理员），并在操作审计日志列表与 Diff 抽屉高亮标识。
+
+### 只读查询接口与后台页面
+
+| 接口 / 页面                   | 所需 Permission  | 核心能力                                                                                     |
+| ----------------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| `GET /api/logs/audit`         | `log:audit:list` | 分页检索，支持关键字、动作编码、状态码、仅看模拟登录与时间范围筛选；SQL 侧直接计算 `hasDiff` |
+| `GET /api/logs/audit/{id}`    | `log:audit:list` | 读取完整脱敏 `payload`（`request`、`before`、`after`、`meta`）与操作人/模拟人信息            |
+| `GET /api/logs/login`         | `log:login:list` | 分页检索 `sys_login_logs`，支持用户名/IP/失败原因关键字、登录结果与时间范围筛选              |
+| `/logs/audit` & `/logs/login` | 对应列表权限     | 接入 `DataTable` + URL Search Params 持久化、本地时区日期边界筛选与 Audit Diff 侧边抽屉      |
+
+## 高敏字段 AES-256-GCM 加密与盲索引
+
+为兼顾备份防泄漏、密钥无停机轮换与按手机号精确检索，平台在 `@workspace/db` 基于 Node 原生 `node:crypto` 封装通用字段加密原语（`packages/db/src/crypto.ts`）：
+
+- **版本化密文 format**：`v{N}:<iv>:<authTag>:<ciphertext>`（`base64url` 编码）。每次加密均生成全新的 96 位（12 字节）随机 IV，强制校验 16 字节 GCM AuthTag，并将密钥版本标签（如 `v1`）绑定为 AAD，防篡改且防跨版本重放。
+- **多版本密钥环**：通过 `FIELD_ENCRYPTION_KEY_VERSION`（当前写入版本，默认 `v1`）、`FIELD_ENCRYPTION_KEY`（当前 64 位十六进制密钥）与 `FIELD_ENCRYPTION_LEGACY_KEYS`（历史只读解密密钥，格式 `v1:<64-hex>,v2:<64-hex>`）支持无停机轮换。
+- **独立盲索引密钥与启动期强校验**：盲索引使用 `computeBlindIndex(value, keyRing, context)` 计算带域分离上下文的 HMAC-SHA256。`apps/api/src/env.ts` 在 `NODE_ENV=production` 拒绝占位密钥，并在生产环境或密钥轮换期间强制要求显式配置 `BLIND_INDEX_KEY`。
+
+| 手机号保护环节 | 实现方式与安全边界                                                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 落盘存储       | `user` 表扩展 `phone_encrypted TEXT` 与 `phone_hash TEXT`（局部索引 `user_phone_hash_idx`），原始列绝无明文                                                                                                           |
+| 列表与详情     | `UserItem` 仅返回掩码 `phoneMasked`（如 `138****8888`），不返回明文、`phoneEncrypted` 或 `phoneHash`                                                                                                                  |
+| 精确检索       | `GET /api/users` 支持 `phone` 参数或在 `keyword` 输入完整手机号命中 `phone_hash`，严格与五级 **Data Scope** 求交                                                                                                      |
+| 明文查看审计   | `GET /api/users/{id}/phone` 双重校验 `system:user:view-phone` 与 **Data Scope**，强制写 `system:user:view-phone` 审计日志（审计载荷仅记录 `phoneMasked`）；前端弹窗禁用 React Query 缓存（`staleTime: 0, gcTime: 0`） |

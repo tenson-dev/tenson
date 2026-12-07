@@ -16,22 +16,22 @@ const STATUS_BADGE_STYLES: Record<DocStatus, { label: string; className: string 
   new: {
     label: "NEW",
     className:
-      "ml-auto rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-emerald-700 dark:text-emerald-300",
+      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-emerald-700 dark:text-emerald-300",
   },
   updated: {
     label: "更新",
     className:
-      "ml-auto rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-sky-700 dark:text-sky-300",
+      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-sky-700 dark:text-sky-300",
   },
   beta: {
     label: "BETA",
     className:
-      "ml-auto rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-amber-700 dark:text-amber-300",
+      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-amber-700 dark:text-amber-300",
   },
   deprecated: {
     label: "废弃",
     className:
-      "ml-auto rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-rose-700 dark:text-rose-300",
+      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-rose-700 dark:text-rose-300",
   },
 };
 
@@ -64,7 +64,7 @@ export const source = loader({
             "data-status": status,
             className:
               badge?.className ??
-              "ml-auto rounded-full bg-fd-muted px-1.5 py-0.5 text-[10px] leading-none font-semibold text-fd-muted-foreground",
+              "ml-auto shrink-0 whitespace-nowrap rounded-full bg-fd-muted px-1.5 py-0.5 text-[10px] leading-none font-semibold text-fd-muted-foreground",
           },
           badge?.label ?? status,
         );

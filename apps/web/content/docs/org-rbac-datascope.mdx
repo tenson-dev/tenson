@@ -1,5 +1,5 @@
 ---
-title: 组织树与 RBAC / Data Scope
+title: 组织树与 RBAC
 description: PostgreSQL ltree 无限级部门树、五级行级数据范围、Redis 权限快照精准失效以及代码即权限目录。
 icon: ShieldCheck
 ---
@@ -11,7 +11,8 @@ icon: ShieldCheck
 传统后台常使用逗号拼接的祖先字符串或递归 CTE 处理多级部门，既难索引也易在移动节点时产生数据漂移。TanStack Admin 采用 PostgreSQL 原生 `ltree` 类型：
 
 - **主键边界**：`sys_departments.id` 使用 `BIGINT` 保证 `ltree` 路径紧凑（例如 `1.12.48`），而 Better Auth `user.id` 保持 `TEXT`，所有用户外键（`sys_user_roles.user_id`、`created_by` 等）统一为 `TEXT`。
-- **GiST 索引子树查询**：查找某部门及全部子孙部门仅需单条 `ltree <@` 谓词，无需递归 CTE。
+- **GiST 索引子树查询与批量 CUSTOM 校验**：查找某部门及全部子孙部门仅需单条 `ltree <@` 谓词，无需递归 CTE；多部门范围归属校验（`findFirstOutOfScopeDeptId`）先在内存判定直属部门，再以单次 `inArray` + `ltree <@` 批量查询完成剩余节点检查，杜绝串行 N+1 查库。
+- **单句事务加锁与联合查 Scope（`users/service.ts`）**：用户更新/删除场景通过单次 `LEFT JOIN sys_departments ... FOR UPDATE OF "user"` 联合查询同时获取行锁、`deptPath` 与 `inScope` 标志，省去重复查表与冗余事务。
 - **事务级防循环原子移动**：部门变更父节点时通过 `DEPT_TREE_ADVISORY_LOCK_KEY` 获取 PostgreSQL 事务级 Advisory Lock，阻止并发移动交错，校验目标父节点不在当前子树内，并原子更新整个子树的 `ltree` 路径。
 
 ## 五级 Data Scope 行级隔离

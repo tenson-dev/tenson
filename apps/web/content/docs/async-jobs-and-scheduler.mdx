@@ -1,5 +1,5 @@
 ---
-title: 动态定时任务与异步作业调度（BullMQ）
+title: 定时任务与 BullMQ
 description: 基于 BullMQ Job Scheduler 的多副本防重定时任务、白名单处理器注册表、动态 Cron 校验同步与只读 Redis 队列命名空间保护。
 icon: Clock
 status: new
@@ -25,7 +25,7 @@ status: new
 
 ## 动态调度同步与启动幂等对账
 
-- **提交后同步（post-commit）**：新增、编辑、暂停/恢复与删除操作在 PostgreSQL 事务提交后立即同步 BullMQ Job Scheduler（启用态执行 `upsertJobScheduler`，暂停或删除态执行 `removeJobScheduler`），无需重启 API 进程即可实时生效。
+- **标准调度与触发预测**：新增、编辑、暂停/恢复与删除操作在 PostgreSQL 事务提交后立即同步 BullMQ Job Scheduler（`upsertJobScheduler` / `removeJobScheduler`、`getJobScheduler`）；列表下次触发时间统一通过 `cron-parser` `.take()` 计算；单条原子 `INSERT`/`DELETE ... RETURNING` 不套冗余事务，保持并发精简。
 - **启动幂等对账**：`apps/api` 启动时执行 `reconcileSchedulers()`，将数据库中所有启用态任务补齐至 Redis 调度器，并自动清理 Redis 中已暂停或已删除的孤儿调度器。
 - **全量权限与审计**：所有接口经 `runtime.protect()` 统一挂载 `monitor:job:list` / `monitor:job:create` / `monitor:job:update` / `monitor:job:delete` 守卫，写操作记录含 `before`/`after` 差异的脱敏 **Audit Log**。
 
@@ -41,7 +41,7 @@ status: new
 
 ## 可选降级邮件通知与最终失败告警
 
-- **统一邮件通知端口（`apps/api/src/lib/mail.ts`）**：支持通过 `MAIL_PROVIDER` 环境变量在 `none`（默认降级日志）、`resend`（Resend）与 `smtp`（Nodemailer SMTP）间无缝切换，并可复用于后续 **User** 安全通知。
+- **统一邮件通知端口（`apps/api/src/lib/mail.ts`）**：支持通过 `MAIL_PROVIDER` 环境变量在 `none`（默认降级日志）、`resend`（Resend）与 `smtp`（Nodemailer SMTP）间无缝切换，并透传超时控制 `AbortSignal` 至 Resend 请求及 SMTP 传输层，防止外部通道悬挂阻塞告警流程。
 - **零阻断优雅降级**：当 `MAIL_PROVIDER=none`、缺少必要凭据（`MAIL_FROM` / `RESEND_API_KEY` / `SMTP_HOST`）或未配置 `JOB_ALERT_EMAIL_TO` 时，自动降级为结构化告警日志输出，绝不阻断服务启动或任务消费。
 - **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警（中间重试静默）；告警正文自动经 `@workspace/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
 

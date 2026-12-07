@@ -1,7 +1,8 @@
 ---
-title: API 契约、术语与开发规范
-description: OpenAPI 3.1 静态生成管线、Scalar 交互文档入口、领域术语约定以及全工作区测试与质量门禁。
+title: API 契约、术语与门禁
+description: OpenAPI 3.1 静态生成管线、Scalar 交互文档入口、领域术语规范以及 Lint 与依赖边界自动化门禁。
 icon: CodeXml
+status: updated
 ---
 
 本页说明 TanStack Admin 的接口契约流程、统一领域术语以及每次提交前必须通过的工程门禁。
@@ -59,23 +60,13 @@ icon: CodeXml
 | **Login Log**              | 登录日志                 | Sign-in history / Access log       |
 | **Tenant**                 | 租户（多租户版预留）     | Workspace / Company                |
 
-## 后台表格
+## 测试与自动化质量门禁
 
-后台列表从 `@workspace/ui/components/data-table` 引入 `DataTable`。分页、清除筛选、展开和收起等通用文案默认显示中文，集中在 `packages/ui/src/components/data-table/labels.ts`。页面只需提供自己的列名、搜索提示和筛选选项。
-
-```tsx
-import { DataTable } from "@workspace/ui/components/data-table";
-
-<DataTable columns={columns} data={rows} enablePagination />;
-```
-
-使用 `DataTableToolbar` 可以组合搜索、筛选和列显示控件。用户、角色、系统参数、通知公告、操作日志、登录日志与在线用户 7 个服务端分页列表均通过 `defineTableSearch(...).createControls(...)` 将查询关键词、筛选、排序与分页持久化在 URL 中，刷新后可自动恢复。
-
-## 测试与工程质量门禁
-
-- **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）与 Redis 7 容器运行集成测试，验证组织树防循环移动、五级 Data Scope、防提权、封禁与模拟登录、Redis 字典/参数缓存失效、Tiptap JSON 公告 AST 白名单、双层审计 Diff 脱敏、手机号加密与盲索引检索以及限流/并发幂等防重等核心不变量。
-- **类型感知 Linter 门禁**：全工作区 `oxlint --type-aware` 已启用 `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises` 与 `await-thenable`，并在 `lefthook` `pre-commit` 阶段实时拦截弃用 API 调用。
-- **前端组件库维护**：新增 shadcn/ui 组件请针对 `apps/admin` 执行 `pnpm dlx shadcn@latest add <component> -c apps/admin`，生成的组件位于 `packages/ui/src/components`；`apps/web` 独立使用 `fumadocs-ui`。
+- **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）、Redis 7 与 RustFS 容器运行集成测试，覆盖组织树防循环移动、五级 Data Scope（含批量 `CUSTOM` 校验）、防提权、封禁与模拟登录、Redis fail-open 缓存、Tiptap JSON AST 白名单、双层审计 Diff、加密与盲索引以及限流/幂等防重等核心不变量。
+- **类型感知 Lint 与禁止回流**：全工作区 `oxlint --type-aware` 启用 `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises`、`await-thenable`，并在 `apps/admin` 硬禁原生表单/表格标签及退役库（`sonner`、`recharts`）。
+- **架构边界、术语与依赖卫生自动化守卫**：`apps/admin/src/lib/architecture-boundary.test.ts` 与 `apps/web/src/lib/web-site.test.ts` 自动扫描构建产物零服务端泄漏、全仓 `GLOSSARY.md` 规范词、全仓跨包 `catalog:` 版本收敛、`devDependencies` 分类隔离以及 `pg`/`drizzle-kit` 独占 `packages/db` 边界。
+- **标准库与既有生态优先**：工程基线优先采用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）减少冗余工具函数；后台组件与表单规范详见 [前端工程与共享组件](/docs/frontend-and-ui)。
+- **前端组件库维护**：新增 shadcn/ui 组件请针对 `packages/ui` 执行 `pnpm dlx shadcn@latest add <component> -c packages/ui`，`shadcn` 保留在 `devDependencies`；`apps/web` 独立使用 `fumadocs-ui`。
 - **提交前全量门禁**：
 
 ```bash

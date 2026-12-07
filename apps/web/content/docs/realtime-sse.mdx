@@ -1,0 +1,40 @@
+---
+title: 实时推送（SSE）
+description: 基于 Redis Pub/Sub 的多副本 SSE 实时事件总线、@microsoft/fetch-event-source 客户端断连重连、无缓冲反代透传与强制下线防误跳。
+icon: Radio
+status: updated
+---
+
+本页说明 TanStack Admin 基于 Redis Pub/Sub 构建的多副本 **SSE（Server-Sent Events）实时推送总线**，支撑在线会话强制下线即时感知、公告发布实时提醒与异步导出完成推送。
+
+## 多副本拓扑与无缓冲传输
+
+```text
+API Replica A (业务触发：禁用 User / 强退 Session / 发布 Notice / 完成 Export Job)
+  └── Redis PUBLISH ──► rt:events:broadcast
+                    ──► rt:events:user:{userId}
+                    ──► rt:events:session:{sessionId}
+                              │
+                              ▼ (独立 Redis subscriber 连接)
+API Replica B (RealtimeEventHub)
+  └── SSE Frame (text/event-stream, X-Accel-Buffering: no, Caddy flush_interval -1)
+        └── Browser (@microsoft/fetch-event-source + RealtimeProvider 单连接复用)
+```
+
+- **同源纯 Cookie 鉴权**：`GET /api/events/stream` 直接复用 `authMiddleware` 校验 HttpOnly Session Cookie，无需在 URL Query 中传递明文 Token；未登录请求直接返回 `401`。
+- **多副本事件路由与防泄漏（`apps/api/src/modules/events/hub.ts`）**：`RealtimeEventHub` 按需维护独立 Redis 订阅连接与内存频道引用计数，每个 SSE 连接自动订阅广播频道（`rt:events:broadcast`）、用户频道（`rt:events:user:{userId}`）与会话频道（`rt:events:session:{sessionId}`）。由于底层流异常往往静默吞没，写入队列 `enqueueWrite` 在每次 `await task()` 前后都会显式检查 `stream.aborted || stream.closed` 并主动触发 `cleanup()` 释放订阅句柄与心跳定时器，杜绝僵尸订阅泄漏。
+- **反代无缓冲直通**：响应头强制输出 `Content-Type: text/event-stream`、`Cache-Control: no-cache, no-transform` 与 `X-Accel-Buffering: no`，并在 `docker/caddy/Caddyfile.prod` 针对 `/api/events/stream*` 单独配置 `flush_interval -1`，同时定时发送 `: keep-alive` 心跳注释帧穿透中间代理空闲超时。
+
+## 共享事件契约与前端闭环
+
+全部 SSE 事件名与载荷 Zod Schema 统一定义于 `packages/shared/src/realtime.ts`，前端通过 `@microsoft/fetch-event-source` 建立可中断、可感知响应状态码的持久化流订阅：
+
+| 事件类型（`event`） | 投递范围           | 触发来源与前端响应行为                                                                                                                                       |
+| ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `connected`         | 当前 SSE 连接      | 建立流后立即下发握手帧（含 `sessionId`、`userId` 与服务端时间），验证实时通道可用                                                                            |
+| `session.revoked`   | `user` / `session` | 由 `sessions/service.ts` 统一扇出，覆盖单会话强退、全会话强退、禁用用户、删除用户（事务提交后延迟广播）及操作人 **Impersonation** 联动终止；前端弹窗强制下线 |
+| `notice.published`  | `broadcast`        | `notices/service.ts` 发布公告成功后全员广播；前端 `RealtimeProvider` 统一刷新 `INVALIDATE_SCOPES.notices` 并弹出 Toast，顶栏通知铃铛与工作台未读数同步更新   |
+| `export.completed`  | `user`             | 异步导出完成后下发通知（携带 `jobId`、`fileName` 与受控下载路径 `/api/exports/{id}/download`），前端弹出带一键下载操作的成功提示                             |
+
+- **强制下线弹窗防误跳**：当浏览器收到 `session.revoked` 时，`RealtimeProvider` 仅调用 `queryClient.cancelQueries()` 取消在途请求而不立即清空缓存观察者，避免 `AuthzProvider` 因后台 401 重定向提前卸载「当前会话已下线」不可关闭弹窗，确保用户清晰获知下线原因后点击「前往登录页」。
+- **收件箱统一阅读体验**：顶栏 `HeaderNoticeBell` 抽屉与工作台 `NoticeInboxCard` 共享 `NoticeInboxDetailDialog`、`useMarkNoticeRead` 与 `INVALIDATE_SCOPES.notices`（`apps/admin/src/lib/query-keys.ts`）。

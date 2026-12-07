@@ -1,0 +1,49 @@
+---
+title: 系统与缓存监控
+description: 在线用户会话监控与防提权强退、非阻塞 Redis SCAN/UNLINK 缓存治理、静态主机遥测缓存与按需 ECharts 仪表盘。
+icon: Activity
+status: updated
+---
+
+本页说明「系统监控」菜单组下的三大核心运维能力：**在线用户（Session）监控**、**非阻塞 Redis 缓存监控** 与 **服务器监控仪表盘**。
+
+## 在线用户（Session）监控与防提权强退
+
+在线用户监控（`/monitor/online`）围绕活跃 Better Auth **Session** 提供分页检索与即时强退能力，并完全服从平台五级 **Data Scope** 与防提权体系：
+
+| 接口                                             | 所需 Permission         | 说明                                                                                               |
+| ------------------------------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /api/monitor/online`                        | `monitor:online:list`   | 分页查看活跃会话，支持关键字（用户名/姓名/邮箱/IP）、**Department** `ltree` 子树与仅看模拟登录筛选 |
+| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | 强制下线指定单个活跃 **Session**，立即吊销 Redis/PG 会话并向该会话推送 `session.revoked`           |
+| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | 强制下线目标 **User** 全部活跃会话（含其作为操作人发起的 **Impersonation** 会话）并推送 SSE 通知   |
+
+1. **零敏感令牌暴露**：列表与详情 DTO 严格仅输出 `sessionId`、用户标识、部门、IP、User-Agent、模拟人信息与过期时间，绝不返回原始 `session.token`。
+2. **统一 Data Scope 与四步防提权**：强退操作统一经过 `authz/service.ts` 的 `verifyTargetUserGovernable` 四步校验（存在性 -> Data Scope -> 权威 **Authorization Snapshot** -> 防提权），禁止强退自身、禁止非 **Super Admin** 强退 **Super Admin** 或高权 **Impersonation** 会话。
+
+## 非阻塞 Redis 缓存监控与受控命名空间
+
+缓存监控（`/monitor/cache`）提供 Redis 运行指标概览、受控命名空间游标浏览、脱敏键值查看与非阻塞清理能力。`apps/api/src/lib/redis-namespaces.ts` 作为全后端唯一的命名空间注册表，集中收敛前缀、敏感策略与句柄规则：
+
+| 命名空间 ID   | 键前缀        | 敏感标记 | 安全与脱敏策略                                                                                  |
+| ------------- | ------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `authz`       | `authz:user:` | 否       | **Authorization Snapshot** 缓存，JSON 格式化展示                                                |
+| `dict`        | `dict:type:`  | 否       | 启用态 **Dictionary Item** 按字典编码缓存                                                       |
+| `config`      | `config:key:` | 动态判定 | 命中 `isSensitiveKey` 的 **System Config** 自动遮蔽 `configValue` 与明文标量                    |
+| `rateLimit`   | `rl:`         | 否       | API 分级限流固定窗口计数器                                                                      |
+| `idempotency` | `idemp:`      | 是       | 强制脱敏并二次解析嵌套 JSON `body` 字符串，非 JSON 响应体 fail-closed 遮蔽                      |
+| `auth`        | `ba:`         | 是       | Better Auth 二级缓存；键名掩码展示、值强制脱敏，且所有查看/删除必须通过 AES-256-GCM `ref:` 句柄 |
+| `bull`        | `bull:`       | 否       | BullMQ 调度队列元数据；标记为只读受保护，允许只读 `SCAN` 巡检但禁止经缓存监控 `UNLINK` 清理     |
+
+- **原生流式迭代与非阻塞删除**：列表与聚合键基于 `ioredis` 原生 `scanStream`、`hscan`、`sscan` 实现，单键删除与命名空间清空统一使用非阻塞 `UNLINK`，严禁 `KEYS *`。
+- **白名单与不透明句柄校验**：`auth` 命名空间拒绝直接传入原始 `ba:<token>`，只接受服务端签发的 AES-256-GCM 句柄 `ref:<ciphertext>`，防止浏览缓存时窃取会话凭证。
+
+## 服务器监控与按需 ECharts 仪表盘
+
+服务器监控（`/monitor/server`）通过 `GET /api/monitor/server`（`monitor:server:view`）实时呈现 API 节点运行态资源指标：
+
+- **静态信息永久缓存与挂载点去重（`apps/api/src/modules/monitor/server/service.ts`）**：
+  - 将不会在进程周期内变化的 `si.cpu()` 与 `si.osInfo()` 抽出至模块级 `getStaticHostInfo()` 单飞缓存（仅在失败时清空重试），避免每次 TTL 轮询重复采样静态硬件与系统信息；
+  - 磁盘列表由 `normalizeDiskTelemetry` 通过单次 `for...of` 循环即时写入 `seenMounts` 完成挂载点去重（过滤零容量虚拟文件系统），避免重复挂载点污染视图；
+  - 结合 `systeminformation` 与 Node.js `os` / `process` 采集负载、内存与进程堆指标，服务层显式禁止读取或透出 `process.env`。
+- **短时 TTL 缓存与单飞合并**：内置 `DEFAULT_SERVER_TELEMETRY_TTL_MS`（4 秒）缓存与 `inFlight` 并发请求合并，多人同时打开监控页不会放大宿主机开销。
+- **客户端安全按需 ECharts（`@workspace/ui/components/chart`）**：全仓图表统一收敛至 ECharts 按需组件与 `CanvasRenderer`（移除 `recharts` 避免双图表库膨胀），严格隔离 SSR 渲染、自动响应暗黑模式与容器缩放并在卸载时幂等 `dispose()`。

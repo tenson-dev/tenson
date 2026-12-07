@@ -1,5 +1,5 @@
 ---
-title: 对象存储与流式 Excel 导入导出
+title: 对象存储与 Excel IO
 description: 私有对象存储（RustFS / S3 / OSS / R2）预签名直传与受控下载、声明式流式 Excel 导出（同步/异步分流）、原子化批量导入与过期自动清理。
 icon: HardDrive
 status: new
@@ -13,13 +13,13 @@ status: new
 
 - **本地开发与生产切换**：本地通过 `docker-compose.yml` 中的 RustFS 容器提供开箱即用的 S3 兼容服务；生产环境只需替换环境变量（`S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_FORCE_PATH_STYLE`）即可零代码切换至阿里云 OSS、Cloudflare R2 或 AWS S3。
 - **元数据落盘（`sys_files`）**：记录 `object_key`（按 `biz_type/YYYY/MM/DD/<uuid>.<ext>` 生成不可预测路径）、原始文件名、MIME、真实字节大小、`status`（`pending` / `ready` / `cleaned`）、`dept_id`、`created_by` 与可选 `expires_at`。
-- **三步直传闭环**：
+- **三步直传、流式补偿与受控删除**：
   1. `POST /api/files/presign-upload`：校验 `system:file:upload` **Permission**、扩展名与 MIME 白名单及体积上限，写入 `pending` 元数据并签发 5 分钟短期预签名 `PUT` URL（禁用非必需的自动 CRC32 头校验以兼容浏览器直传与 RustFS）。
-  2. 浏览器直接向对象存储执行 `PUT` 直传，二进制流量不经 API 内存缓冲。
-  3. `POST /api/files/{id}/confirm`：后端通过 `HeadObject` 核对真实对象存在且字节大小与声明一致后，在事务内将状态置为 `ready` 并记录 **Audit Log**；校验失败自动删除已上传脏对象。
+  2. 浏览器直接向对象存储执行 `PUT` 直传，二进制流量不经 API 内存缓冲；后端流式上传（`createManagedFileFromStream`）在 `HeadObject` 或 `sys_files` 入库失败时自动补偿删除 S3 孤儿对象。
+  3. `POST /api/files/{id}/confirm`：后端核对真实对象存在且字节大小一致后置为 `ready` 并记录 **Audit Log**；批量清理（`deleteObjects`）严格校验 S3 `output.Errors`（仅忽略 `NoSuchKey`）并在部分失败时抛出异常，防止未删除对象被误标 `cleaned`。
 - **受控下载隔离**：`GET /api/files/{id}/download-url` 按业务类型强制二次校验：
   - 普通附件（`general_attachment` / `avatar`）按五级 **Data Scope** 校验访问权限；
-  - 导出产物（`export_artifact`）与导入错误报告（`import_error_report`）强制仅允许发起人本人（`created_by === actor.userId`）下载，校验通过后实时签发带 RFC 5987 文件名头的短期预签名 `GET` URL。
+  - 导出产物（`export_artifact`）与导入错误报告（`import_error_report`）强制仅允许发起人本人（`created_by === actor.userId`）下载，校验通过后经标准 `content-disposition` 构造带 RFC 5987 文件名头的短期预签名 `GET` URL。
 
 ## 声明式流式 Excel 导出与同步/异步分流
 
@@ -42,8 +42,8 @@ status: new
 「用户管理」页面集成「导入用户」弹窗（受 `system:user:import` **Permission** 控制），完整链路包含：
 
 1. **双工作表标准模板（`GET /api/users/import/template`）**：生成包含「用户导入数据」（规范列头 + 示例行）与「填写说明」（实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。
-2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，在解压前解析 ZIP 中央目录头检查条目数与解压总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
-3. **原子校验与失败报告**：逐行执行 Zod v4 校验、**Dictionary** 反向翻译、文件内与数据库查重（用户名/邮箱）、**Department** 存在性与 **Data Scope** 校验及 **Role** 防越权检查（禁止非 **Super Admin** 授予 `super_admin` 或越权角色）。若任意一行出错则**零数据写入**，返回 `422` 结构化行级错误明细，并生成带「原行号」「错误原因」列（密码列自动脱敏为 `******`）的 `.xlsx` 失败报告存入私有桶，仅允许发起人经 `GET /api/users/import/error-reports/{fileId}/download-url` 受控下载。
+2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，基于 `fflate` 在解压前检查中央目录条目数与总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
+3. **五阶段流水线与防 N+1 原子校验**：`users/import.ts` 拆分为解析、上下文预加载、行校验、失败报告生成与批量落库五个高内聚阶段——单轮并发预加载字典/部门/角色/重名与角色绑定，并通过 `roleGovernableCache` 缓存消除数千行循环查库。若任意一行出错则**零数据写入**，生成脱敏密码列的 `.xlsx` 失败报告存入私有桶，仅允许发起人经 `GET /api/users/import/error-reports/{fileId}/download-url` 受控下载。
 4. **事务落库**：全量校验通过后，在单一事务内分批写入 `user`、Better Auth 兼容的 scrypt 凭据 `account`（支持直接登录）、AES-GCM 加密手机号与盲索引及 `sys_user_roles`，并记录不含明文密码与未脱敏手机号的 **Audit Log**。
 
 ## 过期清理定时任务与 System Config 联动

@@ -222,11 +222,13 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
       { term: "ltree", expectedUrlPrefix: "/docs/org-rbac-datascope" },
       { term: "Cloudflare", expectedUrlPrefix: "/docs/deployment" },
       { term: "Scalar", expectedUrlPrefix: "/docs/api-and-conventions" },
-      { term: "数据字典", expectedUrlPrefix: "/docs/system-config-and-notices" },
-      { term: "系统参数", expectedUrlPrefix: "/docs/system-config-and-notices" },
-      { term: "Tiptap", expectedUrlPrefix: "/docs/system-config-and-notices" },
-      { term: "审计日志", expectedUrlPrefix: "/docs/audit-and-api-security" },
-      { term: "Idempotency-Key", expectedUrlPrefix: "/docs/audit-and-api-security" },
+      { term: "数据字典", expectedUrlPrefix: "/docs/dicts-and-configs" },
+      { term: "系统参数", expectedUrlPrefix: "/docs/dicts-and-configs" },
+      { term: "Tiptap", expectedUrlPrefix: "/docs/notices-and-richtext" },
+      { term: "审计日志", expectedUrlPrefix: "/docs/audit-and-crypto" },
+      { term: "Idempotency-Key", expectedUrlPrefix: "/docs/api-security" },
+      { term: "DataTable", expectedUrlPrefix: "/docs/frontend-and-ui" },
+      { term: "RealtimeEventHub", expectedUrlPrefix: "/docs/realtime-sse" },
     ];
 
     for (const { term, expectedUrlPrefix } of queries) {
@@ -259,8 +261,9 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     expect(docsHomeHtml).toContain("复制 Markdown");
     expect(docsHomeHtml).toContain("搜索文档");
     expect(docsHomeHtml).toContain("快速上手");
-    expect(docsHomeHtml).toContain("核心架构");
-    expect(docsHomeHtml).toContain("工程与部署");
+    expect(docsHomeHtml).toContain("身份、权限与安全");
+    expect(docsHomeHtml).toContain("核心业务与运维");
+    expect(docsHomeHtml).toContain("工程规范与部署");
     // Sidebar must not duplicate top-level homepage nav links above the page tree.
     expect(docsHomeHtml).not.toContain(">架构决策<");
     expect(docsHomeHtml).not.toContain(">部署指南<");

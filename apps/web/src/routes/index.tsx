@@ -133,7 +133,7 @@ const QUICK_DOCS = [
     params: { _splat: "getting-started" },
   },
   {
-    title: "系统架构与 ADR 导读",
+    title: "系统架构与 ADR",
     description: "完整梳理 ADR-0001 至 ADR-0007 的关键架构权衡与边界约束。",
     params: { _splat: "architecture" },
   },
@@ -143,43 +143,62 @@ const QUICK_DOCS = [
     params: { _splat: "auth-and-sessions" },
   },
   {
-    title: "组织树与 RBAC / Data Scope",
-    description: "ltree 组织树、五级数据范围矩阵、Authorization Snapshot 失效与防提权规则。",
+    title: "组织树与 RBAC",
+    description: "ltree 组织树、五级 Data Scope、批量校验优化、权限快照失效与防提权规则。",
     params: { _splat: "org-rbac-datascope" },
   },
   {
-    title: "数据字典、系统参数与通知公告",
-    description:
-      "Redis 按键缓存与精准失效、内置参数保护、Tiptap 3 JSON 编辑器与工作台未读公告中心。",
-    params: { _splat: "system-config-and-notices" },
+    title: "审计日志与字段加密",
+    description: "双层 Audit Log 与 microdiff 差异抽屉、模拟登录溯源、AES-256-GCM 密钥环与盲索引。",
+    params: { _splat: "audit-and-crypto" },
   },
   {
-    title: "操作审计日志、字段加密与接口安全",
-    description:
-      "双层 Audit Log 与 Diff 抽屉、模拟登录归属、AES-256-GCM 手机号加密盲索引、安全头、Redis 限流与幂等防重。",
-    params: { _splat: "audit-and-api-security" },
+    title: "接口安全、限流与幂等",
+    description: "路径级 CSP、Hono 内置中间件、Redis 分级限流与 Idempotency-Key 并发防重。",
+    params: { _splat: "api-security" },
   },
   {
-    title: "实时推送（SSE）与系统监控",
-    description:
-      "多副本 Redis Pub/Sub SSE 总线、在线会话防提权强退、非阻塞 SCAN/UNLINK 缓存治理与 ECharts 服务器监控。",
-    params: { _splat: "realtime-sse-and-monitor" },
+    title: "数据字典与系统参数",
+    description: "Redis 按键缓存与精准失效、内置参数行锁保护及 fail-open 自动降级读取。",
+    params: { _splat: "dicts-and-configs" },
   },
   {
-    title: "动态定时任务与异步作业调度（BullMQ）",
+    title: "通知公告与富文本",
+    description: "PostgreSQL jsonb、严格 AST 白名单、默认零媒体扩展编辑器与幂等收件箱。",
+    params: { _splat: "notices-and-richtext" },
+  },
+  {
+    title: "实时推送（SSE）",
     description:
-      "基于 BullMQ Job Scheduler 的多副本防重定时任务、白名单处理器注册表、动态 Cron 校验与执行日志告警。",
+      "多副本 Redis Pub/Sub SSE 总线、断连泄漏防护、@microsoft/fetch-event-source 与无缓冲穿透。",
+    params: { _splat: "realtime-sse" },
+  },
+  {
+    title: "系统与缓存监控",
+    description: "在线会话强退、非阻塞 SCAN/UNLINK 缓存治理、静态主机遥测缓存与 ECharts 面板。",
+    params: { _splat: "system-monitor" },
+  },
+  {
+    title: "定时任务与 BullMQ",
+    description:
+      "BullMQ Job Scheduler 防重调度、白名单处理器注册表、AbortSignal 超时中止与邮件告警。",
     params: { _splat: "async-jobs-and-scheduler" },
   },
   {
-    title: "对象存储与流式 Excel 导入导出",
+    title: "对象存储与 Excel IO",
     description:
-      "RustFS / S3 预签名直传与受控下载、同步/异步流式 Excel 导出、原子化批量导入与过期自动清理。",
+      "S3 批量删错拦截与孤儿补偿、流式导出 OWASP 公式中和、fflate Zip Bomb 防护与五阶段导入。",
     params: { _splat: "storage-and-excel-io" },
   },
   {
-    title: "API 契约、术语与开发规范",
-    description: "OpenAPI 3.1 静态生成管线、Scalar /reference 入口、领域术语与工程门禁。",
+    title: "前端工程与共享组件",
+    description:
+      "TanStack Form + Zod 单栈、部分受控 DataTable、mergePartClassName 与 SSR 水合防护。",
+    params: { _splat: "frontend-and-ui" },
+  },
+  {
+    title: "API 契约、术语与门禁",
+    description: "OpenAPI 3.1 静态生成管线、Scalar /reference 入口、领域术语与自动化质量门禁。",
     params: { _splat: "api-and-conventions" },
   },
   {
