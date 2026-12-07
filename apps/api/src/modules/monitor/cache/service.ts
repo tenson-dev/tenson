@@ -92,12 +92,20 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     switch (type) {
       case "string":
         return (await redis.get(rawKey)) ?? "";
-      case "hash":
-        return JSON.stringify(await redis.hgetall(rawKey));
+      case "hash": {
+        const [, entries] = await redis.hscan(rawKey, "0", "COUNT", 100);
+        const preview: Record<string, string> = {};
+        for (let i = 0; i + 1 < entries.length; i += 2) {
+          preview[entries[i]!] = entries[i + 1]!;
+        }
+        return JSON.stringify(preview);
+      }
       case "list":
         return JSON.stringify(await redis.lrange(rawKey, 0, 99));
-      case "set":
-        return JSON.stringify(await redis.smembers(rawKey));
+      case "set": {
+        const [, members] = await redis.sscan(rawKey, "0", "COUNT", 100);
+        return JSON.stringify(members);
+      }
       case "zset":
         return JSON.stringify(await redis.zrange(rawKey, 0, 99, "WITHSCORES"));
       default:
@@ -107,8 +115,14 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
 
   return {
     async getOverview() {
-      const [infoRaw, totalKeys] = await Promise.all([redis.info(), redis.dbsize()]);
-      const info = parseRedisInfoMap(infoRaw);
+      const [serverInfo, clientsInfo, memoryInfo, statsInfo, totalKeys] = await Promise.all([
+        redis.info("server"),
+        redis.info("clients"),
+        redis.info("memory"),
+        redis.info("stats"),
+        redis.dbsize(),
+      ]);
+      const info = parseRedisInfoMap(`${serverInfo}\n${clientsInfo}\n${memoryInfo}\n${statsInfo}`);
       const hits = parseIntMetric(info, "keyspace_hits");
       const misses = parseIntMetric(info, "keyspace_misses");
       const totalLookups = hits + misses;

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { Scalar } from "@scalar/hono-api-reference";
 import {
   type AuthInstance,
@@ -9,12 +7,20 @@ import {
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
+import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { Redis } from "ioredis";
 
 import { resolveFieldCryptoKeyRing } from "./env";
 import { resolveHttpError } from "./lib/errors";
-import { type AppBindings, createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
+import {
+  type AppBindings,
+  createOpenAPIApp,
+  OPENAPI_DOCUMENT_CONFIG,
+  tryGetRemoteAddress,
+} from "./lib/openapi";
 import { type ApiRuntime, createApiRuntime } from "./lib/runtime";
 import type { ApiRateLimitConfig } from "./middlewares/rate-limit";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
@@ -182,26 +188,44 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
   });
 
+  app.use("*", requestId());
+
   app.use("*", async (c, next) => {
-    const requestId = c.req.header("x-request-id") ?? randomUUID();
-    c.set("requestId", requestId);
-    c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies));
-    c.header("X-Request-Id", requestId);
+    c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies, tryGetRemoteAddress(c)));
     await next();
   });
 
-  app.use("*", async (c, next) => {
-    if (c.req.path === "/reference" || c.req.path.startsWith("/reference/")) {
-      return scalarSecureHeaders(c, next);
-    }
-    if (
-      c.req.path === QUEUE_BOARD_BASE_PATH ||
-      c.req.path.startsWith(`${QUEUE_BOARD_BASE_PATH}/`)
-    ) {
-      return bullBoardSecureHeaders(c, next);
-    }
-    return apiSecureHeaders(c, next);
-  });
+  app.use("/reference", scalarSecureHeaders);
+  app.use("/reference/*", scalarSecureHeaders);
+  app.use(QUEUE_BOARD_BASE_PATH, bullBoardSecureHeaders);
+  app.use(`${QUEUE_BOARD_BASE_PATH}/*`, bullBoardSecureHeaders);
+  app.use(
+    "*",
+    except(
+      ["/reference", "/reference/*", QUEUE_BOARD_BASE_PATH, `${QUEUE_BOARD_BASE_PATH}/*`],
+      apiSecureHeaders,
+    ),
+  );
+
+  // Guard standard JSON API endpoints against oversized payloads (streaming Excel import has its own limit).
+  app.use(
+    "/api/*",
+    except(
+      "/api/users/import",
+      bodyLimit({
+        maxSize: 2 * 1024 * 1024,
+        onError: (c) =>
+          c.json(
+            {
+              code: ERROR_CODES.VALIDATION_ERROR,
+              message: "请求体体积超过允许上限（最大 2 MB）",
+              requestId: c.get("requestId"),
+            },
+            413,
+          ),
+      }),
+    ),
+  );
 
   app.use("/api/auth-config", runtime.publicRateLimit);
 

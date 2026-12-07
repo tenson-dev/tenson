@@ -13,6 +13,7 @@ import {
 } from "@workspace/shared";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
+import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -154,10 +155,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
 
       const parsed = definition.filterSchema.safeParse(rawQuery);
       if (!parsed.success) {
-        const message = parsed.error.issues
-          .map((issue) => `${issue.path.join(".") || "query"}: ${issue.message}`)
-          .join("; ");
-        throw DomainError.badRequest(`导出筛选参数非法：${message}`);
+        throw DomainError.badRequest(`导出筛选参数非法：${z.prettifyError(parsed.error)}`);
       }
 
       const filters = parsed.data;

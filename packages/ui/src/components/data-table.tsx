@@ -1,6 +1,6 @@
 "use client";
 
-import { useTable } from "@tanstack/react-table";
+import { functionalUpdate, useTable } from "@tanstack/react-table";
 import type {
   ColumnFiltersState,
   ColumnPinningState,
@@ -13,7 +13,6 @@ import type {
   RowSelectionState,
   SortingState,
   TableOptions,
-  Updater,
 } from "@tanstack/react-table";
 import { cn } from "cn";
 import { useCallback, useMemo, useState } from "react";
@@ -43,9 +42,6 @@ const DENSITY_ROW_HEIGHT_MAP: Record<DataTableDensity, number> = {
   default: 44,
 };
 
-const applyUpdater = <T,>(updater: Updater<T>, previous: T): T =>
-  typeof updater === "function" ? (updater as (prev: T) => T)(previous) : updater;
-
 const useControllableTableState = <T,>(
   controlledValue: T | undefined,
   defaultValue: T,
@@ -58,7 +54,7 @@ const useControllableTableState = <T,>(
   const handleChange = useCallback<OnChangeFn<T>>(
     (updater) => {
       if (!isControlled) {
-        setUncontrolledValue((prev) => applyUpdater(updater, prev));
+        setUncontrolledValue((prev) => functionalUpdate(updater, prev));
       }
       onChange?.(updater);
     },

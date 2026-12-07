@@ -1,14 +1,7 @@
 import { Menu01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  createFileRoute,
-  Link,
-  Outlet,
-  redirect,
-  useLocation,
-  useRouter,
-} from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
@@ -19,7 +12,8 @@ import {
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
 import { toast } from "@workspace/ui/components/toast";
-import { useEffect, useMemo, useState } from "react";
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
+import { useMemo, useState } from "react";
 
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
@@ -75,8 +69,6 @@ function SidebarNav({
   items: readonly AdminMenuItem[];
   onNavigate?: () => void;
 }) {
-  const location = useLocation();
-
   const renderItem = (item: AdminMenuItem) => {
     if (item.children && item.children.length > 0) {
       return (
@@ -90,18 +82,18 @@ function SidebarNav({
     }
 
     if (!item.to) return null;
-    const isActive =
-      item.to === "/"
-        ? location.pathname === "/"
-        : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
 
     return (
       <Link
-        className={
-          isActive
-            ? "flex items-center gap-2.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors"
-            : "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        }
+        activeOptions={{ exact: item.to === "/" }}
+        activeProps={{
+          className:
+            "flex items-center gap-2.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors",
+        }}
+        inactiveProps={{
+          className:
+            "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        }}
         key={item.id}
         onClick={onNavigate}
         to={item.to}
@@ -122,20 +114,11 @@ function SidebarNav({
 }
 
 function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 48rem)");
-    // 切到桌面导航时释放抽屉的焦点限制。
-    const closeOnDesktop = (event: MediaQueryListEvent) => {
-      if (event.matches) setOpen(false);
-    };
-    desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
-  }, []);
-
   return (
-    <Sheet onOpenChange={setOpen} open={open}>
+    <Sheet onOpenChange={setOpen} open={isMobile && open}>
       <SheetTrigger
         render={
           <Button aria-label="打开导航菜单" className="md:hidden" size="icon-sm" variant="ghost" />

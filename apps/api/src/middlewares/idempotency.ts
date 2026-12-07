@@ -5,6 +5,7 @@ import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
+import { z } from "zod";
 
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -37,21 +38,38 @@ end
 return 0
 `;
 
-interface PendingIdempotencyRecord {
-  state: "pending";
-  lockToken: string;
-  bodyHash: string;
-}
+const pendingIdempotencyRecordSchema = z.object({
+  state: z.literal("pending"),
+  lockToken: z.string(),
+  bodyHash: z.string(),
+});
 
-interface CompletedIdempotencyRecord {
-  state: "completed";
-  bodyHash: string;
-  status: number;
-  contentType: string;
-  body: string;
-}
+const completedIdempotencyRecordSchema = z.object({
+  state: z.literal("completed"),
+  bodyHash: z.string(),
+  status: z.number(),
+  contentType: z.string(),
+  body: z.string(),
+});
 
-type IdempotencyRecord = PendingIdempotencyRecord | CompletedIdempotencyRecord;
+const idempotencyRecordSchema = z.discriminatedUnion("state", [
+  pendingIdempotencyRecordSchema,
+  completedIdempotencyRecordSchema,
+]);
+
+type PendingIdempotencyRecord = z.infer<typeof pendingIdempotencyRecordSchema>;
+type CompletedIdempotencyRecord = z.infer<typeof completedIdempotencyRecordSchema>;
+type IdempotencyRecord = z.infer<typeof idempotencyRecordSchema>;
+
+interface IdempotencyRedis extends Redis {
+  idempotencyReleaseLock?: (key: string, expectedPendingJson: string) => Promise<number>;
+  idempotencyCommitCompleted?: (
+    key: string,
+    expectedPendingJson: string,
+    completedJson: string,
+    ttlSeconds: string,
+  ) => Promise<number>;
+}
 
 export interface CreateIdempotencyMiddlewareOptions {
   redis: Redis;
@@ -65,30 +83,9 @@ function hashBodyBytes(buffer: ArrayBuffer): string {
 
 function parseIdempotencyRecord(raw: string): IdempotencyRecord | null {
   try {
-    const parsed = JSON.parse(raw) as Partial<IdempotencyRecord>;
-    if (
-      parsed.state === "pending" &&
-      typeof parsed.lockToken === "string" &&
-      typeof parsed.bodyHash === "string"
-    ) {
-      return { state: "pending", lockToken: parsed.lockToken, bodyHash: parsed.bodyHash };
-    }
-    if (
-      parsed.state === "completed" &&
-      typeof parsed.bodyHash === "string" &&
-      typeof parsed.status === "number" &&
-      typeof parsed.contentType === "string" &&
-      typeof parsed.body === "string"
-    ) {
-      return {
-        state: "completed",
-        bodyHash: parsed.bodyHash,
-        status: parsed.status,
-        contentType: parsed.contentType,
-        body: parsed.body,
-      };
-    }
-    return null;
+    const parsed: unknown = JSON.parse(raw);
+    const result = idempotencyRecordSchema.safeParse(parsed);
+    return result.success ? result.data : null;
   } catch {
     return null;
   }
@@ -99,11 +96,29 @@ export function createIdempotencyMiddleware(
 ): MiddlewareHandler<AppBindings> {
   const pendingTtlSeconds = Math.max(5, options.pendingTtlSeconds ?? 30);
   const completedTtlSeconds = Math.max(10, options.completedTtlSeconds ?? 300);
+  const cmdRedis = options.redis as IdempotencyRedis;
+
+  if (typeof options.redis.defineCommand === "function") {
+    if (typeof cmdRedis.idempotencyReleaseLock !== "function") {
+      options.redis.defineCommand("idempotencyReleaseLock", {
+        numberOfKeys: 1,
+        lua: RELEASE_LOCK_IF_OWNED_LUA,
+      });
+    }
+    if (typeof cmdRedis.idempotencyCommitCompleted !== "function") {
+      options.redis.defineCommand("idempotencyCommitCompleted", {
+        numberOfKeys: 1,
+        lua: COMMIT_COMPLETED_IF_OWNED_LUA,
+      });
+    }
+  }
 
   async function releaseOwnedLock(redisKey: string, expectedPendingJson: string): Promise<void> {
-    await options.redis
-      .eval(RELEASE_LOCK_IF_OWNED_LUA, 1, redisKey, expectedPendingJson)
-      .catch(() => undefined);
+    const promise =
+      typeof cmdRedis.idempotencyReleaseLock === "function"
+        ? cmdRedis.idempotencyReleaseLock(redisKey, expectedPendingJson)
+        : options.redis.eval(RELEASE_LOCK_IF_OWNED_LUA, 1, redisKey, expectedPendingJson);
+    await promise.catch(() => undefined);
   }
 
   return createMiddleware<AppBindings>(async (c, next) => {
@@ -282,14 +297,20 @@ export function createIdempotencyMiddleware(
         contentType,
         body: responseBody,
       };
-      await options.redis.eval(
-        COMMIT_COMPLETED_IF_OWNED_LUA,
-        1,
-        redisKey,
-        pendingJson,
-        JSON.stringify(completedRecord),
-        String(completedTtlSeconds),
-      );
+      const completedJson = JSON.stringify(completedRecord);
+      const ttlStr = String(completedTtlSeconds);
+      if (typeof cmdRedis.idempotencyCommitCompleted === "function") {
+        await cmdRedis.idempotencyCommitCompleted(redisKey, pendingJson, completedJson, ttlStr);
+      } else {
+        await options.redis.eval(
+          COMMIT_COMPLETED_IF_OWNED_LUA,
+          1,
+          redisKey,
+          pendingJson,
+          completedJson,
+          ttlStr,
+        );
+      }
     } catch (cacheError) {
       console.error("[idempotency] Failed to store completed response snapshot", {
         path: c.req.path,

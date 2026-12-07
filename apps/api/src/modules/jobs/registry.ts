@@ -137,10 +137,7 @@ export function createJobHandlerRegistry(
       const candidate = rawPayload === null || rawPayload === undefined ? {} : rawPayload;
       const parsed = handler.payloadSchema.safeParse(candidate);
       if (!parsed.success) {
-        const reason = parsed.error.issues
-          .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
-          .join("; ");
-        throw DomainError.badRequest(`任务参数校验失败：${reason}`);
+        throw DomainError.badRequest(`任务参数校验失败：${z.prettifyError(parsed.error)}`);
       }
 
       return parsed.data;

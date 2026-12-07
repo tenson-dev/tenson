@@ -7,7 +7,11 @@ import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { recordAuditDiff } from "../../middlewares/audit";
-import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
+import {
+  type SystemConfigItemDto,
+  type SystemConfigValueDto,
+  systemConfigValueResponseSchema,
+} from "./schema";
 
 function toConfigAuditSnapshot(row: {
   id: number;
@@ -38,14 +42,8 @@ function isValidCachedConfigValue(
   value: unknown,
   expectedConfigKey: string,
 ): value is SystemConfigValueDto {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<SystemConfigValueDto>;
-  return (
-    candidate.configKey === expectedConfigKey &&
-    typeof candidate.name === "string" &&
-    typeof candidate.configValue === "string" &&
-    typeof candidate.isBuiltin === "boolean"
-  );
+  const parsed = systemConfigValueResponseSchema.safeParse(value);
+  return parsed.success && parsed.data.configKey === expectedConfigKey;
 }
 
 export interface ListConfigsInput {

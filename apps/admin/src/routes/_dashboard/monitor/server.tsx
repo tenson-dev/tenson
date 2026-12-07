@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import type { EChartsCoreOption } from "@workspace/ui/components/chart";
 import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { Progress } from "@workspace/ui/components/progress";
 import {
   Select,
   SelectContent,
@@ -431,15 +432,11 @@ function ServerMonitorPage() {
                     </TableCell>
                     <TableCell aria-label={`使用率 ${disk.usagePercent}%`} className="px-3 py-2">
                       <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full transition-all"
-                            style={{
-                              width: `${Math.min(100, disk.usagePercent)}%`,
-                              backgroundColor: resolveUsageAccent(disk.usagePercent),
-                            }}
-                          />
-                        </div>
+                        <Progress
+                          aria-label={`${disk.mount} 磁盘使用率`}
+                          className="w-24 [&_[data-slot=progress-track]]:h-1.5"
+                          value={Math.min(100, disk.usagePercent)}
+                        />
                         <span className="font-mono font-medium">{disk.usagePercent}%</span>
                       </div>
                     </TableCell>

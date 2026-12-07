@@ -1,3 +1,4 @@
+import { APIError } from "@workspace/auth/server";
 import { AuthorizationGuardError } from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
 import { HTTPException } from "hono/http-exception";
@@ -56,27 +57,17 @@ export function extractPgErrorCode(err: unknown): string | null {
 function extractBetterAuthApiError(
   err: unknown,
 ): { status: ContentfulStatusCode; message: string } | null {
-  if (!err || typeof err !== "object") return null;
-  const candidate = err as {
-    name?: unknown;
-    statusCode?: unknown;
-    body?: { message?: unknown };
-    message?: unknown;
-  };
-  if (
-    candidate.name === "APIError" &&
-    typeof candidate.statusCode === "number" &&
-    candidate.statusCode >= 400 &&
-    candidate.statusCode < 500
-  ) {
+  if (!(err instanceof APIError)) return null;
+  if (err.statusCode >= 400 && err.statusCode < 500) {
+    const body = err.body as { message?: unknown } | undefined;
     const bodyMessage =
-      typeof candidate.body?.message === "string" && candidate.body.message.length > 0
-        ? candidate.body.message
-        : typeof candidate.message === "string" && candidate.message.length > 0
-          ? candidate.message
+      typeof body?.message === "string" && body.message.length > 0
+        ? body.message
+        : err.message.length > 0
+          ? err.message
           : "Authentication request failed";
     return {
-      status: candidate.statusCode as ContentfulStatusCode,
+      status: err.statusCode as ContentfulStatusCode,
       message: bodyMessage,
     };
   }

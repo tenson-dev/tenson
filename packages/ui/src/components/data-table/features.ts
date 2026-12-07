@@ -90,11 +90,18 @@ export interface DataTableColumnMeta {
  */
 export const filterFn_inArray = constructFilterFn({
   autoRemove: (filterValue: unknown) => !Array.isArray(filterValue) || filterValue.length === 0,
+  resolveFilterValue: (filterValue: unknown) =>
+    Array.isArray(filterValue) ? new Set(filterValue.map(String)) : null,
   filter: (dataValue: unknown, filterValue: unknown) => {
-    if (!Array.isArray(filterValue) || filterValue.length === 0) {
+    const allowed =
+      filterValue instanceof Set
+        ? (filterValue as Set<string>)
+        : Array.isArray(filterValue)
+          ? new Set(filterValue.map(String))
+          : null;
+    if (!allowed || allowed.size === 0) {
       return true;
     }
-    const allowed = new Set(filterValue.map(String));
     if (Array.isArray(dataValue)) {
       return dataValue.some((item) => allowed.has(String(item)));
     }

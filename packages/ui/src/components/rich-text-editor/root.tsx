@@ -202,8 +202,7 @@ const getDocumentWordCount = (editor: Editor, locale: RichTextEditorLocale) => {
   if (cached !== undefined) {
     return cached;
   }
-  const text = doc.textBetween(0, doc.content.size, " ", " ");
-  const count = countWords(text, locale);
+  const count = editor.storage.characterCount.words();
   if (cachedByLocale) {
     cachedByLocale[locale] = count;
   } else {

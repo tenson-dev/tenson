@@ -1,6 +1,7 @@
 import { redactSensitiveText } from "@workspace/shared";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
+import { z } from "zod";
 
 import type { MailEnv } from "../env";
 import { withTimeout } from "./async-utils";
@@ -93,13 +94,13 @@ export interface CreateMailAdapterDeps {
   ) => SmtpTransportLike;
 }
 
-const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const emailRecipientSchema = z.email();
 
 export function parseEmailRecipients(raw: string): string[] {
   return raw
     .split(/[,;]+/)
     .map((entry) => entry.trim())
-    .filter((entry) => SIMPLE_EMAIL_PATTERN.test(entry));
+    .filter((entry) => emailRecipientSchema.safeParse(entry).success);
 }
 
 function defaultMailLogger(entry: StructuredNotificationLogEntry): void {

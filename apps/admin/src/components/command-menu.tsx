@@ -1,6 +1,7 @@
 import { Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { Button } from "@workspace/ui/components/button";
 import {
   Command,
@@ -12,7 +13,8 @@ import {
   CommandList,
   CommandShortcut,
 } from "@workspace/ui/components/command";
-import { useEffect, useMemo, useState } from "react";
+import { Kbd } from "@workspace/ui/components/kbd";
+import { useMemo, useState } from "react";
 
 import { useAuthz } from "../lib/authz";
 import { ADMIN_MENU_TREE, type AdminRoutePath, flattenAuthorizedMenus } from "../lib/menu";
@@ -21,6 +23,7 @@ export function CommandMenu() {
   const authz = useAuthz();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const shortcutHint = useShortcutHint("mod+k");
 
   const items = useMemo(() => flattenAuthorizedMenus(ADMIN_MENU_TREE, authz), [authz]);
 
@@ -29,16 +32,10 @@ export function CommandMenu() {
     [items],
   );
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useShortcut("mod+k", (event) => {
+    event.preventDefault();
+    setOpen((prev) => !prev);
+  });
 
   const handleSelect = (to: AdminRoutePath) => {
     setOpen(false);
@@ -48,6 +45,7 @@ export function CommandMenu() {
   return (
     <>
       <Button
+        aria-keyshortcuts={shortcutHint.ariaKeyshortcuts}
         aria-label="快捷搜索菜单"
         className="size-8 shrink-0 gap-2 bg-muted/40 px-0 text-xs text-muted-foreground md:w-auto md:px-2.5"
         onClick={() => setOpen(true)}
@@ -62,9 +60,9 @@ export function CommandMenu() {
           strokeWidth={2}
         />
         <span className="hidden md:inline">快捷搜索菜单...</span>
-        <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] md:inline">
-          ⌘K
-        </kbd>
+        <Kbd className="hidden border bg-background px-1.5 text-[10px] md:inline-flex">
+          {shortcutHint.text}
+        </Kbd>
       </Button>
 
       <CommandDialog

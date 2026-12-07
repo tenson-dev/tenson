@@ -156,9 +156,7 @@ export function createScheduledJobsQueueHandle(
 
     async hasScheduler(jobId: number): Promise<boolean> {
       const queue = managedQueue.getQueue();
-      const targetKey = formatJobSchedulerId(jobId);
-      const schedulers = await queue.getJobSchedulers(0, -1, true);
-      return schedulers.some((entry) => entry.key === targetKey);
+      return (await queue.getJobScheduler(formatJobSchedulerId(jobId))) !== undefined;
     },
 
     async listManagedSchedulers(): Promise<ManagedSchedulerEntry[]> {

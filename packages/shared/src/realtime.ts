@@ -1,4 +1,6 @@
-import { NOTICE_TYPE_VALUES, type NoticeType } from "./system";
+import { z } from "zod";
+
+import { NOTICE_TYPE_VALUES } from "./system";
 
 export const REALTIME_EVENT_TYPES = {
   CONNECTED: "connected",
@@ -23,166 +25,88 @@ export const SESSION_REVOKE_REASONS = {
   USER_DELETED: "user_deleted",
 } as const;
 
-export type SessionRevokeReason =
-  (typeof SESSION_REVOKE_REASONS)[keyof typeof SESSION_REVOKE_REASONS];
+export const SESSION_REVOKE_REASON_VALUES = [
+  SESSION_REVOKE_REASONS.SESSION_REVOKED,
+  SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+  SESSION_REVOKE_REASONS.USER_BANNED,
+  SESSION_REVOKE_REASONS.USER_DELETED,
+] as const;
 
-const VALID_REVOKE_REASONS = new Set<string>(Object.values(SESSION_REVOKE_REASONS));
-const VALID_NOTICE_TYPES = new Set<string>(NOTICE_TYPE_VALUES);
+export type SessionRevokeReason = (typeof SESSION_REVOKE_REASON_VALUES)[number];
 
-export interface RealtimeConnectedPayload {
-  sessionId: string;
-  userId: string;
-  connectedAt: string;
-}
+const nonEmptyStringSchema = z.string().refine((value) => value.trim().length > 0);
 
-export interface SessionRevokedPayload {
-  reason: SessionRevokeReason;
-  message: string;
-  sessionId?: string | null;
-  userId?: string | null;
-  revokedAt: string;
-}
+const safeDownloadUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((value) => {
+    if (value.startsWith("/") && !value.startsWith("//")) {
+      return true;
+    }
+    const parsed = URL.parse(value);
+    return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:");
+  });
 
-export interface NoticePublishedPayload {
-  noticeId: number;
-  title: string;
-  noticeType: NoticeType;
-  publishedAt: string;
-}
+export const realtimeConnectedPayloadSchema = z.object({
+  sessionId: nonEmptyStringSchema,
+  userId: nonEmptyStringSchema,
+  connectedAt: nonEmptyStringSchema,
+});
 
-export interface ExportCompletedPayload {
-  jobId: string;
-  fileName: string;
-  downloadUrl: string;
-  completedAt: string;
-}
+export const sessionRevokedPayloadSchema = z.object({
+  reason: z.enum(SESSION_REVOKE_REASON_VALUES),
+  message: nonEmptyStringSchema,
+  sessionId: z.string().nullable().optional(),
+  userId: z.string().nullable().optional(),
+  revokedAt: nonEmptyStringSchema,
+});
 
-export type RealtimeEvent =
-  | { type: typeof REALTIME_EVENT_TYPES.CONNECTED; payload: RealtimeConnectedPayload }
-  | { type: typeof REALTIME_EVENT_TYPES.SESSION_REVOKED; payload: SessionRevokedPayload }
-  | { type: typeof REALTIME_EVENT_TYPES.NOTICE_PUBLISHED; payload: NoticePublishedPayload }
-  | { type: typeof REALTIME_EVENT_TYPES.EXPORT_COMPLETED; payload: ExportCompletedPayload };
+export const noticePublishedPayloadSchema = z.object({
+  noticeId: z.number().int().positive(),
+  title: nonEmptyStringSchema,
+  noticeType: z.enum(NOTICE_TYPE_VALUES),
+  publishedAt: nonEmptyStringSchema,
+});
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+export const exportCompletedPayloadSchema = z.object({
+  jobId: nonEmptyStringSchema,
+  fileName: nonEmptyStringSchema,
+  downloadUrl: safeDownloadUrlSchema,
+  completedAt: nonEmptyStringSchema,
+});
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
+export const realtimeEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.CONNECTED),
+    payload: realtimeConnectedPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.SESSION_REVOKED),
+    payload: sessionRevokedPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED),
+    payload: noticePublishedPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.EXPORT_COMPLETED),
+    payload: exportCompletedPayloadSchema,
+  }),
+]);
 
-function isOptionalNullableString(value: unknown): value is string | null | undefined {
-  return value === undefined || value === null || typeof value === "string";
-}
-
-function isSafeDownloadUrl(value: unknown): value is string {
-  if (!isNonEmptyString(value)) return false;
-  const trimmed = value.trim();
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return true;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
+export type RealtimeConnectedPayload = z.infer<typeof realtimeConnectedPayloadSchema>;
+export type SessionRevokedPayload = z.infer<typeof sessionRevokedPayloadSchema>;
+export type NoticePublishedPayload = z.infer<typeof noticePublishedPayloadSchema>;
+export type ExportCompletedPayload = z.infer<typeof exportCompletedPayloadSchema>;
+export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;
 
 /**
  * Validates and constructs a typed `RealtimeEvent` from a raw event type and decoded payload object.
  */
 export function validateRealtimeEvent(eventType: string, payload: unknown): RealtimeEvent | null {
-  if (!isRecord(payload)) return null;
-
-  switch (eventType) {
-    case REALTIME_EVENT_TYPES.CONNECTED: {
-      if (
-        isNonEmptyString(payload.sessionId) &&
-        isNonEmptyString(payload.userId) &&
-        isNonEmptyString(payload.connectedAt)
-      ) {
-        return {
-          type: REALTIME_EVENT_TYPES.CONNECTED,
-          payload: {
-            sessionId: payload.sessionId,
-            userId: payload.userId,
-            connectedAt: payload.connectedAt,
-          },
-        };
-      }
-      return null;
-    }
-
-    case REALTIME_EVENT_TYPES.SESSION_REVOKED: {
-      if (
-        typeof payload.reason === "string" &&
-        VALID_REVOKE_REASONS.has(payload.reason) &&
-        isNonEmptyString(payload.message) &&
-        isNonEmptyString(payload.revokedAt) &&
-        isOptionalNullableString(payload.sessionId) &&
-        isOptionalNullableString(payload.userId)
-      ) {
-        return {
-          type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-          payload: {
-            reason: payload.reason as SessionRevokeReason,
-            message: payload.message,
-            revokedAt: payload.revokedAt,
-            ...(payload.sessionId !== undefined ? { sessionId: payload.sessionId } : {}),
-            ...(payload.userId !== undefined ? { userId: payload.userId } : {}),
-          },
-        };
-      }
-      return null;
-    }
-
-    case REALTIME_EVENT_TYPES.NOTICE_PUBLISHED: {
-      if (
-        typeof payload.noticeId === "number" &&
-        Number.isInteger(payload.noticeId) &&
-        payload.noticeId > 0 &&
-        isNonEmptyString(payload.title) &&
-        typeof payload.noticeType === "string" &&
-        VALID_NOTICE_TYPES.has(payload.noticeType) &&
-        isNonEmptyString(payload.publishedAt)
-      ) {
-        return {
-          type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
-          payload: {
-            noticeId: payload.noticeId,
-            title: payload.title,
-            noticeType: payload.noticeType as NoticeType,
-            publishedAt: payload.publishedAt,
-          },
-        };
-      }
-      return null;
-    }
-
-    case REALTIME_EVENT_TYPES.EXPORT_COMPLETED: {
-      if (
-        isNonEmptyString(payload.jobId) &&
-        isNonEmptyString(payload.fileName) &&
-        isSafeDownloadUrl(payload.downloadUrl) &&
-        isNonEmptyString(payload.completedAt)
-      ) {
-        return {
-          type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
-          payload: {
-            jobId: payload.jobId,
-            fileName: payload.fileName,
-            downloadUrl: payload.downloadUrl.trim(),
-            completedAt: payload.completedAt,
-          },
-        };
-      }
-      return null;
-    }
-
-    default:
-      return null;
-  }
+  const result = realtimeEventSchema.safeParse({ type: eventType, payload });
+  return result.success ? result.data : null;
 }
 
 /**
@@ -204,10 +128,8 @@ export function parseRealtimeEvent(eventType: string, rawData: string): Realtime
 export function parseRealtimeEnvelope(rawJson: string): RealtimeEvent | null {
   try {
     const parsed: unknown = JSON.parse(rawJson);
-    if (!isRecord(parsed) || typeof parsed.type !== "string") {
-      return null;
-    }
-    return validateRealtimeEvent(parsed.type, parsed.payload);
+    const result = realtimeEventSchema.safeParse(parsed);
+    return result.success ? result.data : null;
   } catch {
     return null;
   }

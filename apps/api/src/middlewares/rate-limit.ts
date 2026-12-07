@@ -47,6 +47,10 @@ export interface CreateRateLimitFactoryOptions {
   config?: ApiRateLimitConfig;
 }
 
+interface RateLimitRedis extends Redis {
+  apiRateLimitIncr?: (key: string, windowMs: string) => Promise<[number | string, number | string]>;
+}
+
 /**
  * Builds a rate-limit middleware factory backed by atomic Redis Lua fixed-window counters.
  * Routes declare sensitive-tier overrides declaratively via `runtime.protect({ rateTier: "sensitive" })`
@@ -61,6 +65,17 @@ export function createRateLimitFactory(
     mutation: options.config?.mutation ?? DEFAULT_RATE_LIMITS.mutation,
     sensitive: options.config?.sensitive ?? DEFAULT_RATE_LIMITS.sensitive,
   };
+
+  const cmdRedis = options.redis as RateLimitRedis;
+  if (
+    typeof options.redis.defineCommand === "function" &&
+    typeof cmdRedis.apiRateLimitIncr !== "function"
+  ) {
+    options.redis.defineCommand("apiRateLimitIncr", {
+      numberOfKeys: 1,
+      lua: RATE_LIMIT_INCR_LUA,
+    });
+  }
 
   return (tierOverride?: RateLimitTier) =>
     createMiddleware<AppBindings>(async (c, next) => {
@@ -81,12 +96,13 @@ export function createRateLimitFactory(
       let pttl = windowMs;
 
       try {
-        const raw = (await options.redis.eval(
-          RATE_LIMIT_INCR_LUA,
-          1,
-          redisKey,
-          String(windowMs),
-        )) as [number | string, number | string];
+        const raw =
+          typeof cmdRedis.apiRateLimitIncr === "function"
+            ? await cmdRedis.apiRateLimitIncr(redisKey, String(windowMs))
+            : ((await options.redis.eval(RATE_LIMIT_INCR_LUA, 1, redisKey, String(windowMs))) as [
+                number | string,
+                number | string,
+              ]);
         current = Number(raw[0]);
         pttl = Math.max(0, Number(raw[1]));
       } catch (error) {

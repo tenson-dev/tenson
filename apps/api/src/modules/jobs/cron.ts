@@ -92,22 +92,11 @@ export function previewNextRuns(
   currentDate = new Date(),
   tz = DEFAULT_JOB_TIMEZONE,
 ): string[] {
-  const attempt = parseCronOnce(expression, { currentDate, tz });
-  if (!attempt.valid) {
-    throw DomainError.badRequest(attempt.message);
+  const preview = previewCronExpression(expression, count, currentDate, tz);
+  if (!preview.valid) {
+    throw DomainError.badRequest(preview.error ?? "无效的 Cron 表达式");
   }
-  const safeCount = Math.min(MAX_PREVIEW_COUNT, Math.max(1, Math.floor(count)));
-  try {
-    const runs: string[] = [];
-    for (let i = 0; i < safeCount; i += 1) {
-      runs.push(attempt.parsed.next().toDate().toISOString());
-    }
-    return runs;
-  } catch (error) {
-    throw DomainError.badRequest(
-      `无法预览触发时间：${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  return preview.nextRuns;
 }
 
 export function previewCronExpression(
@@ -134,10 +123,7 @@ export function previewCronExpression(
   }
   const safeCount = Math.min(MAX_PREVIEW_COUNT, Math.max(1, Math.floor(count)));
   try {
-    const nextRuns: string[] = [];
-    for (let i = 0; i < safeCount; i += 1) {
-      nextRuns.push(attempt.parsed.next().toDate().toISOString());
-    }
+    const nextRuns = attempt.parsed.take(safeCount).map((date) => date.toDate().toISOString());
     return {
       valid: true,
       normalized: attempt.normalized,

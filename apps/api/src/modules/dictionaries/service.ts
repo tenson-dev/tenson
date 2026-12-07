@@ -1,13 +1,19 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
-import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
+import type { DictTagVariant } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
+import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { recordAuditDiff } from "../../middlewares/audit";
-import type { DictDataItemDto, DictPublicItemDto, DictTypeItemDto } from "./schema";
+import {
+  type DictDataItemDto,
+  type DictPublicItemDto,
+  dictPublicItemSchema,
+  type DictTypeItemDto,
+} from "./schema";
 
 function toDictTypeAuditSnapshot(row: schema.DictTypeRow) {
   return {
@@ -37,7 +43,7 @@ export const DICT_CACHE_PREFIX = REDIS_KEY_PREFIXES.dict;
 const DICT_CACHE_TTL_SECONDS = 3600;
 const DICT_DISABLED_CACHE_TTL_SECONDS = 300;
 const DICT_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
-const VALID_TAG_VARIANTS = new Set<string>(DICT_TAG_VARIANT_VALUES);
+const dictPublicItemArraySchema = z.array(dictPublicItemSchema);
 
 export function dictTypeCacheKey(code: string): string {
   return `${DICT_CACHE_PREFIX}${code.trim().toLowerCase()}`;
@@ -60,20 +66,7 @@ function toDictItemDto(row: schema.DictItemRow): DictDataItemDto {
 }
 
 function isValidPublicItemArray(value: unknown): value is DictPublicItemDto[] {
-  if (!Array.isArray(value)) return false;
-  return value.every((item) => {
-    if (typeof item !== "object" || item === null) return false;
-    const candidate = item as Partial<DictPublicItemDto>;
-    return (
-      typeof candidate.label === "string" &&
-      typeof candidate.value === "string" &&
-      typeof candidate.tagVariant === "string" &&
-      VALID_TAG_VARIANTS.has(candidate.tagVariant) &&
-      typeof candidate.sortOrder === "number" &&
-      Number.isInteger(candidate.sortOrder) &&
-      typeof candidate.isDefault === "boolean"
-    );
-  });
+  return dictPublicItemArraySchema.safeParse(value).success;
 }
 
 export interface ListDictTypesInput {

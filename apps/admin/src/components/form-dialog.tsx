@@ -3,6 +3,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
@@ -66,7 +67,7 @@ export function FormDialog({
         >
           {children}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter className="pt-2">
             <Button
               disabled={pending}
               onClick={() => onOpenChange(false)}
@@ -79,7 +80,7 @@ export function FormDialog({
             <Button disabled={pending || submitDisabled} size="sm" type="submit">
               {pending ? submitPendingLabel : submitLabel}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

@@ -36,9 +36,22 @@ function assertLiteralPrefix(prefix: string): void {
 export async function deleteRedisKeysByPrefix(redis: Redis, prefix: string): Promise<number> {
   assertLiteralPrefix(prefix);
 
-  let cursor = "0";
   let deleted = 0;
 
+  if (typeof redis.scanStream === "function") {
+    const stream = redis.scanStream({ match: `${prefix}*`, count: 200 });
+    for await (const keys of stream as AsyncIterable<string[]>) {
+      for (let offset = 0; offset < keys.length; offset += REDIS_BATCH_SIZE) {
+        const batch = keys.slice(offset, offset + REDIS_BATCH_SIZE);
+        if (batch.length > 0) {
+          deleted += await redis.unlink(...batch);
+        }
+      }
+    }
+    return deleted;
+  }
+
+  let cursor = "0";
   do {
     const [nextCursor, keys] = await redis.scan(cursor, "MATCH", `${prefix}*`, "COUNT", 200);
     cursor = nextCursor;

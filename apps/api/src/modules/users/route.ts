@@ -1,7 +1,13 @@
 import { Readable } from "node:stream";
 
 import { createRoute } from "@hono/zod-openapi";
-import { EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+import {
+  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  ERROR_CODES,
+  EXPORT_BIZ_TYPES,
+  PERMISSIONS,
+} from "@workspace/shared";
+import { bodyLimit } from "hono/body-limit";
 
 import { DomainError } from "../../lib/errors";
 import { createOpenAPIApp } from "../../lib/openapi";
@@ -323,6 +329,18 @@ export function createUsersRoute(runtime: ApiRuntime) {
       permission: PERMISSIONS.SYSTEM_USER_IMPORT,
       rateTier: "mutation",
       audit: "system:user:import",
+    }),
+    bodyLimit({
+      maxSize: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES + 1024 * 1024,
+      onError: (c) =>
+        c.json(
+          {
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: "上传的 Excel 文件体积超出系统上限",
+            requestId: c.get("requestId"),
+          },
+          413,
+        ),
     }),
   );
   router.post("/api/users/import", async (c) => {

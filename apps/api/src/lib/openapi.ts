@@ -1,3 +1,4 @@
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
 import { type AuthzSnapshot, ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
@@ -25,6 +26,18 @@ export interface AppBindings {
 }
 
 /**
+ * Best-effort lookup of the direct TCP peer address via `@hono/node-server/conninfo`.
+ * Safely returns `null` when running in-process tests via `app.request(...)` without a socket.
+ */
+export function tryGetRemoteAddress(c: Context<AppBindings>): string | null {
+  try {
+    return getConnInfo(c).remote.address ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Returns the once-resolved client IP stored by `app.ts`, falling back to trusted-proxy header
  * extraction only when a middleware is invoked in an isolated unit-test app.
  */
@@ -33,7 +46,7 @@ export function resolveRequestClientIp(c: Context<AppBindings>): string | null {
   if (cached !== undefined) {
     return cached;
   }
-  return extractClientIp(c.req.raw.headers, [...DEFAULT_TRUSTED_PROXIES]);
+  return extractClientIp(c.req.raw.headers, [...DEFAULT_TRUSTED_PROXIES], tryGetRemoteAddress(c));
 }
 
 /**

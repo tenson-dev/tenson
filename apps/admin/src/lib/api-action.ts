@@ -123,32 +123,27 @@ export function createIdempotentApiClient(
   baseFetch: typeof fetch = (...args) => globalThis.fetch(...args),
   options?: { baseUrl?: string },
 ): ApiFetchClient {
-  const customFetch: typeof fetch = async (input, init) => {
-    const baseRequest =
-      input instanceof Request && init === undefined ? input : new Request(input, init);
-    const method = baseRequest.method.toUpperCase();
-
-    if (!MUTATING_METHODS.has(method)) {
-      return baseFetch(baseRequest);
-    }
-
-    if (baseRequest.headers.has("Idempotency-Key")) {
-      return baseFetch(baseRequest);
-    }
-
-    const bodyFingerprint = await computeBodyFingerprint(baseRequest);
-    const fingerprint = `${method}|${baseRequest.url}|${bodyFingerprint}`;
-    const idempotencyKey = tracker.acquire(fingerprint);
-
-    const headers = new Headers(baseRequest.headers);
-    headers.set("Idempotency-Key", idempotencyKey);
-    return baseFetch(new Request(baseRequest, { headers }));
-  };
-
-  return createApiClient({
-    fetch: customFetch,
+  const { fetchClient } = createApiClient({
+    fetch: baseFetch,
     ...(options?.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
-  }).fetchClient;
+  });
+
+  fetchClient.use({
+    async onRequest({ request }) {
+      const method = request.method.toUpperCase();
+      if (!MUTATING_METHODS.has(method) || request.headers.has("Idempotency-Key")) {
+        return request;
+      }
+
+      const bodyFingerprint = await computeBodyFingerprint(request);
+      const fingerprint = `${method}|${request.url}|${bodyFingerprint}`;
+      const idempotencyKey = tracker.acquire(fingerprint);
+      request.headers.set("Idempotency-Key", idempotencyKey);
+      return request;
+    },
+  });
+
+  return fetchClient;
 }
 
 /**

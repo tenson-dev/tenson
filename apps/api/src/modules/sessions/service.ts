@@ -1,4 +1,4 @@
-import { type AuthInstance, REDIS_AUTH_PREFIX } from "@workspace/auth/server";
+import { APIError, type AuthInstance, REDIS_AUTH_PREFIX } from "@workspace/auth/server";
 import { type Database, type DbSelectable, schema } from "@workspace/db";
 import {
   REALTIME_EVENT_TYPES,
@@ -104,16 +104,13 @@ function getSetCookies(headers: Headers | undefined): string[] {
 }
 
 function isRecoverableImpersonationError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const candidate = error as { name?: unknown; statusCode?: unknown; message?: unknown };
-  if (candidate.name !== "APIError") return false;
-  if (typeof candidate.statusCode === "number" && candidate.statusCode < 500) {
+  if (!(error instanceof APIError)) return false;
+  if (error.statusCode < 500) {
     return true;
   }
-  const message = typeof candidate.message === "string" ? candidate.message : "";
   return (
-    message.includes("Failed to find admin session") ||
-    message.includes("You are not impersonating anyone")
+    error.message.includes("Failed to find admin session") ||
+    error.message.includes("You are not impersonating anyone")
   );
 }
 

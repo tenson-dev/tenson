@@ -126,19 +126,28 @@ function resolveFromForwardedHeader(
 export function extractClientIp(
   headers: Headers | undefined | null,
   trustedProxies: readonly string[] = DEFAULT_TRUSTED_PROXIES,
+  remoteAddress?: string | null,
 ): string | null {
-  if (!headers) return null;
-
   const matcher = getTrustedProxyMatcher(trustedProxies);
+  const normalizedRemote =
+    remoteAddress && isIpValid(remoteAddress) ? normalizeIp(remoteAddress) : null;
 
-  for (const headerName of ["x-forwarded-for", "x-real-ip"] as const) {
-    const value = headers.get(headerName);
-    if (!value) continue;
-    const resolved = resolveFromForwardedHeader(value, matcher);
-    if (resolved) {
-      return resolved;
+  // When the direct TCP peer is known and is NOT a trusted proxy, ignore forwarded headers
+  // so direct callers cannot spoof client IPs for rate limiting or Audit Logs.
+  if (normalizedRemote && (!matcher.hasEntries || !isTrustedProxyIp(normalizedRemote, matcher))) {
+    return normalizedRemote;
+  }
+
+  if (headers) {
+    for (const headerName of ["x-forwarded-for", "x-real-ip"] as const) {
+      const value = headers.get(headerName);
+      if (!value) continue;
+      const resolved = resolveFromForwardedHeader(value, matcher);
+      if (resolved) {
+        return resolved;
+      }
     }
   }
 
-  return null;
+  return normalizedRemote;
 }

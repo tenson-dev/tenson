@@ -1,11 +1,6 @@
 import { z } from "@hono/zod-openapi";
 
-const isoDateQuerySchema = z
-  .string()
-  .trim()
-  .refine((value) => !Number.isNaN(Date.parse(value)), {
-    message: "Invalid ISO date string",
-  });
+const isoDateQuerySchema = z.union([z.iso.datetime({ offset: true }), z.iso.date()]);
 
 export const auditLogIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),

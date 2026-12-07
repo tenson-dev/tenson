@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { Button } from "@workspace/ui/components/button";
+import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { toast } from "@workspace/ui/components/toast";
 
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
@@ -26,17 +27,7 @@ function isHealthResponse(value: unknown): value is HealthResponse {
 }
 
 function StatusBadge({ ok }: { ok: boolean }) {
-  return (
-    <span
-      className={
-        ok
-          ? "inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700"
-          : "inline-flex items-center rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-700"
-      }
-    >
-      {ok ? "正常" : "异常"}
-    </span>
-  );
+  return <DictBadge variant={ok ? "success" : "destructive"}>{ok ? "正常" : "异常"}</DictBadge>;
 }
 
 function DashboardHomePage() {

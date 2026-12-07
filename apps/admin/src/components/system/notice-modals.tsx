@@ -24,6 +24,7 @@ import {
   RichTextEditor,
   RichTextViewer,
 } from "@workspace/ui/components/rich-text-editor";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
 import { useState } from "react";
 
@@ -32,6 +33,7 @@ import { formatDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
+import { QueryErrorAlert } from "../query-error-alert";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
@@ -232,19 +234,12 @@ export function NoticePreviewDialog({
         <div className="min-h-32 rounded-lg border bg-muted/10 p-4">
           {loading ? (
             <div className="space-y-2 py-4">
-              <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
-              <div className="h-4 w-full animate-pulse rounded bg-muted" />
-              <div className="h-4 w-4/5 animate-pulse rounded bg-muted" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-4/5" />
             </div>
           ) : error ? (
-            <div className="space-y-2 py-6 text-center text-sm text-destructive">
-              <p>加载公告正文失败</p>
-              {onRetry ? (
-                <Button onClick={onRetry} size="xs" type="button" variant="outline">
-                  重试
-                </Button>
-              ) : null}
-            </div>
+            <QueryErrorAlert message="加载公告正文失败" onRetry={onRetry} />
           ) : notice ? (
             <RichTextViewer content={notice.content} />
           ) : null}

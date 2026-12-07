@@ -28,28 +28,22 @@ export function loadWorkspaceEnvFile(): void {
   }
 }
 
+function emptyStringToUndefined(value: unknown): unknown {
+  return typeof value === "string" && value.trim() === "" ? undefined : value;
+}
+
 function createBooleanStringSchema(defaultValue: boolean) {
-  return z
-    .union([z.boolean(), z.string()])
-    .transform((value) => {
-      if (typeof value === "boolean") return value;
-      return value.toLowerCase() === "true" || value === "1";
-    })
-    .default(defaultValue);
+  return z.preprocess(
+    emptyStringToUndefined,
+    z.union([z.boolean(), z.stringbool()]).default(defaultValue),
+  );
 }
 
 const booleanTrueDefaultSchema = createBooleanStringSchema(true);
 const booleanFalseDefaultSchema = createBooleanStringSchema(false);
 
-function emptyStringToUndefined(value: unknown): unknown {
-  return typeof value === "string" && value.trim() === "" ? undefined : value;
-}
-
 function formatZodIssues(prefix: string, error: z.ZodError): Error {
-  const issues = error.issues
-    .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
-    .join("; ");
-  return new Error(`${prefix}: ${issues}`);
+  return new Error(`${prefix}:\n${z.prettifyError(error)}`);
 }
 
 const baseEnvFields = {

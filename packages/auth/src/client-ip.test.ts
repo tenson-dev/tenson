@@ -52,4 +52,11 @@ describe("extractClientIp", () => {
     expect(extractClientIp(new Headers({ "x-forwarded-for": "not-an-ip" }))).toBeNull();
     expect(extractClientIp(null)).toBeNull();
   });
+
+  it("ignores spoofed forwarded headers when remoteAddress is not a trusted proxy and falls back to remoteAddress on direct loopback", () => {
+    const spoofed = new Headers({ "x-forwarded-for": "198.51.100.10" });
+    expect(extractClientIp(spoofed, ["127.0.0.0/8"], "203.0.113.55")).toBe("203.0.113.55");
+    expect(extractClientIp(spoofed, ["127.0.0.0/8"], "127.0.0.1")).toBe("198.51.100.10");
+    expect(extractClientIp(new Headers(), ["127.0.0.0/8"], "::ffff:127.0.0.1")).toBe("127.0.0.1");
+  });
 });

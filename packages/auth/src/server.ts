@@ -15,7 +15,13 @@ import {
   findInvalidTrustedProxyCidrs,
 } from "./client-ip";
 
-export { DEFAULT_TRUSTED_PROXIES, extractClientIp, findInvalidTrustedProxyCidrs, hashPassword };
+export {
+  APIError,
+  DEFAULT_TRUSTED_PROXIES,
+  extractClientIp,
+  findInvalidTrustedProxyCidrs,
+  hashPassword,
+};
 
 export type CaptchaConfig =
   | {
@@ -58,7 +64,22 @@ end
 return current
 `;
 
+interface AuthRedisWithCommands extends Redis {
+  baFixedWindowIncr?: (key: string, ttlSeconds: string) => Promise<number | string>;
+}
+
 function createRedisSecondaryStorage(redis: Redis) {
+  const cmdRedis = redis as AuthRedisWithCommands;
+  if (
+    typeof redis.defineCommand === "function" &&
+    typeof cmdRedis.baFixedWindowIncr !== "function"
+  ) {
+    redis.defineCommand("baFixedWindowIncr", {
+      numberOfKeys: 1,
+      lua: FIXED_WINDOW_INCR_LUA,
+    });
+  }
+
   return {
     get: async (key: string): Promise<string | null> => {
       return redis.get(`${REDIS_AUTH_PREFIX}${key}`);
@@ -67,12 +88,12 @@ function createRedisSecondaryStorage(redis: Redis) {
       return redis.getdel(`${REDIS_AUTH_PREFIX}${key}`);
     },
     increment: async (key: string, ttl: number): Promise<number> => {
-      const result = await redis.eval(
-        FIXED_WINDOW_INCR_LUA,
-        1,
-        `${REDIS_AUTH_PREFIX}${key}`,
-        String(Math.max(1, Math.ceil(ttl))),
-      );
+      const fullKey = `${REDIS_AUTH_PREFIX}${key}`;
+      const ttlSeconds = String(Math.max(1, Math.ceil(ttl)));
+      const result =
+        typeof cmdRedis.baFixedWindowIncr === "function"
+          ? await cmdRedis.baFixedWindowIncr(fullKey, ttlSeconds)
+          : await redis.eval(FIXED_WINDOW_INCR_LUA, 1, fullKey, ttlSeconds);
       return Number(result);
     },
     set: async (key: string, value: string, ttl?: number): Promise<void> => {
