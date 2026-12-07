@@ -18,7 +18,7 @@
 ## 依赖卫生与驱动隔离
 
 - **共享版本收口**：被两个及以上工作区使用的第三方依赖统一声明在 `pnpm-workspace.yaml` `catalog:`，各包 `package.json` 仅写 `"catalog:"`。
-- **数据库与容器驱动隔离**：`pg` 与 `@testcontainers/*` 仅归属 `packages/db`，`apps/api` 通过 `@workspace/db` 消费连接池与 `type DbPool`。
+- **生产数据驱动隔离与测试容器分工**：生产数据驱动与迁移工具（`pg`、`drizzle-kit`）仅归属 `packages/db`，`apps/api` 通过 `@workspace/db` 消费连接池与 `type DbPool`；容器测试工具（`testcontainers`、`@testcontainers/*`）不进入生产运行时，通过 `pnpm-workspace.yaml` `catalog:` 在需要运行集成测试的工作区（如 `packages/db`、`apps/api`）的 `devDependencies` 中按需声明。
 - **依赖变更同步**：增删依赖后同步更新 `pnpm-lock.yaml`，不得遗留未同步锁文件。
 
 ## OpenAPI 静态契约闭环

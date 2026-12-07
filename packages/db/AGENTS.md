@@ -3,7 +3,7 @@
 ## 职责归属与驱动隔离
 
 - **数据层单点真相**：本包独占 Drizzle 表定义（`src/schema/*`）、SQL 迁移（`drizzle/`）、连接池工厂与 `DbPool` 类型（`src/client.ts`）、五级 **Data Scope** 查询构造器与越权守卫（`src/data-scope.ts`）、AES-256-GCM 字段加密与盲索引（`src/crypto.ts`、`src/searchable-field.ts`）以及 `LIKE` 通配符转义（`src/like.ts`）。
-- **驱动依赖隔离**：`pg`、`drizzle-orm` 迁移工具及 `@testcontainers/*` 仅在本包声明，统一经 `src/index.ts` 暴露类型与辅助函数供 `apps/api` 消费，禁止让 `apps/api` 直接声明 `pg` 或 `testcontainers`。
+- **驱动依赖隔离**：生产数据库驱动与迁移工具（`pg`、`drizzle-kit`）仅在本包声明，统一经 `src/index.ts` 暴露连接池工厂与类型供 `apps/api` 消费，禁止让 `apps/api` 直接声明 `pg`；`testcontainers` / `@testcontainers/*` 属于测试期 `devDependencies`，由各集成测试工作区通过 `catalog:` 按需声明。
 
 ## 核心不变量
 
