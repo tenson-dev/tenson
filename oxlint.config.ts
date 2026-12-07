@@ -34,6 +34,21 @@ export default defineConfig({
     {
       files: ["apps/admin/src/**/*.{ts,tsx}"],
       rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "sonner",
+                message: "禁止引入 sonner，请统一使用 @workspace/ui/components/toast",
+              },
+              {
+                name: "recharts",
+                message: "禁止引入 recharts，请统一使用 @workspace/ui/components/chart（ECharts）",
+              },
+            ],
+          },
+        ],
         "react/forbid-elements": [
           "error",
           {

@@ -17,8 +17,8 @@
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
+│   ├── 0001-standalone-api-and-admin-boundary.md
+│   └── 0002-openapi-static-codegen-over-rpc.md
 └── src/
 ```
 
@@ -47,4 +47,4 @@
 
 若方案与既有 ADR 存在冲突，禁止静默覆盖，必须显式说明：
 
-> _与 ADR-0007（事件溯源订单）冲突，但值得重新讨论，原因是……_
+> _与 ADR-XXXX（<决策标题>）冲突，但值得重新讨论，原因是……_

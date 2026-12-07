@@ -126,7 +126,7 @@ importers:
         specifier: ^7.0.2009
         version: 7.0.2009
       tsx:
-        specifier: ^4.23.15
+        specifier: 'catalog:'
         version: 4.23.15
       turbo:
         specifier: ^2.11.13
