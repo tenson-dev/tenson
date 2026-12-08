@@ -9,6 +9,7 @@ import { healthResponseSchema } from "./schema";
 export interface HealthRouteDeps {
   pool: DbPool;
   redis: Redis;
+  isDraining?: () => boolean;
 }
 
 const getHealthRoute = createRoute({
@@ -26,7 +27,7 @@ const getHealthRoute = createRoute({
       },
     },
     503: {
-      description: "One or more dependencies are degraded",
+      description: "Service is draining or one or more dependencies are degraded",
       content: {
         "application/json": {
           schema: healthResponseSchema,
@@ -40,6 +41,20 @@ export function createHealthRoute(deps: HealthRouteDeps) {
   const router = createOpenAPIApp();
 
   router.openapi(getHealthRoute, async (c) => {
+    if (deps.isDraining?.()) {
+      return c.json(
+        {
+          status: "draining" as const,
+          timestamp: new Date().toISOString(),
+          checks: {
+            database: { ok: false, latencyMs: 0, error: "draining" },
+            redis: { ok: false, latencyMs: 0, error: "draining" },
+          },
+        },
+        503,
+      );
+    }
+
     const [database, redis] = await Promise.all([
       checkDatabaseHealth(deps.pool),
       checkRedisHealth(deps.redis),

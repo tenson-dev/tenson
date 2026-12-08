@@ -39,7 +39,13 @@ export {
   withDataScope,
 } from "./data-scope";
 export { escapeLikePattern, toContainsLikePattern } from "./like";
-export { migrateDatabase } from "./migrate";
+export {
+  MIGRATION_ADVISORY_LOCK_KEY,
+  migrateDatabase,
+  resolveMigrationsFolder,
+  runDatabaseMigrations,
+  type RunDatabaseMigrationsResult,
+} from "./migrate";
 export type { AuditLogPayload } from "./schema/audit-logs";
 export * as schema from "./schema/index";
 export {

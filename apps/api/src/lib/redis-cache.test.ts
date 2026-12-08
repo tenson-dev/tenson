@@ -1,6 +1,7 @@
 import type { Redis } from "ioredis";
 import { describe, expect, it, vi } from "vitest";
 
+import { logger } from "./logger";
 import { createRedisJsonCache } from "./redis";
 
 function createInMemoryRedisStub() {
@@ -113,7 +114,7 @@ describe("createRedisJsonCache", () => {
 
   it("degrades gracefully to loader on transient Redis read/write errors when failOpenOnRead=true", async () => {
     const { redis, mocks } = createInMemoryRedisStub();
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
     mocks.get.mockRejectedValueOnce(new Error("ECONNRESET"));
     mocks.set.mockRejectedValueOnce(new Error("READONLY"));
 

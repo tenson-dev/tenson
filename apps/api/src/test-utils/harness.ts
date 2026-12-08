@@ -172,6 +172,7 @@ export interface ApiTestHarnessOptions {
 export interface ApiTestHarness {
   pool: DbPool;
   db: Database;
+  databaseUrl: string;
   redis: Redis;
   redisUri: string;
   auth: AuthInstance;
@@ -437,6 +438,7 @@ export async function createApiTestHarness(
     return {
       pool,
       db,
+      databaseUrl: pgUri,
       redis,
       redisUri,
       auth,

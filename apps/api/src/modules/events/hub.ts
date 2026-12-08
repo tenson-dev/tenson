@@ -4,6 +4,8 @@ import { parseRealtimeEnvelope, REALTIME_EVENT_TYPES, type RealtimeEvent } from 
 import type { SSEStreamingApi } from "hono/streaming";
 import type { Redis } from "ioredis";
 
+import { logger } from "../../lib/logger";
+
 type RealtimeEventListener = (event: RealtimeEvent) => void;
 
 const DEFAULT_SSE_HEARTBEAT_MS = 25_000;
@@ -110,19 +112,27 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
               try {
                 listener(event);
               } catch (error) {
-                console.error("[sse-hub] Listener failed while handling realtime event", {
-                  channel,
-                  eventType: event.type,
-                  error: error instanceof Error ? error.message : String(error),
-                });
+                logger.error(
+                  {
+                    scope: "sse-hub",
+                    channel,
+                    eventType: event.type,
+                    err: error,
+                  },
+                  "[sse-hub] Listener failed while handling realtime event",
+                );
               }
             }
           });
           sub.on("error", (error: unknown) => {
             if (!closed) {
-              console.error("[sse-hub] Redis Pub/Sub subscriber error", {
-                error: error instanceof Error ? error.message : String(error),
-              });
+              logger.error(
+                {
+                  scope: "sse-hub",
+                  err: error,
+                },
+                "[sse-hub] Redis Pub/Sub subscriber error",
+              );
             }
           });
           if (closed) {
@@ -147,11 +157,15 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
     try {
       await redis.publish(channel, JSON.stringify(event));
     } catch (error) {
-      console.error("[sse-hub] Failed to publish realtime event to Redis", {
-        channel,
-        eventType: event.type,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error(
+        {
+          scope: "sse-hub",
+          channel,
+          eventType: event.type,
+          err: error,
+        },
+        "[sse-hub] Failed to publish realtime event to Redis",
+      );
     }
   }
 
@@ -333,8 +347,39 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
       streamOptions.signal.addEventListener("abort", onSignalAbort, { once: true });
 
       closeConnectionHandler = async () => {
+        if (!closing && !stream.aborted && !stream.closed) {
+          let writeTimer: ReturnType<typeof setTimeout> | null = null;
+          const shutdownWrite = writeChain
+            .catch(() => undefined)
+            .then(async () => {
+              if (stream.aborted || stream.closed) return;
+              await stream.writeSSE({
+                id: randomUUID(),
+                event: REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+                data: JSON.stringify({
+                  reason: "draining",
+                  retryAfterMs: 1_000,
+                  shuttingDownAt: new Date().toISOString(),
+                }),
+              });
+            })
+            .catch(() => undefined);
+
+          await Promise.race([
+            shutdownWrite,
+            new Promise<void>((resolve) => {
+              writeTimer = setTimeout(resolve, 500);
+              writeTimer.unref?.();
+            }),
+          ]);
+          if (writeTimer) {
+            clearTimeout(writeTimer);
+          }
+        }
         await cleanup();
-        await stream.close().catch(() => undefined);
+        if (!stream.closed) {
+          await stream.close().catch(() => undefined);
+        }
       };
       activeConnections.add(closeConnectionHandler);
 

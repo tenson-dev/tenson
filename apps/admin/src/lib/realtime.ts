@@ -10,6 +10,7 @@ import {
   REALTIME_EVENT_TYPES,
   type RealtimeConnectedPayload,
   type RealtimeEvent,
+  type ServerShutdownPayload,
   type SessionRevokedPayload,
 } from "@workspace/shared";
 
@@ -18,6 +19,7 @@ export interface RealtimeEventHandlers {
   onSessionRevoked?: (payload: SessionRevokedPayload) => void;
   onNoticePublished?: (payload: NoticePublishedPayload) => void;
   onExportCompleted?: (payload: ExportCompletedPayload) => void;
+  onServerShutdown?: (payload: ServerShutdownPayload) => void;
   onAuthError?: (status: 401 | 403) => void;
 }
 
@@ -37,6 +39,9 @@ export function dispatchRealtimeEvent(event: RealtimeEvent, handlers: RealtimeEv
       return;
     case REALTIME_EVENT_TYPES.EXPORT_COMPLETED:
       handlers.onExportCompleted?.(event.payload);
+      return;
+    case REALTIME_EVENT_TYPES.SERVER_SHUTDOWN:
+      handlers.onServerShutdown?.(event.payload);
       return;
   }
 }
@@ -67,6 +72,7 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
   let closed = false;
   let revokedHandled = false;
   let retryAttempt = 0;
+  let pendingServerShutdownRetryMs: number | null = null;
 
   const close = () => {
     if (closed) return;
@@ -112,6 +118,18 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
         return;
       }
 
+      if (parsed.type === REALTIME_EVENT_TYPES.SERVER_SHUTDOWN) {
+        retryAttempt = 0;
+        if (typeof parsed.payload.retryAfterMs === "number") {
+          pendingServerShutdownRetryMs = Math.min(
+            maxRetryDelayMs,
+            Math.max(100, parsed.payload.retryAfterMs),
+          );
+        }
+        options.handlers.onServerShutdown?.(parsed.payload);
+        return;
+      }
+
       dispatchRealtimeEvent(parsed, options.handlers);
     },
     onclose() {
@@ -122,6 +140,11 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
     onerror(err) {
       if (closed || err instanceof FatalRealtimeError) {
         throw err;
+      }
+      if (pendingServerShutdownRetryMs !== null) {
+        const delayMs = pendingServerShutdownRetryMs;
+        pendingServerShutdownRetryMs = null;
+        return delayMs;
       }
       const delayMs = Math.min(maxRetryDelayMs, baseRetryDelayMs * 2 ** retryAttempt);
       retryAttempt += 1;

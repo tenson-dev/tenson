@@ -1,0 +1,62 @@
+---
+title: 代码生成脚手架（Plop CLI）
+description: 使用 Plop CLI 在数分钟内生成符合架构红线、RBAC、Data Scope 与原语规范的垂直切片业务模块。
+icon: Blocks
+---
+
+为避免新增业务模块时手工复制粘贴导致遗漏 **Permission**、**Audit Log**、**Data Scope** 或误用原生 HTML 控件，仓库根目录内置了基于 Plop 的现代业务模块代码生成器。
+
+## 快速使用
+
+在仓库根目录执行交互式生成器：
+
+```bash
+pnpm gen:module
+```
+
+也可以通过命令行参数以非交互方式运行（适合脚本化或 CI 回归验证）：
+
+```bash
+pnpm gen:module -- \
+  --name projects \
+  --label 项目管理 \
+  --group system \
+  --permissionPrefix system:project \
+  --enableDataScope true \
+  --fields "name:string:required:searchable:label=项目名称,code:string:required:unique:label=项目编码,remark:text:label=备注"
+```
+
+## 两种字段输入模式
+
+1. **交互/参数定义字段**：直接声明业务字段名、类型与中文标签，脚手架一并生成 `@workspace/db` Drizzle Schema 基础表定义与索引。
+2. **复用已有 Drizzle 表定义**：指定 `packages/db/src/schema/` 中已有的表文件，解析器自动推导 DTO Schema、表格展示列与弹窗表单字段，无需重复手工录入。
+
+## 自动生成的垂直切片产物
+
+生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 `ADR-0001`–`ADR-0005` 全部红线：
+
+- **共享权限目录（`@workspace/shared`）**：幂等写入标准 `list` / `create` / `update` / `delete` **Permission** 常量与权限树节点。
+- **后端垂直切片（`apps/api/src/modules/<module>/`）**：
+  - `schema.ts`：基于 `@hono/zod-openapi` 定义查询、创建、更新与分页响应 DTO。
+  - `service.ts`：模糊搜索统一使用 `toContainsLikePattern`；所有写操作调用 `recordAuditDiff` 写入 **Audit Log**；启用 **Data Scope** 时自动接入 fail-closed 的 `buildDataScopeFilter` 行级隔离。
+  - `route.ts`：统一经 `runtime.protect(...)` 挂载认证、**Permission** 校验、限流与审计中间件。
+- **管理端页面（`apps/admin`）**：
+  - 路由 `beforeLoad` 自动挂载 `requirePermission(...)`，筛选参数走 `defineTableSearch`。
+  - 列表页面统一使用 `<AdminPage>` + `<ServerDataTable>` + `<Can>` + `createActionsColumn` + `<ConfirmActionDialog>`。
+  - 新增/编辑弹窗统一使用 `<FormDialog>` + `@tanstack/react-form` + Zod + `@workspace/ui` 原语，写操作统一走 `useApiAction`，生成代码零原生 `<input>` / `<select>` / `<table>`。
+
+## 生成后标准校验流程
+
+```bash
+# 1. 若生成了新表，创建并执行数据库迁移
+pnpm db:generate
+pnpm db:migrate
+
+# 2. 同步静态 OpenAPI 契约与前端 SDK（ADR-0002）
+pnpm openapi:sync
+
+# 3. 执行全仓质量门禁
+pnpm check
+```
+
+仓库内置 `pnpm test:scaffold-e2e` 自动化回归测试，每次 CI 均真实生成一个示例模块并跑完 `openapi:sync`、`oxlint --type-aware` 与 `typecheck`，确保模板永不腐化。

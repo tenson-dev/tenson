@@ -18,6 +18,8 @@ import {
   wrapManagedWorker,
 } from "../../lib/bullmq";
 import { extractPgErrorCode } from "../../lib/errors";
+import { logger } from "../../lib/logger";
+import { captureApiException } from "../../lib/sentry";
 import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
 import {
   createFileStorageService,
@@ -187,16 +189,45 @@ export function createScheduledJobsWorker(
             })
             .where(eq(schema.sysJobLogs.id, logId))
             .catch((dbError) => {
-              console.error("[jobs:worker] Failed to persist failure log", {
-                jobId,
-                logId,
-                error: dbError instanceof Error ? dbError.message : String(dbError),
-              });
+              logger.error(
+                {
+                  scope: "jobs:worker",
+                  jobId,
+                  logId,
+                  err: dbError,
+                },
+                "[jobs:worker] Failed to persist failure log",
+              );
             });
         }
 
         const isUnrecoverable = error instanceof UnrecoverableError;
         const isFinalFailure = isUnrecoverable || attemptNumber >= maxAttempts;
+
+        if (isFinalFailure) {
+          const normalizedGroup = jobGroup?.trim() || DEFAULT_JOB_GROUP;
+          captureApiException(error, {
+            scope: "jobs:worker",
+            tags: {
+              jobId: String(jobId),
+              jobGroup: normalizedGroup,
+              handlerKey,
+              triggerType,
+            },
+            extra: {
+              jobId,
+              jobName,
+              jobGroup: normalizedGroup,
+              handlerKey,
+              triggerType,
+              logId,
+              attemptsMade: attemptNumber,
+              maxAttempts,
+              failedAt: finishedAt.toISOString(),
+              errorMessage: sanitizedMessage,
+            },
+          });
+        }
 
         if (isFinalFailure && onFinalFailure) {
           try {
@@ -214,11 +245,15 @@ export function createScheduledJobsWorker(
               errorStack: sanitizedStack,
             });
           } catch (callbackError) {
-            console.error("[jobs:worker] Final failure notification hook threw an error", {
-              jobId,
-              logId,
-              error: callbackError instanceof Error ? callbackError.message : String(callbackError),
-            });
+            logger.error(
+              {
+                scope: "jobs:worker",
+                jobId,
+                logId,
+                err: callbackError,
+              },
+              "[jobs:worker] Final failure notification hook threw an error",
+            );
           }
         }
 

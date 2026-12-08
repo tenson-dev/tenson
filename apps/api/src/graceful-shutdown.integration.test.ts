@@ -1,0 +1,344 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+
+import { createDb, createDbPool, schema } from "@workspace/db";
+import { REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { desc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
+import { SseStreamReader } from "./test-utils/sse";
+
+async function allocateFreePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close(() => reject(new Error("Failed to allocate ephemeral TCP port")));
+        return;
+      }
+      const { port } = address;
+      server.close((err) => {
+        if (err) reject(err);
+        else resolvePort(port);
+      });
+    });
+  });
+}
+
+function buildChildEnv(
+  harness: ApiTestHarness,
+  port: number,
+  extra: Record<string, string> = {},
+): NodeJS.ProcessEnv {
+  return {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    NODE_ENV: "development",
+    LOG_LEVEL: "info",
+    API_PORT: String(port),
+    APP_URL: `http://127.0.0.1:${port}`,
+    BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
+    BETTER_AUTH_SECRET: "test_secret_at_least_32_characters_long_001",
+    DATABASE_URL: harness.databaseUrl,
+    REDIS_URL: harness.redisUri,
+    FIELD_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    S3_ENDPOINT: "http://127.0.0.1:9000",
+    S3_REGION: "us-east-1",
+    S3_BUCKET: "test-bucket",
+    S3_ACCESS_KEY: "rustfsadmin",
+    S3_SECRET_KEY: "rustfsadmin_dev_password",
+    S3_FORCE_PATH_STYLE: "true",
+    CAPTCHA_PROVIDER: "none",
+    SHUTDOWN_DRAIN_DELAY_MS: "500",
+    SHUTDOWN_TIMEOUT_MS: "15000",
+    ...extra,
+  };
+}
+
+function extractCookies(response: Response): string {
+  const getSetCookie = (response.headers as Headers & { getSetCookie?: () => string[] })
+    .getSetCookie;
+  const raw =
+    typeof getSetCookie === "function"
+      ? getSetCookie.call(response.headers)
+      : response.headers.get("set-cookie")
+        ? [response.headers.get("set-cookie")!]
+        : [];
+  return raw
+    .map((header) => header.split(";")[0]?.trim())
+    .filter((entry): entry is string => Boolean(entry))
+    .join("; ");
+}
+
+async function signInOverHttp(
+  baseUrl: string,
+  username: string,
+  password: string,
+): Promise<string> {
+  const response = await fetch(`${baseUrl}/api/auth/sign-in/username`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: baseUrl,
+    },
+    body: JSON.stringify({ username, password }),
+  });
+  expect(response.status).toBe(200);
+  const cookie = extractCookies(response);
+  expect(cookie.length).toBeGreaterThan(0);
+  return cookie;
+}
+
+async function waitForExit(
+  child: ChildProcess,
+  timeoutMs = 20_000,
+): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return { code: child.exitCode, signal: child.signalCode };
+  }
+  return new Promise((resolveExit, reject) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`Child process did not exit within ${timeoutMs}ms`));
+    }, timeoutMs);
+    timer.unref?.();
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolveExit({ code, signal });
+    });
+  });
+}
+
+describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe", () => {
+  let harness: ApiTestHarness;
+
+  beforeAll(async () => {
+    harness = await createApiTestHarness({ seed: true });
+  }, 120_000);
+
+  afterAll(async () => {
+    await harness?.dispose();
+  });
+
+  it("switches /api/health to 503 draining, notifies & closes SSE, drains in-flight BullMQ job, and exits with code 0 on SIGTERM", async () => {
+    const port = await allocateFreePort();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const apiDir = resolve(import.meta.dirname, "..");
+    const tsxBin = resolve(apiDir, "../../node_modules/tsx/dist/cli.mjs");
+    const childEntry = resolve(apiDir, "src/test-utils/shutdown-child.ts");
+
+    const child = spawn(process.execPath, [tsxBin, childEntry], {
+      cwd: apiDir,
+      env: buildChildEnv(harness, port),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+
+    const sseAbort = new AbortController();
+
+    try {
+      await waitForCondition(async () => {
+        if (child.exitCode !== null) {
+          throw new Error(`Child exited early (${child.exitCode}): ${stderr}\n${stdout}`);
+        }
+        return stdout.includes(`__SHUTDOWN_TEST_READY__:${port}`);
+      }, 25_000);
+
+      // 1. Healthy before SIGTERM
+      const initialHealthRes = await fetch(`${baseUrl}/api/health`);
+      expect(initialHealthRes.status).toBe(200);
+      const initialHealth = (await initialHealthRes.json()) as { status: string };
+      expect(initialHealth.status).toBe("ok");
+
+      // 2. Authenticate as Super Admin & open real SSE stream
+      const cookie = await signInOverHttp(baseUrl, "admin", "Admin123!");
+      const sseRes = await fetch(`${baseUrl}/api/events/stream`, {
+        headers: { cookie },
+        signal: sseAbort.signal,
+      });
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.body).not.toBeNull();
+      const sseReader = new SseStreamReader(sseRes.body!);
+      const connected = await sseReader.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED, 5_000);
+      expect(connected.type).toBe(REALTIME_EVENT_TYPES.CONNECTED);
+
+      // 3. Create & trigger a slow BullMQ Scheduled Job
+      const createJobRes = await fetch(`${baseUrl}/api/monitor/jobs`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie,
+          origin: baseUrl,
+        },
+        body: JSON.stringify({
+          name: "优雅停机验证任务",
+          jobGroup: "DEFAULT",
+          handlerKey: "test.slow-shutdown-job",
+          cronExpression: "0 0 1 1 *",
+          payload: { delayMs: 800 },
+          status: "paused",
+        }),
+      });
+      expect(createJobRes.status).toBe(201);
+      const createdJob = (await createJobRes.json()) as { id: number };
+
+      const runRes = await fetch(`${baseUrl}/api/monitor/jobs/${createdJob.id}/run`, {
+        method: "POST",
+        headers: { cookie, origin: baseUrl },
+      });
+      expect(runRes.status).toBe(202);
+
+      // Wait until the BullMQ worker actually starts executing the job
+      await waitForCondition(() => stdout.includes("__SHUTDOWN_TEST_JOB_STARTED__"), 10_000);
+
+      // 4. Send real SIGTERM while SSE is connected and BullMQ job is mid-execution
+      child.kill("SIGTERM");
+
+      // 5. During the draining window, /api/health returns 503 + status: "draining"
+      let observedDraining = false;
+      await waitForCondition(async () => {
+        try {
+          const res = await fetch(`${baseUrl}/api/health`);
+          if (res.status === 503) {
+            const body = (await res.json()) as { status: string };
+            if (body.status === "draining") {
+              observedDraining = true;
+              return true;
+            }
+          }
+        } catch {
+          // Listener may close right after draining window
+        }
+        return false;
+      }, 3_000);
+      expect(observedDraining).toBe(true);
+
+      // 6. Active SSE stream receives server.shutdown and then terminates cleanly
+      const shutdownEvent = await sseReader.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+        5_000,
+      );
+      expect(shutdownEvent.type).toBe(REALTIME_EVENT_TYPES.SERVER_SHUTDOWN);
+      if (shutdownEvent.type === REALTIME_EVENT_TYPES.SERVER_SHUTDOWN) {
+        expect(shutdownEvent.payload.reason).toBe("draining");
+      }
+
+      // 7. Process waits for BullMQ job to finish and exits cleanly with code 0
+      const exit = await waitForExit(child, 15_000);
+      expect(exit.code).toBe(0);
+
+      // 8. Verify in-flight BullMQ job finished and persisted its success log in PostgreSQL
+      const verifyPool = createDbPool(harness.databaseUrl, { max: 1 });
+      try {
+        const verifyDb = createDb(verifyPool);
+        const logs = await verifyDb
+          .select()
+          .from(schema.sysJobLogs)
+          .where(eq(schema.sysJobLogs.jobId, createdJob.id))
+          .orderBy(desc(schema.sysJobLogs.id));
+        expect(logs.length).toBeGreaterThanOrEqual(1);
+        expect(logs[0]?.status).toBe("success");
+        expect(logs[0]?.resultSummary).toContain("completed-during-shutdown");
+      } finally {
+        await verifyPool.end();
+      }
+    } finally {
+      sseAbort.abort();
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
+    }
+  }, 60_000);
+
+  it("cleanly drains and exits with code 0 when running the production apps/api/src/index.ts entrypoint", async () => {
+    const port = await allocateFreePort();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const apiDir = resolve(import.meta.dirname, "..");
+    const tsxBin = resolve(apiDir, "../../node_modules/tsx/dist/cli.mjs");
+    const realEntry = resolve(apiDir, "src/index.ts");
+
+    const child = spawn(process.execPath, [tsxBin, realEntry], {
+      cwd: apiDir,
+      env: buildChildEnv(harness, port),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+
+    const sseAbort = new AbortController();
+
+    try {
+      await waitForCondition(async () => {
+        if (child.exitCode !== null) {
+          throw new Error(`apps/api/src/index.ts exited early (${child.exitCode}): ${stderr}`);
+        }
+        try {
+          const res = await fetch(`${baseUrl}/api/health`);
+          return res.status === 200;
+        } catch {
+          return false;
+        }
+      }, 25_000);
+
+      const cookie = await signInOverHttp(baseUrl, "admin", "Admin123!");
+      const sseRes = await fetch(`${baseUrl}/api/events/stream`, {
+        headers: { cookie },
+        signal: sseAbort.signal,
+      });
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.body).not.toBeNull();
+      const sseReader = new SseStreamReader(sseRes.body!);
+      await sseReader.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED, 5_000);
+
+      child.kill("SIGTERM");
+
+      let sawDraining = false;
+      await waitForCondition(async () => {
+        try {
+          const res = await fetch(`${baseUrl}/api/health`);
+          if (res.status === 503) {
+            const body = (await res.json()) as { status: string };
+            if (body.status === "draining") {
+              sawDraining = true;
+              return true;
+            }
+          }
+        } catch {
+          return false;
+        }
+        return false;
+      }, 3_000);
+      expect(sawDraining).toBe(true);
+
+      const shutdownEvent = await sseReader.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+        5_000,
+      );
+      expect(shutdownEvent.type).toBe(REALTIME_EVENT_TYPES.SERVER_SHUTDOWN);
+
+      const exit = await waitForExit(child, 15_000);
+      expect(exit.code).toBe(0);
+    } finally {
+      sseAbort.abort();
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
+    }
+  }, 60_000);
+});

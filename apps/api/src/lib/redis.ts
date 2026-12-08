@@ -1,6 +1,8 @@
 import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
 import { Redis, type RedisOptions } from "ioredis";
 
+import { logger } from "./logger";
+
 export type RedisHealthResult = HealthCheckResult;
 
 export function createRedisClient(redisUrl: string, options?: RedisOptions): Redis {
@@ -138,10 +140,14 @@ export function createRedisJsonCache<T>(
       raw = await redis.get(cacheKey);
     } catch (error) {
       if (!failOpenOnRead) throw error;
-      console.error(`[redis-cache:${label}] Failed to read key; degrading to loader`, {
-        key: cacheKey,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error(
+        {
+          scope: `redis-cache:${label}`,
+          key: cacheKey,
+          err: error,
+        },
+        `[redis-cache:${label}] Failed to read key; degrading to loader`,
+      );
       return null;
     }
 
@@ -190,10 +196,14 @@ export function createRedisJsonCache<T>(
         await setByNormalizedId(normalizedId, loaded.value, ttl);
       } catch (error) {
         if (!failOpenOnRead) throw error;
-        console.error(`[redis-cache:${label}] Failed to populate key after DB load`, {
-          key: keyFromNormalized(normalizedId),
-          error: error instanceof Error ? error.message : String(error),
-        });
+        logger.error(
+          {
+            scope: `redis-cache:${label}`,
+            key: keyFromNormalized(normalizedId),
+            err: error,
+          },
+          `[redis-cache:${label}] Failed to populate key after DB load`,
+        );
       }
     }
     return loaded.value;

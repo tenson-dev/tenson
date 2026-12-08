@@ -24,6 +24,7 @@ export default defineConfig({
     "**/routeTree.gen.ts",
     "packages/api-client/src/generated/**",
     "packages/db/drizzle/**",
+    "tooling/plop/templates/**",
     "pnpm-lock.yaml",
   ],
 });

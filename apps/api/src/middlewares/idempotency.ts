@@ -7,6 +7,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
+import { logger } from "../lib/logger";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
 
@@ -207,11 +208,15 @@ export function createIdempotencyMiddleware(
     try {
       acquired = await options.redis.set(redisKey, pendingJson, "EX", pendingTtlSeconds, "NX");
     } catch (redisError) {
-      console.error("[idempotency] Failed to acquire Redis idempotency lock", {
-        path: c.req.path,
-        method,
-        error: redisError instanceof Error ? redisError.message : String(redisError),
-      });
+      logger.error(
+        {
+          scope: "[idempotency]",
+          path: c.req.path,
+          method,
+          err: redisError,
+        },
+        "[idempotency] Failed to acquire Redis idempotency lock",
+      );
       return c.json(
         {
           code: ERROR_CODES.SERVICE_UNAVAILABLE,
@@ -227,11 +232,15 @@ export function createIdempotencyMiddleware(
       try {
         existingRaw = await options.redis.get(redisKey);
       } catch (redisError) {
-        console.error("[idempotency] Failed to inspect existing Redis idempotency record", {
-          path: c.req.path,
-          method,
-          error: redisError instanceof Error ? redisError.message : String(redisError),
-        });
+        logger.error(
+          {
+            scope: "[idempotency]",
+            path: c.req.path,
+            method,
+            err: redisError,
+          },
+          "[idempotency] Failed to inspect existing Redis idempotency record",
+        );
         return c.json(
           {
             code: ERROR_CODES.SERVICE_UNAVAILABLE,
@@ -333,11 +342,15 @@ export function createIdempotencyMiddleware(
         );
       }
     } catch (cacheError) {
-      console.error("[idempotency] Failed to store completed response snapshot", {
-        path: c.req.path,
-        method,
-        error: cacheError instanceof Error ? cacheError.message : String(cacheError),
-      });
+      logger.error(
+        {
+          scope: "[idempotency]",
+          path: c.req.path,
+          method,
+          err: cacheError,
+        },
+        "[idempotency] Failed to store completed response snapshot",
+      );
       await releaseOwnedLock(redisKey, pendingJson);
     }
 

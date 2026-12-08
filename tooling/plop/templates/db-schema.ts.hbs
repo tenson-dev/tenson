@@ -1,0 +1,61 @@
+import {
+  bigint,
+  {{#if hasBooleanField}}
+  boolean,
+  {{/if}}
+  {{#if enableDataScope}}
+  index,
+  {{/if}}
+  {{#if hasIntegerField}}
+  integer,
+  {{/if}}
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+import { user } from "./auth";
+{{#if enableDataScope}}
+import { sysDepartments } from "./departments";
+{{/if}}
+
+export const {{tableExport}} = pgTable(
+  "{{tableName}}",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    {{#each fields}}
+    {{#if (eq kind "enum")}}
+    {{name}}: text("{{columnName}}", { enum: [{{{joinQuoted enumValues}}}] }){{#if required}}.notNull(){{/if}}{{#if defaultValue}}.default("{{defaultValue}}"){{/if}},
+    {{else if (eq kind "boolean")}}
+    {{name}}: boolean("{{columnName}}").notNull().default(false),
+    {{else if (eq pgType "integer")}}
+    {{name}}: integer("{{columnName}}"){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
+    {{else if (eq pgType "bigint")}}
+    {{name}}: bigint("{{columnName}}", { mode: "number" }){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
+    {{else if (eq pgType "timestamp")}}
+    {{name}}: timestamp("{{columnName}}", { withTimezone: true }){{#if required}}.notNull(){{/if}},
+    {{else}}
+    {{name}}: text("{{columnName}}"){{#if required}}.notNull(){{/if}}{{#if unique}}.unique(){{/if}},
+    {{/if}}
+    {{/each}}
+    {{#if enableDataScope}}
+    deptId: bigint("dept_id", { mode: "number" })
+      .notNull()
+      .references(() => sysDepartments.id, { onDelete: "restrict" }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    {{else}}
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    {{/if}}
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  }{{#if enableDataScope}},
+  (table) => [
+    index("{{tableName}}_dept_id_idx").on(table.deptId),
+    index("{{tableName}}_created_by_idx").on(table.createdBy),
+  ],{{/if}}
+);
+
+export type {{rowTypeName}} = typeof {{tableExport}}.$inferSelect;
+export type {{newRowTypeName}} = typeof {{tableExport}}.$inferInsert;

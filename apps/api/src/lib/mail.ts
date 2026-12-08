@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { MailEnv } from "../env";
 import { withTimeout } from "./async-utils";
+import { logger } from "./logger";
 
 export type MailProviderKind = "none" | "resend" | "smtp";
 export type EffectiveMailProvider = "resend" | "smtp" | "log";
@@ -107,7 +108,12 @@ export function parseEmailRecipients(raw: string): string[] {
 }
 
 function defaultMailLogger(entry: StructuredNotificationLogEntry): void {
-  console.error("[mail:notification]", JSON.stringify(entry));
+  const { level, ...fields } = entry;
+  if (level === "warn") {
+    logger.warn({ scope: "mail:notification", ...fields }, "[mail:notification]");
+  } else {
+    logger.error({ scope: "mail:notification", ...fields }, "[mail:notification]");
+  }
 }
 
 function emitDegradedMailLog(params: {

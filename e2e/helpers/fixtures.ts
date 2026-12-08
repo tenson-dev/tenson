@@ -1,0 +1,271 @@
+import { type APIRequestContext, expect, type Page, request } from "@playwright/test";
+
+export const E2E_CONFIG = {
+  baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+  adminUsername: process.env.E2E_ADMIN_USERNAME ?? "admin",
+  adminPassword: process.env.E2E_ADMIN_PASSWORD ?? "Admin123!",
+} as const;
+
+export interface RunNamespace {
+  readonly suffix: string;
+  readonly prefix: string;
+  readonly deptAName: string;
+  readonly deptBName: string;
+  readonly roleCode: string;
+  readonly roleName: string;
+  readonly userAUsername: string;
+  readonly userAName: string;
+  readonly userAEmail: string;
+  readonly userBUsername: string;
+  readonly userBName: string;
+  readonly userBEmail: string;
+  readonly userPassword: string;
+}
+
+/**
+ * Generates a collision-free per-run namespace respecting API username (<=30 chars)
+ * and Role code (`/^[a-zA-Z][a-zA-Z0-9_-]*$/`, <=64 chars) validation rules.
+ */
+export function createRunNamespace(): RunNamespace {
+  const timePart = Date.now().toString(36).slice(-5);
+  const randPart = Math.random().toString(36).slice(2, 6);
+  const suffix = `${timePart}${randPart}`;
+  const prefix = `e2e_${suffix}`;
+
+  return {
+    suffix,
+    prefix,
+    deptAName: `E2E研发部A_${suffix}`,
+    deptBName: `E2E测试部B_${suffix}`,
+    roleCode: `${prefix}_dept`,
+    roleName: `E2E部门访客_${suffix}`,
+    userAUsername: `${prefix}_a`,
+    userAName: `E2E用户A_${suffix}`,
+    userAEmail: `${prefix}_a@e2e.example.test`,
+    userBUsername: `${prefix}_b`,
+    userBName: `E2E用户B_${suffix}`,
+    userBEmail: `${prefix}_b@e2e.example.test`,
+    userPassword: `E2ePass!${suffix}`,
+  };
+}
+
+export interface TrackedUserRecord {
+  readonly id: string;
+  readonly username?: string | null;
+  readonly isSuperAdmin?: boolean;
+}
+
+export interface TrackedRoleRecord {
+  readonly id: number;
+  readonly code?: string;
+}
+
+export interface TrackedDepartmentRecord {
+  readonly id: number;
+  readonly parentId?: number | null;
+  readonly path?: string;
+}
+
+interface PaginatedResponse<T> {
+  readonly items: T[];
+  readonly total: number;
+}
+
+interface DepartmentListResponse {
+  readonly items: Array<{
+    readonly id: number;
+    readonly parentId: number | null;
+    readonly name: string;
+    readonly path: string;
+  }>;
+}
+
+/**
+ * Deterministic Super Admin API fixture manager handling authenticated setup/teardown
+ * in strict dependency order (Users -> Roles -> Departments) while protecting seeded
+ * Super Admin and root Department records.
+ */
+export class E2EAdminFixtures {
+  private readonly apiContext: APIRequestContext;
+  private readonly namespace: RunNamespace;
+  private readonly trackedUserIds = new Set<string>();
+  private readonly trackedRoleIds = new Set<number>();
+  private readonly trackedDeptIds: number[] = [];
+  private rootDeptId: number | null = null;
+  private authenticated = false;
+
+  private constructor(apiContext: APIRequestContext, namespace: RunNamespace) {
+    this.apiContext = apiContext;
+    this.namespace = namespace;
+  }
+
+  static async create(namespace: RunNamespace): Promise<E2EAdminFixtures> {
+    const apiContext = await request.newContext({
+      baseURL: E2E_CONFIG.baseURL,
+      ignoreHTTPSErrors: true,
+    });
+    const manager = new E2EAdminFixtures(apiContext, namespace);
+    await manager.ensureAuthenticated();
+    return manager;
+  }
+
+  async ensureAuthenticated(): Promise<void> {
+    if (this.authenticated) {
+      return;
+    }
+    const response = await this.apiContext.post("/api/auth/sign-in/username", {
+      data: {
+        username: E2E_CONFIG.adminUsername,
+        password: E2E_CONFIG.adminPassword,
+      },
+    });
+    if (!response.ok()) {
+      const body = await response.text();
+      throw new Error(`Super Admin fixture sign-in failed (HTTP ${response.status()}): ${body}`);
+    }
+    this.authenticated = true;
+  }
+
+  async getRootDepartmentId(): Promise<number> {
+    if (this.rootDeptId !== null) {
+      return this.rootDeptId;
+    }
+    await this.ensureAuthenticated();
+    const res = await this.apiContext.get("/api/departments");
+    expect(res.ok(), `GET /api/departments failed with HTTP ${res.status()}`).toBe(true);
+    const data = (await res.json()) as DepartmentListResponse;
+    const root = data.items.find((item) => item.parentId === null);
+    if (!root) {
+      throw new Error("Root Department not found; run db:seed before executing E2E tests");
+    }
+    this.rootDeptId = root.id;
+    return root.id;
+  }
+
+  trackUser(user: TrackedUserRecord): void {
+    if (user.isSuperAdmin || user.username === E2E_CONFIG.adminUsername) {
+      return;
+    }
+    this.trackedUserIds.add(user.id);
+  }
+
+  trackRole(role: TrackedRoleRecord): void {
+    if (role.code === "super_admin") {
+      return;
+    }
+    this.trackedRoleIds.add(role.id);
+  }
+
+  trackDepartment(dept: TrackedDepartmentRecord): void {
+    if (dept.parentId === null || dept.id === this.rootDeptId) {
+      return;
+    }
+    if (!this.trackedDeptIds.includes(dept.id)) {
+      this.trackedDeptIds.push(dept.id);
+    }
+  }
+
+  private async sweepNamespaceLeftovers(): Promise<void> {
+    const usersRes = await this.apiContext.get("/api/users", {
+      params: { keyword: this.namespace.prefix, page: 1, pageSize: 100 },
+    });
+    if (usersRes.ok()) {
+      const usersData = (await usersRes.json()) as PaginatedResponse<{
+        id: string;
+        username: string | null;
+        isSuperAdmin: boolean;
+      }>;
+      for (const user of usersData.items) {
+        if (
+          !user.isSuperAdmin &&
+          user.username !== E2E_CONFIG.adminUsername &&
+          user.username?.startsWith(this.namespace.prefix)
+        ) {
+          this.trackedUserIds.add(user.id);
+        }
+      }
+    }
+
+    const rolesRes = await this.apiContext.get("/api/roles", {
+      params: { keyword: this.namespace.prefix, page: 1, pageSize: 100 },
+    });
+    if (rolesRes.ok()) {
+      const rolesData = (await rolesRes.json()) as PaginatedResponse<{
+        id: number;
+        code: string;
+      }>;
+      for (const role of rolesData.items) {
+        if (role.code !== "super_admin" && role.code.startsWith(this.namespace.prefix)) {
+          this.trackedRoleIds.add(role.id);
+        }
+      }
+    }
+
+    const deptsRes = await this.apiContext.get("/api/departments", {
+      params: { keyword: this.namespace.suffix },
+    });
+    if (deptsRes.ok()) {
+      const deptsData = (await deptsRes.json()) as DepartmentListResponse;
+      const sorted = [...deptsData.items].sort(
+        (a, b) => b.path.split(".").length - a.path.split(".").length,
+      );
+      for (const dept of sorted) {
+        if (dept.parentId !== null && dept.name.includes(this.namespace.suffix)) {
+          this.trackDepartment(dept);
+        }
+      }
+    }
+  }
+
+  async cleanup(): Promise<void> {
+    await this.ensureAuthenticated();
+    await this.sweepNamespaceLeftovers();
+
+    // 1. Delete test Users first to release Role and Department foreign keys.
+    for (const userId of this.trackedUserIds) {
+      const res = await this.apiContext.delete(`/api/users/${encodeURIComponent(userId)}`);
+      if (!res.ok() && res.status() !== 404) {
+        throw new Error(`Failed to cleanup test User ${userId}: HTTP ${res.status()}`);
+      }
+    }
+    this.trackedUserIds.clear();
+
+    // 2. Delete test Roles after Users are unbound.
+    for (const roleId of this.trackedRoleIds) {
+      const res = await this.apiContext.delete(`/api/roles/${roleId}`);
+      if (!res.ok() && res.status() !== 404) {
+        throw new Error(`Failed to cleanup test Role ${roleId}: HTTP ${res.status()}`);
+      }
+    }
+    this.trackedRoleIds.clear();
+
+    // 3. Delete test Departments in reverse order (leaves before ancestors).
+    for (const deptId of [...this.trackedDeptIds].reverse()) {
+      const res = await this.apiContext.delete(`/api/departments/${deptId}`);
+      if (!res.ok() && res.status() !== 404) {
+        throw new Error(`Failed to cleanup test Department ${deptId}: HTTP ${res.status()}`);
+      }
+    }
+    this.trackedDeptIds.length = 0;
+  }
+
+  async dispose(): Promise<void> {
+    await this.apiContext.dispose();
+  }
+}
+
+export async function loginViaUI(
+  page: Page,
+  credentials: { readonly username: string; readonly password: string },
+): Promise<void> {
+  await page.goto("/login", { waitUntil: "networkidle" });
+  await page.locator("#login-username").fill(credentials.username);
+  await page.locator("#login-password").fill(credentials.password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(page.getByRole("heading", { name: "当前会话与权限快照" })).toBeVisible();
+}
+
+export function isValidXlsxBuffer(buffer: Buffer): boolean {
+  return buffer.byteLength > 0 && buffer[0] === 0x50 && buffer[1] === 0x4b;
+}

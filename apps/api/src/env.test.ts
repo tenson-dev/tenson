@@ -47,6 +47,82 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SMTP_PORT).toBe(587);
     expect(parsed.SMTP_SECURE).toBe(false);
     expect(parsed.JOB_ALERT_EMAIL_TO).toBe("");
+    expect(parsed.LOG_LEVEL).toBe("info");
+    expect(parsed.OTEL_SERVICE_NAME).toBe("tanstack-admin-api");
+    expect(parsed.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(parsed.OTEL_EXPORTER_OTLP_HEADERS).toBe("");
+    expect(parsed.SLOW_SQL_THRESHOLD_MS).toBe(500);
+    expect(parsed.SYNC_EXPORT_MAX_ROWS).toBe(5000);
+    expect(parsed.SENTRY_DSN).toBeUndefined();
+    expect(parsed.SENTRY_ENVIRONMENT).toBeUndefined();
+    expect(parsed.SENTRY_RELEASE).toBeUndefined();
+    expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+  });
+
+  it("parses observability and SYNC_EXPORT_MAX_ROWS overrides for API and Worker", () => {
+    const apiEnv = parseApiEnv({
+      ...BASE_API_ENV,
+      LOG_LEVEL: "debug",
+      OTEL_SERVICE_NAME: "custom-api",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318",
+      OTEL_EXPORTER_OTLP_HEADERS: "authorization=Bearer secret-token",
+      SLOW_SQL_THRESHOLD_MS: "250",
+      SYNC_EXPORT_MAX_ROWS: "1",
+      SENTRY_DSN: "https://public@example.ingest.sentry.io/1",
+      SENTRY_ENVIRONMENT: "staging",
+      SENTRY_RELEASE: "v1.2.3",
+      SENTRY_TRACES_SAMPLE_RATE: "0.25",
+    });
+
+    expect(apiEnv.LOG_LEVEL).toBe("debug");
+    expect(apiEnv.OTEL_SERVICE_NAME).toBe("custom-api");
+    expect(apiEnv.OTEL_EXPORTER_OTLP_ENDPOINT).toBe("http://127.0.0.1:4318");
+    expect(apiEnv.OTEL_EXPORTER_OTLP_HEADERS).toBe("authorization=Bearer secret-token");
+    expect(apiEnv.SLOW_SQL_THRESHOLD_MS).toBe(250);
+    expect(apiEnv.SYNC_EXPORT_MAX_ROWS).toBe(1);
+    expect(apiEnv.SENTRY_DSN).toBe("https://public@example.ingest.sentry.io/1");
+    expect(apiEnv.SENTRY_ENVIRONMENT).toBe("staging");
+    expect(apiEnv.SENTRY_RELEASE).toBe("v1.2.3");
+    expect(apiEnv.SENTRY_TRACES_SAMPLE_RATE).toBe(0.25);
+
+    const workerEnv = parseWorkerEnv({
+      NODE_ENV: "development",
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      REDIS_URL: BASE_API_ENV.REDIS_URL,
+      OTEL_EXPORTER_OTLP_ENDPOINT: "",
+      SLOW_SQL_THRESHOLD_MS: "1200",
+      SENTRY_DSN: "https://public@example.ingest.sentry.io/2",
+      SENTRY_RELEASE: "worker-sha",
+    });
+
+    expect(workerEnv.LOG_LEVEL).toBe("info");
+    expect(workerEnv.OTEL_SERVICE_NAME).toBe("tanstack-admin-worker");
+    expect(workerEnv.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(workerEnv.SLOW_SQL_THRESHOLD_MS).toBe(1200);
+    expect(workerEnv.SENTRY_DSN).toBe("https://public@example.ingest.sentry.io/2");
+    expect(workerEnv.SENTRY_RELEASE).toBe("worker-sha");
+    expect(workerEnv.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        SENTRY_DSN: "not-a-valid-dsn",
+      }),
+    ).toThrow(/SENTRY_DSN/);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        OTEL_EXPORTER_OTLP_ENDPOINT: "not-a-url",
+      }),
+    ).toThrow(/OTEL_EXPORTER_OTLP_ENDPOINT/);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        SYNC_EXPORT_MAX_ROWS: "0",
+      }),
+    ).toThrow(/SYNC_EXPORT_MAX_ROWS/);
   });
 
   it("rejects missing vars, invalid proxies, reserved altcha, production placeholders, and never echoes secrets", () => {

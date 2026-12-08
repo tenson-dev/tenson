@@ -89,6 +89,23 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
       }),
     );
     expect(exported?.type).toBe("export.completed");
+
+    const shutdown = parseRealtimeEvent(
+      REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+      JSON.stringify({
+        reason: "draining",
+        retryAfterMs: 1_000,
+        shuttingDownAt: "2026-12-08T08:00:00.000Z",
+      }),
+    );
+    expect(shutdown).toEqual({
+      type: REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+      payload: {
+        reason: "draining",
+        retryAfterMs: 1_000,
+        shuttingDownAt: "2026-12-08T08:00:00.000Z",
+      },
+    });
   });
 
   it("rejects malformed JSON, unknown event types, and invalid payloads safely", () => {

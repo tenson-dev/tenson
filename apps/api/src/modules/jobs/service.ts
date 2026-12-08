@@ -8,6 +8,7 @@ import {
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
+import { logger } from "../../lib/logger";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertValidCronExpression,
@@ -179,10 +180,14 @@ export function createScheduledJobService(deps: {
 
         const cronCheck = validateCronExpression(row.cronExpression);
         if (!cronCheck.valid) {
-          console.warn("[jobs:sync] Skipping scheduler sync for job with invalid cronExpression", {
-            jobId: row.id,
-            cronExpression: row.cronExpression,
-          });
+          logger.warn(
+            {
+              scope: "[jobs:sync]",
+              jobId: row.id,
+              cronExpression: row.cronExpression,
+            },
+            "[jobs:sync] Skipping scheduler sync for job with invalid cronExpression",
+          );
           const removed = await queueHandle.removeJob(jobId);
           outcome = removed ? "removed" : "noop";
           return;
@@ -192,11 +197,15 @@ export function createScheduledJobService(deps: {
         try {
           validatedPayload = registry.validatePayload(row.handlerKey, row.payload);
         } catch (error) {
-          console.warn("[jobs:sync] Skipping scheduler sync for job with invalid handler/payload", {
-            jobId: row.id,
-            handlerKey: row.handlerKey,
-            error: error instanceof Error ? error.message : String(error),
-          });
+          logger.warn(
+            {
+              scope: "[jobs:sync]",
+              jobId: row.id,
+              handlerKey: row.handlerKey,
+              err: error,
+            },
+            "[jobs:sync] Skipping scheduler sync for job with invalid handler/payload",
+          );
           const removed = await queueHandle.removeJob(jobId);
           outcome = removed ? "removed" : "noop";
           return;

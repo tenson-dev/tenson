@@ -3,6 +3,7 @@ import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { logger } from "./lib/logger";
 import { createOpenAPIApp } from "./lib/openapi";
 import { createAuditMiddlewareFactory, recordAuditDiff } from "./middlewares/audit";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
@@ -323,7 +324,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
   });
 
   it("never aborts the main business response when audit DB persistence fails", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     try {
       const brokenDb = {
         insert: () => ({
@@ -349,8 +350,8 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       expect(res.status).toBe(201);
       expect(await res.json()).toEqual({ ok: true });
       expect(errorSpy).toHaveBeenCalledWith(
-        "[audit-log] Failed to persist audit record",
         expect.objectContaining({ action: "test:write", statusCode: 201 }),
+        "[audit-log] Failed to persist audit record",
       );
     } finally {
       errorSpy.mockRestore();

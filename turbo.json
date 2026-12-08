@@ -24,8 +24,22 @@
       "dependsOn": ["generate", "^build"],
       "outputs": []
     },
+    "api#build": {
+      "dependsOn": ["^build", "^generate"],
+      "env": ["SENTRY_RELEASE"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**", "!dist/openapi.json"]
+    },
     "build": {
       "dependsOn": ["^build", "^generate"],
+      "env": [
+        "SENTRY_RELEASE",
+        "VITE_SENTRY_DSN",
+        "VITE_SENTRY_ENVIRONMENT",
+        "VITE_SENTRY_RELEASE",
+        "VITE_SENTRY_TRACES_SAMPLE_RATE"
+      ],
+      "passThroughEnv": ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".output/**"]
     },

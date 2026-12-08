@@ -4,7 +4,7 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { Preferences, usePreference } from "@ui-sdk/react/preferences";
 import { Toaster } from "@workspace/ui/components/toast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   AdminColorSchemeContext,
@@ -12,6 +12,7 @@ import {
   readAdminColorScheme,
 } from "../lib/color-scheme";
 import { createQueryClient } from "../lib/query-client";
+import { initAdminSentry } from "../lib/sentry";
 
 import appCss from "@workspace/ui/globals.css?url";
 
@@ -43,6 +44,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   const [colorScheme] = useState(() => createAdminColorScheme(initialColorScheme));
   const { value } = usePreference(colorScheme);
   const [queryClient] = useState(() => createQueryClient());
+
+  useEffect(() => {
+    initAdminSentry();
+  }, []);
 
   return (
     <html data-color-scheme={value} lang="zh-CN">

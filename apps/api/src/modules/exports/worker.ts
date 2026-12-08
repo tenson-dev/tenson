@@ -18,6 +18,8 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
 } from "../../lib/bullmq";
+import { logger } from "../../lib/logger";
+import { captureApiException } from "../../lib/sentry";
 import { loadUserAuthzSnapshot } from "../authz/service";
 import type { ConfigRuntimeReader } from "../configs/service";
 import type { RealtimeEventHub } from "../events/hub";
@@ -183,7 +185,35 @@ export function createExportJobsWorker(
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const maxAttempts = bullJob.opts.attempts ?? 1;
-        if (bullJob.attemptsMade + 1 >= maxAttempts) {
+        const isFinalFailure = bullJob.attemptsMade + 1 >= maxAttempts;
+        logger.error(
+          {
+            scope: "exports:worker",
+            exportJobId: row.id,
+            bizType: row.bizType,
+            attemptsMade: bullJob.attemptsMade + 1,
+            maxAttempts,
+            isFinalFailure,
+            err: error,
+          },
+          "[exports:worker] Export job execution failed",
+        );
+        if (isFinalFailure) {
+          captureApiException(error, {
+            scope: "exports:worker",
+            userId: row.createdBy,
+            tags: {
+              exportJobId: String(row.id),
+              bizType: row.bizType,
+            },
+            extra: {
+              exportJobId: row.id,
+              bizType: row.bizType,
+              fileName: row.fileName,
+              attemptsMade: bullJob.attemptsMade + 1,
+              maxAttempts,
+            },
+          });
           await markJobFailed(row.id, `导出执行失败：${message}`).catch(() => undefined);
         }
         throw error;

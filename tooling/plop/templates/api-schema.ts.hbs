@@ -1,0 +1,129 @@
+import { z } from "@hono/zod-openapi";
+
+{{#each enumFields}}
+export const {{../camelSingular}}{{pascalName}}Values = [{{{joinQuoted enumValues}}}] as const;
+{{/each}}
+
+export const {{camelSingular}}ItemSchema = z
+  .object({
+    id: {{#if idIsText}}z.string(){{else}}z.number().int(){{/if}},
+    {{#each fields}}
+    {{#if (eq kind "enum")}}
+    {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#unless required}}.nullable(){{/unless}},
+    {{else if (eq kind "boolean")}}
+    {{name}}: z.boolean(){{#unless required}}.nullable(){{/unless}},
+    {{else if (eq kind "number")}}
+    {{name}}: z.number().int(){{#unless required}}.nullable(){{/unless}},
+    {{else if (eq kind "datetime")}}
+    {{name}}: z.iso.datetime(){{#unless required}}.nullable(){{/unless}},
+    {{else}}
+    {{name}}: z.string(){{#unless required}}.nullable(){{/unless}},
+    {{/if}}
+    {{/each}}
+    {{#if hasDeptId}}
+    deptId: z.number().int(){{#unless deptIdRequired}}.nullable(){{/unless}},
+    deptName: z.string().nullable(),
+    {{/if}}
+    {{#if hasCreatedBy}}
+    createdBy: z.string().nullable(),
+    createdByName: z.string().nullable(),
+    {{/if}}
+    {{#if hasCreatedAt}}
+    createdAt: z.iso.datetime(),
+    {{/if}}
+    {{#if hasUpdatedAt}}
+    updatedAt: z.iso.datetime(),
+    {{/if}}
+  })
+  .openapi("{{pascalSingular}}Item");
+
+export const list{{pascalPlural}}QuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  {{#if hasSearchableField}}
+  keyword: z.string().optional(),
+  {{/if}}
+  {{#if enableDataScope}}
+  deptId: z.coerce.number().int().positive().optional(),
+  {{/if}}
+  {{#each filterableFields}}
+  {{#if (eq kind "enum")}}
+  {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values).optional(),
+  {{else if (eq kind "boolean")}}
+  {{name}}: z.enum(["true", "false"]).optional(),
+  {{/if}}
+  {{/each}}
+  sortBy: z.enum([{{{joinQuoted sortableFieldNames}}}]).default("{{defaultSortBy}}"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export const list{{pascalPlural}}ResponseSchema = z
+  .object({
+    items: z.array({{camelSingular}}ItemSchema),
+    total: z.number().int(),
+    page: z.number().int(),
+    pageSize: z.number().int(),
+  })
+  .openapi("List{{pascalPlural}}Response");
+
+export const create{{pascalSingular}}BodySchema = z
+  .object({
+    {{#if enableDataScope}}
+    deptId: z.number().int().positive().optional(),
+    {{/if}}
+    {{#each fields}}
+    {{#if (eq kind "enum")}}
+    {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#if required}}{{#if defaultValue}}.default("{{defaultValue}}"){{/if}}{{else}}.nullable().optional(){{/if}},
+    {{else if (eq kind "boolean")}}
+    {{name}}: z.boolean(){{#if required}}.default(false){{else}}.nullable().optional(){{/if}},
+    {{else if (eq kind "number")}}
+    {{name}}: z.number().int(){{#unless required}}.nullable().optional(){{/unless}},
+    {{else if (eq kind "datetime")}}
+    {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable().optional(){{/unless}},
+    {{else if (eq kind "text")}}
+    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(2000){{#unless required}}.nullable().optional(){{/unless}},
+    {{else}}
+    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(200){{#unless required}}.nullable().optional(){{/unless}},
+    {{/if}}
+    {{/each}}
+  })
+  .openapi("Create{{pascalSingular}}Request");
+
+export const update{{pascalSingular}}BodySchema = z
+  .object({
+    {{#if enableDataScope}}
+    deptId: z.number().int().positive().optional(),
+    {{/if}}
+    {{#each fields}}
+    {{#if (eq kind "enum")}}
+    {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{else if (eq kind "boolean")}}
+    {{name}}: z.boolean(){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{else if (eq kind "number")}}
+    {{name}}: z.number().int(){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{else if (eq kind "datetime")}}
+    {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{else if (eq kind "text")}}
+    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(2000){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{else}}
+    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(200){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{/if}}
+    {{/each}}
+  })
+  .openapi("Update{{pascalSingular}}Request");
+
+export const {{camelSingular}}IdParamSchema = z.object({
+  id: {{#if idIsText}}z.string().trim().min(1){{else}}z.coerce.number().int().positive(){{/if}},
+});
+
+export const delete{{pascalSingular}}ResponseSchema = z
+  .object({
+    deleted: z.literal(true),
+    id: {{#if idIsText}}z.string(){{else}}z.number().int(){{/if}},
+  })
+  .openapi("Delete{{pascalSingular}}Response");
+
+export type {{pascalSingular}}ItemDto = z.infer<typeof {{camelSingular}}ItemSchema>;
+{{#each enumFields}}
+export type {{../pascalSingular}}{{pascalName}} = (typeof {{../camelSingular}}{{pascalName}}Values)[number];
+{{/each}}

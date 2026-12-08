@@ -1,6 +1,7 @@
 import { type ConnectionOptions, type JobsOptions, Queue, type Worker } from "bullmq";
 import type { Redis } from "ioredis";
 
+import { logger } from "./logger";
 import { REDIS_KEY_PREFIXES } from "./redis-namespaces";
 
 /**
@@ -165,10 +166,14 @@ export function wrapManagedWorker<TData>(
   meta: { readonly logTag: string; readonly queueName: string },
 ): ManagedWorkerHandle<TData> {
   worker.on("error", (error) => {
-    console.error(`[${meta.logTag}] Worker error`, {
-      queueName: meta.queueName,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.error(
+      {
+        scope: `[${meta.logTag}]`,
+        queueName: meta.queueName,
+        err: error,
+      },
+      `[${meta.logTag}] Worker error`,
+    );
   });
 
   let closePromise: Promise<void> | null = null;

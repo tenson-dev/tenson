@@ -24,6 +24,7 @@ import {
 import { createUserExportDefinition } from "../modules/users/export";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
+import { logger } from "./logger";
 
 export interface StartBackgroundWorkersOptions {
   readonly logPrefix?: string;
@@ -150,9 +151,15 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           concurrency: options?.exportConcurrency,
         });
         await exportJobsWorker.waitUntilReady();
-        console.info(`${logPrefix} Export Jobs Worker ready and listening for export-jobs`);
+        logger.info(
+          { scope: logPrefix },
+          `${logPrefix} Export Jobs Worker ready and listening for export-jobs`,
+        );
       } else {
-        console.info(`${logPrefix} S3 storage not configured; running Scheduled Jobs Worker only`);
+        logger.info(
+          { scope: logPrefix },
+          `${logPrefix} S3 storage not configured; running Scheduled Jobs Worker only`,
+        );
       }
 
       return { scheduledJobsWorker, exportJobsWorker };
@@ -161,13 +168,19 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       if (!closePromise) {
         closePromise = (async () => {
           await exportsModule.close().catch((error) => {
-            console.error("[runtime] error closing ExportsModule", error);
+            logger.error(
+              { scope: "[runtime]", err: error },
+              "[runtime] error closing ExportsModule",
+            );
           });
           await jobsModule.close().catch((error) => {
-            console.error("[runtime] error closing JobsModule", error);
+            logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing JobsModule");
           });
           await eventHub.close().catch((error) => {
-            console.error("[runtime] error closing SSE event hub", error);
+            logger.error(
+              { scope: "[runtime]", err: error },
+              "[runtime] error closing SSE event hub",
+            );
           });
           objectStorage.close();
         })();

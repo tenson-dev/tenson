@@ -1,6 +1,3 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { type CaptchaConfig, findInvalidTrustedProxyCidrs } from "@workspace/auth/server";
 import {
   createFieldCryptoKeyRing,
@@ -9,24 +6,16 @@ import {
 } from "@workspace/db";
 import { z } from "zod";
 
+import { loadWorkspaceEnvFile } from "./lib/env-file";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
+
+export { loadWorkspaceEnvFile };
 
 const DEV_PLACEHOLDER_ENCRYPTION_KEY =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const DEV_PLACEHOLDER_AUTH_SECRET = "replace_with_at_least_32_chars_random_secret_dev_only";
 const HEX_64_PATTERN = /^[0-9a-fA-F]{64}$/;
-
-/**
- * Loads the monorepo root `.env` file into `process.env` when present so API, standalone Worker,
- * and CLI scripts (e.g. `seed.ts`) share identical env file discovery.
- */
-export function loadWorkspaceEnvFile(): void {
-  const envPath = resolve(import.meta.dirname, "../../../.env");
-  if (existsSync(envPath)) {
-    process.loadEnvFile(envPath);
-  }
-}
 
 function emptyStringToUndefined(value: unknown): unknown {
   return typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -50,6 +39,38 @@ const baseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
+};
+
+const observabilityEnvFields = {
+  LOG_LEVEL: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  ),
+  OTEL_SERVICE_NAME: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().min(1).default("tanstack-admin-api"),
+  ),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
+  OTEL_EXPORTER_OTLP_HEADERS: z.string().trim().optional().default(""),
+  SLOW_SQL_THRESHOLD_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).default(500),
+  ),
+  SENTRY_DSN: z.preprocess(emptyStringToUndefined, z.url().optional()),
+  SENTRY_ENVIRONMENT: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  SENTRY_RELEASE: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
+  SENTRY_TRACES_SAMPLE_RATE: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().min(0).max(1).default(0),
+  ),
+  SHUTDOWN_DRAIN_DELAY_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(0).max(60_000).default(0),
+  ),
+  SHUTDOWN_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1_000).max(300_000).default(30_000),
+  ),
 };
 
 const mailEnvFields = {
@@ -83,6 +104,10 @@ const apiHttpEnvFields = {
   TURNSTILE_SITE_KEY: z.string().optional().default(""),
   ALTCHA_HMAC_KEY: z.string().optional().default(""),
   TRUSTED_PROXIES: z.string().optional().default(""),
+  SYNC_EXPORT_MAX_ROWS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).default(5_000),
+  ),
 };
 
 const cryptoEnvFields = {
@@ -263,6 +288,11 @@ function validateFieldCryptoConfig(
 export const workerEnvSchema = z
   .object({
     ...baseEnvFields,
+    ...observabilityEnvFields,
+    OTEL_SERVICE_NAME: z.preprocess(
+      emptyStringToUndefined,
+      z.string().trim().min(1).default("tanstack-admin-worker"),
+    ),
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,
     ...optionalWorkerStorageEnvFields,
@@ -358,6 +388,7 @@ export type SeedEnv = z.infer<typeof seedEnvSchema> & {
 export const envSchema = z
   .object({
     ...baseEnvFields,
+    ...observabilityEnvFields,
     ...apiHttpEnvFields,
     ...authCoreEnvFields,
     ...cryptoEnvFields,

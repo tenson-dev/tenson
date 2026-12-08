@@ -3,6 +3,7 @@ import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@worksp
 import { isValidPhoneNumber, maskPhone, normalizePhoneNumber } from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
+import { logger } from "../../lib/logger";
 
 export const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone" as const;
 
@@ -20,10 +21,14 @@ export function createUserPhoneField(keyRing: FieldCryptoKeyRing) {
     createValidationError: (message) => DomainError.badRequest(message),
     mask: maskPhone,
     onMaskDecryptError: (error, meta) => {
-      console.error("[users] Failed to decrypt user phone for masking", {
-        ...meta,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error(
+        {
+          scope: "[users]",
+          ...meta,
+          err: error,
+        },
+        "[users] Failed to decrypt user phone for masking",
+      );
     },
   });
 }

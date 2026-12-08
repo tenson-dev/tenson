@@ -19,6 +19,7 @@ export const apiErrorResponseSchema = z
 export interface AppBindings {
   Variables: {
     requestId: string;
+    requestStartedNs?: bigint;
     clientIp?: string | null;
     auth?: AuthContext;
     authz?: AuthzSnapshot;

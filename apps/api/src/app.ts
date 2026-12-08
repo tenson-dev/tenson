@@ -1,3 +1,4 @@
+import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
 import {
   type AuthInstance,
@@ -12,6 +13,7 @@ import { except } from "hono/combine";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { Redis } from "ioredis";
+import type { Logger } from "pino";
 
 import { resolveFieldCryptoKeyRing } from "./env";
 import { resolveHttpError } from "./lib/errors";
@@ -22,7 +24,9 @@ import {
   tryGetRemoteAddress,
 } from "./lib/openapi";
 import { type ApiRuntime, createApiRuntime } from "./lib/runtime";
+import { captureApiException } from "./lib/sentry";
 import type { ApiRateLimitConfig } from "./middlewares/rate-limit";
+import { requestLoggerMiddleware } from "./middlewares/request-logger";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
@@ -79,11 +83,14 @@ export interface AppDeps {
   objectStorage?: ObjectStorageClient;
   fileStorage?: FileStorageService;
   configReader?: ConfigRuntimeReader;
+  logger?: Logger;
+  isDraining?: () => boolean;
 }
 
 export interface ApiAppInstance {
   app: ReturnType<typeof createOpenAPIApp>;
   runtime: ApiRuntime;
+  markDraining: () => void;
   close: () => Promise<void>;
 }
 
@@ -98,7 +105,7 @@ function mountOpenApiRoutes(
   app: ReturnType<typeof createOpenAPIApp>,
   runtime: ApiRuntime,
   options: {
-    healthDeps: { pool: DbPool; redis: Redis };
+    healthDeps: { pool: DbPool; redis: Redis; isDraining?: () => boolean };
     captchaPublicConfig?: PublicCaptchaConfig;
     sseHeartbeatMs?: number;
   },
@@ -126,6 +133,7 @@ function mountOpenApiRoutes(
 
 export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const app = createOpenAPIApp();
+  let draining = false;
   const db = deps.db ?? createDb(deps.pool);
   const authzService = deps.authzService ?? createAuthzService(db, deps.redis);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
@@ -189,6 +197,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   });
 
   app.use("*", requestId());
+  app.use("*", httpInstrumentationMiddleware());
+  app.use("*", requestLoggerMiddleware({ logger: deps.logger }));
 
   app.use("*", async (c, next) => {
     c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies, tryGetRemoteAddress(c)));
@@ -250,7 +260,11 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
 
   mountOpenApiRoutes(app, runtime, {
-    healthDeps: deps,
+    healthDeps: {
+      pool: deps.pool,
+      redis: deps.redis,
+      isDraining: () => draining || Boolean(deps.isDraining?.()),
+    },
     captchaPublicConfig: deps.captchaPublicConfig,
     sseHeartbeatMs: deps.sseHeartbeatMs,
   });
@@ -278,6 +292,21 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.onError((err, c) => {
     const resolved = resolveHttpError(err);
+    if (resolved.status >= 500) {
+      const auth = c.get("auth");
+      captureApiException(err, {
+        requestId: c.get("requestId"),
+        userId: auth?.userId ?? null,
+        impersonatedBy: auth?.impersonatedBy ?? null,
+        method: c.req.method,
+        path: c.req.path,
+        scope: "http:onError",
+        extra: {
+          status: resolved.status,
+          code: resolved.code,
+        },
+      });
+    }
     return c.json(
       {
         code: resolved.code,
@@ -291,6 +320,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   return {
     app,
     runtime,
+    markDraining: () => {
+      draining = true;
+    },
     close: () => runtime.close(),
   };
 }

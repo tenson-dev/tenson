@@ -8,7 +8,7 @@ export const dependencyCheckSchema = z.object({
 
 export const healthResponseSchema = z
   .object({
-    status: z.enum(["ok", "degraded"]),
+    status: z.enum(["ok", "degraded", "draining"]),
     timestamp: z.iso.datetime(),
     checks: z.object({
       database: dependencyCheckSchema,

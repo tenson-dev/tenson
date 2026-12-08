@@ -1,0 +1,26 @@
+# Dependencies & caches
+node_modules
+**/node_modules
+.pnpm-store
+.turbo
+**/.turbo
+
+# Build artifacts & test outputs
+**/dist
+**/.output
+**/.tanstack
+coverage
+playwright-report
+test-results
+
+# Git, docs scratch & local env
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.scratch
+.agents
+.claude
+*.log
+.DS_Store

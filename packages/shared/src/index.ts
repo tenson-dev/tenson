@@ -10,5 +10,6 @@ export * from "./realtime";
 export * from "./redaction";
 export * from "./rich-text";
 export * from "./schemas/index";
+export * from "./sentry-redaction";
 export * from "./system";
 export * from "./tree";

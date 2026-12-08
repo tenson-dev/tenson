@@ -9,6 +9,7 @@ import { and, eq, gt, inArray, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
+import { logger } from "../../lib/logger";
 import type { RealtimeEventHub } from "../events/hub";
 
 export interface CreateManagedUserInput {
@@ -412,15 +413,15 @@ export function createSessionGovernanceService(
             const failed = impersonationEntries[index]!;
             fallbackDeleteIds.push(failed.id);
             redisKeys.add(`${REDIS_AUTH_PREFIX}active-sessions-${failed.userId}`);
-            console.error(
-              "[sessions] Failed to revoke impersonation session via Better Auth during user deletion; falling back to direct DB cleanup",
+            logger.error(
               {
+                scope: "[sessions]",
                 sessionId: failed.id,
                 targetUserId: failed.userId,
                 operatorUserId: userId,
-                error:
-                  result.reason instanceof Error ? result.reason.message : String(result.reason),
+                err: result.reason,
               },
+              "[sessions] Failed to revoke impersonation session via Better Auth during user deletion; falling back to direct DB cleanup",
             );
           }
         }
@@ -430,13 +431,14 @@ export function createSessionGovernanceService(
             .delete(schema.session)
             .where(inArray(schema.session.id, fallbackDeleteIds))
             .catch((error) => {
-              console.error(
-                "[sessions] Fallback deletion of orphaned impersonation sessions failed",
+              logger.error(
                 {
+                  scope: "[sessions]",
                   sessionIds: fallbackDeleteIds,
                   operatorUserId: userId,
-                  error: error instanceof Error ? error.message : String(error),
+                  err: error,
                 },
+                "[sessions] Fallback deletion of orphaned impersonation sessions failed",
               );
             });
         }

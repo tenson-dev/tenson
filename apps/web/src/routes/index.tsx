@@ -202,8 +202,18 @@ const QUICK_DOCS = [
     params: { _splat: "api-and-conventions" },
   },
   {
+    title: "可观测性与异常告警",
+    description: "Pino 脱敏结构化日志、OpenTelemetry 慢 SQL 与全链路追踪、Sentry SourceMap 闭环。",
+    params: { _splat: "observability" },
+  },
+  {
+    title: "代码生成脚手架",
+    description: "Plop CLI 一键生成合规垂直切片模块，支持 Drizzle 表推导与开箱编译回归验证。",
+    params: { _splat: "scaffolding" },
+  },
+  {
     title: "部署与托管指南",
-    description: "apps/web 静态站点托管方案与 api + admin + Caddy 生产拓扑说明。",
+    description: "turbo prune 多阶段容器、发版前独立迁移、优雅停机、PgBouncer 扩容与 CI/CD 门禁。",
     params: { _splat: "deployment" },
   },
 ] as const;

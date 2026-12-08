@@ -1,0 +1,330 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PERMISSIONS } from "@workspace/shared";
+import { Button } from "@workspace/ui/components/button";
+import {
+  createActionsColumn,
+  DataTableColumnHeader,
+  type DataTableColumnDefList,
+  {{#if hasFilterableField}}
+  DataTableFacetedFilter,
+  {{/if}}
+} from "@workspace/ui/components/data-table";
+{{#if hasBadgeField}}
+import { DictBadge } from "@workspace/ui/components/dict-badge";
+{{/if}}
+import { useState } from "react";
+
+import { Can } from "../../../components/can";
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+{{#if enableDataScope}}
+import {
+  DepartmentFilterSidebar,
+  useDepartmentTree,
+} from "../../../components/department-filter-sidebar";
+{{/if}}
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import {
+  {{pascalSingular}}FormDialog,
+  type {{pascalSingular}}Item,
+} from "../../../components/{{group}}/{{kebabSingular}}-form-dialog";
+import { $api } from "../../../lib/api";
+import { requirePermission, {{#if enableDataScope}}useAuthz, {{/if}}useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
+{{#if needsFormatDateTime}}
+import { formatDateTime } from "../../../lib/date";
+{{/if}}
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import {
+  {{#if hasBooleanFilterField}}
+  booleanStringFilter,
+  {{/if}}
+  defineTableSearch,
+  {{#if hasEnumFilterField}}
+  enumFilter,
+  {{/if}}
+  {{#if enableDataScope}}
+  positiveIntFilter,
+  {{/if}}
+  {{#if hasSearchableField}}
+  stringFilter,
+  {{/if}}
+} from "../../../lib/table-search";
+
+const {{camelPlural}}TableSearch = defineTableSearch({
+  sortBy: [{{{joinQuoted sortableFieldNames}}}] as const,
+  {{#if hasFilterableField}}
+  columnFilters: [{{{joinQuoted filterableFieldNames}}}],
+  {{/if}}
+  filters: {
+    {{#if hasSearchableField}}
+    keyword: stringFilter,
+    {{/if}}
+    {{#if enableDataScope}}
+    deptId: positiveIntFilter,
+    {{/if}}
+    {{#each filterableFields}}
+    {{#if (eq kind "enum")}}
+    {{name}}: enumFilter([{{{joinQuoted enumValues}}}] as const),
+    {{else if (eq kind "boolean")}}
+    {{name}}: booleanStringFilter,
+    {{/if}}
+    {{/each}}
+  },
+});
+
+export const Route = createFileRoute("/_dashboard/{{group}}/{{kebabPlural}}")({
+  validateSearch: {{camelPlural}}TableSearch.validateSearch,
+  beforeLoad: requirePermission(PERMISSIONS.{{permissionConstBase}}_LIST),
+  component: {{pascalPlural}}Page,
+});
+
+function {{pascalPlural}}Page() {
+  const rawSearch = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  {{#if enableDataScope}}
+  const authz = useAuthz();
+  {{/if}}
+  const canUpdate = useHasPermission(PERMISSIONS.{{permissionConstBase}}_UPDATE);
+  const canDelete = useHasPermission(PERMISSIONS.{{permissionConstBase}}_DELETE);
+  const { {{#if enableDataScope}}search, {{/if}}query, tableState{{#if enableDataScope}}, updateSearch{{/if}} } = {{camelPlural}}TableSearch.createControls(
+    rawSearch,
+    (update) => {
+      void navigate({ search: update });
+    },
+  );
+
+  const listQuery = $api.useQuery("get", "{{apiBasePath}}", {
+    params: { query },
+  });
+
+  {{#if enableDataScope}}
+  const { departments, tree: deptTreeOptions } = useDepartmentTree();
+  const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
+  {{/if}}
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<{{pascalSingular}}Item | null>(null);
+  const deleteConfirm = useConfirmAction<{{pascalSingular}}Item>();
+
+  const columns: DataTableColumnDefList<{{pascalSingular}}Item> = [
+    {{#each fields}}
+    {
+      accessorKey: "{{name}}",
+      {{#if sortable}}
+      header: ({ column }) => <DataTableColumnHeader column={column} title="{{label}}" />,
+      meta: { label: "{{label}}" },
+      {{else}}
+      header: "{{label}}",
+      enableSorting: false,
+      {{/if}}
+      {{#if (eq kind "boolean")}}
+      cell: ({ row }) => (
+        <DictBadge variant={row.original.{{name}} ? "success" : "secondary"}>
+          {row.original.{{name}} ? "是" : "否"}
+        </DictBadge>
+      ),
+      {{else if (eq kind "enum")}}
+      cell: ({ row }) => <DictBadge variant="info">{row.original.{{name}} ?? "-"}</DictBadge>,
+      {{else if (eq kind "datetime")}}
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {formatDateTime(row.original.{{name}})}
+        </span>
+      ),
+      {{else if (eq kind "text")}}
+      cell: ({ row }) => (
+        <span
+          className="block max-w-xs truncate text-xs text-muted-foreground"
+          title={row.original.{{name}} ?? ""}
+        >
+          {row.original.{{name}} || "-"}
+        </span>
+      ),
+      {{else}}
+      cell: ({ row }) => <span className="font-medium">{row.original.{{name}} ?? "-"}</span>,
+      {{/if}}
+    },
+    {{/each}}
+    {{#if hasDeptId}}
+    {
+      accessorKey: "deptName",
+      header: "所属部门",
+      enableSorting: false,
+      cell: ({ row }) => <span className="text-xs">{row.original.deptName ?? "未分配"}</span>,
+    },
+    {{/if}}
+    {{#if hasUpdatedAt}}
+    {
+      accessorKey: "updatedAt",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="最近更新" />,
+      meta: { label: "最近更新" },
+      cell: ({ row }) => (
+        <div className="space-y-0.5 text-xs text-muted-foreground">
+          <div>{formatDateTime(row.original.updatedAt)}</div>
+          {{#if hasCreatedBy}}
+          {row.original.createdByName ? (
+            <div className="text-[11px]">创建人：{row.original.createdByName}</div>
+          ) : null}
+          {{/if}}
+        </div>
+      ),
+    },
+    {{else if hasCreatedAt}}
+    {
+      accessorKey: "createdAt",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
+      meta: { label: "创建时间" },
+      cell: ({ row }) => (
+        <div className="space-y-0.5 text-xs text-muted-foreground">
+          <div>{formatDateTime(row.original.createdAt)}</div>
+          {{#if hasCreatedBy}}
+          {row.original.createdByName ? (
+            <div className="text-[11px]">创建人：{row.original.createdByName}</div>
+          ) : null}
+          {{/if}}
+        </div>
+      ),
+    },
+    {{/if}}
+    createActionsColumn<{{pascalSingular}}Item>({
+      header: "操作",
+      maxInline: 1,
+      actions: [
+        {
+          id: "edit",
+          label: "编辑",
+          hidden: !canUpdate,
+          onSelect: (targetRow) => {
+            setEditingItem(targetRow.original);
+            setDialogOpen(true);
+          },
+        },
+        { type: "separator" },
+        {
+          id: "delete",
+          label: "删除",
+          hidden: !canDelete,
+          destructive: true,
+          onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
+        },
+      ],
+    }),
+  ];
+
+  const tableContent = (
+    <ServerDataTable
+      columns={columns}
+      data={listQuery.data?.items}
+      errorMessage="加载{{label}}列表失败，请稍后重试。"
+      {{#if hasFilterableField}}
+      filters={
+        <>
+          {{#each filterableFields}}
+          {{#if (eq kind "enum")}}
+          <DataTableFacetedFilter
+            columnId="{{name}}"
+            options={[
+              {{#each enumValues}}
+              { label: "{{this}}", value: "{{this}}" },
+              {{/each}}
+            ]}
+            selectionMode="single"
+            showCounts={false}
+            title="{{label}}"
+          />
+          {{else if (eq kind "boolean")}}
+          <DataTableFacetedFilter
+            columnId="{{name}}"
+            options={[
+              { label: "是", value: "true" },
+              { label: "否", value: "false" },
+            ]}
+            selectionMode="single"
+            showCounts={false}
+            title="{{label}}"
+          />
+          {{/if}}
+          {{/each}}
+        </>
+      }
+      {{/if}}
+      getRowId={(row) => String(row.id)}
+      isError={listQuery.isError}
+      loading={listQuery.isPending}
+      onRetry={() => void listQuery.refetch()}
+      {{#if hasSearchableField}}
+      searchAriaLabel="搜索{{label}}"
+      searchPlaceholder="搜索{{label}}…"
+      {{/if}}
+      tableState={tableState}
+      total={listQuery.data?.total}
+    />
+  );
+
+  return (
+    <AdminPage
+      actions={
+        <Can permission={PERMISSIONS.{{permissionConstBase}}_CREATE}>
+          <Button
+            onClick={() => {
+              setEditingItem(null);
+              {{#if enableDataScope}}
+              setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
+              {{/if}}
+              setDialogOpen(true);
+            }}
+            size="sm"
+            type="button"
+          >
+            新增{{label}}
+          </Button>
+        </Can>
+      }
+      description="{{#if enableDataScope}}受五级 Data Scope 隔离保护的{{label}}管理视图。{{else}}标准{{label}}管理视图。{{/if}}"
+      title="{{label}}"
+    >
+      {{#if enableDataScope}}
+      <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <DepartmentFilterSidebar
+          nodes={deptTreeOptions}
+          onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
+          value={search.deptId ?? null}
+        />
+
+        {tableContent}
+      </div>
+      {{else}}
+      {tableContent}
+      {{/if}}
+
+      <{{pascalSingular}}FormDialog
+        {{#if enableDataScope}}
+        defaultDeptId={createDefaultDeptId}
+        deptTreeOptions={deptTreeOptions}
+        {{/if}}
+        editing={editingItem}
+        onOpenChange={setDialogOpen}
+        open={dialogOpen}
+      />
+
+      <ConfirmActionDialog
+        confirmText="确认删除"
+        controller={deleteConfirm}
+        description={(target) => `确认删除{{label}}「#${String(target.id)}」吗？删除后将无法恢复。`}
+        onConfirm={(target, run) =>
+          run(
+            (api) =>
+              api.DELETE("{{apiBasePath}}/{id}", {
+                params: { path: { id: target.id } },
+              }),
+            {
+              fallbackError: "删除{{label}}失败",
+              successMessage: "已删除{{label}}",
+              invalidateKeys: INVALIDATE_SCOPES.{{camelPlural}},
+            },
+          )
+        }
+        title="删除{{label}}"
+      />
+    </AdminPage>
+  );
+}

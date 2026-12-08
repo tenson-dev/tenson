@@ -17,7 +17,7 @@ export function createEventsRoute(runtime: ApiRuntime, options?: { heartbeatMs?:
     responses: {
       200: {
         description:
-          "Text/event-stream delivering session.revoked, notice.published, and export.completed events",
+          "Text/event-stream delivering connected, session.revoked, notice.published, export.completed, and server.shutdown events",
       },
       ...errorResponses(401, 403),
     },

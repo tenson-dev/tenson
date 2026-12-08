@@ -6,6 +6,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
+import { setRequestLogActor } from "../lib/logger";
 import type { AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
 
@@ -140,6 +141,10 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
     c.set("auth", {
       ...dto,
       sessionToken: sessionData.session.token,
+    });
+    setRequestLogActor({
+      userId: dto.userId,
+      impersonatedBy: dto.impersonatedBy,
     });
 
     if (options.authzService) {

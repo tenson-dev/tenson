@@ -4,12 +4,29 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./permissions": "./src/permissions.ts",
-    "./data-scope": "./src/data-scope.ts",
-    "./schemas": "./src/schemas/index.ts"
+    ".": {
+      "types": "./src/index.ts",
+      "production": "./dist/index.js",
+      "default": "./src/index.ts"
+    },
+    "./permissions": {
+      "types": "./src/permissions.ts",
+      "production": "./dist/permissions.js",
+      "default": "./src/permissions.ts"
+    },
+    "./data-scope": {
+      "types": "./src/data-scope.ts",
+      "production": "./dist/data-scope.js",
+      "default": "./src/data-scope.ts"
+    },
+    "./schemas": {
+      "types": "./src/schemas/index.ts",
+      "production": "./dist/schemas/index.js",
+      "default": "./src/schemas/index.ts"
+    }
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -18,6 +35,7 @@
   },
   "devDependencies": {
     "@workspace/tsconfig": "workspace:*",
+    "esbuild": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

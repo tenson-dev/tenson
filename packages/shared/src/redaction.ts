@@ -3,7 +3,15 @@ export const REDACTED_VALUE = "[REDACTED]" as const;
 const SAFE_EXPLICIT_KEYS = new Set(["phonemasked", "maskedphone", "hasphone"]);
 
 // Exact-match sensitive keys not already covered by SENSITIVE_KEY_SUBSTRINGS.
-const SENSITIVE_KEY_EXACT = new Set(["encryptionkey", "blindindexkey"]);
+const SENSITIVE_KEY_EXACT = new Set([
+  "encryptionkey",
+  "blindindexkey",
+  "fieldencryptionlegacykeys",
+  "smtppass",
+  "altchahmackey",
+  "otelexporterotlpheaders",
+  "sentrydsn",
+]);
 
 const SENSITIVE_KEY_SUBSTRINGS = [
   "password",
@@ -11,12 +19,81 @@ const SENSITIVE_KEY_SUBSTRINGS = [
   "token",
   "apikey",
   "privatekey",
+  "encryptionkey",
   "authorization",
   "cookie",
   "credential",
   "phone",
   "mobile",
 ];
+
+export const SENSITIVE_LOG_FIELDS = [
+  "password",
+  "newPassword",
+  "currentPassword",
+  "oldPassword",
+  "secret",
+  "secretKey",
+  "token",
+  "sessionToken",
+  "accessToken",
+  "refreshToken",
+  "apiKey",
+  "privateKey",
+  "authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "credential",
+  "encryptionKey",
+  "blindIndexKey",
+  "phone",
+  "mobile",
+  "FIELD_ENCRYPTION_KEY",
+  "FIELD_ENCRYPTION_LEGACY_KEYS",
+  "BLIND_INDEX_KEY",
+  "BETTER_AUTH_SECRET",
+  "S3_SECRET_KEY",
+  "SMTP_PASS",
+  "RESEND_API_KEY",
+  "TURNSTILE_SECRET_KEY",
+  "ALTCHA_HMAC_KEY",
+  "OTEL_EXPORTER_OTLP_HEADERS",
+  "SENTRY_DSN",
+] as const;
+
+const IDENTIFIER_KEY_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+function formatRedactPath(prefix: string, field: string): string {
+  if (IDENTIFIER_KEY_PATTERN.test(field)) {
+    return prefix ? `${prefix}.${field}` : field;
+  }
+  return `${prefix}[${JSON.stringify(field)}]`;
+}
+
+export const PINO_REDACT_PATHS: readonly string[] = Array.from(
+  new Set([
+    ...SENSITIVE_LOG_FIELDS.flatMap((field) => [
+      formatRedactPath("", field),
+      formatRedactPath("*", field),
+      formatRedactPath("*.*", field),
+      formatRedactPath("body", field),
+      formatRedactPath("payload", field),
+    ]),
+    "req.headers.authorization",
+    "req.headers.cookie",
+    'req.headers["set-cookie"]',
+    'req.headers["x-api-key"]',
+    'res.headers["set-cookie"]',
+    "headers.authorization",
+    "headers.cookie",
+    'headers["set-cookie"]',
+    'headers["x-api-key"]',
+    "err.config.headers.authorization",
+    "err.config.headers.cookie",
+    'err.config.headers["x-api-key"]',
+  ]),
+);
 
 function normalizeKeyForRedaction(key: string): string {
   return key.toLowerCase().replace(/[-_.\s]/g, "");

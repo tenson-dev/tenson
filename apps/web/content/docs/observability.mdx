@@ -1,0 +1,34 @@
+---
+title: 可观测性与异常告警
+description: Pino 结构化日志脱敏、OpenTelemetry 慢 SQL 与全链路追踪、前后端 Sentry SourceMap 闭环。
+icon: Activity
+---
+
+本平台在 `apps/api` 与 `apps/admin` 中内置生产级可观测性三支柱（结构化日志、全链路追踪、异常聚合告警），全部通过标准环境变量按需启用——**未配置外部采集端点或 Sentry DSN 时零报错静默降级**，不阻塞本地开发或无密钥 PR 构建。
+
+## 1. Pino 结构化日志与请求串联
+
+`apps/api` 使用 `hono-pino`（Pino）为每个 HTTP 请求输出 JSON 结构化日志，并在响应头回传 `X-Request-Id` 便于前后端报错串联：
+
+- **自动关联字段**：每条请求日志包含 `requestId`、`userId`、可选 `impersonatedBy`（**Impersonation** 场景）、`method`、`path`、`status` 与 `durationMs`；当 OpenTelemetry 激活时自动注入 `traceId` 与 `spanId`。
+- **统一敏感脱敏**：直接复用 `@workspace/shared` 中 Spec 05 的敏感字段目录（`PINO_REDACT_PATHS` 与 `redactSensitiveData` / `redactSensitiveText`），自动脱敏密码、令牌、`Authorization`、`Cookie`、加密密钥与明文手机号。
+- **全进程统一日志**：API 服务、独立 Worker 进程与停机诊断日志统一收口至结构化 logger，可通过 `LOG_LEVEL`（默认 `info`）调节输出级别。
+
+## 2. OpenTelemetry 全链路追踪与慢 SQL 标记
+
+`apps/api` 与独立 Worker 在进程最早期（早于 `pg` / `ioredis` / `node:http` 加载）通过 ESM Instrumentation Hook 初始化 `@opentelemetry/sdk-node`：
+
+| 环境变量                      | 默认值                                         | 说明                                                                                               |
+| :---------------------------- | :--------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| `OTEL_SERVICE_NAME`           | `tanstack-admin-api` / `tanstack-admin-worker` | 服务标识，同时写入 OTel Resource 与 Pino `service` 字段                                            |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空（禁用）                                     | OTLP HTTP 采集端点（如 Grafana Tempo / OTel Collector `http://otel-collector:4318`），留空静默关闭 |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | 可选认证头（`k1=v1,k2=v2` 格式）                                                                   |
+| `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | 慢 SQL 阈值（毫秒），超阈值查询在 PostgreSQL Span 标记 `db.slow=true` 并输出脱敏结构化告警日志     |
+
+## 3. 前后端 Sentry 异常告警与 SourceMap
+
+- **后端（`apps/api` & Worker）**：按需初始化 `@sentry/node`（显式关闭重复 OpenTelemetry 全局注册，与 OTel `NodeSDK` 无冲突共存）。仅上报未预期 `5xx` 异常与 **Scheduled Job** / **Export Job** 最终失败，自动附带 `requestId`、`userId`、`impersonatedBy`、`traceId` 与 `release` 标签，并通过 `beforeSend` 剥离敏感请求头与 PII。
+- **管理端（`apps/admin`）**：按需初始化 `@sentry/react`，通过路由 `defaultErrorComponent` 与未捕获异常钩子上报前端故障，同样配置敏感信息脱敏。
+- **SourceMap 闭环**：
+  - `apps/api` 构建产出 `dist/*.js` 与配套 `.js.map`，生产运行时通过 `--enable-source-maps` 启动；CI 在配置 `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` 时使用 `sentry-cli` 注入并上传至对应 `SENTRY_RELEASE`。
+  - `apps/admin` Vite 构建默认启用 `sourcemap: "hidden"`；配置凭证时由 `@sentry/vite-plugin` 自动上传并删除产物中的 `.map` 文件，且生产镜像与静态运行时显式禁止对外提供 `.map` 文件。

@@ -7,6 +7,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { resolveHttpError } from "../lib/errors";
+import { logger } from "../lib/logger";
 import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
 
 const MAX_AUDIT_BODY_BYTES = 65_536;
@@ -250,15 +251,19 @@ export function createAuditMiddlewareFactory(
             ip,
           });
         } catch (auditError) {
-          console.error("[audit-log] Failed to persist audit record", {
-            action,
-            method: c.req.method,
-            path: c.req.path,
-            statusCode,
-            userId: actor?.userId ?? null,
-            impersonatedBy: actor?.impersonatedBy ?? null,
-            error: auditError instanceof Error ? auditError.message : String(auditError),
-          });
+          logger.error(
+            {
+              scope: "audit-log",
+              action,
+              method: c.req.method,
+              path: c.req.path,
+              statusCode,
+              userId: actor?.userId ?? null,
+              impersonatedBy: actor?.impersonatedBy ?? null,
+              err: auditError,
+            },
+            "[audit-log] Failed to persist audit record",
+          );
         }
       }
     });

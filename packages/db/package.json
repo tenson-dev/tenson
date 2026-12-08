@@ -4,15 +4,29 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./schema": "./src/schema/index.ts",
-    "./custom-types/ltree": "./src/custom-types/ltree.ts"
+    ".": {
+      "types": "./src/index.ts",
+      "production": "./dist/index.js",
+      "default": "./src/index.ts"
+    },
+    "./schema": {
+      "types": "./src/schema/index.ts",
+      "production": "./dist/schema/index.js",
+      "default": "./src/schema/index.ts"
+    },
+    "./custom-types/ltree": {
+      "types": "./src/custom-types/ltree.ts",
+      "production": "./dist/custom-types/ltree.js",
+      "default": "./src/custom-types/ltree.ts"
+    }
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "tsx src/migrate-cli.ts",
+    "db:migrate:prod": "node --conditions=production --enable-source-maps dist/migrate-cli.js"
   },
   "dependencies": {
     "@workspace/shared": "workspace:*",
@@ -26,6 +40,7 @@
     "@types/pg": "^8.23.1",
     "@workspace/tsconfig": "workspace:*",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "catalog:",
     "ioredis": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

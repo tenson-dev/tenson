@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { Redis } from "ioredis";
@@ -13,13 +15,16 @@ import { createBackgroundRuntime } from "./background-runtime";
 import { installGracefulShutdown } from "./bootstrap";
 
 describe("Backend process host & static OpenAPI assembly", () => {
-  it("enforces canonical shutdown order (HTTP server -> runtime -> backing stores -> exit) and ignores duplicate signals", async () => {
+  it("enforces canonical shutdown order (markDraining -> HTTP server -> runtime -> flushTelemetry -> backing stores -> exit) and ignores duplicate signals", async () => {
     const events: string[] = [];
     const emitter = new EventEmitter();
 
     let exitCalls = 0;
     const handle = installGracefulShutdown({
       signalTarget: emitter as unknown as Pick<NodeJS.Process, "on" | "off">,
+      markDraining() {
+        events.push("markDraining");
+      },
       server: {
         close(cb) {
           events.push("server.close:start");
@@ -33,6 +38,9 @@ describe("Backend process host & static OpenAPI assembly", () => {
         events.push("runtime.close:start");
         await new Promise((resolve) => setTimeout(resolve, 10));
         events.push("runtime.close:done");
+      },
+      async flushTelemetry() {
+        events.push("telemetry.flush");
       },
       async closeStores() {
         events.push("stores.close");
@@ -50,15 +58,69 @@ describe("Backend process host & static OpenAPI assembly", () => {
 
       expect(exitCalls).toBe(1);
       expect(events).toEqual([
+        "markDraining",
         "server.close:start",
         "server.close:done",
         "runtime.close:start",
         "runtime.close:done",
+        "telemetry.flush",
         "stores.close",
         "exit:0",
       ]);
     } finally {
       handle.uninstall();
+    }
+  });
+
+  it("forces exit with code 1 when global shutdown watchdog timeout expires", async () => {
+    const emitter = new EventEmitter();
+    const exitCodes: number[] = [];
+
+    const handle = installGracefulShutdown({
+      signalTarget: emitter as unknown as Pick<NodeJS.Process, "on" | "off">,
+      shutdownTimeoutMs: 40,
+      closeRuntime: () => new Promise<void>(() => {}),
+      closeStores: async () => {},
+      exit(code) {
+        exitCodes.push(code);
+      },
+    });
+
+    try {
+      emitter.emit("SIGTERM");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(exitCodes).toEqual([1]);
+    } finally {
+      handle.uninstall();
+    }
+  });
+
+  it("never imports or invokes database migration runners inside apps/api production source files", () => {
+    const apiSrcDir = resolve(import.meta.dirname, "..");
+    const forbiddenMigrationRef =
+      /\b(?:migrateDatabase|runDatabaseMigrations)\b|drizzle-orm\/node-postgres\/migrator|migrate-cli/;
+
+    const walk = (dir: string): string[] => {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir)) {
+        const fullPath = resolve(dir, entry);
+        const stat = statSync(fullPath);
+        if (stat.isDirectory()) {
+          if (entry === "test-utils") continue;
+          files.push(...walk(fullPath));
+        } else if (entry.endsWith(".ts") && !entry.endsWith(".test.ts")) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    };
+
+    for (const filePath of walk(apiSrcDir)) {
+      const source = readFileSync(filePath, "utf8");
+      expect(
+        source,
+        `Forbidden runtime migration reference in apps/api source: ${filePath}`,
+      ).not.toMatch(forbiddenMigrationRef);
     }
   });
 

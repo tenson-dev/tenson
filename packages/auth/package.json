@@ -4,10 +4,19 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./server": "./src/server.ts",
-    "./client": "./src/client.ts"
+    "./server": {
+      "types": "./src/server.ts",
+      "production": "./dist/server.js",
+      "default": "./src/server.ts"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "production": "./dist/client.js",
+      "default": "./src/client.ts"
+    }
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -21,6 +30,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@workspace/tsconfig": "workspace:*",
+    "esbuild": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

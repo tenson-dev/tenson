@@ -149,4 +149,46 @@ describe("Admin SSE realtime subscription dispatcher", () => {
 
     expect(init.onerror?.(new Error("transient drop"))).toBe(500);
   });
+
+  it("handles server.shutdown silently for rolling restarts without aborting or firing session.revoked", () => {
+    const harness = createHarness();
+    const shutdownReasons: string[] = [];
+    const revoked: string[] = [];
+    const authErrors: number[] = [];
+
+    createRealtimeSubscription({
+      startStream: harness.startStream,
+      baseRetryDelayMs: 500,
+      maxRetryDelayMs: 5_000,
+      handlers: {
+        onServerShutdown: (payload) => shutdownReasons.push(payload.reason),
+        onSessionRevoked: (payload) => revoked.push(payload.message),
+        onAuthError: (status) => authErrors.push(status),
+      },
+    });
+
+    const init = harness.getInit();
+    // Simulate previous backoff escalation
+    expect(init.onerror?.(new Error("transient"))).toBe(500);
+    expect(init.onerror?.(new Error("transient"))).toBe(1_000);
+
+    harness.emit(
+      REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+      JSON.stringify({
+        reason: "draining",
+        retryAfterMs: 1_200,
+        shuttingDownAt: "2026-12-08T12:00:00.000Z",
+      }),
+    );
+
+    expect(shutdownReasons).toEqual(["draining"]);
+    expect(revoked).toEqual([]);
+    expect(authErrors).toEqual([]);
+    expect(init.signal?.aborted).toBe(false);
+
+    // Stream closes cleanly right after server.shutdown and triggers reconnect using retryAfterMs
+    expect(() => init.onclose?.()).toThrow(/closed/i);
+    expect(init.onerror?.(new Error("closed"))).toBe(1_200);
+    expect(init.onerror?.(new Error("subsequent"))).toBe(500);
+  });
 });

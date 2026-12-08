@@ -1,11 +1,38 @@
 # Production overlay:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#   1. Pre-deploy standalone database migrations (never auto-run on API startup):
+#      docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+#   2. Start production stack:
+#      docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 # Explicitly omits `docker-compose.override.yml` so PostgreSQL, Redis, and RustFS remain
 # private on the internal Docker network while Caddy handles edge TLS and same-origin routing.
 services:
+  migrate:
+    image: ${API_IMAGE:-tanstack-admin/api:latest}
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    profiles:
+      - migrate
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-change_me}@postgres:5432/${POSTGRES_DB:-tanstack_admin}}
+    command:
+      - node
+      - --conditions=production
+      - --enable-source-maps
+      - packages/db/dist/migrate-cli.js
+
   api:
     image: ${API_IMAGE:-tanstack-admin/api:latest}
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
     restart: unless-stopped
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -24,6 +51,9 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required in production}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-https://admin.example.com}
       FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?FIELD_ENCRYPTION_KEY is required in production}
+      FIELD_ENCRYPTION_KEY_VERSION: ${FIELD_ENCRYPTION_KEY_VERSION:-v1}
+      FIELD_ENCRYPTION_LEGACY_KEYS: ${FIELD_ENCRYPTION_LEGACY_KEYS:-}
+      BLIND_INDEX_KEY: ${BLIND_INDEX_KEY:?BLIND_INDEX_KEY is required in production}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
@@ -35,26 +65,76 @@ services:
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       ALTCHA_HMAC_KEY: ${ALTCHA_HMAC_KEY:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.0/8,::1/128,172.16.0.0/12}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-tanstack-admin-api}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      SLOW_SQL_THRESHOLD_MS: ${SLOW_SQL_THRESHOLD_MS:-500}
+      SYNC_EXPORT_MAX_ROWS: ${SYNC_EXPORT_MAX_ROWS:-5000}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+      SHUTDOWN_DRAIN_DELAY_MS: ${SHUTDOWN_DRAIN_DELAY_MS:-2000}
+      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-30000}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-none}
+      MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      JOB_ALERT_EMAIL_TO: ${JOB_ALERT_EMAIL_TO:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   admin:
     image: ${ADMIN_IMAGE:-tanstack-admin/admin:latest}
+    build:
+      context: .
+      dockerfile: docker/admin.Dockerfile
     restart: unless-stopped
+    stop_grace_period: 15s
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: "3000"
+      HOST: "0.0.0.0"
       API_INTERNAL_URL: http://api:3001
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
       admin:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "${CADDY_HTTP_PORT:-80}:80"
       - "${CADDY_HTTPS_PORT:-443}:443"

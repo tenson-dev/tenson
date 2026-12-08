@@ -30,7 +30,7 @@ export interface paths {
                         "application/json": components["schemas"]["HealthResponse"];
                     };
                 };
-                /** @description One or more dependencies are degraded */
+                /** @description Service is draining or one or more dependencies are degraded */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -5184,7 +5184,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Text/event-stream delivering session.revoked, notice.published, and export.completed events */
+                /** @description Text/event-stream delivering connected, session.revoked, notice.published, export.completed, and server.shutdown events */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5225,7 +5225,7 @@ export interface components {
     schemas: {
         HealthResponse: {
             /** @enum {string} */
-            status: "ok" | "degraded";
+            status: "ok" | "degraded" | "draining";
             /** Format: date-time */
             timestamp: string;
             checks: {

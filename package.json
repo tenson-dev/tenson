@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare": "lefthook install",
+    "prepare": "test -d .git && command -v git >/dev/null 2>&1 && lefthook install || true",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
     "prod:config": "docker compose -f docker-compose.yml -f docker-compose.prod.yml config",
@@ -14,8 +14,11 @@
     "dev:web": "pnpm --filter web dev",
     "dev:all": "turbo run dev",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc -p e2e/tsconfig.json --noEmit",
     "test": "turbo run test",
+    "test:e2e": "playwright test",
+    "test:scaffold-e2e": "pnpm --filter @workspace/plop test:e2e",
+    "gen:module": "node tooling/plop/bin.mjs",
     "openapi:sync": "turbo run generate --filter=@workspace/api-client",
     "openapi:check": "pnpm openapi:sync && git diff --exit-code packages/api-client/src/generated",
     "db:generate": "pnpm --filter @workspace/db db:generate",
@@ -29,6 +32,9 @@
     "check": "pnpm format:check && pnpm lint && pnpm typecheck"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@sentry/cli": "^4.7.0",
+    "@types/node": "catalog:",
     "lefthook": "^2.3.1",
     "oxfmt": "0.81.0",
     "oxlint": "^1.96.0",

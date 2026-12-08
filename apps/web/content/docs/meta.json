@@ -20,6 +20,8 @@
     "---工程规范与部署---",
     "frontend-and-ui",
     "api-and-conventions",
+    "observability",
+    "scaffolding",
     "deployment"
   ]
 }

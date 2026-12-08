@@ -1,7 +1,7 @@
 # Production edge reverse proxy (Docker internal DNS: api:3001 / admin:3000).
 # Set APP_DOMAIN=admin.example.com in production to enable automatic HTTPS via Let's Encrypt.
 {$APP_DOMAIN::80} {
-	# 1. SSE real-time stream: disable buffering so server push events arrive immediately
+	# 1. SSE real-time stream: disable buffering and compression so server push events arrive immediately
 	handle /api/events/stream* {
 		reverse_proxy api:3001 {
 			flush_interval -1
@@ -11,11 +11,21 @@
 	# 2. Better Auth, business API, and Scalar OpenAPI docs -> standalone Hono API
 	@api path /api/* /doc /reference /reference/*
 	handle @api {
-		reverse_proxy api:3001
+		encode zstd gzip
+		reverse_proxy api:3001 {
+			health_uri /api/health
+			health_interval 15s
+			health_timeout 5s
+		}
 	}
 
 	# 3. Admin UI shell & static assets -> TanStack Start admin app
 	handle {
-		reverse_proxy admin:3000
+		encode zstd gzip
+		reverse_proxy admin:3000 {
+			health_uri /healthz
+			health_interval 15s
+			health_timeout 5s
+		}
 	}
 }

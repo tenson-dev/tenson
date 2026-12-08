@@ -1,6 +1,6 @@
 ---
 title: 部署与托管指南
-description: apps/web 独立静态预渲染产物托管方案（Cloudflare Pages / Vercel / Nginx）与 api + admin + Caddy 生产部署拓扑。
+description: apps/web 静态托管、双服务 turbo prune 多阶段容器、发版前独立迁移、优雅停机、PgBouncer 扩容与 GitHub Actions CI/CD。
 icon: Server
 ---
 
@@ -61,15 +61,66 @@ server {
 
 ## 生产后台部署（`api` + `admin` + `caddy`）
 
+### 1. 双服务 `turbo prune` 多阶段生产镜像
+
+仓库提供经由 `turbo prune --docker` 裁剪依赖后的最小化多阶段生产 Dockerfile：
+
+- **`docker/api.Dockerfile`**：裁剪并构建 `@workspace/shared`、`@workspace/db`、`@workspace/auth` 与 `apps/api`；运行期仅保留 `--prod` 依赖与编译产物（含 SourceMap 与 SQL 迁移目录），以非 root 用户（UID `1001`）启动，内置 `/api/health` `HEALTHCHECK`。
+- **`docker/admin.Dockerfile`**：裁剪并构建 `apps/admin` SSR 与客户端静态产物，剥离隐藏 `.map` 文件，以非 root 用户运行独立 Node SSR 运行时（`apps/admin/server.mjs`），内置 `/healthz` `HEALTHCHECK` 与 `SIGTERM` 优雅退出。
+
+### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
+
+`apps/api` 与独立 Worker 进程严格禁止在启动代码中自动跑数据库迁移（由静态守卫测试强制约束），避免多副本滚动发版发生迁移锁竞争。生产发版前必须执行一次独立迁移入口（基于 `@workspace/db` 运行时迁移器 + PostgreSQL 咨询锁，无需安装开发期 `drizzle-kit`）：
+
+```bash
+# 使用 Compose 独立 migrate profile 执行发版前迁移
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+
+# 或在自有编排中直接覆写 API 镜像命令执行
+node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
+```
+
+### 3. 启动生产编排与自动 HTTPS
+
 仓库根目录的 `docker-compose.yml` 与 `docker-compose.prod.yml` 专门面向后台生产服务编排，不耦合 `apps/web`：
 
 1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
-2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`，其余路径转发至 `admin:3000`。
-3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`（生产环境与密钥轮换期必填，禁止使用 `.env.example` 占位值；密钥轮换时同步配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`）、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码。
+2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`（健康探针 `/api/health`），其余路径转发至 `admin:3000`（健康探针 `/healthz`）。
+3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`（生产环境与密钥轮换期必填，禁止使用 `.env.example` 占位值；密钥轮换时同步配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`）、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码；可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
 
-校验并启动生产编排：
+校验、执行发版前迁移并启动生产编排：
 
 ```bash
 pnpm prod:config
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 pnpm prod:up
 ```
+
+### 4. `SIGTERM` 优雅停机与零中断发版
+
+滚动发版向 `apps/api` 容器发送 `SIGTERM` / `SIGINT` 时，生命周期管理器按严格顺序排空资源（Compose 已配置 `stop_grace_period: 35s`）：
+
+1. 将 `/api/health` 切换为 `503` 及 `status: "draining"`，等待 `SHUTDOWN_DRAIN_DELAY_MS`（生产默认 `2000ms`）供边缘反代摘除流量。
+2. 停止接收新 HTTP 连接，向所有活跃 SSE 流广播 `server.shutdown` 事件并关闭流（管理端识别后静默重连，不误弹强退提示）。
+3. 等待正在执行的 BullMQ **Export Job** 与 **Scheduled Job** 完整执行并持久化结果日志。
+4. 刷新 OpenTelemetry、Sentry 与 Pino 缓冲。
+5. 依次关闭 Redis 与 PostgreSQL 连接池，最终以退出码 `0` 退出（超 `SHUTDOWN_TIMEOUT_MS` 触发全局保底看门狗输出阶段诊断并强制退出）。
+
+### 5. 多副本水平扩容与 PgBouncer 连接池建议
+
+当水平扩展至多副本 API / Worker 或 Serverless 形态导致 PostgreSQL 连接数吃紧时，可直接在 PostgreSQL 前挂载 **PgBouncer**：
+
+- **Transaction Pooling 天然兼容**：本平台采用应用层无状态 Drizzle **Data Scope** SQL 过滤（不依赖 `SET LOCAL` 会话变量），除发版前独立迁移外，业务流量可直接通过 PgBouncer `pool_mode = transaction` 转发。
+- **关键配置建议**：
+  - **独立迁移直连 PostgreSQL**：发版前独立迁移 CLI 使用会话级咨询锁（`pg_advisory_lock`），务必配置直连 PostgreSQL 主库地址，不经过 Transaction Pooling。
+  - **组织树更新**：部门树写操作使用事务级咨询锁（`pg_advisory_xact_lock`），完全兼容 `pool_mode = transaction`。
+  - **建议参数**：PgBouncer 侧设置 `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits`；同时在 `apps/api` 连接池侧按单副本并发合理控制上限，避免单副本占用过多连接。
+
+## GitHub Actions CI/CD 质量门禁
+
+仓库内置 `.github/workflows/ci.yml`，在每次 PR 与推送 `main` 时强制按序执行：
+
+1. **质量门禁（`quality-gates`）**：`pnpm format:check` → 类型感知 `pnpm lint`（含 `oxlint-tsgolint`）→ `pnpm openapi:check`（静态契约零漂移）→ 全仓 `pnpm typecheck` → `pnpm --filter web build`。
+2. **单元、容器集成与脚手架测试（`unit-and-integration-tests`）**：全仓 `pnpm build` → `pnpm test`（Testcontainers 真实 PostgreSQL 17 / Redis 7 / RustFS，含真实子进程 `SIGTERM` 优雅停机与独立迁移 CLI 验证）→ `pnpm test:scaffold-e2e`（Plop 代码生成开箱编译验证）。
+3. **同域浏览器 E2E 回归（`e2e`）**：拉起 PostgreSQL / Redis / RustFS → 执行 `pnpm db:migrate` 与 `pnpm db:seed` → 启动同域栈运行 Playwright 核心闭环回归，失败自动归档 Trace 与报告。
+4. **双服务镜像构建与可选 Sentry SourceMap（`docker-and-release`）**：校验 `pnpm prod:config` → 构建 `api` 与 `admin` 多阶段生产镜像并校验非 root 运行与迁移入口存在 → 主分支配置 Sentry 密钥时按需上传 Release SourceMap。

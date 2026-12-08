@@ -4,6 +4,7 @@ import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
 import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 
+import { logger } from "../lib/logger";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
 
@@ -105,11 +106,15 @@ export function createRateLimitFactory(
         }
 
         // Fail open on transient Redis error while logging high-priority alert so API remains available.
-        console.error("[rate-limit] Redis evaluation failed; failing open", {
-          tier,
-          actorKey,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        logger.error(
+          {
+            scope: "[rate-limit]",
+            tier,
+            actorKey,
+            err: error,
+          },
+          "[rate-limit] Redis evaluation failed; failing open",
+        );
         await next();
         return undefined;
       }

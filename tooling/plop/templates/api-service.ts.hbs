@@ -1,0 +1,682 @@
+import {
+  {{#if enableDataScope}}
+  buildDataScopeFilter,
+  type DataScopeColumns,
+  isDeptInDataScope,
+  resolveDeptSubtreeFilter,
+  {{/if}}
+  type Database,
+  schema,
+  {{#if hasSearchableField}}
+  toContainsLikePattern,
+  {{/if}}
+  {{#if enableDataScope}}
+  withDataScope,
+  {{/if}}
+} from "@workspace/db";
+{{#if enableDataScope}}
+import type { AuthzSnapshot } from "@workspace/shared";
+{{/if}}
+import { and, asc, count, desc, eq{{#if hasSearchableField}}, ilike, or{{/if}}{{#if enableDataScope}}, sql, type SQL{{/if}} } from "drizzle-orm";
+
+import { DomainError } from "../../lib/errors";
+import { recordAuditDiff } from "../../middlewares/audit";
+import type {
+  {{#each enumFields}}
+  {{../pascalSingular}}{{pascalName}},
+  {{/each}}
+  {{pascalSingular}}ItemDto,
+} from "./schema";
+
+{{#if enableDataScope}}
+const {{upperSnakePlural}}_DATA_SCOPE_COLS: DataScopeColumns = {
+  deptId: schema.{{tableExport}}.deptId,
+  createdBy: schema.{{tableExport}}.createdBy,
+};
+{{/if}}
+
+export interface List{{pascalPlural}}Input {
+  page: number;
+  pageSize: number;
+  {{#if hasSearchableField}}
+  keyword?: string;
+  {{/if}}
+  {{#if enableDataScope}}
+  deptId?: number;
+  {{/if}}
+  {{#each filterableFields}}
+  {{#if (eq kind "enum")}}
+  {{name}}?: {{../pascalSingular}}{{pascalName}};
+  {{else if (eq kind "boolean")}}
+  {{name}}?: boolean;
+  {{/if}}
+  {{/each}}
+  sortBy: {{{joinQuotedUnion sortableFieldNames}}};
+  sortOrder: "asc" | "desc";
+}
+
+export interface Create{{pascalSingular}}Input {
+  {{#if enableDataScope}}
+  deptId?: number;
+  {{/if}}
+  {{#each fields}}
+  {{#if (eq kind "enum")}}
+  {{name}}{{#unless required}}?{{/unless}}: {{../pascalSingular}}{{pascalName}}{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "boolean")}}
+  {{name}}{{#unless required}}?{{/unless}}: boolean{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "number")}}
+  {{name}}{{#unless required}}?{{/unless}}: number{{#unless required}} | null{{/unless}};
+  {{else}}
+  {{name}}{{#unless required}}?{{/unless}}: string{{#unless required}} | null{{/unless}};
+  {{/if}}
+  {{/each}}
+}
+
+export interface Update{{pascalSingular}}Input {
+  {{#if enableDataScope}}
+  deptId?: number;
+  {{/if}}
+  {{#each fields}}
+  {{#if (eq kind "enum")}}
+  {{name}}?: {{../pascalSingular}}{{pascalName}}{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "boolean")}}
+  {{name}}?: boolean{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "number")}}
+  {{name}}?: number{{#unless required}} | null{{/unless}};
+  {{else}}
+  {{name}}?: string{{#unless required}} | null{{/unless}};
+  {{/if}}
+  {{/each}}
+}
+
+interface Raw{{pascalSingular}}Row {
+  id: {{#if idIsText}}string{{else}}number{{/if}};
+  {{#each fields}}
+  {{#if (eq kind "enum")}}
+  {{name}}: {{../pascalSingular}}{{pascalName}}{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "boolean")}}
+  {{name}}: boolean{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "number")}}
+  {{name}}: number{{#unless required}} | null{{/unless}};
+  {{else if (eq kind "datetime")}}
+  {{name}}: Date{{#unless required}} | null{{/unless}};
+  {{else}}
+  {{name}}: string{{#unless required}} | null{{/unless}};
+  {{/if}}
+  {{/each}}
+  {{#if hasDeptId}}
+  deptId: number{{#unless deptIdRequired}} | null{{/unless}};
+  deptName?: string | null;
+  {{/if}}
+  {{#if hasCreatedBy}}
+  createdBy: string | null;
+  createdByName?: string | null;
+  {{/if}}
+  {{#if hasCreatedAt}}
+  createdAt: Date;
+  {{/if}}
+  {{#if hasUpdatedAt}}
+  updatedAt: Date;
+  {{/if}}
+}
+
+function to{{pascalSingular}}AuditSnapshot(row: Raw{{pascalSingular}}Row) {
+  return {
+    id: row.id,
+    {{#each fields}}
+    {{#if (eq kind "datetime")}}
+    {{#if required}}
+    {{name}}: row.{{name}}.toISOString(),
+    {{else}}
+    {{name}}: row.{{name}} ? row.{{name}}.toISOString() : null,
+    {{/if}}
+    {{else}}
+    {{name}}: row.{{name}},
+    {{/if}}
+    {{/each}}
+    {{#if hasDeptId}}
+    deptId: row.deptId,
+    {{/if}}
+    {{#if hasCreatedBy}}
+    createdBy: row.createdBy,
+    {{/if}}
+  };
+}
+
+function to{{pascalSingular}}Dto(row: Raw{{pascalSingular}}Row): {{pascalSingular}}ItemDto {
+  return {
+    id: row.id,
+    {{#each fields}}
+    {{#if (eq kind "datetime")}}
+    {{#if required}}
+    {{name}}: row.{{name}}.toISOString(),
+    {{else}}
+    {{name}}: row.{{name}} ? row.{{name}}.toISOString() : null,
+    {{/if}}
+    {{else}}
+    {{name}}: row.{{name}},
+    {{/if}}
+    {{/each}}
+    {{#if hasDeptId}}
+    deptId: row.deptId,
+    deptName: row.deptName ?? null,
+    {{/if}}
+    {{#if hasCreatedBy}}
+    createdBy: row.createdBy,
+    createdByName: row.createdByName ?? null,
+    {{/if}}
+    {{#if hasCreatedAt}}
+    createdAt: row.createdAt.toISOString(),
+    {{/if}}
+    {{#if hasUpdatedAt}}
+    updatedAt: row.updatedAt.toISOString(),
+    {{/if}}
+  };
+}
+
+function resolveSortColumn(sortBy: List{{pascalPlural}}Input["sortBy"]) {
+  switch (sortBy) {
+    {{#each sortableBusinessFields}}
+    case "{{name}}":
+      return schema.{{../tableExport}}.{{name}};
+    {{/each}}
+    {{#if hasCreatedAt}}
+    case "createdAt":
+      return schema.{{tableExport}}.createdAt;
+    {{/if}}
+    {{#if hasUpdatedAt}}
+    case "updatedAt":
+      return schema.{{tableExport}}.updatedAt;
+    {{/if}}
+    default:
+      return schema.{{tableExport}}.id;
+  }
+}
+
+export function create{{pascalSingular}}Service(db: Database) {
+  async function hydrateRow(row: Raw{{pascalSingular}}Row): Promise<{{pascalSingular}}ItemDto> {
+    {{#if hasDeptId}}
+    let deptName: string | null = row.deptName ?? null;
+    if (deptName === null && row.deptId !== null) {
+      const [dept] = await db
+        .select({ name: schema.sysDepartments.name })
+        .from(schema.sysDepartments)
+        .where(eq(schema.sysDepartments.id, row.deptId))
+        .limit(1);
+      deptName = dept?.name ?? null;
+    }
+    {{/if}}
+    {{#if hasCreatedBy}}
+    let createdByName: string | null = row.createdByName ?? null;
+    if (createdByName === null && row.createdBy) {
+      const [actor] = await db
+        .select({ name: schema.user.name })
+        .from(schema.user)
+        .where(eq(schema.user.id, row.createdBy))
+        .limit(1);
+      createdByName = actor?.name ?? null;
+    }
+    {{/if}}
+
+    return to{{pascalSingular}}Dto({
+      ...row,
+      {{#if hasDeptId}}
+      deptName,
+      {{/if}}
+      {{#if hasCreatedBy}}
+      createdByName,
+      {{/if}}
+    });
+  }
+
+  return {
+    async list(input: List{{pascalPlural}}Input{{#if enableDataScope}}, actor: AuthzSnapshot{{/if}}) {
+      const conditions{{#if enableDataScope}}: SQL[]{{/if}} = [];
+
+      {{#if enableDataScope}}
+      const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
+      if (scopeFilter) {
+        conditions.push(scopeFilter);
+      }
+      if (input.deptId !== undefined) {
+        const deptFilter = await resolveDeptSubtreeFilter(
+          db,
+          schema.{{tableExport}}.deptId,
+          input.deptId,
+        );
+        if (!deptFilter) {
+          return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
+        }
+        conditions.push(deptFilter);
+      }
+      {{/if}}
+
+      {{#if hasSearchableField}}
+      if (input.keyword && input.keyword.trim().length > 0) {
+        const pattern = toContainsLikePattern(input.keyword);
+        {{#if hasMultipleSearchableFields}}
+        const keywordCond = or(
+          {{#each searchableFields}}
+          ilike(schema.{{../tableExport}}.{{name}}, pattern),
+          {{/each}}
+        );
+        if (keywordCond) {
+          conditions.push(keywordCond);
+        }
+        {{else}}
+        conditions.push(ilike(schema.{{tableExport}}.{{firstSearchableField}}, pattern));
+        {{/if}}
+      }
+      {{/if}}
+
+      {{#each filterableFields}}
+      if (input.{{name}} !== undefined) {
+        conditions.push(eq(schema.{{../tableExport}}.{{name}}, input.{{name}}));
+      }
+      {{/each}}
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const sortColumn = resolveSortColumn(input.sortBy);
+      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+
+      const [totalResult, rows] = await Promise.all([
+        db.select({ total: count() }).from(schema.{{tableExport}}).where(whereClause),
+        db
+          .select({
+            id: schema.{{tableExport}}.id,
+            {{#each fields}}
+            {{name}}: schema.{{../tableExport}}.{{name}},
+            {{/each}}
+            {{#if hasDeptId}}
+            deptId: schema.{{tableExport}}.deptId,
+            deptName: schema.sysDepartments.name,
+            {{/if}}
+            {{#if hasCreatedBy}}
+            createdBy: schema.{{tableExport}}.createdBy,
+            createdByName: schema.user.name,
+            {{/if}}
+            {{#if hasCreatedAt}}
+            createdAt: schema.{{tableExport}}.createdAt,
+            {{/if}}
+            {{#if hasUpdatedAt}}
+            updatedAt: schema.{{tableExport}}.updatedAt,
+            {{/if}}
+          })
+          .from(schema.{{tableExport}})
+          {{#if hasDeptId}}
+          .leftJoin(
+            schema.sysDepartments,
+            eq(schema.{{tableExport}}.deptId, schema.sysDepartments.id),
+          )
+          {{/if}}
+          {{#if hasCreatedBy}}
+          .leftJoin(schema.user, eq(schema.{{tableExport}}.createdBy, schema.user.id))
+          {{/if}}
+          .where(whereClause)
+          .orderBy(orderExpr, desc(schema.{{tableExport}}.id))
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+      ]);
+
+      return {
+        items: rows.map((row) => to{{pascalSingular}}Dto(row)),
+        total: Number(totalResult[0]?.total ?? 0),
+        page: input.page,
+        pageSize: input.pageSize,
+      };
+    },
+
+    async getById(
+      id: {{#if idIsText}}string{{else}}number{{/if}},
+      {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
+    ): Promise<{{pascalSingular}}ItemDto> {
+      {{#if enableDataScope}}
+      const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
+      const [row] = await db
+        .select({
+          id: schema.{{tableExport}}.id,
+          {{#each fields}}
+          {{name}}: schema.{{../tableExport}}.{{name}},
+          {{/each}}
+          {{#if hasDeptId}}
+          deptId: schema.{{tableExport}}.deptId,
+          deptName: schema.sysDepartments.name,
+          {{/if}}
+          {{#if hasCreatedBy}}
+          createdBy: schema.{{tableExport}}.createdBy,
+          createdByName: schema.user.name,
+          {{/if}}
+          {{#if hasCreatedAt}}
+          createdAt: schema.{{tableExport}}.createdAt,
+          {{/if}}
+          {{#if hasUpdatedAt}}
+          updatedAt: schema.{{tableExport}}.updatedAt,
+          {{/if}}
+          inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
+        })
+        .from(schema.{{tableExport}})
+        {{#if hasDeptId}}
+        .leftJoin(
+          schema.sysDepartments,
+          eq(schema.{{tableExport}}.deptId, schema.sysDepartments.id),
+        )
+        {{/if}}
+        {{#if hasCreatedBy}}
+        .leftJoin(schema.user, eq(schema.{{tableExport}}.createdBy, schema.user.id))
+        {{/if}}
+        .where(eq(schema.{{tableExport}}.id, id))
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("{{label}}不存在");
+      }
+      if (!row.inScope) {
+        throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+      }
+
+      return to{{pascalSingular}}Dto(row);
+      {{else}}
+      const [row] = await db
+        .select()
+        .from(schema.{{tableExport}})
+        .where(eq(schema.{{tableExport}}.id, id))
+        .limit(1);
+
+      if (!row) {
+        throw DomainError.notFound("{{label}}不存在");
+      }
+
+      return hydrateRow(row);
+      {{/if}}
+    },
+
+    async create(
+      input: Create{{pascalSingular}}Input,
+      {{#if enableDataScope}}actor: AuthzSnapshot{{else}}actorUserId: string | null{{/if}},
+    ): Promise<{{pascalSingular}}ItemDto> {
+      {{#if enableDataScope}}
+      const targetDeptId = input.deptId ?? actor.deptId;
+      if (targetDeptId === null) {
+        throw DomainError.badRequest("当前用户未分配部门，无法创建{{label}}");
+      }
+
+      const [dept] = await db
+        .select({ id: schema.sysDepartments.id })
+        .from(schema.sysDepartments)
+        .where(eq(schema.sysDepartments.id, targetDeptId))
+        .limit(1);
+      if (!dept) {
+        throw DomainError.badRequest("归属部门不存在");
+      }
+
+      const allowed = await isDeptInDataScope(db, actor, targetDeptId, { allowOwnDeptForSelf: true });
+      if (!allowed) {
+        throw DomainError.forbidden("目标部门超出您的数据范围");
+      }
+      {{/if}}
+
+      {{#each uniqueFields}}
+      {{#if required}}
+      const normalized{{pascalName}} = input.{{name}}.trim();
+      const [existing{{pascalName}}] = await db
+        .select({ id: schema.{{../tableExport}}.id })
+        .from(schema.{{../tableExport}})
+        .where(eq(schema.{{../tableExport}}.{{name}}, normalized{{pascalName}}))
+        .limit(1);
+      if (existing{{pascalName}}) {
+        const conflictValue = normalized{{pascalName}};
+        throw DomainError.conflict(`{{label}}「${conflictValue}」已存在`);
+      }
+      {{else}}
+      const normalized{{pascalName}} = input.{{name}}?.trim() || null;
+      if (normalized{{pascalName}} !== null) {
+        const [existing{{pascalName}}] = await db
+          .select({ id: schema.{{../tableExport}}.id })
+          .from(schema.{{../tableExport}})
+          .where(eq(schema.{{../tableExport}}.{{name}}, normalized{{pascalName}}))
+          .limit(1);
+        if (existing{{pascalName}}) {
+          const conflictValue = normalized{{pascalName}};
+          throw DomainError.conflict(`{{label}}「${conflictValue}」已存在`);
+        }
+      }
+      {{/if}}
+      {{/each}}
+
+      const [created] = await db
+        .insert(schema.{{tableExport}})
+        .values({
+          {{#each fields}}
+          {{#if (eq kind "datetime")}}
+          {{#if required}}
+          {{name}}: new Date(input.{{name}}),
+          {{else}}
+          {{name}}: input.{{name}} ? new Date(input.{{name}}) : null,
+          {{/if}}
+          {{else if (eq kind "boolean")}}
+          {{#if required}}
+          {{name}}: input.{{name}},
+          {{else}}
+          {{name}}: input.{{name}} ?? null,
+          {{/if}}
+          {{else if (eq kind "number")}}
+          {{#if required}}
+          {{name}}: input.{{name}},
+          {{else}}
+          {{name}}: input.{{name}} ?? null,
+          {{/if}}
+          {{else if (eq kind "enum")}}
+          {{#if required}}
+          {{name}}: input.{{name}},
+          {{else}}
+          {{name}}: input.{{name}} ?? null,
+          {{/if}}
+          {{else}}
+          {{#if required}}
+          {{name}}: input.{{name}}.trim(),
+          {{else}}
+          {{name}}: input.{{name}}?.trim() || null,
+          {{/if}}
+          {{/if}}
+          {{/each}}
+          {{#if enableDataScope}}
+          deptId: targetDeptId,
+          createdBy: actor.userId,
+          {{else if hasCreatedBy}}
+          createdBy: actorUserId,
+          {{/if}}
+        })
+        .returning();
+
+      if (!created) {
+        throw new Error("Failed to insert {{camelSingular}}");
+      }
+
+      recordAuditDiff({ before: null, after: to{{pascalSingular}}AuditSnapshot(created) });
+      return hydrateRow(created);
+    },
+
+    async update(
+      id: {{#if idIsText}}string{{else}}number{{/if}},
+      input: Update{{pascalSingular}}Input,
+      {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
+    ): Promise<{{pascalSingular}}ItemDto> {
+      const result = await db.transaction(async (tx) => {
+        {{#if enableDataScope}}
+        const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
+        const [lockedRow] = await tx
+          .select({
+            row: schema.{{tableExport}},
+            inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
+          })
+          .from(schema.{{tableExport}})
+          .where(eq(schema.{{tableExport}}.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!lockedRow) {
+          throw DomainError.notFound("{{label}}不存在");
+        }
+        if (!lockedRow.inScope) {
+          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+        }
+        const locked = lockedRow.row;
+
+        if (input.deptId !== undefined && input.deptId !== locked.deptId) {
+          const [dept] = await tx
+            .select({ id: schema.sysDepartments.id })
+            .from(schema.sysDepartments)
+            .where(eq(schema.sysDepartments.id, input.deptId))
+            .limit(1);
+          if (!dept) {
+            throw DomainError.badRequest("归属部门不存在");
+          }
+          const allowed = await isDeptInDataScope(tx, actor, input.deptId, {
+            allowOwnDeptForSelf: true,
+          });
+          if (!allowed) {
+            throw DomainError.forbidden("目标部门超出您的数据范围");
+          }
+        }
+        {{else}}
+        const [locked] = await tx
+          .select()
+          .from(schema.{{tableExport}})
+          .where(eq(schema.{{tableExport}}.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw DomainError.notFound("{{label}}不存在");
+        }
+        {{/if}}
+
+        {{#each uniqueFields}}
+        if (input.{{name}} !== undefined) {
+          const next{{pascalName}} = {{#if required}}input.{{name}}.trim(){{else}}input.{{name}}?.trim() || null{{/if}};
+          if (next{{pascalName}} !== null && next{{pascalName}} !== locked.{{name}}) {
+            const [duplicate] = await tx
+              .select({ id: schema.{{../tableExport}}.id })
+              .from(schema.{{../tableExport}})
+              .where(eq(schema.{{../tableExport}}.{{name}}, next{{pascalName}}))
+              .limit(1);
+            if (duplicate && duplicate.id !== locked.id) {
+              const conflictValue = next{{pascalName}};
+              throw DomainError.conflict(`{{label}}「${conflictValue}」已存在`);
+            }
+          }
+        }
+        {{/each}}
+
+        const [saved] = await tx
+          .update(schema.{{tableExport}})
+          .set({
+            {{#if enableDataScope}}
+            ...(input.deptId !== undefined ? { deptId: input.deptId } : {}),
+            {{/if}}
+            {{#each fields}}
+            {{#if (eq kind "datetime")}}
+            ...(input.{{name}} !== undefined
+              ? { {{name}}: {{#if required}}new Date(input.{{name}}){{else}}input.{{name}} ? new Date(input.{{name}}) : null{{/if}} }
+              : {}),
+            {{else if (eq kind "boolean")}}
+            ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
+            {{else if (eq kind "number")}}
+            ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
+            {{else if (eq kind "enum")}}
+            ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
+            {{else}}
+            ...(input.{{name}} !== undefined
+              ? { {{name}}: {{#if required}}input.{{name}}.trim(){{else}}input.{{name}}?.trim() || null{{/if}} }
+              : {}),
+            {{/if}}
+            {{/each}}
+            {{#if hasUpdatedAt}}
+            updatedAt: new Date(),
+            {{/if}}
+          })
+          .where(
+            {{#if enableDataScope}}
+            withDataScope({{upperSnakePlural}}_DATA_SCOPE_COLS, actor, eq(schema.{{tableExport}}.id, locked.id)),
+            {{else}}
+            eq(schema.{{tableExport}}.id, locked.id),
+            {{/if}}
+          )
+          .returning();
+
+        if (!saved) {
+          {{#if enableDataScope}}
+          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+          {{else}}
+          throw DomainError.notFound("{{label}}不存在");
+          {{/if}}
+        }
+
+        return { previous: locked, saved };
+      });
+
+      recordAuditDiff({
+        before: to{{pascalSingular}}AuditSnapshot(result.previous),
+        after: to{{pascalSingular}}AuditSnapshot(result.saved),
+      });
+      return hydrateRow(result.saved);
+    },
+
+    async remove(
+      id: {{#if idIsText}}string{{else}}number{{/if}},
+      {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
+    ): Promise<{ deleted: true; id: {{#if idIsText}}string{{else}}number{{/if}} }> {
+      {{#if enableDataScope}}
+      const removed = await db.transaction(async (tx) => {
+        const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
+        const [lockedRow] = await tx
+          .select({
+            row: schema.{{tableExport}},
+            inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
+          })
+          .from(schema.{{tableExport}})
+          .where(eq(schema.{{tableExport}}.id, id))
+          .for("update")
+          .limit(1);
+
+        if (!lockedRow) {
+          throw DomainError.notFound("{{label}}不存在");
+        }
+        if (!lockedRow.inScope) {
+          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+        }
+
+        const [deleted] = await tx
+          .delete(schema.{{tableExport}})
+          .where(
+            withDataScope(
+              {{upperSnakePlural}}_DATA_SCOPE_COLS,
+              actor,
+              eq(schema.{{tableExport}}.id, lockedRow.row.id),
+            ),
+          )
+          .returning();
+
+        if (!deleted) {
+          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+        }
+        return deleted;
+      });
+      {{else}}
+      const [removed] = await db
+        .delete(schema.{{tableExport}})
+        .where(eq(schema.{{tableExport}}.id, id))
+        .returning();
+
+      if (!removed) {
+        throw DomainError.notFound("{{label}}不存在");
+      }
+      {{/if}}
+
+      recordAuditDiff({ before: to{{pascalSingular}}AuditSnapshot(removed), after: null });
+      return { deleted: true, id };
+    },
+  };
+}
+
+export type {{pascalSingular}}Service = ReturnType<typeof create{{pascalSingular}}Service>;

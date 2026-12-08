@@ -5,9 +5,11 @@ import {
   isValidPhoneNumber,
   maskPhone,
   normalizePhoneNumber,
+  PINO_REDACT_PATHS,
   REDACTED_VALUE,
   redactSensitiveData,
   redactSensitiveText,
+  SENSITIVE_LOG_FIELDS,
 } from "./redaction";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
@@ -127,5 +129,28 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     expect(redacted).not.toContain("key_999");
     expect(redacted).toContain('"name": "ok"');
     expect(redacted).toContain(REDACTED_VALUE);
+  });
+
+  it("exports canonical SENSITIVE_LOG_FIELDS and PINO_REDACT_PATHS covering env secrets and HTTP headers", () => {
+    expect(SENSITIVE_LOG_FIELDS).toContain("password");
+    expect(SENSITIVE_LOG_FIELDS).toContain("authorization");
+    expect(SENSITIVE_LOG_FIELDS).toContain("set-cookie");
+    expect(SENSITIVE_LOG_FIELDS).toContain("SMTP_PASS");
+    expect(SENSITIVE_LOG_FIELDS).toContain("OTEL_EXPORTER_OTLP_HEADERS");
+    expect(SENSITIVE_LOG_FIELDS).toContain("SENTRY_DSN");
+
+    expect(PINO_REDACT_PATHS).toContain("password");
+    expect(PINO_REDACT_PATHS).toContain("*.password");
+    expect(PINO_REDACT_PATHS).toContain("*.*.password");
+    expect(PINO_REDACT_PATHS).toContain("body.password");
+    expect(PINO_REDACT_PATHS).toContain("payload.password");
+    expect(PINO_REDACT_PATHS).toContain("req.headers.authorization");
+    expect(PINO_REDACT_PATHS).toContain('req.headers["set-cookie"]');
+    expect(PINO_REDACT_PATHS).toContain('res.headers["set-cookie"]');
+    expect(PINO_REDACT_PATHS).toContain("err.config.headers.authorization");
+
+    for (const field of SENSITIVE_LOG_FIELDS) {
+      expect(isSensitiveKey(field), `Expected isSensitiveKey(${field}) to be true`).toBe(true);
+    }
   });
 });
