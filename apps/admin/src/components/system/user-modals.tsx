@@ -1,8 +1,8 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import {
   Dialog,
   DialogContent,

@@ -1,8 +1,8 @@
 import { cn } from "cn";
 import * as React from "react";
 
-import { Checkbox } from "./checkbox";
-import { Input } from "./input";
+import { Checkbox } from "../components/checkbox";
+import { Input } from "../components/input";
 
 export interface DeptTreeNode {
   id: number;

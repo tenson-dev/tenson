@@ -1,8 +1,8 @@
 import { Download04Icon, FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
   Sheet,
   SheetContent,

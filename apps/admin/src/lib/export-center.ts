@@ -4,7 +4,7 @@ import {
   type ExportBizType,
   type ExportJobStatus,
 } from "@workspace/shared";
-import type { DictBadgeVariant } from "@workspace/ui/components/dict-badge";
+import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
 import { isValid, parseISO } from "date-fns";
 
 const MINUTE_MS = 60_000;

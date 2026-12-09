@@ -16,7 +16,7 @@ status: updated
    - 拒绝任意未授权节点/标记类型、非 `http:`/`https:`/`mailto:` 协议链接（如 `javascript:`、`data:`、`//`）以及超出深度/节点数/字数上限的载荷（返回 `400 VALIDATION_ERROR`）。
    - 自动剥离未知属性（如 `onclick`、`style`），白名单放行安全的段落/标题 `textAlign`、任务项 `checked` 与受长度及非负整数校验的表格列宽 `colwidth`，对合法链接强制写入 `rel="noopener noreferrer"`，并将表格 `colspan`/`rowspan` 钳制在 `1..20`。
 3. **默认零媒体扩展与只读预览（`@workspace/ui`）**：
-   - `@workspace/ui/components/rich-text-editor` 统一锁定 Tiptap `3.35.1`，导出 `<RichTextEditor/>` 与 `<RichTextViewer/>`，均开启 `immediatelyRender: false` 保障 TanStack Start SSR 安全。
+   - `@workspace/ui/blocks/rich-text-editor` 统一锁定 Tiptap `3.35.1`，导出 `<RichTextEditor/>` 与 `<RichTextViewer/>`，均开启 `immediatelyRender: false` 保障 TanStack Start SSR 安全。
    - **安全默认裁剪**：`RichTextEditor` 默认**不注册** `SafeImage` 与 `Video` 扩展（与 `@workspace/shared` 公告 AST 白名单严格对齐，防止浏览器端粘贴后在提交时被服务端拦截）；仅当调用方显式传入 `image` / `video` 配置时按需加载，且 `data:video/` 严格限定为 `mp4`/`webm`/`ogg` 白名单 MIME。
    - `<RichTextViewer/>` 通过 Tiptap 只读模式（`editable: false`）直接渲染 `RichTextDoc` JSON，全程零 `dangerouslySetInnerHTML`。
 

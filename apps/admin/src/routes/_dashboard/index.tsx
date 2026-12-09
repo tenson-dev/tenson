@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { toast } from "@workspace/ui/components/toast";
 
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";

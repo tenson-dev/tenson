@@ -7,11 +7,16 @@ import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { cn } from "cn";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 
-import { Button } from "./button";
-import { Calendar } from "./calendar";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "./input-group";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "./popover";
-import { ScrollArea } from "./scroll-area";
+import { Button } from "../components/button";
+import { Calendar } from "../components/calendar";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "../components/input-group";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover";
+import { ScrollArea } from "../components/scroll-area";
 
 const labels = {
   "zh-CN": {

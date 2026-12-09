@@ -19,9 +19,20 @@ import {
 import { cn } from "cn";
 import type { ComponentPropsWithoutRef } from "react";
 
-import { Button } from "../button";
-import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "../pagination";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select";
+import { Button } from "../../components/button";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+} from "../../components/pagination";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/select";
 import { useDataTable } from "./context";
 
 export interface DataTablePaginationProps extends ComponentPropsWithoutRef<"div"> {

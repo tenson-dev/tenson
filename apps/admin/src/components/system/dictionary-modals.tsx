@@ -1,8 +1,8 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";

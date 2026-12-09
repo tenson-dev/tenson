@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-} from "@workspace/ui/components/data-table";
+} from "@workspace/ui/blocks/data-table";
+import { Button } from "@workspace/ui/components/button";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";

@@ -7,8 +7,8 @@ import {
   SCHEDULED_JOB_STATUSES,
   type ScheduledJobStatus,
 } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";

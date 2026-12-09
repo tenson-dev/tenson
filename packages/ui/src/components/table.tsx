@@ -19,7 +19,7 @@ import {
   TableRow,
   type TableRowProps,
   tableVariants,
-} from "./data-table/table-primitives";
+} from "../blocks/data-table/table-primitives";
 
 function Table(props: TableProps) {
   return (

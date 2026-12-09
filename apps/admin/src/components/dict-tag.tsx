@@ -1,4 +1,4 @@
-import { DictBadge, type DictBadgeVariant } from "@workspace/ui/components/dict-badge";
+import { DictBadge, type DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
 import {
   Select,
   SelectContent,

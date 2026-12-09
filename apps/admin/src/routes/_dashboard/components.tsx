@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
+import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
 import {
   Card,
   CardContent,
@@ -7,7 +8,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card";
-import { DateTimePicker } from "@workspace/ui/components/datetime-picker";
 import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import {
   FileInput,

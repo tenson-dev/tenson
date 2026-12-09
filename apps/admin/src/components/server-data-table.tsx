@@ -7,7 +7,7 @@ import {
   DataTableSearch,
   DataTableToolbar,
   DataTableViewOptions,
-} from "@workspace/ui/components/data-table";
+} from "@workspace/ui/blocks/data-table";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 

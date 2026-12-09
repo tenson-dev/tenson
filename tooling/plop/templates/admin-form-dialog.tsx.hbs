@@ -4,10 +4,10 @@ import type { ApiComponents } from "@workspace/api-client";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 {{/if}}
 {{#if hasDatetimeField}}
-import { DateTimePicker } from "@workspace/ui/components/datetime-picker";
+import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
 {{/if}}
 {{#if enableDataScope}}
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
+import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 {{/if}}
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 {{#if hasStringField}}

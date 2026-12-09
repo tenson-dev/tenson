@@ -11,7 +11,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "./alert-dialog";
+} from "../components/alert-dialog";
 
 export interface ConfirmDialogProps {
   open: boolean;

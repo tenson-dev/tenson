@@ -1,5 +1,5 @@
 import { isPlainRecord } from "@workspace/shared";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import {
   Sheet,
   SheetContent,

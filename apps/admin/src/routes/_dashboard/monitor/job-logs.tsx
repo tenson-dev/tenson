@@ -8,13 +8,13 @@ import {
   type JobTriggerType,
   PERMISSIONS,
 } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
 import {
   createActionsColumn,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
-} from "@workspace/ui/components/data-table";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
+} from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { Button } from "@workspace/ui/components/button";
 import {
   Select,
   SelectContent,

@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { PERMISSIONS } from "@workspace/shared";
+import type { EChartsCoreOption } from "@workspace/ui/blocks/chart";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import type { EChartsCoreOption } from "@workspace/ui/components/chart";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Progress } from "@workspace/ui/components/progress";
 import {
   Select,

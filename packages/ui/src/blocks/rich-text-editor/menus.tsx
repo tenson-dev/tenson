@@ -31,7 +31,7 @@ import { cn } from "cn";
 import type { ComponentPropsWithoutRef, Ref } from "react";
 import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 
-import { Button } from "../button";
+import { Button } from "../../components/button";
 import type { EditorMessage, RichTextEditorLocale } from "./messages";
 import { editorLocales, editorMessages } from "./messages";
 import { useEditorSettings, useRichTextEditor } from "./root";

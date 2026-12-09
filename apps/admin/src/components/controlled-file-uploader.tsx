@@ -5,8 +5,8 @@ import {
   FILE_UPLOAD_ACCEPT_ATTRIBUTE,
   PERMISSIONS,
 } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import {
   FileInput,
   FileInputDropzone,

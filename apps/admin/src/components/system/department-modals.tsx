@@ -1,7 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, isLtreeDescendantOrEqual } from "@workspace/shared";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
+import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";

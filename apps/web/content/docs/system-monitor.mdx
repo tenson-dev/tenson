@@ -46,4 +46,4 @@ status: updated
   - 磁盘列表由 `normalizeDiskTelemetry` 通过单次 `for...of` 循环即时写入 `seenMounts` 完成挂载点去重（过滤零容量虚拟文件系统），避免重复挂载点污染视图；
   - 结合 `systeminformation` 与 Node.js `os` / `process` 采集负载、内存与进程堆指标，服务层显式禁止读取或透出 `process.env`。
 - **短时 TTL 缓存与单飞合并**：内置 `DEFAULT_SERVER_TELEMETRY_TTL_MS`（4 秒）缓存与 `inFlight` 并发请求合并，多人同时打开监控页不会放大宿主机开销。
-- **客户端安全按需 ECharts（`@workspace/ui/components/chart`）**：全仓图表统一收敛至 ECharts 按需组件与 `CanvasRenderer`（移除 `recharts` 避免双图表库膨胀），严格隔离 SSR 渲染、自动响应暗黑模式与容器缩放并在卸载时幂等 `dispose()`。
+- **客户端安全按需 ECharts（`@workspace/ui/blocks/chart`）**：全仓图表统一收敛至 ECharts 按需组件与 `CanvasRenderer`（移除 `recharts` 避免双图表库膨胀），严格隔离 SSR 渲染、自动响应暗黑模式与容器缩放并在卸载时幂等 `dispose()`。

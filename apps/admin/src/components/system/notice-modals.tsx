@@ -10,6 +10,12 @@ import {
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
 } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import {
+  type JSONContent,
+  RichTextEditor,
+  RichTextViewer,
+} from "@workspace/ui/blocks/rich-text-editor";
 import { Button } from "@workspace/ui/components/button";
 import {
   Dialog,
@@ -18,14 +24,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
-import {
-  type JSONContent,
-  RichTextEditor,
-  RichTextViewer,
-} from "@workspace/ui/components/rich-text-editor";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { z } from "zod";
 

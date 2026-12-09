@@ -7,7 +7,7 @@ import {
   type EChartsInstanceLike,
   mountEChartsInstance,
   type ResizeObserverLike,
-} from "@workspace/ui/components/chart";
+} from "@workspace/ui/blocks/chart";
 
 import { useAdminColorScheme } from "../../lib/color-scheme";
 
@@ -22,7 +22,7 @@ export {
 export type EChartsPanelProps = Omit<ChartProps, "theme">;
 
 /**
- * Admin theme-aware ECharts panel that binds `useAdminColorScheme()` onto `@workspace/ui/components/chart`.
+ * Admin theme-aware ECharts panel that binds `useAdminColorScheme()` onto `@workspace/ui/blocks/chart`.
  * Renders an empty SSR-safe placeholder until the client resolves the active color scheme.
  */
 export function EChartsPanel({ className, height = 240, ariaLabel, ...props }: EChartsPanelProps) {

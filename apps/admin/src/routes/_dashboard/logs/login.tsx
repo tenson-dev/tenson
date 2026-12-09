@@ -4,7 +4,7 @@ import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import {
   DataTableColumnHeader,
   type DataTableColumnDefList,
-} from "@workspace/ui/components/data-table";
+} from "@workspace/ui/blocks/data-table";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";

@@ -13,7 +13,7 @@ import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
-import { Button } from "../button";
+import { Button } from "../../components/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -25,8 +25,13 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../dropdown-menu";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../input-group";
+} from "../../components/dropdown-menu";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "../../components/input-group";
 import { useDataTable } from "./context";
 import { getDataTableColumnLabel, type DataTableRow } from "./features";
 import { DATA_TABLE_LABELS, type DataTableLabels, type DataTableLocale } from "./labels";

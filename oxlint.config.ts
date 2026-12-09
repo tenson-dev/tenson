@@ -44,7 +44,7 @@ export default defineConfig({
               },
               {
                 name: "recharts",
-                message: "禁止引入 recharts，请统一使用 @workspace/ui/components/chart（ECharts）",
+                message: "禁止引入 recharts，请统一使用 @workspace/ui/blocks/chart（ECharts）",
               },
             ],
           },

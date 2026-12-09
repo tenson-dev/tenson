@@ -6,9 +6,10 @@
 - **样式扫描路径与 `shadcn` 样式源**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`），禁止遗留无效相对路径；`shadcn` 保留在 `devDependencies` 并直接 `@import "shadcn/tailwind.css"`，不手工 vendor 上游 CSS；Tailwind v4 属性存在性选择器写 `has-data-disabled:*`（勿误写为 `has-[data-disabled]:*`）。
 - **四档圆角阶梯**：以 `globals.css` 的 `--radius: 0.5rem` 为基准，严格收敛为四档——微元素/内嵌项 `rounded-sm` / `rounded-md`（`Checkbox`、菜单项、小标签）、交互控件 `rounded-lg`（`Button`、`ButtonGroup`、`Input`、`SelectTrigger`、`Textarea` 等）、容器/浮层 `rounded-xl`（`Card`、`Dialog`、`Popover`、`DropdownMenuContent`、`SelectContent`、`DataTable` 容器）、圆形/药丸 `rounded-full`（`Avatar`、`Switch`、`Badge`/`DictBadge`）；禁止新增 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`。
 
-## 目录库保留策略
+## 目录分层与保留策略
 
-- **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，禁止删除尚未被 `apps/admin` 消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。图表原语（`src/components/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
+- **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。
+- **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，禁止删除尚未被 `apps/admin` 消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
 
 ## `@ui-sdk/react` 封装约定与避坑
 

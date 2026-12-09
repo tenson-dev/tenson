@@ -15,7 +15,7 @@ status: new
 | ---------- | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | 表单校验   | `@tanstack/react-form` + `zod`                                | 全量业务弹窗与登录表单统一通过 `src/lib/form.ts` 接入 Zod v4 校验与失焦提示 |
 | 通知轻提示 | `@workspace/ui/components/toast`                              | 基于 `@ui-sdk/react/toast` 实现，`oxlint` 硬禁重新引入 `sonner`             |
-| 图表渲染   | `@workspace/ui/components/chart`                              | 按需注册 ECharts 组件与 `CanvasRenderer`，`oxlint` 硬禁重新引入 `recharts`  |
+| 图表渲染   | `@workspace/ui/blocks/chart`                                  | 按需注册 ECharts 组件与 `CanvasRenderer`，`oxlint` 硬禁重新引入 `recharts`  |
 | 日期处理   | `date-fns`                                                    | 格式化、时区边界转换与倒计时统一复用 `date-fns`                             |
 | SSE & 人机 | `@microsoft/fetch-event-source` / `@marsidev/react-turnstile` | 标准断连重连与 Turnstile 集成，不手写脆弱原生流/脚本加载器                  |
 | 快捷键导航 | `@ui-sdk/react/shortcuts` / `activeProps`                     | 统一快捷键监听与 TanStack Router 激活态样式                                 |
@@ -24,11 +24,11 @@ status: new
 
 ### 1. TanStack Table v9 部分受控 `DataTable`
 
-`@workspace/ui/components/data-table` 基于 `@tanstack/react-table` v9 与 `@tanstack/react-virtual` 构建：
+`@workspace/ui/blocks/data-table` 基于 `@tanstack/react-table` v9 与 `@tanstack/react-virtual` 构建：
 
 - **部分受控状态模型**：`DataTable` 不在外部镜像 9 个冗余 `useState`，而是**仅将调用方显式受控的 slice 传入 `state`**（如 `<ServerDataTable>` 受控 `sorting` / `pagination` / `globalFilter`），其余未受控 slice（如行勾选、列显示/隐藏、列宽调整、展开态）直接由 TanStack Table v9 内部 store 原生驱动，避免双向同步循环。
 - **透传兼容与细粒度订阅基础**：即使仅传 `onXxxChange` 回调而不受控 `state`，也会通过 `makeStateUpdater` 同步写入内部 store，同时保留 `<table.Subscribe>` 细粒度订阅演进空间。
-- **URL 持久化与通用文案**：通用中文文案集中于 `packages/ui/src/components/data-table/labels.ts`；后台 7 个服务端分页列表通过 `defineTableSearch(...).createControls(...)` 实现刷新可恢复的 URL 查询持久化。
+- **URL 持久化与通用文案**：通用中文文案集中于 `packages/ui/src/blocks/data-table/labels.ts`；后台 7 个服务端分页列表通过 `defineTableSearch(...).createControls(...)` 实现刷新可恢复的 URL 查询持久化。
 
 ### 2. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
 

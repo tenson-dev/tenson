@@ -39,17 +39,17 @@ import type {
 } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Button, buttonVariants } from "../button";
+import { Button, buttonVariants } from "../../components/button";
 import {
   DropdownMenu as Menu,
   DropdownMenuContent as MenuContent,
   DropdownMenuItem as MenuItem,
   DropdownMenuTrigger as MenuTrigger,
-} from "../dropdown-menu";
-import { Input } from "../input";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
-import { Toggle } from "../toggle";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
+} from "../../components/dropdown-menu";
+import { Input } from "../../components/input";
+import { Popover, PopoverContent, PopoverTrigger } from "../../components/popover";
+import { Toggle } from "../../components/toggle";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/tooltip";
 import { EditorMediaButton } from "./media-button";
 import type { EditorMessage } from "./messages";
 import { editorMessages } from "./messages";

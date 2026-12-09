@@ -1,14 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
-import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-} from "@workspace/ui/components/data-table";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
+} from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import {

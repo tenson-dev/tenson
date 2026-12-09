@@ -15,8 +15,8 @@ import type { CellData, RowData, Table as CoreTable } from "@tanstack/react-tabl
 import { cn } from "cn";
 import type { ComponentProps, ReactNode } from "react";
 
-import { Button } from "../button";
-import { Checkbox } from "../checkbox";
+import { Button } from "../../components/button";
+import { Checkbox } from "../../components/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from "../dropdown-menu";
+} from "../../components/dropdown-menu";
 import { useDataTable, useOptionalDataTable } from "./context";
 import type {
   DataTableColumn,

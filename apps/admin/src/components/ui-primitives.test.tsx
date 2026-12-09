@@ -1,9 +1,5 @@
-import {
-  createActionsColumn,
-  DataTable,
-  DataTableContent,
-} from "@workspace/ui/components/data-table";
-import { DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
+import { createActionsColumn, DataTable, DataTableContent } from "@workspace/ui/blocks/data-table";
+import { DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Input } from "@workspace/ui/components/input";
 import {
   Select,

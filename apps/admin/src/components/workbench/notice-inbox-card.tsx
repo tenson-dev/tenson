@@ -1,6 +1,6 @@
 import { DICT_CODES } from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { useState } from "react";
 
 import { $api } from "../../lib/api";

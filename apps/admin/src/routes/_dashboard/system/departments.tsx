@@ -2,8 +2,6 @@ import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
-import { Button } from "@workspace/ui/components/button";
-import { ButtonGroup } from "@workspace/ui/components/button-group";
 import {
   createActionsColumn,
   DataTable,
@@ -13,7 +11,9 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
   type ExpandedState,
-} from "@workspace/ui/components/data-table";
+} from "@workspace/ui/blocks/data-table";
+import { Button } from "@workspace/ui/components/button";
+import { ButtonGroup } from "@workspace/ui/components/button-group";
 import { useMemo, useState } from "react";
 
 import { Can } from "../../../components/can";

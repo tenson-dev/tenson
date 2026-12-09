@@ -1,12 +1,12 @@
 import { EMPTY_RICH_TEXT_DOC, type RichTextDoc } from "@workspace/shared";
-import { NumberInput } from "@workspace/ui/components/number-input";
-import { PasswordInput } from "@workspace/ui/components/password-input";
 import {
   isSafeMediaSrc,
   RichTextEditor,
   RichTextViewer,
   SafeImage,
-} from "@workspace/ui/components/rich-text-editor";
+} from "@workspace/ui/blocks/rich-text-editor";
+import { NumberInput } from "@workspace/ui/components/number-input";
+import { PasswordInput } from "@workspace/ui/components/password-input";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

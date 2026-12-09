@@ -8,6 +8,7 @@
     "./lib/highlighter": "./src/lib/highlighter.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
+    "./blocks/*": "./src/blocks/*.tsx",
     "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {

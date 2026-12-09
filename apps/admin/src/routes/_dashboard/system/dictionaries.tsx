@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { DataTableRowActions } from "@workspace/ui/components/data-table";
-import { DictBadge } from "@workspace/ui/components/dict-badge";
 import { Input } from "@workspace/ui/components/input";
 import {
   Table,

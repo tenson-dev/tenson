@@ -9,10 +9,10 @@ import { cn } from "cn";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Button, buttonVariants } from "../button";
-import { Input } from "../input";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
+import { Button, buttonVariants } from "../../components/button";
+import { Input } from "../../components/input";
+import { Popover, PopoverContent, PopoverTrigger } from "../../components/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/tooltip";
 import type { MediaKind, VideoEmbedProvider } from "./media";
 import {
   isSafeExternalMediaUrl,

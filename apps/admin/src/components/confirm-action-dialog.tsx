@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { ConfirmDialog } from "@workspace/ui/blocks/confirm-dialog";
 
 import type { ConfirmActionExecutor, UseConfirmActionResult } from "../lib/confirm-action";
 

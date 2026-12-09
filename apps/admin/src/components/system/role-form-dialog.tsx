@@ -8,8 +8,8 @@ import {
   DICT_CODES,
   type TreeNode,
 } from "@workspace/shared";
+import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {

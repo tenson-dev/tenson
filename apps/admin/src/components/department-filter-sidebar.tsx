@@ -1,6 +1,6 @@
 import type { ApiComponents } from "@workspace/api-client";
 import { buildTree } from "@workspace/shared";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/components/dept-tree-select";
+import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { useMemo } from "react";
 
 import { $api } from "../lib/api";
