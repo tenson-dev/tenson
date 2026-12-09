@@ -181,7 +181,7 @@ function RoleFormDialogBody({
 
   return (
     <FormDialog
-      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
+      contentClassName="sm:max-w-2xl"
       description="非超级管理员仅可授予自身持有的权限码与数据范围。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}

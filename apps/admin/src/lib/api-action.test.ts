@@ -67,7 +67,7 @@ describe("Admin Mutation Executor (api-action)", () => {
     expect(spy.errors).toEqual([]);
   });
 
-  it("reports server error message on non-OK HTTP responses without invalidating cache", async () => {
+  it("reports server error message (and expands validation details) on non-OK HTTP responses without invalidating cache", async () => {
     const spy = createTestPorts();
 
     const outcome = await executeApiAction(
@@ -87,6 +87,26 @@ describe("Admin Mutation Executor (api-action)", () => {
     expect(spy.errors).toEqual(["目标部门超出您的数据范围"]);
     expect(spy.successes).toEqual([]);
     expect(spy.invalidated).toEqual([]);
+
+    const validationSpy = createTestPorts();
+    await executeApiAction(
+      async () => ({
+        response: { ok: false, status: 400 },
+        error: {
+          message: "Request validation failed",
+          details: [
+            { path: ["username"], message: "用户名仅允许字母、数字、下划线、点或连字符" },
+            { path: ["password"], message: "初始密码至少 8 位" },
+          ],
+        },
+      }),
+      { fallbackError: "创建失败" },
+      validationSpy.ports,
+    );
+
+    expect(validationSpy.errors).toEqual([
+      "用户名仅允许字母、数字、下划线、点或连字符；初始密码至少 8 位",
+    ]);
   });
 
   it("catches network failures cleanly and skips onSuccess when unmounted", async () => {

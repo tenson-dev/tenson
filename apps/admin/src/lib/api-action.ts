@@ -9,7 +9,7 @@ export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
 
 export interface ApiFetchResult<TData = unknown> {
   data?: TData;
-  error?: { message?: string } | null;
+  error?: { message?: string; details?: unknown } | null;
   response: Pick<Response, "ok"> & { status?: number; headers?: Pick<Headers, "get"> };
 }
 
@@ -45,7 +45,36 @@ export interface IdempotencyKeyTracker {
 }
 
 const DEFAULT_NETWORK_ERROR = "无法连接服务端，请检查网络后重试";
+const GENERIC_VALIDATION_MESSAGE = "Request validation failed";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function extractValidationDetailsMessage(details: unknown): string | null {
+  if (!Array.isArray(details)) return null;
+  const messages = Array.from(
+    new Set(
+      details
+        .map((item) =>
+          item && typeof item === "object" && "message" in item && typeof item.message === "string"
+            ? item.message.trim()
+            : "",
+        )
+        .filter(Boolean),
+    ),
+  );
+  return messages.length > 0 ? messages.slice(0, 3).join("；") : null;
+}
+
+export function formatApiErrorMessage(
+  error: { message?: string; details?: unknown } | null | undefined,
+  fallbackError: string,
+): string {
+  const detailsMessage = extractValidationDetailsMessage(error?.details);
+  const rawMessage = error?.message?.trim();
+  if (detailsMessage && (!rawMessage || rawMessage === GENERIC_VALIDATION_MESSAGE)) {
+    return detailsMessage;
+  }
+  return rawMessage || detailsMessage || fallbackError;
+}
 
 function bytesToHex(bytes: Uint8Array): string {
   let hex = "";
@@ -173,7 +202,7 @@ export async function executeApiAction<TData = unknown>(
       result.response.status === 409 &&
       result.response.headers?.get("Idempotency-In-Flight") === "true";
     idempotencyTracker.onOutcome({ ok: false, status: result.response.status, inFlight });
-    ports.notifyError(result.error?.message || options.fallbackError);
+    ports.notifyError(formatApiErrorMessage(result.error, options.fallbackError));
     return { ok: false };
   }
 

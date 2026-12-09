@@ -101,7 +101,7 @@ function CreateDepartmentDialogBody({
 
   return (
     <FormDialog
-      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+      contentClassName="sm:max-w-lg"
       description="选择上级部门并填写名称，系统将自动计算并写入 ltree 组织路径。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
@@ -228,7 +228,7 @@ function EditDepartmentDialogBody({
 
   return (
     <FormDialog
-      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+      contentClassName="sm:max-w-lg"
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
@@ -373,7 +373,7 @@ function MoveDepartmentDialogBody({
 
   return (
     <FormDialog
-      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+      contentClassName="sm:max-w-lg"
       description="选择新的上级部门（自身及全部后代节点已禁用，防止形成循环引用）。"
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();

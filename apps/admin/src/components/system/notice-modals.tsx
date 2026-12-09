@@ -115,7 +115,7 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
 
   return (
     <FormDialog
-      contentClassName="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
+      contentClassName="sm:max-w-4xl"
       description="支持标题、列表、粗斜体、链接、代码块与表格；正文以结构化 Tiptap JSON 存储并经服务端严格 AST 白名单校验。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
@@ -235,8 +235,8 @@ export function NoticePreviewDialog({
       }}
       open={open}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-3xl">
+        <DialogHeader className="shrink-0 pr-8">
           <div className="flex flex-wrap items-center gap-2">
             {notice ? <DictTag code={DICT_CODES.NOTICE_TYPE} value={notice.noticeType} /> : null}
             {notice?.status ? (
@@ -270,7 +270,7 @@ export function NoticePreviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-32 rounded-lg border bg-muted/10 p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border bg-muted/10 p-4">
           {loading ? (
             <div className="space-y-2 py-4">
               <Skeleton className="h-4 w-2/3" />
@@ -284,7 +284,7 @@ export function NoticePreviewDialog({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2">
+        <div className="flex shrink-0 items-center justify-between gap-2 pt-2">
           <div className="text-xs text-muted-foreground">
             {notice?.readAt ? `已读时间：${formatDateTime(notice.readAt)}` : null}
           </div>

@@ -206,7 +206,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
 
   return (
     <FormDialog
-      contentClassName="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+      contentClassName="sm:max-w-2xl"
       description="仅允许选择后端白名单注册的处理器；保存后无需重启服务即可实时同步至 BullMQ 调度器。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}

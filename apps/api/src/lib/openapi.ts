@@ -71,6 +71,14 @@ export const OPENAPI_DOCUMENT_CONFIG = {
   },
 } as const;
 
+function formatValidationErrorMessage(issues: readonly { message: string }[]): string {
+  const messages = Array.from(new Set(issues.map((issue) => issue.message.trim()).filter(Boolean)));
+  if (messages.length === 0) {
+    return "请求参数校验失败";
+  }
+  return messages.slice(0, 3).join("；");
+}
+
 export function createOpenAPIApp() {
   return new OpenAPIHono<AppBindings>({
     defaultHook: (result, c) => {
@@ -78,7 +86,7 @@ export function createOpenAPIApp() {
         return c.json(
           {
             code: ERROR_CODES.VALIDATION_ERROR,
-            message: "Request validation failed",
+            message: formatValidationErrorMessage(result.error.issues),
             requestId: c.get("requestId"),
             details: result.error.issues,
           },

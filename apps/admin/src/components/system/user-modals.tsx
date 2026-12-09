@@ -127,7 +127,7 @@ function CreateUserDialogBody({
 
   return (
     <FormDialog
-      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-xl"
+      contentClassName="sm:max-w-xl"
       description="新用户必须归属于唯一部门，且仅允许分配当前操作者权限范围内的角色。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
@@ -382,7 +382,7 @@ function EditUserDialogBody({
 
   return (
     <FormDialog
-      contentClassName="max-h-[85vh] overflow-y-auto sm:max-w-xl"
+      contentClassName="sm:max-w-xl"
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}

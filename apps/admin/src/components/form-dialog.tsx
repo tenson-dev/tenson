@@ -51,14 +51,16 @@ export function FormDialog({
       }}
       open={open}
     >
-      <DialogContent className={cn("sm:max-w-lg", contentClassName)}>
-        <DialogHeader>
+      <DialogContent
+        className={cn("flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg", contentClassName)}
+      >
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
 
         <form
-          className="space-y-4"
+          className="flex min-h-0 flex-1 flex-col"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -66,9 +68,11 @@ export function FormDialog({
             void onSubmit();
           }}
         >
-          {children}
+          <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-0.5">
+            {children}
+          </div>
 
-          <DialogFooter className="pt-2">
+          <DialogFooter className="shrink-0 pt-4">
             <Button
               disabled={pending}
               onClick={() => onOpenChange(false)}
