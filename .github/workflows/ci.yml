@@ -226,12 +226,7 @@ jobs:
           docker run --rm --entrypoint test tanstack-admin/admin:ci -f /app/apps/admin/server.mjs
 
       - name: Upload API & Admin Sentry SourceMaps (optional when secrets configured)
-        if: >-
-          github.event_name == 'push' &&
-          github.ref == 'refs/heads/main' &&
-          secrets.SENTRY_AUTH_TOKEN != '' &&
-          secrets.SENTRY_ORG != '' &&
-          secrets.SENTRY_PROJECT != ''
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
@@ -239,6 +234,10 @@ jobs:
           SENTRY_RELEASE: ${{ github.sha }}
           VITE_SENTRY_RELEASE: ${{ github.sha }}
         run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "Sentry secrets not configured; skipping SourceMap upload."
+            exit 0
+          fi
           pnpm install --frozen-lockfile
           pnpm build
           pnpm exec sentry-cli sourcemaps inject apps/api/dist
