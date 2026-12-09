@@ -56,7 +56,7 @@ describe("@workspace/ui primitive defaults and deepened seams", () => {
 
     const items = [{ value: "a", label: "Alpha" }];
     const defaultSelect = renderToStaticMarkup(
-      <Select items={items} value="a">
+      <Select items={items} open value="a">
         <SelectTrigger>
           <SelectValue />
         </SelectTrigger>
@@ -68,6 +68,9 @@ describe("@workspace/ui primitive defaults and deepened seams", () => {
     expect(defaultSelect).toContain("border-input");
     expect(defaultSelect).toContain("bg-background");
     expect(defaultSelect).toContain('data-variant="default"');
+    expect(defaultSelect).toContain('data-align-trigger="false"');
+    expect(defaultSelect).toContain("p-1.5");
+    expect(defaultSelect).toContain("duration-150");
   });
 
   it("renders DeptTreeSelect with @workspace/ui Checkbox and Input primitives", () => {
@@ -90,6 +93,8 @@ describe("@workspace/ui primitive defaults and deepened seams", () => {
     expect(html).toContain('data-slot="checkbox"');
     expect(html).toContain('role="checkbox"');
     expect(html).toContain('data-slot="input"');
+    expect(html).toContain('data-slot="scroll-area"');
+    expect(html).toContain("max-h-[inherit]");
     expect(html).toContain('for="');
   });
 

@@ -1,10 +1,15 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
-import { DICT_CODES, isLtreeDescendantOrEqual } from "@workspace/shared";
+import { isLtreeDescendantOrEqual } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
 import { useMemo } from "react";
 import { z } from "zod";
 
@@ -16,7 +21,6 @@ import {
   INTEGER_NUMBER_FORMAT,
   normalizeSortOrder,
 } from "../../lib/sort-order";
-import { DictSelect } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
@@ -286,20 +290,19 @@ function EditDepartmentDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dept-edit-status" required>
-                状态
-              </FieldLabel>
-              <DictSelect
-                className="text-sm"
-                code={DICT_CODES.COMMON_STATUS}
-                id="dept-edit-status"
-                onChange={(nextStatus) => {
-                  if (nextStatus === "active" || nextStatus === "disabled") {
-                    field.handleChange(nextStatus);
-                  }
+              <FieldTitle id="dept-edit-status-label">状态</FieldTitle>
+              <SegmentedControl<"active" | "disabled">
+                aria-labelledby="dept-edit-status-label"
+                fullWidth
+                onValueChange={(nextStatus) => {
+                  if (nextStatus) field.handleChange(nextStatus);
                 }}
                 value={field.state.value}
-              />
+              >
+                <SegmentedControlIndicator />
+                <SegmentedControlItem value="active">启用</SegmentedControlItem>
+                <SegmentedControlItem value="disabled">停用</SegmentedControlItem>
+              </SegmentedControl>
             </Field>
           )}
         </form.Field>

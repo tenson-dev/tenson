@@ -3,9 +3,14 @@ import type { ApiComponents } from "@workspace/api-client";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
 import {
   Select,
   SelectContent,
@@ -38,7 +43,7 @@ export const DICT_TAG_VARIANT_LABELS: Record<DictTagVariant, string> = {
   info: "信息蓝 (info)",
 };
 
-const STATUS_SELECT_ITEMS: Array<{ value: "active" | "disabled"; label: string }> = [
+const STATUS_OPTIONS: ReadonlyArray<{ value: "active" | "disabled"; label: string }> = [
   { value: "active", label: "启用" },
   { value: "disabled", label: "停用" },
 ];
@@ -208,29 +213,22 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       <form.Field name="status">
         {(field) => (
           <Field className="gap-1.5">
-            <FieldLabel htmlFor="dict-type-status" required>
-              状态
-            </FieldLabel>
-            <Select<"active" | "disabled">
-              items={STATUS_SELECT_ITEMS}
+            <FieldTitle id="dict-type-status-label">状态</FieldTitle>
+            <SegmentedControl<"active" | "disabled">
+              aria-labelledby="dict-type-status-label"
+              fullWidth
               onValueChange={(next) => {
-                if (next === "active" || next === "disabled") {
-                  field.handleChange(next);
-                }
+                if (next) field.handleChange(next);
               }}
               value={field.state.value}
             >
-              <SelectTrigger className="w-full" id="dict-type-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_SELECT_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <SegmentedControlIndicator />
+              {STATUS_OPTIONS.map((item) => (
+                <SegmentedControlItem key={item.value} value={item.value}>
+                  {item.label}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
           </Field>
         )}
       </form.Field>
@@ -423,9 +421,7 @@ function DictItemFormDialogBody({
         <form.Field name="tagVariant">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-variant" required>
-                标签样式
-              </FieldLabel>
+              <FieldLabel htmlFor="dict-item-variant">标签样式</FieldLabel>
               <Select<DictTagVariant>
                 items={TAG_VARIANT_SELECT_ITEMS}
                 onValueChange={(next) => {
@@ -487,29 +483,22 @@ function DictItemFormDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-status" required>
-                状态
-              </FieldLabel>
-              <Select<"active" | "disabled">
-                items={STATUS_SELECT_ITEMS}
+              <FieldTitle id="dict-item-status-label">状态</FieldTitle>
+              <SegmentedControl<"active" | "disabled">
+                aria-labelledby="dict-item-status-label"
+                fullWidth
                 onValueChange={(next) => {
-                  if (next === "active" || next === "disabled") {
-                    field.handleChange(next);
-                  }
+                  if (next) field.handleChange(next);
                 }}
                 value={field.state.value}
               >
-                <SelectTrigger className="w-full" id="dict-item-status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_SELECT_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <SegmentedControlIndicator />
+                {STATUS_OPTIONS.map((item) => (
+                  <SegmentedControlItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
             </Field>
           )}
         </form.Field>

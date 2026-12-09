@@ -3,6 +3,7 @@ import * as React from "react";
 
 import { Checkbox } from "../components/checkbox";
 import { Input } from "../components/input";
+import { ScrollArea } from "../components/scroll-area";
 
 export interface DeptTreeNode {
   id: number;
@@ -187,28 +188,32 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
         />
       ) : null}
 
-      <div className="max-h-64 space-y-0.5 overflow-y-auto">
-        {props.mode !== "multiple" && props.allowClear ? (
-          <button
-            className={cn(
-              "flex w-full items-center rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
-              props.value === null
-                ? "bg-primary/10 font-medium text-primary"
-                : "text-muted-foreground",
-            )}
-            onClick={() => props.onChange(null)}
-            type="button"
-          >
-            全部部门
-          </button>
-        ) : null}
+      <ScrollArea className="max-h-64">
+        <div className="space-y-0.5 pe-2">
+          {props.mode !== "multiple" && props.allowClear ? (
+            <button
+              className={cn(
+                "flex w-full items-center rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
+                props.value === null
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-muted-foreground",
+              )}
+              onClick={() => props.onChange(null)}
+              type="button"
+            >
+              全部部门
+            </button>
+          ) : null}
 
-        {filteredNodes.length > 0 ? (
-          renderNodes(filteredNodes, 0)
-        ) : (
-          <div className="px-2 py-4 text-center text-xs text-muted-foreground">未找到匹配部门</div>
-        )}
-      </div>
+          {filteredNodes.length > 0 ? (
+            renderNodes(filteredNodes, 0)
+          ) : (
+            <div className="px-2 py-4 text-center text-xs text-muted-foreground">
+              未找到匹配部门
+            </div>
+          )}
+        </div>
+      </ScrollArea>
     </div>
   );
 }

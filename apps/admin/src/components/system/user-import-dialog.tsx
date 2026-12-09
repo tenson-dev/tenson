@@ -16,6 +16,7 @@ import {
   FileInputTrigger,
   formatFileSize,
 } from "@workspace/ui/components/file-input";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Table,
   TableBody,
@@ -215,7 +216,7 @@ function UserImportDialogBody({ open, onOpenChange }: UserImportDialogProps) {
             </div>
 
             {failure.errors.length > 0 ? (
-              <div className="max-h-56 overflow-y-auto rounded-md border bg-background">
+              <ScrollArea className="max-h-56 rounded-lg border bg-background">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -244,7 +245,7 @@ function UserImportDialogBody({ open, onOpenChange }: UserImportDialogProps) {
                     ))}
                   </TableBody>
                 </Table>
-              </div>
+              </ScrollArea>
             ) : null}
 
             {failure.errorsTruncated ? (

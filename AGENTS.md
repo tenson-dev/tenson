@@ -10,7 +10,7 @@
 
 - **跨包依赖、包归属矩阵、`packages/{shared,auth,api-client}` 或 `apps/web` 文档站**：阅读 `docs/agents/architecture-boundaries.md`。
 - **后端路由、Service、RBAC/Data Scope、Session、Redis 或 Audit Log**：阅读 `apps/api/AGENTS.md`。
-- **Admin 页面、表单、表格、弹窗或接口请求/变更**：阅读 `apps/admin/AGENTS.md`。
+- **Admin 页面、表单、表格、弹窗或接口请求/变更**：阅读 `apps/admin/AGENTS.md`（涉及页面 UI 控件时一并阅读 `packages/ui/AGENTS.md`）。
 - **UI 原语、`@ui-sdk/react` 封装、样式或 Tailwind `@source`**：阅读 `packages/ui/AGENTS.md`。
 - **Drizzle Schema、迁移、`ltree`、字段加密、Data Scope SQL 或连接池**：阅读 `packages/db/AGENTS.md`。
 

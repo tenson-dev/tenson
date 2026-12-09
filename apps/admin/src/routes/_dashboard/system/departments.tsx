@@ -242,10 +242,10 @@ function DepartmentsPage() {
           />
           <div className="flex items-center gap-2">
             <ButtonGroup aria-label="组织树展开与折叠">
-              <Button onClick={() => setExpanded(true)} type="button" variant="outline">
+              <Button onClick={() => setExpanded(true)} size="sm" type="button" variant="outline">
                 全部展开
               </Button>
-              <Button onClick={() => setExpanded({})} type="button" variant="outline">
+              <Button onClick={() => setExpanded({})} size="sm" type="button" variant="outline">
                 全部折叠
               </Button>
             </ButtonGroup>

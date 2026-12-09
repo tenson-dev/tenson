@@ -12,9 +12,7 @@ function SelectGroup({
   className,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.SelectGroup>) {
-  return (
-    <SelectPrimitive.SelectGroup className={cn("scroll-my-1.5 p-1.5", className)} {...props} />
-  );
+  return <SelectPrimitive.SelectGroup className={cn("scroll-my-1.5", className)} {...props} />;
 }
 
 function SelectValue({
@@ -66,7 +64,7 @@ function SelectContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger = false,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.SelectContent>) {
   return (
@@ -78,7 +76,7 @@ function SelectContent({
       alignItemWithTrigger={alignItemWithTrigger}
       data-align-trigger={alignItemWithTrigger}
       className={cn(
-        "relative max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+        "relative max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-150 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95",
         className,
       )}
       {...props}

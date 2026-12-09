@@ -1,25 +1,25 @@
-# `packages/ui` 组件库编码与边界规范
+# `packages/ui` 组件库使用与开发规范
 
-## 领域无关边界（Domain-agnostic）
+## 消费端使用规范（使用 `@workspace/ui` 时必读）
 
-- **纯展示与交互层**：本包仅依赖 React、Tailwind、`@ui-sdk/*` 及通用展示库（图标、富文本编辑器、图表、表格内核）；禁止引入 `@workspace/api-client`、`@workspace/db`、`@workspace/auth` 或 `apps/*` 中的任何业务逻辑与接口调用。
-- **样式扫描路径与 `shadcn` 样式源**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`），禁止遗留无效相对路径；`shadcn` 保留在 `devDependencies` 并直接 `@import "shadcn/tailwind.css"`，不手工 vendor 上游 CSS；Tailwind v4 属性存在性选择器写 `has-data-disabled:*`（勿误写为 `has-[data-disabled]:*`）。
-- **四档圆角阶梯**：以 `globals.css` 的 `--radius: 0.5rem` 为基准，严格收敛为四档——微元素/内嵌项 `rounded-sm` / `rounded-md`（`Checkbox`、菜单项、小标签）、交互控件 `rounded-lg`（`Button`、`ButtonGroup`、`Input`、`SelectTrigger`、`Textarea` 等）、容器/浮层 `rounded-xl`（`Card`、`Dialog`、`Popover`、`DropdownMenuContent`、`SelectContent`、`DataTable` 容器）、圆形/药丸 `rounded-full`（`Avatar`、`Switch`、`Badge`/`DictBadge`）；禁止新增 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`。
+- **四档圆角阶梯**：以 `globals.css` 的 `--radius: 0.5rem` 为基准，消费端直接使用组件默认圆角，不覆写 `rounded-lg`，不使用 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`——微元素/内嵌项 `rounded-sm` / `rounded-md`（`Checkbox`、菜单项、小标签）、交互控件 `rounded-lg`（`Button`、`ButtonGroup`、`Input`、`SelectTrigger`、`Textarea` 等）、容器/浮层 `rounded-xl`（`Card`、`Dialog`、`Popover`、`DropdownMenuContent`、`SelectContent`、`DataTable` 容器）、圆形/药丸 `rounded-full`（`Avatar`、`Switch`、`Badge`/`DictBadge`）。
+- **表单必填标识**：可能为空且未填会校验失败的必填项统一使用 `<FieldLabel required>`（绑定单个表单控件 `htmlFor`）或 `<FieldTitle required>`（复合控件标题，配合 `aria-labelledby`），在标签右侧渲染 `aria-hidden` 红色 `*` 并附带 `data-required="true"`，不在标签文本手写 `*` 或 `（必选）`；自带默认值且交互上无法置空的控件（如 `SegmentedControl`、`Switch`、无空态 `Select`）不标 `*`。
+- **`Select` 与 `SegmentedControl` 选型**：静态固定、短标签（2–4 字）、2–4 项且始终有明确默认值的单选（如视图切换、对等二态枚举）优先使用 `SegmentedControl`（搭配 `<FieldTitle id=...>` + `aria-labelledby`，`onValueChange` 判空 `if (next)`；默认 `w-fit` + `h-9`，表单内撑满传 `fullWidth`，紧凑行传 `size="sm"` 对齐 `h-8`）；选项 ≥ 5 项、文案较长、来自动态数据源或需支持「全部 / 未选」占位时使用 `Select`（传入可变数组 `items: Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正常解析且避免只读元组触发 `TS4104`）。布尔开关用 `Switch`，切换下方内容面板用 `Tabs`。
+- **标准日期范围**：日期区间筛选直接使用 `<DatePicker mode="range" months={2} clearable />`，不拼装两个单日期输入框。
+- **内嵌滚动列表与树容器**：弹窗或面板内的定高/限高滚动树与明细列表统一使用 `<ScrollArea>`（原生支持 `max-h-*`），避免原生滚动条破坏圆角边框。
+- **表格操作列规范**：`<DataTable>` 页面统一使用 `createActionsColumn`（含条件占位文本时传入 `emptyContent`），独立 `<Table>` 页面使用 `DataTableRowActions`（无 `DataTableProvider` 时自动回退中文标签）；高频操作外露（`maxInline` 1–2），次要/危险操作（`destructive: true`）折叠进 `⋯` 下拉菜单，不在操作列平铺多颗独立 `<Button>`。
+- **无障碍绑定**：每个 `Checkbox` 显式传入 `id` 并与外层 `<label htmlFor>` 配对；仅含按钮或进度条的 `TableCell` 保留 `aria-label`；导航样式按钮使用 `<Link className={buttonVariants(...)}>`，不嵌套 `<Link><Button>`。
 
-## 目录分层与保留策略
+## 组件库开发边界（修改 `packages/ui` 时必读）
 
-- **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。
-- **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，禁止删除尚未被 `apps/admin` 消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
-
-## `@ui-sdk/react` 封装约定与避坑
-
-- **槽位属性覆写与函数式 `className`**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的 DOM 属性（如按钮上的 `aria-controls`），覆写原生属性时统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`）；封装支持 `(state) => string` 的 `@ui-sdk/react` 槽位时统一用 `mergePartClassName`（`src/lib/merge-part-class-name.ts`），勿将函数式 `className` 直接传给 `cn(...)`。
+- **领域无关（Domain-agnostic）**：本包仅依赖 React、Tailwind、`@ui-sdk/*` 及通用展示库（图标、富文本编辑器、图表、表格内核）；严禁引入 `@workspace/api-client`、`@workspace/db`、`@workspace/auth` 或 `apps/*` 中的任何业务逻辑与接口调用。
+- **样式扫描路径与 `shadcn` 样式源**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`）；`shadcn` 保留在 `devDependencies` 并直接 `@import "shadcn/tailwind.css"`，不手工 vendor 上游 CSS；Tailwind v4 属性存在性选择器写 `has-data-disabled:*`（勿写 `has-[data-disabled]:*`）。
+- **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
+- **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，不删除尚未被消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。
+- **槽位属性覆写与函数式 `className`**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的受管 DOM 属性（如 `aria-controls`），覆写原生属性时统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`）；封装支持 `(state) => string` 的槽位时统一用 `mergePartClassName`（`src/lib/merge-part-class-name.ts`），不将函数式 `className` 直接传给 `cn(...)`。
 - **SSR Hydration 与查表安全**：不在组件渲染期读取当前时间（`new Date()` / `getCurrentDateTime()` 延迟至打开弹层等事件中采样，参考 `datetime-picker.tsx`）；动态映射查表统一使用 `Object.hasOwn(...)` 替代 `key in map`（参考 `dict-badge.tsx`）。
 - **富文本媒体默认关闭与 `DataTable` 部分受控**：`RichTextEditor` 默认不注册 `SafeImage` / `Video` 扩展（仅在调用方显式传入 `image` / `video` 配置时启用，且 `data:video/` 限定白名单 MIME），默认 Schema 与 `@workspace/shared` 公告白名单一致；`DataTable` 采用 TanStack Table v9 部分受控状态，仅为调用方显式受控的 slice 传 `state`，不为未受控 slice 在外层镜像 `useState`。
-- **Select 可变选项类型**：`@ui-sdk/core` 的 `Select` `items` 类型为可变数组 `ListData<T>`，封装或调用时传入 `Array<{ value, label }>`，避免 `as const` 只读元组触发 `TS4104`。
-- **日期控件封装**：日历与日期选择统一基于 `@ui-sdk/react/calendar`、`@ui-sdk/react/date-input`、`@ui-sdk/react/date-picker`；范围选择走原生 `mode="range"`，不拼装双输入框。
-- **表格操作列组件**：`DataTableRowActions` 通过 `useOptionalDataTable` 在无 `DataTableProvider` 时回退到 `DATA_TABLE_LABELS.zh`，使其同时适配 `<DataTable>` 与独立 `<Table>`。
-- **表单必填标识**：`FieldLabel` 与 `FieldTitle`（`src/components/field.tsx`）提供统一的 `required?: boolean` 属性，在标签右侧渲染 `aria-hidden` 红色 `*` 并附带 `data-required="true"`，消费端直接传 `required` 而非手写星号。
+- **日期控件封装**：日历与日期选择统一基于 `@ui-sdk/react/calendar`、`@ui-sdk/react/date-input`、`@ui-sdk/react/date-picker`。
 
 ## 测试约定
 

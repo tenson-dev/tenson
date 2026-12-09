@@ -5,13 +5,18 @@ import {
   DATA_SCOPES,
   type DataScope,
   dataScopeSchema,
-  DICT_CODES,
   type TreeNode,
 } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
 import {
   Select,
   SelectContent,
@@ -24,7 +29,6 @@ import { z } from "zod";
 import { useApiAction } from "../../lib/api-action";
 import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { DictSelect } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
 
 export type RoleItem = ApiComponents["schemas"]["RoleItem"];
@@ -247,9 +251,7 @@ function RoleFormDialogBody({
         <form.Field name="dataScope">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="role-datascope" required>
-                数据范围 (Data Scope)
-              </FieldLabel>
+              <FieldLabel htmlFor="role-datascope">数据范围 (Data Scope)</FieldLabel>
               <Select<DataScope>
                 items={DATA_SCOPE_SELECT_ITEMS}
                 onValueChange={(next) => {
@@ -275,19 +277,19 @@ function RoleFormDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="role-status" required>
-                状态
-              </FieldLabel>
-              <DictSelect
-                code={DICT_CODES.COMMON_STATUS}
-                id="role-status"
-                onChange={(nextStatus) => {
-                  if (nextStatus === "active" || nextStatus === "disabled") {
-                    field.handleChange(nextStatus);
-                  }
+              <FieldTitle id="role-status-label">状态</FieldTitle>
+              <SegmentedControl<"active" | "disabled">
+                aria-labelledby="role-status-label"
+                fullWidth
+                onValueChange={(nextStatus) => {
+                  if (nextStatus) field.handleChange(nextStatus);
                 }}
                 value={field.state.value}
-              />
+              >
+                <SegmentedControlIndicator />
+                <SegmentedControlItem value="active">启用</SegmentedControlItem>
+                <SegmentedControlItem value="disabled">停用</SegmentedControlItem>
+              </SegmentedControl>
             </Field>
           )}
         </form.Field>
@@ -340,14 +342,16 @@ function RoleFormDialogBody({
                   已勾选 {field.state.value.length} 项
                 </span>
               </div>
-              <div className="max-h-64 overflow-y-auto rounded-lg border bg-background p-2">
-                {renderPermissionNodes(
-                  permissionTree,
-                  0,
-                  field.state.value,
-                  handleTogglePermissionNode,
-                )}
-              </div>
+              <ScrollArea className="max-h-64 rounded-lg border bg-background">
+                <div className="p-2 pe-3">
+                  {renderPermissionNodes(
+                    permissionTree,
+                    0,
+                    field.state.value,
+                    handleTogglePermissionNode,
+                  )}
+                </div>
+              </ScrollArea>
             </Field>
           );
         }}

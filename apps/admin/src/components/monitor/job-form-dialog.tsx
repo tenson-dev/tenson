@@ -9,9 +9,14 @@ import {
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
 import {
   Select,
   SelectContent,
@@ -41,9 +46,9 @@ import {
 
 export type { JobHandlerDescriptor, ScheduledJobItem };
 
-const STATUS_SELECT_ITEMS: Array<{ value: ScheduledJobStatus; label: string }> = [
-  { value: SCHEDULED_JOB_STATUSES.ENABLED, label: "启用（立即同步调度）" },
-  { value: SCHEDULED_JOB_STATUSES.PAUSED, label: "暂停（仅保存配置）" },
+const STATUS_OPTIONS: ReadonlyArray<{ value: ScheduledJobStatus; label: string }> = [
+  { value: SCHEDULED_JOB_STATUSES.ENABLED, label: "启用中" },
+  { value: SCHEDULED_JOB_STATUSES.PAUSED, label: "已暂停" },
 ];
 
 const jobFormSchema = z.object({
@@ -421,32 +426,25 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel className="text-xs" htmlFor="job-status">
+              <FieldTitle className="text-xs" id="job-status-label">
                 调度状态
-              </FieldLabel>
-              <Select
-                items={STATUS_SELECT_ITEMS}
+              </FieldTitle>
+              <SegmentedControl<ScheduledJobStatus>
+                aria-labelledby="job-status-label"
+                fullWidth
                 onValueChange={(next) => {
-                  if (
-                    next === SCHEDULED_JOB_STATUSES.ENABLED ||
-                    next === SCHEDULED_JOB_STATUSES.PAUSED
-                  ) {
-                    field.handleChange(next);
-                  }
+                  if (next) field.handleChange(next);
                 }}
+                size="sm"
                 value={field.state.value}
               >
-                <SelectTrigger className="w-full text-xs" id="job-status" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_SELECT_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <SegmentedControlIndicator />
+                {STATUS_OPTIONS.map((item) => (
+                  <SegmentedControlItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
             </Field>
           )}
         </form.Field>

@@ -154,7 +154,7 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
         <form.Field name="noticeType">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel className="text-xs" htmlFor="notice-type" required>
+              <FieldLabel className="text-xs" htmlFor="notice-type">
                 公告类型
               </FieldLabel>
               <DictSelect
