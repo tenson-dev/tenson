@@ -7,11 +7,11 @@ export function baseOptions(): BaseLayoutProps {
   return {
     nav: {
       title: (
-        <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-          <span className="bg-fd-primary text-fd-primary-foreground inline-flex size-6 items-center justify-center rounded-md">
-            <ShieldCheck className="size-3.5" aria-hidden="true" />
+        <span className="group inline-flex items-center gap-2.5 font-semibold tracking-tight">
+          <span className="inline-flex size-6.5 items-center justify-center rounded-md border border-[#369DAD]/40 bg-[#193B59] text-[#EFF2F4] shadow-xs transition-all duration-200 group-hover:border-[#369DAD] group-hover:bg-[#19232D]">
+            <ShieldCheck className="size-3.5 text-[#369DAD]" aria-hidden="true" />
           </span>
-          <span>{appName}</span>
+          <span className="text-[15px]">{appName}</span>
         </span>
       ),
     },

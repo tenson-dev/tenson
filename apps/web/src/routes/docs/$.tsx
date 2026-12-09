@@ -63,6 +63,16 @@ const loader = createServerFn({
     };
   });
 
+function DocsLoadingSkeleton() {
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-10">
+      <div className="bg-fd-muted h-8 w-2/5 animate-pulse rounded-lg" />
+      <div className="bg-fd-muted/70 h-5 w-4/5 animate-pulse rounded-md" />
+      <div className="bg-fd-muted/50 mt-6 h-40 w-full animate-pulse rounded-xl" />
+    </div>
+  );
+}
+
 function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
   const page = docs.getPage(path);
   if (!page) throw new Error(`unknown page: ${path}`);
@@ -72,10 +82,10 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
   const mdxComponents = useMDXComponents();
 
   return (
-    <DocsPage toc={toc}>
+    <DocsPage toc={toc} tableOfContent={{ style: "clerk" }}>
       <DocsTitle>{page.title}</DocsTitle>
-      <DocsDescription>{page.description}</DocsDescription>
-      <div className="-mt-4 flex flex-row items-center gap-2 border-b pb-6">
+      <DocsDescription className="mb-4">{page.description}</DocsDescription>
+      <div className="border-fd-border mb-2 flex flex-wrap items-center gap-2 border-b pb-5">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover markdownUrl={markdownUrl} />
       </div>
@@ -91,7 +101,7 @@ function Page() {
 
   return (
     <DocsLayout {...baseOptions()} tree={pageTree}>
-      <Suspense>
+      <Suspense fallback={<DocsLoadingSkeleton />}>
         <Content path={path} markdownUrl={markdownUrl} />
       </Suspense>
     </DocsLayout>

@@ -2,11 +2,189 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
+:root {
+  /* Personal Geek Palette */
+  --brand-domain: #193b59;
+  --brand-teal: #369dad;
+  --brand-graphite: #19232d;
+  --brand-titanium: #84929f;
+  --brand-mist: #eff2f4;
+
+  /* Light Mode Semantic Mapping (Porcelain Mist + Deep Domain + Frontier Teal) */
+  --color-fd-background: #f6f8fa;
+  --color-fd-foreground: #19232d;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #19232d;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #19232d;
+  --color-fd-muted: #eff2f4;
+  --color-fd-muted-foreground: #566573;
+  --color-fd-border: color-mix(in srgb, #84929f 28%, transparent);
+  --color-fd-primary: #193b59;
+  --color-fd-primary-foreground: #eff2f4;
+  --color-fd-secondary: #eff2f4;
+  --color-fd-secondary-foreground: #193b59;
+  --color-fd-accent: color-mix(in srgb, #369dad 12%, #eff2f4);
+  --color-fd-accent-foreground: #19232d;
+  --color-fd-ring: #369dad;
+}
+
+.dark {
+  /* Dark Mode Semantic Mapping (Graphite Black + Deep Domain + Frontier Teal) */
+  --color-fd-background: #10171e;
+  --color-fd-foreground: #eff2f4;
+  --color-fd-card: #19232d;
+  --color-fd-card-foreground: #eff2f4;
+  --color-fd-popover: #19232d;
+  --color-fd-popover-foreground: #eff2f4;
+  --color-fd-muted: #1f2c38;
+  --color-fd-muted-foreground: #84929f;
+  --color-fd-border: color-mix(in srgb, #84929f 22%, transparent);
+  --color-fd-primary: #369dad;
+  --color-fd-primary-foreground: #10171e;
+  --color-fd-secondary: #193b59;
+  --color-fd-secondary-foreground: #eff2f4;
+  --color-fd-accent: color-mix(in srgb, #193b59 70%, #19232d);
+  --color-fd-accent-foreground: #eff2f4;
+  --color-fd-ring: #369dad;
+}
+
 html {
   scrollbar-gutter: stable;
+  scroll-behavior: smooth;
 }
 
 html > body[data-scroll-locked] {
   margin-right: 0px !important;
   --removed-body-scroll-bar-size: 0px !important;
+}
+
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--brand-teal) 28%, transparent);
+}
+
+/* Blueprint Grid Background */
+.bg-geek-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--brand-titanium) 18%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--brand-titanium) 18%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 0%, #000 30%, transparent 100%);
+}
+
+/* Pointer-Tracking Spotlight Surface */
+.geek-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.geek-spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--brand-teal) 14%, transparent),
+    transparent 65%
+  );
+}
+
+.geek-spotlight:hover::before {
+  opacity: 1;
+}
+
+/* Animated Frontier Teal Beam Along Hairlines */
+@keyframes beam-slide-x {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(420%);
+    opacity: 0;
+  }
+}
+
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes terminal-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hero-scan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+.animate-beam-x {
+  animation: beam-slide-x 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-dash-flow {
+  animation: dash-flow 1.4s linear infinite;
+}
+
+.animate-cursor-blink {
+  animation: terminal-blink 1s steps(1, end) infinite;
+}
+
+.animate-hero-scan {
+  animation: hero-scan 7.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-beam-x,
+  .animate-dash-flow,
+  .animate-cursor-blink,
+  .animate-hero-scan {
+    animation: none !important;
+  }
 }
