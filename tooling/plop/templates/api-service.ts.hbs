@@ -17,7 +17,7 @@ import {
 {{#if enableDataScope}}
 import type { AuthzSnapshot } from "@workspace/shared";
 {{/if}}
-import { and, asc, count, desc, eq{{#if hasSearchableField}}, ilike, or{{/if}}{{#if enableDataScope}}, sql, type SQL{{/if}} } from "drizzle-orm";
+import { and, asc, count, desc, eq{{#if hasSearchableField}}, ilike{{/if}}{{#if hasMultipleSearchableFields}}, or{{/if}}{{#if enableDataScope}}, sql, type SQL{{/if}} } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
