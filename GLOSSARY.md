@@ -7,7 +7,7 @@ An enterprise RBAC back-office platform providing hierarchical organization mana
 ### Identity & Access
 
 **User**:
-A back-office operator provisioned by an administrator and assigned to exactly one **Department**.
+A back-office operator provisioned by an administrator and assigned to exactly one **Department**, identified by an immutable login `username` (登录用户名) and a mutable display `name` (姓名).
 _Avoid_: Account, member, employee, staff
 
 **Session**:

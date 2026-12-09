@@ -61,7 +61,7 @@ function SystemConfigsPage() {
   const handleRefreshCache = async () => {
     await refreshAction.run((api) => api.POST("/api/configs/refresh-cache"), {
       fallbackError: "刷新系统参数缓存失败",
-      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 系统参数缓存`,
+      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条系统参数缓存`,
       invalidateKeys: INVALIDATE_SCOPES.configs,
     });
   };
@@ -186,7 +186,7 @@ function SystemConfigsPage() {
           </Can>
         </>
       }
-      description="管理全局运行期配置项（Redis 按键缓存，变更即刻失效）；内置系统参数受保护禁止删除。"
+      description="管理全局运行期配置项，变更即时生效；内置系统参数受保护禁止删除。"
       title="系统参数"
     >
       <ServerDataTable
@@ -221,7 +221,7 @@ function SystemConfigsPage() {
         confirmText="确认删除"
         controller={deleteConfirm}
         description={(target) =>
-          `确认删除系统参数「${target.name}」(${target.configKey}) 吗？删除后对应 Redis 缓存将立即清空。`
+          `确认删除系统参数「${target.name}」(${target.configKey}) 吗？删除后对应缓存将立即清空。`
         }
         onConfirm={(target, run) =>
           run(

@@ -2,13 +2,16 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import {
+  createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
+import { useState } from "react";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { LoginLogDetailSheet } from "../../../components/logs/login-log-detail-sheet";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
@@ -54,6 +57,9 @@ function LoginLogsPage() {
   const loginLogsQuery = $api.useQuery("get", "/api/logs/login", {
     params: { query },
   });
+
+  const [selectedLog, setSelectedLog] = useState<LoginLogItem | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const columns: DataTableColumnDefList<LoginLogItem> = [
     {
@@ -119,6 +125,20 @@ function LoginLogsPage() {
         </span>
       ),
     },
+    createActionsColumn<LoginLogItem>({
+      header: "操作",
+      maxInline: 1,
+      actions: [
+        {
+          id: "detail",
+          label: "查看详情",
+          onSelect: (targetRow) => {
+            setSelectedLog(targetRow.original);
+            setSheetOpen(true);
+          },
+        },
+      ],
+    }),
   ];
 
   return (
@@ -153,6 +173,8 @@ function LoginLogsPage() {
         tableState={tableState}
         total={loginLogsQuery.data?.total}
       />
+
+      <LoginLogDetailSheet log={selectedLog} onOpenChange={setSheetOpen} open={sheetOpen} />
     </AdminPage>
   );
 }

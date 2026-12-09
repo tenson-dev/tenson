@@ -203,7 +203,7 @@ function OnlineSessionsPage() {
           刷新列表
         </Button>
       }
-      description="实时巡检数据范围内的活跃会话（Session），强退后将立即吊销目标会话并通过 SSE 推送下线弹窗提醒。"
+      description="实时巡检数据范围内的活跃会话，强退后将立即吊销目标会话并向对方实时推送下线提醒。"
       title="在线用户"
     >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">

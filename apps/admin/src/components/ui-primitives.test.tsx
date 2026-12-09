@@ -1,5 +1,6 @@
 import { createActionsColumn, DataTable, DataTableContent } from "@workspace/ui/blocks/data-table";
 import { DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
+import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import {
   Select,
@@ -14,6 +15,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 describe("@workspace/ui primitive defaults and deepened seams", () => {
+  it("renders required indicator on FieldLabel and FieldTitle when required is set", () => {
+    const requiredLabel = renderToStaticMarkup(
+      <FieldLabel htmlFor="demo" required>
+        登录用户名
+      </FieldLabel>,
+    );
+    expect(requiredLabel).toContain('data-required="true"');
+    expect(requiredLabel).toContain('aria-hidden="true"');
+    expect(requiredLabel).toContain("text-destructive");
+    expect(requiredLabel).toContain(">*</span>");
+
+    const optionalLabel = renderToStaticMarkup(<FieldLabel htmlFor="opt">手机号</FieldLabel>);
+    expect(optionalLabel).not.toContain('data-required="true"');
+    expect(optionalLabel).not.toContain(">*</span>");
+    expect(optionalLabel).not.toContain("text-destructive");
+
+    const requiredTitle = renderToStaticMarkup(<FieldTitle required>归属部门</FieldTitle>);
+    expect(requiredTitle).toContain('data-required="true"');
+    expect(requiredTitle).toContain("text-destructive");
+  });
+
   it("renders Input, Textarea, and SelectTrigger outlined by default with optional filled variant", () => {
     const defaultInput = renderToStaticMarkup(<Input aria-label="name" />);
     expect(defaultInput).toContain("border-input");

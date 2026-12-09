@@ -72,9 +72,7 @@ export function HeaderNoticeBell() {
                 {unreadCount > 0 ? `${unreadCount} 条未读` : "全部已读"}
               </DictBadge>
             </div>
-            <SheetDescription>
-              管理员发布新公告后将通过 SSE 实时推送并自动点亮未读提醒。
-            </SheetDescription>
+            <SheetDescription>管理员发布新公告后将实时推送并自动点亮未读提醒。</SheetDescription>
           </SheetHeader>
 
           <div className="space-y-2 p-4">

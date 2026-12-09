@@ -134,7 +134,7 @@ function DepartmentsPage() {
     },
     {
       accessorKey: "path",
-      header: "组织路径 (ltree)",
+      header: "组织路径",
       enableSorting: false,
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">{row.original.path}</span>
@@ -211,12 +211,7 @@ function DepartmentsPage() {
           </Button>
         </Can>
       }
-      description={
-        <>
-          基于 PostgreSQL <code>ltree</code>{" "}
-          的无限级组织架构树，支持防循环原子移动与权限快照联动刷新。
-        </>
-      }
+      description="无限级组织架构树，支持防循环原子移动与权限快照联动刷新。"
       title="部门管理"
     >
       {departmentsQuery.isError ? (

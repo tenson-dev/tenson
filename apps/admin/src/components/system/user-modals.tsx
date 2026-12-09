@@ -10,7 +10,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldTitle,
+} from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
@@ -32,7 +38,12 @@ function toggleId(list: number[], id: number): number[] {
 }
 
 const createUserSchema = z.object({
-  username: z.string().trim().min(1, "请输入用户名").max(64, "用户名不能超过 64 个字符"),
+  username: z
+    .string()
+    .trim()
+    .min(3, "登录用户名至少 3 个字符")
+    .max(30, "登录用户名最多 30 个字符")
+    .regex(/^[a-zA-Z0-9_.-]+$/, "登录用户名仅允许字母、数字、下划线、点或连字符"),
   name: z.string().trim().min(1, "请输入姓名").max(100, "姓名不能超过 100 个字符"),
   email: z.string().trim().pipe(z.email("请输入有效的邮箱地址")),
   phone: z.string().trim().max(32, "手机号长度不能超过 32 个字符"),
@@ -143,15 +154,21 @@ function CreateUserDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-username">用户名</FieldLabel>
+                <FieldLabel htmlFor="user-create-username" required>
+                  登录用户名
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="user-create-username"
                   name={field.name}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如 zhangsan"
                   value={field.state.value}
                 />
+                <FieldDescription className="text-xs">
+                  用于登录，3-30 位字母、数字或 ._-，创建后不可修改
+                </FieldDescription>
                 {invalid ? (
                   <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
                 ) : null}
@@ -165,15 +182,19 @@ function CreateUserDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-name">姓名</FieldLabel>
+                <FieldLabel htmlFor="user-create-name" required>
+                  姓名
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="user-create-name"
                   name={field.name}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如 张三"
                   value={field.state.value}
                 />
+                <FieldDescription className="text-xs">系统内展示名称</FieldDescription>
                 {invalid ? (
                   <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
                 ) : null}
@@ -189,13 +210,16 @@ function CreateUserDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-email">邮箱</FieldLabel>
+                <FieldLabel htmlFor="user-create-email" required>
+                  邮箱
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="user-create-email"
                   name={field.name}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如 zhangsan@example.com"
                   type="email"
                   value={field.state.value}
                 />
@@ -212,7 +236,9 @@ function CreateUserDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-password">初始密码（至少 8 位）</FieldLabel>
+                <FieldLabel htmlFor="user-create-password" required>
+                  初始密码（至少 8 位）
+                </FieldLabel>
                 <PasswordInput
                   aria-invalid={invalid || undefined}
                   autoComplete="new-password"
@@ -235,9 +261,7 @@ function CreateUserDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="user-create-phone">
-                手机号（可选，AES-256-GCM 加密存储）
-              </FieldLabel>
+              <FieldLabel htmlFor="user-create-phone">手机号（可选）</FieldLabel>
               <Input
                 aria-invalid={invalid || undefined}
                 id="user-create-phone"
@@ -261,7 +285,7 @@ function CreateUserDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <div className="text-sm font-medium">归属部门（必选）</div>
+              <FieldTitle required>归属部门</FieldTitle>
               <DeptTreeSelect
                 mode="single"
                 nodes={deptTreeOptions}
@@ -279,7 +303,7 @@ function CreateUserDialogBody({
       <form.Field name="roleIds">
         {(field) => (
           <Field className="gap-1.5">
-            <div className="text-sm font-medium">分配角色（可多选）</div>
+            <FieldTitle>分配角色（可多选）</FieldTitle>
             <div className="flex flex-wrap gap-2 rounded-lg border p-3">
               {assignableRoles.map((role) => {
                 const checkboxId = `user-create-role-${role.id}`;
@@ -383,6 +407,7 @@ function EditUserDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-xl"
+      description={target.username ? `登录用户名：${target.username}（创建后不可修改）` : undefined}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
@@ -398,13 +423,16 @@ function EditUserDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-edit-name">姓名</FieldLabel>
+                <FieldLabel htmlFor="user-edit-name" required>
+                  姓名
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="user-edit-name"
                   name={field.name}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如 张三"
                   value={field.state.value}
                 />
                 {invalid ? (
@@ -420,13 +448,16 @@ function EditUserDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-edit-email">邮箱</FieldLabel>
+                <FieldLabel htmlFor="user-edit-email" required>
+                  邮箱
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="user-edit-email"
                   name={field.name}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
+                  placeholder="例如 zhangsan@example.com"
                   type="email"
                   value={field.state.value}
                 />
@@ -503,7 +534,7 @@ function EditUserDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <div className="text-sm font-medium">归属部门（调岗将即时刷新权限快照）</div>
+              <FieldTitle required>归属部门（调岗将即时刷新权限快照）</FieldTitle>
               <DeptTreeSelect
                 mode="single"
                 nodes={deptTreeOptions}
@@ -521,7 +552,7 @@ function EditUserDialogBody({
       <form.Field name="roleIds">
         {(field) => (
           <Field className="gap-1.5">
-            <div className="text-sm font-medium">分配角色</div>
+            <FieldTitle>分配角色</FieldTitle>
             <div className="flex flex-wrap gap-2 rounded-lg border p-3">
               {assignableRoles.map((role) => {
                 const checkboxId = `user-edit-role-${role.id}`;
@@ -604,7 +635,9 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="user-reset-password">新密码（至少 8 位）</FieldLabel>
+              <FieldLabel htmlFor="user-reset-password" required>
+                新密码（至少 8 位）
+              </FieldLabel>
               <PasswordInput
                 aria-invalid={invalid || undefined}
                 autoComplete="new-password"

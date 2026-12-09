@@ -13,6 +13,8 @@
 - **圆角一致性**：直接使用 `@workspace/ui` 默认圆角阶梯（控件 `rounded-lg`，卡片/浮层容器 `rounded-xl`，状态徽章 `rounded-full`），不在调用处重复覆写 `rounded-lg`，禁止使用 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`。
 - **无障碍绑定**：每个 `@workspace/ui` `Checkbox` 显式传入 `id`，外层 `<label>` 配对 `htmlFor`，满足 `jsx-a11y(label-has-associated-control)`；仅含按钮或进度条的 `TableCell` 保留 `aria-label`；禁止嵌套交互元素（导航样式按钮用 `<Link className={buttonVariants(...)}>`，不用 `<Link><Button>`）。
 - **Select SSR 标签解析**：使用 `@workspace/ui/components/select` 时，向 `<Select items={...}>` 传入可变数组 `Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正确显示选中标签。
+- **表单必填标识统一**：所有表单必填项统一使用 `<FieldLabel required>` 或 `<FieldTitle required>`（在标签右侧渲染统一红色 `*`），禁止在标签文本中手写 `*` 或 `（必选）`。
+- **业务文案去技术实现化**：面向业务操作者的表单标签、说明、提示与弹窗文案不暴露底层加密算法（如 `AES-256-GCM`）、存储引擎/扩展（如 `PostgreSQL`、`ltree`、`Redis`）、队列/推送协议（如 `BullMQ`、`SSE`）或内部缓存 Key（如 `dict:type:*`）；仅在本身面向运维的监控页面（如缓存监控、健康检查状态）或行业标准输入格式（如 `Cron 表达式`）中保留对应技术名词。
 
 ## 共享抽象复用清单（先复用再新建）
 

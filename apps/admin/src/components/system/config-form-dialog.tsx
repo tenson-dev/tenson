@@ -69,7 +69,7 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
             }),
           {
             fallbackError: "更新系统参数失败",
-            successMessage: "系统参数已更新，对应 Redis 缓存已刷新",
+            successMessage: "系统参数已更新，缓存已同步刷新",
             invalidateKeys: INVALIDATE_SCOPES.configs,
             onSuccess: () => onOpenChange(false),
           },
@@ -103,7 +103,7 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
       description={
         isLockedBuiltin
           ? "内置系统参数仅允许修改参数名称、参数值与备注，参数键和内置标识受保护不可变更。"
-          : "维护运行期全局参数；提交后对应 Redis 缓存将立即失效。"
+          : "维护运行期全局参数；提交后变更将即时生效。"
       }
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
@@ -117,8 +117,8 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="cfg-key">
-                参数键 (configKey) *
+              <FieldLabel className="text-xs" htmlFor="cfg-key" required>
+                参数键 (configKey)
               </FieldLabel>
               <Input
                 aria-invalid={invalid || undefined}
@@ -145,8 +145,8 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="cfg-name">
-                参数名称 *
+              <FieldLabel className="text-xs" htmlFor="cfg-name" required>
+                参数名称
               </FieldLabel>
               <Input
                 aria-invalid={invalid || undefined}

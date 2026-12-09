@@ -108,7 +108,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
             }),
           {
             fallbackError: "更新字典失败",
-            successMessage: "字典已更新，对应 Redis 缓存已刷新",
+            successMessage: "字典已更新，缓存已同步刷新",
             invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
             onSuccess: () => onOpenChange(false),
           },
@@ -156,7 +156,9 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-type-code">字典编码</FieldLabel>
+                <FieldLabel htmlFor="dict-type-code" required>
+                  字典编码
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   className="font-mono"
@@ -182,7 +184,9 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-type-name">字典名称</FieldLabel>
+                <FieldLabel htmlFor="dict-type-name" required>
+                  字典名称
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="dict-type-name"
@@ -204,7 +208,9 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       <form.Field name="status">
         {(field) => (
           <Field className="gap-1.5">
-            <FieldLabel htmlFor="dict-type-status">状态</FieldLabel>
+            <FieldLabel htmlFor="dict-type-status" required>
+              状态
+            </FieldLabel>
             <Select<"active" | "disabled">
               items={STATUS_SELECT_ITEMS}
               onValueChange={(next) => {
@@ -366,7 +372,9 @@ function DictItemFormDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-item-label">显示标签</FieldLabel>
+                <FieldLabel htmlFor="dict-item-label" required>
+                  显示标签
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="dict-item-label"
@@ -389,7 +397,9 @@ function DictItemFormDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-item-value">字典值</FieldLabel>
+                <FieldLabel htmlFor="dict-item-value" required>
+                  字典值
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   className="font-mono"
@@ -413,7 +423,9 @@ function DictItemFormDialogBody({
         <form.Field name="tagVariant">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-variant">标签样式</FieldLabel>
+              <FieldLabel htmlFor="dict-item-variant" required>
+                标签样式
+              </FieldLabel>
               <Select<DictTagVariant>
                 items={TAG_VARIANT_SELECT_ITEMS}
                 onValueChange={(next) => {
@@ -475,7 +487,9 @@ function DictItemFormDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-status">状态</FieldLabel>
+              <FieldLabel htmlFor="dict-item-status" required>
+                状态
+              </FieldLabel>
               <Select<"active" | "disabled">
                 items={STATUS_SELECT_ITEMS}
                 onValueChange={(next) => {

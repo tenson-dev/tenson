@@ -19,6 +19,7 @@
 - **Select 可变选项类型**：`@ui-sdk/core` 的 `Select` `items` 类型为可变数组 `ListData<T>`，封装或调用时传入 `Array<{ value, label }>`，避免 `as const` 只读元组触发 `TS4104`。
 - **日期控件封装**：日历与日期选择统一基于 `@ui-sdk/react/calendar`、`@ui-sdk/react/date-input`、`@ui-sdk/react/date-picker`；范围选择走原生 `mode="range"`，不拼装双输入框。
 - **表格操作列组件**：`DataTableRowActions` 通过 `useOptionalDataTable` 在无 `DataTableProvider` 时回退到 `DATA_TABLE_LABELS.zh`，使其同时适配 `<DataTable>` 与独立 `<Table>`。
+- **表单必填标识**：`FieldLabel` 与 `FieldTitle`（`src/components/field.tsx`）提供统一的 `required?: boolean` 属性，在标签右侧渲染 `aria-hidden` 红色 `*` 并附带 `data-required="true"`，消费端直接传 `required` 而非手写星号。
 
 ## 测试约定
 

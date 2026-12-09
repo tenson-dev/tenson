@@ -95,7 +95,7 @@ function DictionariesPage() {
   const handleRefreshCache = async () => {
     await refreshAction.run((api) => api.POST("/api/dictionaries/refresh-cache"), {
       fallbackError: "刷新字典缓存失败",
-      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条 Redis 字典缓存`,
+      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条字典缓存`,
       invalidateKeys: INVALIDATE_SCOPES.dictionaryLookup,
     });
   };
@@ -130,11 +130,7 @@ function DictionariesPage() {
           </Can>
         </>
       }
-      description={
-        <>
-          统一管理系统枚举分类与状态标签，写操作自动精准失效 Redis <code>dict:type:*</code> 缓存。
-        </>
-      }
+      description="统一管理系统枚举分类与状态标签，写操作自动刷新缓存并即时生效。"
       title="数据字典"
     >
       <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">

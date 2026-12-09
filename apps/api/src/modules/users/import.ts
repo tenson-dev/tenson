@@ -84,7 +84,7 @@ export const USER_IMPORT_COLUMNS: readonly ExcelImportColumnSpec[] = [
     required: false,
     width: 18,
     example: "13800138000",
-    description: "联系手机号（选填，7-20 位数字，支持国际区号 +，落库自动 AES-GCM 加密）",
+    description: "联系手机号（选填，7-20 位数字，支持国际区号 +，自动加密存储）",
     textFormat: true,
   },
   {

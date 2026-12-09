@@ -132,7 +132,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           {
             ...actionOptions,
             fallbackError: "更新定时任务失败",
-            successMessage: "定时任务已更新并同步至 BullMQ 调度器",
+            successMessage: "定时任务已更新并同步至任务调度器",
           },
         );
         return;
@@ -207,7 +207,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   return (
     <FormDialog
       contentClassName="sm:max-w-2xl"
-      description="仅允许选择后端白名单注册的处理器；保存后无需重启服务即可实时同步至 BullMQ 调度器。"
+      description="仅允许选择白名单注册的处理器；保存后无需重启服务即可实时生效。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
@@ -222,8 +222,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel className="text-xs" htmlFor="job-name">
-                  任务名称 *
+                <FieldLabel className="text-xs" htmlFor="job-name" required>
+                  任务名称
                 </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
@@ -249,8 +249,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel className="text-xs" htmlFor="job-group">
-                  任务分组 *
+                <FieldLabel className="text-xs" htmlFor="job-group" required>
+                  任务分组
                 </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
@@ -273,8 +273,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
       </div>
 
       <Field className="gap-1.5">
-        <FieldLabel className="text-xs" htmlFor="job-handler">
-          白名单处理器 *
+        <FieldLabel className="text-xs" htmlFor="job-handler" required>
+          白名单处理器
         </FieldLabel>
         <Select
           items={handlerSelectItems}
@@ -303,8 +303,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           return (
             <Field className="gap-2" data-invalid={invalid || undefined}>
               <div className="flex items-center justify-between gap-2">
-                <FieldLabel className="text-xs" htmlFor="job-cron">
-                  Cron 表达式（UTC）*
+                <FieldLabel className="text-xs" htmlFor="job-cron" required>
+                  Cron 表达式（UTC）
                 </FieldLabel>
                 {trimmedCron && cronPreview ? (
                   <DictBadge variant={cronPreview.valid ? "success" : "destructive"}>

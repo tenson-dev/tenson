@@ -24,7 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { z } from "zod";
@@ -130,8 +130,8 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel className="text-xs" htmlFor="notice-title">
-                  标题 *
+                <FieldLabel className="text-xs" htmlFor="notice-title" required>
+                  标题
                 </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
@@ -154,8 +154,8 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
         <form.Field name="noticeType">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel className="text-xs" htmlFor="notice-type">
-                公告类型 *
+              <FieldLabel className="text-xs" htmlFor="notice-type" required>
+                公告类型
               </FieldLabel>
               <DictSelect
                 code={DICT_CODES.NOTICE_TYPE}
@@ -177,7 +177,9 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <span className="text-xs font-medium">公告正文</span>
+              <FieldTitle className="text-xs" required>
+                公告正文
+              </FieldTitle>
               <RichTextEditor
                 disabled={action.pending}
                 label="公告正文富文本编辑器"

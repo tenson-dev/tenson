@@ -196,7 +196,9 @@ function RoleFormDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="role-code">角色编码</FieldLabel>
+                <FieldLabel htmlFor="role-code" required>
+                  角色编码
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   disabled={Boolean(editingRole)}
@@ -220,7 +222,9 @@ function RoleFormDialogBody({
             const invalid = isFieldInvalid(field.state.meta);
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="role-name">角色名称</FieldLabel>
+                <FieldLabel htmlFor="role-name" required>
+                  角色名称
+                </FieldLabel>
                 <Input
                   aria-invalid={invalid || undefined}
                   id="role-name"
@@ -243,7 +247,9 @@ function RoleFormDialogBody({
         <form.Field name="dataScope">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="role-datascope">数据范围 (Data Scope)</FieldLabel>
+              <FieldLabel htmlFor="role-datascope" required>
+                数据范围 (Data Scope)
+              </FieldLabel>
               <Select<DataScope>
                 items={DATA_SCOPE_SELECT_ITEMS}
                 onValueChange={(next) => {
@@ -269,7 +275,9 @@ function RoleFormDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="role-status">状态</FieldLabel>
+              <FieldLabel htmlFor="role-status" required>
+                状态
+              </FieldLabel>
               <DictSelect
                 code={DICT_CODES.COMMON_STATUS}
                 id="role-status"

@@ -111,8 +111,8 @@ function ScheduledJobsPage() {
         fallbackError: "切换定时任务状态失败",
         successMessage:
           nextStatus === SCHEDULED_JOB_STATUSES.ENABLED
-            ? `已恢复定时任务「${job.name}」并同步至 BullMQ 调度器`
-            : `已暂停定时任务「${job.name}」并从 BullMQ 调度器移除`,
+            ? `已恢复定时任务「${job.name}」并同步至任务调度器`
+            : `已暂停定时任务「${job.name}」并从任务调度器移除`,
         invalidateKeys: INVALIDATE_SCOPES.jobs,
       },
     );
@@ -318,7 +318,7 @@ function ScheduledJobsPage() {
           </Can>
         </>
       }
-      description="基于 BullMQ Job Scheduler 实现多副本防重调度；仅允许执行后端显式注册的白名单处理器。"
+      description="支持多副本防重调度；仅允许执行已注册的白名单处理器。"
       title="定时任务"
     >
       <ServerDataTable
@@ -378,7 +378,7 @@ function ScheduledJobsPage() {
         description={(action) =>
           action.kind === "run"
             ? `确定立即手动触发一次定时任务「${action.job.name}」(${action.job.handlerKey}) 吗？本次执行将标记为手动触发并写入任务日志。`
-            : `确定删除定时任务「${action.job.name}」吗？删除后将立即从 BullMQ 调度器移除且不可恢复。`
+            : `确定删除定时任务「${action.job.name}」吗？删除后将立即停止调度且不可恢复。`
         }
         onConfirm={(action, run) => {
           if (action.kind === "run") {

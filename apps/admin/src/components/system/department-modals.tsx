@@ -2,7 +2,7 @@ import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES, isLtreeDescendantOrEqual } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import { useMemo } from "react";
@@ -102,7 +102,7 @@ function CreateDepartmentDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-lg"
-      description="选择上级部门并填写名称，系统将自动计算并写入 ltree 组织路径。"
+      description="选择上级部门并填写名称，系统将自动维护组织层级路径。"
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
@@ -116,7 +116,7 @@ function CreateDepartmentDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <div className="text-sm font-medium">上级部门</div>
+              <FieldTitle required>上级部门</FieldTitle>
               <DeptTreeSelect
                 mode="single"
                 nodes={treeOptions}
@@ -136,7 +136,9 @@ function CreateDepartmentDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="dept-create-name">部门名称</FieldLabel>
+              <FieldLabel htmlFor="dept-create-name" required>
+                部门名称
+              </FieldLabel>
               <Input
                 aria-invalid={invalid || undefined}
                 id="dept-create-name"
@@ -243,7 +245,9 @@ function EditDepartmentDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="dept-edit-name">部门名称</FieldLabel>
+              <FieldLabel htmlFor="dept-edit-name" required>
+                部门名称
+              </FieldLabel>
               <Input
                 aria-invalid={invalid || undefined}
                 id="dept-edit-name"
@@ -282,7 +286,9 @@ function EditDepartmentDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dept-edit-status">状态</FieldLabel>
+              <FieldLabel htmlFor="dept-edit-status" required>
+                状态
+              </FieldLabel>
               <DictSelect
                 className="text-sm"
                 code={DICT_CODES.COMMON_STATUS}

@@ -55,7 +55,7 @@ function DashboardHomePage() {
         <div className="space-y-1">
           <h1 className="text-lg font-semibold tracking-tight">当前会话与权限快照</h1>
           <p className="text-xs text-muted-foreground">
-            身份会话与授权快照解耦托管在 Redis，权限变更无需重新登录即刻生效。
+            身份会话与权限快照独立维护，权限变更无需重新登录即可生效。
           </p>
         </div>
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
