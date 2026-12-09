@@ -24,7 +24,7 @@ import {
 import { createUserExportDefinition } from "../modules/users/export";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
-import { logger } from "./logger";
+import { logger } from "./observability";
 
 export interface StartBackgroundWorkersOptions {
   readonly logPrefix?: string;

@@ -1,3 +1,5 @@
+import ts from "typescript";
+
 export interface WiringContext {
   readonly kebabSingular: string;
   readonly kebabPlural: string;
@@ -18,82 +20,166 @@ export interface WiringContext {
   readonly newRowTypeName: string;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function parseTsSource(source: string, fileName = "target.ts"): ts.SourceFile {
+  return ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true);
+}
+
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isParenthesizedExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function findVariableInitializer(sourceFile: ts.SourceFile, name: string): ts.Expression | null {
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer) {
+        return unwrapExpression(decl.initializer);
+      }
+    }
+  }
+  return null;
+}
+
+function getPropertyKeyText(name: ts.PropertyName): string | null {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
+    return name.text;
+  }
+  return null;
+}
+
+function findObjectLiteralProperty(
+  obj: ts.ObjectLiteralExpression,
+  key: string,
+): ts.PropertyAssignment | null {
+  for (const prop of obj.properties) {
+    if (ts.isPropertyAssignment(prop) && getPropertyKeyText(prop.name) === key) {
+      return prop;
+    }
+  }
+  return null;
+}
+
+function insertBeforeClosingToken(source: string, closePos: number, insertion: string): string {
+  const before = source.slice(0, closePos);
+  const needsLeadingNewline = before.length > 0 && !before.endsWith("\n");
+  const normalized = insertion.endsWith("\n") ? insertion : `${insertion}\n`;
+  return `${before}${needsLeadingNewline ? "\n" : ""}${normalized}${source.slice(closePos)}`;
 }
 
 export function wireSchemaIndex(source: string, ctx: WiringContext): string {
-  const importPathPattern = new RegExp(`["']\\./${escapeRegExp(ctx.kebabPlural)}["']`);
-  if (importPathPattern.test(source)) {
-    return source;
+  const sourceFile = parseTsSource(source, "packages/db/src/schema/index.ts");
+  const targetModule = `./${ctx.kebabPlural}`;
+
+  for (const stmt of sourceFile.statements) {
+    if (
+      ts.isExportDeclaration(stmt) &&
+      stmt.moduleSpecifier &&
+      ts.isStringLiteral(stmt.moduleSpecifier) &&
+      stmt.moduleSpecifier.text === targetModule
+    ) {
+      return source;
+    }
   }
 
-  const line = `export { ${ctx.tableExport}, type ${ctx.newRowTypeName}, type ${ctx.rowTypeName} } from "./${ctx.kebabPlural}";`;
-  const trimmed = source.trimEnd();
-  return `${trimmed}\n${line}\n`;
+  const line = `export { ${ctx.tableExport}, type ${ctx.newRowTypeName}, type ${ctx.rowTypeName} } from "${targetModule}";`;
+  return `${source.trimEnd()}\n${line}\n`;
 }
 
 export function wirePermissionsFile(source: string, ctx: WiringContext): string {
   let next = source;
 
-  // 1. Wire PERMISSIONS constants
-  const permAnchor = "} as const;\n\nexport type PermissionCode";
-  const permEndIdx = next.indexOf(permAnchor);
-  if (permEndIdx === -1) {
-    throw new Error(
-      "Could not locate PERMISSIONS closing anchor in packages/shared/src/permissions.ts",
-    );
-  }
+  // 1. Wire PERMISSIONS constants via AST object literal
+  {
+    const sf = parseTsSource(next, "packages/shared/src/permissions.ts");
+    const permInit = findVariableInitializer(sf, "PERMISSIONS");
+    if (!permInit || !ts.isObjectLiteralExpression(permInit)) {
+      throw new Error("Could not locate PERMISSIONS object in packages/shared/src/permissions.ts");
+    }
 
-  const permBlock = next.slice(0, permEndIdx);
-  const permAdditions: string[] = [];
+    const existingKeys = new Set<string>();
+    for (const prop of permInit.properties) {
+      if (ts.isPropertyAssignment(prop)) {
+        const key = getPropertyKeyText(prop.name);
+        if (key) existingKeys.add(key);
+      }
+    }
 
-  if (!new RegExp(`\\b${escapeRegExp(ctx.groupUpper)}\\s*:`).test(permBlock)) {
-    permAdditions.push(`  ${ctx.groupUpper}: "${ctx.group}",`);
-  }
+    const additions: string[] = [];
+    if (!existingKeys.has(ctx.groupUpper)) {
+      additions.push(`  ${ctx.groupUpper}: "${ctx.group}",`);
+    }
+    const permEntries: Array<[string, string]> = [
+      [`${ctx.permissionConstBase}_LIST`, `${ctx.permissionPrefix}:list`],
+      [`${ctx.permissionConstBase}_CREATE`, `${ctx.permissionPrefix}:create`],
+      [`${ctx.permissionConstBase}_UPDATE`, `${ctx.permissionPrefix}:update`],
+      [`${ctx.permissionConstBase}_DELETE`, `${ctx.permissionPrefix}:delete`],
+    ];
+    for (const [key, value] of permEntries) {
+      if (!existingKeys.has(key)) {
+        additions.push(`  ${key}: "${value}",`);
+      }
+    }
 
-  const permEntries: Array<[string, string]> = [
-    [`${ctx.permissionConstBase}_LIST`, `${ctx.permissionPrefix}:list`],
-    [`${ctx.permissionConstBase}_CREATE`, `${ctx.permissionPrefix}:create`],
-    [`${ctx.permissionConstBase}_UPDATE`, `${ctx.permissionPrefix}:update`],
-    [`${ctx.permissionConstBase}_DELETE`, `${ctx.permissionPrefix}:delete`],
-  ];
-
-  for (const [key, value] of permEntries) {
-    if (!new RegExp(`\\b${escapeRegExp(key)}\\s*:`).test(permBlock)) {
-      permAdditions.push(`  ${key}: "${value}",`);
+    if (additions.length > 0) {
+      next = insertBeforeClosingToken(next, permInit.getEnd() - 1, additions.join("\n"));
     }
   }
 
-  if (permAdditions.length > 0) {
-    const insertStr = `\n${permAdditions.join("\n")}\n`;
-    next = `${next.slice(0, permEndIdx)}${insertStr}${next.slice(permEndIdx)}`;
-  }
+  // 2. Wire PERMISSION_CATALOG (parent DIR before child MENU & ACTION, grouped per DIR) via AST array
+  {
+    const sf = parseTsSource(next, "packages/shared/src/permissions.ts");
+    const catalogInit = findVariableInitializer(sf, "PERMISSION_CATALOG");
+    if (!catalogInit || !ts.isArrayLiteralExpression(catalogInit)) {
+      throw new Error(
+        "Could not locate PERMISSION_CATALOG array in packages/shared/src/permissions.ts",
+      );
+    }
 
-  // 2. Wire PERMISSION_CATALOG (parent DIR before child MENU & ACTION, grouped per DIR)
-  const catalogStartMarker =
-    "export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [";
-  const catalogEndMarker = "] as const;\n\nexport interface AuditActionModuleOption";
-  const catalogStartIdx = next.indexOf(catalogStartMarker);
-  const catalogEndIdx = next.indexOf(catalogEndMarker);
+    interface CatalogNodeInfo {
+      readonly node: ts.ObjectLiteralExpression;
+      readonly codeExpr: string;
+      readonly parentCodeExpr: string;
+      readonly typeExpr: string;
+      readonly sortOrder: number;
+    }
 
-  if (catalogStartIdx === -1 || catalogEndIdx === -1) {
-    throw new Error(
-      "Could not locate PERMISSION_CATALOG block in packages/shared/src/permissions.ts",
-    );
-  }
+    const entries: CatalogNodeInfo[] = [];
+    for (const elem of catalogInit.elements) {
+      if (!ts.isObjectLiteralExpression(elem)) continue;
+      const codeProp = findObjectLiteralProperty(elem, "code");
+      const parentProp = findObjectLiteralProperty(elem, "parentCode");
+      const typeProp = findObjectLiteralProperty(elem, "type");
+      const sortProp = findObjectLiteralProperty(elem, "sortOrder");
+      const sortNum =
+        sortProp && ts.isNumericLiteral(unwrapExpression(sortProp.initializer))
+          ? Number((unwrapExpression(sortProp.initializer) as ts.NumericLiteral).text)
+          : 0;
+      entries.push({
+        node: elem,
+        codeExpr: codeProp ? codeProp.initializer.getText(sf).trim() : "",
+        parentCodeExpr: parentProp ? parentProp.initializer.getText(sf).trim() : "",
+        typeExpr: typeProp ? typeProp.initializer.getText(sf).trim() : "",
+        sortOrder: sortNum,
+      });
+    }
 
-  const catalogBody = next.slice(catalogStartIdx, catalogEndIdx);
-  const dirCodePattern = new RegExp(`code:\\s*PERMISSIONS\\.${escapeRegExp(ctx.groupUpper)}\\b`);
-  const hasDirEntry = dirCodePattern.test(catalogBody);
-  const hasListEntry = new RegExp(
-    `code:\\s*PERMISSIONS\\.${escapeRegExp(ctx.permissionConstBase)}_LIST\\b`,
-  ).test(catalogBody);
+    const groupCodeExpr = `PERMISSIONS.${ctx.groupUpper}`;
+    const listCodeExpr = `PERMISSIONS.${ctx.permissionConstBase}_LIST`;
+    const existingCodes = new Set(entries.map((entry) => entry.codeExpr));
+    const dirIndex = entries.findIndex((entry) => entry.codeExpr === groupCodeExpr);
 
-  const buildMenuAndActions = (menuSortOrder: number): string => {
-    const entries: string[] = [];
-    if (!hasListEntry) {
-      entries.push(`  {
+    const buildMenuAndActions = (menuSortOrder: number): string => {
+      const blocks: string[] = [];
+      if (!existingCodes.has(listCodeExpr)) {
+        blocks.push(`  {
     code: PERMISSIONS.${ctx.permissionConstBase}_LIST,
     parentCode: PERMISSIONS.${ctx.groupUpper},
     name: "${ctx.label}",
@@ -102,16 +188,16 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
     icon: "layers",
     sortOrder: ${menuSortOrder},
   },`);
-    }
-    const actionSpecs: Array<[string, string, number]> = [
-      ["CREATE", `新增${ctx.label}`, 10],
-      ["UPDATE", `编辑${ctx.label}`, 20],
-      ["DELETE", `删除${ctx.label}`, 30],
-    ];
-    for (const [suffix, actionName, sortOrder] of actionSpecs) {
-      const codeKey = `${ctx.permissionConstBase}_${suffix}`;
-      if (!new RegExp(`code:\\s*PERMISSIONS\\.${escapeRegExp(codeKey)}\\b`).test(catalogBody)) {
-        entries.push(`  {
+      }
+      const actionSpecs: Array<[string, string, number]> = [
+        ["CREATE", `新增${ctx.label}`, 10],
+        ["UPDATE", `编辑${ctx.label}`, 20],
+        ["DELETE", `删除${ctx.label}`, 30],
+      ];
+      for (const [suffix, actionName, sortOrder] of actionSpecs) {
+        const codeKey = `${ctx.permissionConstBase}_${suffix}`;
+        if (!existingCodes.has(`PERMISSIONS.${codeKey}`)) {
+          blocks.push(`  {
     code: PERMISSIONS.${codeKey},
     parentCode: PERMISSIONS.${ctx.permissionConstBase}_LIST,
     name: "${actionName}",
@@ -120,92 +206,70 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
     icon: null,
     sortOrder: ${sortOrder},
   },`);
+        }
       }
-    }
-    return entries.join("\n");
-  };
+      return blocks.join("\n");
+    };
 
-  if (!hasDirEntry) {
-    // New DIR group: compute max sortOrder across existing DIR entries and append at end of catalog
-    const dirSortMatches = Array.from(
-      catalogBody.matchAll(/type:\s*PERMISSION_TYPES\.DIR[\s\S]*?sortOrder:\s*(\d+)/g),
-    );
-    const maxDirSort = dirSortMatches.reduce(
-      (max, match) => Math.max(max, Number(match[1] ?? 0)),
-      0,
-    );
-    const nextDirSort = maxDirSort + 10;
-
-    const dirBlock = `  {
+    if (dirIndex === -1) {
+      const maxDirSort = entries
+        .filter((entry) => entry.typeExpr === "PERMISSION_TYPES.DIR")
+        .reduce((max, entry) => Math.max(max, entry.sortOrder), 0);
+      const dirBlock = `  {
     code: PERMISSIONS.${ctx.groupUpper},
     parentCode: null,
     name: "${ctx.groupLabel}",
     type: PERMISSION_TYPES.DIR,
     routeKey: "/${ctx.group}",
     icon: "folder",
-    sortOrder: ${nextDirSort},
+    sortOrder: ${maxDirSort + 10},
   },`;
-    const childrenBlock = buildMenuAndActions(10);
-    const blockToInsert = childrenBlock ? `${dirBlock}\n${childrenBlock}\n` : `${dirBlock}\n`;
+      const childrenBlock = buildMenuAndActions(10);
+      const blockToInsert = childrenBlock ? `${dirBlock}\n${childrenBlock}` : dirBlock;
+      next = insertBeforeClosingToken(next, catalogInit.getEnd() - 1, blockToInsert);
+    } else {
+      const nextDirEntry = entries
+        .slice(dirIndex + 1)
+        .find((entry) => entry.typeExpr === "PERMISSION_TYPES.DIR");
 
-    next = `${next.slice(0, catalogEndIdx)}${blockToInsert}${next.slice(catalogEndIdx)}`;
-  } else {
-    // Existing DIR group: insert right before the next DIR entry (or end of catalog) to stay aligned with ADMIN_MENU_TREE
-    const dirMatch = dirCodePattern.exec(catalogBody);
-    const dirPosInFile = catalogStartIdx + (dirMatch?.index ?? 0);
+      const groupEntries = nextDirEntry
+        ? entries.slice(dirIndex, entries.indexOf(nextDirEntry))
+        : entries.slice(dirIndex);
+      const maxChildSort = groupEntries
+        .filter((entry) => entry.parentCodeExpr === groupCodeExpr)
+        .reduce((max, entry) => Math.max(max, entry.sortOrder), 0);
 
-    // Search forward from dirPosInFile for the next DIR entry's opening "  {"
-    const afterDirText = next.slice(dirPosInFile, catalogEndIdx);
-    const currentDirEndMatch = /type:\s*PERMISSION_TYPES\.DIR/.exec(afterDirText);
-    const searchFrom =
-      dirPosInFile +
-      (currentDirEndMatch ? currentDirEndMatch.index + currentDirEndMatch[0].length : 0);
-    const remainingText = next.slice(searchFrom, catalogEndIdx);
-    const nextDirTypeMatch = /type:\s*PERMISSION_TYPES\.DIR/.exec(remainingText);
-
-    let insertPos = catalogEndIdx;
-    if (nextDirTypeMatch) {
-      const nextDirTypeAbs = searchFrom + nextDirTypeMatch.index;
-      const beforeNextDir = next.slice(0, nextDirTypeAbs);
-      const lastObjOpen = beforeNextDir.lastIndexOf("\n  {");
-      if (lastObjOpen !== -1) {
-        insertPos = lastObjOpen + 1;
+      const childrenBlock = buildMenuAndActions(maxChildSort + 10);
+      if (childrenBlock.length > 0) {
+        if (nextDirEntry) {
+          const lineStart = next.lastIndexOf("\n", nextDirEntry.node.getStart(sf));
+          const insertPos = lineStart === -1 ? nextDirEntry.node.getStart(sf) : lineStart + 1;
+          next = `${next.slice(0, insertPos)}${childrenBlock}\n${next.slice(insertPos)}`;
+        } else {
+          next = insertBeforeClosingToken(next, catalogInit.getEnd() - 1, childrenBlock);
+        }
       }
-    }
-
-    const groupSlice = next.slice(dirPosInFile, insertPos);
-    const childSortMatches = Array.from(
-      groupSlice.matchAll(
-        new RegExp(
-          `parentCode:\\s*PERMISSIONS\\.${escapeRegExp(ctx.groupUpper)}[\\s\\S]*?sortOrder:\\s*(\\d+)`,
-          "g",
-        ),
-      ),
-    );
-    const maxChildSort = childSortMatches.reduce(
-      (max, match) => Math.max(max, Number(match[1] ?? 0)),
-      0,
-    );
-
-    const childrenBlock = buildMenuAndActions(maxChildSort + 10);
-    if (childrenBlock.length > 0) {
-      next = `${next.slice(0, insertPos)}${childrenBlock}\n${next.slice(insertPos)}`;
     }
   }
 
-  // 3. Wire AUDIT_ACTION_MODULES
-  const auditStartMarker =
-    "export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [";
-  const auditStartIdx = next.indexOf(auditStartMarker);
-  if (auditStartIdx !== -1) {
-    const auditEndAnchor = "] as const;\n\nexport type PermissionCheckMode";
-    const auditEndIdx = next.indexOf(auditEndAnchor, auditStartIdx);
-    if (auditEndIdx !== -1) {
-      const auditSlice = next.slice(auditStartIdx, auditEndIdx);
+  // 3. Wire AUDIT_ACTION_MODULES via AST array
+  {
+    const sf = parseTsSource(next, "packages/shared/src/permissions.ts");
+    const auditInit = findVariableInitializer(sf, "AUDIT_ACTION_MODULES");
+    if (auditInit && ts.isArrayLiteralExpression(auditInit)) {
       const auditPrefix = `${ctx.permissionPrefix}:`;
-      if (!auditSlice.includes(`"${auditPrefix}"`)) {
-        const entry = `  { label: "${ctx.label}", value: "${auditPrefix}" },\n`;
-        next = `${next.slice(0, auditEndIdx)}${entry}${next.slice(auditEndIdx)}`;
+      const alreadyPresent = auditInit.elements.some((elem) => {
+        if (!ts.isObjectLiteralExpression(elem)) return false;
+        const valProp = findObjectLiteralProperty(elem, "value");
+        const valExpr = valProp ? unwrapExpression(valProp.initializer) : null;
+        return Boolean(valExpr && ts.isStringLiteral(valExpr) && valExpr.text === auditPrefix);
+      });
+      if (!alreadyPresent) {
+        next = insertBeforeClosingToken(
+          next,
+          auditInit.getEnd() - 1,
+          `  { label: "${ctx.label}", value: "${auditPrefix}" },`,
+        );
       }
     }
   }
@@ -216,29 +280,46 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
 export function wireApiAppFile(source: string, ctx: WiringContext): string {
   let next = source;
   const routeFactory = `create${ctx.pascalPlural}Route`;
-  const importLine = `import { ${routeFactory} } from "./modules/${ctx.kebabPlural}/route";`;
+  const moduleSpecifier = `./modules/${ctx.kebabPlural}/route`;
 
-  if (!next.includes(`./modules/${ctx.kebabPlural}/route`)) {
-    const anchor = "\nexport interface AppDeps {";
-    const anchorIdx = next.indexOf(anchor);
-    if (anchorIdx === -1) {
-      throw new Error("Could not locate AppDeps anchor in apps/api/src/app.ts");
+  // 1. Add route import after the last top-level import declaration
+  {
+    const sf = parseTsSource(next, "apps/api/src/app.ts");
+    const imports = sf.statements.filter(ts.isImportDeclaration);
+    const hasImport = imports.some(
+      (decl) =>
+        ts.isStringLiteral(decl.moduleSpecifier) && decl.moduleSpecifier.text === moduleSpecifier,
+    );
+
+    if (!hasImport) {
+      const lastImport = imports[imports.length - 1];
+      if (!lastImport) {
+        throw new Error("Could not locate import declarations in apps/api/src/app.ts");
+      }
+      const importLine = `import { ${routeFactory} } from "${moduleSpecifier}";`;
+      const insertPos = lastImport.getEnd();
+      next = `${next.slice(0, insertPos)}\n${importLine}${next.slice(insertPos)}`;
     }
-    next = `${next.slice(0, anchorIdx)}\n${importLine}${next.slice(anchorIdx)}`;
   }
 
-  const mountCall = `  app.route("/", ${routeFactory}(runtime));`;
-  if (!next.includes(`${routeFactory}(runtime)`)) {
-    const mountFnStart = next.indexOf("function mountOpenApiRoutes(");
-    if (mountFnStart === -1) {
+  // 2. Append `app.route("/", createXxxRoute(runtime));` before closing brace of `mountOpenApiRoutes`
+  {
+    const sf = parseTsSource(next, "apps/api/src/app.ts");
+    const mountFn = sf.statements.find(
+      (stmt): stmt is ts.FunctionDeclaration =>
+        ts.isFunctionDeclaration(stmt) && stmt.name?.text === "mountOpenApiRoutes",
+    );
+    if (!mountFn?.body) {
       throw new Error("Could not locate mountOpenApiRoutes in apps/api/src/app.ts");
     }
-    const mountFnEndAnchor = "\n}\n\nexport function createAppWithRuntime(";
-    const mountFnEndIdx = next.indexOf(mountFnEndAnchor, mountFnStart);
-    if (mountFnEndIdx === -1) {
-      throw new Error("Could not locate end of mountOpenApiRoutes in apps/api/src/app.ts");
+    const bodyText = mountFn.body.getText(sf);
+    if (!bodyText.includes(`${routeFactory}(runtime)`)) {
+      next = insertBeforeClosingToken(
+        next,
+        mountFn.body.getEnd() - 1,
+        `  app.route("/", ${routeFactory}(runtime));`,
+      );
     }
-    next = `${next.slice(0, mountFnEndIdx)}\n${mountCall}${next.slice(mountFnEndIdx)}`;
   }
 
   return next;
@@ -248,60 +329,72 @@ export function wireAdminMenuFile(source: string, ctx: WiringContext): string {
   let next = source;
   const iconName = "Layers01Icon";
 
-  // 1. Ensure Layers01Icon import exists
-  const iconsImportEnd = '} from "@hugeicons/core-free-icons";';
-  const iconsImportEndIdx = next.indexOf(iconsImportEnd);
-  if (iconsImportEndIdx !== -1) {
-    const importSlice = next.slice(0, iconsImportEndIdx);
-    if (!new RegExp(`\\b${iconName}\\b`).test(importSlice)) {
-      next = `${next.slice(0, iconsImportEndIdx)}  ${iconName},\n${next.slice(iconsImportEndIdx)}`;
+  // 1. Ensure Layers01Icon import exists in `@hugeicons/core-free-icons` import declaration
+  {
+    const sf = parseTsSource(next, "apps/admin/src/lib/menu.ts");
+    const iconImport = sf.statements.find(
+      (stmt): stmt is ts.ImportDeclaration =>
+        ts.isImportDeclaration(stmt) &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        stmt.moduleSpecifier.text === "@hugeicons/core-free-icons",
+    );
+    const namedBindings = iconImport?.importClause?.namedBindings;
+    if (namedBindings && ts.isNamedImports(namedBindings)) {
+      const alreadyImported = namedBindings.elements.some((el) => el.name.text === iconName);
+      if (!alreadyImported) {
+        const closeBracePos = namedBindings.getEnd() - 1;
+        next = insertBeforeClosingToken(next, closeBracePos, `  ${iconName},`);
+      }
     }
   }
 
   // 2. Wire MENU_LEAF_KEYWORDS
-  const kwAnchor = "} as const satisfies Partial<Record<AdminRoutePath, readonly string[]>>;";
-  const kwEndIdx = next.indexOf(kwAnchor);
-  if (kwEndIdx === -1) {
-    throw new Error("Could not locate MENU_LEAF_KEYWORDS anchor in apps/admin/src/lib/menu.ts");
-  }
-  const kwStartIdx = next.indexOf("export const MENU_LEAF_KEYWORDS");
-  const kwSlice = next.slice(kwStartIdx, kwEndIdx);
-  if (!kwSlice.includes(`"${ctx.routePath}"`)) {
-    const kwEntry = `  "${ctx.routePath}": ["${ctx.label}", "${ctx.kebabPlural}", "${ctx.camelPlural}"],\n`;
-    next = `${next.slice(0, kwEndIdx)}${kwEntry}${next.slice(kwEndIdx)}`;
+  {
+    const sf = parseTsSource(next, "apps/admin/src/lib/menu.ts");
+    const kwInit = findVariableInitializer(sf, "MENU_LEAF_KEYWORDS");
+    if (!kwInit || !ts.isObjectLiteralExpression(kwInit)) {
+      throw new Error("Could not locate MENU_LEAF_KEYWORDS object in apps/admin/src/lib/menu.ts");
+    }
+    if (!findObjectLiteralProperty(kwInit, ctx.routePath)) {
+      next = insertBeforeClosingToken(
+        next,
+        kwInit.getEnd() - 1,
+        `  "${ctx.routePath}": ["${ctx.label}", "${ctx.kebabPlural}", "${ctx.camelPlural}"],`,
+      );
+    }
   }
 
   // 3. Wire MENU_LEAF_ICONS
-  const iconsAnchor = "} as const satisfies Record<MenuLeafRoutePath, AdminMenuIcon>;";
-  const iconsEndIdx = next.indexOf(iconsAnchor);
-  if (iconsEndIdx === -1) {
-    throw new Error("Could not locate MENU_LEAF_ICONS anchor in apps/admin/src/lib/menu.ts");
-  }
-  const iconsStartIdx = next.indexOf("export const MENU_LEAF_ICONS");
-  const iconsSlice = next.slice(iconsStartIdx, iconsEndIdx);
-  if (!iconsSlice.includes(`"${ctx.routePath}"`)) {
-    const iconEntry = `  "${ctx.routePath}": ${iconName},\n`;
-    next = `${next.slice(0, iconsEndIdx)}${iconEntry}${next.slice(iconsEndIdx)}`;
+  {
+    const sf = parseTsSource(next, "apps/admin/src/lib/menu.ts");
+    const iconsInit = findVariableInitializer(sf, "MENU_LEAF_ICONS");
+    if (!iconsInit || !ts.isObjectLiteralExpression(iconsInit)) {
+      throw new Error("Could not locate MENU_LEAF_ICONS object in apps/admin/src/lib/menu.ts");
+    }
+    if (!findObjectLiteralProperty(iconsInit, ctx.routePath)) {
+      next = insertBeforeClosingToken(
+        next,
+        iconsInit.getEnd() - 1,
+        `  "${ctx.routePath}": ${iconName},`,
+      );
+    }
   }
 
   return next;
 }
 
 export function wireAdminQueryKeysFile(source: string, ctx: WiringContext): string {
-  const anchor = "} as const satisfies Record<string, readonly AppQueryKey[]>;";
-  const anchorIdx = source.indexOf(anchor);
-  if (anchorIdx === -1) {
+  const sf = parseTsSource(source, "apps/admin/src/lib/query-keys.ts");
+  const scopesInit = findVariableInitializer(sf, "INVALIDATE_SCOPES");
+  if (!scopesInit || !ts.isObjectLiteralExpression(scopesInit)) {
     throw new Error(
-      "Could not locate INVALIDATE_SCOPES anchor in apps/admin/src/lib/query-keys.ts",
+      "Could not locate INVALIDATE_SCOPES object in apps/admin/src/lib/query-keys.ts",
     );
   }
-
-  const startIdx = source.indexOf("export const INVALIDATE_SCOPES");
-  const scopeSlice = source.slice(startIdx, anchorIdx);
-  if (new RegExp(`\\b${escapeRegExp(ctx.camelPlural)}\\s*:`).test(scopeSlice)) {
+  if (findObjectLiteralProperty(scopesInit, ctx.camelPlural)) {
     return source;
   }
 
-  const entry = `  ${ctx.camelPlural}: [\n    ["get", "${ctx.apiBasePath}"],\n    ["get", "${ctx.apiBasePath}/{id}"],\n  ],\n`;
-  return `${source.slice(0, anchorIdx)}${entry}${source.slice(anchorIdx)}`;
+  const entry = `  ${ctx.camelPlural}: [\n    ["get", "${ctx.apiBasePath}"],\n    ["get", "${ctx.apiBasePath}/{id}"],\n  ],`;
+  return insertBeforeClosingToken(source, scopesInit.getEnd() - 1, entry);
 }

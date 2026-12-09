@@ -18,8 +18,7 @@ import {
   wrapManagedWorker,
 } from "../../lib/bullmq";
 import { extractPgErrorCode } from "../../lib/errors";
-import { logger } from "../../lib/logger";
-import { captureApiException } from "../../lib/sentry";
+import { captureApiException, logger } from "../../lib/observability";
 import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
 import {
   createFileStorageService,

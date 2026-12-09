@@ -22,7 +22,59 @@ export interface FieldDescriptor {
 export const DEFAULT_FIELDS_DSL =
   "name:string:required,status:enum(active|disabled):required,remark:text";
 
-const RESERVED_SYSTEM_FIELDS = new Set(["id", "deptId", "createdBy", "createdAt", "updatedAt"]);
+/** Single source of truth for columns managed automatically by the module templates. */
+export const SYSTEM_COLUMN_NAMES: ReadonlySet<string> = new Set([
+  "id",
+  "deptId",
+  "createdBy",
+  "createdAt",
+  "updatedAt",
+]);
+
+export interface FieldDescriptorInput {
+  readonly name: string;
+  readonly columnName?: string;
+  readonly label?: string;
+  readonly kind: FieldKind;
+  readonly pgType: FieldDescriptor["pgType"];
+  readonly required: boolean;
+  readonly unique?: boolean;
+  readonly enumValues?: readonly string[];
+  readonly searchable?: boolean;
+  readonly filterable?: boolean;
+  readonly sortable?: boolean;
+}
+
+/**
+ * Normalizes a field specification (from either `--fields` DSL or Drizzle AST extraction)
+ * into a canonical `FieldDescriptor` with consistent enum/boolean default semantics.
+ */
+export function buildFieldDescriptor(input: FieldDescriptorInput): FieldDescriptor {
+  const enumValues = input.enumValues ?? [];
+  return {
+    name: input.name,
+    pascalName: toPascalCase(input.name),
+    upperSnakeName: toUpperSnakeCase(input.name),
+    columnName: input.columnName ?? toSnakeCase(input.name),
+    label: input.label ?? input.name,
+    kind: input.kind,
+    pgType: input.pgType,
+    required: input.required,
+    unique: input.unique ?? false,
+    enumValues,
+    defaultValue:
+      input.kind === "boolean"
+        ? false
+        : input.kind === "enum" && input.required
+          ? enumValues[0]
+          : undefined,
+    searchable: input.searchable ?? input.kind === "string",
+    filterable: input.filterable ?? (input.kind === "enum" || input.kind === "boolean"),
+    sortable:
+      input.sortable ??
+      (input.kind === "string" || input.kind === "number" || input.kind === "datetime"),
+  };
+}
 
 const VALID_FIELD_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
@@ -150,7 +202,7 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
     }
 
     const name = toCamelCase(rawName);
-    if (RESERVED_SYSTEM_FIELDS.has(name)) {
+    if (SYSTEM_COLUMN_NAMES.has(name)) {
       throw new Error(
         `Field "${name}" is managed automatically by the module template and cannot be declared manually.`,
       );
@@ -194,23 +246,20 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
       }
     }
 
-    fields.push({
-      name,
-      pascalName: toPascalCase(name),
-      upperSnakeName: toUpperSnakeCase(name),
-      columnName: toSnakeCase(name),
-      label,
-      kind,
-      pgType,
-      required,
-      unique,
-      enumValues,
-      defaultValue:
-        kind === "boolean" ? false : kind === "enum" && required ? enumValues[0] : undefined,
-      searchable,
-      filterable,
-      sortable,
-    });
+    fields.push(
+      buildFieldDescriptor({
+        name,
+        label,
+        kind,
+        pgType,
+        required,
+        unique,
+        enumValues,
+        searchable,
+        filterable,
+        sortable,
+      }),
+    );
   }
 
   return fields;

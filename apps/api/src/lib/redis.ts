@@ -1,7 +1,7 @@
 import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
 import { Redis, type RedisOptions } from "ioredis";
 
-import { logger } from "./logger";
+import { logger } from "./observability";
 
 export type RedisHealthResult = HealthCheckResult;
 

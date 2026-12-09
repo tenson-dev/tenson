@@ -7,7 +7,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
-import { logger } from "../lib/logger";
+import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
 

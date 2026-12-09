@@ -1,7 +1,7 @@
 import type { Redis } from "ioredis";
 import { describe, expect, it, vi } from "vitest";
 
-import { logger } from "./logger";
+import { logger } from "./observability";
 import { createRedisJsonCache } from "./redis";
 
 function createInMemoryRedisStub() {

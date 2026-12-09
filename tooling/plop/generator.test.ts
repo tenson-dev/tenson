@@ -3,19 +3,9 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { parseFieldsDsl } from "./field-parser";
-import { buildModuleNaming } from "./naming";
-import { parseDrizzleSchemaFile } from "./schema-parser";
-import {
-  wireAdminMenuFile,
-  wireAdminQueryKeysFile,
-  wireApiAppFile,
-  wirePermissionsFile,
-  wireSchemaIndex,
-  type WiringContext,
-} from "./wiring";
+import { planModuleScaffold, scaffoldModule } from "./scaffolder";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 const BIN_PATH = resolve(import.meta.dirname, "bin.mjs");
@@ -29,6 +19,8 @@ function createTempRepoFixture(): string {
   const filesToCopy = [
     "packages/db/src/schema/index.ts",
     "packages/db/src/schema/configs.ts",
+    "packages/db/src/schema/files.ts",
+    "packages/db/src/schema/notices.ts",
     "packages/shared/src/permissions.ts",
     "apps/api/src/app.ts",
     "apps/admin/src/lib/menu.ts",
@@ -51,228 +43,210 @@ afterEach(() => {
   }
 });
 
-describe("Plop naming & field-parser", () => {
-  it("normalizes singular/plural and casing variants accurately", () => {
-    expect(buildModuleNaming("projects")).toMatchObject({
-      kebabSingular: "project",
-      kebabPlural: "projects",
-      camelSingular: "project",
-      camelPlural: "projects",
-      pascalSingular: "Project",
-      pascalPlural: "Projects",
-      snakePlural: "projects",
+describe("Module Scaffolder programmatic interface", () => {
+  it("generates a full Data-Scope module in-process, wires integration files idempotently, and emits zero forbidden UI elements", () => {
+    const tmpRoot = createTempRepoFixture();
+    const formatSpy = vi.fn();
+    const routeGenSpy = vi.fn();
+
+    const input = {
+      name: "workOrders",
+      label: "工单管理",
+      group: "biz",
+      groupLabel: "业务管理",
+      enableDataScope: true,
+      schemaSource: "new" as const,
+      fields:
+        "title:string:required:unique,status:enum(draft|published):required,amount:number,isActive:boolean,remark:text,publishedAt:datetime",
+      runRouteGen: true,
+    };
+
+    const firstRun = scaffoldModule(input, {
+      targetRoot: tmpRoot,
+      postHooks: { formatFiles: formatSpy, generateRoutes: routeGenSpy },
     });
 
-    expect(buildModuleNaming("workOrders")).toMatchObject({
+    expect(firstRun.context).toMatchObject({
       kebabSingular: "work-order",
       kebabPlural: "work-orders",
       camelSingular: "workOrder",
       camelPlural: "workOrders",
       pascalSingular: "WorkOrder",
       pascalPlural: "WorkOrders",
-      snakePlural: "work_orders",
+      tableName: "biz_work_orders",
+      enableDataScope: true,
     });
+    expect(firstRun.generatedFiles).toHaveLength(6);
+    expect(firstRun.wiredFiles).toHaveLength(5);
+    expect(formatSpy).toHaveBeenCalledTimes(1);
+    expect(routeGenSpy).toHaveBeenCalledWith(tmpRoot);
 
-    expect(buildModuleNaming("statuses")).toMatchObject({
-      kebabSingular: "status",
-      kebabPlural: "statuses",
+    // Re-running scaffoldModule must leave all 5 wired integration files completely unchanged
+    const permissionsAfterFirst = readFileSync(
+      resolve(tmpRoot, "packages/shared/src/permissions.ts"),
+      "utf8",
+    );
+    const secondRun = scaffoldModule(input, {
+      targetRoot: tmpRoot,
+      postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() },
     });
-  });
-
-  it("parses --fields DSL with types, modifiers, enums, and defaults", () => {
-    const parsed = parseFieldsDsl(
-      "title:string:required:unique,status:enum(draft|published):required,amount:number,isActive:boolean,remark:text,publishedAt:datetime",
+    expect(secondRun.wiredFiles).toHaveLength(0);
+    expect(readFileSync(resolve(tmpRoot, "packages/shared/src/permissions.ts"), "utf8")).toBe(
+      permissionsAfterFirst,
     );
 
-    expect(parsed).toHaveLength(6);
-    expect(parsed[0]).toMatchObject({
-      name: "title",
-      columnName: "title",
-      kind: "string",
-      pgType: "text",
-      required: true,
-      unique: true,
-      searchable: true,
-    });
-    expect(parsed[1]).toMatchObject({
-      name: "status",
-      kind: "enum",
-      enumValues: ["draft", "published"],
-      required: true,
-      filterable: true,
-      defaultValue: "draft",
-    });
-    expect(parsed[2]).toMatchObject({
-      name: "amount",
-      kind: "number",
-      pgType: "integer",
-      required: false,
-    });
-    expect(parsed[3]).toMatchObject({
-      name: "isActive",
-      columnName: "is_active",
-      kind: "boolean",
-      pgType: "boolean",
-      required: true,
-      filterable: true,
-    });
-    expect(parsed[4]).toMatchObject({
-      name: "remark",
-      kind: "text",
-      required: false,
-    });
-    expect(parsed[5]).toMatchObject({
-      name: "publishedAt",
-      columnName: "published_at",
-      kind: "datetime",
-      pgType: "timestamp",
-      required: false,
-    });
+    // Verify DIR precedes MENU precedes ACTION in PERMISSION_CATALOG
+    const dirIdx = permissionsAfterFirst.indexOf("code: PERMISSIONS.BIZ,");
+    const menuIdx = permissionsAfterFirst.indexOf("code: PERMISSIONS.BIZ_WORK_ORDER_LIST,");
+    const createIdx = permissionsAfterFirst.indexOf("code: PERMISSIONS.BIZ_WORK_ORDER_CREATE,");
+    expect(dirIdx).toBeGreaterThan(-1);
+    expect(dirIdx).toBeLessThan(menuIdx);
+    expect(menuIdx).toBeLessThan(createIdx);
+    expect(permissionsAfterFirst).toContain('{ label: "工单管理", value: "biz:work-order:" }');
+
+    // Verify generated DB schema enforces non-null createdBy when Data Scope is enabled (ADR-0004)
+    const dbSchemaSrc = readFileSync(
+      resolve(tmpRoot, "packages/db/src/schema/work-orders.ts"),
+      "utf8",
+    );
+    expect(dbSchemaSrc).toContain('createdBy: text("created_by")');
+    expect(dbSchemaSrc).toContain(".notNull()");
+
+    // Verify API service & route safety invariants
+    const serviceSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/work-orders/service.ts"),
+      "utf8",
+    );
+    expect(serviceSrc).toContain("toContainsLikePattern");
+    expect(serviceSrc).toContain("buildDataScopeFilter");
+    expect(serviceSrc).toContain("withDataScope");
+    expect(serviceSrc).toContain("isDeptInDataScope");
+    expect(serviceSrc).toContain("recordAuditDiff");
+    expect(serviceSrc).not.toMatch(/%\$\{/);
+
+    const routeSrc = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/work-orders/route.ts"),
+      "utf8",
+    );
+    expect(routeSrc).toContain("runtime.protect(");
+    expect(routeSrc).toContain("requireAuthzContext");
+    expect(routeSrc).not.toContain('c.get("auth")!');
+
+    // Verify Admin UI avoids forbidden raw HTML tags & forbidden terminology
+    const pageSrc = readFileSync(
+      resolve(tmpRoot, "apps/admin/src/routes/_dashboard/biz/work-orders.tsx"),
+      "utf8",
+    );
+    const dialogSrc = readFileSync(
+      resolve(tmpRoot, "apps/admin/src/components/biz/work-order-form-dialog.tsx"),
+      "utf8",
+    );
+    for (const uiSrc of [pageSrc, dialogSrc]) {
+      expect(uiSrc).not.toMatch(
+        /<(?:input|select|option|optgroup|textarea|table|thead|tbody|tfoot|tr|th|td|dialog|progress|hr)\b/,
+      );
+      expect(uiSrc).not.toContain("账号");
+      expect(uiSrc).not.toContain("操作日志");
+    }
+    expect(pageSrc).toContain("<AdminPage");
+    expect(pageSrc).toContain("<ServerDataTable");
+    expect(pageSrc).toContain("<ConfirmActionDialog");
+    expect(pageSrc).toContain("requirePermission");
+    expect(dialogSrc).toContain("<FormDialog");
+    expect(dialogSrc).toContain("DateTimePicker");
+    expect(dialogSrc).toContain("NumberInput");
+    expect(dialogSrc).toContain("DeptTreeSelect");
   });
 
-  it("rejects reserved system fields and invalid field types", () => {
-    expect(() => parseFieldsDsl("deptId:number")).toThrow(/managed automatically/);
-    expect(() => parseFieldsDsl("foo:unknownType")).toThrow(/Unsupported field type/);
-    expect(() => parseFieldsDsl("status:enum()")).toThrow(/Unsupported field type|at least one/);
-  });
-});
+  it("derives from existing Drizzle schemas, auto-detects Data Scope, resolves enums, and inserts under existing DIR groups", () => {
+    const tmpRoot = createTempRepoFixture();
 
-describe("Drizzle AST schema-parser (read-only)", () => {
-  it("parses sysNotices and resolves imported enum values", () => {
-    const tables = parseDrizzleSchemaFile(resolve(REPO_ROOT, "packages/db/src/schema/notices.ts"));
-    const sysNotices = tables.find((t) => t.exportName === "sysNotices");
-    expect(sysNotices).toBeDefined();
-    expect(sysNotices?.tableName).toBe("sys_notices");
-    expect(sysNotices?.enableDataScope).toBe(false);
-    expect(sysNotices?.hasCreatedBy).toBe(true);
-    expect(sysNotices?.hasUpdatedAt).toBe(true);
+    // 1. Existing table with deptId + createdBy -> auto-enables Data Scope
+    const filesPlan = planModuleScaffold(
+      {
+        schemaSource: "existing",
+        sourceSchemaFile: "packages/db/src/schema/files.ts",
+        name: "fileRecords",
+        label: "文件记录",
+        group: "system",
+      },
+      { targetRoot: REPO_ROOT },
+    );
+    expect(filesPlan.context.enableDataScope).toBe(true);
+    expect(filesPlan.context.tableExport).toBe("sysFiles");
+    expect(filesPlan.files).toHaveLength(5); // Does not regenerate DB schema
 
-    const noticeTypeField = sysNotices?.businessFields.find((f) => f.name === "noticeType");
+    // 2. Existing table with imported enums (`sysNotices`) and actor FK exclusion (`sysConfigs`)
+    const noticesPlan = planModuleScaffold(
+      {
+        schemaSource: "existing",
+        sourceSchemaFile: "packages/db/src/schema/notices.ts",
+        sourceTableExport: "sysNotices",
+        name: "noticeItems",
+        label: "公告项",
+        group: "system",
+      },
+      { targetRoot: REPO_ROOT },
+    );
+    const noticeTypeField = noticesPlan.context.fields.find((f) => f.name === "noticeType");
     expect(noticeTypeField?.kind).toBe("enum");
     expect(noticeTypeField?.enumValues).toEqual(["notice", "announcement"]);
-  });
 
-  it("parses sysConfigs and excludes actor updatedBy from form fields", () => {
-    const tables = parseDrizzleSchemaFile(resolve(REPO_ROOT, "packages/db/src/schema/configs.ts"));
-    expect(tables).toHaveLength(1);
-    const sysConfigs = tables[0];
-    expect(sysConfigs?.exportName).toBe("sysConfigs");
-    expect(sysConfigs?.enableDataScope).toBe(false);
-    expect(sysConfigs?.hasCreatedBy).toBe(false);
-    expect(sysConfigs?.businessFields.map((f) => f.name)).toEqual([
+    const configsResult = scaffoldModule(
+      {
+        schemaSource: "existing",
+        sourceSchemaFile: "packages/db/src/schema/configs.ts",
+        name: "configAudits",
+        label: "参数配置镜像",
+        group: "system",
+        runRouteGen: false,
+      },
+      {
+        targetRoot: tmpRoot,
+        postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() },
+      },
+    );
+    expect(configsResult.context.enableDataScope).toBe(false);
+    expect(configsResult.context.fields.map((f) => f.name)).toEqual([
       "configKey",
       "name",
       "configValue",
       "isBuiltin",
       "remark",
     ]);
-    expect(sysConfigs?.businessFields.find((f) => f.name === "configKey")?.unique).toBe(true);
-  });
 
-  it("parses sysFiles and auto-detects Data Scope via deptId + createdBy", () => {
-    const tables = parseDrizzleSchemaFile(resolve(REPO_ROOT, "packages/db/src/schema/files.ts"));
-    expect(tables).toHaveLength(1);
-    const sysFiles = tables[0];
-    expect(sysFiles?.exportName).toBe("sysFiles");
-    expect(sysFiles?.enableDataScope).toBe(true);
-    expect(sysFiles?.hasDeptId).toBe(true);
-    expect(sysFiles?.hasCreatedBy).toBe(true);
-    expect(sysFiles?.hasUpdatedAt).toBe(false);
-    expect(
-      sysFiles?.businessFields.find((f) => f.name === "status")?.enumValues.length,
-    ).toBeGreaterThan(0);
-  });
-});
-
-describe("Idempotent wiring helpers", () => {
-  const newGroupCtx: WiringContext = {
-    kebabSingular: "project",
-    kebabPlural: "projects",
-    camelSingular: "project",
-    camelPlural: "projects",
-    pascalSingular: "Project",
-    pascalPlural: "Projects",
-    label: "项目管理",
-    group: "biz",
-    groupLabel: "业务管理",
-    groupUpper: "BIZ",
-    permissionPrefix: "biz:project",
-    permissionConstBase: "BIZ_PROJECT",
-    routePath: "/biz/projects",
-    apiBasePath: "/api/projects",
-    tableExport: "bizProjects",
-    rowTypeName: "ProjectRow",
-    newRowTypeName: "NewProjectRow",
-  };
-
-  it("wires new group DIR before child MENU & ACTIONs and stays idempotent", () => {
-    const permSource = readFileSync(
-      resolve(REPO_ROOT, "packages/shared/src/permissions.ts"),
-      "utf8",
-    );
-    const once = wirePermissionsFile(permSource, newGroupCtx);
-    const twice = wirePermissionsFile(once, newGroupCtx);
-
-    expect(once).toBe(twice);
-    expect(once).toContain('BIZ: "biz",');
-    expect(once).toContain('BIZ_PROJECT_LIST: "biz:project:list",');
-    expect(once).toContain('{ label: "项目管理", value: "biz:project:" }');
-
-    const dirIndex = once.indexOf("code: PERMISSIONS.BIZ,");
-    const menuIndex = once.indexOf("code: PERMISSIONS.BIZ_PROJECT_LIST,");
-    const createIndex = once.indexOf("code: PERMISSIONS.BIZ_PROJECT_CREATE,");
-    expect(dirIndex).toBeGreaterThan(-1);
-    expect(dirIndex).toBeLessThan(menuIndex);
-    expect(menuIndex).toBeLessThan(createIndex);
-  });
-
-  it("attaches new MENU under existing DIR block before the next DIR", () => {
-    const permSource = readFileSync(
-      resolve(REPO_ROOT, "packages/shared/src/permissions.ts"),
-      "utf8",
-    );
-    const systemChildCtx: WiringContext = {
-      ...newGroupCtx,
-      group: "system",
-      groupLabel: "系统管理",
-      groupUpper: "SYSTEM",
-      permissionPrefix: "system:project",
-      permissionConstBase: "SYSTEM_PROJECT",
-      routePath: "/system/projects",
-    };
-
-    const wired = wirePermissionsFile(permSource, systemChildCtx);
-    const systemDirPos = wired.indexOf("code: PERMISSIONS.SYSTEM,");
-    const menuPos = wired.indexOf("code: PERMISSIONS.SYSTEM_PROJECT_LIST,");
-    const logDirPos = wired.indexOf("code: PERMISSIONS.LOG,");
-
+    // Existing DIR group (`SYSTEM`) inserts new MENU before the next DIR (`LOG`)
+    const permSrc = readFileSync(resolve(tmpRoot, "packages/shared/src/permissions.ts"), "utf8");
+    const systemDirPos = permSrc.indexOf("code: PERMISSIONS.SYSTEM,");
+    const menuPos = permSrc.indexOf("code: PERMISSIONS.SYSTEM_CONFIG_AUDIT_LIST,");
+    const logDirPos = permSrc.indexOf("code: PERMISSIONS.LOG,");
     expect(menuPos).toBeGreaterThan(systemDirPos);
     expect(menuPos).toBeLessThan(logDirPos);
   });
 
-  it("idempotently wires schema index, app.ts, menu.ts, and query-keys.ts", () => {
-    const schemaIdx = readFileSync(resolve(REPO_ROOT, "packages/db/src/schema/index.ts"), "utf8");
-    const appSrc = readFileSync(resolve(REPO_ROOT, "apps/api/src/app.ts"), "utf8");
-    const menuSrc = readFileSync(resolve(REPO_ROOT, "apps/admin/src/lib/menu.ts"), "utf8");
-    const qkSrc = readFileSync(resolve(REPO_ROOT, "apps/admin/src/lib/query-keys.ts"), "utf8");
+  it("rejects reserved system fields, invalid DSL types, and Data Scope on tables missing deptId/createdBy", () => {
+    expect(() =>
+      planModuleScaffold({ name: "items", fields: "deptId:number" }, { targetRoot: REPO_ROOT }),
+    ).toThrow(/managed automatically/);
 
-    expect(wireSchemaIndex(wireSchemaIndex(schemaIdx, newGroupCtx), newGroupCtx)).toBe(
-      wireSchemaIndex(schemaIdx, newGroupCtx),
-    );
-    expect(wireApiAppFile(wireApiAppFile(appSrc, newGroupCtx), newGroupCtx)).toBe(
-      wireApiAppFile(appSrc, newGroupCtx),
-    );
-    expect(wireAdminMenuFile(wireAdminMenuFile(menuSrc, newGroupCtx), newGroupCtx)).toBe(
-      wireAdminMenuFile(menuSrc, newGroupCtx),
-    );
-    expect(wireAdminQueryKeysFile(wireAdminQueryKeysFile(qkSrc, newGroupCtx), newGroupCtx)).toBe(
-      wireAdminQueryKeysFile(qkSrc, newGroupCtx),
-    );
+    expect(() =>
+      planModuleScaffold({ name: "items", fields: "foo:unknownType" }, { targetRoot: REPO_ROOT }),
+    ).toThrow(/Unsupported field type/);
+
+    expect(() =>
+      planModuleScaffold(
+        {
+          schemaSource: "existing",
+          sourceSchemaFile: "packages/db/src/schema/configs.ts",
+          name: "configs",
+          enableDataScope: true,
+        },
+        { targetRoot: REPO_ROOT },
+      ),
+    ).toThrow(/deptId.*createdBy/);
   });
-});
 
-describe("Plop CLI isolated os.tmpdir() generation", () => {
-  it("generates full Data-Scope module into tmpdir cleanly with zero forbidden UI elements", () => {
+  it("wires CLI flags through bin.mjs into scaffoldModule cleanly", () => {
     const tmpRoot = createTempRepoFixture();
 
     execFileSync(
@@ -287,77 +261,22 @@ describe("Plop CLI isolated os.tmpdir() generation", () => {
         "项目管理",
         "--group",
         "biz",
-        "--groupLabel",
-        "业务管理",
         "--enableDataScope",
         "true",
         "--schemaSource",
         "new",
         "--fields",
-        "title:string:required:unique,status:enum(draft|published):required,amount:number,isActive:boolean,remark:text,publishedAt:datetime",
+        "title:string:required:unique,status:enum(draft|published):required",
         "--runRouteGen",
         "false",
       ],
       { cwd: REPO_ROOT, stdio: "pipe" },
     );
 
-    const expectedFiles = [
-      "packages/db/src/schema/projects.ts",
-      "apps/api/src/modules/projects/schema.ts",
-      "apps/api/src/modules/projects/service.ts",
-      "apps/api/src/modules/projects/route.ts",
-      "apps/admin/src/routes/_dashboard/biz/projects.tsx",
-      "apps/admin/src/components/biz/project-form-dialog.tsx",
-    ];
-    for (const relPath of expectedFiles) {
-      expect(existsSync(resolve(tmpRoot, relPath)), `Missing ${relPath}`).toBe(true);
-    }
-
-    const serviceSrc = readFileSync(
-      resolve(tmpRoot, "apps/api/src/modules/projects/service.ts"),
-      "utf8",
+    expect(existsSync(resolve(tmpRoot, "packages/db/src/schema/projects.ts"))).toBe(true);
+    expect(existsSync(resolve(tmpRoot, "apps/api/src/modules/projects/route.ts"))).toBe(true);
+    expect(existsSync(resolve(tmpRoot, "apps/admin/src/routes/_dashboard/biz/projects.tsx"))).toBe(
+      true,
     );
-    expect(serviceSrc).toContain("toContainsLikePattern");
-    expect(serviceSrc).toContain("buildDataScopeFilter");
-    expect(serviceSrc).toContain("withDataScope");
-    expect(serviceSrc).toContain("isDeptInDataScope");
-    expect(serviceSrc).toContain("recordAuditDiff");
-    expect(serviceSrc).not.toMatch(/%\$\{/);
-
-    const routeSrc = readFileSync(
-      resolve(tmpRoot, "apps/api/src/modules/projects/route.ts"),
-      "utf8",
-    );
-    expect(routeSrc).toContain("runtime.protect(");
-    expect(routeSrc).toContain("requireAuthzContext");
-    expect(routeSrc).not.toContain('c.get("auth")!');
-
-    const pageSrc = readFileSync(
-      resolve(tmpRoot, "apps/admin/src/routes/_dashboard/biz/projects.tsx"),
-      "utf8",
-    );
-    const dialogSrc = readFileSync(
-      resolve(tmpRoot, "apps/admin/src/components/biz/project-form-dialog.tsx"),
-      "utf8",
-    );
-
-    for (const uiSrc of [pageSrc, dialogSrc]) {
-      expect(uiSrc).not.toMatch(
-        /<(?:input|select|option|optgroup|textarea|table|thead|tbody|tfoot|tr|th|td|dialog|progress|hr)\b/,
-      );
-      expect(uiSrc).not.toContain("账号");
-      expect(uiSrc).not.toContain("操作日志");
-    }
-
-    expect(pageSrc).toContain("<AdminPage");
-    expect(pageSrc).toContain("<ServerDataTable");
-    expect(pageSrc).toContain("<ConfirmActionDialog");
-    expect(pageSrc).toContain("requirePermission");
-    expect(dialogSrc).toContain("<FormDialog");
-    expect(dialogSrc).toContain("@tanstack/react-form");
-    expect(dialogSrc).toContain("useApiAction");
-    expect(dialogSrc).toContain("DateTimePicker");
-    expect(dialogSrc).toContain("NumberInput");
-    expect(dialogSrc).toContain("DeptTreeSelect");
   });
 });

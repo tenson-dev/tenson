@@ -4,7 +4,7 @@ import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
 import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 
-import { logger } from "../lib/logger";
+import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
 

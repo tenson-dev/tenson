@@ -9,19 +9,12 @@ import { useEffect } from "react";
 import { captureAdminException, initAdminSentry } from "./lib/sentry";
 import { routeTree } from "./routeTree.gen";
 
-const reportedRouterErrors = new WeakSet<object>();
-
-function reportRouterError(error: unknown, scope: string, extra?: Record<string, unknown>) {
-  if (error && typeof error === "object") {
-    if (reportedRouterErrors.has(error)) {
-      return;
-    }
-    reportedRouterErrors.add(error);
-  }
-  captureAdminException(error, {
+export function reportRouterError(error: unknown, scope: string, extra?: Record<string, unknown>) {
+  return captureAdminException(error, {
     scope,
     route: typeof window !== "undefined" ? window.location.pathname : undefined,
     extra,
+    deduplicateObject: true,
   });
 }
 

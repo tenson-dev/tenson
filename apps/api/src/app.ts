@@ -17,6 +17,7 @@ import type { Logger } from "pino";
 
 import { resolveFieldCryptoKeyRing } from "./env";
 import { resolveHttpError } from "./lib/errors";
+import { captureApiException } from "./lib/observability";
 import {
   type AppBindings,
   createOpenAPIApp,
@@ -24,7 +25,6 @@ import {
   tryGetRemoteAddress,
 } from "./lib/openapi";
 import { type ApiRuntime, createApiRuntime } from "./lib/runtime";
-import { captureApiException } from "./lib/sentry";
 import type { ApiRateLimitConfig } from "./middlewares/rate-limit";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";

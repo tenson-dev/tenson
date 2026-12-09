@@ -9,7 +9,7 @@ import { and, eq, gt, inArray, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
-import { logger } from "../../lib/logger";
+import { logger } from "../../lib/observability";
 import type { RealtimeEventHub } from "../events/hub";
 
 export interface CreateManagedUserInput {

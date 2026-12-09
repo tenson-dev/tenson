@@ -1,7 +1,7 @@
 import { type ConnectionOptions, type JobsOptions, Queue, type Worker } from "bullmq";
 import type { Redis } from "ioredis";
 
-import { logger } from "./logger";
+import { logger } from "./observability";
 import { REDIS_KEY_PREFIXES } from "./redis-namespaces";
 
 /**

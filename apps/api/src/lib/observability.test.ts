@@ -3,19 +3,21 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Writable } from "node:stream";
 
-import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { InMemorySpanExporter, type ReadableSpan } from "@opentelemetry/sdk-trace-base";
+import { trace } from "@opentelemetry/api";
+import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { findWorkspaceEnvFile, loadWorkspaceEnvFile } from "./env-file";
 import {
   createLogger,
+  findWorkspaceEnvFile,
   getRequestLogContext,
+  initTelemetry,
+  loadWorkspaceEnvFile,
+  parseOtlpHeaders,
   runWithRequestLogContext,
   setRequestLogActor,
-} from "./logger";
-import { initTelemetry, parseOtlpHeaders, SlowSqlSpanProcessor } from "./telemetry";
+} from "./observability";
 
 function createMemoryLogStream() {
   const lines: string[] = [];
@@ -37,7 +39,7 @@ function createMemoryLogStream() {
   };
 }
 
-describe("Observability unit tests (env-file, logger redaction/context, telemetry)", () => {
+describe("Observability unit tests (env discovery, logger redaction/context, telemetry)", () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
@@ -149,11 +151,12 @@ describe("Observability unit tests (env-file, logger redaction/context, telemetr
     expect(serialized).toContain(REDACTED_VALUE);
   });
 
-  it("injects traceId and spanId into Pino logs when an OTel span is active", async () => {
+  it("injects traceId/spanId into logs and tags slow PostgreSQL spans through initTelemetry", async () => {
     const exporter = new InMemorySpanExporter();
     const handle = initTelemetry({
       serviceName: "trace-unit-test",
       spanExporter: exporter,
+      slowSqlThresholdMs: 25,
       registerEsmHook: false,
     });
     const sink = createMemoryLogStream();
@@ -165,15 +168,31 @@ describe("Observability unit tests (env-file, logger redaction/context, telemetr
 
     let expectedTraceId = "";
     let expectedSpanId = "";
+    let spans: ReturnType<InMemorySpanExporter["getFinishedSpans"]> = [];
     try {
       const tracer = trace.getTracer("unit-test");
-      tracer.startActiveSpan("unit-test-span", (span) => {
-        expectedTraceId = span.spanContext().traceId;
-        expectedSpanId = span.spanContext().spanId;
-        log.info("inside-active-span");
-        span.end();
-      });
+      await tracer.startActiveSpan(
+        "pg.slow",
+        { attributes: { "db.system": "postgresql" } },
+        async (span) => {
+          expectedTraceId = span.spanContext().traceId;
+          expectedSpanId = span.spanContext().spanId;
+          log.info("inside-active-span");
+          await new Promise((r) => setTimeout(r, 35));
+          span.end();
+        },
+      );
+
+      // Fast PG span and slow non-PG span should NOT be tagged `db.slow`
+      const fastPg = tracer.startSpan("pg.fast", { attributes: { "db.system": "postgresql" } });
+      fastPg.end();
+
+      const slowRedis = tracer.startSpan("redis.slow", { attributes: { "db.system": "redis" } });
+      await new Promise((r) => setTimeout(r, 35));
+      slowRedis.end();
+
       await handle.flush();
+      spans = [...exporter.getFinishedSpans()];
     } finally {
       await handle.shutdown();
     }
@@ -183,6 +202,22 @@ describe("Observability unit tests (env-file, logger redaction/context, telemetr
     expect(expectedSpanId).toMatch(/^[0-9a-f]{16}$/);
     expect(record?.traceId).toBe(expectedTraceId);
     expect(record?.spanId).toBe(expectedSpanId);
+
+    const slowPgSpan = spans.find((s) => s.name === "pg.slow");
+    const fastPgSpan = spans.find((s) => s.name === "pg.fast");
+    const slowRedisSpan = spans.find((s) => s.name === "redis.slow");
+
+    expect(slowPgSpan?.attributes["db.slow"]).toBe(true);
+    expect(slowPgSpan?.attributes["db.slow_threshold_ms"]).toBe(25);
+    expect(Number(slowPgSpan?.attributes["db.duration_ms"])).toBeGreaterThanOrEqual(25);
+    expect(fastPgSpan?.attributes["db.slow"]).toBeUndefined();
+    expect(slowRedisSpan?.attributes["db.slow"]).toBeUndefined();
+
+    expect(parseOtlpHeaders("authorization=Bearer abc, x-tenant = prod")).toEqual({
+      authorization: "Bearer abc",
+      "x-tenant": "prod",
+    });
+    expect(parseOtlpHeaders("   ")).toBeUndefined();
   });
 
   it("returns an inert silent handle when OTEL_EXPORTER_OTLP_ENDPOINT and spanExporter are unset", async () => {
@@ -193,54 +228,6 @@ describe("Observability unit tests (env-file, logger redaction/context, telemetr
     expect(handle.enabled).toBe(false);
     await expect(handle.flush()).resolves.toBeUndefined();
     await expect(handle.shutdown()).resolves.toBeUndefined();
-  });
-
-  it("tags slow PostgreSQL spans in SlowSqlSpanProcessor and ignores fast or non-PostgreSQL spans", () => {
-    const processor = new SlowSqlSpanProcessor(100);
-
-    const makeSpan = (attributes: Record<string, unknown>, durationMs: number): ReadableSpan =>
-      ({
-        name: "pg.query",
-        kind: 2,
-        spanContext: () => ({
-          traceId: "11111111111111111111111111111111",
-          spanId: "2222222222222222",
-          traceFlags: 1,
-        }),
-        startTime: [0, 0],
-        endTime: [0, durationMs * 1_000_000],
-        status: { code: SpanStatusCode.OK },
-        attributes: { ...attributes },
-        links: [],
-        events: [],
-        duration: [Math.floor(durationMs / 1000), (durationMs % 1000) * 1_000_000],
-        ended: true,
-        resource: {} as ReadableSpan["resource"],
-        instrumentationScope: { name: "test" },
-        droppedAttributesCount: 0,
-        droppedEventsCount: 0,
-        droppedLinksCount: 0,
-      }) as unknown as ReadableSpan;
-
-    const slowPgSpan = makeSpan({ "db.system": "postgresql" }, 150.25);
-    processor.onEnd(slowPgSpan);
-    expect(slowPgSpan.attributes["db.slow"]).toBe(true);
-    expect(slowPgSpan.attributes["db.slow_threshold_ms"]).toBe(100);
-    expect(slowPgSpan.attributes["db.duration_ms"]).toBe(150.25);
-
-    const fastPgSpan = makeSpan({ "db.system": "postgresql" }, 20);
-    processor.onEnd(fastPgSpan);
-    expect(fastPgSpan.attributes["db.slow"]).toBeUndefined();
-
-    const redisSpan = makeSpan({ "db.system": "redis" }, 300);
-    processor.onEnd(redisSpan);
-    expect(redisSpan.attributes["db.slow"]).toBeUndefined();
-
-    expect(parseOtlpHeaders("authorization=Bearer abc, x-tenant = prod")).toEqual({
-      authorization: "Bearer abc",
-      "x-tenant": "prod",
-    });
-    expect(parseOtlpHeaders("   ")).toBeUndefined();
   });
 
   it("keeps ESM preload entrypoints free of static HTTP, DB, Auth, and Redis imports", () => {

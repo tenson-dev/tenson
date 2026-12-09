@@ -6,7 +6,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
-import { setRequestLogActor } from "../lib/logger";
+import { setRequestLogActor } from "../lib/observability";
 import type { AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
 

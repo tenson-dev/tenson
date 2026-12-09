@@ -3,12 +3,11 @@ import { Writable } from "node:stream";
 
 import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
-import { REDACTED_VALUE, redactSensitiveText } from "@workspace/shared";
+import { REDACTED_VALUE } from "@workspace/shared";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createLogger } from "./lib/logger";
-import { initTelemetry, type TelemetryHandle } from "./lib/telemetry";
+import { createLogger, initTelemetry, type TelemetryHandle } from "./lib/observability";
 import type { ApiTestHarness } from "./test-utils/harness";
 
 function createMemoryLogSink() {
@@ -61,81 +60,23 @@ describe("Spec 09-01 — Structured Pino logging, RequestLogContext, OTel tracin
     nodeRequire("ioredis");
 
     // Dynamically import harness AFTER initTelemetry so PgInstrumentation & IoredisInstrumentation patch drivers.
-    const { createApiTestHarness, createTestSession, TEST_BASE_URL } =
-      await import("./test-utils/harness");
-    const { createAppWithRuntime } = await import("./app");
-    const { createDb, createDbPool } = await import("@workspace/db");
+    const { createApiTestHarness } = await import("./test-utils/harness");
 
-    harness = await createApiTestHarness({ seed: true });
-
-    const pgConnectionString = harness.pool.options.connectionString;
-    if (!pgConnectionString) {
-      throw new Error("Expected harness.pool.options.connectionString to be populated");
-    }
-
-    // Re-wrap harness pool with slow-SQL hook AND mount an app using our injectable testLogger.
-    const slowPool = createDbPool(pgConnectionString, {
-      slowQueryThresholdMs: 30,
-      onSlowQuery(event) {
-        testLogger.warn(
-          {
-            slowSql: true,
-            durationMs: event.durationMs,
-            thresholdMs: event.thresholdMs,
-            statement: redactSensitiveText(event.sql),
-          },
-          "Slow SQL query detected",
-        );
-      },
-    });
-
-    const slowDb = createDb(slowPool);
-    const prevDispose = harness.dispose;
-    const customApp = createAppWithRuntime({
-      pool: slowPool,
-      db: slowDb,
-      redis: harness.redis,
-      auth: harness.auth,
-      authzService: harness.authzService,
-      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+    // Exercises production `createBackingStores` slow-SQL wiring & `requestLoggerMiddleware` directly.
+    harness = await createApiTestHarness({
+      seed: true,
       logger: testLogger,
+      slowQueryThresholdMs: 30,
     });
 
     // Add a temporary route for deterministic Slow SQL + transaction + Redis testing
-    customApp.app.get("/api/test-observability/slow-tx", async (c) => {
+    harness.app.get("/api/test-observability/slow-tx", async (c) => {
       await harness.redis.set("test:obs:ping", "pong", "EX", 10);
-      await slowDb.transaction(async (tx) => {
+      await harness.db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_sleep(0.06), ${"secret_bind_param_never_logged"} AS marker`);
       });
       return c.json({ ok: true });
     });
-
-    harness = {
-      ...harness,
-      pool: slowPool,
-      db: slowDb,
-      app: customApp.app,
-      async signIn(username, password, signInOptions) {
-        const res = await customApp.app.request("/api/auth/sign-in/username", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            origin: TEST_BASE_URL,
-            "x-forwarded-for": signInOptions?.ip ?? "198.51.100.42",
-          },
-          body: JSON.stringify({ username, password }),
-        });
-        if (res.status !== 200) {
-          throw new Error(`Sign-in failed with HTTP ${res.status}`);
-        }
-        return createTestSession(customApp.app, res.headers.getSetCookie());
-      },
-      async dispose() {
-        await customApp.close().catch(() => undefined);
-        await slowPool.end().catch(() => undefined);
-        await prevDispose();
-      },
-    };
   });
 
   afterAll(async () => {

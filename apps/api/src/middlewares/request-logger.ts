@@ -2,7 +2,7 @@ import { pinoLogger } from "hono-pino";
 import { createMiddleware } from "hono/factory";
 import type { Logger } from "pino";
 
-import { logger as defaultLogger, runWithRequestLogContext } from "../lib/logger";
+import { logger as defaultLogger, runWithRequestLogContext } from "../lib/observability";
 import type { AppBindings } from "../lib/openapi";
 
 export interface RequestLoggerMiddlewareOptions {

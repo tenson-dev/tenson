@@ -1,10 +1,14 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
 import ts from "typescript";
 
-import type { FieldDescriptor, FieldKind } from "./field-parser";
-import { toPascalCase, toUpperSnakeCase } from "./naming";
+import {
+  buildFieldDescriptor,
+  type FieldDescriptor,
+  type FieldKind,
+  SYSTEM_COLUMN_NAMES,
+} from "./field-parser";
 
 export interface ParsedColumnReference {
   readonly tableExport: string;
@@ -38,8 +42,11 @@ export interface ParsedTableInfo {
   readonly businessFields: readonly FieldDescriptor[];
 }
 
-const SYSTEM_COLUMN_NAMES = new Set(["id", "deptId", "createdBy", "createdAt", "updatedAt"]);
 const TEXTAREA_HINT_NAMES = new Set(["remark", "description", "summary", "note", "reason", "bio"]);
+const parsedSchemaFileCache = new Map<
+  string,
+  { readonly mtimeMs: number; readonly tables: readonly ParsedTableInfo[] }
+>();
 
 const DRIZZLE_PG_CORE_TYPES = new Map<string, FieldDescriptor["pgType"] | "json" | "ltree">([
   ["text", "text"],
@@ -363,10 +370,8 @@ function toFieldDescriptor(col: ParsedColumnInfo): FieldDescriptor | null {
             ? "timestamp"
             : "text";
 
-  return {
+  return buildFieldDescriptor({
     name: col.propertyName,
-    pascalName: toPascalCase(col.propertyName),
-    upperSnakeName: toUpperSnakeCase(col.propertyName),
     columnName: col.sqlName,
     label: col.propertyName,
     kind,
@@ -374,16 +379,7 @@ function toFieldDescriptor(col: ParsedColumnInfo): FieldDescriptor | null {
     required: !col.nullable,
     unique: col.isUnique,
     enumValues: col.enumValues,
-    defaultValue:
-      kind === "boolean"
-        ? false
-        : kind === "enum" && col.enumValues[0] !== undefined
-          ? col.enumValues[0]
-          : undefined,
-    searchable: kind === "string",
-    filterable: kind === "enum" || kind === "boolean",
-    sortable: kind === "string" || kind === "number" || kind === "datetime",
-  };
+  });
 }
 
 export function parseDrizzleSchemaAst(
@@ -488,13 +484,21 @@ export function parseDrizzleSchemaFile(filePath: string): ParsedTableInfo[] {
   if (!existsSync(absPath)) {
     throw new Error(`Drizzle schema file not found: ${absPath}`);
   }
+  const mtimeMs = statSync(absPath).mtimeMs;
+  const cached = parsedSchemaFileCache.get(absPath);
+  if (cached && cached.mtimeMs === mtimeMs) {
+    return [...cached.tables];
+  }
+
   const program = createProgramForFile(absPath);
   const programSource = program?.getSourceFile(absPath);
-  if (program && programSource) {
-    return parseDrizzleSchemaAst(programSource, absPath, program.getTypeChecker());
-  }
-  const sourceText = readFileSync(absPath, "utf8");
-  return parseDrizzleSchemaSource(sourceText, absPath, null);
+  const tables =
+    program && programSource
+      ? parseDrizzleSchemaAst(programSource, absPath, program.getTypeChecker())
+      : parseDrizzleSchemaSource(readFileSync(absPath, "utf8"), absPath, null);
+
+  parsedSchemaFileCache.set(absPath, { mtimeMs, tables });
+  return [...tables];
 }
 
 export function listSchemaFiles(repoRoot: string): string[] {

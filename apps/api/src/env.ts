@@ -6,7 +6,7 @@ import {
 } from "@workspace/db";
 import { z } from "zod";
 
-import { loadWorkspaceEnvFile } from "./lib/env-file";
+import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observability";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
 
@@ -39,38 +39,6 @@ const baseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
-};
-
-const observabilityEnvFields = {
-  LOG_LEVEL: z.preprocess(
-    emptyStringToUndefined,
-    z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  ),
-  OTEL_SERVICE_NAME: z.preprocess(
-    emptyStringToUndefined,
-    z.string().trim().min(1).default("tanstack-admin-api"),
-  ),
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
-  OTEL_EXPORTER_OTLP_HEADERS: z.string().trim().optional().default(""),
-  SLOW_SQL_THRESHOLD_MS: z.preprocess(
-    emptyStringToUndefined,
-    z.coerce.number().int().min(1).default(500),
-  ),
-  SENTRY_DSN: z.preprocess(emptyStringToUndefined, z.url().optional()),
-  SENTRY_ENVIRONMENT: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
-  SENTRY_RELEASE: z.preprocess(emptyStringToUndefined, z.string().trim().optional()),
-  SENTRY_TRACES_SAMPLE_RATE: z.preprocess(
-    emptyStringToUndefined,
-    z.coerce.number().min(0).max(1).default(0),
-  ),
-  SHUTDOWN_DRAIN_DELAY_MS: z.preprocess(
-    emptyStringToUndefined,
-    z.coerce.number().int().min(0).max(60_000).default(0),
-  ),
-  SHUTDOWN_TIMEOUT_MS: z.preprocess(
-    emptyStringToUndefined,
-    z.coerce.number().int().min(1_000).max(300_000).default(30_000),
-  ),
 };
 
 const mailEnvFields = {

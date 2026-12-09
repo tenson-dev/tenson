@@ -18,8 +18,7 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
 } from "../../lib/bullmq";
-import { logger } from "../../lib/logger";
-import { captureApiException } from "../../lib/sentry";
+import { captureApiException, logger } from "../../lib/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
 import type { ConfigRuntimeReader } from "../configs/service";
 import type { RealtimeEventHub } from "../events/hub";

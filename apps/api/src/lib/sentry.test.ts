@@ -6,7 +6,6 @@ import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
 import type { AuthInstance } from "@workspace/auth/server";
 import { AuthorizationGuardError, type Database, type DbPool } from "@workspace/db";
-import { REDACTED_VALUE } from "@workspace/shared";
 import type { Redis } from "ioredis";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -18,15 +17,15 @@ import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import { createQueueRegistry } from "./bullmq";
 import { DomainError } from "./errors";
-import { createLogger } from "./logger";
 import {
   captureApiException,
   closeApiSentry,
+  createLogger,
   initApiSentry,
+  initTelemetry,
   isApiSentryEnabled,
-  sanitizeApiSentryEvent,
-} from "./sentry";
-import { initTelemetry } from "./telemetry";
+  runWithRequestLogContext,
+} from "./observability";
 
 function createInMemorySentryTransport() {
   const events: ErrorEvent[] = [];
@@ -37,11 +36,10 @@ function createInMemorySentryTransport() {
         typeof request.body === "string"
           ? request.body
           : Buffer.from(request.body).toString("utf8");
-      const lines = text.split("\n").filter(Boolean);
 
-      for (let i = 0; i < lines.length; i += 1) {
+      for (const line of text.split("\n").filter(Boolean)) {
         try {
-          const parsed = JSON.parse(lines[i] ?? "") as { type?: string } & ErrorEvent;
+          const parsed = JSON.parse(line) as { type?: string } & ErrorEvent;
           if (parsed && ("exception" in parsed || "message" in parsed) && !("type" in parsed)) {
             events.push(parsed);
           }
@@ -162,7 +160,7 @@ function createStubApp(options?: { impersonatedBy?: string | null; userId?: stri
   });
 }
 
-describe("Spec 09-02 — Backend Sentry SDK integration & redaction", () => {
+describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError", () => {
   afterEach(async () => {
     await closeApiSentry();
   });
@@ -177,76 +175,50 @@ describe("Spec 09-02 — Backend Sentry SDK integration & redaction", () => {
     expect(await handle.close()).toBe(true);
   });
 
-  it("strips authorization/cookie/set-cookie headers and redacts sensitive fields in beforeSend", () => {
-    const rawEvent: ErrorEvent = {
-      type: undefined,
-      message:
-        "Failed with Bearer secret-bearer-token and postgres://admin:dbpass@localhost:5432/app",
-      exception: {
-        values: [
-          {
-            type: "Error",
-            value: "Login failed password=MySecretPassword123",
+  it("automatically inherits requestId, userId, impersonatedBy, and active span into captureApiException", async () => {
+    const exporter = new InMemorySpanExporter();
+    const telemetry = initTelemetry({
+      serviceName: "api-sentry-als-test",
+      spanExporter: exporter,
+      registerEsmHook: false,
+    });
+    const sink = createInMemorySentryTransport();
+    const sentry = initApiSentry({
+      dsn: "https://public@sentry.invalid/1",
+      release: "rel-als-1",
+      transport: sink.transport,
+    });
+
+    try {
+      const tracer = trace.getTracer("als-sentry-test");
+      const span = tracer.startSpan("inner-work");
+
+      await context.with(trace.setSpan(context.active(), span), async () => {
+        runWithRequestLogContext(
+          { requestId: "req-als-99", userId: "user-als-7", impersonatedBy: "admin-als-1" },
+          () => {
+            captureApiException(new Error("Inner failure without manual context"), {
+              scope: "service:inner",
+            });
           },
-        ],
-      },
-      request: {
-        url: "https://example.com/api/login?token=abc123",
-        query_string: "token=abc123&page=1",
-        headers: {
-          authorization: "Bearer secret-jwt",
-          cookie: "better-auth.session_token=secret",
-          "set-cookie": "sid=secret",
-          "x-api-key": "top-secret-key",
-          "x-request-id": "req-123",
-        },
-        cookies: { session: "secret" },
-        data: {
-          username: "admin",
-          password: "AdminPassword!",
-          nested: {
-            refreshToken: "rt-123456",
-            phone: "13812345678",
-          },
-        },
-      },
-      extra: {
-        smtpPassword: "smtp-secret-password",
-        safeField: "ok",
-      },
-      contexts: {
-        custom: {
-          apiKey: "secret-api-key",
-          region: "cn-east",
-        },
-      },
-    };
-    const sanitized = sanitizeApiSentryEvent(rawEvent);
+        );
+      });
+      span.end();
 
-    expect(sanitized.message).not.toContain("secret-bearer-token");
-    expect(sanitized.message).not.toContain("dbpass");
-    expect(sanitized.message).toContain(REDACTED_VALUE);
+      await sentry.flush();
 
-    expect(sanitized.exception?.values?.[0]?.value).not.toContain("MySecretPassword123");
-    expect(sanitized.exception?.values?.[0]?.value).toContain(REDACTED_VALUE);
-
-    expect(sanitized.request?.headers?.authorization).toBeUndefined();
-    expect(sanitized.request?.headers?.cookie).toBeUndefined();
-    expect(sanitized.request?.headers?.["set-cookie"]).toBeUndefined();
-    expect(sanitized.request?.headers?.["x-api-key"]).toBeUndefined();
-    expect(sanitized.request?.headers?.["x-request-id"]).toBe("req-123");
-    expect(sanitized.request?.cookies).toBeUndefined();
-    expect(JSON.stringify(sanitized.request?.query_string)).not.toContain("abc123");
-    expect(JSON.stringify(sanitized.request?.query_string)).toContain("page=1");
-    expect(sanitized.request?.url).not.toContain("abc123");
-
-    expect(JSON.stringify(sanitized.request?.data)).not.toContain("AdminPassword!");
-    expect(JSON.stringify(sanitized.request?.data)).not.toContain("rt-123456");
-    expect(JSON.stringify(sanitized.request?.data)).not.toContain("13812345678");
-    expect(sanitized.extra?.smtpPassword).toBe(REDACTED_VALUE);
-    expect(sanitized.extra?.safeField).toBe("ok");
-    expect((sanitized.contexts?.custom as Record<string, unknown>)?.apiKey).toBe(REDACTED_VALUE);
-    expect((sanitized.contexts?.custom as Record<string, unknown>)?.region).toBe("cn-east");
+      expect(sink.events).toHaveLength(1);
+      const captured = sink.events[0];
+      expect(captured?.tags?.requestId).toBe("req-als-99");
+      expect(captured?.tags?.userId).toBe("user-als-7");
+      expect(captured?.tags?.impersonatedBy).toBe("admin-als-1");
+      expect(captured?.tags?.traceId).toBe(span.spanContext().traceId);
+      expect(captured?.tags?.spanId).toBe(span.spanContext().spanId);
+      expect(captured?.tags?.scope).toBe("service:inner");
+      expect(captured?.user?.id).toBe("user-als-7");
+    } finally {
+      await telemetry.shutdown();
+    }
   });
 
   it("captures 5xx errors in app.onError with requestId/userId/impersonatedBy/release/traceId and suppresses 4xx", async () => {

@@ -1,17 +1,21 @@
-import { createDb, createDbPool, type Database, type DbPool } from "@workspace/db";
-import { redactSensitiveText } from "@workspace/shared";
+import {
+  createDb,
+  createDbPool,
+  type Database,
+  type DbPool,
+  type SlowQueryEvent,
+} from "@workspace/db";
 import type { Redis } from "ioredis";
+import type { Logger } from "pino";
 
 import type { MailAlertEnv } from "../env";
 import type { JobsModule } from "../modules/jobs";
 import { createJobFailureAlertHandlerFromEnv } from "../modules/jobs/alerts";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
-import { logger } from "./logger";
+import { createSlowQueryHandler, logger } from "./observability";
 import { createRedisClient } from "./redis";
 
-export type DbPoolSlowQueryHandler = NonNullable<
-  NonNullable<Parameters<typeof createDbPool>[1]>["onSlowQuery"]
->;
+export type DbPoolSlowQueryHandler = (event: SlowQueryEvent) => void;
 
 export interface BackingStores {
   pool: DbPool;
@@ -29,22 +33,11 @@ export function createBackingStores(config: {
   redisUrl: string;
   slowQueryThresholdMs?: number;
   onSlowQuery?: DbPoolSlowQueryHandler;
+  logger?: Logger;
 }): BackingStores {
   const onSlowQuery: DbPoolSlowQueryHandler | undefined =
     config.onSlowQuery ??
-    (config.slowQueryThresholdMs !== undefined
-      ? (event) => {
-          logger.warn(
-            {
-              slowSql: true,
-              durationMs: event.durationMs,
-              thresholdMs: event.thresholdMs,
-              statement: redactSensitiveText(event.sql),
-            },
-            "Slow SQL query detected",
-          );
-        }
-      : undefined);
+    (config.slowQueryThresholdMs !== undefined ? createSlowQueryHandler(config.logger) : undefined);
 
   const pool = createDbPool(
     config.databaseUrl,

@@ -8,7 +8,7 @@ import {
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
-import { logger } from "../../lib/logger";
+import { logger } from "../../lib/observability";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertValidCronExpression,

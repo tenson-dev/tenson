@@ -3,7 +3,7 @@ import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { logger } from "./lib/logger";
+import { logger } from "./lib/observability";
 import { createOpenAPIApp } from "./lib/openapi";
 import { createAuditMiddlewareFactory, recordAuditDiff } from "./middlewares/audit";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";

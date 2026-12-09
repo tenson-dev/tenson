@@ -4,7 +4,6 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { type AuthInstance, createAuth } from "@workspace/auth/server";
 import {
-  createDb,
   createDbPool,
   createFieldCryptoKeyRing,
   type Database,
@@ -13,9 +12,11 @@ import {
   migrateDatabase,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
+import type { Logger } from "pino";
 import { inject } from "vitest";
 
 import { createAppWithRuntime } from "../app";
+import { createBackingStores } from "../lib/bootstrap";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem, type SeedSystemResult } from "../lib/seed";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
@@ -167,6 +168,10 @@ export interface ApiTestHarnessOptions {
   objectStorage?: ObjectStorageClient;
   /** Optional sync export row-count threshold override for tests. */
   syncExportMaxRows?: number;
+  /** Optional Pino logger override forwarded to backing stores & HTTP request logger. */
+  logger?: Logger;
+  /** Optional slow-SQL threshold (ms) enabling production slow-SQL logging on the harness pool. */
+  slowQueryThresholdMs?: number;
 }
 
 export interface ApiTestHarness {
@@ -349,9 +354,13 @@ export async function createApiTestHarness(
     redisUri = standaloneRedis.getConnectionUrl();
   }
 
-  const pool = createDbPool(pgUri);
-  const db = createDb(pool);
-  const redis = createRedisClient(redisUri);
+  const stores = createBackingStores({
+    databaseUrl: pgUri,
+    redisUrl: redisUri,
+    slowQueryThresholdMs: options.slowQueryThresholdMs,
+    logger: options.logger,
+  });
+  const { pool, db, redis } = stores;
 
   let closeRuntime: (() => Promise<void>) | null = null;
   let disposed = false;
@@ -409,6 +418,7 @@ export async function createApiTestHarness(
       syncExportMaxRows: options.syncExportMaxRows,
       sseHeartbeatMs: options.sseHeartbeatMs,
       rateLimit: options.rateLimit,
+      logger: options.logger,
     });
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;

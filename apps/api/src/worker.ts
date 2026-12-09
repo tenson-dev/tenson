@@ -1,4 +1,4 @@
-import { bootstrapProcessObservability } from "./lib/process-bootstrap";
+import { bootstrapProcessObservability } from "./lib/observability";
 
 bootstrapProcessObservability("tanstack-admin-worker");
 

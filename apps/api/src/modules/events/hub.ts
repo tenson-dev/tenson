@@ -4,7 +4,7 @@ import { parseRealtimeEnvelope, REALTIME_EVENT_TYPES, type RealtimeEvent } from 
 import type { SSEStreamingApi } from "hono/streaming";
 import type { Redis } from "ioredis";
 
-import { logger } from "../../lib/logger";
+import { logger } from "../../lib/observability";
 
 type RealtimeEventListener = (event: RealtimeEvent) => void;
 

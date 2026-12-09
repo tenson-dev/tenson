@@ -2,9 +2,11 @@ export {
   checkDatabaseHealth,
   createDb,
   createDbPool,
+  type CreateDbPoolConfig,
   type Database,
   type DatabaseHealthResult,
   type DbPool,
+  type SlowQueryEvent,
 } from "./client";
 export {
   computeBlindIndex,

@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import type { MailEnv } from "../env";
 import { withTimeout } from "./async-utils";
-import { logger } from "./logger";
+import { logger } from "./observability";
 
 export type MailProviderKind = "none" | "resend" | "smtp";
 export type EffectiveMailProvider = "resend" | "smtp" | "log";

@@ -3,7 +3,7 @@ import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@worksp
 import { isValidPhoneNumber, maskPhone, normalizePhoneNumber } from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
-import { logger } from "../../lib/logger";
+import { logger } from "../../lib/observability";
 
 export const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone" as const;
 
