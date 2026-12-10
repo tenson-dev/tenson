@@ -27,6 +27,7 @@ import {
 } from "@workspace/ui/components/dialog";
 import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
@@ -232,6 +233,7 @@ export function NoticePreviewDialog({
   markingRead?: boolean;
 }) {
   const formatDateTime = useAdminDateTime();
+  const t = useTranslations("notice");
   return (
     <Dialog
       onOpenChange={(next) => {
@@ -248,29 +250,29 @@ export function NoticePreviewDialog({
               <DictBadge
                 variant={notice.status === NOTICE_STATUSES.PUBLISHED ? "success" : "secondary"}
               >
-                {notice.status === NOTICE_STATUSES.PUBLISHED ? "已发布" : "草稿"}
+                {notice.status === NOTICE_STATUSES.PUBLISHED ? t("published") : t("draft")}
               </DictBadge>
             ) : null}
             {notice?.isRead === true ? (
-              <DictBadge variant="secondary">已读</DictBadge>
+              <DictBadge variant="secondary">{t("read")}</DictBadge>
             ) : notice?.isRead === false ? (
-              <DictBadge variant="warning">未读</DictBadge>
+              <DictBadge variant="warning">{t("unread")}</DictBadge>
             ) : null}
           </div>
-          <DialogTitle className="pt-1 text-lg">{notice?.title ?? "公告详情"}</DialogTitle>
+          <DialogTitle className="pt-1 text-lg">{notice?.title ?? t("details")}</DialogTitle>
           <DialogDescription>
             {notice ? (
               <span>
-                发布人：{notice.createdByName ?? "系统"}
+                {t("author", { name: notice.createdByName ?? t("system") })}
                 {" · "}
                 {notice.publishedAt
-                  ? `发布时间：${formatDateTime(notice.publishedAt)}`
-                  : "尚未发布（草稿预览）"}
+                  ? t("publishedAt", { date: formatDateTime(notice.publishedAt) })
+                  : t("notPublished")}
               </span>
             ) : error ? (
-              "公告内容加载失败，可能已被撤回或删除"
+              t("detailFailedDescription")
             ) : (
-              "正在加载公告正文..."
+              t("detailLoading")
             )}
           </DialogDescription>
         </DialogHeader>
@@ -283,7 +285,7 @@ export function NoticePreviewDialog({
               <Skeleton className="h-4 w-4/5" />
             </div>
           ) : error ? (
-            <QueryErrorAlert message="加载公告正文失败" onRetry={onRetry} />
+            <QueryErrorAlert message={t("detailFailed")} onRetry={onRetry} />
           ) : notice ? (
             <RichTextViewer content={notice.content} />
           ) : null}
@@ -291,12 +293,12 @@ export function NoticePreviewDialog({
 
         <div className="flex shrink-0 items-center justify-between gap-2 pt-2">
           <div className="text-xs text-muted-foreground">
-            {notice?.readAt ? `已读时间：${formatDateTime(notice.readAt)}` : null}
+            {notice?.readAt ? t("readAt", { date: formatDateTime(notice.readAt) }) : null}
           </div>
           <div className="flex items-center gap-2">
             {onMarkRead && notice && notice.isRead === false ? (
               <Button disabled={markingRead} onClick={onMarkRead} size="sm" type="button">
-                {markingRead ? "标记中..." : "标记为已读"}
+                {markingRead ? t("marking") : t("markAsRead")}
               </Button>
             ) : null}
             <Button
@@ -306,7 +308,7 @@ export function NoticePreviewDialog({
               type="button"
               variant="outline"
             >
-              关闭
+              {t("close")}
             </Button>
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { useEffect } from "react";
+import { useTranslations } from "use-intl";
 
 import { captureAdminException, initAdminSentry } from "./lib/sentry";
 import { routeTree } from "./routeTree.gen";
@@ -19,6 +20,7 @@ export function reportRouterError(error: unknown, scope: string, extra?: Record<
 }
 
 function AdminDefaultErrorComponent({ error, reset }: ErrorComponentProps) {
+  const t = useTranslations("shell");
   useEffect(() => {
     reportRouterError(error, "router:errorComponent");
   }, [error]);
@@ -26,18 +28,16 @@ function AdminDefaultErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <main className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-start justify-center gap-4 p-6">
       <div className="rounded-full bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive">
-        页面异常
+        {t("pageError")}
       </div>
-      <h1 className="text-2xl font-semibold tracking-tight">页面加载或渲染异常</h1>
-      <p className="text-sm text-muted-foreground">
-        系统已记录异常上下文，请尝试重新加载当前页面或返回工作台。
-      </p>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("pageErrorTitle")}</h1>
+      <p className="text-sm text-muted-foreground">{t("pageErrorDescription")}</p>
       <div className="flex items-center gap-2">
         <Button onClick={() => reset()} size="sm" type="button" variant="outline">
-          重试当前页面
+          {t("retryPage")}
         </Button>
         <Link className={buttonVariants({ size: "sm" })} to="/">
-          返回工作台
+          {t("backToDashboard")}
         </Link>
       </div>
     </main>

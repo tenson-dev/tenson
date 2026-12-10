@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
+  type SessionRevocationCopy,
   type SessionRevokeReason,
 } from "@workspace/shared";
 import { APIError } from "better-auth/api";
@@ -56,7 +57,6 @@ export interface RevokeActiveSessionByIdInput {
   headers: Headers;
   sessionId: string;
   reason?: SessionRevokeReason;
-  message?: string;
   /** Optional governance predicate evaluated after the single session lookup, before revocation. */
   authorize?: (summary: ActiveSessionSummary) => Promise<void>;
 }
@@ -65,8 +65,6 @@ export interface RevokeUserSessionsInput {
   headers: Headers;
   userId: string;
   reason?: SessionRevokeReason;
-  message?: string;
-  impersonationMessage?: string;
 }
 
 export interface RevokeUserSessionsResult {
@@ -97,8 +95,6 @@ export interface PurgeDeletedUserSessionsInput {
   headers: Headers;
   snapshot: DeletedUserSessionSnapshot;
   reason?: SessionRevokeReason;
-  message?: string;
-  impersonationMessage?: string;
 }
 
 export interface ImpersonateUserInput {
@@ -147,11 +143,12 @@ export function createSessionGovernanceService(
     sessionId: string;
     userId: string;
     reason: SessionRevokeReason;
-    message: string;
+    copy: SessionRevocationCopy;
   }) {
-    await eventHub.publishToSession(input.sessionId, {
+    const { copy, ...session } = input;
+    await eventHub.publishToSession(session.sessionId, {
       type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-      payload: { ...input, revokedAt: new Date().toISOString() },
+      payload: { ...session, ...copy, revokedAt: new Date().toISOString() },
     });
   }
 
@@ -176,7 +173,7 @@ export function createSessionGovernanceService(
     actor: OwnSessionScope,
     rows: Awaited<ReturnType<typeof deleteOwnSessions>>,
     reason: SessionRevokeReason,
-    message: string,
+    copy: SessionRevocationCopy,
   ) {
     await invalidateRevokedSessionCache(
       redis,
@@ -194,7 +191,7 @@ export function createSessionGovernanceService(
           sessionId: id,
           userId: actor.userId,
           reason,
-          message,
+          copy,
         }),
       ),
     );
@@ -235,18 +232,18 @@ export function createSessionGovernanceService(
   async function publishUserRevocationFanOut(params: {
     userId: string;
     reason: SessionRevokeReason;
-    message: string;
-    impersonationMessage?: string;
+    copy: SessionRevocationCopy;
+    impersonationCopy?: SessionRevocationCopy;
     impersonationSessionIds: readonly string[];
   }): Promise<void> {
     const revokedAt = new Date().toISOString();
-    const impMessage = params.impersonationMessage ?? params.message;
+    const impersonationCopy = params.impersonationCopy ?? params.copy;
     await Promise.all([
       eventHub.publishToUser(params.userId, {
         type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
         payload: {
           reason: params.reason,
-          message: params.message,
+          ...params.copy,
           userId: params.userId,
           revokedAt,
         },
@@ -256,7 +253,7 @@ export function createSessionGovernanceService(
           type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
           payload: {
             reason: params.reason,
-            message: impMessage,
+            ...impersonationCopy,
             sessionId,
             userId: params.userId,
             revokedAt,
@@ -295,10 +292,7 @@ export function createSessionGovernanceService(
       });
     },
 
-    async revokeOwnSessions(
-      actor: OwnSessionScope,
-      options: { targetId?: string; message: string },
-    ) {
+    async revokeOwnSessions(actor: OwnSessionScope, options: { targetId?: string }) {
       if (options.targetId === actor.sessionId) {
         throw DomainError.badRequest("errors.signOutCurrentSession");
       }
@@ -313,7 +307,7 @@ export function createSessionGovernanceService(
         options.targetId
           ? SESSION_REVOKE_REASONS.SESSION_REVOKED
           : SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        options.message,
+        { messageKey: "sessionRevocation.ownDevice" },
       );
     },
 
@@ -366,7 +360,7 @@ export function createSessionGovernanceService(
         actor,
         revoked,
         SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        "密码已修改，此设备已退出，请重新登录",
+        { messageKey: "sessionRevocation.passwordChanged" },
       );
     },
 
@@ -413,7 +407,12 @@ export function createSessionGovernanceService(
       await publishUserRevocationFanOut({
         userId: input.userId,
         reason: SESSION_REVOKE_REASONS.USER_BANNED,
-        message: `您的用户已被管理员停用（${effectiveReason}），当前会话已强制下线`,
+        copy: input.banReason
+          ? {
+              messageKey: "sessionRevocation.bannedWithReason",
+              messageParams: { reason: input.banReason },
+            }
+          : { messageKey: "sessionRevocation.banned" },
         impersonationSessionIds,
       });
       return banned;
@@ -487,7 +486,7 @@ export function createSessionGovernanceService(
 
       await publishSessionRevocation({
         reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
-        message: input.message ?? "您的当前会话已被管理员强制下线，请重新登录",
+        copy: { messageKey: "sessionRevocation.forced" },
         sessionId: targetSession.id,
         userId: targetSession.userId,
       });
@@ -508,8 +507,8 @@ export function createSessionGovernanceService(
       await publishUserRevocationFanOut({
         userId: input.userId,
         reason: input.reason ?? SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        message: input.message ?? "管理员已强制下线您的全部活跃会话，请重新登录",
-        impersonationMessage: input.impersonationMessage,
+        copy: { messageKey: "sessionRevocation.forcedAll" },
+        impersonationCopy: { messageKey: "sessionRevocation.operatorRevoked" },
         impersonationSessionIds,
       });
 
@@ -622,8 +621,7 @@ export function createSessionGovernanceService(
       await publishUserRevocationFanOut({
         userId,
         reason: input.reason ?? SESSION_REVOKE_REASONS.USER_DELETED,
-        message: input.message ?? "您的用户已被管理员删除，当前会话已强制下线",
-        impersonationMessage: input.impersonationMessage,
+        copy: { messageKey: "sessionRevocation.deleted" },
         impersonationSessionIds,
       });
     },

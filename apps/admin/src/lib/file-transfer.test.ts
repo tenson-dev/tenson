@@ -3,26 +3,29 @@ import messages from "@workspace/shared/i18n/messages/zh-CN";
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
+import zh from "../i18n/messages/zh-CN";
 import {
-  DEFAULT_TRANSFER_NETWORK_ERROR,
   executeBinaryDownload,
   executeControlledDownload,
   executeControlledUploadBatch,
   normalizeTransferErrorMessage,
   openControlledDownloadUrl,
-  POPUP_BLOCKED_DOWNLOAD_MESSAGE,
 } from "./file-transfer";
 import { INVALIDATE_SCOPES } from "./query-keys";
 
+const { networkError } = zh.shell;
+const { popupBlocked } = zh.transfer;
 const translateValidation = createTranslator({ locale: "zh-CN", messages });
 
 describe("file-transfer unified client seam", () => {
   it("normalizes browser network TypeError into localized Chinese text", () => {
-    expect(normalizeTransferErrorMessage(new TypeError("Failed to fetch"), "默认错误")).toBe(
-      DEFAULT_TRANSFER_NETWORK_ERROR,
+    expect(
+      normalizeTransferErrorMessage(new TypeError("Failed to fetch"), "默认错误", networkError),
+    ).toBe(networkError);
+    expect(normalizeTransferErrorMessage({ message: "权限不足" }, "默认错误", networkError)).toBe(
+      "权限不足",
     );
-    expect(normalizeTransferErrorMessage({ message: "权限不足" }, "默认错误")).toBe("权限不足");
-    expect(normalizeTransferErrorMessage(null, "默认错误")).toBe("默认错误");
+    expect(normalizeTransferErrorMessage(null, "默认错误", networkError)).toBe("默认错误");
   });
 
   it("executes 200 binary download with RFC 5987 filename parsing", async () => {
@@ -109,18 +112,18 @@ describe("file-transfer unified client seam", () => {
       },
     );
 
-    expect(outcome).toEqual({ kind: "failed", message: DEFAULT_TRANSFER_NETWORK_ERROR });
-    expect(notifyError).toHaveBeenCalledWith(DEFAULT_TRANSFER_NETWORK_ERROR);
+    expect(outcome).toEqual({ kind: "failed", message: networkError });
+    expect(notifyError).toHaveBeenCalledWith(networkError);
   });
 
   it("detects browser popup blockers on controlled download URLs", async () => {
     const notifyError = vi.fn();
-    const opened = openControlledDownloadUrl("https://storage.local/signed", {
+    const opened = openControlledDownloadUrl("https://storage.local/signed", popupBlocked, {
       openWindow: () => null,
       notifyError,
     });
     expect(opened).toBe(false);
-    expect(notifyError).toHaveBeenCalledWith(POPUP_BLOCKED_DOWNLOAD_MESSAGE);
+    expect(notifyError).toHaveBeenCalledWith(popupBlocked);
 
     const ok = await executeControlledDownload(
       async () => ({ data: { downloadUrl: "https://storage.local/signed" } }),

@@ -25,10 +25,10 @@ import { useAdminColorScheme } from "../lib/color-scheme";
 import { LocaleMenuOptions } from "./locale-menu";
 
 const COLOR_SCHEME_OPTIONS = [
-  { value: "light", label: "浅色" },
-  { value: "dark", label: "深色" },
-  { value: "system", label: "跟随系统" },
-] as const;
+  "light",
+  "dark",
+  "system",
+] as const satisfies readonly ColorSchemeValue[];
 
 interface UserMenuProps {
   name: string;
@@ -49,23 +49,24 @@ export function UserMenu({
   signingOut,
   onSignOut,
 }: UserMenuProps) {
-  const t = useTranslations("preferences");
+  const t = useTranslations("shell");
+  const preferences = useTranslations("preferences");
   const colorScheme = useAdminColorScheme();
   const { value } = usePreference(colorScheme);
 
   const handleCopyUserId = async () => {
     try {
       await navigator.clipboard.writeText(userId);
-      toast.success("已复制用户 ID");
+      toast.success(t("copiedUserId"));
     } catch {
-      toast.error("复制用户 ID 失败，请重试");
+      toast.error(t("copyUserIdFailed"));
     }
   };
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button aria-label="用户菜单" size="icon-sm" type="button" variant="ghost" />}
+        render={<Button aria-label={t("userMenu")} size="icon-sm" type="button" variant="ghost" />}
       >
         <HugeiconsIcon aria-hidden className="size-4" icon={User02Icon} strokeWidth={2} />
       </DropdownMenuTrigger>
@@ -75,37 +76,39 @@ export function UserMenu({
             <span className="block text-sm font-medium text-foreground">{name}</span>
             <span className="block">{email}</span>
             <span className="mt-2 block space-y-0.5">
-              {departmentName ? <span className="block">部门：{departmentName}</span> : null}
-              <span className="block">角色：{roleLabel}</span>
+              {departmentName ? (
+                <span className="block">{t("department", { name: departmentName })}</span>
+              ) : null}
+              <span className="block">{t("role", { name: roleLabel })}</span>
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem render={<Link to="/account" />}>
             <HugeiconsIcon aria-hidden icon={User02Icon} strokeWidth={2} />
-            个人中心
+            {t("account")}
           </DropdownMenuItem>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>外观</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>{t("appearance")}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuRadioGroup<ColorSchemeValue>
                 onValueChange={(next) => colorScheme.set(next)}
                 value={value}
               >
                 {COLOR_SCHEME_OPTIONS.map((option) => (
-                  <DropdownMenuRadioItem key={option.value} value={option.value}>
-                    {option.label}
+                  <DropdownMenuRadioItem key={option} value={option}>
+                    {t(option)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>{t("language")}</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>{preferences("language")}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <LocaleMenuOptions />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem onSelect={handleCopyUserId}>复制用户 ID</DropdownMenuItem>
+          <DropdownMenuItem onSelect={handleCopyUserId}>{t("copyUserId")}</DropdownMenuItem>
           <DropdownMenuSeparator />
           {/* 保留菜单以显示退出进度，失败后可以直接重试。 */}
           <DropdownMenuItem
@@ -114,7 +117,7 @@ export function UserMenu({
             onSelect={onSignOut}
             variant="destructive"
           >
-            {signingOut ? "退出中…" : "退出登录"}
+            {signingOut ? t("signingOut") : t("signOut")}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

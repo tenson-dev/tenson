@@ -6,7 +6,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import { useUiLabels } from "@workspace/ui/lib/labels";
 import { cn } from "@workspace/ui/lib/utils";
+import { useTranslations } from "use-intl";
 
 import { type DictPublicItem, useDict } from "../lib/dict";
 
@@ -33,6 +35,7 @@ export function DictTagView({
   fallback,
   className,
 }: DictTagViewProps) {
+  const { loading } = useUiLabels("state", {});
   if (isLoading && items.length === 0) {
     return (
       <DictBadge
@@ -41,7 +44,7 @@ export function DictTagView({
         data-loading="true"
         variant="secondary"
       >
-        {fallback ?? (value || "加载中...")}
+        {fallback ?? (value || loading)}
       </DictBadge>
     );
   }
@@ -107,7 +110,7 @@ export function DictSelect({
   value,
   onChange,
   includeAll = false,
-  allLabel = "全部",
+  allLabel,
   placeholder,
   id,
   ariaLabel,
@@ -115,12 +118,14 @@ export function DictSelect({
   size = "default",
   className,
 }: DictSelectProps) {
+  const t = useTranslations("shell");
+  const all = allLabel ?? t("filterAll");
   const { items, map, isLoading } = useDict(code);
   const hasUnknownSelectedValue = value !== "" && !map.has(value);
 
   const selectItems: Array<{ value: string; label: string }> = [];
   if (includeAll) {
-    selectItems.push({ value: DICT_SELECT_ALL_VALUE, label: allLabel });
+    selectItems.push({ value: DICT_SELECT_ALL_VALUE, label: all });
   }
   if (hasUnknownSelectedValue) {
     selectItems.push({ value, label: value });
@@ -146,7 +151,7 @@ export function DictSelect({
         id={id}
         size={size}
       >
-        <SelectValue placeholder={placeholder ?? (includeAll ? allLabel : "请选择")} />
+        <SelectValue placeholder={placeholder ?? (includeAll ? all : t("chooseOption"))} />
       </SelectTrigger>
       <SelectContent>
         {selectItems.map((option) => (

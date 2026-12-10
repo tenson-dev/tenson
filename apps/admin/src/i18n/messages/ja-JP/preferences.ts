@@ -12,10 +12,4 @@ export default {
   saved: "表示設定を保存しました",
   saveError: "アカウントの表示設定を保存できませんでした。もう一度お試しください。",
   loadError: "言語を読み込めませんでした。もう一度お試しください。",
-  loginTitle: "管理画面にログイン",
-  loginDescription: "管理者から割り当てられたユーザー名とパスワードを使用してください。",
-  forgotPasswordTitle: "パスワードをお忘れの場合",
-  forgotPasswordDescription:
-    "登録したメールアドレスを入力し、再設定用のリンクを受け取ってください。",
-  resetPasswordTitle: "パスワードの再設定",
 };

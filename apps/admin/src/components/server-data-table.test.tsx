@@ -4,8 +4,10 @@ import {
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
+import zh from "../i18n/messages/zh-CN";
 import { defineTableSearch, stringFilter } from "../lib/table-search";
 import { FormDialog } from "./form-dialog";
 import { AdminPage, ServerDataTable } from "./server-data-table";
@@ -20,19 +22,21 @@ describe("<AdminPage/>, <ServerDataTable/>, and <FormDialog/> SSR contracts", ()
     const { tableState } = sampleTableSearch.createControls({}, () => {});
 
     const errorHtml = renderToStaticMarkup(
-      <AdminPage description="页面说明" title="测试列表">
-        <ServerDataTable
-          columns={[{ accessorKey: "name", header: "名称" }]}
-          data={undefined}
-          errorMessage="加载测试数据失败"
-          isError
-          loading={false}
-          onRetry={() => {}}
-          searchPlaceholder="搜索名称..."
-          tableState={tableState}
-          total={0}
-        />
-      </AdminPage>,
+      <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
+        <AdminPage description="页面说明" title="测试列表">
+          <ServerDataTable
+            columns={[{ accessorKey: "name", header: "名称" }]}
+            data={undefined}
+            errorMessage="加载测试数据失败"
+            isError
+            loading={false}
+            onRetry={() => {}}
+            searchPlaceholder="搜索名称..."
+            tableState={tableState}
+            total={0}
+          />
+        </AdminPage>
+      </IntlProvider>,
     );
 
     expect(errorHtml).toContain("测试列表");

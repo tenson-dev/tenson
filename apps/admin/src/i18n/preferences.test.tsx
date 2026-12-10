@@ -16,7 +16,7 @@ import { readPreferenceCookies, resolveAdminPreferences } from "./preferences";
 import { AdminPreferencesProvider } from "./preferences-provider";
 
 function Heading() {
-  const t = useTranslations("preferences");
+  const t = useTranslations("auth");
   return <h1>{t("loginTitle")}</h1>;
 }
 

@@ -6,7 +6,7 @@ import { Button } from "@workspace/ui/components/button";
 import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
@@ -53,13 +53,14 @@ export const Route = createFileRoute("/_auth/login")({
     return adminAuth.getAuthConfig();
   },
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("preferences.loginTitle") }],
+    meta: [{ title: createAdminTranslator(match.context.regional)("auth.loginTitle") }],
   }),
   component: LoginPage,
 });
 
 function LoginPage() {
-  const t = useTranslations("preferences");
+  const t = useTranslations("auth");
+  const locale = useLocale();
   const search = Route.useSearch();
   const authConfig = Route.useLoaderData();
   const router = useRouter();
@@ -78,7 +79,12 @@ function LoginPage() {
   );
 
   const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<{ locale: typeof locale; message: string } | null>(
+    null,
+  );
+  // The API localizes each sign-in response for its request. A response from the old Locale is
+  // no longer relevant to the translated form.
+  const errorMessage = lastError?.locale === locale ? lastError.message : null;
 
   const form = useForm({
     defaultValues: {
@@ -90,7 +96,7 @@ function LoginPage() {
       onSubmit: loginSchema,
     },
     onSubmit: async ({ value }) => {
-      setErrorMessage(null);
+      setLastError(null);
       await loginAction.run(
         (api) =>
           api.POST("/api/auth/sign-in", {
@@ -101,15 +107,15 @@ function LoginPage() {
             params: { header: { "x-captcha-response": value.captchaToken || undefined } },
           }),
         {
-          fallbackError: "登录失败，请稍后重试。",
-          networkError: "无法连接到认证服务，请确认后端服务运行正常。",
+          fallbackError: t("signInFailed"),
+          networkError: t("signInNetwork"),
           notifyError: (message) => {
-            setErrorMessage(message);
+            setLastError({ locale, message });
             if (turnstileSiteKey) {
               setCaptchaResetNonce((prev) => prev + 1);
             }
           },
-          successMessage: "登录成功",
+          successMessage: t("signedIn"),
           onSuccess: async () => {
             queryClient.clear();
             const target = sanitizeRedirectTarget(search.redirect, "/");
@@ -138,12 +144,12 @@ function LoginPage() {
                 {(field) => (
                   <TextFormField
                     field={field}
-                    label="用户名"
+                    label={t("username")}
                     autoComplete="username"
                     className="h-10"
                     disabled={isSubmitting}
                     id="login-username"
-                    placeholder="请输入用户名"
+                    placeholder={t("usernamePlaceholder")}
                     required
                     type="text"
                   />
@@ -157,13 +163,13 @@ function LoginPage() {
                     <Field className="gap-1.5" data-invalid={invalid || undefined}>
                       <div className="flex items-center justify-between">
                         <FieldLabel htmlFor="login-password" required>
-                          密码
+                          {t("password")}
                         </FieldLabel>
                         <Link
                           className="text-xs font-medium text-primary hover:underline"
                           to="/forgot-password"
                         >
-                          忘记密码？
+                          {t("forgotLink")}
                         </Link>
                       </div>
                       <PasswordInput
@@ -173,7 +179,7 @@ function LoginPage() {
                         inputId="login-password"
                         name={field.name}
                         onValueChange={(next) => field.handleChange(next)}
-                        placeholder="请输入密码"
+                        placeholder={t("passwordPlaceholder")}
                         size="lg"
                         value={field.state.value}
                       />
@@ -223,12 +229,10 @@ function LoginPage() {
               ) : null}
 
               <Button className="w-full" disabled={isSubmitting} type="submit">
-                {isSubmitting ? "正在登录..." : "登录"}
+                {isSubmitting ? t("signingIn") : t("signIn")}
               </Button>
 
-              <p className="text-center text-xs text-muted-foreground">
-                本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
-              </p>
+              <p className="text-center text-xs text-muted-foreground">{t("registrationClosed")}</p>
             </form>
           )}
         </form.Subscribe>

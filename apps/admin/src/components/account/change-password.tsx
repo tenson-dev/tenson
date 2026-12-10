@@ -3,6 +3,7 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { FieldDescription, FieldTitle } from "@workspace/ui/components/field";
 import { Switch } from "@workspace/ui/components/switch";
+import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api-action";
 import { changePasswordFormSchema } from "../../lib/password-form";
@@ -10,6 +11,8 @@ import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { PasswordField } from "./password-field";
 
 export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
+  const t = useTranslations("account");
+  const auth = useTranslations("auth");
   const action = useApiAction();
   const disabled = readOnly || action.pending;
   const form = useForm({
@@ -28,8 +31,8 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
             body: { currentPassword, newPassword, revokeOtherSessions },
           }),
         {
-          fallbackError: "修改密码失败",
-          successMessage: "密码已修改",
+          fallbackError: t("passwordFailed"),
+          successMessage: t("passwordChanged"),
           invalidateKeys: INVALIDATE_SCOPES.meSessions,
           onSuccess: () => form.reset(),
         },
@@ -40,7 +43,7 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
   return (
     <Card className="max-w-2xl">
       <CardHeader>
-        <CardTitle>更新登录密码</CardTitle>
+        <CardTitle>{t("updatePasswordTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form
@@ -57,7 +60,7 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
                 current
                 disabled={disabled}
                 id="current-password"
-                label="当前密码"
+                label={t("currentPassword")}
                 meta={field.state.meta}
                 name={field.name}
                 onValueChange={field.handleChange}
@@ -68,10 +71,10 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
           <form.Field name="newPassword">
             {(field) => (
               <PasswordField
-                description="至少 8 个字符，包含字母和数字。"
+                description={auth("passwordRequirements")}
                 disabled={disabled}
                 id="new-password"
-                label="新密码"
+                label={auth("newPassword")}
                 meta={field.state.meta}
                 name={field.name}
                 onValueChange={field.handleChange}
@@ -84,7 +87,7 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
               <PasswordField
                 disabled={disabled}
                 id="confirm-new-password"
-                label="确认新密码"
+                label={auth("confirmNewPassword")}
                 meta={field.state.meta}
                 name={field.name}
                 onValueChange={field.handleChange}
@@ -96,9 +99,9 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
             {(field) => (
               <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 px-4 py-3">
                 <div className="space-y-1">
-                  <FieldTitle id="revoke-other-devices-label">同时退出其他设备</FieldTitle>
+                  <FieldTitle id="revoke-other-devices-label">{t("revokeOther")}</FieldTitle>
                   <FieldDescription id="revoke-other-devices-description">
-                    当前设备保持登录。
+                    {t("staySignedIn")}
                   </FieldDescription>
                 </div>
                 <Switch
@@ -112,7 +115,7 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
             )}
           </form.Field>
           <Button disabled={disabled} type="submit">
-            {action.pending ? "修改中…" : "修改密码"}
+            {action.pending ? t("changing") : t("password")}
           </Button>
         </form>
       </CardContent>

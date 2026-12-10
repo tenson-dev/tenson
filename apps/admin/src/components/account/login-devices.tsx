@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card";
+import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useConfirmAction } from "../../lib/confirm-action";
@@ -19,8 +20,8 @@ import { QueryErrorAlert } from "../query-error-alert";
 
 type LoginDevice = ApiComponents["schemas"]["OwnActiveSession"];
 
-function deviceTitle(device: LoginDevice) {
-  return [device.browser, device.operatingSystem].filter(Boolean).join(" · ") || "未知设备";
+function deviceTitle(device: LoginDevice, unknown: string) {
+  return [device.browser, device.operatingSystem].filter(Boolean).join(" · ") || unknown;
 }
 
 export function LoginDeviceList({
@@ -33,16 +34,17 @@ export function LoginDeviceList({
   requestExit: (device: LoginDevice) => void;
 }) {
   const formatDateTime = useAdminDateTime();
+  const t = useTranslations("account");
   // Keep the server's order for other Sessions when pinning the current one.
   const orderedItems = items.toSorted(
     (left, right) => Number(right.isCurrent) - Number(left.isCurrent),
   );
 
   return (
-    <ul className="divide-y" aria-label="活跃设备">
+    <ul className="divide-y" aria-label={t("activeDevices")}>
       {orderedItems.map((device) => {
-        const title = deviceTitle(device);
-        const ipAddress = device.ipAddress || "未知";
+        const title = deviceTitle(device, t("unknownDevice"));
+        const ipAddress = device.ipAddress || t("unknown");
         const loginTime = formatDateTime(device.createdAt);
 
         return (
@@ -53,21 +55,21 @@ export function LoginDeviceList({
           >
             <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 self-center">
               <span className="font-medium wrap-anywhere">{title}</span>
-              {device.isCurrent && <Badge variant="outline">当前设备</Badge>}
+              {device.isCurrent && <Badge variant="outline">{t("currentDevice")}</Badge>}
             </div>
             <dl className="col-span-full row-start-2 grid min-w-0 grid-cols-2 gap-x-4 gap-y-1.5 text-xs tabular-nums @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1 @3xl:grid-cols-[minmax(0,1fr)_repeat(2,minmax(9rem,1fr))]">
               <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-2 @3xl:col-span-1 @3xl:block">
-                <dt className="text-muted-foreground">IP 地址</dt>
+                <dt className="text-muted-foreground">{t("ipAddress")}</dt>
                 <dd className="break-all">{ipAddress}</dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">登录时间</dt>
+                <dt className="text-muted-foreground">{t("loginAt")}</dt>
                 <dd>
                   <time dateTime={device.createdAt}>{loginTime}</time>
                 </dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">到期时间</dt>
+                <dt className="text-muted-foreground">{t("expiresAt")}</dt>
                 <dd>
                   <time dateTime={device.expiresAt}>{formatDateTime(device.expiresAt)}</time>
                 </dd>
@@ -75,7 +77,7 @@ export function LoginDeviceList({
             </dl>
             {!device.isCurrent && (
               <Button
-                aria-label={`退出设备 ${title}，IP ${ipAddress}，登录于 ${loginTime}`}
+                aria-label={t("exitDeviceLabel", { device: title, ip: ipAddress, date: loginTime })}
                 className="col-start-2 row-start-1 justify-self-end @3xl:col-start-3"
                 disabled={disabled}
                 onClick={() => requestExit(device)}
@@ -83,7 +85,7 @@ export function LoginDeviceList({
                 type="button"
                 variant="ghost"
               >
-                退出设备
+                {t("exitDevice")}
               </Button>
             )}
           </li>
@@ -95,6 +97,7 @@ export function LoginDeviceList({
 
 export function LoginDevicesPanel({ readOnly }: { readOnly: boolean }) {
   const formatDateTime = useAdminDateTime();
+  const t = useTranslations("account");
   const devices = useQuery($api.queryOptions("get", "/api/me/sessions"));
   const confirmation = useConfirmAction<LoginDevice | "all">();
   const items = devices.isSuccess ? devices.data.items : undefined;
@@ -105,10 +108,12 @@ export function LoginDevicesPanel({ readOnly }: { readOnly: boolean }) {
     <Card className="@container gap-0 py-0" size="sm">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b py-3">
         <div className="space-y-0.5">
-          <CardTitle>活跃会话</CardTitle>
+          <CardTitle>{t("activeSessions")}</CardTitle>
           {items?.length ? (
             <CardDescription className="text-xs">
-              {otherSessionCount > 0 ? `${otherSessionCount} 个其他会话` : "没有其他会话"}
+              {otherSessionCount > 0
+                ? t("otherSessionCount", { count: otherSessionCount })
+                : t("noOtherSessions")}
             </CardDescription>
           ) : null}
         </div>
@@ -119,7 +124,7 @@ export function LoginDevicesPanel({ readOnly }: { readOnly: boolean }) {
           type="button"
           variant="outline"
         >
-          退出其他全部设备
+          {t("exitOtherDevices")}
         </Button>
       </CardHeader>
       <CardContent className="px-0">
@@ -128,22 +133,29 @@ export function LoginDevicesPanel({ readOnly }: { readOnly: boolean }) {
         ) : (
           <div className="px-4 py-3">
             {devices.isError ? (
-              <QueryErrorAlert message="加载登录设备失败" onRetry={() => void devices.refetch()} />
+              <QueryErrorAlert
+                message={t("loadDevicesFailed")}
+                onRetry={() => void devices.refetch()}
+              />
             ) : devices.isPending ? (
-              <output className="block text-muted-foreground">正在加载登录设备…</output>
+              <output className="block text-muted-foreground">{t("loadingDevices")}</output>
             ) : (
-              <p className="text-muted-foreground">暂无活跃会话。</p>
+              <p className="text-muted-foreground">{t("noActiveSessions")}</p>
             )}
           </div>
         )}
       </CardContent>
       <ConfirmActionDialog
-        confirmText="确认退出"
+        confirmText={t("confirmExit")}
         controller={confirmation}
         description={(target) =>
           target === "all"
-            ? "其他设备将立即退出，当前设备保持登录。"
-            : `「${deviceTitle(target)}」于 ${formatDateTime(target.createdAt)} 登录，IP ${target.ipAddress || "未知"}。退出后需要重新登录。`
+            ? t("exitAllDescription")
+            : t("exitOneDescription", {
+                device: deviceTitle(target, t("unknownDevice")),
+                date: formatDateTime(target.createdAt),
+                ip: target.ipAddress || t("unknown"),
+              })
         }
         onConfirm={(target, run) =>
           run(
@@ -154,13 +166,13 @@ export function LoginDevicesPanel({ readOnly }: { readOnly: boolean }) {
                     params: { path: { sessionId: target.id } },
                   }),
             {
-              fallbackError: "退出设备失败",
-              successMessage: target === "all" ? "其他设备已退出" : "设备已退出",
+              fallbackError: t("exitFailed"),
+              successMessage: target === "all" ? t("otherDevicesExited") : t("deviceExited"),
               invalidateKeys: INVALIDATE_SCOPES.meSessions,
             },
           )
         }
-        title={(target) => (target === "all" ? "退出其他全部设备？" : "退出此设备？")}
+        title={(target) => (target === "all" ? t("exitAllTitle") : t("exitOneTitle"))}
       />
     </Card>
   );

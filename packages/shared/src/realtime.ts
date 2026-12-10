@@ -56,13 +56,37 @@ export const realtimeConnectedPayloadSchema = z.object({
   connectedAt: nonEmptyStringSchema,
 });
 
-export const sessionRevokedPayloadSchema = z.object({
-  reason: z.enum(SESSION_REVOKE_REASON_VALUES),
-  message: nonEmptyStringSchema,
-  sessionId: z.string().nullable().optional(),
-  userId: z.string().nullable().optional(),
-  revokedAt: nonEmptyStringSchema,
-});
+const sessionRevocationCopySchema = z.discriminatedUnion("messageKey", [
+  z.object({
+    messageKey: z.enum([
+      "sessionRevocation.forced",
+      "sessionRevocation.forcedAll",
+      "sessionRevocation.ownDevice",
+      "sessionRevocation.passwordChanged",
+      "sessionRevocation.passwordReset",
+      "sessionRevocation.banned",
+      "sessionRevocation.deleted",
+      "sessionRevocation.operatorRevoked",
+    ]),
+  }),
+  z.object({
+    messageKey: z.literal("sessionRevocation.bannedWithReason"),
+    messageParams: z.object({ reason: nonEmptyStringSchema }),
+  }),
+]);
+
+const sessionRevocationEnvelopePayloadSchema = sessionRevocationCopySchema.and(
+  z.object({
+    reason: z.enum(SESSION_REVOKE_REASON_VALUES),
+    sessionId: z.string().nullable().optional(),
+    userId: z.string().nullable().optional(),
+    revokedAt: nonEmptyStringSchema,
+  }),
+);
+
+export const sessionRevokedPayloadSchema = sessionRevocationEnvelopePayloadSchema.and(
+  z.object({ message: nonEmptyStringSchema }),
+);
 
 export const noticePublishedPayloadSchema = z.object({
   noticeId: z.number().int().positive(),
@@ -84,14 +108,10 @@ export const serverShutdownPayloadSchema = z.object({
   shuttingDownAt: nonEmptyStringSchema,
 });
 
-export const realtimeEventSchema = z.discriminatedUnion("type", [
+const commonRealtimeEventSchemas = [
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.CONNECTED),
     payload: realtimeConnectedPayloadSchema,
-  }),
-  z.object({
-    type: z.literal(REALTIME_EVENT_TYPES.SESSION_REVOKED),
-    payload: sessionRevokedPayloadSchema,
   }),
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED),
@@ -105,6 +125,22 @@ export const realtimeEventSchema = z.discriminatedUnion("type", [
     type: z.literal(REALTIME_EVENT_TYPES.SERVER_SHUTDOWN),
     payload: serverShutdownPayloadSchema,
   }),
+] as const;
+
+export const realtimeEventSchema = z.discriminatedUnion("type", [
+  ...commonRealtimeEventSchemas,
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.SESSION_REVOKED),
+    payload: sessionRevokedPayloadSchema,
+  }),
+]);
+
+const realtimeEnvelopeSchema = z.discriminatedUnion("type", [
+  ...commonRealtimeEventSchemas,
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.SESSION_REVOKED),
+    payload: sessionRevocationEnvelopePayloadSchema,
+  }),
 ]);
 
 export type RealtimeConnectedPayload = z.infer<typeof realtimeConnectedPayloadSchema>;
@@ -113,6 +149,17 @@ export type NoticePublishedPayload = z.infer<typeof noticePublishedPayloadSchema
 export type ExportCompletedPayload = z.infer<typeof exportCompletedPayloadSchema>;
 export type ServerShutdownPayload = z.infer<typeof serverShutdownPayloadSchema>;
 export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;
+export type RealtimeEnvelope = z.infer<typeof realtimeEnvelopeSchema>;
+export type SessionRevocationCopy = z.infer<typeof sessionRevocationCopySchema>;
+
+export function formatSessionRevocationMessage(
+  copy: SessionRevocationCopy,
+  translate: (key: SessionRevocationCopy["messageKey"], params?: { reason: string }) => string,
+): string {
+  return copy.messageKey === "sessionRevocation.bannedWithReason"
+    ? translate(copy.messageKey, copy.messageParams)
+    : translate(copy.messageKey);
+}
 
 /**
  * Validates and constructs a typed `RealtimeEvent` from a raw event type and decoded payload object.
@@ -138,10 +185,10 @@ export function parseRealtimeEvent(eventType: string, rawData: string): Realtime
 /**
  * Parses a JSON envelope (`{ type, payload }`) exchanged across Redis Pub/Sub replicas.
  */
-export function parseRealtimeEnvelope(rawJson: string): RealtimeEvent | null {
+export function parseRealtimeEnvelope(rawJson: string): RealtimeEnvelope | null {
   try {
     const parsed: unknown = JSON.parse(rawJson);
-    const result = realtimeEventSchema.safeParse(parsed);
+    const result = realtimeEnvelopeSchema.safeParse(parsed);
     return result.success ? result.data : null;
   } catch {
     return null;

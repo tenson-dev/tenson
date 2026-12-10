@@ -50,7 +50,9 @@ test.describe("个人中心与账号安全", () => {
 
     await page.getByRole("textbox", { name: "姓名", exact: true }).fill("新的显示姓名");
     await page.getByRole("button", { name: "保存资料" }).click();
-    await expect(page.getByText("个人资料已保存")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "通知" }).getByText("个人资料已保存"),
+    ).toBeVisible();
     await expect(page.getByRole("textbox", { name: "姓名", exact: true })).toHaveValue(
       "新的显示姓名",
     );

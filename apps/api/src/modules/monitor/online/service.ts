@@ -199,7 +199,6 @@ export function createOnlineMonitorService(
         headers: input.headers,
         sessionId: input.sessionId,
         reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-        message: "您的当前会话已被管理员强制下线，请重新登录",
         async authorize(summary) {
           const targetUser = await verifyTargetUserGovernable(db, summary.userId, actor);
           targetUsername = targetUser.username;
@@ -256,8 +255,6 @@ export function createOnlineMonitorService(
         headers: input.headers,
         userId: input.userId,
         reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        message: "管理员已强制下线您的全部活跃会话，请重新登录",
-        impersonationMessage: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
       });
 
       const revokedCount = activeOwnSessions.length + revocation.revokedImpersonationCount;

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createRedisClient } from "./lib/redis";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
+import { openTestSseStream } from "./test-utils/sse";
 
 describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycle", () => {
   let harness: ApiTestHarness;
@@ -56,6 +57,12 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
     expect(adminStream.response.headers.get("x-accel-buffering")).toBe("no");
 
     const targetStream = await targetSession.openSseStream();
+    const englishStream = await openTestSseStream((path, init) =>
+      targetSession.request(path, { ...init, headers: { "accept-language": "en-US" } }),
+    );
+    const japaneseStream = await openTestSseStream((path, init) =>
+      targetSession.request(path, { ...init, headers: { "accept-language": "ja-JP" } }),
+    );
 
     const externalPublisher = createRedisClient(harness.redisUri);
 
@@ -71,7 +78,9 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       );
       const targetSessionId = parsedTargetConnected.payload.sessionId;
 
-      expect(harness.eventHub.getActiveConnectionCount()).toBe(2);
+      await englishStream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      await japaneseStream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      expect(harness.eventHub.getActiveConnectionCount()).toBe(4);
       expect(harness.eventHub.getSubscribedChannelCount()).toBe(5); // 1 broadcast + 2 user + 2 session
 
       // 2. Heartbeat comment frame arrives without closing the stream
@@ -92,7 +101,7 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
           type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
           payload: {
             reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-            message: "Replica A 强退了当前会话",
+            messageKey: "sessionRevocation.forced",
             sessionId: targetSessionId,
             revokedAt: new Date().toISOString(),
           },
@@ -106,10 +115,24 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
         payload: {
           reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-          message: "Replica A 强退了当前会话",
+          messageKey: "sessionRevocation.forced",
+          message: "您的当前会话已被管理员强制下线，请重新登录",
           sessionId: targetSessionId,
         },
       });
+
+      const englishRevocation = await englishStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.SESSION_REVOKED,
+      );
+      const japaneseRevocation = await japaneseStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.SESSION_REVOKED,
+      );
+      expect(englishRevocation.payload.message).toBe(
+        "An administrator signed you out of this session. Please sign in again.",
+      );
+      expect(japaneseRevocation.payload.message).toBe(
+        "管理者が現在のセッションを終了しました。もう一度ログインしてください。",
+      );
 
       // 4. Business trigger: publishing a Notice broadcasts notice.published to connected SSE clients
       const createNoticeRes = await adminSession.json("/api/notices", "POST", {
@@ -158,9 +181,20 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
           userId: targetUser.id,
         },
       });
+      const englishBan = await englishStream.nextRealtimeEvent(
+        REALTIME_EVENT_TYPES.SESSION_REVOKED,
+      );
+      expect(englishBan.payload.message).toBe(
+        "An administrator disabled your account (安全巡检停用) and ended this session.",
+      );
     } finally {
       await externalPublisher.quit();
-      await Promise.allSettled([adminStream.close(), targetStream.close()]);
+      await Promise.allSettled([
+        adminStream.close(),
+        targetStream.close(),
+        englishStream.close(),
+        japaneseStream.close(),
+      ]);
     }
 
     // 6. Strict resource release: zero active connections and zero subscribed Redis channels left

@@ -59,6 +59,7 @@ export function ControlledFileUploader({
   disabled = false,
 }: ControlledFileUploaderProps) {
   const { formatBytes } = useAdminFormat();
+  const t = useTranslations("transfer");
   const translateValidation = useTranslations();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [internalUploaded, setInternalUploaded] = useState<UploadedFileItem[]>([]);
@@ -137,14 +138,12 @@ export function ControlledFileUploader({
         value={selectedFiles}
       >
         <FileInputDropzone>
-          <p className="text-muted-foreground">拖放文件至此处，支持私有对象存储直传</p>
-          <p className="text-xs text-muted-foreground">
-            单个文件最大 {maxMb} MB，后端自动校验 MIME 白名单与真实字节大小
-          </p>
-          <FileInputTrigger>选择文件</FileInputTrigger>
+          <p className="text-muted-foreground">{t("dropFiles")}</p>
+          <p className="text-xs text-muted-foreground">{t("maxSize", { size: maxMb })}</p>
+          <FileInputTrigger>{t("chooseFiles")}</FileInputTrigger>
         </FileInputDropzone>
 
-        <FileInputList aria-label="待上传文件列表">
+        <FileInputList aria-label={t("queuedFiles")}>
           <FileInputItem>
             {({ file }) => (
               <>
@@ -154,7 +153,7 @@ export function ControlledFileUploader({
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {formatBytes(file.size)}
                 </span>
-                <FileInputItemRemove aria-label={`移除待上传文件 ${file.name}`} />
+                <FileInputItemRemove aria-label={t("removeQueued", { fileName: file.name })} />
               </>
             )}
           </FileInputItem>
@@ -170,7 +169,7 @@ export function ControlledFileUploader({
             type="button"
             variant="outline"
           >
-            清空待传
+            {t("clearQueue")}
           </Button>
           <Button
             disabled={uploading || disabled}
@@ -180,7 +179,7 @@ export function ControlledFileUploader({
             size="sm"
             type="button"
           >
-            {uploading ? "直传并确认中..." : `开始上传（${selectedFiles.length}）`}
+            {uploading ? t("uploading") : t("startUpload", { count: selectedFiles.length })}
           </Button>
         </div>
       ) : null}
@@ -193,7 +192,7 @@ export function ControlledFileUploader({
 
       {items.length > 0 ? (
         <div className="space-y-1.5 rounded-xl border bg-muted/20 p-3">
-          <div className="text-xs font-medium text-muted-foreground">已确认落盘文件</div>
+          <div className="text-xs font-medium text-muted-foreground">{t("uploadedFiles")}</div>
           <div className="space-y-1.5">
             {items.map((item) => (
               <div
@@ -207,7 +206,7 @@ export function ControlledFileUploader({
                   <span className="shrink-0 text-muted-foreground">
                     {formatBytes(item.sizeBytes)}
                   </span>
-                  <DictBadge variant="success">已落盘</DictBadge>
+                  <DictBadge variant="success">{t("uploaded")}</DictBadge>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
@@ -220,7 +219,9 @@ export function ControlledFileUploader({
                       type="button"
                       variant="outline"
                     >
-                      {controlledDownload.isDownloading(item.id) ? "签发中..." : "受控下载"}
+                      {controlledDownload.isDownloading(item.id)
+                        ? t("gettingDownloadLink")
+                        : t("controlledDownload")}
                     </Button>
                   </Can>
                   <Button
@@ -229,7 +230,7 @@ export function ControlledFileUploader({
                     type="button"
                     variant="ghost"
                   >
-                    移除
+                    {t("remove")}
                   </Button>
                 </div>
               </div>

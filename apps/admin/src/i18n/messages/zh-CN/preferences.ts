@@ -12,9 +12,4 @@ export default {
   saved: "偏好设置已保存",
   saveError: "保存账户偏好设置失败，请重试。",
   loadError: "加载语言失败，请重试。",
-  loginTitle: "管理后台登录",
-  loginDescription: "请使用管理员分配的用户名和密码登录系统",
-  forgotPasswordTitle: "找回密码",
-  forgotPasswordDescription: "输入绑定邮箱，获取密码重置链接。",
-  resetPasswordTitle: "重置密码",
 };

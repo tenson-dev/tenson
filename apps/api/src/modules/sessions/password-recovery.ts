@@ -45,7 +45,7 @@ export function createPasswordRecoveryOptions(options: {
         payload: {
           userId,
           reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-          message: "密码已重置，请使用新密码重新登录",
+          messageKey: "sessionRevocation.passwordReset",
           revokedAt: new Date().toISOString(),
         },
       });

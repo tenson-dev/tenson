@@ -23,6 +23,7 @@ import {
   type PermissionCode,
 } from "@workspace/shared";
 
+import type { AdminMessages } from "../i18n/messages";
 import type { FileRouteTypes } from "../routeTree.gen";
 
 export type AdminRoutePath = FileRouteTypes["to"];
@@ -53,20 +54,20 @@ export interface FlattenedMenuItem {
  * removed TanStack Router files fail `tsc` immediately.
  */
 export const MENU_LEAF_KEYWORDS = {
-  "/system/departments": ["组织", "架构", "部门树", "department", "org"],
-  "/system/roles": ["权限", "角色", "数据范围", "role", "rbac"],
-  "/system/users": ["人员", "用户", "封禁", "重置密码", "user"],
-  "/system/dictionaries": ["字典", "枚举", "标签", "dictionary", "dict"],
-  "/system/configs": ["参数", "配置", "全局设置", "config", "setting"],
-  "/system/notices": ["公告", "通知", "富文本", "notice", "announcement"],
-  "/logs/audit": ["审计", "操作日志", "变更", "diff", "audit", "log"],
-  "/logs/login": ["登录", "认证日志", "login", "log"],
-  "/monitor/online": ["在线", "会话", "强退", "session", "online", "monitor"],
-  "/monitor/cache": ["缓存", "redis", "scan", "ttl", "cache", "monitor"],
-  "/monitor/server": ["服务", "宿主机", "cpu", "内存", "磁盘", "echarts", "server", "monitor"],
-  "/monitor/jobs": ["定时任务", "调度", "作业", "bullmq", "cron", "job", "monitor"],
-  "/monitor/job-logs": ["任务日志", "执行日志", "堆栈", "定时任务", "job", "log", "monitor"],
-} as const satisfies Partial<Record<AdminRoutePath, readonly string[]>>;
+  "/system/departments": "kwDepartments",
+  "/system/roles": "kwRoles",
+  "/system/users": "kwUsers",
+  "/system/dictionaries": "kwDictionaries",
+  "/system/configs": "kwConfigs",
+  "/system/notices": "kwNotices",
+  "/logs/audit": "kwAudit",
+  "/logs/login": "kwLogin",
+  "/monitor/online": "kwOnline",
+  "/monitor/cache": "kwCache",
+  "/monitor/server": "kwServer",
+  "/monitor/jobs": "kwJobs",
+  "/monitor/job-logs": "kwJobLogs",
+} as const satisfies Partial<Record<AdminRoutePath, keyof AdminMessages["shell"]>>;
 
 type MenuLeafRoutePath = keyof typeof MENU_LEAF_KEYWORDS;
 
@@ -94,7 +95,9 @@ function routeKeyToMenuId(routeKey: string): string {
   return routeKey.replace(/^\//, "").replaceAll("/", "-");
 }
 
-function buildAdminMenuTree(): readonly AdminMenuItem[] {
+export function buildAdminMenuTree(
+  messages: Pick<AdminMessages, "permissions" | "shell">,
+): readonly AdminMenuItem[] {
   const dirs = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).toSorted(
     (a, b) => a.sortOrder - b.sortOrder,
   );
@@ -114,17 +117,17 @@ function buildAdminMenuTree(): readonly AdminMenuItem[] {
         }
         return {
           id: routeKeyToMenuId(menu.routeKey),
-          label: menu.name,
+          label: messages.permissions[menu.code],
           to: menu.routeKey,
           icon: MENU_LEAF_ICONS[menu.routeKey],
           requiredPermission: menu.code,
-          keywords: MENU_LEAF_KEYWORDS[menu.routeKey],
+          keywords: messages.shell[MENU_LEAF_KEYWORDS[menu.routeKey]].split(", "),
         };
       });
 
     return {
       id: dir.routeKey ? routeKeyToMenuId(dir.routeKey) : dir.code,
-      label: dir.name,
+      label: messages.permissions[dir.code],
       children,
     };
   });
@@ -132,26 +135,21 @@ function buildAdminMenuTree(): readonly AdminMenuItem[] {
   return [
     {
       id: "dashboard",
-      label: "工作台",
+      label: messages.shell.dashboard,
       to: "/",
       icon: DashboardSquare01Icon,
-      keywords: ["首页", "概览", "健康", "dashboard", "home"],
+      keywords: messages.shell.kwDashboard.split(", "),
     },
     {
       id: "components",
-      label: "组件展示",
+      label: messages.shell.components,
       to: "/components",
       icon: ComponentIcon,
-      keywords: ["组件", "示例", "Segmented Control", "Time Input", "DateTimePicker", "File Input"],
+      keywords: messages.shell.kwComponents.split(", "),
     },
     ...derivedGroups,
   ];
 }
-
-/**
- * Static sidebar menu tree derived directly from code-owned `PERMISSION_CATALOG` (ADR-0005).
- */
-export const ADMIN_MENU_TREE: readonly AdminMenuItem[] = buildAdminMenuTree();
 
 export function filterMenuTree(
   items: readonly AdminMenuItem[],
@@ -185,6 +183,7 @@ export function filterMenuTree(
 export function flattenAuthorizedMenus(
   items: readonly AdminMenuItem[],
   authz: { permissions: readonly string[]; isSuperAdmin: boolean } | null | undefined,
+  rootGroup: string,
 ): FlattenedMenuItem[] {
   const visibleTree = filterMenuTree(items, authz);
   const flat: FlattenedMenuItem[] = [];
@@ -206,6 +205,18 @@ export function flattenAuthorizedMenus(
     }
   };
 
-  walk(visibleTree, "快捷导航");
+  walk(visibleTree, rootGroup);
   return flat;
+}
+
+export function collectMenuSearchTerms(items: readonly FlattenedMenuItem[]) {
+  const aliases = new Map<string, Set<string>>();
+  for (const { id, label, group, keywords } of items) {
+    const terms = aliases.get(id) ?? new Set<string>();
+    for (const term of [label, group, ...keywords]) {
+      terms.add(term);
+    }
+    aliases.set(id, terms);
+  }
+  return aliases;
 }

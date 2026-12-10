@@ -13,16 +13,18 @@ import {
 } from "@workspace/ui/components/sheet";
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
 import { HeaderNoticeBell } from "../../components/header-notice-bell";
 import { RealtimeProvider } from "../../components/realtime-provider";
 import { UserMenu } from "../../components/user-menu";
+import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useApiAction } from "../../lib/api-action";
 import { evaluateProtectedRoute } from "../../lib/auth-bootstrap";
 import { AuthzProvider, useAuthz } from "../../lib/authz";
-import { ADMIN_MENU_TREE, type AdminMenuItem, filterMenuTree } from "../../lib/menu";
+import { type AdminMenuItem, buildAdminMenuTree, filterMenuTree } from "../../lib/menu";
 
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {
@@ -67,6 +69,7 @@ function SidebarNav({
   items: readonly AdminMenuItem[];
   onNavigate?: () => void;
 }) {
+  const t = useTranslations("shell");
   const renderItem = (item: AdminMenuItem) => {
     if (item.children && item.children.length > 0) {
       return (
@@ -105,13 +108,14 @@ function SidebarNav({
   };
 
   return (
-    <nav aria-label="后台导航" className="space-y-1 p-3">
+    <nav aria-label={t("navigation")} className="space-y-1 p-3">
       {items.map(renderItem)}
     </nav>
   );
 }
 
 function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
+  const t = useTranslations("shell");
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
 
@@ -119,14 +123,14 @@ function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
     <Sheet onOpenChange={setOpen} open={isMobile && open}>
       <SheetTrigger
         render={
-          <Button aria-label="打开导航菜单" className="md:hidden" size="icon-sm" variant="ghost" />
+          <Button aria-label={t("openNav")} className="md:hidden" size="icon-sm" variant="ghost" />
         }
       >
         <HugeiconsIcon aria-hidden className="size-4" icon={Menu01Icon} strokeWidth={2} />
       </SheetTrigger>
       <SheetContent side="left">
         <SheetHeader className="h-14 shrink-0 justify-center border-b px-4 py-0">
-          <SheetTitle>导航菜单</SheetTitle>
+          <SheetTitle>{t("navTitle")}</SheetTitle>
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1">
           <SidebarNav items={items} onNavigate={() => setOpen(false)} />
@@ -137,6 +141,7 @@ function MobileNavigation({ items }: { items: readonly AdminMenuItem[] }) {
 }
 
 function DashboardShell() {
+  const t = useTranslations("shell");
   const { session } = Route.useRouteContext();
   const authz = useAuthz();
   const router = useRouter();
@@ -145,13 +150,15 @@ function DashboardShell() {
   const signOutAction = useApiAction();
   const stopImpersonationAction = useApiAction();
 
-  const visibleMenus = useMemo(() => filterMenuTree(ADMIN_MENU_TREE, authz), [authz]);
+  const { messages } = useAdminPreferences();
+  const menuTree = useMemo(() => buildAdminMenuTree(messages), [messages]);
+  const visibleMenus = useMemo(() => filterMenuTree(menuTree, authz), [authz, menuTree]);
 
   const handleSignOut = async () => {
     await signOutAction.run((api) => api.POST("/api/auth/sign-out"), {
-      fallbackError: "退出登录失败，请稍后重试",
-      networkError: "退出登录失败，请稍后重试",
-      successMessage: "已安全退出登录",
+      fallbackError: t("signOutFailed"),
+      networkError: t("signOutFailed"),
+      successMessage: t("signedOut"),
       onSuccess: async () => {
         queryClient.clear();
         await router.navigate({ to: "/login", replace: true });
@@ -161,8 +168,8 @@ function DashboardShell() {
 
   const handleStopImpersonating = async () => {
     await stopImpersonationAction.run((api) => api.POST("/api/sessions/stop-impersonating"), {
-      fallbackError: "结束模拟登录失败",
-      successMessage: "已结束模拟登录，恢复原用户会话",
+      fallbackError: t("stopImpersonationFailed"),
+      successMessage: t("stoppedImpersonation"),
       onSuccess: async () => {
         queryClient.clear();
         await router.invalidate();
@@ -182,8 +189,11 @@ function DashboardShell() {
         >
           <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-semibold">
-              当前处于模拟登录（Impersonation）模式：正在以「{displayTarget}」身份操作（原操作者
-              ID：<code>{session.impersonatedBy}</code>）
+              {t.rich("impersonationNotice", {
+                target: displayTarget,
+                operatorId: session.impersonatedBy,
+                operator: (chunks) => <code>{chunks}</code>,
+              })}
             </div>
             <Button
               className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
@@ -194,7 +204,7 @@ function DashboardShell() {
               size="sm"
               variant="outline"
             >
-              {stopImpersonationAction.pending ? "正在恢复..." : "结束模拟"}
+              {stopImpersonationAction.pending ? t("restoring") : t("stopImpersonation")}
             </Button>
           </div>
         </div>
@@ -218,7 +228,7 @@ function DashboardShell() {
                 <span className="truncate text-sm font-semibold tracking-tight md:hidden">
                   TanStack Admin
                 </span>
-                <CommandMenu />
+                <CommandMenu menuTree={menuTree} />
               </div>
 
               <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -230,7 +240,9 @@ function DashboardShell() {
                   name={session.name}
                   onSignOut={handleSignOut}
                   roleLabel={
-                    authz?.isSuperAdmin ? "超级管理员" : authz?.roleCodes.join("、") || "无有效角色"
+                    authz?.isSuperAdmin
+                      ? t("superAdmin")
+                      : authz?.roleCodes.join(t("roleSeparator")) || t("noRole")
                   }
                   signingOut={signOutAction.pending}
                   userId={session.userId}

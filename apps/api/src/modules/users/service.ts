@@ -405,7 +405,7 @@ export function createUserService(
         await sessionGovernance.banUser({
           headers: input.headers,
           userId: target.id,
-          banReason: input.banReason || "管理员停用",
+          banReason: input.banReason,
         });
       } else {
         await sessionGovernance.unbanUser({
@@ -506,7 +506,6 @@ export function createUserService(
         headers: input.headers,
         snapshot: capturedSessions,
         reason: SESSION_REVOKE_REASONS.USER_DELETED,
-        message: "您的用户已被管理员删除，当前会话已强制下线",
       });
       return { deleted: true, id: target.id };
     },

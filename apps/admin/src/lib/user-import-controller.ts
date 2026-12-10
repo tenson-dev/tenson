@@ -11,6 +11,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { loadBrowserTranslator } from "../i18n/browser-messages";
 import { getBrowserApiHeaders } from "../i18n/preferences";
 import { normalizeTransferErrorMessage, readResponseErrorMessage } from "./file-transfer";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
@@ -206,7 +207,12 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         }
         return { kind: "succeeded", importedCount, totalRows };
       } catch (error) {
-        const message = normalizeTransferErrorMessage(error, "批量导入失败，请稍后重试");
+        const translate = await loadBrowserTranslator();
+        const message = normalizeTransferErrorMessage(
+          error,
+          "批量导入失败，请稍后重试",
+          translate("shell.networkError"),
+        );
         ports.notifyError(message);
         return { kind: "error", message };
       } finally {
