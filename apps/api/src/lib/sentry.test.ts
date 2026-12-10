@@ -154,13 +154,6 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
         deptId: seeded!.rootDepartment.id,
         password: "Target123!",
       });
-      const operator = await harness.signIn(seeded!.superAdminUsername, "Admin123!");
-      const switched = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
-      expect(switched.status).toBe(200);
-      operator.applyResponse(switched);
-      const rawSession = operator.jar.get("sid")!;
-      expect(rawSession).toBeTruthy();
-
       app.get("/api/test-sentry/domain-400", () => {
         throw DomainError.badRequest("errors.invalidInput");
       });
@@ -177,6 +170,13 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
       app.get("/api/test-sentry/protected-500", () => {
         throw new Error("Unexpected crash with token=leaked_secret_token");
       });
+
+      const operator = await harness.signIn(seeded!.superAdminUsername, "Admin123!");
+      const switched = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
+      expect(switched.status).toBe(200);
+      operator.applyResponse(switched);
+      const rawSession = operator.jar.get("sid")!;
+      expect(rawSession).toBeTruthy();
 
       for (const [path, expectedStatus] of [
         ["/api/test-sentry/domain-400", 400],

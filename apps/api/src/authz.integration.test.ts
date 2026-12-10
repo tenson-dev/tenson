@@ -20,15 +20,15 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
   beforeAll(async () => {
     harness = await createApiTestHarness();
 
+    harness.app.use("/api/test/perm-all", ...harness.protect());
     harness.app.get(
       "/api/test/perm-all",
-      ...harness.protect(),
       requirePermission([PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_UPDATE], "ALL"),
       (c) => c.json({ ok: true }),
     );
+    harness.app.use("/api/test/perm-any", ...harness.protect());
     harness.app.get(
       "/api/test/perm-any",
-      ...harness.protect(),
       requirePermission([PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_ROLE_LIST], "ANY"),
       (c) => c.json({ ok: true }),
     );
