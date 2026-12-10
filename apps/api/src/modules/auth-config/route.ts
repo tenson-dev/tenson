@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 
 export const authConfigResponseSchema = z
   .object({
@@ -19,14 +19,7 @@ const getAuthConfigRoute = createRoute({
   tags: ["Auth"],
   summary: "Get public runtime authentication UI configuration",
   responses: {
-    200: {
-      description: "Non-secret runtime authentication settings",
-      content: {
-        "application/json": {
-          schema: authConfigResponseSchema,
-        },
-      },
-    },
+    200: jsonResponse("Non-secret runtime authentication settings", authConfigResponseSchema),
   },
 });
 

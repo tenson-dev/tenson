@@ -6,9 +6,10 @@ import { HTTPException } from "hono/http-exception";
 import { DomainError } from "../../lib/errors";
 import {
   appendSetCookies,
-  type AppBindings,
   createOpenAPIApp,
+  requiredJsonBody,
   resolveRequestClientIp,
+  type AppBindings,
 } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
@@ -89,10 +90,7 @@ export function createCredentialAuthRoute(
           description: "Required when Turnstile CAPTCHA is enabled",
         }),
       }),
-      body: {
-        required: true,
-        content: { "application/json": { schema: signInBodySchema } },
-      },
+      body: requiredJsonBody(signInBodySchema),
     },
     responses: {
       200: {

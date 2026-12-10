@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
@@ -26,24 +26,10 @@ export function createStorageRoute(runtime: ApiRuntime) {
       audit: "system:file:presign-upload",
     }),
     request: {
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: presignUploadBodySchema,
-          },
-        },
-      },
+      body: requiredJsonBody(presignUploadBodySchema),
     },
     responses: {
-      201: {
-        description: "Presigned upload metadata",
-        content: {
-          "application/json": {
-            schema: presignUploadResponseSchema,
-          },
-        },
-      },
+      201: jsonResponse("Presigned upload metadata", presignUploadResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -61,14 +47,7 @@ export function createStorageRoute(runtime: ApiRuntime) {
       params: fileIdParamSchema,
     },
     responses: {
-      200: {
-        description: "Confirmed file metadata",
-        content: {
-          "application/json": {
-            schema: fileItemSchema,
-          },
-        },
-      },
+      200: jsonResponse("Confirmed file metadata", fileItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -87,14 +66,7 @@ export function createStorageRoute(runtime: ApiRuntime) {
       params: fileIdParamSchema,
     },
     responses: {
-      200: {
-        description: "Controlled short-lived download URL",
-        content: {
-          "application/json": {
-            schema: fileDownloadUrlResponseSchema,
-          },
-        },
-      },
+      200: jsonResponse("Controlled short-lived download URL", fileDownloadUrlResponseSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });

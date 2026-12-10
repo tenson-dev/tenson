@@ -3,11 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 
+import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
@@ -123,33 +123,18 @@ function LoginPage() {
             }}
           >
             <form.Field name="username">
-              {(field) => {
-                const invalid = isFieldInvalid(field.state.meta);
-                return (
-                  <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                    <FieldLabel htmlFor="login-username">用户名</FieldLabel>
-                    <Input
-                      aria-invalid={invalid || undefined}
-                      autoComplete="username"
-                      className="h-10"
-                      disabled={isSubmitting}
-                      id="login-username"
-                      name={field.name}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value)}
-                      placeholder="请输入用户名"
-                      type="text"
-                      value={field.state.value}
-                    />
-                    {invalid ? (
-                      <FieldError
-                        className="text-xs"
-                        errors={toFieldErrors(field.state.meta.errors)}
-                      />
-                    ) : null}
-                  </Field>
-                );
-              }}
+              {(field) => (
+                <TextFormField
+                  field={field}
+                  label="用户名"
+                  autoComplete="username"
+                  className="h-10"
+                  disabled={isSubmitting}
+                  id="login-username"
+                  placeholder="请输入用户名"
+                  type="text"
+                />
+              )}
             </form.Field>
 
             <form.Field name="password">

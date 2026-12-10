@@ -3,8 +3,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
+import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import {
   SegmentedControl,
@@ -22,7 +21,6 @@ import { Textarea } from "@workspace/ui/components/textarea";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import {
   DICT_ITEM_SORT_ORDER_MAX,
@@ -30,6 +28,7 @@ import {
   normalizeSortOrder,
 } from "../../lib/sort-order";
 import { FormDialog } from "../form-dialog";
+import { TextFormField } from "../text-form-field";
 
 export type DictTypeItem = ApiComponents["schemas"]["DictTypeItem"];
 export type DictDataItem = ApiComponents["schemas"]["DictDataItem"];
@@ -157,56 +156,30 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="code">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-type-code" required>
-                  字典编码
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  className="font-mono"
-                  disabled={Boolean(editing)}
-                  id="dict-type-code"
-                  maxLength={64}
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：order_status"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="字典编码"
+              required
+              className="font-mono"
+              disabled={Boolean(editing)}
+              id="dict-type-code"
+              maxLength={64}
+              placeholder="例如：order_status"
+            />
+          )}
         </form.Field>
 
         <form.Field name="name">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-type-name" required>
-                  字典名称
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="dict-type-name"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：订单状态"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="字典名称"
+              required
+              id="dict-type-name"
+              placeholder="例如：订单状态"
+            />
+          )}
         </form.Field>
       </div>
 
@@ -234,27 +207,16 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       </form.Field>
 
       <form.Field name="remark">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="dict-type-remark">备注</FieldLabel>
-              <Textarea
-                aria-invalid={invalid || undefined}
-                className="min-h-20 px-3 py-2"
-                id="dict-type-remark"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="可选：说明该字典的使用场景"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="备注"
+            control={Textarea}
+            className="min-h-20 px-3 py-2"
+            id="dict-type-remark"
+            placeholder="可选：说明该字典的使用场景"
+          />
+        )}
       </form.Field>
     </FormDialog>
   );
@@ -366,54 +328,28 @@ function DictItemFormDialogBody({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="label">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-item-label" required>
-                  显示标签
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="dict-item-label"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：正常"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="显示标签"
+              required
+              id="dict-item-label"
+              placeholder="例如：正常"
+            />
+          )}
         </form.Field>
 
         <form.Field name="value">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="dict-item-value" required>
-                  字典值
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  className="font-mono"
-                  id="dict-item-value"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：active"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="字典值"
+              required
+              className="font-mono"
+              id="dict-item-value"
+              placeholder="例如：active"
+            />
+          )}
         </form.Field>
       </div>
 
@@ -523,26 +459,9 @@ function DictItemFormDialogBody({
       </div>
 
       <form.Field name="remark">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="dict-item-remark">备注</FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                id="dict-item-remark"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="可选备注"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField field={field} label="备注" id="dict-item-remark" placeholder="可选备注" />
+        )}
       </form.Field>
     </FormDialog>
   );

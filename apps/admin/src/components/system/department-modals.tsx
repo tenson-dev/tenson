@@ -3,7 +3,6 @@ import type { ApiComponents } from "@workspace/api-client";
 import { isLtreeDescendantOrEqual } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import {
   SegmentedControl,
@@ -21,7 +20,9 @@ import {
   INTEGER_NUMBER_FORMAT,
   normalizeSortOrder,
 } from "../../lib/sort-order";
+import { DepartmentFormField } from "../department-form-field";
 import { FormDialog } from "../form-dialog";
+import { TextFormField } from "../text-form-field";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 
@@ -116,48 +117,19 @@ function CreateDepartmentDialogBody({
       title="新增部门"
     >
       <form.Field name="parentId">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldTitle required>上级部门</FieldTitle>
-              <DeptTreeSelect
-                mode="single"
-                nodes={treeOptions}
-                onChange={(next) => field.handleChange(next)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => <DepartmentFormField field={field} label="上级部门" nodes={treeOptions} />}
       </form.Field>
 
       <form.Field name="name">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="dept-create-name" required>
-                部门名称
-              </FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                id="dept-create-name"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="例如：华东研发部"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="部门名称"
+            required
+            id="dept-create-name"
+            placeholder="例如：华东研发部"
+          />
+        )}
       </form.Field>
 
       <form.Field name="sortOrder">
@@ -245,27 +217,7 @@ function EditDepartmentDialogBody({
       title={`编辑部门：${target.name}`}
     >
       <form.Field name="name">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="dept-edit-name" required>
-                部门名称
-              </FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                id="dept-edit-name"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => <TextFormField field={field} label="部门名称" required id="dept-edit-name" />}
       </form.Field>
 
       <form.Field name="sortOrder">

@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../../lib/runtime";
 import {
   cacheKeyQuerySchema,
@@ -26,10 +26,7 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
     summary: "Read Redis runtime metrics (INFO/DBSIZE) and controlled cache namespace directory",
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_CACHE_LIST }),
     responses: {
-      200: {
-        description: "Redis runtime overview",
-        content: { "application/json": { schema: cacheOverviewResponseSchema } },
-      },
+      200: jsonResponse("Redis runtime overview", cacheOverviewResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -42,10 +39,7 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_CACHE_LIST }),
     request: { query: listCacheKeysQuerySchema },
     responses: {
-      200: {
-        description: "Scanned cache keys with type and TTL",
-        content: { "application/json": { schema: listCacheKeysResponseSchema } },
-      },
+      200: jsonResponse("Scanned cache keys with type and TTL", listCacheKeysResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -58,10 +52,7 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_CACHE_LIST }),
     request: { query: cacheKeyQuerySchema },
     responses: {
-      200: {
-        description: "Redacted cache key preview",
-        content: { "application/json": { schema: cacheKeyValueResponseSchema } },
-      },
+      200: jsonResponse("Redacted cache key preview", cacheKeyValueResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -78,10 +69,7 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
     }),
     request: { query: cacheKeyQuerySchema },
     responses: {
-      200: {
-        description: "Cache key unlinked",
-        content: { "application/json": { schema: deleteCacheKeyResponseSchema } },
-      },
+      200: jsonResponse("Cache key unlinked", deleteCacheKeyResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -98,10 +86,7 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
     }),
     request: { params: cacheNamespaceParamSchema },
     responses: {
-      200: {
-        description: "Namespace cleared",
-        content: { "application/json": { schema: clearCacheNamespaceResponseSchema } },
-      },
+      200: jsonResponse("Namespace cleared", clearCacheNamespaceResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });

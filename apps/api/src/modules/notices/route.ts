@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
@@ -32,10 +32,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect(),
     request: { query: listInboxNoticesQuerySchema },
     responses: {
-      200: {
-        description: "Published Notices inbox",
-        content: { "application/json": { schema: listInboxNoticesResponseSchema } },
-      },
+      200: jsonResponse("Published Notices inbox", listInboxNoticesResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -48,10 +45,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect(),
     request: { params: noticeIdParamSchema },
     responses: {
-      200: {
-        description: "Published Notice detail",
-        content: { "application/json": { schema: noticeInboxDetailSchema } },
-      },
+      200: jsonResponse("Published Notice detail", noticeInboxDetailSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -64,10 +58,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ audit: "system:notice:read" }),
     request: { params: noticeIdParamSchema },
     responses: {
-      200: {
-        description: "Notice read receipt and updated unread count",
-        content: { "application/json": { schema: markNoticeReadResponseSchema } },
-      },
+      200: jsonResponse(
+        "Notice read receipt and updated unread count",
+        markNoticeReadResponseSchema,
+      ),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -81,10 +75,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_NOTICE_LIST }),
     request: { query: listNoticesQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Notices",
-        content: { "application/json": { schema: listNoticesResponseSchema } },
-      },
+      200: jsonResponse("Paginated Notices", listNoticesResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -97,10 +88,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_NOTICE_LIST }),
     request: { params: noticeIdParamSchema },
     responses: {
-      200: {
-        description: "Notice detail",
-        content: { "application/json": { schema: noticeItemSchema } },
-      },
+      200: jsonResponse("Notice detail", noticeItemSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -115,16 +103,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
       audit: "system:notice:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createNoticeBodySchema } },
-      },
+      body: requiredJsonBody(createNoticeBodySchema),
     },
     responses: {
-      201: {
-        description: "Created draft Notice",
-        content: { "application/json": { schema: noticeItemSchema } },
-      },
+      201: jsonResponse("Created draft Notice", noticeItemSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -140,16 +122,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: noticeIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateNoticeBodySchema } },
-      },
+      body: requiredJsonBody(updateNoticeBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Notice",
-        content: { "application/json": { schema: noticeItemSchema } },
-      },
+      200: jsonResponse("Updated Notice", noticeItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -165,10 +141,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     }),
     request: { params: noticeIdParamSchema },
     responses: {
-      200: {
-        description: "Published Notice",
-        content: { "application/json": { schema: noticeItemSchema } },
-      },
+      200: jsonResponse("Published Notice", noticeItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -184,10 +157,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     }),
     request: { params: noticeIdParamSchema },
     responses: {
-      200: {
-        description: "Revoked draft Notice",
-        content: { "application/json": { schema: noticeItemSchema } },
-      },
+      200: jsonResponse("Revoked draft Notice", noticeItemSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -203,10 +173,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     }),
     request: { params: noticeIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted Notice",
-        content: { "application/json": { schema: deleteNoticeResponseSchema } },
-      },
+      200: jsonResponse("Deleted Notice", deleteNoticeResponseSchema),
       ...errorResponses(401, 403, 404),
     },
   });

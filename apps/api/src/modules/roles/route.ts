@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
@@ -40,10 +40,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     summary: "List read-only code-owned Permission catalog tree items",
     middleware: runtime.protect({ permission: PERMISSION_CATALOG_READ_PERMISSIONS, mode: "ANY" }),
     responses: {
-      200: {
-        description: "Permission catalog list",
-        content: { "application/json": { schema: permissionListResponseSchema } },
-      },
+      200: jsonResponse("Permission catalog list", permissionListResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -56,10 +53,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: ROLE_LIST_READ_PERMISSIONS, mode: "ANY" }),
     request: { query: roleListQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Roles",
-        content: { "application/json": { schema: roleListResponseSchema } },
-      },
+      200: jsonResponse("Paginated Roles", roleListResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -72,10 +66,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_ROLE_LIST }),
     request: { params: roleIdParamSchema },
     responses: {
-      200: {
-        description: "Role detail",
-        content: { "application/json": { schema: roleItemSchema } },
-      },
+      200: jsonResponse("Role detail", roleItemSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -90,16 +81,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
       audit: "system:role:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createRoleBodySchema } },
-      },
+      body: requiredJsonBody(createRoleBodySchema),
     },
     responses: {
-      201: {
-        description: "Created Role",
-        content: { "application/json": { schema: roleItemSchema } },
-      },
+      201: jsonResponse("Created Role", roleItemSchema),
       ...errorResponses(400, 401, 403, 409),
     },
   });
@@ -115,16 +100,10 @@ export function createRolesRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: roleIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateRoleBodySchema } },
-      },
+      body: requiredJsonBody(updateRoleBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Role",
-        content: { "application/json": { schema: roleItemSchema } },
-      },
+      200: jsonResponse("Updated Role", roleItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -140,10 +119,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     }),
     request: { params: roleIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted Role",
-        content: { "application/json": { schema: deleteRoleResponseSchema } },
-      },
+      200: jsonResponse("Deleted Role", deleteRoleResponseSchema),
       ...errorResponses(401, 403, 404, 409),
     },
   });

@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
@@ -30,10 +30,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_CONFIG_LIST }),
     request: { params: configKeyParamSchema },
     responses: {
-      200: {
-        description: "System Config value",
-        content: { "application/json": { schema: systemConfigValueResponseSchema } },
-      },
+      200: jsonResponse("System Config value", systemConfigValueResponseSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -48,10 +45,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       audit: "system:config:refresh-cache",
     }),
     responses: {
-      200: {
-        description: "Cleared Redis System Config cache keys",
-        content: { "application/json": { schema: refreshConfigCacheResponseSchema } },
-      },
+      200: jsonResponse("Cleared Redis System Config cache keys", refreshConfigCacheResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -64,10 +58,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_CONFIG_LIST }),
     request: { query: listConfigsQuerySchema },
     responses: {
-      200: {
-        description: "Paginated System Configs",
-        content: { "application/json": { schema: listConfigsResponseSchema } },
-      },
+      200: jsonResponse("Paginated System Configs", listConfigsResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -82,16 +73,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       audit: "system:config:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createConfigBodySchema } },
-      },
+      body: requiredJsonBody(createConfigBodySchema),
     },
     responses: {
-      201: {
-        description: "Created System Config",
-        content: { "application/json": { schema: systemConfigItemSchema } },
-      },
+      201: jsonResponse("Created System Config", systemConfigItemSchema),
       ...errorResponses(400, 401, 403, 409),
     },
   });
@@ -107,16 +92,10 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: configIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateConfigBodySchema } },
-      },
+      body: requiredJsonBody(updateConfigBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated System Config",
-        content: { "application/json": { schema: systemConfigItemSchema } },
-      },
+      200: jsonResponse("Updated System Config", systemConfigItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -132,10 +111,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
     }),
     request: { params: configIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted System Config",
-        content: { "application/json": { schema: deleteConfigResponseSchema } },
-      },
+      200: jsonResponse("Deleted System Config", deleteConfigResponseSchema),
       ...errorResponses(401, 403, 404, 409),
     },
   });
