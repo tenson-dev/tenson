@@ -1,4 +1,5 @@
 export default {
+  excelHeadersDuplicate: "工作簿中的列「{column}」重复",
   superAdminRequired: "仅超级管理员可执行该操作",
   assignSuperAdmin: "非超级管理员不能分配 super_admin 角色",
   signInUnavailable: "登录服务暂不可用，请稍后重试。",

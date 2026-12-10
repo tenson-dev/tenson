@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import { DomainError } from "../../lib/errors";
+import { getRequestPreferences } from "../../lib/i18n";
 import {
   appendSetCookies,
   createOpenAPIApp,
@@ -212,7 +213,10 @@ export function createCredentialAuthRoute(
   });
 
   router.openapi(forgotPasswordRoute, async (c) => {
-    await runtime.sessionGovernance.requestPasswordReset(c.req.valid("json").email.toLowerCase());
+    await runtime.sessionGovernance.requestPasswordReset(
+      c.req.valid("json").email.toLowerCase(),
+      getRequestPreferences(c),
+    );
     c.header("Cache-Control", "no-store");
     return c.json({ accepted: true as const }, 200);
   });

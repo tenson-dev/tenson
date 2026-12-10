@@ -13,7 +13,7 @@ import {
 import { useEffect, useState } from "react";
 
 import { $api, apiFetchClient } from "../lib/api";
-import { formatDateTime } from "../lib/date";
+import { useAdminDateTime } from "../lib/date";
 import {
   formatExportExpiryCountdown,
   getExportStatusBadge,
@@ -27,6 +27,7 @@ import { QueryErrorAlert } from "./query-error-alert";
 export { formatExportExpiryCountdown, getExportStatusBadge, isExportJobDownloadable };
 
 export function HeaderExportCenter() {
+  const formatDateTime = useAdminDateTime();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const controlledDownload = useControlledDownload<number>();

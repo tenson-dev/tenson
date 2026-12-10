@@ -11,10 +11,12 @@ import {
   type ExportJobStatus,
   FILE_BIZ_TYPES,
 } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { createConfigRuntimeReader } from "../configs/service";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
@@ -90,6 +92,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       readonly queryParams: Record<string, unknown>;
       readonly fileName: string;
       readonly estimatedRows: number;
+      readonly preferences: RegionalPreferences;
     },
     actor: AuthzSnapshot,
   ): Promise<ExportJobItemDto> {
@@ -117,14 +120,14 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       await queue.enqueue({
         exportJobId: created.id,
         bizType: created.bizType,
+        ...input.preferences,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
       await db
         .update(schema.sysExportJobs)
         .set({
           status: EXPORT_JOB_STATUSES.FAILED,
-          errorMessage: `投递导出队列失败：${message}`,
+          errorMessage: createApiTranslator(input.preferences.locale)("excel.jobEnqueueFailed"),
           finishedAt: new Date(),
         })
         .where(eq(schema.sysExportJobs.id, created.id))
@@ -146,6 +149,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       bizType: ExportBizType,
       rawQuery: unknown,
       actor: AuthzSnapshot,
+      preferences: RegionalPreferences,
     ): Promise<ExecuteExportResult> {
       const definition = registry.get(bizType);
       if (!definition) {
@@ -159,7 +163,8 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
 
       const filters = parsed.data;
       const total = await definition.countRows(filters, actor);
-      const fileName = definition.buildFileName();
+      const presentation = definition.presentation(preferences);
+      const fileName = presentation.buildFileName();
       const auditFilters = definition.summarizeFiltersForAudit
         ? definition.summarizeFiltersForAudit(filters)
         : filters;
@@ -178,6 +183,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
             queryParams: cleanedQueryParams,
             fileName,
             estimatedRows: total,
+            preferences,
           },
           actor,
         );
@@ -196,10 +202,15 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         return { mode: "async", job };
       }
 
-      const dictTranslator = await loadExcelDictTranslatorFromDb(db, definition.dictCodes);
+      const dictTranslator = await loadExcelDictTranslatorFromDb(
+        db,
+        definition.dictCodes,
+        preferences.locale,
+      );
       const { stream } = createExcelPassThroughStream({
-        sheetName: definition.sheetName,
-        columns: definition.columns,
+        sheetName: presentation.sheetName,
+        columns: presentation.columns,
+        preferences,
         batches: definition.iterateBatches(filters, actor),
         dictTranslator,
       });

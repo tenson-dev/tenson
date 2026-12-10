@@ -27,10 +27,9 @@ import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
 import { useAdminColorScheme } from "../../../lib/color-scheme";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import {
-  formatBytes,
-  formatDuration,
+  useAdminFormat,
   resolveServerRefreshInterval,
   SERVER_REFRESH_INTERVAL_OPTIONS,
 } from "../../../lib/format";
@@ -120,6 +119,8 @@ export const Route = createFileRoute("/_dashboard/monitor/server")({
 });
 
 function ServerMonitorPage() {
+  const { formatBytes, formatDuration } = useAdminFormat();
+  const formatDateTime = useAdminDateTime();
   const { resolved } = usePreference(useAdminColorScheme());
   const chartPalette = useMemo(() => getMonitorChartPalette(resolved === "dark"), [resolved]);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState<number>(0);

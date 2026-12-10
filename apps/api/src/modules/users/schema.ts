@@ -83,6 +83,8 @@ export const userExportQuerySchema = z.object({
   phone: z.string().trim().optional(),
   deptId: z.coerce.number().int().positive().optional(),
   status: userStatusFilterSchema.optional(),
+  startAt: z.iso.datetime().optional(),
+  endAt: z.iso.datetime().optional(),
   sortBy: z.enum(["createdAt", "name", "username"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });

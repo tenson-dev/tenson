@@ -15,7 +15,7 @@ import { LoginLogDetailSheet } from "../../../components/logs/login-log-detail-s
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import {
   defineTableSearch,
   enumFilter,
@@ -45,6 +45,7 @@ export const Route = createFileRoute("/_dashboard/logs/login")({
 });
 
 function LoginLogsPage() {
+  const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, query, tableState, updateSearch } = loginTableSearch.createControls(

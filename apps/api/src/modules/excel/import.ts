@@ -6,11 +6,17 @@ import {
   type MessageParams,
   validateXlsxFileMeta,
 } from "@workspace/shared";
-import { DEFAULT_LOCALE } from "@workspace/shared/i18n";
+import {
+  DEFAULT_LOCALE,
+  DEFAULT_REGIONAL_PREFERENCES,
+  type Locale,
+  type RegionalPreferences,
+} from "@workspace/shared/i18n";
 import ExcelJS from "exceljs";
 import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync } from "fflate";
 
 import { type ErrorMessageKey, localizeError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 import { createExcelPassThroughStream, type ExcelColumnDef } from "./engine";
 
@@ -37,6 +43,7 @@ export type ExcelImportErrorCode =
   | "INVALID_FILE"
   | "FILE_TOO_LARGE"
   | "MISSING_HEADERS"
+  | "INVALID_HEADERS"
   | "EMPTY_WORKBOOK"
   | "ROW_LIMIT_EXCEEDED"
   | "ZIP_BOMB_LIMIT"
@@ -72,13 +79,16 @@ export interface ExcelImportColumnSpec {
 export interface ParsedExcelRow {
   /** 1-based Excel row index (row 1 is header, data starts at row 2). */
   readonly rowNumber: number;
-  /** Trimmed cell text keyed by normalized header name. */
+  /** Trimmed cell text keyed by the resolved field or normalized header. */
   readonly cells: Readonly<Record<string, string>>;
 }
 
 export interface StreamReadExcelOptions {
   readonly buffer: Buffer;
   readonly requiredHeaders: readonly string[];
+  readonly headerAliases?: ReadonlyMap<string, string>;
+  readonly headerLabels?: ReadonlyMap<string, string>;
+  readonly locale?: Locale;
   readonly maxRows?: number;
   readonly maxCellChars?: number;
   readonly maxTotalChars?: number;
@@ -96,9 +106,9 @@ export interface StreamReadExcelResult {
  */
 export function normalizeExcelHeader(raw: string): string {
   return raw
+    .normalize("NFKC")
     .trim()
-    .replace(/\s*[（(]必填[)）]\s*$/u, "")
-    .replace(/\s*\*\s*$/, "")
+    .replace(/(?:\s*\((?:必填|必須|required)\)|\s*\*)+\s*$/iu, "")
     .trim();
 }
 
@@ -342,12 +352,26 @@ export async function readExcelRowsStream(
     }
 
     if (rowNumber === 1) {
-      headers = cellsList.map(normalizeExcelHeader);
-      const headerSet = new Set(headers.filter(Boolean));
-      const missing = options.requiredHeaders.filter((req) => !headerSet.has(req));
+      headers = cellsList.map((cell) => {
+        const header = normalizeExcelHeader(cell);
+        return options.headerAliases?.get(header.toLowerCase()) ?? header;
+      });
+      const headerSet = new Set<string>();
+      for (const header of headers) {
+        if (!header) continue;
+        if (headerSet.has(header)) {
+          throw new ExcelImportError("INVALID_HEADERS", "errors.excelHeadersDuplicate", {
+            column: options.headerLabels?.get(header) ?? header,
+          });
+        }
+        headerSet.add(header);
+      }
+      const missing = options.requiredHeaders
+        .filter((req) => !headerSet.has(req))
+        .map((req) => options.headerLabels?.get(req) ?? req);
       if (missing.length > 0) {
         throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersMissing", {
-          columns: missing.join("、"),
+          columns: missing.join(options.locale === "en-US" ? ", " : "、"),
         });
       }
       return;
@@ -462,7 +486,10 @@ export async function buildExcelImportTemplateBuffer(options: {
   readonly columns: readonly ExcelImportColumnSpec[];
   readonly dictTranslator?: ExcelDictTranslator;
   readonly extraNotes?: readonly { readonly title: string; readonly detail: string }[];
+  readonly locale?: Locale;
 }): Promise<Buffer> {
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const t = createApiTranslator(locale);
   const dictTranslator = options.dictTranslator ?? createExcelDictTranslator({});
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
@@ -503,15 +530,15 @@ export async function buildExcelImportTemplateBuffer(options: {
     cell.border = THIN_BORDER;
   });
 
-  const guideSheet = workbook.addWorksheet("填写说明", {
+  const guideSheet = workbook.addWorksheet(t("excel.instructionsSheet"), {
     views: [{ state: "frozen", ySplit: 1 }],
   });
   guideSheet.columns = [
-    { header: "列名", key: "header", width: 18 },
-    { header: "是否必填", key: "required", width: 12 },
-    { header: "字段说明", key: "description", width: 42 },
-    { header: "字典 / 可选值参考", key: "allowedValues", width: 34 },
-    { header: "填写示例", key: "example", width: 24 },
+    { header: t("excel.column"), key: "header", width: 18 },
+    { header: t("excel.required"), key: "required", width: 12 },
+    { header: t("excel.description"), key: "description", width: 42 },
+    { header: t("excel.allowedValues"), key: "allowedValues", width: 34 },
+    { header: t("excel.example"), key: "example", width: 24 },
   ];
 
   const guideHeader = guideSheet.getRow(1);
@@ -527,16 +554,16 @@ export async function buildExcelImportTemplateBuffer(options: {
     const allowedLabels = col.dictCode ? dictTranslator.getAllowedLabels(col.dictCode) : [];
     const hintParts: string[] = [];
     if (allowedLabels.length > 0) {
-      hintParts.push(`可选字典值：${allowedLabels.join(" / ")}`);
+      hintParts.push(t("excel.valuesHint", { values: allowedLabels.join(" / ") }));
     }
     if (col.extraHint) {
       hintParts.push(col.extraHint);
     }
     const row = guideSheet.addRow({
       header: col.header,
-      required: col.required ? "必填" : "选填",
+      required: t(col.required ? "excel.requiredValue" : "excel.optionalValue"),
       description: col.description,
-      allowedValues: hintParts.join("；") || "-",
+      allowedValues: hintParts.join(locale === "en-US" ? "; " : "；") || "-",
       example: col.example,
     });
     row.eachCell((cell) => {
@@ -585,11 +612,14 @@ export function createImportErrorReportStream(options: {
     readonly sanitizeValue?: (value: string) => string;
   }[];
   readonly failedRows: readonly FailedImportRowRecord[];
+  readonly preferences?: RegionalPreferences;
 }) {
+  const preferences = options.preferences ?? DEFAULT_REGIONAL_PREFERENCES;
+  const t = createApiTranslator(preferences.locale);
   const reportColumns: ExcelColumnDef<FailedImportRowRecord>[] = [
     {
       key: "rowNumber",
-      header: "原行号",
+      header: t("excel.originalRow"),
       width: 10,
       align: "center",
       value: (row) => row.rowNumber,
@@ -599,20 +629,21 @@ export function createImportErrorReportStream(options: {
       header: col.header,
       width: col.width ?? 18,
       value: (row) => {
-        const raw = row.cells[col.header] ?? "";
+        const raw = row.cells[col.key] ?? "";
         return col.sanitizeValue ? col.sanitizeValue(raw) : raw;
       },
     })),
     {
       key: "errorSummary",
-      header: "错误原因",
+      header: t("excel.errorReason"),
       width: 48,
       value: (row) => row.errorSummary,
     },
   ];
 
   return createExcelPassThroughStream({
-    sheetName: options.sheetName ?? "导入错误明细",
+    sheetName: options.sheetName ?? t("excel.errorReportSheet"),
+    preferences,
     columns: reportColumns,
     batches: [options.failedRows],
   });

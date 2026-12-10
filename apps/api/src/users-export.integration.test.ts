@@ -8,6 +8,7 @@ import { XLSX_MIME_TYPE } from "./modules/excel";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 async function parseXlsxResponse(response: Response): Promise<{
+  sheetName: string;
   headers: string[];
   rows: string[][];
 }> {
@@ -38,7 +39,7 @@ async function parseXlsxResponse(response: Response): Promise<{
   });
 
   const [headers = [], ...rows] = allRows;
-  return { headers, rows };
+  return { headers, rows, sheetName: sheet.name };
 }
 
 describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope, Dictionary labels, and phone masking", () => {
@@ -189,6 +190,38 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
     expect(filteredParsed.rows).toHaveLength(1);
     expect(filteredParsed.rows[0]?.[0]).toBe("exp_dept_a_off");
     expect(filteredParsed.rows[0]?.[6]).toBe("停用");
+
+    // The same date predicate drives list, count, and synchronous workbook rows.
+    await harness.db
+      .update(schema.user)
+      .set({ createdAt: new Date("2026-03-09T03:59:59Z") })
+      .where(eq(schema.user.id, expUserA.id));
+    const dateQuery = new URLSearchParams({
+      startAt: "2026-03-08T05:00:00.000Z",
+      endAt: "2026-03-09T03:59:59.999Z",
+    }).toString();
+    const list = await exporterSession.request("/api/users?" + dateQuery);
+    expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({ total: 1, items: [{ id: expUserA.id }] });
+    for (const [locale, timezone, sheetName, usernameHeader, statusLabel, expectedTime] of [
+      ["en-US", "America/New_York", "Users", "Username", "Active", "03/08/2026, 23:59:59"],
+      ["ja-JP", "Asia/Tokyo", "ユーザー一覧", "ユーザー名", "有効", "2026/03/09 12:59:59"],
+    ] as const) {
+      const output = await exporterSession.request("/api/users/export?" + dateQuery, {
+        headers: { "Accept-Language": locale, "X-Timezone": timezone },
+      });
+      expect(output.status).toBe(200);
+      expect(output.headers.get("x-export-total-rows")).toBe("1");
+      expect(decodeURIComponent(output.headers.get("content-disposition") ?? "")).toContain(
+        sheetName,
+      );
+      const workbook = await parseXlsxResponse(output);
+      expect(workbook.sheetName).toBe(sheetName);
+      expect(workbook.headers[0]).toBe(usernameHeader);
+      expect(workbook.rows).toHaveLength(1);
+      expect(workbook.rows[0]?.[6]).toBe(statusLabel);
+      expect(workbook.rows[0]?.[7]).toBe(expectedTime);
+    }
 
     // 4. Audit Log captures `system:user:export`
     const auditLogs = await harness.db

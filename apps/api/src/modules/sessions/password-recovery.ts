@@ -1,5 +1,6 @@
 import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@workspace/shared";
 
+import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
 import type { MailNotificationAdapter } from "../../lib/mail";
 import { logger } from "../../lib/observability";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -12,7 +13,12 @@ export function createPasswordRecoveryOptions(options: {
   eventHub: RealtimeEventHub;
 }): PasswordRecoveryOptions {
   return {
-    async sendResetLink({ userId, email, token }) {
+    async sendResetLink({ userId, email, token, preferences }) {
+      const t = createApiTranslator(preferences.locale);
+      const expiresAt = createApiFormatter(preferences).dateTime(
+        new Date(Date.now() + PASSWORD_RESET_TTL_SECONDS * 1000),
+        { dateStyle: "medium", timeStyle: "short" },
+      );
       const url = new URL("/reset-password", options.appUrl);
       // A fragment keeps the credential out of page requests, proxy logs and referrer headers.
       url.hash = new URLSearchParams({ token }).toString();
@@ -20,8 +26,12 @@ export function createPasswordRecoveryOptions(options: {
       void options.mail
         .sendMail({
           to: [email],
-          subject: "TanStack Admin 密码重置",
-          text: `请打开以下链接设置新密码：\n\n${url.href}\n\n链接在 ${PASSWORD_RESET_TTL_SECONDS / 60} 分钟内有效，只能使用一次。如果您没有申请重置，可以忽略此邮件。`,
+          subject: t("mail.resetSubject"),
+          text: t("mail.resetBody", {
+            url: url.href,
+            expiresAt,
+            timezone: preferences.timezone,
+          }),
           sensitiveContent: true,
           context: { purpose: "password-reset", userId },
         })

@@ -61,6 +61,7 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       onFinalFailure: createJobFailureAlertHandler({
         mailer,
         recipients: ["ops@example.com"],
+        preferences: { locale: "ja-JP", timezone: "Asia/Tokyo" },
       }),
     });
     await worker.waitUntilReady();
@@ -107,6 +108,9 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       const alertLog = degradedLogs[0]!;
       expect(alertLog.event).toBe("mail.degraded");
       expect(String(alertLog.subject)).toContain("三次重试最终告警任务");
+      expect(String(alertLog.subject)).toContain("スケジュールジョブ失敗");
+      expect(String(alertLog.text)).toContain("失敗日時");
+      expect(String(alertLog.text)).toContain("Asia/Tokyo");
       expect(String(alertLog.text)).toContain("3/3");
       expect(String(alertLog.text)).not.toContain("leak_me_987");
       expect(String(alertLog.text)).toContain(REDACTED_VALUE);

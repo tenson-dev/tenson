@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
 import {
   addDays,
   DatePicker,
@@ -5,9 +6,9 @@ import {
   type DatePickerValue,
   endOfMonth,
   startOfMonth,
-  todayDate,
 } from "@workspace/ui/components/date-picker";
 import { useMemo, useState } from "react";
+import { useLocale, useTimeZone, useTranslations } from "use-intl";
 
 import { toLocalDateInputValue, toLocalDayBoundaryIso } from "../../lib/date";
 
@@ -18,28 +19,31 @@ export interface LogDateRangeFilterProps {
 }
 
 export function LogDateRangeFilter({ startAt, endAt, onChange }: LogDateRangeFilterProps) {
-  const [open, setOpen] = useState(false);
+  const [openedAt, setOpenedAt] = useState<Date | null>(null);
+  const locale = useLocale();
+  const timezone = useTimeZone() ?? DEFAULT_TIMEZONE;
+  const t = useTranslations("regional");
 
-  const startDate = toLocalDateInputValue(startAt);
-  const endDate = toLocalDateInputValue(endAt);
+  const startDate = toLocalDateInputValue(startAt, timezone);
+  const endDate = toLocalDateInputValue(endAt, timezone);
   const value: DatePickerValue = startDate && endDate ? [startDate, endDate] : null;
 
   const presets = useMemo<readonly DatePickerPresetOption[]>(() => {
-    if (!open) return [];
-    const today = todayDate();
+    if (!openedAt) return [];
+    const today = toLocalDateInputValue(openedAt, timezone);
     return [
-      { label: "今天", value: [today, today] },
-      { label: "近 7 天", value: [addDays(today, -6), today] },
-      { label: "近 30 天", value: [addDays(today, -29), today] },
-      { label: "本月", value: [startOfMonth(today), endOfMonth(today)] },
+      { label: t("today"), value: [today, today] },
+      { label: t("recentDays", { days: 7 }), value: [addDays(today, -6), today] },
+      { label: t("recentDays", { days: 30 }), value: [addDays(today, -29), today] },
+      { label: t("thisMonth"), value: [startOfMonth(today), endOfMonth(today)] },
     ];
-  }, [open]);
+  }, [openedAt, timezone, t]);
 
   const handleValueChange = (next: DatePickerValue) => {
     if (Array.isArray(next)) {
       onChange({
-        startAt: toLocalDayBoundaryIso(next[0], "start"),
-        endAt: toLocalDayBoundaryIso(next[1], "end"),
+        startAt: toLocalDayBoundaryIso(next[0], "start", timezone),
+        endAt: toLocalDayBoundaryIso(next[1], "end", timezone),
       });
       return;
     }
@@ -49,11 +53,12 @@ export function LogDateRangeFilter({ startAt, endAt, onChange }: LogDateRangeFil
   return (
     <DatePicker
       clearable
+      locale={locale}
       mode="range"
       months={2}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => setOpenedAt(next ? new Date() : null)}
       onValueChange={handleValueChange}
-      open={open}
+      open={openedAt !== null}
       presets={presets}
       size="sm"
       value={value}

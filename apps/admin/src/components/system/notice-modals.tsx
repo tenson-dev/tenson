@@ -30,7 +30,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
@@ -231,6 +231,7 @@ export function NoticePreviewDialog({
   onMarkRead?: () => void;
   markingRead?: boolean;
 }) {
+  const formatDateTime = useAdminDateTime();
   return (
     <Dialog
       onOpenChange={(next) => {

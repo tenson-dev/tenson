@@ -24,7 +24,7 @@ import { XLSX_MIME_TYPE } from "../excel";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
-import { createUserImportService, USER_IMPORT_TEMPLATE_FILE_NAME } from "./import";
+import { createUserImportService } from "./import";
 import {
   createUserBodySchema,
   deleteUserResponseSchema,
@@ -252,6 +252,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
       EXPORT_BIZ_TYPES.USERS,
       c.req.query(),
       actor,
+      getRequestPreferences(c),
     );
 
     if (result.mode === "async") {
@@ -277,10 +278,13 @@ export function createUsersRoute(runtime: ApiRuntime) {
   );
   router.get("/api/users/import/template", async (c) => {
     const actor = requireAuthzContext(c);
-    const buffer = await importService.generateTemplate(actor);
+    const { buffer, fileName } = await importService.generateTemplate(
+      actor,
+      getRequestPreferences(c).locale,
+    );
     return c.newResponse(new Uint8Array(buffer), 200, {
       "Content-Type": XLSX_MIME_TYPE,
-      "Content-Disposition": buildAttachmentContentDisposition(USER_IMPORT_TEMPLATE_FILE_NAME),
+      "Content-Disposition": buildAttachmentContentDisposition(fileName),
       "Cache-Control": "no-store",
     });
   });
@@ -321,7 +325,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
         buffer: Buffer.from(arrayBuffer),
       },
       actor,
-      getRequestPreferences(c).locale,
+      getRequestPreferences(c),
     );
 
     if (!result.ok) {

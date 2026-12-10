@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EXPORT_JOB_STATUSES } from "@workspace/shared";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -17,7 +18,9 @@ describe("HeaderExportCenter", () => {
     });
     const html = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
-        <HeaderExportCenter />
+        <IntlProvider locale="zh-CN" timeZone="UTC">
+          <HeaderExportCenter />
+        </IntlProvider>
       </QueryClientProvider>,
     );
     expect(html).toContain('aria-label="我的导出记录"');

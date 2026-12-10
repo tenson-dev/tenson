@@ -19,7 +19,7 @@ import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filt
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import {
   booleanStringFilter,
   defineTableSearch,
@@ -62,6 +62,7 @@ export const Route = createFileRoute("/_dashboard/logs/audit")({
 });
 
 function AuditLogsPage() {
+  const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, query, tableState, updateSearch } = auditTableSearch.createControls(

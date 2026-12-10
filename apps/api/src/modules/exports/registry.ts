@@ -1,4 +1,5 @@
 import type { AuthzSnapshot, ExportBizType, PermissionCode } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import type { z } from "zod";
 
 import type { ExcelColumnDef } from "../excel";
@@ -7,10 +8,12 @@ export interface ExportDefinition<TFilters = Record<string, unknown>, TRow = unk
   readonly bizType: ExportBizType;
   readonly permission: PermissionCode;
   readonly filterSchema: z.ZodType<TFilters>;
-  readonly sheetName: string;
   readonly dictCodes: readonly string[];
-  readonly columns: readonly ExcelColumnDef<TRow>[];
-  readonly buildFileName: (now?: Date) => string;
+  readonly presentation: (preferences: RegionalPreferences) => {
+    readonly sheetName: string;
+    readonly columns: readonly ExcelColumnDef<TRow>[];
+    readonly buildFileName: (now?: Date) => string;
+  };
   readonly countRows: (filters: TFilters, actor: AuthzSnapshot) => Promise<number>;
   readonly iterateBatches: (
     filters: TFilters,

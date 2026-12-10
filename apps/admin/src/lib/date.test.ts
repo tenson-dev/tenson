@@ -2,35 +2,40 @@ import { describe, expect, it } from "vitest";
 
 import { formatDateTime, toLocalDateInputValue, toLocalDayBoundaryIso } from "./date";
 
-describe("date utilities & local day boundary codec", () => {
-  it("formats valid timestamps and falls back to '-' on invalid or empty input", () => {
-    expect(formatDateTime(null)).toBe("-");
-    expect(formatDateTime(undefined)).toBe("-");
-    expect(formatDateTime("not-a-date")).toBe("-");
-    expect(formatDateTime("2026-12-06T00:00:00.000Z", "yyyy")).toBe("2026");
+describe("regional date and Time Zone presentation", () => {
+  it("formats the same instant in the active Locale and Time Zone", () => {
+    const date = "2026-12-06T00:30:00.000Z";
+    const newYork = { locale: "en-US" as const, timezone: "America/New_York" };
+    const tokyo = { locale: "ja-JP" as const, timezone: "Asia/Tokyo" };
+    expect(formatDateTime(date, newYork, "yyyy-MM-dd HH:mm")).toBe("2026-12-05 19:30");
+    expect(formatDateTime(date, tokyo, "yyyy-MM-dd HH:mm")).toBe("2026-12-06 09:30");
+    expect(formatDateTime(date, newYork, "eeee")).toBe("Saturday");
+    expect(formatDateTime(date, tokyo, "eeee")).toBe("日曜日");
+    expect(formatDateTime(null, newYork)).toBe("-");
+    expect(formatDateTime(undefined, newYork)).toBe("-");
+    expect(formatDateTime("invalid", newYork)).toBe("-");
   });
 
-  it("round-trips local YYYY-MM-DD day boundaries cleanly", () => {
-    const startIso = toLocalDayBoundaryIso("2026-12-06", "start");
-    const endIso = toLocalDayBoundaryIso("2026-12-06", "end");
-
-    expect(startIso).toBeDefined();
-    expect(endIso).toBeDefined();
-    expect(toLocalDateInputValue(startIso)).toBe("2026-12-06");
-    expect(toLocalDateInputValue(endIso)).toBe("2026-12-06");
-
-    const startMs = Date.parse(startIso!);
-    const endMs = Date.parse(endIso!);
-    expect(endMs - startMs).toBe(24 * 60 * 60 * 1000 - 1);
+  it.each([
+    ["2026-03-08", "2026-03-08T05:00:00.000Z", "2026-03-09T03:59:59.999Z", 23],
+    ["2026-11-01", "2026-11-01T04:00:00.000Z", "2026-11-02T04:59:59.999Z", 25],
+  ])("uses the entire %s local day across a DST transition", (localDate, start, end, hours) => {
+    const timezone = "America/New_York";
+    expect(toLocalDayBoundaryIso(localDate, "start", timezone)).toBe(start);
+    expect(toLocalDayBoundaryIso(localDate, "end", timezone)).toBe(end);
+    expect((Date.parse(end) - Date.parse(start) + 1) / 3_600_000).toBe(hours);
+    expect(toLocalDateInputValue(start, timezone)).toBe(localDate);
+    expect(toLocalDateInputValue(end, timezone)).toBe(localDate);
   });
 
-  it("rejects malformed and non-existent calendar dates safely", () => {
-    expect(toLocalDayBoundaryIso("", "start")).toBeUndefined();
-    expect(toLocalDayBoundaryIso("2026-13-01", "start")).toBeUndefined();
-    expect(toLocalDayBoundaryIso("2026-02-30", "end")).toBeUndefined();
-    expect(toLocalDayBoundaryIso("2026-2-5", "start")).toBeUndefined();
-    expect(toLocalDayBoundaryIso("2026/12/06", "start")).toBeUndefined();
-    expect(toLocalDateInputValue(undefined)).toBe("");
-    expect(toLocalDateInputValue("invalid-iso")).toBe("");
+  it("validates date-only filter inputs without relying on the process Time Zone", () => {
+    const timezone = "Asia/Shanghai";
+    expect(toLocalDayBoundaryIso("2026-12-06", "start", timezone)).toBe("2026-12-05T16:00:00.000Z");
+    expect(toLocalDayBoundaryIso("2026-12-06", "end", timezone)).toBe("2026-12-06T15:59:59.999Z");
+    for (const invalid of ["", "2026-13-01", "2026-02-30", "2026-2-5", "2026/12/06"]) {
+      expect(toLocalDayBoundaryIso(invalid, "start", timezone)).toBeUndefined();
+    }
+    expect(toLocalDateInputValue(undefined, timezone)).toBe("");
+    expect(toLocalDateInputValue("invalid", timezone)).toBe("");
   });
 });

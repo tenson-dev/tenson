@@ -1,5 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { runWithTransaction } from "@better-auth/core/context";
 import { type Database, schema } from "@workspace/db";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
@@ -13,8 +16,15 @@ import { AUTH_REVOKED_SESSION_PREFIX, REDIS_KEY_PREFIXES } from "../../lib/redis
 
 export const PASSWORD_RESET_TTL_SECONDS = 30 * 60;
 
+export const passwordResetPreferences = new AsyncLocalStorage<RegionalPreferences>();
+
 export interface PasswordRecoveryOptions {
-  sendResetLink: (input: { userId: string; email: string; token: string }) => Promise<void>;
+  sendResetLink: (input: {
+    userId: string;
+    email: string;
+    token: string;
+    preferences: RegionalPreferences;
+  }) => Promise<void>;
   onPasswordReset: (userId: string) => Promise<void>;
 }
 
@@ -129,7 +139,12 @@ export function createAuth(options: CreateAuthOptions) {
         revokeSessionsOnPasswordReset: true,
         async sendResetPassword({ user, token }) {
           if ("banned" in user && user.banned) return;
-          await passwordRecovery.sendResetLink({ userId: user.id, email: user.email, token });
+          await passwordRecovery.sendResetLink({
+            userId: user.id,
+            email: user.email,
+            token,
+            preferences: passwordResetPreferences.getStore() ?? DEFAULT_REGIONAL_PREFERENCES,
+          });
         },
         onPasswordReset: ({ user }) => passwordRecovery.onPasswordReset(user.id),
       }),

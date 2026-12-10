@@ -1,4 +1,5 @@
 export default {
+  excelHeadersDuplicate: "列「{column}」が重複しています",
   superAdminRequired: "この操作を行えるのはスーパー管理者だけです。",
   assignSuperAdmin: "スーパー管理者ロールを割り当てられるのはスーパー管理者だけです。",
   signInUnavailable: "ログインは一時的に利用できません。しばらくしてから再試行してください。",

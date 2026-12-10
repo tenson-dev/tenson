@@ -29,7 +29,7 @@ import { AdminPage } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatBytes, formatDuration, formatTtl } from "../../../lib/format";
+import { useAdminFormat } from "../../../lib/format";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 type CacheNamespaceDescriptor = ApiComponents["schemas"]["CacheNamespaceDescriptor"];
@@ -46,6 +46,7 @@ export const Route = createFileRoute("/_dashboard/monitor/cache")({
 });
 
 function CacheMonitorPage() {
+  const { formatBytes, formatDuration, formatTtl } = useAdminFormat();
   const canDeleteCache = useHasPermission(PERMISSIONS.MONITOR_CACHE_DELETE);
   const [selectedNamespace, setSelectedNamespace] = useState<CacheNamespaceId>("authz");
   const [cursor, setCursor] = useState("0");

@@ -16,10 +16,12 @@ import {
   count,
   desc,
   eq,
+  gte,
   gt,
   ilike,
   inArray,
   isNull,
+  lte,
   lt,
   or,
   sql,
@@ -35,6 +37,8 @@ export interface UserFilterInput {
   phone?: string;
   deptId?: number;
   status?: "active" | "disabled";
+  startAt?: string;
+  endAt?: string;
   sortBy: "createdAt" | "name" | "username";
   sortOrder: "asc" | "desc";
 }
@@ -217,6 +221,13 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       if (activeCond) {
         conditions.push(activeCond);
       }
+    }
+
+    if (input.startAt) {
+      conditions.push(gte(schema.user.createdAt, new Date(input.startAt)));
+    }
+    if (input.endAt) {
+      conditions.push(lte(schema.user.createdAt, new Date(input.endAt)));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

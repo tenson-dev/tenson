@@ -17,6 +17,7 @@ import {
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
+import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { UserImportDialog } from "../../../components/system/user-import-dialog";
 import {
@@ -30,11 +31,12 @@ import {
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import { useBinaryDownload } from "../../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
+  isoDateFilter,
   enumFilter,
   positiveIntFilter,
   stringFilter,
@@ -53,6 +55,8 @@ const usersTableSearch = defineTableSearch({
     phone: stringFilter,
     deptId: positiveIntFilter,
     status: userStatusFilter,
+    startAt: isoDateFilter,
+    endAt: isoDateFilter,
   },
 });
 
@@ -68,6 +72,7 @@ export const Route = createFileRoute("/_dashboard/system/users")({
 });
 
 function UsersPage() {
+  const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
@@ -121,6 +126,8 @@ function UsersPage() {
         phone: query.phone,
         deptId: query.deptId,
         status: query.status,
+        startAt: query.startAt,
+        endAt: query.endAt,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder,
       },
@@ -331,11 +338,18 @@ function UsersPage() {
           data={usersQuery.data?.items}
           errorMessage="加载用户列表失败，请稍后重试。"
           filters={
-            <DataTableDictionaryFilter
-              code={DICT_CODES.USER_STATUS}
-              columnId="status"
-              title="状态"
-            />
+            <>
+              <DataTableDictionaryFilter
+                code={DICT_CODES.USER_STATUS}
+                columnId="status"
+                title="状态"
+              />
+              <LogDateRangeFilter
+                startAt={search.startAt}
+                endAt={search.endAt}
+                onChange={(patch) => updateSearch({ ...patch, page: 1 })}
+              />
+            </>
           }
           getRowId={(row) => row.id}
           isError={usersQuery.isError}

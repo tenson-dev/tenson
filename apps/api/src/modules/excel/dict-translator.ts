@@ -1,9 +1,13 @@
 import { type Database, schema } from "@workspace/db";
+import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
 import { and, asc, eq, inArray } from "drizzle-orm";
+
+import { applyTranslations, listEntityTranslations } from "../translations/service";
 
 export interface ExcelDictEntry {
   readonly value: string;
   readonly label: string;
+  readonly labels?: Readonly<Record<Locale, string>>;
 }
 
 export type ReverseDictLookupResult =
@@ -17,13 +21,14 @@ export interface ExcelDictTranslator {
 }
 
 /**
- * Pure bidirectional Dictionary translator (`code <-> Chinese label`) for Excel export and import.
+ * Pure bidirectional Dictionary translator for Excel export and import.
  */
 export function createExcelDictTranslator(
   entriesByCode: Readonly<Record<string, readonly ExcelDictEntry[] | undefined>>,
+  locale: Locale = DEFAULT_LOCALE,
 ): ExcelDictTranslator {
   const valueToLabelMap = new Map<string, Map<string, string>>();
-  const labelToValueMap = new Map<string, Map<string, string>>();
+  const labelToValueMap = new Map<string, Map<string, string | null>>();
   const codeValueSetMap = new Map<string, Map<string, string>>();
   const allowedLabelsMap = new Map<string, readonly string[]>();
 
@@ -31,15 +36,23 @@ export function createExcelDictTranslator(
     if (!entries) continue;
     const dictCode = rawCode.trim().toLowerCase();
     const v2l = new Map<string, string>();
-    const l2v = new Map<string, string>();
+    const l2v = new Map<string, string | null>();
     const v2v = new Map<string, string>();
     const labels: string[] = [];
 
     for (const entry of entries) {
-      v2l.set(entry.value, entry.label);
-      l2v.set(entry.label.trim().toLowerCase(), entry.value);
+      const label = entry.labels?.[locale] ?? entry.label;
+      v2l.set(entry.value, label);
       v2v.set(entry.value.trim().toLowerCase(), entry.value);
-      labels.push(entry.label);
+      labels.push(label);
+
+      for (const translated of Object.values(entry.labels ?? { [DEFAULT_LOCALE]: entry.label })) {
+        const key = translated.trim().toLowerCase();
+        const existing = l2v.get(key);
+        // A label shared by distinct values is ambiguous, even across different Locales.
+        if (key)
+          l2v.set(key, existing === undefined || existing === entry.value ? entry.value : null);
+      }
     }
 
     valueToLabelMap.set(dictCode, v2l);
@@ -68,14 +81,14 @@ export function createExcelDictTranslator(
         };
       }
 
-      const byLabel = labelToValueMap.get(normalizedCode)?.get(key);
-      if (byLabel !== undefined) {
-        return { ok: true, value: byLabel };
-      }
-
       const byCode = codeValueSetMap.get(normalizedCode)?.get(key);
       if (byCode !== undefined) {
         return { ok: true, value: byCode };
+      }
+
+      const byLabel = labelToValueMap.get(normalizedCode)?.get(key);
+      if (typeof byLabel === "string") {
+        return { ok: true, value: byLabel };
       }
 
       return {
@@ -91,11 +104,12 @@ export function createExcelDictTranslator(
 }
 
 /**
- * Loads active Dictionary Items for the specified Dictionary codes from PostgreSQL in one query.
+ * Loads active Dictionary Items and batches all Entity Translations for those records.
  */
 export async function loadExcelDictTranslatorFromDb(
   db: Database,
   dictCodes: readonly string[],
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<ExcelDictTranslator> {
   const uniqueCodes = Array.from(
     new Set(dictCodes.map((code) => code.trim().toLowerCase()).filter(Boolean)),
@@ -106,6 +120,7 @@ export async function loadExcelDictTranslatorFromDb(
 
   const rows = await db
     .select({
+      id: schema.sysDictData.id,
       dictCode: schema.sysDictTypes.code,
       value: schema.sysDictData.value,
       label: schema.sysDictData.label,
@@ -121,7 +136,17 @@ export async function loadExcelDictTranslatorFromDb(
     )
     .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
 
-  const grouped = Object.groupBy(rows, (row) => row.dictCode.toLowerCase());
-
-  return createExcelDictTranslator(grouped);
+  const translations = await listEntityTranslations(
+    db,
+    "dict_item",
+    rows.map((row) => row.id),
+  );
+  const items = rows.map((row) => ({
+    ...row,
+    labels: applyTranslations(row.label, translations.get(String(row.id)), "label"),
+  }));
+  return createExcelDictTranslator(
+    Object.groupBy(items, (item) => item.dictCode.toLowerCase()),
+    locale,
+  );
 }

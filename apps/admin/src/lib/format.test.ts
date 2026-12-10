@@ -1,12 +1,16 @@
+import { createFormatter } from "use-intl/core";
 import { describe, expect, it } from "vitest";
 
 import {
-  formatBytes,
-  formatDuration,
-  formatTtl,
+  createAdminFormat,
   resolveServerRefreshInterval,
   SERVER_REFRESH_INTERVAL_OPTIONS,
 } from "./format";
+
+const { formatBytes, formatDuration, formatTtl } = createAdminFormat(
+  createFormatter({ locale: "zh-CN" }).number,
+  { expired: "已过期", neverExpires: "永不过期" },
+);
 
 describe("telemetry formatters and server refresh policy", () => {
   it("formats byte sizes cleanly and guards invalid/non-positive values", () => {
@@ -23,23 +27,33 @@ describe("telemetry formatters and server refresh policy", () => {
   });
 
   it("formats durations cleanly across seconds, minutes, hours, and days without fractional drift", () => {
-    expect(formatDuration(0)).toBe("0 秒");
-    expect(formatDuration(-10)).toBe("0 秒");
-    expect(formatDuration(Number.NaN)).toBe("0 秒");
-    expect(formatDuration(45.9)).toBe("45 秒");
-    expect(formatDuration(125.7)).toBe("2 分 5 秒");
-    expect(formatDuration(3_665)).toBe("1 小时 1 分");
-    expect(formatDuration(90_060)).toBe("1 天 1 小时 1 分");
+    expect(formatDuration(0)).toBe("0秒");
+    expect(formatDuration(-10)).toBe("0秒");
+    expect(formatDuration(Number.NaN)).toBe("0秒");
+    expect(formatDuration(45.9)).toBe("45秒");
+    expect(formatDuration(125.7)).toBe("2分钟 5秒");
+    expect(formatDuration(3_665)).toBe("1小时 1分钟");
+    expect(formatDuration(90_060)).toBe("1天 1小时 1分钟");
   });
 
   it("formats Redis TTL semantics including persistent (-1) and missing/expired (-2)", () => {
     expect(formatTtl(-1)).toBe("永不过期");
     expect(formatTtl(-2)).toBe("已过期");
     expect(formatTtl(Number.NaN)).toBe("已过期");
-    expect(formatTtl(0)).toBe("0s");
-    expect(formatTtl(42.8)).toBe("42s");
-    expect(formatTtl(125)).toBe("2m 5s");
-    expect(formatTtl(7_260)).toBe("2h 1m");
+    expect(formatTtl(0)).toBe("0秒");
+    expect(formatTtl(42.8)).toBe("42秒");
+    expect(formatTtl(125)).toBe("2分钟 5秒");
+    expect(formatTtl(7_260)).toBe("2小时 1分钟");
+  });
+
+  it("localizes duration units and number grouping", () => {
+    const format = createAdminFormat(createFormatter({ locale: "en-US" }).number, {
+      expired: "Expired",
+      neverExpires: "Never expires",
+    });
+    expect(format.formatDuration(125)).toBe("2 min 5 sec");
+    expect(format.formatTtl(-1)).toBe("Never expires");
+    expect(format.formatNumber(12500)).toBe("12,500");
   });
 
   it("maps controllable auto-refresh interval options cleanly to TanStack Query refetchInterval", () => {

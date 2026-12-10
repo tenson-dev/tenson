@@ -1,10 +1,12 @@
 import { type Database, schema } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { APIError } from "better-auth/api";
 import { and, eq, gt, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import { passwordResetPreferences } from "./engine";
 import type { AuthInstance } from "./engine";
 import { toCurrentSessionDto } from "./schema";
 
@@ -155,8 +157,11 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
       return { setCookies: result.headers?.getSetCookie() ?? [] };
     },
 
-    async requestPasswordReset(email: string) {
-      await auth.api.requestPasswordReset({ body: { email } });
+    async requestPasswordReset(email: string, preferences: RegionalPreferences) {
+      // Better Auth's mail callback runs during this call, including when delivery is deferred.
+      await passwordResetPreferences.run(preferences, () =>
+        auth.api.requestPasswordReset({ body: { email } }),
+      );
       // An accepted request stays anonymous regardless of whether a credential was issued.
       recordAuditDiff({ meta: { accepted: true } });
     },

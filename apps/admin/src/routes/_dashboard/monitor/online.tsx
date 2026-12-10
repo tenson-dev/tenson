@@ -19,7 +19,7 @@ import { AdminPage, ServerDataTable } from "../../../components/server-data-tabl
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   booleanStringFilter,
@@ -51,6 +51,7 @@ export const Route = createFileRoute("/_dashboard/monitor/online")({
 });
 
 function OnlineSessionsPage() {
+  const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
