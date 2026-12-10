@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import {
   DEFAULT_JOB_GROUP,
   DEFAULT_JOB_RETRY_ATTEMPTS,
@@ -52,6 +53,7 @@ export const scheduledJobItemSchema = z
     name: z.string(),
     jobGroup: z.string(),
     handlerKey: z.string(),
+    builtinKey: z.string().nullable(),
     handlerName: z.string().nullable(),
     cronExpression: z.string(),
     payload: z.record(z.string(), z.unknown()).nullable(),
@@ -96,15 +98,32 @@ export const jobIdParamSchema = z.object({
 });
 
 const scheduledJobBodySchema = z.object({
-  name: z.string().trim().min(1, "任务名称不能为空").max(100),
-  jobGroup: z.string().trim().min(1).max(50),
-  handlerKey: z.string().trim().min(1, "请选择处理器").max(64),
-  cronExpression: z.string().trim().min(1, "请输入 Cron 表达式").max(100),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.jobNameRequired"))
+    .max(100, validationMessage("validation.jobNameMax")),
+  jobGroup: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.jobGroupRequired"))
+    .max(50, validationMessage("validation.jobGroupMax")),
+  handlerKey: z.string().trim().min(1, validationMessage("validation.jobHandlerRequired")).max(64),
+  cronExpression: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.cronRequired"))
+    .max(100, validationMessage("validation.cronMax")),
   payload: z.record(z.string(), z.unknown()).nullable().optional(),
   status: scheduledJobStatusSchema,
   retryAttempts: z.number().int().min(1).max(MAX_JOB_RETRY_ATTEMPTS),
   timeoutMs: z.number().int().min(MIN_JOB_TIMEOUT_MS).max(MAX_JOB_TIMEOUT_MS).nullable().optional(),
-  remark: z.string().trim().max(500).nullable().optional(),
+  remark: z
+    .string()
+    .trim()
+    .max(500, validationMessage("validation.remarkMax"))
+    .nullable()
+    .optional(),
 });
 
 export const createScheduledJobBodySchema = scheduledJobBodySchema

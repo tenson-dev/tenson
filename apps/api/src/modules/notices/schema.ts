@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import {
   EMPTY_RICH_TEXT_DOC,
   NOTICE_STATUS_VALUES,
@@ -114,7 +115,11 @@ export const listInboxNoticesResponseSchema = z
 
 export const createNoticeBodySchema = z
   .object({
-    title: z.string().trim().min(1).max(200),
+    title: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.noticeTitleRequired"))
+      .max(200, validationMessage("validation.noticeTitleMax")),
     noticeType: z.enum(NOTICE_TYPE_VALUES).default("notice"),
     content: richTextDocSchema.default(EMPTY_RICH_TEXT_DOC),
   })
@@ -122,14 +127,19 @@ export const createNoticeBodySchema = z
 
 export const updateNoticeBodySchema = z
   .object({
-    title: z.string().trim().min(1).max(200).optional(),
+    title: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.noticeTitleRequired"))
+      .max(200, validationMessage("validation.noticeTitleMax"))
+      .optional(),
     noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
     content: richTextDocSchema.optional(),
   })
   .refine(
     (value) =>
       value.title !== undefined || value.noticeType !== undefined || value.content !== undefined,
-    { message: "至少需要提供一个要更新的字段" },
+    { message: validationMessage("validation.noticeUpdateRequired") },
   )
   .openapi("UpdateNoticeRequest");
 

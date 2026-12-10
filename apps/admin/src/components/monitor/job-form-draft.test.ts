@@ -56,6 +56,7 @@ describe("Scheduled Job form draft, payload parsing, and Cron presets", () => {
       name: "无超时清理任务",
       jobGroup: "maintenance",
       handlerKey: "system.health-probe",
+      builtinKey: null,
       handlerName: "系统健康巡检",
       cronExpression: "0 3 * * *",
       payload: null,

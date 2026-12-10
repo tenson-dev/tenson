@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { ERROR_CODES } from "@workspace/shared";
 
+import { jsonHttpError } from "../../lib/errors";
 import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
@@ -76,14 +77,7 @@ export function createExportsRoute(runtime: ApiRuntime) {
     const actor = requireAuthzContext(c);
     const parsed = exportJobIdParamSchema.safeParse({ id: c.req.param("id") });
     if (!parsed.success) {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "无效的导出任务 ID",
-          requestId: c.get("requestId"),
-        },
-        400,
-      );
+      return jsonHttpError(c, 400, ERROR_CODES.VALIDATION_ERROR, "errors.exportJobIdInvalid");
     }
 
     const download = await runtime.exportsModule.service.createOwnedDownloadUrl(

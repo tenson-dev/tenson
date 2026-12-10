@@ -64,7 +64,7 @@ export function createCaptchaMiddleware(
         (await verifyTurnstile(c, verifyUrl, secret, token).catch(() => false));
       if (!verified) {
         await onFailure?.(c, token ? "CAPTCHA_VERIFICATION_FAILED" : "CAPTCHA_REQUIRED");
-        throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "人机验证未通过，请完成验证后重试。");
+        throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.captchaFailed");
       }
     }
     await next();

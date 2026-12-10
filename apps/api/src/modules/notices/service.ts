@@ -24,7 +24,7 @@ function sanitizeRichTextOrThrow(doc: unknown): RichTextDoc {
     return validateAndSanitizeRichTextDoc(doc);
   } catch (err) {
     if (err instanceof RichTextValidationError) {
-      throw DomainError.badRequest(err.message);
+      throw DomainError.badRequest(err.messageKey, err.messageParams);
     }
     throw err;
   }
@@ -254,7 +254,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("通知公告不存在");
+        throw DomainError.notFound("errors.noticeNotFound");
       }
 
       return hydrateNotice(row);
@@ -296,7 +296,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("通知公告不存在");
+          throw DomainError.notFound("errors.noticeNotFound");
         }
 
         if (
@@ -304,7 +304,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           sanitizedContent !== undefined &&
           !hasMeaningfulRichTextContent(sanitizedContent)
         ) {
-          throw DomainError.badRequest("已发布的通知公告正文不能为空");
+          throw DomainError.badRequest("errors.publishedNoticeContentRequired");
         }
 
         beforeSnapshot = toNoticeAuditSnapshot(locked);
@@ -321,7 +321,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("通知公告不存在");
+          throw DomainError.notFound("errors.noticeNotFound");
         }
         return saved;
       });
@@ -341,11 +341,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("通知公告不存在");
+          throw DomainError.notFound("errors.noticeNotFound");
         }
 
         if (!hasMeaningfulRichTextContent(locked.content)) {
-          throw DomainError.badRequest("公告正文不能为空，请补充内容后再发布");
+          throw DomainError.badRequest("errors.publishNoticeContentRequired");
         }
 
         beforeSnapshot = toNoticeAuditSnapshot(locked);
@@ -366,7 +366,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("通知公告不存在");
+          throw DomainError.notFound("errors.noticeNotFound");
         }
         return { saved, newlyPublished: true };
       });
@@ -399,7 +399,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("通知公告不存在");
+          throw DomainError.notFound("errors.noticeNotFound");
         }
 
         beforeSnapshot = toNoticeAuditSnapshot(locked);
@@ -419,7 +419,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("通知公告不存在");
+          throw DomainError.notFound("errors.noticeNotFound");
         }
         return saved;
       });
@@ -435,7 +435,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         .returning();
 
       if (!deleted) {
-        throw DomainError.notFound("通知公告不存在");
+        throw DomainError.notFound("errors.noticeNotFound");
       }
 
       recordAuditDiff({ before: toNoticeAuditSnapshot(deleted), after: null });
@@ -501,7 +501,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("通知公告不存在或尚未发布");
+        throw DomainError.notFound("errors.noticeUnpublished");
       }
 
       return {
@@ -534,7 +534,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .limit(1);
 
         if (!publishedNotice) {
-          throw DomainError.notFound("通知公告不存在或尚未发布");
+          throw DomainError.notFound("errors.noticeUnpublished");
         }
 
         const insertedRows = await tx

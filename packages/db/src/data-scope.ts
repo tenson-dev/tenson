@@ -5,6 +5,7 @@ import {
   isLtreeDescendantOrEqual,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
+import type { MessageParams } from "@workspace/shared";
 import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
@@ -73,8 +74,12 @@ export interface TargetScopeAnchor {
 export class AuthorizationGuardError extends Error {
   readonly code: "FORBIDDEN" | "CONFLICT" | "VALIDATION_ERROR";
 
-  constructor(code: "FORBIDDEN" | "CONFLICT" | "VALIDATION_ERROR", message: string) {
-    super(message);
+  constructor(
+    code: "FORBIDDEN" | "CONFLICT" | "VALIDATION_ERROR",
+    readonly messageKey: `errors.${string}`,
+    readonly messageParams?: MessageParams,
+  ) {
+    super(messageKey);
     this.name = "AuthorizationGuardError";
     this.code = code;
   }
@@ -334,10 +339,7 @@ export async function isDeptInDataScope(
  */
 export function assertNotSuperAdminRole(roleCode: string): void {
   if (roleCode === SUPER_ADMIN_ROLE_CODE) {
-    throw new AuthorizationGuardError(
-      "FORBIDDEN",
-      "Built-in super_admin role cannot be modified, disabled, or deleted",
-    );
+    throw new AuthorizationGuardError("FORBIDDEN", "errors.superAdminRoleProtected");
   }
 }
 
@@ -351,13 +353,10 @@ export function assertCanMutateTargetUser(
   options: { isImpersonation?: boolean } = {},
 ): void {
   if (options.isImpersonation && targetIsSuperAdmin) {
-    throw new AuthorizationGuardError("FORBIDDEN", "Super Admin users cannot be impersonated");
+    throw new AuthorizationGuardError("FORBIDDEN", "errors.superAdminImpersonation");
   }
   if (targetIsSuperAdmin && !actor.isSuperAdmin) {
-    throw new AuthorizationGuardError(
-      "FORBIDDEN",
-      "Non-super-admin users cannot modify, disable, or delete a Super Admin",
-    );
+    throw new AuthorizationGuardError("FORBIDDEN", "errors.superAdminUserProtected");
   }
 }
 
@@ -374,10 +373,9 @@ export function assertPermissionsWithinActorScope(
   const heldSet = new Set<string>(actor.permissions);
   const unauthorized = requestedPermissions.filter((code) => !heldSet.has(code));
   if (unauthorized.length > 0) {
-    throw new AuthorizationGuardError(
-      "FORBIDDEN",
-      `Cannot grant permissions outside your own scope: ${unauthorized.join(", ")}`,
-    );
+    throw new AuthorizationGuardError("FORBIDDEN", "errors.scopePermissions", {
+      permissions: unauthorized.join(", "),
+    });
   }
 }
 
@@ -408,25 +406,16 @@ export async function assertDataScopeWithinActorScope(
 
   switch (targetScope) {
     case DATA_SCOPES.ALL:
-      throw new AuthorizationGuardError(
-        "FORBIDDEN",
-        "Cannot grant or govern ALL Data Scope without holding ALL Data Scope",
-      );
+      throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeAll");
     case DATA_SCOPES.DEPT_AND_CHILD:
       if (anchor?.targetDeptPath !== undefined) {
         if (!anchor.targetDeptPath || !isSubtreeInDataScope(actor, anchor.targetDeptPath)) {
-          throw new AuthorizationGuardError(
-            "FORBIDDEN",
-            "Cannot grant or govern DEPT_AND_CHILD Data Scope anchored outside your governed Department subtree",
-          );
+          throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeOutsideDepartmentTree");
         }
         return;
       }
       if (!actorScopes.has(DATA_SCOPES.DEPT_AND_CHILD)) {
-        throw new AuthorizationGuardError(
-          "FORBIDDEN",
-          "Cannot grant DEPT_AND_CHILD Data Scope without holding DEPT_AND_CHILD or ALL",
-        );
+        throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeDepartmentTree");
       }
       return;
     case DATA_SCOPES.DEPT:
@@ -435,33 +424,26 @@ export async function assertDataScopeWithinActorScope(
           anchor.targetDeptId === null ||
           !(await isDeptInDataScope(db, actor, anchor.targetDeptId))
         ) {
-          throw new AuthorizationGuardError(
-            "FORBIDDEN",
-            "Cannot grant or govern DEPT Data Scope anchored outside your Department Data Scope",
-          );
+          throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeOutsideDepartment");
         }
         return;
       }
       if (!actorScopes.has(DATA_SCOPES.DEPT) && !actorScopes.has(DATA_SCOPES.DEPT_AND_CHILD)) {
-        throw new AuthorizationGuardError(
-          "FORBIDDEN",
-          "Cannot grant DEPT Data Scope without holding DEPT, DEPT_AND_CHILD, or ALL",
-        );
+        throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeDepartment");
       }
       return;
     case DATA_SCOPES.CUSTOM: {
       const outOfScopeDeptId = await findFirstOutOfScopeDeptId(db, actor, targetCustomDeptIds);
       if (outOfScopeDeptId !== null) {
-        throw new AuthorizationGuardError(
-          "FORBIDDEN",
-          `Cannot grant or govern CUSTOM Data Scope for out-of-scope department ${outOfScopeDeptId}`,
-        );
+        throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeCustomDepartment", {
+          departmentId: outOfScopeDeptId,
+        });
       }
       return;
     }
     case DATA_SCOPES.SELF:
       if (actor.dataScopes.length === 0) {
-        throw new AuthorizationGuardError("FORBIDDEN", "Actor has no active Data Scope");
+        throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeInactive");
       }
       if (anchor?.targetUserId !== undefined && anchor.targetUserId !== actor.userId) {
         const hasDeptAuthority =
@@ -469,10 +451,7 @@ export async function assertDataScopeWithinActorScope(
           anchor.targetDeptId !== null &&
           (await isDeptInDataScope(db, actor, anchor.targetDeptId));
         if (!hasDeptAuthority) {
-          throw new AuthorizationGuardError(
-            "FORBIDDEN",
-            "Cannot grant or govern another user's SELF Data Scope without department-level authority",
-          );
+          throw new AuthorizationGuardError("FORBIDDEN", "errors.scopeOtherUser");
         }
       }
       return;

@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -10,13 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldTitle,
-} from "@workspace/ui/components/field";
+import { Field, FieldDescription, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
@@ -25,10 +20,11 @@ import { z } from "zod";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DepartmentFormField } from "../department-form-field";
 import { FormDialog } from "../form-dialog";
+import { FormFieldError } from "../form-field-error";
 import { QueryErrorAlert } from "../query-error-alert";
 import { TextFormField } from "../text-form-field";
 
@@ -85,38 +81,52 @@ const createUserSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3, "登录用户名至少 3 个字符")
-    .max(30, "登录用户名最多 30 个字符")
-    .regex(/^[a-zA-Z0-9_.-]+$/, "登录用户名仅允许字母、数字、下划线、点或连字符"),
-  name: z.string().trim().min(1, "请输入姓名").max(100, "姓名不能超过 100 个字符"),
-  email: z.string().trim().pipe(z.email("请输入有效的邮箱地址")),
-  phone: z.string().trim().max(32, "手机号长度不能超过 32 个字符"),
-  password: z.string().min(8, "初始密码至少 8 位"),
+    .min(3, validationMessage("validation.loginUsernameMin"))
+    .max(30, validationMessage("validation.loginUsernameMax"))
+    .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.namePrompt"))
+    .max(100, validationMessage("validation.displayNameMax")),
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email(validationMessage("validation.emailPrompt"))),
+  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
+  password: z.string().min(8, validationMessage("validation.passwordInitialMin")),
   deptId: z
     .number()
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "新增用户必须选择归属部门"),
+    .refine((value) => value !== null, validationMessage("validation.userDepartmentRequired")),
   roleIds: z.array(z.number()),
 });
 
 const editUserSchema = z.object({
-  name: z.string().trim().min(1, "请输入姓名").max(100, "姓名不能超过 100 个字符"),
-  email: z.string().trim().pipe(z.email("请输入有效的邮箱地址")),
-  phone: z.string().trim().max(32, "手机号长度不能超过 32 个字符"),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.namePrompt"))
+    .max(100, validationMessage("validation.displayNameMax")),
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email(validationMessage("validation.emailPrompt"))),
+  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
   clearPhone: z.boolean(),
   deptId: z
     .number()
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "归属部门不能为空"),
+    .refine((value) => value !== null, validationMessage("validation.departmentUnset")),
   roleIds: z.array(z.number()),
 });
 
 const resetPasswordSchema = z.object({
-  newPassword: z.string().min(8, "新密码至少 8 位"),
+  newPassword: z.string().min(8, validationMessage("validation.passwordNewMin")),
 });
 
 export interface CreateUserDialogProps {
@@ -255,7 +265,11 @@ function CreateUserDialogBody({
                   value={field.state.value}
                 />
                 {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                  <FormFieldError
+                    className="text-xs"
+                    errors={field.state.meta.errors}
+                    value={field.state.value}
+                  />
                 ) : null}
               </Field>
             );
@@ -454,9 +468,10 @@ function EditUserDialogBody({
                     value={field.state.value}
                   />
                   {invalid ? (
-                    <FieldError
+                    <FormFieldError
                       className="text-xs"
-                      errors={toFieldErrors(field.state.meta.errors)}
+                      errors={field.state.meta.errors}
+                      value={field.state.value}
                     />
                   ) : null}
                 </Field>
@@ -558,7 +573,11 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );

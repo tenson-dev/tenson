@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import { ERROR_CODES, newPasswordSchema } from "@workspace/shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -140,7 +141,9 @@ export function createCredentialAuthRoute(
     ],
     request: {
       headers: captchaHeaderSchema,
-      body: requiredJsonBody(z.strictObject({ email: z.email("请输入合法的邮箱地址") })),
+      body: requiredJsonBody(
+        z.strictObject({ email: z.email(validationMessage("validation.emailInvalid")) }),
+      ),
     },
     responses: {
       200: jsonResponse("Reset request accepted", passwordRecoveryResponseSchema),
@@ -162,7 +165,7 @@ export function createCredentialAuthRoute(
     request: {
       body: requiredJsonBody(
         z.strictObject({
-          token: z.string().min(1, "重置链接已失效，请重新申请").max(256),
+          token: z.string().min(1, validationMessage("validation.resetLinkInvalid")).max(256),
           newPassword: newPasswordSchema,
         }),
       ),
@@ -177,7 +180,7 @@ export function createCredentialAuthRoute(
   router.onError((error) => {
     // Match schema validation errors when Hono rejects malformed JSON or its media type.
     if (error instanceof HTTPException && (error.status === 400 || error.status === 415)) {
-      throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "请提供有效的 JSON 请求数据。");
+      throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.invalidJson");
     }
     throw error;
   });
@@ -196,7 +199,7 @@ export function createCredentialAuthRoute(
     },
     (result) => {
       if (!result.success) {
-        throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "请提供用户名和密码。");
+        throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsRequired");
       }
     },
   );

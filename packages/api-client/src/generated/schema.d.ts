@@ -6029,6 +6029,10 @@ export interface components {
             /** @enum {string} */
             code: "BAD_REQUEST" | "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
             message: string;
+            messageKey?: string;
+            messageParams?: {
+                [key: string]: string | number;
+            };
             requestId?: string;
             details?: unknown;
         };
@@ -6782,6 +6786,7 @@ export interface components {
             name: string;
             jobGroup: string;
             handlerKey: string;
+            builtinKey: string | null;
             handlerName: string | null;
             cronExpression: string;
             payload: {

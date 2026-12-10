@@ -5,6 +5,7 @@ import {
   DICT_TAG_VARIANTS,
   type DictTagVariant,
   EXPORT_RETENTION_CONFIG_KEY,
+  LOG_CLEANUP_BUILTIN_KEY,
   LOG_RETENTION_CONFIGS,
   PERMISSION_CATALOG,
   SCHEDULED_JOB_STATUSES,
@@ -252,6 +253,7 @@ const DEFAULT_SCHEDULED_JOBS = [
   },
   {
     ...BUILTIN_LOG_CLEANUP_JOB,
+    builtinKey: LOG_CLEANUP_BUILTIN_KEY,
     cronExpression: "0 4 * * *",
     payload: { dryRun: false },
     status: SCHEDULED_JOB_STATUSES.ENABLED,
@@ -443,6 +445,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
           name: job.name,
           jobGroup: job.jobGroup,
           handlerKey: job.handlerKey,
+          builtinKey: "builtinKey" in job ? job.builtinKey : null,
           cronExpression: job.cronExpression,
           payload: job.payload,
           status: job.status,
@@ -451,7 +454,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
           remark: job.remark,
         })),
       )
-      .onConflictDoNothing({ target: [sysJobs.jobGroup, sysJobs.name] });
+      .onConflictDoNothing();
 
     return {
       rootDepartment,

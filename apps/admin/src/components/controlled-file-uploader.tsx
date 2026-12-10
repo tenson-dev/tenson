@@ -17,6 +17,7 @@ import {
   formatFileSize,
 } from "@workspace/ui/components/file-input";
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { apiFetchClient } from "../lib/api";
 import {
@@ -57,6 +58,7 @@ export function ControlledFileUploader({
   onRemoveUploaded,
   disabled = false,
 }: ControlledFileUploaderProps) {
+  const translateValidation = useTranslations();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [internalUploaded, setInternalUploaded] = useState<UploadedFileItem[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -84,6 +86,7 @@ export function ControlledFileUploader({
     try {
       const result = await executeControlledUploadBatch(selectedFiles, {
         bizType,
+        translateValidation,
         maxSizeBytes,
         onFileUploaded: (confirmed) => {
           if (!mountedRef.current) return;

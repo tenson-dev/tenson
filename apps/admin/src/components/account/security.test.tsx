@@ -9,7 +9,10 @@ describe("账号安全表单", () => {
   it("修改和重置密码都要求两次输入一致", () => {
     const mismatched = { newPassword: "NewPassword123", confirmPassword: "Different123" };
     expect(resetPasswordFormSchema.safeParse(mismatched).error?.issues).toContainEqual(
-      expect.objectContaining({ path: ["confirmPassword"], message: "两次输入的新密码不一致" }),
+      expect.objectContaining({
+        path: ["confirmPassword"],
+        message: "validation.passwordMismatch",
+      }),
     );
     const result = changePasswordFormSchema.safeParse({
       currentPassword: "OldPassword123",

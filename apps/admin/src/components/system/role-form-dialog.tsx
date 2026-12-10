@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import {
   collectSubtreeValues,
   DATA_SCOPES,
@@ -53,10 +54,14 @@ const roleFormSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(2, "角色编码长度需在 2–64 个字符之间")
-    .max(64, "角色编码长度需在 2–64 个字符之间")
-    .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/, "须以字母开头，仅允许字母、数字、下划线和连字符"),
-  name: z.string().trim().min(1, "请输入角色名称").max(100, "角色名称不能超过 100 个字符"),
+    .min(2, validationMessage("validation.roleCodeRange"))
+    .max(64, validationMessage("validation.roleCodeRange"))
+    .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/, validationMessage("validation.roleCodeStart")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.roleNamePrompt"))
+    .max(100, validationMessage("validation.roleNameMax")),
   status: z.enum(["active", "disabled"]),
   dataScope: dataScopeSchema,
   permCodes: z.array(z.string()),

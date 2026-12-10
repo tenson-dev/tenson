@@ -1,5 +1,7 @@
 import { isSensitiveKey, REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 
+import type { ErrorMessageKey } from "./errors";
+
 /**
  * Canonical Redis key prefixes shared across API services, security middlewares,
  * Better Auth secondary storage, and the Cache Monitor registry.
@@ -47,7 +49,7 @@ export interface RedisNamespaceSpec {
   readonly readOnly: boolean;
   /** When true, raw Redis keys must never cross HTTP boundaries; callers must use encrypted `ref:` handles. */
   readonly requireOpaqueHandle: boolean;
-  readonly opaqueHandleErrorMessage?: string;
+  readonly opaqueHandleErrorKey?: ErrorMessageKey;
   /** Formats a raw Redis key for safe UI / Audit Log display. */
   readonly formatDisplayKey: (rawKey: string) => string;
   /** Redacts a raw Redis value preview according to the namespace's security posture. */
@@ -227,7 +229,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
     sensitive: true,
     readOnly: false,
     requireOpaqueHandle: true,
-    opaqueHandleErrorMessage: "认证会话缓存键仅允许通过系统签发句柄访问",
+    opaqueHandleErrorKey: "errors.sessionCacheOpaqueHandleRequired",
     formatDisplayKey: formatAuthDisplayKey,
     redactPreview: redactAuthPreview,
   },

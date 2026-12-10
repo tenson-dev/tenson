@@ -109,10 +109,7 @@ export type UploadFileMetaValidationResult =
       readonly normalizedMimeType: string;
       readonly extension: string;
     }
-  | {
-      readonly ok: false;
-      readonly reason: string;
-    };
+  | ({ readonly ok: false } & MessageReference<ValidationKey>);
 
 /**
  * Validates file name, MIME allowlist, extension-to-MIME consistency, and byte size bounds.
@@ -131,7 +128,7 @@ export function validateUploadFileMeta(input: {
   const normalizedFileName = sanitizeFileName(input.fileName);
   const extension = extractFileExtension(normalizedFileName);
   if (!extension) {
-    return { ok: false, reason: "文件名缺少合法后缀" };
+    return { ok: false, messageKey: "validation.uploadExtensionRequired" };
   }
 
   const normalizedMimeType = input.mimeType.trim().toLowerCase().split(";")[0]?.trim() ?? "";
@@ -139,23 +136,30 @@ export function validateUploadFileMeta(input: {
     ? allowlist[normalizedMimeType]
     : undefined;
   if (!allowedExts) {
-    return { ok: false, reason: `不支持的文件 MIME 类型：${input.mimeType || "未知"}` };
+    return normalizedMimeType
+      ? {
+          ok: false,
+          messageKey: "validation.uploadMimeUnsupported",
+          messageParams: { mime: normalizedMimeType },
+        }
+      : { ok: false, messageKey: "validation.uploadMimeMissing" };
   }
 
   if (!allowedExts.includes(extension)) {
     return {
       ok: false,
-      reason: `文件后缀（${extension}）与声明的 MIME 类型（${normalizedMimeType}）不匹配`,
+      messageKey: "validation.uploadExtensionMismatch",
+      messageParams: { extension, mime: normalizedMimeType },
     };
   }
 
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
-    return { ok: false, reason: "文件大小必须为大于 0 的整数字节" };
+    return { ok: false, messageKey: "validation.uploadSizeInvalid" };
   }
 
   if (input.sizeBytes > maxSizeBytes) {
     const maxMb = Math.round((maxSizeBytes / (1024 * 1024)) * 10) / 10;
-    return { ok: false, reason: `文件大小超过上限（最大允许 ${maxMb} MB）` };
+    return { ok: false, messageKey: "validation.uploadSizeLimit", messageParams: { maxMb } };
   }
 
   return {
@@ -165,3 +169,4 @@ export function validateUploadFileMeta(input: {
     extension,
   };
 }
+import type { MessageReference, ValidationKey } from "./validation";

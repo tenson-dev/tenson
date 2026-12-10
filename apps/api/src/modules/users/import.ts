@@ -1,19 +1,23 @@
 import { randomUUID } from "node:crypto";
 
 import { type Database, type FieldCryptoKeyRing, isDeptInDataScope, schema } from "@workspace/db";
+import { validationMessage } from "@workspace/shared";
 import {
   type AuthzSnapshot,
   DICT_CODES,
   FILE_BIZ_TYPES,
+  formatValidationIssue,
   nameFieldSchema,
   optionalPhoneInputSchema,
   SUPER_ADMIN_ROLE_CODE,
   type UserImportRowError,
 } from "@workspace/shared";
+import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { DomainError, extractPgErrorCode } from "../../lib/errors";
+import { DomainError, extractPgErrorCode, resolveHttpError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
   assertRoleGovernableByActor,
@@ -144,7 +148,7 @@ export const userImportRowSchema = z.object({
     .transform((v) => v.toLowerCase()),
   phone: optionalPhoneInputSchema.transform((value) => (value === "" ? null : value)),
   password: passwordFieldSchema,
-  dept: z.string().trim().min(1, "所属部门不能为空"),
+  dept: z.string().trim().min(1, validationMessage("validation.departmentMissing")),
   roleCodes: z
     .string()
     .trim()
@@ -247,7 +251,7 @@ async function parseImportWorkbook(input: ImportUsersInput): Promise<readonly Pa
     return parsedWorkbook.rows;
   } catch (error) {
     if (error instanceof ExcelImportError) {
-      throw DomainError.badRequest(error.message);
+      throw DomainError.badRequest(error.messageKey, error.messageParams);
     }
     throw error;
   }
@@ -333,7 +337,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     rows: readonly ParsedExcelRow[],
     context: Awaited<ReturnType<typeof preloadImportContext>>,
     actor: AuthzSnapshot,
+    locale: Locale,
   ) {
+    const translate = createApiTranslator(locale);
     const {
       dictTranslator,
       deptById,
@@ -378,7 +384,12 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         for (const issue of parsed.error.issues) {
           const key = String(issue.path[0] ?? "row");
           const rawVal = key in raw ? String(raw[key as keyof typeof raw] ?? "") : "";
-          pushError(row.rowNumber, key, rawVal, issue.message);
+          pushError(
+            row.rowNumber,
+            key,
+            rawVal,
+            formatValidationIssue(issue, locale, translate, rawVal),
+          );
         }
       }
 
@@ -525,7 +536,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
               });
               denialReason = null;
             } catch (err) {
-              denialReason = err instanceof Error ? err.message : "角色超出当前操作者可授予范围";
+              denialReason = resolveHttpError(err, locale).message;
             }
             roleGovernableCache.set(cacheKey, denialReason);
           }
@@ -707,7 +718,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       });
     } catch (error) {
       if (extractPgErrorCode(error) === "23505") {
-        throw DomainError.conflict("导入期间检测到并发用户名或邮箱冲突，事务已整体回滚，请重试");
+        throw DomainError.conflict("errors.importConflict");
       }
       throw error;
     }
@@ -814,9 +825,10 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     async importUsersFromXlsx(
       input: ImportUsersInput,
       actor: AuthzSnapshot,
+      locale: Locale = DEFAULT_LOCALE,
     ): Promise<UserImportExecutionResult> {
       if (actor.deptId === null) {
-        throw DomainError.forbidden("当前用户未绑定所属部门，无法执行批量导入");
+        throw DomainError.forbidden("errors.importDepartmentRequired");
       }
       const scopedActor = { ...actor, deptId: actor.deptId };
 
@@ -826,6 +838,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         rows,
         context,
         scopedActor,
+        locale,
       );
 
       // Atomic validation gate: if ANY row failed, write ZERO users and emit downloadable .xlsx report
@@ -842,7 +855,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     ): Promise<FileDownloadUrlResponseDto> {
       return fileStorage.createControlledDownloadUrl(fileId, actor, {
         expectedBizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
-        notFoundMessage: "导入错误报告不存在",
+        notFoundMessageKey: "errors.importReportNotFound",
       });
     },
   };

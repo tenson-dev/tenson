@@ -1,8 +1,9 @@
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { Field, FieldError, FieldTitle } from "@workspace/ui/components/field";
+import { Field, FieldTitle } from "@workspace/ui/components/field";
 import { useUiLocale } from "@workspace/ui/lib/locale";
 
-import { type FieldErrorMeta, isFieldInvalid, toFieldErrors } from "../lib/form";
+import { type FieldErrorMeta, isFieldInvalid } from "../lib/form";
+import { FormFieldError } from "./form-field-error";
 
 interface DepartmentFormFieldProps {
   field: {
@@ -28,7 +29,7 @@ export function DepartmentFormField({ field, label, nodes }: DepartmentFormField
         onChange={field.handleChange}
         value={value}
       />
-      {invalid ? <FieldError className="text-xs" errors={toFieldErrors(meta.errors)} /> : null}
+      {invalid ? <FormFieldError className="text-xs" errors={meta.errors} value={value} /> : null}
     </Field>
   );
 }

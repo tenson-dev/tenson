@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  type TranslateValidation,
   type UserImportRowError,
   type UserImportSuccessResponse,
   type UserImportValidationFailureResponse,
@@ -8,6 +9,7 @@ import {
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { getBrowserApiHeaders } from "../i18n/preferences";
 import { normalizeTransferErrorMessage, readResponseErrorMessage } from "./file-transfer";
@@ -45,14 +47,13 @@ export type UserImportSubmitOutcome =
 
 export function isValidUserImportFile(
   file: Pick<File, "name" | "size"> & { readonly type?: string },
-): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
-  const result = validateXlsxFileMeta({
+) {
+  return validateXlsxFileMeta({
     fileName: file.name,
     mimeType: file.type,
     sizeBytes: file.size,
     maxSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   });
-  return result.ok ? { ok: true } : { ok: false, reason: result.reason };
 }
 
 /**
@@ -107,22 +108,23 @@ export function createUserImportController(ports: UserImportControllerPorts) {
       return true;
     },
 
-    async submit(): Promise<UserImportSubmitOutcome> {
+    async submit(translate: TranslateValidation): Promise<UserImportSubmitOutcome> {
       if (submittingLock) {
         return { kind: "busy" };
       }
 
       const file = state.files[0];
       if (!file) {
-        const reason = "请先选择要导入的 .xlsx 文件";
+        const reason = translate("validation.xlsxSelect");
         ports.notifyError(reason);
         return { kind: "invalid", reason };
       }
 
       const validation = isValidUserImportFile(file);
       if (!validation.ok) {
-        ports.notifyError(validation.reason);
-        return { kind: "invalid", reason: validation.reason };
+        const reason = translate(validation.messageKey, validation.messageParams);
+        ports.notifyError(reason);
+        return { kind: "invalid", reason };
       }
 
       submittingLock = true;
@@ -224,6 +226,7 @@ export type UserImportController = ReturnType<typeof createUserImportController>
 
 export function useUserImportController(options: { readonly onCompleted?: () => void } = {}) {
   const queryClient = useQueryClient();
+  const translate = useTranslations();
   const mountedRef = useRef(true);
   const onCompletedRef = useRef(options.onCompleted);
   const controllerRef = useRef<UserImportController | null>(null);
@@ -272,7 +275,7 @@ export function useUserImportController(options: { readonly onCompleted?: () => 
 
   const canClose = useCallback(() => getController().canClose(), [getController]);
 
-  const submit = useCallback(() => getController().submit(), [getController]);
+  const submit = useCallback(() => getController().submit(translate), [getController, translate]);
 
   return {
     files: state.files,

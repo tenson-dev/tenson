@@ -1,6 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
+import { localizeError } from "../../lib/errors";
+import { getRequestPreferences } from "../../lib/i18n";
 import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
@@ -186,7 +188,11 @@ export function createJobsRoute(runtime: ApiRuntime) {
 
   router.openapi(previewCronRoute, (c) => {
     const query = c.req.valid("query");
-    return c.json(service.previewCron(query.expression, query.count), 200);
+    const preview = service.previewCron(query.expression, query.count);
+    const error = preview.error
+      ? localizeError(getRequestPreferences(c).locale, preview.error)
+      : null;
+    return c.json({ ...preview, error }, 200);
   });
 
   router.openapi(listJobsRoute, async (c) => {

@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@workspace/db";
+import { validationMessage } from "@workspace/shared";
 import {
   isValidPhoneNumber,
   maskPhone,
@@ -23,8 +24,8 @@ export function createUserPhoneField(keyRing: FieldCryptoKeyRing) {
     blindIndexContext: USER_PHONE_BLIND_INDEX_CONTEXT,
     normalize: normalizePhoneNumber,
     validate: isValidPhoneNumber,
-    invalidMessage: "请输入合法的手机号",
-    createValidationError: (message) => DomainError.badRequest(message),
+    invalidMessage: validationMessage("validation.phoneInvalid"),
+    createValidationError: () => DomainError.badRequest("validation.phoneInvalid"),
     mask: maskPhone,
     onMaskDecryptError: (error, meta) => {
       logger.error(
@@ -44,16 +45,16 @@ export type UserPhoneField = ReturnType<typeof createUserPhoneField>;
 export const usernameFieldSchema = z
   .string()
   .trim()
-  .min(3, "用户名至少 3 个字符")
-  .max(30, "用户名最多 30 个字符")
-  .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符");
+  .min(3, validationMessage("validation.usernameMin"))
+  .max(30, validationMessage("validation.usernameMax"))
+  .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.usernameFormat"));
 
-export const emailFieldSchema = z.email("请输入合法的邮箱地址");
+export const emailFieldSchema = z.email(validationMessage("validation.emailInvalid"));
 
 export const passwordFieldSchema = z
   .string()
-  .min(8, "初始密码至少 8 位")
-  .max(128, "初始密码最多 128 位");
+  .min(8, validationMessage("validation.passwordInitialMin"))
+  .max(128, validationMessage("validation.passwordInitialMax"));
 
 export const userStatusFilterSchema = z.enum(["active", "disabled"]);
 
@@ -111,7 +112,7 @@ export const createUserBodySchema = z
     email: emailFieldSchema,
     phone: optionalPhoneInputSchema.nullable().optional(),
     password: passwordFieldSchema,
-    deptId: z.number().int().positive("请选择归属部门"),
+    deptId: z.number().int().positive(validationMessage("validation.departmentRequired")),
     roleIds: z.array(z.number().int().positive()).default([]),
   })
   .openapi("CreateUserBody");
@@ -131,7 +132,7 @@ export const updateUserBodySchema = z
       data.phone !== undefined ||
       data.deptId !== undefined ||
       data.roleIds !== undefined,
-    { message: "至少提供一项待修改字段" },
+    { message: validationMessage("validation.updateRequired") },
   )
   .openapi("UpdateUserBody");
 
@@ -144,7 +145,10 @@ export const updateUserStatusBodySchema = z
 
 export const resetUserPasswordBodySchema = z
   .object({
-    newPassword: z.string().min(8, "新密码至少 8 位").max(128),
+    newPassword: z
+      .string()
+      .min(8, validationMessage("validation.passwordNewMin"))
+      .max(128, validationMessage("validation.passwordMax")),
   })
   .openapi("ResetUserPasswordBody");
 

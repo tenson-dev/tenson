@@ -15,3 +15,4 @@ export * from "./sentry-client";
 export * from "./sentry-redaction";
 export * from "./system";
 export * from "./tree";
+export * from "./validation";

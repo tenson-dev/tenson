@@ -1,9 +1,10 @@
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import type { Textarea } from "@workspace/ui/components/textarea";
 import type { ChangeEvent, ComponentProps, ReactNode } from "react";
 
-import { type FieldErrorMeta, isFieldInvalid, toFieldErrors } from "../lib/form";
+import { type FieldErrorMeta, isFieldInvalid } from "../lib/form";
+import { FormFieldError } from "./form-field-error";
 
 interface TextFormFieldProps extends Pick<
   ComponentProps<"input">,
@@ -53,7 +54,7 @@ export function TextFormField({
         value={value}
       />
       {children}
-      {invalid ? <FieldError className="text-xs" errors={toFieldErrors(meta.errors)} /> : null}
+      {invalid ? <FormFieldError className="text-xs" errors={meta.errors} value={value} /> : null}
     </Field>
   );
 }

@@ -4,16 +4,10 @@ export const BUILTIN_LOG_CLEANUP_JOB = {
   handlerKey: "cleanup-expired-logs",
 } as const;
 
-export function isBuiltinLogCleanupJob(job: {
-  name: string;
-  jobGroup: string;
-  handlerKey: string;
-}): boolean {
-  return (
-    job.name === BUILTIN_LOG_CLEANUP_JOB.name &&
-    job.jobGroup === BUILTIN_LOG_CLEANUP_JOB.jobGroup &&
-    job.handlerKey === BUILTIN_LOG_CLEANUP_JOB.handlerKey
-  );
+export const LOG_CLEANUP_BUILTIN_KEY = BUILTIN_LOG_CLEANUP_JOB.handlerKey;
+
+export function isBuiltinLogCleanupJob(job: { builtinKey: string | null }): boolean {
+  return job.builtinKey === LOG_CLEANUP_BUILTIN_KEY;
 }
 
 export const LOG_RETENTION_CONFIGS = {

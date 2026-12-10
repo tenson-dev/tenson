@@ -130,6 +130,7 @@ export function createScheduledJobService(deps: {
       name: row.name,
       jobGroup: row.jobGroup,
       handlerKey: row.handlerKey,
+      builtinKey: row.builtinKey,
       handlerName: registry.get(row.handlerKey)?.name ?? null,
       cronExpression: row.cronExpression,
       payload: row.payload ?? null,
@@ -334,7 +335,7 @@ export function createScheduledJobService(deps: {
           .returning();
       } catch (error) {
         if (extractPgErrorCode(error) === "23505") {
-          throw DomainError.conflict(`分组「${input.jobGroup}」下已存在同名定时任务`);
+          throw DomainError.conflict("errors.scheduledJobNameExists", { group: input.jobGroup });
         }
         throw error;
       }
@@ -360,7 +361,7 @@ export function createScheduledJobService(deps: {
             .for("update")
             .limit(1);
           if (!existing) {
-            throw DomainError.notFound("定时任务不存在");
+            throw DomainError.notFound("errors.scheduledJobNotFound");
           }
           const nextIdentity = {
             name: input.name ?? existing.name,
@@ -369,9 +370,14 @@ export function createScheduledJobService(deps: {
           };
           targetGroupForError = nextIdentity.jobGroup;
 
-          // Keep the seed identity stable so reseeding can match a paused Scheduled Job.
-          if (isBuiltinLogCleanupJob(existing) && !isBuiltinLogCleanupJob(nextIdentity)) {
-            throw DomainError.conflict("内置日志清理任务的名称、分组和处理器不可修改");
+          // Only the seeded job owns this identity. Other jobs can reuse its handler.
+          if (
+            isBuiltinLogCleanupJob(existing) &&
+            (nextIdentity.name !== existing.name ||
+              nextIdentity.jobGroup !== existing.jobGroup ||
+              nextIdentity.handlerKey !== existing.handlerKey)
+          ) {
+            throw DomainError.conflict("errors.builtinLogJobIdentityLocked");
           }
           const nextCron =
             input.cronExpression !== undefined
@@ -399,7 +405,7 @@ export function createScheduledJobService(deps: {
             .returning();
 
           if (!updated) {
-            throw DomainError.notFound("定时任务不存在");
+            throw DomainError.notFound("errors.scheduledJobNotFound");
           }
           return { existing, updated };
         });
@@ -408,9 +414,9 @@ export function createScheduledJobService(deps: {
         updatedRow = txResult.updated;
       } catch (error) {
         if (extractPgErrorCode(error) === "23505") {
-          throw DomainError.conflict(
-            `分组「${targetGroupForError ?? "default"}」下已存在同名定时任务`,
-          );
+          throw DomainError.conflict("errors.scheduledJobNameExists", {
+            group: targetGroupForError ?? "default",
+          });
         }
         throw error;
       }
@@ -427,7 +433,7 @@ export function createScheduledJobService(deps: {
           .for("update")
           .limit(1);
         if (!locked) {
-          throw DomainError.notFound("定时任务不存在");
+          throw DomainError.notFound("errors.scheduledJobNotFound");
         }
 
         if (status === SCHEDULED_JOB_STATUSES.ENABLED) {
@@ -445,7 +451,7 @@ export function createScheduledJobService(deps: {
           .returning();
 
         if (!next) {
-          throw DomainError.notFound("定时任务不存在");
+          throw DomainError.notFound("errors.scheduledJobNotFound");
         }
         return { existing: locked, updated: next };
       });
@@ -460,7 +466,7 @@ export function createScheduledJobService(deps: {
         .returning();
 
       if (!deleted) {
-        throw DomainError.notFound("定时任务不存在");
+        throw DomainError.notFound("errors.scheduledJobNotFound");
       }
 
       recordAuditDiff({ before: toJobAuditSnapshot(deleted) });
@@ -475,7 +481,7 @@ export function createScheduledJobService(deps: {
         .where(eq(schema.sysJobs.id, id))
         .limit(1);
       if (!job) {
-        throw DomainError.notFound("定时任务不存在");
+        throw DomainError.notFound("errors.scheduledJobNotFound");
       }
 
       const validatedPayload = registry.validatePayload(job.handlerKey, job.payload);
@@ -579,7 +585,7 @@ export function createScheduledJobService(deps: {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("任务执行日志不存在");
+        throw DomainError.notFound("errors.jobLogNotFound");
       }
 
       return {

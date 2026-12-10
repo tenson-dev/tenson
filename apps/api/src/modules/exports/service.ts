@@ -13,7 +13,6 @@ import {
 } from "@workspace/shared";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
-import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -95,7 +94,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
     actor: AuthzSnapshot,
   ): Promise<ExportJobItemDto> {
     if (actor.deptId === null) {
-      throw DomainError.forbidden("当前用户未绑定所属部门，无法发起异步导出任务");
+      throw DomainError.forbidden("errors.exportDepartmentRequired");
     }
 
     const [created] = await db
@@ -150,12 +149,12 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
     ): Promise<ExecuteExportResult> {
       const definition = registry.get(bizType);
       if (!definition) {
-        throw DomainError.badRequest(`不支持的导出业务类型：${bizType}`);
+        throw DomainError.badRequest("errors.exportTypeUnsupported", { type: bizType });
       }
 
       const parsed = definition.filterSchema.safeParse(rawQuery);
       if (!parsed.success) {
-        throw DomainError.badRequest(`导出筛选参数非法：${z.prettifyError(parsed.error)}`);
+        throw DomainError.badRequest("errors.exportFiltersInvalid");
       }
 
       const filters = parsed.data;
@@ -280,38 +279,38 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("导出任务不存在");
+        throw DomainError.notFound("errors.exportJobNotFound");
       }
 
       if (row.createdBy !== actor.userId) {
-        throw DomainError.forbidden("仅任务发起人可查看或下载该导出文件");
+        throw DomainError.forbidden("errors.exportJobOwnerOnly");
       }
 
       if (
         row.status === EXPORT_JOB_STATUSES.PENDING ||
         row.status === EXPORT_JOB_STATUSES.PROCESSING
       ) {
-        throw DomainError.conflict("导出任务仍在后台生成中，请稍候");
+        throw DomainError.conflict("errors.exportJobInProgress");
       }
 
       if (row.status === EXPORT_JOB_STATUSES.FAILED) {
-        throw DomainError.badRequest(row.errorMessage ?? "导出任务执行失败，无法下载");
+        throw DomainError.badRequest("errors.exportJobFailed");
       }
 
       if (
         row.status === EXPORT_JOB_STATUSES.EXPIRED ||
         (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
       ) {
-        throw DomainError.notFound("导出文件已过期，无法下载");
+        throw DomainError.notFound("errors.exportFileExpired");
       }
 
       if (row.fileId === null) {
-        throw DomainError.notFound("导出产物文件不存在");
+        throw DomainError.notFound("errors.exportFileNotFound");
       }
 
       const download = await fileStorage.createControlledDownloadUrl(row.fileId, actor, {
         expectedBizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
-        notFoundMessage: "导出产物文件不存在",
+        notFoundMessageKey: "errors.exportFileNotFound",
         skipAudit: true,
       });
 

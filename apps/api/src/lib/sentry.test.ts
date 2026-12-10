@@ -250,16 +250,16 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
       });
 
       app.get("/api/test-sentry/domain-400", () => {
-        throw DomainError.badRequest("Invalid parameter");
+        throw DomainError.badRequest("errors.invalidInput");
       });
       app.get("/api/test-sentry/domain-403", () => {
-        throw DomainError.forbidden("Forbidden");
+        throw DomainError.forbidden("errors.forbidden");
       });
       app.get("/api/test-sentry/domain-404", () => {
-        throw DomainError.notFound("Not found");
+        throw DomainError.notFound("errors.notFound");
       });
       app.get("/api/test-sentry/authz-403", () => {
-        throw new AuthorizationGuardError("FORBIDDEN", "Dept out of scope");
+        throw new AuthorizationGuardError("FORBIDDEN", "errors.departmentOutsideDataScope");
       });
       app.use("/api/test-sentry/protected-500", ...runtime.protect());
       app.get("/api/test-sentry/protected-500", () => {

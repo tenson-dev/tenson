@@ -7,6 +7,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
+import { jsonHttpError } from "../lib/errors";
 import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -137,27 +138,18 @@ export function createIdempotencyMiddleware(
 
     const idempotencyKey = rawHeader.trim();
     if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "Idempotency-Key 请求头格式无效（须为 1-128 位可见 ASCII 字符）",
-          requestId: c.get("requestId"),
-        },
-        400,
-      );
+      return jsonHttpError(c, 400, ERROR_CODES.VALIDATION_ERROR, "errors.idempotencyKeyInvalid");
     }
 
     const rawLength = c.req.header("content-length");
     if (rawLength) {
       const parsedLength = Number.parseInt(rawLength, 10);
       if (Number.isFinite(parsedLength) && parsedLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
-        return c.json(
-          {
-            code: ERROR_CODES.VALIDATION_ERROR,
-            message: "带 Idempotency-Key 的请求体超过允许大小限制",
-            requestId: c.get("requestId"),
-          },
+        return jsonHttpError(
+          c,
           400,
+          ERROR_CODES.VALIDATION_ERROR,
+          "errors.idempotencyBodyTooLarge",
         );
       }
     }
@@ -166,25 +158,16 @@ export function createIdempotencyMiddleware(
     try {
       bodyBuffer = await c.req.raw.clone().arrayBuffer();
     } catch {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "无法读取幂等请求体内容",
-          requestId: c.get("requestId"),
-        },
+      return jsonHttpError(
+        c,
         400,
+        ERROR_CODES.VALIDATION_ERROR,
+        "errors.idempotencyBodyUnreadable",
       );
     }
 
     if (bodyBuffer.byteLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "带 Idempotency-Key 的请求体超过允许大小限制",
-          requestId: c.get("requestId"),
-        },
-        400,
-      );
+      return jsonHttpError(c, 400, ERROR_CODES.VALIDATION_ERROR, "errors.idempotencyBodyTooLarge");
     }
 
     const bodyHash = hashBodyBytes(bodyBuffer);
@@ -217,13 +200,11 @@ export function createIdempotencyMiddleware(
         },
         "[idempotency] Failed to acquire Redis idempotency lock",
       );
-      return c.json(
-        {
-          code: ERROR_CODES.SERVICE_UNAVAILABLE,
-          message: "幂等防重服务暂不可用，请稍后重试",
-          requestId: c.get("requestId"),
-        },
+      return jsonHttpError(
+        c,
         503,
+        ERROR_CODES.SERVICE_UNAVAILABLE,
+        "errors.idempotencyUnavailable",
       );
     }
 
@@ -241,13 +222,11 @@ export function createIdempotencyMiddleware(
           },
           "[idempotency] Failed to inspect existing Redis idempotency record",
         );
-        return c.json(
-          {
-            code: ERROR_CODES.SERVICE_UNAVAILABLE,
-            message: "幂等防重服务暂不可用，请稍后重试",
-            requestId: c.get("requestId"),
-          },
+        return jsonHttpError(
+          c,
           503,
+          ERROR_CODES.SERVICE_UNAVAILABLE,
+          "errors.idempotencyUnavailable",
         );
       }
 
@@ -255,25 +234,11 @@ export function createIdempotencyMiddleware(
 
       if (!existing || existing.state === "pending") {
         c.header("Idempotency-In-Flight", "true");
-        return c.json(
-          {
-            code: ERROR_CODES.CONFLICT,
-            message: "相同请求正在处理中，请勿重复提交",
-            requestId: c.get("requestId"),
-          },
-          409,
-        );
+        return jsonHttpError(c, 409, ERROR_CODES.CONFLICT, "errors.idempotencyInFlight");
       }
 
       if (existing.bodyHash !== bodyHash) {
-        return c.json(
-          {
-            code: ERROR_CODES.CONFLICT,
-            message: "Idempotency-Key 已被用于不同的请求参数，请重新发起提交",
-            requestId: c.get("requestId"),
-          },
-          409,
-        );
+        return jsonHttpError(c, 409, ERROR_CODES.CONFLICT, "errors.idempotencyConflict");
       }
 
       c.header("Idempotency-Replayed", "true");

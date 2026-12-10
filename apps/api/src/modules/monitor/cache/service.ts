@@ -65,7 +65,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
         rawKey = decryptField(inputKey.slice(OPAQUE_KEY_REF_PREFIX.length), fieldCryptoKeyRing);
       } catch (error) {
         if (error instanceof FieldCryptoError) {
-          throw DomainError.badRequest("无效的缓存键句柄");
+          throw DomainError.badRequest("errors.cacheHandleInvalid");
         }
         throw error;
       }
@@ -73,11 +73,11 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
 
     const namespace = resolveRedisNamespaceForRawKey(rawKey);
     if (!namespace) {
-      throw DomainError.forbidden("目标缓存键不在受控命名空间白名单内");
+      throw DomainError.forbidden("errors.cacheKeyNotAllowed");
     }
     if (namespace.requireOpaqueHandle && !inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
       throw DomainError.forbidden(
-        namespace.opaqueHandleErrorMessage ?? "敏感缓存键仅允许通过系统签发句柄访问",
+        namespace.opaqueHandleErrorKey ?? "errors.cacheOpaqueHandleRequired",
       );
     }
 
@@ -159,7 +159,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     }) {
       const spec = getRedisNamespace(input.namespace);
       if (!spec) {
-        throw DomainError.badRequest("未知的缓存命名空间");
+        throw DomainError.badRequest("errors.cacheNamespaceUnknown");
       }
 
       const keywordLower = input.keyword?.trim().toLowerCase() ?? "";
@@ -237,7 +237,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       const [type, ttlSeconds] = await Promise.all([redis.type(rawKey), redis.ttl(rawKey)]);
 
       if (type === "none") {
-        throw DomainError.notFound("缓存键不存在或已过期");
+        throw DomainError.notFound("errors.cacheKeyNotFound");
       }
 
       const rawValue = await readRawRedisValue(rawKey, type);
@@ -261,9 +261,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     async deleteKey(inputKey: string) {
       const { rawKey, displayKey, namespace } = decodeAndAuthorizeKey(inputKey);
       if (namespace.readOnly) {
-        throw DomainError.forbidden(
-          `命名空间「${namespace.label}」受系统保护为只读，禁止通过缓存监控清理`,
-        );
+        throw DomainError.forbidden("errors.cacheNamespaceReadOnly", { namespace: namespace.id });
       }
       const unlinked = await redis.unlink(rawKey);
 
@@ -285,12 +283,10 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
     async clearNamespace(namespaceId: CacheNamespaceId) {
       const spec = getRedisNamespace(namespaceId);
       if (!spec) {
-        throw DomainError.badRequest("未知的缓存命名空间");
+        throw DomainError.badRequest("errors.cacheNamespaceUnknown");
       }
       if (spec.readOnly) {
-        throw DomainError.forbidden(
-          `命名空间「${spec.label}」受系统保护为只读，禁止通过缓存监控批量清理`,
-        );
+        throw DomainError.forbidden("errors.cacheNamespaceBulkReadOnly", { namespace: spec.id });
       }
 
       const clearedKeys = await deleteRedisKeysByPrefix(redis, spec.prefix);

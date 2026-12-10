@@ -1,11 +1,12 @@
-import { Field, FieldDescription, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
 import {
   PasswordInput,
   PasswordInputControl,
   PasswordInputToggle,
 } from "@workspace/ui/components/password-input";
 
-import { type FieldErrorMeta, isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { type FieldErrorMeta, isFieldInvalid } from "../../lib/form";
+import { FormFieldError } from "../form-field-error";
 
 export function PasswordField({
   id,
@@ -60,7 +61,7 @@ export function PasswordField({
         />
       </PasswordInput>
       {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
-      {invalid && <FieldError errors={toFieldErrors(meta.errors)} id={errorId} />}
+      {invalid && <FormFieldError errors={meta.errors} value={value} id={errorId} />}
     </Field>
   );
 }

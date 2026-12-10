@@ -1,5 +1,6 @@
 import type { DataScope } from "../../data-scope";
 import { PERMISSIONS, type PermissionCode } from "../../permissions";
+import validation from "./validation/ja-JP";
 
 export default {
   permissions: {
@@ -85,8 +86,5 @@ export default {
     DEPT_AND_CHILD: "自部門と下位部門",
     SELF: "自分のデータのみ",
   } satisfies Record<DataScope, string>,
-  validation: {
-    preferencesRequired: "設定項目を 1 つ以上指定してください。",
-    invalidTimeZone: "有効な IANA タイムゾーンを選択してください。",
-  },
+  validation,
 };

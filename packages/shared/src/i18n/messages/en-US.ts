@@ -1,5 +1,6 @@
 import type { DataScope } from "../../data-scope";
 import { PERMISSIONS, type PermissionCode } from "../../permissions";
+import validation from "./validation/en-US";
 
 export default {
   permissions: {
@@ -88,8 +89,5 @@ export default {
     DEPT_AND_CHILD: "Own department and subdepartments",
     SELF: "Own records only",
   } satisfies Record<DataScope, string>,
-  validation: {
-    preferencesRequired: "Provide at least one preference.",
-    invalidTimeZone: "Choose a valid IANA time zone.",
-  },
+  validation,
 };
