@@ -124,7 +124,7 @@ export function DataTableViewColumnList<TData extends RowData>({
     {},
     {
       "aria-labelledby": columnsLabelId,
-      className: "space-y-0.5 p-1",
+      className: "space-y-0.5 py-0.5 ps-0.5 pe-2",
       children: ({ order }) =>
         reconcileDataTableColumnOrder(positions, order).map((columnId) => {
           const column = columnsById.get(columnId)!;
@@ -148,16 +148,25 @@ export function DataTableViewColumnList<TData extends RowData>({
                   column.toggleVisibility(next === true);
                 }}
               />
-              <label className="min-w-0 flex-1 truncate" htmlFor={checkboxId}>
+              <label
+                className={cn(
+                  "min-w-0 flex-1 truncate py-1.5",
+                  isLastVisible ? "cursor-not-allowed" : "cursor-pointer",
+                )}
+                htmlFor={checkboxId}
+                title={label}
+              >
                 {label}
               </label>
             </>
           );
-          const rowClassName = "flex min-h-8 items-center gap-2 rounded-md px-2";
+          const rowClassName =
+            "flex min-h-9 items-center gap-2 rounded-md px-1 hover:bg-muted/60 focus-within:bg-muted/60";
 
           if (!movable) {
             return (
               <li className={rowClassName} key={columnId}>
+                {movableIds.length > 0 ? <span aria-hidden className="size-8 shrink-0" /> : null}
                 {visibility}
               </li>
             );
@@ -176,41 +185,41 @@ export function DataTableViewColumnList<TData extends RowData>({
                 aria-describedby={dragHintId}
                 aria-label={labels.dragColumn(label)}
                 className={cn(
-                  buttonVariants({ size: "icon-xs", variant: "ghost" }),
-                  "cursor-grab touch-none active:cursor-grabbing",
+                  buttonVariants({ size: "icon-sm", variant: "ghost" }),
+                  "cursor-grab touch-none text-muted-foreground active:cursor-grabbing",
                 )}
                 type="button"
                 value={columnId}
               >
-                <HugeiconsIcon aria-hidden icon={DragDropVerticalIcon} />
+                <HugeiconsIcon aria-hidden className="size-3.5" icon={DragDropVerticalIcon} />
               </Handle>
               {visibility}
               <div className="flex shrink-0">
                 <Button
                   aria-label={labels.moveColumnUp(label)}
-                  className="data-disabled:opacity-50"
+                  className="text-muted-foreground data-disabled:opacity-40"
                   disabled={position === 0}
                   focusableWhenDisabled
                   onClick={() => {
                     list.api.move(columnId, position - 1);
                   }}
-                  size="icon-xs"
+                  size="icon-sm"
                   variant="ghost"
                 >
-                  <HugeiconsIcon aria-hidden icon={ArrowUp01Icon} />
+                  <HugeiconsIcon aria-hidden className="size-3.5" icon={ArrowUp01Icon} />
                 </Button>
                 <Button
                   aria-label={labels.moveColumnDown(label)}
-                  className="data-disabled:opacity-50"
+                  className="text-muted-foreground data-disabled:opacity-40"
                   disabled={position === order.length - 1}
                   focusableWhenDisabled
                   onClick={() => {
                     list.api.move(columnId, position + 1);
                   }}
-                  size="icon-xs"
+                  size="icon-sm"
                   variant="ghost"
                 >
-                  <HugeiconsIcon aria-hidden icon={ArrowDown01Icon} />
+                  <HugeiconsIcon aria-hidden className="size-3.5" icon={ArrowDown01Icon} />
                 </Button>
               </div>
             </Item>

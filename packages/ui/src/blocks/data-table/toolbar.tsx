@@ -537,9 +537,13 @@ export const DataTableViewOptions = ({
         <span>{title}</span>
         {isCustomized ? <span aria-hidden className="size-1.5 rounded-full bg-primary" /> : null}
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-w-[calc(100vw-2rem)]">
+      <PopoverContent
+        align="end"
+        className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] gap-3 overflow-hidden p-3"
+        sideOffset={6}
+      >
         <PopoverTitle className="sr-only">{title}</PopoverTitle>
-        <div className="space-y-2">
+        <div className="shrink-0 space-y-1.5">
           <FieldTitle id={densityLabelId}>{labels.rowDensity}</FieldTitle>
           <SegmentedControl<DataTableDensity>
             aria-labelledby={densityLabelId}
@@ -559,9 +563,17 @@ export const DataTableViewOptions = ({
           </SegmentedControl>
         </div>
         {hideableColumns.length > 0 ? (
-          <div className="space-y-1">
-            <FieldTitle id={columnsLabelId}>{labels.toggleColumns}</FieldTitle>
-            <ScrollArea className="max-h-56">
+          <div className="flex min-h-0 flex-col gap-1.5">
+            <div className="flex shrink-0 items-baseline justify-between gap-2">
+              <FieldTitle id={columnsLabelId}>{labels.toggleColumns}</FieldTitle>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {labels.visibleColumnsCount(
+                  hideableColumns.filter((column) => column.getIsVisible()).length,
+                  hideableColumns.length,
+                )}
+              </span>
+            </div>
+            <ScrollArea className="max-h-80 min-h-0 rounded-md border border-border/70 [&_[data-slot=scroll-area-viewport]]:overscroll-y-contain">
               <DataTableViewColumnList
                 columns={hideableColumns}
                 columnsLabelId={columnsLabelId}
@@ -572,9 +584,20 @@ export const DataTableViewOptions = ({
           </div>
         ) : null}
         {showReset ? (
-          <div className="border-t border-border pt-2">
-            <Button className="-ml-2" onClick={resetView} size="sm" variant="ghost">
-              <HugeiconsIcon aria-hidden icon={ReloadIcon} strokeWidth={2} className="size-3.5" />
+          <div className="shrink-0 border-t border-border/70 pt-2">
+            <Button
+              className="-ms-2 text-muted-foreground"
+              onClick={resetView}
+              size="sm"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden
+                className="size-3.5"
+                data-icon="inline-start"
+                icon={ReloadIcon}
+                strokeWidth={2}
+              />
               {labels.resetView}
             </Button>
           </div>

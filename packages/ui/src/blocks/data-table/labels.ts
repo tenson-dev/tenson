@@ -13,6 +13,7 @@ export interface DataTableLabels {
   viewOptions: string;
   /** Columns section heading inside the view settings. */
   toggleColumns: string;
+  visibleColumnsCount: (visible: number, total: number) => string;
   rowDensity: string;
   densityCompact: string;
   densityDefault: string;
@@ -133,6 +134,7 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     sortAsc: "Sort ascending",
     sortDesc: "Sort descending",
     toggleColumns: "Visible columns",
+    visibleColumnsCount: (visible, total) => `${visible} of ${total} visible`,
     unpin: "Unpin column",
     viewOptions: "View settings",
   },
@@ -185,6 +187,7 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     sortAsc: "昇順に並べ替え",
     sortDesc: "降順に並べ替え",
     toggleColumns: "表示する列",
+    visibleColumnsCount: (visible, total) => `${total} 列中 ${visible} 列を表示`,
     unpin: "固定を解除",
     viewOptions: "表示設定",
   },
@@ -236,6 +239,7 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     sortAsc: "升序排列",
     sortDesc: "降序排列",
     toggleColumns: "显示列",
+    visibleColumnsCount: (visible, total) => `${visible} / ${total} 列可见`,
     unpin: "取消固定",
     viewOptions: "视图设置",
   },

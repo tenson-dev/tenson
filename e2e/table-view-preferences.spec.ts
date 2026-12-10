@@ -372,6 +372,34 @@ test.describe("表格视图偏好", () => {
     expect(errors).toEqual([]);
   });
 
+  test("视图设置在小视口滚动列列表并保留底部操作", async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/system/roles");
+
+    const options = await openViewOptions(page);
+    const viewport = options.locator("[data-slot='scroll-area-viewport']");
+    await expect(options.getByText("7 / 7 列可见", { exact: true })).toBeVisible();
+    await expect
+      .poll(() => viewport.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBe(0);
+
+    await page.keyboard.press("Escape");
+    await expect(options).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 500 });
+    await openViewOptions(page);
+
+    const density = options.getByRole("radiogroup", { name: "行密度" });
+    const reset = options.getByRole("button", { name: "重置视图", exact: true });
+    await expect(density).toBeInViewport({ ratio: 1 });
+    await expect(reset).toBeInViewport({ ratio: 1 });
+    await viewport.hover();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(density).toBeInViewport({ ratio: 1 });
+    await expect(reset).toBeInViewport({ ratio: 1 });
+  });
+
   test("宽屏铺满容器，窄屏拖拽和横向滚动时操作列保持固定", async ({ page }) => {
     const errors = observePageErrors(page);
     await signIn(page);
