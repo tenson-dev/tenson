@@ -7,14 +7,11 @@ import { buttonVariants, type Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
-const DEFAULT_PREVIOUS_LABEL = "上个月";
-const DEFAULT_NEXT_LABEL = "下个月";
-const DEFAULT_MONTH_LABEL = "月份";
-const DEFAULT_YEAR_LABEL = "年份";
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { UiLocaleProvider, uiLanguage, useUiLocale } from "../lib/locale";
 
-export interface CalendarMonthsProps {
+export interface CalendarMonthsProps extends UiLabelProps<"calendar"> {
   months?: number;
-  locale?: string;
   captionLayout?: "label" | "dropdown";
   buttonVariant?: React.ComponentProps<typeof Button>["variant"];
   weekdayFormat?: React.ComponentProps<typeof CalendarPrimitive.Calendar>["weekdayFormat"];
@@ -31,14 +28,17 @@ function CalendarMonths({
   captionLayout = "label",
   buttonVariant = "ghost",
   weekdayFormat,
-  previousLabel = DEFAULT_PREVIOUS_LABEL,
-  nextLabel = DEFAULT_NEXT_LABEL,
-  monthLabel = DEFAULT_MONTH_LABEL,
-  yearLabel = DEFAULT_YEAR_LABEL,
+  labels,
+  previousLabel,
+  nextLabel,
+  monthLabel,
+  yearLabel,
   className,
 }: CalendarMonthsProps) {
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("calendar", { locale: currentLocale, labels });
   const renderDayLabel =
-    locale && new Intl.Locale(locale).language === "zh"
+    uiLanguage(currentLocale) === "zh"
       ? ({ label }: CalendarPrimitive.CalendarDayState) => label.replace(/日$/u, "")
       : undefined;
 
@@ -51,7 +51,7 @@ function CalendarMonths({
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1">
         <CalendarPrimitive.CalendarPrevious
-          aria-label={previousLabel}
+          aria-label={previousLabel ?? text.previous}
           className={cn(
             buttonVariants({ variant: buttonVariant }),
             "pointer-events-auto z-10 size-(--cell-size) p-0 select-none data-disabled:opacity-50",
@@ -65,7 +65,7 @@ function CalendarMonths({
           />
         </CalendarPrimitive.CalendarPrevious>
         <CalendarPrimitive.CalendarNext
-          aria-label={nextLabel}
+          aria-label={nextLabel ?? text.next}
           className={cn(
             buttonVariants({ variant: buttonVariant }),
             "pointer-events-auto z-10 size-(--cell-size) p-0 select-none data-disabled:opacity-50",
@@ -83,12 +83,12 @@ function CalendarMonths({
         <CalendarMonth
           captionLayout={captionLayout}
           key={offset}
-          monthLabel={monthLabel}
+          monthLabel={monthLabel ?? text.month}
           months={months}
           offset={offset}
           renderDayLabel={renderDayLabel}
           shortWeekdays={weekdayFormat === undefined}
-          yearLabel={yearLabel}
+          yearLabel={yearLabel ?? text.year}
         />
       ))}
     </div>
@@ -97,7 +97,8 @@ function CalendarMonths({
 
 function Calendar({
   className,
-  locale = "zh-CN",
+  locale,
+  labels,
   months = 1,
   showOutsideDays = true,
   captionLayout = "label",
@@ -109,40 +110,45 @@ function Calendar({
   yearLabel,
   children,
   ...props
-}: React.ComponentProps<typeof CalendarPrimitive.Calendar> & {
-  captionLayout?: "label" | "dropdown";
-  buttonVariant?: React.ComponentProps<typeof Button>["variant"];
-  previousLabel?: string;
-  nextLabel?: string;
-  monthLabel?: string;
-  yearLabel?: string;
-}) {
+}: React.ComponentProps<typeof CalendarPrimitive.Calendar> &
+  UiLabelProps<"calendar"> & {
+    captionLayout?: "label" | "dropdown";
+    buttonVariant?: React.ComponentProps<typeof Button>["variant"];
+    previousLabel?: string;
+    nextLabel?: string;
+    monthLabel?: string;
+    yearLabel?: string;
+  }) {
+  const currentLocale = useUiLocale(locale);
   return (
-    <CalendarPrimitive.Calendar
-      className={cn(
-        "group/calendar w-fit bg-background p-3 [--cell-radius:var(--radius-4xl)] [--cell-size:--spacing(8)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
-        className,
-      )}
-      locale={locale}
-      months={months}
-      showOutsideDays={showOutsideDays}
-      weekdayFormat={weekdayFormat}
-      {...props}
-    >
-      {children ?? (
-        <CalendarMonths
-          buttonVariant={buttonVariant}
-          captionLayout={captionLayout}
-          locale={locale}
-          monthLabel={monthLabel}
-          months={months}
-          nextLabel={nextLabel}
-          previousLabel={previousLabel}
-          weekdayFormat={weekdayFormat}
-          yearLabel={yearLabel}
-        />
-      )}
-    </CalendarPrimitive.Calendar>
+    <UiLocaleProvider locale={currentLocale}>
+      <CalendarPrimitive.Calendar
+        className={cn(
+          "group/calendar w-fit bg-background p-3 [--cell-radius:var(--radius-4xl)] [--cell-size:--spacing(8)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
+          className,
+        )}
+        locale={currentLocale}
+        months={months}
+        showOutsideDays={showOutsideDays}
+        weekdayFormat={weekdayFormat}
+        {...props}
+      >
+        {children ?? (
+          <CalendarMonths
+            buttonVariant={buttonVariant}
+            captionLayout={captionLayout}
+            locale={currentLocale}
+            labels={labels}
+            monthLabel={monthLabel}
+            months={months}
+            nextLabel={nextLabel}
+            previousLabel={previousLabel}
+            weekdayFormat={weekdayFormat}
+            yearLabel={yearLabel}
+          />
+        )}
+      </CalendarPrimitive.Calendar>
+    </UiLocaleProvider>
   );
 }
 

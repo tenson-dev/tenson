@@ -24,6 +24,7 @@ const english = {
   divider: "Divider",
   dragBlock: "Drag to move block",
   editable: "Editing",
+  empty: "No content yet",
   embedNotAllowed: "Embedded video platforms are not allowed.",
   fileTooLarge: "File exceeds the size limit",
   formatting: "Text formatting",
@@ -82,7 +83,9 @@ const english = {
 
 export type EditorMessage = keyof typeof english;
 
-export const editorMessages: Record<RichTextEditorLocale, Record<EditorMessage, string>> = {
+export type RichTextEditorLabels = Record<EditorMessage, string>;
+
+export const editorMessages: Record<RichTextEditorLocale, RichTextEditorLabels> = {
   en: english,
   ja: {
     alignCenter: "中央揃え",
@@ -107,6 +110,7 @@ export const editorMessages: Record<RichTextEditorLocale, Record<EditorMessage, 
     divider: "区切り線",
     dragBlock: "ドラッグしてブロックを移動",
     editable: "編集中",
+    empty: "本文はありません",
     embedNotAllowed: "動画プラットフォームの埋め込みは許可されていません。",
     fileTooLarge: "ファイルのサイズが上限を超えています",
     formatting: "テキストの書式",
@@ -185,6 +189,7 @@ export const editorMessages: Record<RichTextEditorLocale, Record<EditorMessage, 
     divider: "分隔线",
     dragBlock: "拖动以移动块",
     editable: "编辑中",
+    empty: "暂无正文内容",
     embedNotAllowed: "当前不允许嵌入第三方视频平台链接。",
     fileTooLarge: "文件超过大小上限",
     formatting: "文本格式",

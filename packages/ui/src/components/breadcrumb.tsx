@@ -1,12 +1,22 @@
+"use client";
+
 import { ArrowRight01Icon, MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
 import { cn } from "cn";
 import * as React from "react";
 
-function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
+function Breadcrumb({
+  className,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<"nav"> & UiLabelProps<"breadcrumb">) {
+  const text = useUiLabels("breadcrumb", { locale, labels });
   return (
-    <nav aria-label="breadcrumb" data-slot="breadcrumb" className={cn(className)} {...props} />
+    <nav aria-label={text.navigation} data-slot="breadcrumb" className={cn(className)} {...props} />
   );
 }
 
@@ -79,7 +89,13 @@ function BreadcrumbSeparator({ children, className, ...props }: React.ComponentP
   );
 }
 
-function BreadcrumbEllipsis({ className, ...props }: React.ComponentProps<"span">) {
+function BreadcrumbEllipsis({
+  className,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<"span"> & UiLabelProps<"breadcrumb">) {
+  const text = useUiLabels("breadcrumb", { locale, labels });
   return (
     <span
       data-slot="breadcrumb-ellipsis"
@@ -89,7 +105,7 @@ function BreadcrumbEllipsis({ className, ...props }: React.ComponentProps<"span"
       {...props}
     >
       <HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} />
-      <span className="sr-only">More</span>
+      <span className="sr-only">{text.more}</span>
     </span>
   );
 }

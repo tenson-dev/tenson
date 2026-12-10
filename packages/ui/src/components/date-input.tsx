@@ -4,11 +4,14 @@ import {
   DateInput as UiDateInput,
   DateInputSegment as UiDateInputSegment,
   type DateInputSegmentState,
+  type DateInputSegmentType,
   type DateInputState,
 } from "@ui-sdk/react/date-input";
+import { renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 
+import { useUiLocale } from "../lib/locale";
 import { mergePartClassName } from "../lib/merge-part-class-name";
 import { getSegmentClassName } from "../lib/segmented-input-styles";
 
@@ -44,7 +47,10 @@ type UiDateInputProps = ComponentProps<typeof UiDateInput>;
 type UiDateInputSegmentProps = ComponentProps<typeof UiDateInputSegment>;
 type DateInputVariantProps = VariantProps<typeof dateInputVariants>;
 
+export type DateSegmentLabels = Partial<Record<Exclude<DateInputSegmentType, "literal">, string>>;
+
 export interface DateInputOwnProps {
+  labels?: DateSegmentLabels;
   variant?: DateInputVariantProps["variant"];
   size?: DateInputVariantProps["size"];
   prefix?: ReactNode;
@@ -55,12 +61,14 @@ export type DateInputProps = Omit<UiDateInputProps, keyof DateInputOwnProps> & D
 export const DateInput = ({
   children,
   className,
-  locale = "zh-CN",
+  labels,
+  locale,
   prefix,
   size,
   variant,
   ...props
 }: DateInputProps) => {
+  const currentLocale = useUiLocale(locale);
   const prefixNode =
     prefix !== undefined && prefix !== null ? (
       <span
@@ -77,7 +85,7 @@ export const DateInput = ({
         dateInputVariants({ size, variant }),
         className,
       )}
-      locale={locale}
+      locale={currentLocale}
       {...props}
     >
       {children ??
@@ -85,7 +93,7 @@ export const DateInput = ({
           <>
             {prefixNode}
             {segments.map((segment) => (
-              <DateInputSegment key={segment.key} segment={segment} />
+              <DateInputSegment key={segment.key} labels={labels} segment={segment} />
             ))}
           </>
         ))}
@@ -94,14 +102,37 @@ export const DateInput = ({
 };
 DateInput.displayName = "DateInput";
 
-export type DateInputSegmentProps = UiDateInputSegmentProps;
+export type DateInputSegmentProps = UiDateInputSegmentProps & { labels?: DateSegmentLabels };
 
-export const DateInputSegment = ({ className, segment, ...props }: DateInputSegmentProps) => (
+export function renderDateSegmentWithLabel(
+  segment: UiDateInputSegmentProps["segment"],
+  render: UiDateInputSegmentProps["render"],
+  labels?: DateSegmentLabels,
+  ariaLabel?: string,
+): UiDateInputSegmentProps["render"] {
+  if (segment.type === "literal") return render;
+
+  const label = ariaLabel ?? labels?.[segment.type];
+  if (label === undefined) return render;
+
+  // The primitive owns the segment's accessible name until its final render slot.
+  return (props, state) => renderElement("input", { ...props, "aria-label": label }, render, state);
+}
+
+export const DateInputSegment = ({
+  "aria-label": ariaLabel,
+  className,
+  labels,
+  render,
+  segment,
+  ...props
+}: DateInputSegmentProps) => (
   <UiDateInputSegment
     className={mergePartClassName<DateInputSegmentState>(
       getSegmentClassName(segment.editable),
       className,
     )}
+    render={renderDateSegmentWithLabel(segment, render, labels, ariaLabel)}
     segment={segment}
     {...props}
   />

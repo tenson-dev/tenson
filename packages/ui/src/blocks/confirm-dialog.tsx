@@ -1,7 +1,5 @@
 "use client";
 
-import * as React from "react";
-
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,8 +10,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../components/alert-dialog";
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
-export interface ConfirmDialogProps {
+export interface ConfirmDialogProps extends UiLabelProps<"confirm"> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -34,14 +33,18 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmText = "确认",
-  cancelText = "取消",
+  confirmText,
+  cancelText,
+  locale,
+  labels,
   variant = "default",
   loading = false,
   onConfirm,
 }: ConfirmDialogProps) {
+  const text = useUiLabels("confirm", { locale, labels });
   return (
     <AlertDialog
+      pendingAnnouncement={text.pending}
       onOpenChange={(nextOpen) => {
         if (!loading) {
           onOpenChange(nextOpen);
@@ -55,7 +58,7 @@ export function ConfirmDialog({
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>{cancelText}</AlertDialogCancel>
+          <AlertDialogCancel disabled={loading}>{cancelText ?? text.cancel}</AlertDialogCancel>
           <AlertDialogAction
             disabled={loading}
             onClick={() => {
@@ -63,7 +66,7 @@ export function ConfirmDialog({
             }}
             variant={variant}
           >
-            {loading ? "处理中..." : confirmText}
+            {loading ? text.pending : (confirmText ?? text.confirm)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

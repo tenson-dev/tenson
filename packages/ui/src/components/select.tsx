@@ -6,7 +6,27 @@ import * as SelectPrimitive from "@ui-sdk/react/select";
 import { cn } from "cn";
 import * as React from "react";
 
-const Select = SelectPrimitive.Select;
+import type { UiLabelProps } from "../lib/labels";
+import { useListLabels } from "../lib/list-labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
+
+function Select<T = string, Multiple extends boolean | undefined = false>({
+  locale,
+  labels,
+  announcement,
+  ...props
+}: SelectPrimitive.SelectProps<T, Multiple> & UiLabelProps<"list">) {
+  const currentLocale = useUiLocale(locale);
+  const text = useListLabels({ locale: currentLocale, labels });
+  return (
+    <UiLocaleProvider locale={currentLocale}>
+      <SelectPrimitive.Select<T, Multiple>
+        {...(props as SelectPrimitive.SelectProps<T, Multiple>)}
+        announcement={announcement ?? text.announcement}
+      />
+    </UiLocaleProvider>
+  );
+}
 
 function SelectGroup({
   className,
@@ -17,10 +37,17 @@ function SelectGroup({
 
 function SelectValue({
   className,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.SelectValue>) {
+}: React.ComponentProps<typeof SelectPrimitive.SelectValue> & UiLabelProps<"list">) {
+  const text = useListLabels({ locale, labels });
   return (
-    <SelectPrimitive.SelectValue className={cn("flex flex-1 text-left", className)} {...props} />
+    <SelectPrimitive.SelectValue
+      getMoreLabel={text.more}
+      className={cn("flex flex-1 text-left", className)}
+      {...props}
+    />
   );
 }
 

@@ -21,7 +21,6 @@ import {
   resolveVideoEmbed,
 } from "./media";
 import type { EditorMessage } from "./messages";
-import { editorMessages } from "./messages";
 import type { MediaDialogConfig } from "./root";
 import { useEditorSettings, useRichTextEditor } from "./root";
 
@@ -112,8 +111,7 @@ const validateMediaSubmission = ({
 };
 
 const LocalOnlyMediaButton = ({ kind }: { kind: MediaKind }) => {
-  const { locale, openFilePicker } = useEditorSettings();
-  const messages = editorMessages[locale];
+  const { messages, openFilePicker } = useEditorSettings();
   const label = kind === "image" ? messages.image : messages.video;
   const Icon = kind === "image" ? ImageAdd01Icon : Video01Icon;
 
@@ -144,8 +142,7 @@ const UrlMediaPopoverButton = ({
   config: MediaDialogConfig;
   kind: MediaKind;
 }) => {
-  const { locale, openFilePicker, registerMediaOpener } = useEditorSettings();
-  const messages = editorMessages[locale];
+  const { messages, openFilePicker, registerMediaOpener } = useEditorSettings();
   const { editor } = useRichTextEditor();
   const active = useTiptapState(({ editor: instance }) => instance.isActive(kind));
   const [open, setOpen] = useState(false);
