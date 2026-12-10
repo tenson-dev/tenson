@@ -3,7 +3,6 @@ import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { REDIS_KEY_PREFIXES } from "./lib/redis-namespaces";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 
 describe("个人中心", () => {
@@ -156,9 +155,6 @@ describe("个人中心", () => {
     const sessions = (await response.json()) as { items: { id: string; isCurrent: boolean }[] };
     const currentDevice = sessions.items.find((item) => item.isCurrent);
     const otherMe = (await (await other.request("/api/me")).json()) as { sessionId: string };
-    const otherAuth = await harness.auth.api.getSession({ headers: other.headers });
-    const cacheKey = `${REDIS_KEY_PREFIXES.auth}${otherAuth!.session.token}`;
-    expect(await harness.redis.exists(cacheKey)).toBe(1);
     expect(sessions.items).toContainEqual(
       expect.objectContaining({ id: otherMe.sessionId, isCurrent: false }),
     );
@@ -187,7 +183,6 @@ describe("个人中心", () => {
         .from(schema.session)
         .where(eq(schema.session.id, otherMe.sessionId));
       expect(deleted).toBeUndefined();
-      expect(await harness.redis.exists(cacheKey)).toBe(0);
       expect((await other.request("/api/me")).status).toBe(401);
       expect((await current.request("/api/me")).status).toBe(200);
     } finally {
@@ -214,7 +209,7 @@ describe("个人中心", () => {
         RAISE EXCEPTION 'test Session deletion failure';
       END;
       $$;
-      CREATE TRIGGER fail_test_session_delete BEFORE DELETE ON session
+      CREATE TRIGGER fail_test_session_delete BEFORE DELETE ON sys_sessions
         FOR EACH ROW EXECUTE FUNCTION fail_test_session_delete();
     `);
     try {
@@ -227,7 +222,7 @@ describe("个人中心", () => {
       await harness.signIn(username, currentPassword);
     } finally {
       await harness.pool.query(`
-        DROP TRIGGER fail_test_session_delete ON session;
+        DROP TRIGGER fail_test_session_delete ON sys_sessions;
         DROP FUNCTION fail_test_session_delete();
       `);
     }

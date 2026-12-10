@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 
 import { ERROR_CODES, type ErrorCode, errorResponseSchema } from "@workspace/shared";
@@ -9,6 +10,7 @@ import {
   createApiTestHarness,
   extractCookieHeader,
   TEST_BASE_URL,
+  TEST_SECRET,
 } from "./test-utils/harness";
 
 const USERNAME = "loginuser";
@@ -39,23 +41,24 @@ async function expectError(response: Response, status: number, code: ErrorCode) 
 }
 
 async function createLoginUser(harness: ApiTestHarness, username: string) {
-  const { user } = await harness.auth.api.createUser({
-    body: {
-      email: `${username}@example.com`,
-      password: PASSWORD,
-      name: "Login Test",
-      data: { username },
-    },
+  const { id } = await harness.createUser({
+    username,
+    email: `${username}@example.com`,
+    password: PASSWORD,
+    name: "Login Test",
   });
-  return user.id;
+  return id;
 }
 
-function expectClearedSessionCookie(response: Response) {
-  expect(response.headers.getSetCookie()).toEqual(
-    expect.arrayContaining([
-      expect.stringMatching(/^better-auth\.session_token=;.*\bMax-Age=0\b/i),
-    ]),
-  );
+function expectClearedSessionCookie(response: Response, secure = false) {
+  const cookies = response.headers.getSetCookie();
+  expect(cookies).toHaveLength(1);
+  expect(cookies[0]).toMatch(secure ? /^__Host-sid=;/u : /^sid=;/u);
+  expect(cookies[0]).toContain("Max-Age=0");
+  expect(cookies[0]).toContain("Path=/");
+  expect(cookies[0]).toContain("HttpOnly");
+  expect(cookies[0]).toContain("SameSite=Lax");
+  expect(cookies[0]?.includes("Secure")).toBe(secure);
 }
 
 describe("OpenAPI credential authentication", () => {
@@ -90,21 +93,26 @@ describe("OpenAPI credential authentication", () => {
     expect(await response.json()).toEqual({ userId, username: USERNAME, name: "Login Test" });
 
     const cookies = response.headers.getSetCookie();
-    expect(cookies).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^better-auth\.session_token=.+;.*\bHttpOnly\b/i),
-      ]),
-    );
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(/^sid=[A-Za-z0-9_-]{43};/u);
+    expect(cookies[0]).toContain("HttpOnly");
+    expect(cookies[0]).toContain("SameSite=Lax");
+    expect(cookies[0]).toContain("Path=/");
+    expect(cookies[0]).not.toMatch(/Secure|Domain/u);
     const cookie = extractCookieHeader(response);
     const me = await app.request("/api/me", { headers: { cookie } });
     expect(me.status).toBe(200);
     const { sessionId } = (await me.json()) as { sessionId: string };
-    const { rows: sessions } = await pool.query<{ token: string }>(
-      'SELECT token FROM "session" WHERE id = $1',
+    const raw = cookie.slice("sid=".length);
+    const tokenHash = createHmac("sha256", TEST_SECRET).update(`session:${raw}`).digest("hex");
+    const { rows: sessions } = await pool.query<{ token_hash: string; lifetime: string }>(
+      "SELECT token_hash, EXTRACT(EPOCH FROM expires_at - created_at) AS lifetime FROM sys_sessions WHERE id = $1",
       [sessionId],
     );
-    const sessionKey = `ba:${sessions[0]?.token}`;
-    expect(await redis.exists(sessionKey)).toBe(1);
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.token_hash).toBe(tokenHash);
+    expect(Number(sessions[0]?.lifetime)).toBeCloseTo(7 * 24 * 60 * 60, 0);
+    expect(await redis.keys("ba:*")).toEqual([]);
 
     const { rows: logs } = await pool.query("SELECT * FROM sys_login_logs WHERE ip = $1", [
       "203.0.113.20",
@@ -132,15 +140,177 @@ describe("OpenAPI credential authentication", () => {
       expectClearedSessionCookie(signedOut);
     }
 
-    expect(await redis.exists(sessionKey)).toBe(0);
-    expect((await pool.query('SELECT id FROM "session" WHERE id = $1', [sessionId])).rowCount).toBe(
-      0,
-    );
+    expect(
+      (await pool.query("SELECT id FROM sys_sessions WHERE id = $1", [sessionId])).rowCount,
+    ).toBe(0);
     await expectError(
       await app.request("/api/me", { headers: { cookie } }),
       401,
       ERROR_CODES.UNAUTHORIZED,
     );
+  });
+
+  it("issues and clears the single host-only Secure Cookie for an HTTPS application", async () => {
+    const httpsHarness = await createApiTestHarness({ appUrl: TRUSTED_ORIGIN });
+    try {
+      await createLoginUser(httpsHarness, USERNAME);
+      const response = await signIn(httpsHarness.app, { origin: TRUSTED_ORIGIN });
+      expect(response.status).toBe(200);
+      const cookies = response.headers.getSetCookie();
+      expect(cookies).toHaveLength(1);
+      expect(cookies[0]).toMatch(/^__Host-sid=[A-Za-z0-9_-]{43};/u);
+      expect(cookies[0]).toContain("Secure");
+      expect(cookies[0]).toContain("HttpOnly");
+      expect(cookies[0]).toContain("SameSite=Lax");
+      expect(cookies[0]).toContain("Path=/");
+      expect(cookies[0]).not.toContain("Domain");
+      const cookie = extractCookieHeader(response);
+      expect((await httpsHarness.app.request("/api/me", { headers: { cookie } })).status).toBe(200);
+
+      const signedOut = await httpsHarness.app.request("/api/auth/sign-out", {
+        method: "POST",
+        headers: { cookie, origin: TRUSTED_ORIGIN },
+      });
+      expect(signedOut.status).toBe(200);
+      expectClearedSessionCookie(signedOut, true);
+    } finally {
+      await httpsHarness.dispose();
+    }
+  });
+
+  it("rolls back the new Session when the successful Login Log fails", async () => {
+    const { app, pool } = harness;
+    const username = "loginlogrollback";
+    const id = await createLoginUser(harness, username);
+    await pool.query(`
+      CREATE FUNCTION fail_login_log() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'test Login Log insert failure';
+      END;
+      $$;
+      CREATE TRIGGER fail_login_log BEFORE INSERT ON sys_login_logs
+        FOR EACH ROW WHEN (NEW.status = 'success') EXECUTE FUNCTION fail_login_log();
+    `);
+    try {
+      const response = await signIn(
+        app,
+        { "x-forwarded-for": "203.0.113.22" },
+        {
+          username,
+          password: PASSWORD,
+        },
+      );
+      await expectError(response, 500, ERROR_CODES.INTERNAL_ERROR);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(
+        (await pool.query("SELECT id FROM sys_sessions WHERE user_id = $1", [id])).rows,
+      ).toEqual([]);
+    } finally {
+      await pool.query(`
+        DROP TRIGGER fail_login_log ON sys_login_logs;
+        DROP FUNCTION fail_login_log();
+      `);
+    }
+  });
+
+  it("keeps the Cookie and returns 503 when PostgreSQL cannot delete its Session", async () => {
+    const { app, pool } = harness;
+    const session = await harness.signIn(USERNAME, PASSWORD);
+    await pool.query(`
+      CREATE FUNCTION fail_sign_out() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'test Session deletion failure';
+      END;
+      $$;
+      CREATE TRIGGER fail_sign_out BEFORE DELETE ON sys_sessions
+        FOR EACH ROW EXECUTE FUNCTION fail_sign_out();
+    `);
+    try {
+      const response = await session.json("/api/auth/sign-out", "POST", undefined, {
+        origin: TEST_BASE_URL,
+      });
+      await expectError(response, 503, ERROR_CODES.SERVICE_UNAVAILABLE);
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect((await app.request("/api/me", { headers: session.headers })).status).toBe(200);
+    } finally {
+      await pool.query(`
+        DROP TRIGGER fail_sign_out ON sys_sessions;
+        DROP FUNCTION fail_sign_out();
+      `);
+    }
+  });
+
+  it("renews an active Session after 24 hours only once and caps it at 30 days from creation", async () => {
+    const { app, pool } = harness;
+    const response = await signIn(app, { "x-forwarded-for": "203.0.113.23" });
+    expect(response.status).toBe(200);
+    const cookie = extractCookieHeader(response);
+    const read = () => app.request("/api/me", { headers: { cookie } });
+    const me = await read();
+    expect(me.status).toBe(200);
+    const { sessionId } = (await me.json()) as { sessionId: string };
+
+    const {
+      rows: [original],
+    } = await pool.query<{ created_at: Date; expires_at: Date; updated_at: Date }>(
+      `UPDATE sys_sessions
+       SET created_at = date_trunc('milliseconds', now()) - INTERVAL '29 days',
+           updated_at = date_trunc('milliseconds', now()) - INTERVAL '23 hours',
+           expires_at = date_trunc('milliseconds', now()) + INTERVAL '12 hours'
+       WHERE id = $1
+       RETURNING created_at, expires_at, updated_at`,
+      [sessionId],
+    );
+    expect((await read()).headers.getSetCookie()).toEqual([]);
+    const {
+      rows: [before],
+    } = await pool.query<{ expires_at: Date; updated_at: Date }>(
+      "SELECT expires_at, updated_at FROM sys_sessions WHERE id = $1",
+      [sessionId],
+    );
+    expect(before).toMatchObject({
+      expires_at: original!.expires_at,
+      updated_at: original!.updated_at,
+    });
+
+    // Two callers can observe the same lease before one transaction extends it.
+    await pool.query(
+      "UPDATE sys_sessions SET updated_at = now() - INTERVAL '25 hours' WHERE id = $1",
+      [sessionId],
+    );
+    const reads = await Promise.all([read(), read()]);
+    expect(reads.map((item) => item.status)).toEqual([200, 200]);
+    const renewedCookies = reads.flatMap((item) => item.headers.getSetCookie());
+    expect(renewedCookies).toHaveLength(1);
+    const seconds = Number(renewedCookies[0]?.match(/Max-Age=(\d+)/u)?.[1]);
+    expect(seconds).toBeGreaterThan(86_390);
+    expect(seconds).toBeLessThanOrEqual(86_400);
+    const {
+      rows: [renewed],
+    } = await pool.query<{ expires_at: Date }>(
+      "SELECT expires_at FROM sys_sessions WHERE id = $1",
+      [sessionId],
+    );
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    expect(renewed!.expires_at.getTime()).toBe(original!.created_at.getTime() + thirtyDaysMs);
+
+    await pool.query(
+      "UPDATE sys_sessions SET created_at = now() - INTERVAL '31 days' WHERE id = $1",
+      [sessionId],
+    );
+    const expired = await read();
+    await expectError(expired, 401, ERROR_CODES.UNAUTHORIZED);
+    expect(expired.headers.getSetCookie()).toEqual([]);
+
+    await pool.query(
+      `UPDATE sys_sessions SET created_at = now() - INTERVAL '8 days',
+                               expires_at = now() - INTERVAL '1 second'
+       WHERE id = $1`,
+      [sessionId],
+    );
+    const idleExpired = await read();
+    await expectError(idleExpired, 401, ERROR_CODES.UNAUTHORIZED);
+    expect(idleExpired.headers.getSetCookie()).toEqual([]);
   });
 
   it("denies requests from untrusted Origins and cross-site requests without an Origin", async () => {
@@ -214,7 +384,7 @@ describe("OpenAPI credential authentication", () => {
   it("records failed credentials and disabled Users with the actual submitted username and matched User", async () => {
     const { app, pool } = harness;
     const disabledUserId = await createLoginUser(harness, "disableduser");
-    await pool.query('UPDATE "user" SET banned = true WHERE id = $1', [disabledUserId]);
+    await pool.query("UPDATE sys_users SET banned = true WHERE id = $1", [disabledUserId]);
 
     const attempts = [
       {
@@ -283,7 +453,9 @@ describe("OpenAPI credential authentication", () => {
     const response = await signIn(app, { "x-forwarded-for": ip }, { username, password: PASSWORD });
     await expectError(response, 503, ERROR_CODES.SERVICE_UNAVAILABLE);
     expect(response.headers.getSetCookie()).toEqual([]);
-    const sessions = await pool.query('SELECT id FROM "session" WHERE user_id = $1', [loginUserId]);
+    const sessions = await pool.query("SELECT id FROM sys_sessions WHERE user_id = $1", [
+      loginUserId,
+    ]);
     expect(sessions.rows).toEqual([]);
   });
 
@@ -331,7 +503,7 @@ describe("OpenAPI credential authentication", () => {
       const incomplete = await signIn(app, headers, { username: USERNAME, password: "" });
       await expectError(incomplete, 400, ERROR_CODES.BAD_REQUEST);
       expect(incomplete.headers.getSetCookie()).toEqual([]);
-      expect((await pool.query('SELECT id FROM "session"')).rows).toEqual([]);
+      expect((await pool.query("SELECT id FROM sys_sessions")).rows).toEqual([]);
 
       const passed = await signIn(app, { ...headers, "x-captcha-response": "valid" });
       expect(passed.status).toBe(200);

@@ -4,18 +4,10 @@ import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
-import { AuthorizationGuardError, type Database, type DbPool } from "@workspace/db";
-import type { Redis } from "ioredis";
+import { AuthorizationGuardError } from "@workspace/db";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createAppWithRuntime } from "../app";
-import type { AuthzService } from "../modules/authz/service";
-import type { ConfigRuntimeReader } from "../modules/configs/service";
-import type { RealtimeEventHub } from "../modules/events/hub";
-import type { ExportsModule } from "../modules/exports";
-import type { JobsModule } from "../modules/jobs";
-import type { AuthInstance } from "../modules/sessions/engine";
-import { createQueueRegistry } from "./bullmq";
+import { type ApiTestHarness, createApiTestHarness } from "../test-utils/harness";
 import { DomainError } from "./errors";
 import {
   captureApiException,
@@ -68,98 +60,6 @@ function createSilentTestLogger() {
         cb();
       },
     }),
-  });
-}
-
-function createStubApp(options?: { impersonatedBy?: string | null; userId?: string }) {
-  const userId = options?.userId ?? "user-123";
-  const impersonatedBy = options?.impersonatedBy ?? null;
-  const user = {
-    id: userId,
-    username: "tester",
-    name: "Test User",
-    email: "tester@example.com",
-    deptId: 1,
-    banned: false,
-  };
-  const session = { id: "sess-1", impersonatedBy };
-
-  const mockAuth = {
-    api: {
-      getSession: async () => ({
-        headers: new Headers(),
-        response: {
-          user,
-          session: {
-            ...session,
-            token: "secret-session-token-never-leaked",
-          },
-        },
-      }),
-    },
-  } as unknown as AuthInstance;
-
-  const mockDb = {
-    select: () => ({
-      from: () => ({
-        innerJoin: () => ({
-          where: async () => [{ user, session }],
-        }),
-        where: () => ({
-          limit: async () => [{ banned: false }],
-        }),
-      }),
-    }),
-  } as unknown as Database;
-
-  const mockRedis = {
-    status: "ready",
-    defineCommand: () => undefined,
-    eval: async () => [1, 1000],
-    get: async () => null,
-    set: async () => "OK",
-    del: async () => 1,
-    quit: async () => "OK",
-  } as unknown as Redis;
-
-  const mockAuthzService = {
-    getSnapshot: async () => ({
-      userId,
-      deptId: 1,
-      deptPath: "1",
-      isSuperAdmin: true,
-      permissions: ["*"],
-      dataScope: { scope: "ALL", deptIds: [] },
-    }),
-  } as unknown as AuthzService;
-
-  const mockEventHub = {
-    close: async () => {},
-    drainStreams: async () => {},
-  } as unknown as RealtimeEventHub;
-
-  const mockJobsModule = {
-    queueRegistry: createQueueRegistry(),
-    service: {},
-    close: async () => {},
-  } as unknown as JobsModule;
-
-  const mockExportsModule = {
-    service: {},
-    close: async () => {},
-  } as unknown as ExportsModule;
-
-  return createAppWithRuntime({
-    pool: {} as DbPool,
-    db: mockDb,
-    redis: mockRedis,
-    auth: mockAuth,
-    authzService: mockAuthzService,
-    eventHub: mockEventHub,
-    jobsModule: mockJobsModule,
-    exportsModule: mockExportsModule,
-    configReader: {} as ConfigRuntimeReader,
-    logger: createSilentTestLogger(),
   });
 }
 
@@ -243,11 +143,23 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
 
     expect(sentry.enabled).toBe(true);
 
+    let harness: ApiTestHarness | undefined;
     try {
-      const { app, runtime } = createStubApp({
-        userId: "target-user-42",
-        impersonatedBy: "super-admin-1",
+      harness = await createApiTestHarness({ seed: true, logger: createSilentTestLogger() });
+      const { app, protect, seeded } = harness;
+      const target = await harness.createUser({
+        username: "tester",
+        name: "Test User",
+        email: "tester@example.com",
+        deptId: seeded!.rootDepartment.id,
+        password: "Target123!",
       });
+      const operator = await harness.signIn(seeded!.superAdminUsername, "Admin123!");
+      const switched = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
+      expect(switched.status).toBe(200);
+      operator.applyResponse(switched);
+      const rawSession = operator.jar.get("sid")!;
+      expect(rawSession).toBeTruthy();
 
       app.get("/api/test-sentry/domain-400", () => {
         throw DomainError.badRequest("errors.invalidInput");
@@ -261,7 +173,7 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
       app.get("/api/test-sentry/authz-403", () => {
         throw new AuthorizationGuardError("FORBIDDEN", "errors.departmentOutsideDataScope");
       });
-      app.use("/api/test-sentry/protected-500", ...runtime.protect());
+      app.use("/api/test-sentry/protected-500", ...protect());
       app.get("/api/test-sentry/protected-500", () => {
         throw new Error("Unexpected crash with token=leaked_secret_token");
       });
@@ -284,10 +196,9 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
       let responseRequestId: string | null = null;
 
       await context.with(trace.setSpan(context.active(), span), async () => {
-        const res = await app.request("/api/test-sentry/protected-500", {
+        const res = await operator.request("/api/test-sentry/protected-500", {
           headers: {
             authorization: "Bearer header-secret-should-strip",
-            cookie: "session=cookie-secret-should-strip",
           },
         });
         expect(res.status).toBe(500);
@@ -300,20 +211,20 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
       expect(sink.events).toHaveLength(1);
       const captured = sink.events[0];
       expect(captured?.tags?.requestId).toBe(responseRequestId);
-      expect(captured?.tags?.userId).toBe("target-user-42");
-      expect(captured?.tags?.impersonatedBy).toBe("super-admin-1");
+      expect(captured?.tags?.userId).toBe(target.id);
+      expect(captured?.tags?.impersonatedBy).toBe(seeded!.superAdminUserId);
       expect(captured?.tags?.release).toBe("rel-sha-999");
       expect(captured?.tags?.traceId).toBe(span.spanContext().traceId);
       expect(captured?.tags?.spanId).toMatch(/^[0-9a-f]{16}$/);
       expect(captured?.tags?.scope).toBe("http:onError");
-      expect(captured?.user?.id).toBe("target-user-42");
+      expect(captured?.user?.id).toBe(target.id);
 
       const serialized = JSON.stringify(captured);
       expect(serialized).not.toContain("leaked_secret_token");
       expect(serialized).not.toContain("header-secret-should-strip");
-      expect(serialized).not.toContain("cookie-secret-should-strip");
-      expect(serialized).not.toContain("secret-session-token-never-leaked");
+      expect(serialized).not.toContain(rawSession);
     } finally {
+      await harness?.dispose();
       await telemetry.shutdown();
     }
   });

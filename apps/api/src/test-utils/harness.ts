@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
@@ -9,6 +9,7 @@ import {
   type DbPool,
   type FieldCryptoKeyRing,
   migrateDatabase,
+  schema,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
@@ -27,15 +28,14 @@ import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import { type AuthInstance, createAuth } from "../modules/sessions/engine";
-import { createPasswordRecoveryOptions } from "../modules/sessions/password-recovery";
+import { hashPassword } from "../modules/sessions/password";
 import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
 export { type ParsedSseChunk, SseStreamReader, type TestSseStream, waitForCondition } from "./sse";
 
 export const TEST_BASE_URL = "http://localhost:3000";
-export const TEST_SECRET = "test_secret_with_at_least_32_characters_for_better_auth";
+export const TEST_SECRET = "test_auth_secret_with_at_least_32_characters";
 export const TEST_FIELD_ENCRYPTION_KEY =
   "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
@@ -155,8 +155,8 @@ export interface ApiTestHarnessOptions {
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
   seed?: boolean;
-  /** Whether to stub Better Auth (for pure HTTP seam tests without auth). Defaults to false. */
-  stubAuth?: boolean;
+  appUrl?: string;
+  authSecret?: string;
   /** Optional public CAPTCHA config forwarded to `createApp`. */
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
@@ -180,13 +180,20 @@ export interface ApiTestHarnessOptions {
   slowQueryThresholdMs?: number;
 }
 
+interface TestUserInput {
+  username: string;
+  name: string;
+  email: string;
+  password: string;
+  deptId?: number;
+}
+
 export interface ApiTestHarness {
   pool: DbPool;
   db: Database;
   databaseUrl: string;
   redis: Redis;
   redisUri: string;
-  auth: AuthInstance;
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub: RealtimeEventHub;
@@ -195,6 +202,8 @@ export interface ApiTestHarness {
   objectStorage: ObjectStorageClient;
   app: ReturnType<typeof createAppWithRuntime>["app"];
   seeded: SeedSystemResult | null;
+  protect: ReturnType<typeof createAppWithRuntime>["runtime"]["protect"];
+  createUser: (input: TestUserInput) => Promise<{ id: string }>;
   signIn: (username: string, password: string, options?: { ip?: string }) => Promise<TestSession>;
   dispose: () => Promise<void>;
 }
@@ -304,7 +313,6 @@ export async function createApiTestHarness(
 ): Promise<ApiTestHarness> {
   const shouldMigrate = options.migrate ?? true;
   const shouldSeed = options.seed ?? false;
-  const shouldStubAuth = options.stubAuth ?? false;
 
   const provided = tryInjectProvidedContext();
   let standalonePg: Awaited<ReturnType<PostgreSqlContainer["start"]>> | null = null;
@@ -395,23 +403,11 @@ export async function createApiTestHarness(
       await migrateDatabase(db);
     }
 
-    const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
+    const appUrl = options.appUrl ?? TEST_BASE_URL;
+    const trustedOrigins = options.trustedOrigins ?? [appUrl];
+    const authSecret = options.authSecret ?? TEST_SECRET;
+    const mail = options.mail ?? createMailNotificationAdapter({ provider: "none", from: "" });
     const eventHub = createRealtimeEventHub({ redis });
-    const auth: AuthInstance = shouldStubAuth
-      ? ({} as AuthInstance)
-      : createAuth({
-          db,
-          redis,
-          secret: TEST_SECRET,
-          baseURL: TEST_BASE_URL,
-          trustedOrigins,
-          passwordRecovery: createPasswordRecoveryOptions({
-            appUrl: TEST_BASE_URL,
-            mail: options.mail ?? createMailNotificationAdapter({ provider: "none", from: "" }),
-            eventHub,
-          }),
-        });
-
     const authzService = createAuthzService(db, redis);
     const fieldCryptoKeyRing =
       options.fieldCryptoKeyRing ??
@@ -423,7 +419,9 @@ export async function createApiTestHarness(
       pool,
       db,
       redis,
-      auth,
+      authSecret,
+      appUrl,
+      mail,
       eventHub,
       authzService,
       trustedOrigins,
@@ -440,7 +438,18 @@ export async function createApiTestHarness(
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;
 
-    const seeded = shouldSeed ? await seedSystem({ db, auth }) : null;
+    const seeded = shouldSeed ? await seedSystem({ db }) : null;
+    const createUser: ApiTestHarness["createUser"] = async ({ password, ...input }) => {
+      const id = randomUUID();
+      await db.insert(schema.sysUsers).values({
+        ...input,
+        id,
+        username: input.username.trim().toLowerCase(),
+        email: input.email.trim().toLowerCase(),
+        passwordHash: await hashPassword(password),
+      });
+      return { id };
+    };
 
     let ipCounter = 0;
     const signIn: ApiTestHarness["signIn"] = async (username, password, signInOptions) => {
@@ -450,7 +459,7 @@ export async function createApiTestHarness(
         method: "POST",
         headers: {
           "content-type": "application/json",
-          origin: TEST_BASE_URL,
+          origin: appUrl,
           "x-forwarded-for": ip,
         },
         body: JSON.stringify({ username, password }),
@@ -468,7 +477,6 @@ export async function createApiTestHarness(
       databaseUrl: pgUri,
       redis,
       redisUri,
-      auth,
       authzService,
       fieldCryptoKeyRing,
       eventHub: runtime.eventHub,
@@ -477,6 +485,8 @@ export async function createApiTestHarness(
       objectStorage: runtime.objectStorage,
       app,
       seeded,
+      protect: runtime.protect,
+      createUser,
       signIn,
       dispose,
     };

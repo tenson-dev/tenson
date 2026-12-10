@@ -85,21 +85,18 @@ describe("Profile-scoped startup environment validation", () => {
     ).toThrow(/TRUSTED_ORIGINS/);
   });
 
-  it("requires a strong AUTH_SECRET for API and Seed and rejects the production placeholder", () => {
-    for (const parse of [parseApiEnv, parseSeedEnv]) {
-      expect(() => parse({ ...BASE_API_ENV, AUTH_SECRET: undefined })).toThrow(/AUTH_SECRET/);
-      expect(() => parse({ ...BASE_API_ENV, AUTH_SECRET: "short-key" })).toThrow(/AUTH_SECRET/);
-      expect(() =>
-        parse({
-          ...BASE_API_ENV,
-          NODE_ENV: "production",
-          CAPTCHA_PROVIDER: "none",
-          BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
-          SEED_SUPER_ADMIN_PASSWORD: "TestAdmin123!",
-          AUTH_SECRET: "replace_with_at_least_32_chars_random_secret_dev_only",
-        }),
-      ).toThrow(/AUTH_SECRET.*placeholder/);
-    }
+  it("requires a strong AUTH_SECRET for API and rejects the production placeholder", () => {
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AUTH_SECRET: undefined })).toThrow(/AUTH_SECRET/);
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AUTH_SECRET: "short-key" })).toThrow(/AUTH_SECRET/);
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        NODE_ENV: "production",
+        CAPTCHA_PROVIDER: "none",
+        BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
+        AUTH_SECRET: "replace_with_at_least_32_chars_random_secret_dev_only",
+      }),
+    ).toThrow(/AUTH_SECRET.*placeholder/);
   });
 
   it("parses observability and SYNC_EXPORT_MAX_ROWS overrides for API and Worker", () => {
@@ -269,8 +266,6 @@ describe("Profile-scoped startup environment validation", () => {
   it("parses Seed env with Zod-validated superAdmin defaults and enforces production password", () => {
     const devSeed = parseSeedEnv({
       DATABASE_URL: BASE_API_ENV.DATABASE_URL,
-      REDIS_URL: BASE_API_ENV.REDIS_URL,
-      AUTH_SECRET: BASE_API_ENV.AUTH_SECRET,
     });
     expect(devSeed.superAdmin).toEqual({
       username: "admin",
@@ -283,16 +278,12 @@ describe("Profile-scoped startup environment validation", () => {
       parseSeedEnv({
         NODE_ENV: "production",
         DATABASE_URL: BASE_API_ENV.DATABASE_URL,
-        REDIS_URL: BASE_API_ENV.REDIS_URL,
-        AUTH_SECRET: BASE_API_ENV.AUTH_SECRET,
       }),
     ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
 
     expect(() =>
       parseSeedEnv({
         DATABASE_URL: BASE_API_ENV.DATABASE_URL,
-        REDIS_URL: BASE_API_ENV.REDIS_URL,
-        AUTH_SECRET: BASE_API_ENV.AUTH_SECRET,
         SEED_SUPER_ADMIN_EMAIL: "not-an-email",
       }),
     ).toThrow(/SEED_SUPER_ADMIN_EMAIL/);

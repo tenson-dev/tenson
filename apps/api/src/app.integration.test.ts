@@ -4,14 +4,18 @@ import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createApp } from "./app";
-import type { AuthInstance } from "./modules/sessions/engine";
-import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_BASE_URL,
+  TEST_SECRET,
+} from "./test-utils/harness";
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ migrate: false, stubAuth: true });
+    harness = await createApiTestHarness({ migrate: false });
   });
 
   afterAll(async () => {
@@ -40,7 +44,8 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       const degradedApp = createApp({
         pool: brokenPool,
         redis: harness.redis,
-        auth: {} as AuthInstance,
+        authSecret: TEST_SECRET,
+        appUrl: TEST_BASE_URL,
       });
       const res = await degradedApp.request("/api/health");
       expect(res.status).toBe(503);
@@ -66,7 +71,8 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     const failingApp = createApp({
       pool: harness.pool,
       redis: harness.redis,
-      auth: {} as AuthInstance,
+      authSecret: TEST_SECRET,
+      appUrl: TEST_BASE_URL,
     });
     failingApp.get("/api/test-boom", () => {
       throw new Error("unexpected boom");

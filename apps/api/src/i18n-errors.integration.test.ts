@@ -43,7 +43,7 @@ describe("API error localization", () => {
     ["en-US", "username or password is incorrect", "Enter a valid phone number", "received number"],
     ["ja-JP", "ユーザー名またはパスワードが正しくありません", "電話番号は 7～20 桁", "数値"],
   ])(
-    "localizes Better Auth and static validation in %s",
+    "localizes credential errors and static validation in %s",
     async (locale, login, phone, structure) => {
       const headers = { "accept-language": locale };
       const anonymous = createTestSession(harness.app);

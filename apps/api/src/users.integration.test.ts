@@ -49,6 +49,68 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
     await harness?.dispose();
   });
 
+  it("rolls back User creation with encrypted phone and password when initial Role binding fails", async () => {
+    const roleRes = await admin.json("/api/roles", "POST", {
+      code: "initial_binding_test",
+      name: "Initial Role",
+      dataScope: DATA_SCOPES.SELF,
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST],
+    });
+    expect(roleRes.status).toBe(201);
+    const { id: roleId } = (await roleRes.json()) as { id: number };
+    const input = {
+      username: "atomic_create_user",
+      name: "Atomic creation",
+      email: "atomic.create@example.com",
+      password: "StoreWithRole123!",
+      phone: "13856781888",
+      deptId: rootDeptId,
+      roleIds: [roleId],
+    };
+
+    await harness.pool.query(`
+      CREATE FUNCTION fail_initial_binding() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'test Role binding insert failure';
+      END;
+      $$;
+      CREATE TRIGGER fail_initial_binding BEFORE INSERT ON sys_user_roles
+        FOR EACH ROW EXECUTE FUNCTION fail_initial_binding();
+    `);
+    try {
+      const rejected = await admin.json("/api/users", "POST", input);
+      expect(rejected.status).toBe(500);
+      expect(
+        (await harness.pool.query("SELECT id FROM sys_users WHERE username = $1", [input.username]))
+          .rows,
+      ).toEqual([]);
+    } finally {
+      await harness.pool.query(`
+        DROP TRIGGER fail_initial_binding ON sys_user_roles;
+        DROP FUNCTION fail_initial_binding();
+      `);
+    }
+
+    const created = await admin.json("/api/users", "POST", input);
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const { rows } = await harness.pool.query(
+      `SELECT password_hash, phone_encrypted, sur.role_id::text AS role_id
+       FROM sys_users JOIN sys_user_roles sur ON sur.user_id = sys_users.id
+       WHERE sys_users.id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([
+      {
+        password_hash: expect.stringMatching(/^\$argon2id\$/u),
+        phone_encrypted: expect.any(String),
+        role_id: String(roleId),
+      },
+    ]);
+    expect(rows[0]?.phone_encrypted).not.toContain(input.phone);
+    await harness.signIn(input.username, input.password);
+  });
+
   it("enforces read/write DataScope, subtree filtering, anti-escalation, live role/dept transfer, and instant ban revocation", async () => {
     // Create East Manager role (DEPT_AND_CHILD) and West Viewer role (CUSTOM: west) and Self role
     const eastRoleRes = await admin.json("/api/roles", "POST", {
