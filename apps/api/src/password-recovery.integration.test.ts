@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -16,7 +17,21 @@ import {
   createApiTestHarness,
   createTestSession,
   TEST_BASE_URL,
+  TEST_SECRET,
+  waitForCondition,
 } from "./test-utils/harness";
+
+function resetLink(mail: MailMessage): URL {
+  const link = mail.text.match(/https?:\/\/\S+/u)?.[0];
+  expect(link).toBeTruthy();
+  return new URL(link!);
+}
+
+function resetToken(mail: MailMessage) {
+  const token = new URLSearchParams(resetLink(mail).hash.slice(1)).get("token");
+  expect(token).toBeTruthy();
+  return token!;
+}
 
 describe("邮件重置密码", () => {
   const messages: MailMessage[] = [];
@@ -67,7 +82,7 @@ describe("邮件重置密码", () => {
     const requested = await anonymous.json(path, "POST", { email }, { host: "untrusted.example" });
     expect(requested.status).toBe(200);
     expect(await requested.json()).toEqual(await missing.json());
-    expect(messages).toHaveLength(1);
+    await waitForCondition(() => messages.length === 1);
     expect(messages[0]?.to).toEqual([email]);
     const applicationLogs = await harness.db
       .select()
@@ -82,17 +97,38 @@ describe("邮件重置密码", () => {
       expect(JSON.stringify(log.payload)).not.toContain(email);
       expect(JSON.stringify(log.payload)).not.toContain("missing@example.com");
     }
-    const link = new URL(messages[0]!.text.match(/https?:\/\/\S+/u)![0]);
-    expect(link.origin).toBe(TEST_BASE_URL);
-    expect(link.pathname).toBe("/reset-password");
-    const token = new URLSearchParams(link.hash.slice(1)).get("token");
-    expect(token).toBeTruthy();
+    const firstLink = resetLink(messages[0]!);
+    expect(firstLink.origin).toBe(TEST_BASE_URL);
+    expect(firstLink.pathname).toBe("/reset-password");
+    const oldToken = resetToken(messages[0]!);
+    expect((await anonymous.json(path, "POST", { email })).status).toBe(200);
+    await waitForCondition(() => messages.length === 2);
+    const token = resetToken(messages[1]!);
+    expect(token).not.toBe(oldToken);
 
-    const reset = () =>
+    const tokens = await harness.db
+      .select({
+        hash: schema.sysPasswordResetTokens.tokenHash,
+        expiresAt: schema.sysPasswordResetTokens.expiresAt,
+        createdAt: schema.sysPasswordResetTokens.createdAt,
+      })
+      .from(schema.sysPasswordResetTokens)
+      .where(eq(schema.sysPasswordResetTokens.userId, userId));
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]!.hash).toBe(
+      createHmac("sha256", TEST_SECRET).update(`password-reset:${token}`).digest("hex"),
+    );
+    expect(tokens[0]!.expiresAt.getTime() - tokens[0]!.createdAt.getTime()).toBeCloseTo(
+      30 * 60 * 1000,
+      -3,
+    );
+
+    const reset = (submittedToken = token) =>
       anonymous.json("/api/auth/reset-password", "POST", {
-        token,
+        token: submittedToken,
         newPassword: "Recovered123!",
       });
+    expect((await reset(oldToken)).status).toBe(400);
     expect(
       (
         await anonymous.json(
@@ -105,11 +141,18 @@ describe("邮件重置密码", () => {
     ).toBe(403);
     const stream = await oldSession.openSseStream();
     try {
+      await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
       const attempts = await Promise.all([reset(), reset()]);
       expect(attempts.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 400]);
       await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
       expect((await oldSession.request("/api/me")).status).toBe(401);
       expect((await otherSession.request("/api/me")).status).toBe(401);
+      expect(
+        await harness.db
+          .select({ id: schema.sysPasswordResetTokens.id })
+          .from(schema.sysPasswordResetTokens)
+          .where(eq(schema.sysPasswordResetTokens.userId, userId)),
+      ).toEqual([]);
       const oldPassword = await anonymous.json("/api/auth/sign-in", "POST", {
         username: "recovery_user",
         password: "Previous123!",
@@ -165,6 +208,7 @@ describe("邮件重置密码", () => {
           { "Accept-Language": locale!, "X-Timezone": timezone! },
         );
         expect(request.status).toBe(200);
+        await waitForCondition(() => messages.some((candidate) => candidate.to.includes(email)));
         const mail = messages.find((candidate) => candidate.to.includes(email));
         expect(mail?.subject).toBe(subject);
         expect(mail?.text).toContain(expiry);
@@ -194,31 +238,37 @@ describe("邮件重置密码", () => {
     const count = messages.length;
     const issued = await anonymous.json(path, "POST", { email });
     expect(issued.status).toBe(200);
-    expect(messages).toHaveLength(count + 1);
-    const url = new URL(messages.at(-1)!.text.match(/https?:\/\/\S+/u)![0]);
-    const token = new URLSearchParams(url.hash.slice(1)).get("token");
+    await waitForCondition(() => messages.length === count + 1);
+    const expiredToken = resetToken(messages.at(-1)!);
 
     await harness.db
-      .update(schema.verification)
+      .update(schema.sysPasswordResetTokens)
       .set({ expiresAt: new Date(0) })
-      .where(eq(schema.verification.value, userId));
-    expect(
-      (
-        await anonymous.json("/api/auth/reset-password", "POST", {
-          token,
-          newPassword: "Rejected123!",
-        })
-      ).status,
-    ).toBe(400);
+      .where(eq(schema.sysPasswordResetTokens.userId, userId));
+    const reset = (token: string) =>
+      anonymous.json("/api/auth/reset-password", "POST", {
+        token,
+        newPassword: "Rejected123!",
+      });
+    expect((await reset(expiredToken)).status).toBe(400);
     await harness.signIn("expired_recovery", "Original123!");
 
+    const reissued = await anonymous.json(path, "POST", { email });
+    expect(reissued.status).toBe(200);
+    await waitForCondition(() => messages.length === count + 2);
+    const recentToken = resetToken(messages.at(-1)!);
     expect((await admin.json(`/api/users/${userId}/status`, "POST", { banned: true })).status).toBe(
       200,
     );
+    expect((await reset(recentToken)).status).toBe(400);
     const disabled = await anonymous.json(path, "POST", { email });
     expect(disabled.status).toBe(200);
     expect(await disabled.json()).toEqual(await issued.json());
-    expect(messages).toHaveLength(count + 1);
+    expect(messages).toHaveLength(count + 2);
+    expect(
+      (await admin.json(`/api/users/${userId}/status`, "POST", { banned: false })).status,
+    ).toBe(200);
+    await harness.signIn("expired_recovery", "Original123!");
   });
 
   it("启用 CAPTCHA 时必须验证，未配置邮件服务时只写脱敏日志", async () => {
@@ -255,6 +305,7 @@ describe("邮件重置密码", () => {
         expect((await anonymous.json(path, "POST", { email: user!.email }, headers)).status).toBe(
           200,
         );
+        await waitForCondition(() => log.length === 1);
         expect(log).toEqual([
           expect.objectContaining({ event: "mail.degraded", text: REDACTED_VALUE }),
         ]);

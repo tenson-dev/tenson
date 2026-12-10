@@ -161,13 +161,12 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
   });
 
   it("allows any authenticated User to read /by-code/{code} while returning 403 on management endpoints without permissions", async () => {
-    await harness.auth.api.createUser({
-      body: {
-        email: "plaindict@example.com",
-        password: "Password123!",
-        name: "Plain Dict User",
-        data: { username: "plaindict", deptId: rootDeptId },
-      },
+    await harness.createUser({
+      email: "plaindict@example.com",
+      password: "Password123!",
+      name: "Plain Dict User",
+      username: "plaindict",
+      deptId: rootDeptId,
     });
     const plainSession = await harness.signIn("plaindict", "Password123!");
 

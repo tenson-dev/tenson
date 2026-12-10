@@ -391,7 +391,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(bobDb?.banned).toBe(true);
     expect(bobDb?.deptId).toBe(deptA.id);
 
-    // Verify Better Auth credential compatibility: imported active user `imp_ok_alice` can actually sign in!
+    expect(aliceDb?.passwordHash).toMatch(/^\$argon2id\$/u);
     const aliceSession = await harness.signIn("imp_ok_alice", "AlicePass123!");
     const meRes = await aliceSession.request("/api/me");
     expect(meRes.status).toBe(200);

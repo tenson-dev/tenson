@@ -29,7 +29,7 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
   });
 
   it("exposes permission catalog and updates bound Users' live permissions immediately without ending Sessions", async () => {
-    const { auth, db } = harness;
+    const { db } = harness;
     const permsRes = await admin.request("/api/permissions");
     expect(permsRes.status).toBe(200);
     const permsData = (await permsRes.json()) as { items: Array<{ code: string }> };
@@ -53,16 +53,15 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     expect(createdRole.customDeptIds).toEqual([rootDeptId]);
 
     // Bind a regular user to this role and sign in
-    const regularUser = await auth.api.createUser({
-      body: {
-        email: "deptop@example.com",
-        password: "Password123!",
-        name: "Dept Operator",
-        data: { username: "deptop", deptId: rootDeptId },
-      },
+    const regularUser = await harness.createUser({
+      email: "deptop@example.com",
+      password: "Password123!",
+      name: "Dept Operator",
+      username: "deptop",
+      deptId: rootDeptId,
     });
     await db.insert(schema.sysUserRoles).values({
-      userId: regularUser.user.id,
+      userId: regularUser.id,
       roleId: createdRole.id,
     });
 
@@ -113,7 +112,7 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
       .delete(schema.sysUserRoles)
       .where(
         and(
-          eq(schema.sysUserRoles.userId, regularUser.user.id),
+          eq(schema.sysUserRoles.userId, regularUser.id),
           eq(schema.sysUserRoles.roleId, createdRole.id),
         ),
       );
@@ -122,7 +121,7 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
   });
 
   it("blocks non-Super-Admin privilege escalation and protects built-in super_admin Role", async () => {
-    const { auth, db } = harness;
+    const { db } = harness;
     // Protecting super_admin role from update/delete even by Super Admin
     expect(
       (await admin.json(`/api/roles/${superAdminRoleId}`, "PATCH", { name: "篡改超管" })).status,
@@ -155,16 +154,15 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     expect(seniorRoleRes.status).toBe(201);
     const seniorRole = (await seniorRoleRes.json()) as { id: number };
 
-    const juniorUser = await auth.api.createUser({
-      body: {
-        email: "junior@example.com",
-        password: "Password123!",
-        name: "Junior Manager",
-        data: { username: "junior", deptId: rootDeptId },
-      },
+    const juniorUser = await harness.createUser({
+      email: "junior@example.com",
+      password: "Password123!",
+      name: "Junior Manager",
+      username: "junior",
+      deptId: rootDeptId,
     });
     await db.insert(schema.sysUserRoles).values({
-      userId: juniorUser.user.id,
+      userId: juniorUser.id,
       roleId: limitedRole.id,
     });
 

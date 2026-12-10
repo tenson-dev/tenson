@@ -102,11 +102,11 @@ describe("Spec 07-04 — Super Admin-only @bull-board/hono dashboard & scoped CS
     expect((await harness.app.request(jsAssetPath)).status).toBe(401);
 
     const revokedSessionRes = await harness.app.request("/api/monitor/queues", {
-      headers: { cookie: "better-auth.session_token=revoked-invalid-token" },
+      headers: { cookie: "sid=revoked_invalid_session" },
     });
     expect(revokedSessionRes.status).toBe(401);
     const revokedAssetRes = await harness.app.request(cssAssetPath, {
-      headers: { cookie: "better-auth.session_token=revoked-invalid-token" },
+      headers: { cookie: "sid=revoked_invalid_session" },
     });
     expect(revokedAssetRes.status).toBe(401);
 

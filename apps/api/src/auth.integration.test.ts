@@ -1,11 +1,17 @@
-import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import {
+  DATA_SCOPES,
+  ERROR_CODES,
+  errorResponseSchema,
+  PERMISSIONS,
+  REALTIME_EVENT_TYPES,
+} from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createSessionGovernanceService } from "./modules/sessions/service";
+import { currentSessionResponseSchema } from "./modules/sessions/schema";
 import {
   type ApiTestHarness,
   createApiTestHarness,
-  extractCookieHeader,
+  type TestSession,
   TEST_BASE_URL,
 } from "./test-utils/harness";
 
@@ -14,19 +20,16 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
   let deptAliceId: number;
   let deptBobId: number;
   let deptTargetId: number;
+  let operatorRoleId: number;
+  let admin: TestSession;
 
   beforeAll(async () => {
     harness = await createApiTestHarness({
+      seed: true,
       captchaPublicConfig: { provider: "none", siteKey: null },
     });
 
-    const insertedRoot = await harness.pool.query<{ id: string }>(
-      `INSERT INTO sys_departments (parent_id, name, path, sort_order, status)
-       VALUES (NULL, 'Root', '1', 0, 'active')
-       RETURNING id`,
-    );
-    deptAliceId = Number(insertedRoot.rows[0]!.id);
-
+    deptAliceId = harness.seeded!.rootDepartment.id;
     const insertedChildren = await harness.pool.query<{ id: string }>(
       `INSERT INTO sys_departments (parent_id, name, path, sort_order, status)
        VALUES ($1, 'DeptA', $2, 1, 'active'),
@@ -37,17 +40,23 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     deptBobId = Number(insertedChildren.rows[0]!.id);
     deptTargetId = Number(insertedChildren.rows[1]!.id);
 
-    await harness.auth.api.createUser({
-      body: {
-        email: "alice@example.com",
-        password: "Password123!",
-        name: "Alice",
-        data: {
-          username: "alice",
-          deptId: deptAliceId,
-        },
-      },
+    await harness.createUser({
+      email: "alice@example.com",
+      password: "Password123!",
+      name: "Alice",
+      username: "alice",
+      deptId: deptAliceId,
     });
+
+    admin = await harness.signIn("admin", "Admin123!");
+    const role = await admin.json("/api/roles", "POST", {
+      name: "Impersonation operator",
+      code: "test_impersonator",
+      dataScope: DATA_SCOPES.ALL,
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_IMPERSONATE],
+    });
+    expect(role.status).toBe(201);
+    ({ id: operatorRoleId } = (await role.json()) as { id: number });
   });
 
   afterAll(async () => {
@@ -74,7 +83,7 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     });
   });
 
-  it("returns the Hono 404 response for Better Auth native routes even with an active Session", async () => {
+  it("returns the Hono 404 response for undeclared authentication routes even with an active Session", async () => {
     const alice = await harness.signIn("alice", "Password123!");
     const nativeRoutes = [
       ["GET", "/api/auth/admin"],
@@ -108,26 +117,37 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     }
   });
 
+  async function currentSession(session: TestSession) {
+    const response = await session.request("/api/me");
+    expect(response.status).toBe(200);
+    return currentSessionResponseSchema.parse(await response.json());
+  }
+
+  async function provisionOperator(username: string) {
+    const created = await admin.json("/api/users", "POST", {
+      email: `${username}@example.com`,
+      password: "Password123!",
+      name: "Impersonation operator",
+      username,
+      deptId: deptBobId,
+      roleIds: [operatorRoleId],
+    });
+    expect(created.status).toBe(201);
+    return (await created.json()) as { id: string };
+  }
+
   it("returns 403 from authMiddleware when the authenticated user has banned=true", async () => {
-    const { auth, pool } = harness;
-    const created = await auth.api.createUser({
-      body: {
-        email: "banned-check@example.com",
-        password: "Password123!",
-        name: "Banned Check",
-        data: {
-          username: "bannedcheck",
-        },
-      },
+    const created = await harness.createUser({
+      email: "banned-check@example.com",
+      password: "Password123!",
+      name: "Banned Check",
+      username: "bannedcheck",
     });
 
-    const bannedSession = await harness.signIn("bannedcheck", "Password123!", {
-      ip: "203.0.113.5",
-    });
-
-    await pool.query('UPDATE "user" SET banned = true, ban_reason = $1 WHERE id = $2', [
+    const bannedSession = await harness.signIn("bannedcheck", "Password123!");
+    await harness.pool.query("UPDATE sys_users SET banned = true, ban_reason = $1 WHERE id = $2", [
       "Policy violation",
-      created.user.id,
+      created.id,
     ]);
 
     const meRes = await bannedSession.request("/api/me");
@@ -138,226 +158,195 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     expect(meErr.message).toBe("该用户已被停用，请联系系统管理员。");
   });
 
-  it("revokes sessions with zero cache delay on banUser and single/all session revocation", async () => {
-    const { app, auth, db, redis, eventHub } = harness;
-    const sessionGovernance = createSessionGovernanceService(auth, db, redis, eventHub);
-
-    const operator = await auth.api.createUser({
-      body: {
-        email: "operator@example.com",
-        password: "Password123!",
-        name: "Operator",
-        role: "admin",
-        data: { username: "operator" },
-      },
-    });
-    const bob = await auth.api.createUser({
-      body: {
-        email: "bob@example.com",
-        password: "Password123!",
-        name: "Bob",
-        data: { username: "bob", deptId: deptBobId },
-      },
+  it("revokes single and all Sessions and bans Users through the next protected request", async () => {
+    const bob = await harness.createUser({
+      email: "bob@example.com",
+      password: "Password123!",
+      name: "Bob",
+      username: "bob",
+      deptId: deptBobId,
     });
 
-    const opSession = await harness.signIn("operator", "Password123!", { ip: "203.0.113.60" });
-    const opHeaders = opSession.headers;
+    const first = await harness.signIn("bob", "Password123!");
+    const second = await harness.signIn("bob", "Password123!");
+    const { sessionId } = await currentSession(first);
+    expect((await admin.json(`/api/monitor/online/sessions/${sessionId}`, "DELETE")).status).toBe(
+      200,
+    );
+    expect((await first.request("/api/me")).status).toBe(401);
+    expect((await second.request("/api/me")).status).toBe(200);
 
-    const bobSession1 = await harness.signIn("bob", "Password123!", { ip: "203.0.113.61" });
-    const bobSession2 = await harness.signIn("bob", "Password123!", { ip: "203.0.113.62" });
-
-    const bobMe1 = await bobSession1.request("/api/me");
-    const bobMe2 = await bobSession2.request("/api/me");
-    expect(bobMe1.status).toBe(200);
-    expect(bobMe2.status).toBe(200);
-    const bobMe1Body = (await bobMe1.json()) as { sessionId: string };
-
-    const bobSessions = await sessionGovernance.listActiveSessionSummariesByUser(bob.user.id);
-    expect(bobSessions.length).toBeGreaterThanOrEqual(2);
-
-    const session1 = bobSessions.find((s) => s.id === bobMe1Body.sessionId);
-    expect(session1).toBeDefined();
-
-    // Revoke only session1 -> cookie1 fails immediately, cookie2 stays active
-    await sessionGovernance.revokeActiveSessionById({
-      headers: opHeaders,
-      sessionId: session1!.id,
-    });
-
-    const afterRevoke1 = await bobSession1.request("/api/me");
-    const stillActive2 = await bobSession2.request("/api/me");
-    expect(afterRevoke1.status).toBe(401);
-    expect(stillActive2.status).toBe(200);
-
-    // Ban Bob -> remaining cookie2 immediately fails on very next request (zero cache window)
-    await sessionGovernance.banUser({
-      headers: opHeaders,
-      userId: bob.user.id,
-      banReason: "User disabled by operator",
-    });
-
-    const afterBan2 = await bobSession2.request("/api/me");
-    expect([401, 403]).toContain(afterBan2.status);
-
-    // Banned user cannot sign in again
-    const blockedSignIn = await app.request("/api/auth/sign-in", {
+    expect((await admin.json(`/api/users/${bob.id}/status`, "POST", { banned: true })).status).toBe(
+      200,
+    );
+    expect((await second.request("/api/me")).status).toBe(401);
+    const blockedSignIn = await harness.app.request("/api/auth/sign-in", {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: TEST_BASE_URL,
-        "x-forwarded-for": "203.0.113.63",
-      },
+      headers: { "content-type": "application/json", origin: TEST_BASE_URL },
       body: JSON.stringify({ username: "bob", password: "Password123!" }),
     });
     expect(blockedSignIn.status).toBe(403);
 
-    // Unban restores login ability and revokeUserSessions works cleanly
-    await sessionGovernance.unbanUser({
-      headers: opHeaders,
-      userId: bob.user.id,
-    });
-    const unbannedSignIn = await app.request("/api/auth/sign-in", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: TEST_BASE_URL,
-        "x-forwarded-for": "203.0.113.64",
-      },
-      body: JSON.stringify({ username: "bob", password: "Password123!" }),
-    });
-    expect(unbannedSignIn.status).toBe(200);
-    const freshCookie = extractCookieHeader(unbannedSignIn);
-    expect((await app.request("/api/me", { headers: { cookie: freshCookie } })).status).toBe(200);
-
-    await sessionGovernance.revokeUserSessions({
-      headers: opHeaders,
-      userId: bob.user.id,
-    });
-    expect((await app.request("/api/me", { headers: { cookie: freshCookie } })).status).toBe(401);
-    expect(operator.user.id).toBeTruthy();
+    expect(
+      (await admin.json(`/api/users/${bob.id}/status`, "POST", { banned: false })).status,
+    ).toBe(200);
+    const fresh = await harness.signIn("bob", "Password123!");
+    expect((await fresh.request("/api/me")).status).toBe(200);
+    expect(
+      (await admin.json(`/api/monitor/online/users/${bob.id}/sessions`, "DELETE")).status,
+    ).toBe(200);
+    expect((await fresh.request("/api/me")).status).toBe(401);
   });
 
-  it("propagates impersonatedBy, handles target ban escape, and immediately kills impersonation if operator is banned", async () => {
-    const { app, auth, db, eventHub, pool, redis } = harness;
-    const sessionGovernance = createSessionGovernanceService(auth, db, redis, eventHub);
-
-    const superAdmin = await auth.api.createUser({
-      body: {
-        email: "superop@example.com",
-        password: "Password123!",
-        name: "Super Operator",
-        role: "admin",
-        data: { username: "superop", deptId: deptAliceId },
-      },
+  it("uses one non-renewable Impersonation Cookie and restores the same operator Session with a new credential", async () => {
+    const { pool } = harness;
+    const bob = await harness.createUser({
+      email: "simulated@example.com",
+      password: "Password123!",
+      name: "Simulated User",
+      username: "simulated",
+      deptId: deptTargetId,
     });
-    const delegateOp = await auth.api.createUser({
-      body: {
-        email: "delegateop@example.com",
-        password: "Password123!",
-        name: "Delegate Operator",
-        role: "admin",
-        data: { username: "delegateop", deptId: deptBobId },
-      },
-    });
-    const targetUser = await auth.api.createUser({
-      body: {
-        email: "targetuser@example.com",
-        password: "Password123!",
-        name: "Target User",
-        data: { username: "targetuser", deptId: deptTargetId },
-      },
-    });
-
-    const superSession = await harness.signIn("superop", "Password123!", { ip: "203.0.113.70" });
-
-    // Calling stop-impersonating while NOT impersonating returns 400
-    const notImpersonatingRes = await superSession.request("/api/sessions/stop-impersonating", {
-      method: "POST",
-    });
-    expect(notImpersonatingRes.status).toBe(400);
-    expect(errorResponseSchema.parse(await notImpersonatingRes.json()).code).toBe(
+    const operator = await harness.signIn("admin", "Admin123!");
+    const original = await currentSession(operator);
+    const originalCookie = operator.cookie;
+    const notImpersonating = await operator.json("/api/sessions/stop-impersonating", "POST");
+    expect(notImpersonating.status).toBe(400);
+    expect(errorResponseSchema.parse(await notImpersonating.json()).code).toBe(
       ERROR_CODES.VALIDATION_ERROR,
     );
 
-    const loginLogsBefore = await pool.query<{ count: string }>(
-      "SELECT COUNT(*)::text AS count FROM sys_login_logs",
+    const loginLogs = () => pool.query("SELECT COUNT(*)::int AS count FROM sys_login_logs");
+    const before = (await loginLogs()).rows;
+    // Starting Impersonation can coincide with the original Session's regular renewal.
+    await pool.query(
+      `UPDATE sys_sessions SET updated_at = now() - INTERVAL '25 hours',
+                               expires_at = now() + INTERVAL '5 days'
+       WHERE id = $1`,
+      [original.sessionId],
     );
+    const started = await operator.json(`/api/users/${bob.id}/impersonate`, "POST");
+    expect(started.status).toBe(200);
+    expect(started.headers.getSetCookie()).toHaveLength(1);
+    operator.applyResponse(started);
+    expect(operator.jar.size).toBe(1);
+    const impersonationCookie = operator.cookie;
 
-    // Start impersonation through server-side governance service
-    const imp = await sessionGovernance.impersonateUser({
-      headers: superSession.headers,
-      userId: targetUser.user.id,
+    const impersonation = await currentSession(operator);
+    expect(impersonation).toMatchObject({
+      userId: bob.id,
+      username: "simulated",
+      deptId: deptTargetId,
+      impersonatedBy: original.userId,
     });
-    superSession.applySetCookies(imp.setCookies);
-    const impersonatedCookieHeader = superSession.cookie;
-
-    // Impersonation must NOT pollute sys_login_logs
-    const loginLogsAfter = await pool.query<{ count: string }>(
-      "SELECT COUNT(*)::text AS count FROM sys_login_logs",
+    expect((await loginLogs()).rows).toEqual(before);
+    const duration = await pool.query<{ lifetime: string; impersonator_session_id: string }>(
+      `SELECT EXTRACT(EPOCH FROM expires_at - created_at) AS lifetime, impersonator_session_id
+       FROM sys_sessions WHERE id = $1`,
+      [impersonation.sessionId],
     );
-    expect(loginLogsAfter.rows[0]?.count).toBe(loginLogsBefore.rows[0]?.count);
+    expect(Number(duration.rows[0]?.lifetime)).toBeCloseTo(3600, 0);
+    expect(duration.rows[0]?.impersonator_session_id).toBe(original.sessionId);
 
-    // /api/me shows target user identity + operator impersonatedBy trace
-    const impMeRes = await superSession.request("/api/me");
-    expect(impMeRes.status).toBe(200);
-    const impMe = (await impMeRes.json()) as {
-      userId: string;
-      username: string | null;
-      deptId: number | null;
-      impersonatedBy: string | null;
-    };
-    expect(impMe.userId).toBe(targetUser.user.id);
-    expect(impMe.username).toBe("targetuser");
-    expect(impMe.deptId).toBe(deptTargetId);
-    expect(impMe.impersonatedBy).toBe(superAdmin.user.id);
+    await pool.query(
+      "UPDATE sys_sessions SET updated_at = now() - INTERVAL '25 hours' WHERE id = $1",
+      [impersonation.sessionId],
+    );
+    expect((await operator.request("/api/me")).headers.getSetCookie()).toEqual([]);
 
-    // Even if target user becomes banned mid-impersonation, operator can still stop impersonating
-    await pool.query('UPDATE "user" SET banned = true WHERE id = $1', [targetUser.user.id]);
-    const stopRes = await superSession.request("/api/sessions/stop-impersonating", {
-      method: "POST",
-    });
-    expect(stopRes.status).toBe(200);
-    const stopBody = (await stopRes.json()) as {
-      userId: string;
-      username: string | null;
-      impersonatedBy: string | null;
-    };
-    expect(stopBody.userId).toBe(superAdmin.user.id);
-    expect(stopBody.username).toBe("superop");
-    expect(stopBody.impersonatedBy).toBeNull();
-    superSession.applyResponse(stopRes);
-
-    // Restored cookies resolve back to original operator with impersonatedBy === null
-    const restoredMeRes = await superSession.request("/api/me");
-    expect(restoredMeRes.status).toBe(200);
-    expect(((await restoredMeRes.json()) as { userId: string }).userId).toBe(superAdmin.user.id);
-
-    // Old impersonation session token is immediately invalid
-    expect(
-      (await app.request("/api/me", { headers: { cookie: impersonatedCookieHeader } })).status,
-    ).toBe(401);
-
-    // Unban targetUser, then test B2: banning an operator immediately kills their active Impersonation session
-    await pool.query('UPDATE "user" SET banned = false WHERE id = $1', [targetUser.user.id]);
-
-    const delegateSession = await harness.signIn("delegateop", "Password123!", {
-      ip: "203.0.113.71",
-    });
-    const delImp = await sessionGovernance.impersonateUser({
-      headers: delegateSession.headers,
-      userId: targetUser.user.id,
-    });
-    delegateSession.applySetCookies(delImp.setCookies);
-    expect((await delegateSession.request("/api/me")).status).toBe(200);
-
-    // Super Admin bans delegateOp -> delegateOp's active impersonation session dies immediately
-    await sessionGovernance.banUser({
-      headers: superSession.headers,
-      userId: delegateOp.user.id,
-      banReason: "Compromised operator",
-    });
-
-    const afterOpBanMe = await delegateSession.request("/api/me");
-    expect([401, 403]).toContain(afterOpBanMe.status);
+    const restored = await operator.json("/api/sessions/stop-impersonating", "POST");
+    expect(restored.status).toBe(200);
+    expect(restored.headers.getSetCookie()).toHaveLength(1);
+    operator.applyResponse(restored);
+    expect(await currentSession(operator)).toEqual(original);
+    expect(operator.cookie).not.toBe(originalCookie);
+    expect((await loginLogs()).rows).toEqual(before);
+    for (const cookie of [originalCookie, impersonationCookie]) {
+      expect((await harness.app.request("/api/me", { headers: { cookie } })).status).toBe(401);
+    }
   });
+
+  it("rejects restoration when the original Session expired naturally", async () => {
+    const operator = await harness.signIn("admin", "Admin123!");
+    const original = await currentSession(operator);
+    const target = await harness.createUser({
+      email: "original-expired@example.com",
+      password: "Password123!",
+      name: "Target User",
+      username: "original_expired",
+      deptId: deptTargetId,
+    });
+    const started = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
+    expect(started.status).toBe(200);
+    operator.applyResponse(started);
+    await harness.pool.query("UPDATE sys_sessions SET expires_at = now() WHERE id = $1", [
+      original.sessionId,
+    ]);
+
+    const rejected = await operator.json("/api/sessions/stop-impersonating", "POST");
+    expect(rejected.status).toBe(400);
+    expect(rejected.headers.getSetCookie()).toEqual([]);
+  });
+
+  it.each(["target_ban", "operator_ban", "original_revoke", "password_reset"] as const)(
+    "deletes the linked Impersonation Session and publishes SSE on %s",
+    async (action) => {
+      const username = `actor_${action}`;
+      const actor = await provisionOperator(username);
+      const target = await harness.createUser({
+        email: `${action}@example.com`,
+        password: "Password123!",
+        name: "Target User",
+        username: `target_${action}`,
+        deptId: deptTargetId,
+      });
+      const operator = await harness.signIn(username, "Password123!");
+      const original = await currentSession(operator);
+      const originalCookie = operator.cookie;
+      const started = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
+      expect(started.status).toBe(200);
+      operator.applyResponse(started);
+      const impersonation = await currentSession(operator);
+      const stream = await operator.openSseStream();
+      try {
+        await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+        const operations = {
+          target_ban: () => admin.json(`/api/users/${target.id}/status`, "POST", { banned: true }),
+          operator_ban: () => admin.json(`/api/users/${actor.id}/status`, "POST", { banned: true }),
+          original_revoke: () =>
+            admin.json(`/api/monitor/online/sessions/${original.sessionId}`, "DELETE"),
+          password_reset: () =>
+            admin.json(`/api/users/${actor.id}/reset-password`, "POST", {
+              newPassword: "ReplacedPassword123!",
+            }),
+        };
+        expect((await operations[action]()).status).toBe(200);
+        await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
+        if (action !== "target_ban") {
+          expect(
+            (await harness.app.request("/api/me", { headers: { cookie: originalCookie } })).status,
+          ).toBe(401);
+        }
+        expect((await operator.request("/api/me")).status).toBe(401);
+        expect((await operator.json("/api/sessions/stop-impersonating", "POST")).status).toBe(401);
+        expect(
+          (
+            await harness.pool.query("SELECT id FROM sys_sessions WHERE id = $1", [
+              impersonation.sessionId,
+            ])
+          ).rows,
+        ).toEqual([]);
+      } finally {
+        await stream.close();
+      }
+      if (action === "target_ban") {
+        const signedIn = await harness.signIn(username, "Password123!");
+        expect((await currentSession(signedIn)).userId).toBe(actor.id);
+      }
+      if (action === "password_reset") {
+        const signedIn = await harness.signIn(username, "ReplacedPassword123!");
+        expect((await currentSession(signedIn)).userId).toBe(actor.id);
+      }
+    },
+  );
 });
