@@ -1,6 +1,6 @@
 # Spec: 日志留存自动清理任务（Log Retention Auto-Cleanup）
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 04-system-dictionaries-configs-notices, 05-audit-logs-and-api-security, 07-async-jobs-and-scheduler, 08-object-storage-and-excel-io
 **Related ADRs:** ADR-0001, ADR-0006
 
