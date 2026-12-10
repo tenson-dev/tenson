@@ -1,4 +1,3 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import {
@@ -12,27 +11,12 @@ import {
 } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { FormDialog } from "../form-dialog";
-import { TextFormField } from "../text-form-field";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type RoleItem = ApiComponents["schemas"]["RoleItem"];
 export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
@@ -84,9 +68,9 @@ function RoleFormDialogBody({
   const tScope = useTranslations("dataScopes");
   const tPermissions = useTranslations("permissions");
   const dataScopeItems = DATA_SCOPE_VALUES.map((value) => ({ value, label: tScope(value) }));
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       code: editingRole?.code ?? "",
       name: editingRole?.name ?? "",
@@ -95,9 +79,7 @@ function RoleFormDialogBody({
       permCodes: [...(editingRole?.permissionCodes ?? [])],
       customDeptIds: [...(editingRole?.customDeptIds ?? [])],
     },
-    validators: {
-      onSubmit: roleFormSchema,
-    },
+    ...formValidation(roleFormSchema),
     onSubmit: async ({ value }) => {
       const effectiveCustomDepts =
         value.dataScope === DATA_SCOPES.CUSTOM ? value.customDeptIds : [];
@@ -118,7 +100,6 @@ function RoleFormDialogBody({
             fallbackError: tSystem("roles.updateFailed"),
             successMessage: tSystem("roles.updated"),
             invalidateKeys: INVALIDATE_SCOPES.roles,
-            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -140,7 +121,6 @@ function RoleFormDialogBody({
           fallbackError: tSystem("roles.createFailed"),
           successMessage: tSystem("roles.created"),
           invalidateKeys: INVALIDATE_SCOPES.roles,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
@@ -180,160 +160,137 @@ function RoleFormDialogBody({
     });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-2xl"
-      description={tSystem("roles.grantHelp")}
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={tSystem("roles.save")}
-      title={
-        editingRole
-          ? tSystem("roles.editTitle", { name: editingRole.name })
-          : tSystem("roles.create")
-      }
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="code">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("roles.code")}
-              required
-              disabled={Boolean(editingRole)}
-              id="role-code"
-              placeholder={tSystem("roles.codeExample")}
-            />
-          )}
-        </form.Field>
-
-        <form.Field name="name">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("roles.name")}
-              required
-              id="role-name"
-              placeholder={tSystem("roles.nameExample")}
-            />
-          )}
-        </form.Field>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="dataScope">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor="role-datascope">{tSystem("roles.scopeLabel")}</FieldLabel>
-              <Select<DataScope>
-                items={dataScopeItems}
-                onValueChange={(next) => {
-                  if (next) field.handleChange(next);
-                }}
-                value={field.state.value}
-              >
-                <SelectTrigger className="w-full" id="role-datascope">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {dataScopeItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        </form.Field>
-
-        <form.Field name="status">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldTitle id="role-status-label">{tSystem("common.status")}</FieldTitle>
-              <SegmentedControl<"active" | "disabled">
-                aria-labelledby="role-status-label"
-                fullWidth
-                onValueChange={(nextStatus) => {
-                  if (nextStatus) field.handleChange(nextStatus);
-                }}
-                value={field.state.value}
-              >
-                <SegmentedControlIndicator />
-                <SegmentedControlItem value="active">
-                  {tSystem("common.enabled")}
-                </SegmentedControlItem>
-                <SegmentedControlItem value="disabled">
-                  {tSystem("common.disabled")}
-                </SegmentedControlItem>
-              </SegmentedControl>
-            </Field>
-          )}
-        </form.Field>
-      </div>
-
-      <form.Subscribe selector={(state) => state.values.dataScope}>
-        {(dataScope) =>
-          dataScope === DATA_SCOPES.CUSTOM ? (
-            <form.Field name="customDeptIds">
-              {(field) => (
-                <Field className="gap-1.5">
-                  <div className="text-sm font-medium">{tSystem("roles.customDepartments")}</div>
-                  <DeptTreeSelect
-                    mode="multiple"
-                    nodes={deptTreeOptions}
-                    onChange={(next) => field.handleChange(next)}
-                    value={field.state.value}
-                  />
-                </Field>
-              )}
-            </form.Field>
-          ) : null
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-2xl"
+        description={tSystem("roles.grantHelp")}
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={tSystem("roles.save")}
+        title={
+          editingRole
+            ? tSystem("roles.editTitle", { name: editingRole.name })
+            : tSystem("roles.create")
         }
-      </form.Subscribe>
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="code">
+            {(field) => (
+              <field.Text
+                label={tSystem("roles.code")}
+                required
+                disabled={Boolean(editingRole)}
+                id="role-code"
+                placeholder={tSystem("roles.codeExample")}
+              />
+            )}
+          </form.AppField>
 
-      <form.Field name="permCodes">
-        {(field) => {
-          const handleTogglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
-            const affected = collectSubtreeValues(node, (item) => item.code).filter(
-              (itemCode) => isSuperAdmin || heldPermSet.has(itemCode),
-            );
-            field.handleChange((prev) => {
-              const next = new Set(prev);
-              for (const itemCode of affected) {
-                if (checked) {
-                  next.add(itemCode);
-                } else {
-                  next.delete(itemCode);
+          <form.AppField name="name">
+            {(field) => (
+              <field.Text
+                label={tSystem("roles.name")}
+                required
+                id="role-name"
+                placeholder={tSystem("roles.nameExample")}
+              />
+            )}
+          </form.AppField>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="dataScope">
+            {(field) => (
+              <field.Select
+                id="role-datascope"
+                label={tSystem("roles.scopeLabel")}
+                items={dataScopeItems}
+              />
+            )}
+          </form.AppField>
+
+          <form.AppField name="status">
+            {(field) => (
+              <field.Segmented
+                id="role-status"
+                label={tSystem("common.status")}
+                fullWidth
+                items={[
+                  { value: "active", label: tSystem("common.enabled") },
+                  { value: "disabled", label: tSystem("common.disabled") },
+                ]}
+              />
+            )}
+          </form.AppField>
+        </div>
+
+        <form.Subscribe selector={(state) => state.values.dataScope}>
+          {(dataScope) =>
+            dataScope === DATA_SCOPES.CUSTOM ? (
+              <form.AppField name="customDeptIds">
+                {(field) => (
+                  <field.Control group label={tSystem("roles.customDepartments")}>
+                    {() => (
+                      <DeptTreeSelect
+                        mode="multiple"
+                        nodes={deptTreeOptions}
+                        onChange={field.handleChange}
+                        value={field.state.value}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            ) : null
+          }
+        </form.Subscribe>
+
+        <form.AppField name="permCodes">
+          {(field) => {
+            const handleTogglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
+              const affected = collectSubtreeValues(node, (item) => item.code).filter(
+                (itemCode) => isSuperAdmin || heldPermSet.has(itemCode),
+              );
+              field.handleChange((prev) => {
+                const next = new Set(prev);
+                for (const itemCode of affected) {
+                  if (checked) {
+                    next.add(itemCode);
+                  } else {
+                    next.delete(itemCode);
+                  }
                 }
-              }
-              return Array.from(next);
-            });
-          };
+                return Array.from(next);
+              });
+            };
 
-          return (
-            <Field className="gap-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">{tSystem("roles.permissions")}</span>
-                <span className="text-xs text-muted-foreground">
-                  {tSystem("roles.selectedPermissions", { count: field.state.value.length })}
-                </span>
-              </div>
-              <ScrollArea className="max-h-64 rounded-lg border bg-background">
-                <div className="p-2 pe-3">
-                  {renderPermissionNodes(
-                    permissionTree,
-                    0,
-                    field.state.value,
-                    handleTogglePermissionNode,
-                  )}
-                </div>
-              </ScrollArea>
-            </Field>
-          );
-        }}
-      </form.Field>
-    </FormDialog>
+            return (
+              <field.Control
+                group
+                label={tSystem("roles.permissions")}
+                labelAction={
+                  <span className="text-xs text-muted-foreground">
+                    {tSystem("roles.selectedPermissions", { count: field.state.value.length })}
+                  </span>
+                }
+              >
+                {() => (
+                  <ScrollArea className="max-h-64 rounded-lg border bg-background">
+                    <div className="p-2 pe-3">
+                      {renderPermissionNodes(
+                        permissionTree,
+                        0,
+                        field.state.value,
+                        handleTogglePermissionNode,
+                      )}
+                    </div>
+                  </ScrollArea>
+                )}
+              </field.Control>
+            );
+          }}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }

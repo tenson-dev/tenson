@@ -1,23 +1,18 @@
-import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { validationMessage } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldLabel } from "@workspace/ui/components/field";
-import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
-import { FormFieldError } from "../../components/form-field-error";
-import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { createAdminTranslator } from "../../i18n/messages";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { isFieldInvalid } from "../../lib/form";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
 const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
@@ -86,15 +81,13 @@ function LoginPage() {
   // no longer relevant to the translated form.
   const errorMessage = lastError?.locale === locale ? lastError.message : null;
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       username: "",
       password: "",
       captchaToken: "",
     },
-    validators: {
-      onSubmit: loginSchema,
-    },
+    ...formValidation(loginSchema),
     onSubmit: async ({ value }) => {
       setLastError(null);
       await loginAction.run(
@@ -132,108 +125,79 @@ function LoginPage() {
       <section className="rounded-xl border bg-card p-6 shadow-xs">
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
-            <form
-              className="space-y-4"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                void form.handleSubmit();
-              }}
-            >
-              <form.Field name="username">
-                {(field) => (
-                  <TextFormField
-                    field={field}
-                    label={t("username")}
-                    autoComplete="username"
-                    className="h-10"
-                    disabled={isSubmitting}
-                    id="login-username"
-                    placeholder={t("usernamePlaceholder")}
-                    required
-                    type="text"
-                  />
-                )}
-              </form.Field>
+            <form.AppForm>
+              <form.Form className="space-y-4" blocked={isSubmitting}>
+                <form.AppField name="username">
+                  {(field) => (
+                    <field.Text
+                      label={t("username")}
+                      autoComplete="username"
+                      className="h-10"
+                      disabled={isSubmitting}
+                      id="login-username"
+                      placeholder={t("usernamePlaceholder")}
+                      required
+                      type="text"
+                    />
+                  )}
+                </form.AppField>
 
-              <form.Field name="password">
-                {(field) => {
-                  const invalid = isFieldInvalid(field.state.meta);
-                  return (
-                    <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                      <div className="flex items-center justify-between">
-                        <FieldLabel htmlFor="login-password" required>
-                          {t("password")}
-                        </FieldLabel>
+                <form.AppField name="password">
+                  {(field) => (
+                    <field.Password
+                      autoComplete="current-password"
+                      disabled={isSubmitting}
+                      id="login-password"
+                      label={t("password")}
+                      labelAction={
                         <Link
                           className="text-xs font-medium text-primary hover:underline"
                           to="/forgot-password"
                         >
                           {t("forgotLink")}
                         </Link>
-                      </div>
-                      <PasswordInput
-                        aria-invalid={invalid || undefined}
-                        autoComplete="current-password"
-                        disabled={isSubmitting}
-                        inputId="login-password"
-                        name={field.name}
-                        onValueChange={(next) => field.handleChange(next)}
-                        placeholder={t("passwordPlaceholder")}
-                        size="lg"
-                        value={field.state.value}
-                      />
-                      {invalid ? (
-                        <FormFieldError
-                          className="text-xs"
-                          errors={field.state.meta.errors}
-                          value={field.state.value}
-                        />
-                      ) : null}
-                    </Field>
-                  );
-                }}
-              </form.Field>
+                      }
+                      placeholder={t("passwordPlaceholder")}
+                      required
+                      size="lg"
+                    />
+                  )}
+                </form.AppField>
 
-              {turnstileSiteKey ? (
-                <form.Field name="captchaToken">
-                  {(field) => {
-                    const invalid = isFieldInvalid(field.state.meta);
-                    return (
-                      <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                        <TurnstileWidget
-                          onTokenChange={(token) => field.handleChange(token)}
-                          resetNonce={captchaResetNonce}
-                          siteKey={turnstileSiteKey}
-                        />
-                        {invalid ? (
-                          <FormFieldError
-                            className="text-xs"
-                            errors={field.state.meta.errors}
-                            value={field.state.value}
+                {turnstileSiteKey ? (
+                  <form.AppField name="captchaToken">
+                    {(field) => (
+                      <field.Control group>
+                        {() => (
+                          <TurnstileWidget
+                            onTokenChange={field.handleChange}
+                            resetNonce={captchaResetNonce}
+                            siteKey={turnstileSiteKey}
                           />
-                        ) : null}
-                      </Field>
-                    );
-                  }}
-                </form.Field>
-              ) : null}
+                        )}
+                      </field.Control>
+                    )}
+                  </form.AppField>
+                ) : null}
 
-              {errorMessage ? (
-                <div
-                  className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                  role="alert"
-                >
-                  {errorMessage}
-                </div>
-              ) : null}
+                {errorMessage ? (
+                  <div
+                    className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                    role="alert"
+                  >
+                    {errorMessage}
+                  </div>
+                ) : null}
 
-              <Button className="w-full" disabled={isSubmitting} type="submit">
-                {isSubmitting ? t("signingIn") : t("signIn")}
-              </Button>
+                <Button className="w-full" disabled={isSubmitting} type="submit">
+                  {isSubmitting ? t("signingIn") : t("signIn")}
+                </Button>
 
-              <p className="text-center text-xs text-muted-foreground">{t("registrationClosed")}</p>
-            </form>
+                <p className="text-center text-xs text-muted-foreground">
+                  {t("registrationClosed")}
+                </p>
+              </form.Form>
+            </form.AppForm>
           )}
         </form.Subscribe>
       </section>

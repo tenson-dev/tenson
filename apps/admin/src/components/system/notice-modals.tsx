@@ -1,4 +1,3 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import {
@@ -25,20 +24,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
 import { useAdminDateTime } from "../../lib/date";
-import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { DictSelect, DictTag } from "../dict-tag";
-import { FormDialog } from "../form-dialog";
-import { FormFieldError } from "../form-field-error";
 import { QueryErrorAlert } from "../query-error-alert";
-import { TextFormField } from "../text-form-field";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
@@ -78,17 +72,15 @@ export function NoticeFormDialog(props: NoticeFormDialogProps) {
 
 function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       title: editing?.title ?? "",
       noticeType: (editing?.noticeType ?? NOTICE_TYPES.NOTICE) as NoticeType,
       content: (editing?.content ?? EMPTY_RICH_TEXT_DOC) as JSONContent,
     },
-    validators: {
-      onSubmit: noticeFormSchema,
-    },
+    ...formValidation(noticeFormSchema),
     onSubmit: async ({ value }) => {
       const document = validateAndSanitizeRichTextDoc(value.content);
       const body = { title: value.title.trim(), noticeType: value.noticeType, content: document };
@@ -104,7 +96,6 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
             fallbackError: tSystem("notices.updateFailed"),
             successMessage: tSystem("notices.updated"),
             invalidateKeys: INVALIDATE_SCOPES.notices,
-            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -119,86 +110,84 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
           fallbackError: tSystem("notices.draftFailed"),
           successMessage: tSystem("notices.draftCreated"),
           invalidateKeys: INVALIDATE_SCOPES.notices,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-4xl"
-      description={tSystem("notices.editorHelp")}
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={editing ? tSystem("common.saveChanges") : tSystem("notices.saveDraft")}
-      title={editing ? tSystem("notices.edit") : tSystem("notices.draft")}
-    >
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-        <form.Field name="title">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("notices.titleField")}
-              labelClassName="text-xs"
-              required
-              id="notice-title"
-              maxLength={200}
-              placeholder={tSystem("notices.titleExample")}
-            />
-          )}
-        </form.Field>
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-4xl"
+        description={tSystem("notices.editorHelp")}
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={editing ? tSystem("common.saveChanges") : tSystem("notices.saveDraft")}
+        title={editing ? tSystem("notices.edit") : tSystem("notices.draft")}
+      >
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <form.AppField name="title">
+            {(field) => (
+              <field.Text
+                label={tSystem("notices.titleField")}
+                labelClassName="text-xs"
+                required
+                id="notice-title"
+                maxLength={200}
+                placeholder={tSystem("notices.titleExample")}
+              />
+            )}
+          </form.AppField>
 
-        <form.Field name="noticeType">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldLabel className="text-xs" htmlFor="notice-type">
-                {tSystem("notices.type")}
-              </FieldLabel>
-              <DictSelect
-                code={DICT_CODES.NOTICE_TYPE}
+          <form.AppField name="noticeType">
+            {(field) => (
+              <field.Control
                 id="notice-type"
-                onChange={(nextType) => {
-                  if (nextType === NOTICE_TYPES.NOTICE || nextType === NOTICE_TYPES.ANNOUNCEMENT) {
-                    field.handleChange(nextType);
-                  }
-                }}
-                value={field.state.value}
-              />
-            </Field>
-          )}
-        </form.Field>
-      </div>
+                label={tSystem("notices.type")}
+                labelClassName="text-xs"
+              >
+                {(attrs) => (
+                  <DictSelect
+                    {...attrs}
+                    code={DICT_CODES.NOTICE_TYPE}
+                    onChange={(nextType) => {
+                      if (
+                        nextType === NOTICE_TYPES.NOTICE ||
+                        nextType === NOTICE_TYPES.ANNOUNCEMENT
+                      ) {
+                        field.handleChange(nextType);
+                      }
+                    }}
+                    value={field.state.value}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        </div>
 
-      <form.Field name="content">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldTitle className="text-xs" required>
-                {tSystem("notices.content")}
-              </FieldTitle>
-              <RichTextEditor
-                disabled={action.pending}
-                label={tSystem("notices.editorLabel")}
-                onChange={(next) => field.handleChange(next)}
-                placeholder={tSystem("notices.contentPlaceholder")}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError
-                  className="text-xs"
-                  errors={field.state.meta.errors}
+        <form.AppField name="content">
+          {(field) => (
+            <field.Control
+              group
+              required
+              label={tSystem("notices.content")}
+              labelClassName="text-xs"
+            >
+              {() => (
+                <RichTextEditor
+                  disabled={action.pending}
+                  label={tSystem("notices.editorLabel")}
+                  onChange={field.handleChange}
+                  placeholder={tSystem("notices.contentPlaceholder")}
                   value={field.state.value}
                 />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-    </FormDialog>
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 

@@ -1,8 +1,6 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
-import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
@@ -12,71 +10,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { Field, FieldDescription, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { PasswordInput } from "@workspace/ui/components/password-input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { DepartmentFormField } from "../department-form-field";
-import { FormDialog } from "../form-dialog";
-import { FormFieldError } from "../form-field-error";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { QueryErrorAlert } from "../query-error-alert";
-import { TextFormField } from "../text-form-field";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleItem"];
-
-function UserRoleField({
-  roles,
-  label,
-  idPrefix,
-  field,
-}: {
-  roles: readonly AssignableRole[];
-  label: string;
-  idPrefix: string;
-  field: {
-    state: { value: number[] };
-    handleChange: (update: (current: number[]) => number[]) => void;
-  };
-}) {
-  return (
-    <Field className="gap-1.5">
-      <FieldTitle>{label}</FieldTitle>
-      <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-        {roles.map(({ id, name }) => {
-          const checkboxId = `${idPrefix}-${id}`;
-          return (
-            <label
-              className="flex cursor-pointer items-center gap-1.5 text-xs"
-              htmlFor={checkboxId}
-              key={id}
-            >
-              <Checkbox
-                checked={field.state.value.includes(id)}
-                id={checkboxId}
-                onCheckedChange={() =>
-                  field.handleChange((current) =>
-                    current.includes(id)
-                      ? current.filter((roleId) => roleId !== id)
-                      : [...current, id],
-                  )
-                }
-              />
-              <span>{name}</span>
-            </label>
-          );
-        })}
-      </div>
-    </Field>
-  );
-}
 
 const createUserSchema = z.object({
   username: z
@@ -151,9 +96,9 @@ function CreateUserDialogBody({
   onOpenChange,
 }: CreateUserDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       username: "",
       name: "",
@@ -163,9 +108,7 @@ function CreateUserDialogBody({
       deptId: defaultDeptId,
       roleIds: [] as number[],
     },
-    validators: {
-      onSubmit: createUserSchema,
-    },
+    ...formValidation(createUserSchema),
     onSubmit: async ({ value }) => {
       if (value.deptId === null) return;
       const deptId = value.deptId;
@@ -186,149 +129,106 @@ function CreateUserDialogBody({
           fallbackError: tSystem("users.createFailed"),
           successMessage: tSystem("users.created"),
           invalidateKeys: INVALIDATE_SCOPES.users,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-xl"
-      description={tSystem("users.createDescription")}
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={tSystem("common.submitNew")}
-      submitPendingLabel={tSystem("common.creating")}
-      title={tSystem("users.create")}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="username">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("users.loginUsername")}
-              required
-              id="user-create-username"
-              placeholder={tSystem("users.usernameExample")}
-            >
-              <FieldDescription className="text-xs">
-                {tSystem("users.usernameHelp")}
-              </FieldDescription>
-            </TextFormField>
-          )}
-        </form.Field>
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-xl"
+        description={tSystem("users.createDescription")}
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={tSystem("common.submitNew")}
+        submitPendingLabel={tSystem("common.creating")}
+        title={tSystem("users.create")}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="username">
+            {(field) => (
+              <field.Text
+                label={tSystem("users.loginUsername")}
+                required
+                id="user-create-username"
+                placeholder={tSystem("users.usernameExample")}
+                description={tSystem("users.usernameHelp")}
+                descriptionClassName="text-xs"
+              />
+            )}
+          </form.AppField>
 
-        <form.Field name="name">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("users.displayName")}
-              required
-              id="user-create-name"
-              placeholder={tSystem("users.nameExample")}
-            >
-              <FieldDescription className="text-xs">{tSystem("users.nameHelp")}</FieldDescription>
-            </TextFormField>
-          )}
-        </form.Field>
-      </div>
+          <form.AppField name="name">
+            {(field) => (
+              <field.Text
+                label={tSystem("users.displayName")}
+                required
+                id="user-create-name"
+                placeholder={tSystem("users.nameExample")}
+                description={tSystem("users.nameHelp")}
+                descriptionClassName="text-xs"
+              />
+            )}
+          </form.AppField>
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="email">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="email">
+            {(field) => (
+              <field.Text
+                label={tSystem("users.email")}
+                required
+                id="user-create-email"
+                placeholder={tSystem("users.emailExample")}
+                type="email"
+              />
+            )}
+          </form.AppField>
+
+          <form.AppField name="password">
+            {(field) => (
+              <field.Password
+                id="user-create-password"
+                label={tSystem("users.initialPassword")}
+                required
+              />
+            )}
+          </form.AppField>
+        </div>
+
+        <form.AppField name="phone">
           {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("users.email")}
-              required
-              id="user-create-email"
-              placeholder={tSystem("users.emailExample")}
-              type="email"
+            <field.Phone
+              id="user-create-phone"
+              label={tSystem("users.optionalPhone")}
+              placeholder={tSystem("users.phonePlaceholder")}
+              showFlags
             />
           )}
-        </form.Field>
+        </form.AppField>
 
-        <form.Field name="password">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-password" required>
-                  {tSystem("users.initialPassword")}
-                </FieldLabel>
-                <PasswordInput
-                  aria-invalid={invalid || undefined}
-                  autoComplete="new-password"
-                  inputId="user-create-password"
-                  name={field.name}
-                  onValueChange={(next) => field.handleChange(next)}
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FormFieldError
-                    className="text-xs"
-                    errors={field.state.meta.errors}
-                    value={field.state.value}
-                  />
-                ) : null}
-              </Field>
-            );
-          }}
-        </form.Field>
-      </div>
+        <form.AppField name="deptId">
+          {(field) => (
+            <field.Department
+              required
+              label={tSystem("users.assignedDepartment")}
+              nodes={deptTreeOptions}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="phone">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="user-create-phone">{tSystem("users.optionalPhone")}</FieldLabel>
-              <PhoneInput
-                aria-invalid={invalid || undefined}
-                defaultCountry="CN"
-                id="user-create-phone"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onValueChange={(next) => field.handleChange(next ?? "")}
-                placeholder={tSystem("users.phonePlaceholder")}
-                showFlags
-                value={field.state.value || null}
-              />
-              {invalid ? (
-                <FormFieldError
-                  className="text-xs"
-                  errors={field.state.meta.errors}
-                  value={field.state.value}
-                />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-
-      <form.Field name="deptId">
-        {(field) => (
-          <DepartmentFormField
-            field={field}
-            label={tSystem("users.assignedDepartment")}
-            nodes={deptTreeOptions}
-          />
-        )}
-      </form.Field>
-
-      <form.Field name="roleIds">
-        {(field) => (
-          <UserRoleField
-            field={field}
-            idPrefix="user-create-role"
-            label={tSystem("users.rolesMulti")}
-            roles={assignableRoles}
-          />
-        )}
-      </form.Field>
-    </FormDialog>
+        <form.AppField name="roleIds">
+          {(field) => (
+            <field.CheckboxGroup
+              id="user-create-role"
+              label={tSystem("users.rolesMulti")}
+              items={assignableRoles.map((role) => ({ value: role.id, label: role.name }))}
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 
@@ -364,9 +264,9 @@ function EditUserDialogBody({
   onClose: () => void;
 }) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(onClose);
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       name: target.name,
       email: target.email,
@@ -375,9 +275,7 @@ function EditUserDialogBody({
       deptId: target.deptId as number | null,
       roleIds: [...target.roleIds],
     },
-    validators: {
-      onSubmit: editUserSchema,
-    },
+    ...formValidation(editUserSchema),
     onSubmit: async ({ value }) => {
       if (value.deptId === null) return;
       const deptId = value.deptId;
@@ -401,66 +299,68 @@ function EditUserDialogBody({
           fallbackError: tSystem("users.updateFailed"),
           successMessage: tSystem("users.updated"),
           invalidateKeys: INVALIDATE_SCOPES.users,
-          onSuccess: onClose,
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-xl"
-      description={
-        target.username ? tSystem("users.lockedUsername", { username: target.username }) : undefined
-      }
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
-      }}
-      onSubmit={() => form.handleSubmit()}
-      open
-      pending={action.pending}
-      submitLabel={tSystem("common.saveChanges")}
-      title={tSystem("users.editTitle", { name: target.name })}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="name">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("users.displayName")}
-              required
-              id="user-edit-name"
-              placeholder={tSystem("users.nameExample")}
-            />
-          )}
-        </form.Field>
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-xl"
+        description={
+          target.username
+            ? tSystem("users.lockedUsername", { username: target.username })
+            : undefined
+        }
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onClose();
+        }}
+        open
+        submitLabel={tSystem("common.saveChanges")}
+        title={tSystem("users.editTitle", { name: target.name })}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="name">
+            {(field) => (
+              <field.Text
+                label={tSystem("users.displayName")}
+                required
+                id="user-edit-name"
+                placeholder={tSystem("users.nameExample")}
+              />
+            )}
+          </form.AppField>
 
-        <form.Field name="email">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("users.email")}
-              required
-              id="user-edit-email"
-              placeholder={tSystem("users.emailExample")}
-              type="email"
-            />
-          )}
-        </form.Field>
-      </div>
+          <form.AppField name="email">
+            {(field) => (
+              <field.Text
+                label={tSystem("users.email")}
+                required
+                id="user-edit-email"
+                placeholder={tSystem("users.emailExample")}
+                type="email"
+              />
+            )}
+          </form.AppField>
+        </div>
 
-      <form.Subscribe selector={(state) => state.values.clearPhone}>
-        {(clearPhone) => (
-          <form.Field name="phone">
-            {(field) => {
-              const invalid = isFieldInvalid(field.state.meta);
-              return (
-                <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                  <div className="flex items-center justify-between gap-2">
-                    <FieldLabel htmlFor="user-edit-phone">
-                      {tSystem("users.retainPhone")}
-                    </FieldLabel>
-                    {target.phoneMasked ? (
+        <form.Subscribe selector={(state) => state.values.clearPhone}>
+          {(clearPhone) => (
+            <form.AppField name="phone">
+              {(field) => (
+                <field.Phone
+                  id="user-edit-phone"
+                  label={tSystem("users.retainPhone")}
+                  disabled={clearPhone}
+                  placeholder={
+                    target.phoneMasked
+                      ? tSystem("users.replacePhone", { number: target.phoneMasked })
+                      : tSystem("users.phonePlaceholder")
+                  }
+                  showFlags
+                  labelAction={
+                    target.phoneMasked ? (
                       <form.Field name="clearPhone">
                         {(clearField) => (
                           <label
@@ -480,59 +380,35 @@ function EditUserDialogBody({
                           </label>
                         )}
                       </form.Field>
-                    ) : null}
-                  </div>
-                  <PhoneInput
-                    aria-invalid={invalid || undefined}
-                    defaultCountry="CN"
-                    disabled={clearPhone}
-                    id="user-edit-phone"
-                    name={field.name}
-                    onBlur={field.handleBlur}
-                    onValueChange={(next) => field.handleChange(next ?? "")}
-                    placeholder={
-                      target.phoneMasked
-                        ? tSystem("users.replacePhone", { number: target.phoneMasked })
-                        : tSystem("users.phonePlaceholder")
-                    }
-                    showFlags
-                    value={field.state.value || null}
-                  />
-                  {invalid ? (
-                    <FormFieldError
-                      className="text-xs"
-                      errors={field.state.meta.errors}
-                      value={field.state.value}
-                    />
-                  ) : null}
-                </Field>
-              );
-            }}
-          </form.Field>
-        )}
-      </form.Subscribe>
+                    ) : null
+                  }
+                />
+              )}
+            </form.AppField>
+          )}
+        </form.Subscribe>
 
-      <form.Field name="deptId">
-        {(field) => (
-          <DepartmentFormField
-            field={field}
-            label={tSystem("users.updateDepartment")}
-            nodes={deptTreeOptions}
-          />
-        )}
-      </form.Field>
+        <form.AppField name="deptId">
+          {(field) => (
+            <field.Department
+              required
+              label={tSystem("users.updateDepartment")}
+              nodes={deptTreeOptions}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="roleIds">
-        {(field) => (
-          <UserRoleField
-            field={field}
-            idPrefix="user-edit-role"
-            label={tSystem("users.assignRoles")}
-            roles={assignableRoles}
-          />
-        )}
-      </form.Field>
-    </FormDialog>
+        <form.AppField name="roleIds">
+          {(field) => (
+            <field.CheckboxGroup
+              id="user-edit-role"
+              label={tSystem("users.assignRoles")}
+              items={assignableRoles.map((role) => ({ value: role.id, label: role.name }))}
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 
@@ -550,15 +426,13 @@ export function ResetPasswordDialog(props: ResetPasswordDialogProps) {
 
 function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClose: () => void }) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(onClose);
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       newPassword: "",
     },
-    validators: {
-      onSubmit: resetPasswordSchema,
-    },
+    ...formValidation(resetPasswordSchema),
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
@@ -569,53 +443,34 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
         {
           fallbackError: tSystem("users.resetFailed"),
           successMessage: tSystem("users.passwordReset", { name: target.name }),
-          onSuccess: onClose,
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-md"
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
-      }}
-      onSubmit={() => form.handleSubmit()}
-      open
-      pending={action.pending}
-      submitLabel={tSystem("users.resetConfirm")}
-      submitPendingLabel={tSystem("common.submitting")}
-      title={tSystem("users.resetTitle", { name: target.name })}
-    >
-      <form.Field name="newPassword">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="user-reset-password" required>
-                {tSystem("users.newPassword")}
-              </FieldLabel>
-              <PasswordInput
-                aria-invalid={invalid || undefined}
-                autoComplete="new-password"
-                inputId="user-reset-password"
-                name={field.name}
-                onValueChange={(next) => field.handleChange(next)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError
-                  className="text-xs"
-                  errors={field.state.meta.errors}
-                  value={field.state.value}
-                />
-              ) : null}
-            </Field>
-          );
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-md"
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onClose();
         }}
-      </form.Field>
-    </FormDialog>
+        open
+        submitLabel={tSystem("users.resetConfirm")}
+        submitPendingLabel={tSystem("common.submitting")}
+        title={tSystem("users.resetTitle", { name: target.name })}
+      >
+        <form.AppField name="newPassword">
+          {(field) => (
+            <field.Password
+              id="user-reset-password"
+              label={tSystem("users.newPassword")}
+              required
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 

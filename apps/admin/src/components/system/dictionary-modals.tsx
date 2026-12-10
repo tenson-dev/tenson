@@ -1,4 +1,3 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   DICT_CODES,
@@ -9,25 +8,9 @@ import {
 import { ENTITY_TRANSLATION_LOCALES } from "@workspace/shared/i18n";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { NumberInput } from "@workspace/ui/components/number-input";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select";
-import { Textarea } from "@workspace/ui/components/textarea";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
 import { getDictionaryText } from "../../lib/dict";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import {
@@ -35,8 +18,7 @@ import {
   INTEGER_NUMBER_FORMAT,
   normalizeSortOrder,
 } from "../../lib/sort-order";
-import { FormDialog } from "../form-dialog";
-import { TextFormField } from "../text-form-field";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type DictTypeItem = ApiComponents["schemas"]["DictTypeItem"];
 export type DictDataItem = ApiComponents["schemas"]["DictDataItem"];
@@ -121,11 +103,11 @@ export function DictTypeFormDialog(props: DictTypeFormDialogProps) {
 
 function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
   const locale = useLocale();
   const tTranslations = useTranslations("dictionaryTranslations");
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       code: editing?.code ?? "",
       name: editing?.name ?? "",
@@ -136,9 +118,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       status: (editing?.status ?? "active") as "active" | "disabled",
       remark: editing?.remark ?? "",
     },
-    validators: {
-      onSubmit: dictTypeSchema,
-    },
+    ...formValidation(dictTypeSchema),
     onSubmit: async ({ value }) => {
       const translations = changedTranslations(value.translations, editing?.translations);
       if (editing) {
@@ -157,7 +137,6 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
             fallbackError: tSystem("dictionaries.updateFailed"),
             successMessage: tSystem("dictionaries.updated"),
             invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
-            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -178,117 +157,102 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
           fallbackError: tSystem("dictionaries.createFailed"),
           successMessage: tSystem("dictionaries.created"),
           invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      description={tSystem.rich("dictionaries.codeHelp", {
-        value: DICT_CODES.COMMON_STATUS,
-        code: (chunks) => <code>{chunks}</code>,
-      })}
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={tSystem("dictionaries.save")}
-      title={
-        editing
-          ? tSystem("dictionaries.editTitle", {
-              name: getDictionaryText(editing.name, editing.translations, locale),
-            })
-          : tSystem("dictionaries.create")
-      }
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="code">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("dictionaries.code")}
-              required
-              className="font-mono"
-              disabled={Boolean(editing)}
-              id="dict-type-code"
-              maxLength={64}
-              placeholder={tSystem("dictionaries.codeExample")}
-            />
-          )}
-        </form.Field>
-
-        <form.Field name="name">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tTranslations("defaultName")}
-              required
-              id="dict-type-name"
-              maxLength={100}
-              placeholder={tSystem("dictionaries.nameExample")}
-            />
-          )}
-        </form.Field>
-      </div>
-
-      <div className="space-y-2">
+    <form.AppForm>
+      <form.Dialog
+        description={tSystem.rich("dictionaries.codeHelp", {
+          value: DICT_CODES.COMMON_STATUS,
+          code: (chunks) => <code>{chunks}</code>,
+        })}
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={tSystem("dictionaries.save")}
+        title={
+          editing
+            ? tSystem("dictionaries.editTitle", {
+                name: getDictionaryText(editing.name, editing.translations, locale),
+              })
+            : tSystem("dictionaries.create")
+        }
+      >
         <div className="grid gap-3 sm:grid-cols-2">
-          {ENTITY_TRANSLATION_LOCALES.map((translationLocale) => (
-            <form.Field key={translationLocale} name={`translations.${translationLocale}`}>
-              {(field) => (
-                <TextFormField
-                  field={field}
-                  id={`dict-type-translation-${translationLocale}`}
-                  label={tTranslations(
-                    translationLocale === "en-US" ? "englishName" : "japaneseName",
-                  )}
-                  maxLength={100}
-                />
-              )}
-            </form.Field>
-          ))}
+          <form.AppField name="code">
+            {(field) => (
+              <field.Text
+                label={tSystem("dictionaries.code")}
+                required
+                className="font-mono"
+                disabled={Boolean(editing)}
+                id="dict-type-code"
+                maxLength={64}
+                placeholder={tSystem("dictionaries.codeExample")}
+              />
+            )}
+          </form.AppField>
+
+          <form.AppField name="name">
+            {(field) => (
+              <field.Text
+                label={tTranslations("defaultName")}
+                required
+                id="dict-type-name"
+                maxLength={100}
+                placeholder={tSystem("dictionaries.nameExample")}
+              />
+            )}
+          </form.AppField>
         </div>
-        <p className="text-xs text-muted-foreground">{tTranslations("optionalHint")}</p>
-      </div>
 
-      <form.Field name="status">
-        {(field) => (
-          <Field className="gap-1.5">
-            <FieldTitle id="dict-type-status-label">{tSystem("common.status")}</FieldTitle>
-            <SegmentedControl<"active" | "disabled">
-              aria-labelledby="dict-type-status-label"
+        <div className="space-y-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {ENTITY_TRANSLATION_LOCALES.map((translationLocale) => (
+              <form.AppField key={translationLocale} name={`translations.${translationLocale}`}>
+                {(field) => (
+                  <field.Text
+                    id={`dict-type-translation-${translationLocale}`}
+                    label={tTranslations(
+                      translationLocale === "en-US" ? "englishName" : "japaneseName",
+                    )}
+                    maxLength={100}
+                  />
+                )}
+              </form.AppField>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{tTranslations("optionalHint")}</p>
+        </div>
+
+        <form.AppField name="status">
+          {(field) => (
+            <field.Segmented
+              id="dict-type-status"
+              label={tSystem("common.status")}
               fullWidth
-              onValueChange={(next) => {
-                if (next) field.handleChange(next);
-              }}
-              value={field.state.value}
-            >
-              <SegmentedControlIndicator />
-              {STATUS_OPTIONS.map((item) => (
-                <SegmentedControlItem key={item.value} value={item.value}>
-                  {tSystem(item.labelKey)}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-          </Field>
-        )}
-      </form.Field>
+              items={STATUS_OPTIONS.map((item) => ({
+                value: item.value,
+                label: tSystem(item.labelKey),
+              }))}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="remark">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("common.notes")}
-            control={Textarea}
-            className="min-h-20 px-3 py-2"
-            id="dict-type-remark"
-            placeholder={tSystem("dictionaries.notesPlaceholder")}
-          />
-        )}
-      </form.Field>
-    </FormDialog>
+        <form.AppField name="remark">
+          {(field) => (
+            <field.Textarea
+              label={tSystem("common.notes")}
+              className="min-h-20 px-3 py-2"
+              id="dict-type-remark"
+              placeholder={tSystem("dictionaries.notesPlaceholder")}
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 
@@ -328,11 +292,11 @@ function DictItemFormDialogBody({
     value,
     label: tSystem(TAG_VARIANT_LABEL_KEYS[value]),
   }));
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
   const locale = useLocale();
   const tTranslations = useTranslations("dictionaryTranslations");
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       label: editing?.label ?? "",
       translations: {
@@ -346,9 +310,7 @@ function DictItemFormDialogBody({
       status: (editing?.status ?? "active") as "active" | "disabled",
       remark: editing?.remark ?? "",
     },
-    validators: {
-      onSubmit: dictItemSchema,
-    },
+    ...formValidation(dictItemSchema),
     onSubmit: async ({ value }) => {
       const body = {
         label: value.label.trim(),
@@ -372,7 +334,6 @@ function DictItemFormDialogBody({
             fallbackError: tSystem("dictionaries.updateItemFailed"),
             successMessage: tSystem("dictionaries.itemUpdated"),
             invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
-            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -388,199 +349,165 @@ function DictItemFormDialogBody({
           fallbackError: tSystem("dictionaries.createItemFailed"),
           successMessage: tSystem("dictionaries.itemCreated"),
           invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      description={tSystem.rich("dictionaries.itemDescription", {
-        name: getDictionaryText(dictType.name, dictType.translations, locale),
-        value: dictType.code,
-        code: (chunks) => <code>{chunks}</code>,
-      })}
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={tSystem("dictionaries.saveItem")}
-      title={
-        editing
-          ? tSystem("dictionaries.editItemTitle", {
-              label: getDictionaryText(editing.label, editing.translations, locale),
-            })
-          : tSystem("dictionaries.createItem")
-      }
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="label">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tTranslations("defaultLabel")}
-              required
-              id="dict-item-label"
-              maxLength={100}
-              placeholder={tSystem("dictionaries.labelExample")}
-            />
-          )}
-        </form.Field>
-
-        <form.Field name="value">
-          {(field) => (
-            <TextFormField
-              field={field}
-              label={tSystem("dictionaries.value")}
-              required
-              className="font-mono"
-              id="dict-item-value"
-              placeholder={tSystem("dictionaries.valueExample")}
-            />
-          )}
-        </form.Field>
-      </div>
-
-      <div className="space-y-2">
+    <form.AppForm>
+      <form.Dialog
+        description={tSystem.rich("dictionaries.itemDescription", {
+          name: getDictionaryText(dictType.name, dictType.translations, locale),
+          value: dictType.code,
+          code: (chunks) => <code>{chunks}</code>,
+        })}
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={tSystem("dictionaries.saveItem")}
+        title={
+          editing
+            ? tSystem("dictionaries.editItemTitle", {
+                label: getDictionaryText(editing.label, editing.translations, locale),
+              })
+            : tSystem("dictionaries.createItem")
+        }
+      >
         <div className="grid gap-3 sm:grid-cols-2">
-          {ENTITY_TRANSLATION_LOCALES.map((translationLocale) => (
-            <form.Field key={translationLocale} name={`translations.${translationLocale}`}>
-              {(field) => (
-                <TextFormField
-                  field={field}
-                  id={`dict-item-translation-${translationLocale}`}
-                  label={tTranslations(
-                    translationLocale === "en-US" ? "englishLabel" : "japaneseLabel",
-                  )}
-                  maxLength={100}
-                />
-              )}
-            </form.Field>
-          ))}
+          <form.AppField name="label">
+            {(field) => (
+              <field.Text
+                label={tTranslations("defaultLabel")}
+                required
+                id="dict-item-label"
+                maxLength={100}
+                placeholder={tSystem("dictionaries.labelExample")}
+              />
+            )}
+          </form.AppField>
+
+          <form.AppField name="value">
+            {(field) => (
+              <field.Text
+                label={tSystem("dictionaries.value")}
+                required
+                className="font-mono"
+                id="dict-item-value"
+                placeholder={tSystem("dictionaries.valueExample")}
+              />
+            )}
+          </form.AppField>
         </div>
-        <p className="text-xs text-muted-foreground">{tTranslations("optionalHint")}</p>
-      </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <form.Field name="tagVariant">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-variant">
-                {tSystem("dictionaries.tagStyle")}
-              </FieldLabel>
-              <Select<DictTagVariant>
+        <div className="space-y-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {ENTITY_TRANSLATION_LOCALES.map((translationLocale) => (
+              <form.AppField key={translationLocale} name={`translations.${translationLocale}`}>
+                {(field) => (
+                  <field.Text
+                    id={`dict-item-translation-${translationLocale}`}
+                    label={tTranslations(
+                      translationLocale === "en-US" ? "englishLabel" : "japaneseLabel",
+                    )}
+                    maxLength={100}
+                  />
+                )}
+              </form.AppField>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{tTranslations("optionalHint")}</p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="tagVariant">
+            {(field) => (
+              <field.Select
+                id="dict-item-variant"
+                label={tSystem("dictionaries.tagStyle")}
                 items={tagVariantItems}
-                onValueChange={(next) => {
-                  if (next) field.handleChange(next);
-                }}
-                value={field.state.value}
-              >
-                <SelectTrigger className="w-full" id="dict-item-variant">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {tagVariantItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        </form.Field>
+              />
+            )}
+          </form.AppField>
 
-        <form.Subscribe
-          selector={(state) => ({
-            label: getDictionaryText(state.values.label, state.values.translations, locale),
-            tagVariant: state.values.tagVariant,
-          })}
-        >
-          {({ label, tagVariant }) => (
-            <div className="space-y-1.5">
-              <div className="text-sm font-medium">{tSystem("dictionaries.livePreview")}</div>
-              <div className="flex h-9 items-center rounded-lg border bg-muted/30 px-3">
-                <DictBadge variant={tagVariant}>
-                  {label.trim() || tSystem("dictionaries.previewSample")}
-                </DictBadge>
+          <form.Subscribe
+            selector={(state) => ({
+              label: getDictionaryText(state.values.label, state.values.translations, locale),
+              tagVariant: state.values.tagVariant,
+            })}
+          >
+            {({ label, tagVariant }) => (
+              <div className="space-y-1.5">
+                <div className="text-sm font-medium">{tSystem("dictionaries.livePreview")}</div>
+                <div className="flex h-9 items-center rounded-lg border bg-muted/30 px-3">
+                  <DictBadge variant={tagVariant}>
+                    {label.trim() || tSystem("dictionaries.previewSample")}
+                  </DictBadge>
+                </div>
               </div>
-            </div>
-          )}
-        </form.Subscribe>
-      </div>
+            )}
+          </form.Subscribe>
+        </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <form.Field name="sortOrder">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-sort">{tSystem("common.sortValue")}</FieldLabel>
-              <NumberInput
+        <div className="grid gap-3 sm:grid-cols-3">
+          <form.AppField name="sortOrder">
+            {(field) => (
+              <field.Number
+                label={tSystem("common.sortValue")}
                 controls="stacked"
                 format={INTEGER_NUMBER_FORMAT}
-                inputId="dict-item-sort"
+                id="dict-item-sort"
                 max={DICT_ITEM_SORT_ORDER_MAX}
                 min={0}
-                onValueChange={(next) => field.handleChange(next)}
                 smallStep={1}
-                value={field.state.value}
               />
-            </Field>
-          )}
-        </form.Field>
+            )}
+          </form.AppField>
 
-        <form.Field name="status">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldTitle id="dict-item-status-label">{tSystem("common.status")}</FieldTitle>
-              <SegmentedControl<"active" | "disabled">
-                aria-labelledby="dict-item-status-label"
+          <form.AppField name="status">
+            {(field) => (
+              <field.Segmented
+                id="dict-item-status"
+                label={tSystem("common.status")}
                 fullWidth
-                onValueChange={(next) => {
-                  if (next) field.handleChange(next);
-                }}
-                value={field.state.value}
-              >
-                <SegmentedControlIndicator />
-                {STATUS_OPTIONS.map((item) => (
-                  <SegmentedControlItem key={item.value} value={item.value}>
-                    {tSystem(item.labelKey)}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            </Field>
-          )}
-        </form.Field>
+                items={STATUS_OPTIONS.map((item) => ({
+                  value: item.value,
+                  label: tSystem(item.labelKey),
+                }))}
+              />
+            )}
+          </form.AppField>
 
-        <form.Field name="isDefault">
+          <form.AppField name="isDefault">
+            {(field) => (
+              <field.Control id="dict-item-default" fieldClassName="justify-end pb-2">
+                {(attrs) => (
+                  <label
+                    className="flex cursor-pointer items-center gap-2 text-sm"
+                    htmlFor={attrs.id}
+                  >
+                    <Checkbox
+                      {...attrs}
+                      checked={field.state.value}
+                      onCheckedChange={(checked) => field.handleChange(checked === true)}
+                    />
+                    <span>{tSystem("dictionaries.setDefault")}</span>
+                  </label>
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        </div>
+
+        <form.AppField name="remark">
           {(field) => (
-            <div className="flex items-end pb-2">
-              <label
-                className="flex cursor-pointer items-center gap-2 text-sm"
-                htmlFor="dict-item-default"
-              >
-                <Checkbox
-                  checked={field.state.value}
-                  id="dict-item-default"
-                  onCheckedChange={(checked) => field.handleChange(checked === true)}
-                />
-                <span>{tSystem("dictionaries.setDefault")}</span>
-              </label>
-            </div>
+            <field.Text
+              label={tSystem("common.notes")}
+              id="dict-item-remark"
+              placeholder={tSystem("common.optionalNotes")}
+            />
           )}
-        </form.Field>
-      </div>
-
-      <form.Field name="remark">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("common.notes")}
-            id="dict-item-remark"
-            placeholder={tSystem("common.optionalNotes")}
-          />
-        )}
-      </form.Field>
-    </FormDialog>
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
