@@ -1,6 +1,6 @@
 # Spec: 移除 Better Auth 并构建原生 Cookie Session + Argon2id 认证层（Native Cookie Session AuthN）
 
-Status: ready-for-agent
+Status: resolved
 Depends on: 02-auth-and-session-governance, 05-audit-logs-and-api-security, 06-realtime-sse-and-monitor, 07-async-jobs-and-scheduler, 09-observability-scaffolding-and-delivery, unified-hono-auth-boundary, account-center-and-security, log-retention-cleanup
 Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0009, ADR-0011
 

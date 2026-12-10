@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `apps/api` 按角色环境解析器（API、Worker、Seed）将 `BETTER_AUTH_SECRET` 替换为 `AUTH_SECRET`（保持至少 32 字符校验及生产环境禁止示例占位值约束），移除 `BETTER_AUTH_URL`
-- [ ] 可信来源列表统一由 `APP_URL` 与可选逗号分隔的 `TRUSTED_ORIGINS`（合法 URL 校验与去重）推导并接入认证路由来源校验与当前认证启动参数
-- [ ] 同步更新本地示例环境配置、生产 Compose 配置、CI 环境变量与 `apps/api` 测试夹具/优雅停机测试，不再依赖 `BETTER_AUTH_SECRET` 或 `BETTER_AUTH_URL`
-- [ ] 共享日志与 Sentry 敏感字段脱敏清单将 `BETTER_AUTH_SECRET` 替换为 `AUTH_SECRET`，并补充单测验证新会话 Cookie（`sid` / `__Host-sid`）在请求头与错误上报中同样被严格脱敏
-- [ ] 环境解析测试、脱敏单元测试、受影响集成测试与 `pnpm check` 全部通过
+- [x] `apps/api` 按角色环境解析器（API、Worker、Seed）将 `BETTER_AUTH_SECRET` 替换为 `AUTH_SECRET`（保持至少 32 字符校验及生产环境禁止示例占位值约束），移除 `BETTER_AUTH_URL`
+- [x] 可信来源列表统一由 `APP_URL` 与可选逗号分隔的 `TRUSTED_ORIGINS`（合法 URL 校验与去重）推导并接入认证路由来源校验与当前认证启动参数
+- [x] 同步更新本地示例环境配置、生产 Compose 配置、CI 环境变量与 `apps/api` 测试夹具/优雅停机测试，不再依赖 `BETTER_AUTH_SECRET` 或 `BETTER_AUTH_URL`
+- [x] 共享日志与 Sentry 敏感字段脱敏清单将 `BETTER_AUTH_SECRET` 替换为 `AUTH_SECRET`，并补充单测验证新会话 Cookie（`sid` / `__Host-sid`）在请求头与错误上报中同样被严格脱敏
+- [x] 环境解析测试、脱敏单元测试、受影响集成测试与 `pnpm check` 全部通过
