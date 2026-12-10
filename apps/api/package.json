@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "dev:e2e": "tsx src/test-utils/start-e2e-api.ts",
     "dev:worker": "tsx watch src/worker.ts",
     "start": "node --conditions=production --enable-source-maps dist/index.js",
     "worker": "node --conditions=production --enable-source-maps dist/worker.js",
@@ -39,6 +40,7 @@
     "@workspace/auth": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/shared": "workspace:*",
+    "bowser": "2.15.1",
     "bullmq": "^6.7.12",
     "content-disposition": "catalog:",
     "cron-parser": "^5.10.7",

@@ -1,4 +1,4 @@
-import { redactSensitiveText } from "@workspace/shared";
+import { REDACTED_VALUE, redactSensitiveText } from "@workspace/shared";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
 import { z } from "zod";
@@ -17,6 +17,8 @@ export interface MailMessage {
   readonly subject: string;
   readonly text: string;
   readonly html?: string;
+  /** Do not write the message body to structured logs, including when no transport is configured. */
+  readonly sensitiveContent?: boolean;
   /** Optional structured domain context attached to degraded or error log records. */
   readonly context?: Record<string, unknown>;
 }
@@ -132,7 +134,7 @@ function emitDegradedMailLog(params: {
     reason,
     to: [...message.to],
     subject: redactSensitiveText(message.subject),
-    text: redactSensitiveText(message.text),
+    text: message.sensitiveContent ? REDACTED_VALUE : redactSensitiveText(message.text),
   });
   return {
     delivered: false,

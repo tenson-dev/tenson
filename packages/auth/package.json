@@ -21,6 +21,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@better-auth/core": "catalog:",
     "@workspace/db": "workspace:*",
     "better-auth": "catalog:",
     "ioredis": "catalog:",

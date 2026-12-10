@@ -135,7 +135,9 @@ export function validateUploadFileMeta(input: {
   }
 
   const normalizedMimeType = input.mimeType.trim().toLowerCase().split(";")[0]?.trim() ?? "";
-  const allowedExts = allowlist[normalizedMimeType];
+  const allowedExts = Object.hasOwn(allowlist, normalizedMimeType)
+    ? allowlist[normalizedMimeType]
+    : undefined;
   if (!allowedExts) {
     return { ok: false, reason: `不支持的文件 MIME 类型：${input.mimeType || "未知"}` };
   }

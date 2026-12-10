@@ -59,6 +59,14 @@ export const INVALIDATE_SCOPES = {
   ],
   jobLogs: [["get", "/api/monitor/job-logs"]],
   online: [["get", "/api/monitor/online"]],
+  meProfile: [
+    ["get", "/api/me"],
+    ["get", "/api/users"],
+  ],
+  meSessions: [
+    ["get", "/api/me/sessions"],
+    ["get", "/api/monitor/online"],
+  ],
   cache: [
     ["get", "/api/monitor/cache/overview"],
     ["get", "/api/monitor/cache/keys"],

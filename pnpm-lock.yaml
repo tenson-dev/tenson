@@ -15,6 +15,9 @@ catalogs:
     '@aws-sdk/s3-request-presigner':
       specifier: ^3.1185.0
       version: 3.1185.0
+    '@better-auth/core':
+      specifier: 1.7.29
+      version: 1.7.29
     '@hugeicons/core-free-icons':
       specifier: ^4.4.0
       version: 4.4.0
@@ -330,6 +333,9 @@ importers:
       '@workspace/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      bowser:
+        specifier: 2.15.1
+        version: 2.15.1
       bullmq:
         specifier: ^6.7.12
         version: 6.7.12(ioredis@6.1.1(supports-color@10.2.2))(pg@8.23.1)
@@ -504,6 +510,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@better-auth/core':
+        specifier: 'catalog:'
+        version: 1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.19)(kysely@0.29.9)(nanostores@1.5.5)
       '@workspace/db':
         specifier: workspace:*
         version: link:../db

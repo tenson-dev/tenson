@@ -1,5 +1,6 @@
 import { User02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Link } from "@tanstack/react-router";
 import type { ColorSchemeValue } from "@ui-sdk/core";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { Button } from "@workspace/ui/components/button";
@@ -76,6 +77,10 @@ export function UserMenu({
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem render={<Link to="/account" />}>
+            <HugeiconsIcon aria-hidden icon={User02Icon} strokeWidth={2} />
+            个人中心
+          </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>外观</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>

@@ -8,7 +8,7 @@ icon: KeyRound
 
 ## 为什么采用纯 HttpOnly Session Cookie + Redis
 
-- **关闭 `cookieCache`（零吊销窗口）**：所有会话状态经由 Better Auth 的 Redis `secondaryStorage` 实时校验。一旦管理员禁用某位 **User**（复用 Better Auth 原生 `user.banned` 字段）或吊销指定 **Session**，目标客户端在下一次请求即被拦截，不存在 JWT 过期窗口或本地缓存延迟。
+- **关闭 `cookieCache`（零吊销窗口）**。Better Auth 使用 Redis 保存会话缓存。服务端以 PostgreSQL 中的 **Session** 和 **User** 状态决定是否放行请求，并返回最新用户资料。
 - **不把权限塞进 Cookie**：Session 仅标识当前认证主体（及可选的 `impersonatedBy` 操作者），避免超过浏览器 4 KB Cookie 限制，并允许在不踢出用户的情况下热更新角色权限。
 - **单一启用/禁用状态源**：系统不维护平行的自定义用户状态列，统一以 `user.banned` 作为启用/禁用真相源，确保禁用操作与会话吊销天然一致。
 
@@ -34,3 +34,9 @@ icon: KeyRound
 - **越权范围校验**：被模拟目标用户必须处于当前操作者允许的 **Data Scope** 之内，且禁止在已处于模拟状态的会话中发起嵌套模拟。
 - **独立退出逃生通道**：退出模拟登录使用专用接口 `POST /api/sessions/stop-impersonating`（绑定 `impersonationEscapeGuard`），即使被模拟用户本身没有任何后台管理权限，操作者也能随时安全恢复原始 **Session**。
 - **操作者上下文追踪**：模拟会话的 `session.impersonatedBy` 实时记录真实发起操作者并透传至当前会话接口与后台顶栏横幅，为后续审计日志模块（`sys_audit_logs`）提供完整的双主体溯源依据。
+
+## 个人中心与安全设置
+
+已登录用户可从顶部用户菜单进入「个人中心」，更新姓名和手机号、修改密码，或从「登录设备」退出其他会话。手机号在页面上以脱敏形式显示。修改密码默认退出其他设备并保留当前设备。模拟登录期间仅可查看设置，自助写操作由 API 拒绝。
+
+登录页的「忘记密码？」通过绑定邮箱申请重置。邮件发送使用现有 SMTP 或 Resend 配置，链接根据 `APP_URL` 生成，有效期为 30 分钟且只能使用一次。重置成功后，用户的既有会话立即失效。未配置邮件服务时，系统只记录不含链接和凭证的发送日志。

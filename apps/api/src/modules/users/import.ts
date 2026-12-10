@@ -6,6 +6,8 @@ import {
   type AuthzSnapshot,
   DICT_CODES,
   FILE_BIZ_TYPES,
+  nameFieldSchema,
+  optionalPhoneInputSchema,
   SUPER_ADMIN_ROLE_CODE,
   type UserImportRowError,
 } from "@workspace/shared";
@@ -37,8 +39,6 @@ import type { FileDownloadUrlResponseDto } from "../storage/schema";
 import {
   createUserPhoneField,
   emailFieldSchema,
-  nameFieldSchema,
-  optionalPhoneInputSchema,
   passwordFieldSchema,
   usernameFieldSchema,
 } from "./schema";

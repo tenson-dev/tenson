@@ -5,7 +5,7 @@ import type { MiddlewareHandler } from "hono";
 import type { Redis } from "ioredis";
 
 import { type AuditRouteOptions, createAuditMiddlewareFactory } from "../middlewares/audit";
-import { createAuthMiddleware } from "../middlewares/auth";
+import { blockImpersonation, createAuthMiddleware } from "../middlewares/auth";
 import { createIdempotencyMiddleware } from "../middlewares/idempotency";
 import { requirePermission, requireSuperAdmin } from "../middlewares/permission";
 import {
@@ -27,7 +27,7 @@ import type { FileStorageService, ObjectStorageClient } from "../modules/storage
 import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
 import { apiErrorResponseSchema, type AppBindings } from "./openapi";
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409;
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429;
 
 const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   400: "Validation or domain rule error",
@@ -35,6 +35,7 @@ const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   403: "Forbidden",
   404: "Resource not found",
   409: "Conflict",
+  429: "Too many requests",
 };
 
 type ErrorResponseEntry = {
@@ -72,6 +73,7 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Allow an active Impersonation Session to escape even if the target User is disabled. */
   allowImpersonationEscape?: boolean;
+  blockImpersonation?: boolean;
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
@@ -83,9 +85,10 @@ export interface ApiRuntime extends BackgroundRuntime {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
+  publicSensitiveRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session auth -> tiered rate limit -> optional Super Admin / Permission -> atomic Idempotency -> optional Audit Log`.
+   * `Session auth -> optional Impersonation guard -> rate limit -> permissions -> Idempotency -> Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
@@ -172,11 +175,16 @@ export function createApiRuntime(deps: {
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
+    publicSensitiveRateLimit: sensitiveRateLimitMiddleware,
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
-        resolveRateLimit(policy.rateTier),
       ];
+
+      if (policy.blockImpersonation) {
+        middlewares.push(blockImpersonation);
+      }
+      middlewares.push(resolveRateLimit(policy.rateTier));
 
       if (policy.superAdminOnly) {
         middlewares.push(requireSuperAdmin());

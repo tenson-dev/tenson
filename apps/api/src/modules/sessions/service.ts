@@ -1,15 +1,24 @@
-import { APIError, type AuthInstance, REDIS_AUTH_PREFIX } from "@workspace/auth/server";
+import {
+  APIError,
+  type AuthInstance,
+  invalidateRevokedSessionCache,
+  REDIS_AUTH_PREFIX,
+  withAuthTransaction,
+} from "@workspace/auth/server";
 import { type Database, type DbSelectable, schema } from "@workspace/db";
 import {
+  ERROR_CODES,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
   type SessionRevokeReason,
 } from "@workspace/shared";
-import { and, eq, gt, inArray, or } from "drizzle-orm";
+import Bowser from "bowser";
+import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
+import { recordAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
 
 export interface CreateManagedUserInput {
@@ -65,6 +74,11 @@ export interface RevokeUserSessionsInput {
 
 export interface RevokeUserSessionsResult {
   revokedImpersonationCount: number;
+}
+
+interface OwnSessionScope {
+  userId: string;
+  sessionId: string;
 }
 
 interface CapturedSessionForPurge {
@@ -129,6 +143,68 @@ export function createSessionGovernanceService(
   redis: Redis,
   eventHub: RealtimeEventHub,
 ) {
+  function ownActiveSessions(userId: string) {
+    return and(eq(schema.session.userId, userId), gt(schema.session.expiresAt, new Date()));
+  }
+
+  async function publishSessionRevocation(input: {
+    sessionId: string;
+    userId: string;
+    reason: SessionRevokeReason;
+    message: string;
+  }) {
+    await eventHub.publishToSession(input.sessionId, {
+      type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
+      payload: { ...input, revokedAt: new Date().toISOString() },
+    });
+  }
+
+  function deleteOwnSessions(
+    source: Pick<Database, "delete">,
+    actor: OwnSessionScope,
+    targetId?: string,
+  ) {
+    return source
+      .delete(schema.session)
+      .where(
+        and(
+          ownActiveSessions(actor.userId),
+          ne(schema.session.id, actor.sessionId),
+          targetId ? eq(schema.session.id, targetId) : undefined,
+        ),
+      )
+      .returning({ id: schema.session.id, token: schema.session.token });
+  }
+
+  async function finishOwnSessionRevocation(
+    actor: OwnSessionScope,
+    rows: Awaited<ReturnType<typeof deleteOwnSessions>>,
+    reason: SessionRevokeReason,
+    message: string,
+  ) {
+    await invalidateRevokedSessionCache(
+      redis,
+      rows.map(({ token }) => token),
+    ).catch((error) => {
+      // PostgreSQL already committed. A Redis outage cannot restore Session admission.
+      logger.error(
+        { userId: actor.userId, count: rows.length, errorName: error.name },
+        "Could not invalidate revoked Session cache",
+      );
+    });
+    await Promise.all(
+      rows.map(({ id }) =>
+        publishSessionRevocation({
+          sessionId: id,
+          userId: actor.userId,
+          reason,
+          message,
+        }),
+      ),
+    );
+    return { revokedCount: rows.length };
+  }
+
   /**
    * Queries and revokes any active Impersonation Sessions initiated by `operatorUserId` in one
    * pass so banning or kicking an operator terminates Sessions they are impersonating and returns
@@ -195,6 +271,150 @@ export function createSessionGovernanceService(
   }
 
   return {
+    async listOwnActiveSessions(actor: OwnSessionScope) {
+      const rows = await db
+        .select({
+          id: schema.session.id,
+          ipAddress: schema.session.ipAddress,
+          userAgent: schema.session.userAgent,
+          createdAt: schema.session.createdAt,
+          expiresAt: schema.session.expiresAt,
+        })
+        .from(schema.session)
+        .where(and(ownActiveSessions(actor.userId), isNull(schema.session.impersonatedBy)))
+        .orderBy(desc(schema.session.updatedAt), desc(schema.session.createdAt));
+
+      return rows.map(({ createdAt, expiresAt, ...row }) => {
+        const device = row.userAgent ? Bowser.parse(row.userAgent) : null;
+        return {
+          ...row,
+          isCurrent: row.id === actor.sessionId,
+          browser: device?.browser.name ?? null,
+          operatingSystem: device?.os.name ?? null,
+          createdAt: createdAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+        };
+      });
+    },
+
+    async revokeOwnSessions(
+      actor: OwnSessionScope,
+      options: { targetId?: string; message: string },
+    ) {
+      if (options.targetId === actor.sessionId) {
+        throw DomainError.badRequest("请使用退出登录结束当前会话");
+      }
+      const rows = await deleteOwnSessions(db, actor, options.targetId);
+      if (options.targetId && rows.length === 0) {
+        throw DomainError.notFound("在线会话不存在或已过期");
+      }
+      recordAuditDiff({ meta: { revokedSessionIds: rows.map(({ id }) => id) } });
+      return finishOwnSessionRevocation(
+        actor,
+        rows,
+        options.targetId
+          ? SESSION_REVOKE_REASONS.SESSION_REVOKED
+          : SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        options.message,
+      );
+    },
+
+    async changeOwnPassword(
+      actor: OwnSessionScope,
+      headers: Headers,
+      input: { currentPassword: string; newPassword: string; revokeOtherSessions: boolean },
+    ) {
+      let revoked: Awaited<ReturnType<typeof deleteOwnSessions>>;
+      try {
+        revoked = await withAuthTransaction(auth, db, async (tx) => {
+          // Serialize password verification for the same User before Better Auth reads the hash.
+          await tx
+            .select({ id: schema.user.id })
+            .from(schema.user)
+            .where(eq(schema.user.id, actor.userId))
+            .for("update");
+          const [current] = await tx
+            .select({ id: schema.session.id })
+            .from(schema.session)
+            .where(and(ownActiveSessions(actor.userId), eq(schema.session.id, actor.sessionId)))
+            .for("update");
+          if (!current) throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "当前会话已失效");
+
+          // Better Auth's bulk switch also rotates the current Session. Preserve its SSE identity.
+          await auth.api.changePassword({
+            headers,
+            body: {
+              currentPassword: input.currentPassword,
+              newPassword: input.newPassword,
+              revokeOtherSessions: false,
+            },
+          });
+          return input.revokeOtherSessions ? deleteOwnSessions(tx, actor) : [];
+        });
+      } catch (error) {
+        if (error instanceof APIError && error.body?.code === "INVALID_PASSWORD") {
+          throw DomainError.badRequest("当前密码不正确");
+        }
+        throw error;
+      }
+      recordAuditDiff({
+        meta: {
+          revokeOtherSessions: input.revokeOtherSessions,
+          revokedSessionIds: revoked.map(({ id }) => id),
+        },
+      });
+      return finishOwnSessionRevocation(
+        actor,
+        revoked,
+        SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        "密码已修改，此设备已退出，请重新登录",
+      );
+    },
+
+    async requestPasswordReset(input: {
+      email: string;
+      captchaResponse?: string;
+      clientIp: string | null;
+      signal: AbortSignal;
+    }) {
+      const { baseURL } = await auth.$context;
+      const headers = new Headers({ "Content-Type": "application/json" });
+      if (input.captchaResponse) headers.set("x-captcha-response", input.captchaResponse);
+      if (input.clientIp) headers.set("x-forwarded-for", input.clientIp);
+      // Dispatch through Better Auth's request handler so its CAPTCHA hook runs before token issuance.
+      const response = await auth.handler(
+        new Request(`${baseURL}/request-password-reset`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ email: input.email }),
+          signal: input.signal,
+        }),
+      );
+      if (response.status === 429) {
+        throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "请求过于频繁，请稍后再试");
+      }
+      if (response.status === 400 || response.status === 403) {
+        throw DomainError.badRequest("请完成人机验证后重新申请");
+      }
+      if (!response.ok) throw new Error("Password reset request failed in Better Auth");
+      // An accepted request stays anonymous regardless of whether a credential was issued.
+      recordAuditDiff({ meta: { accepted: true } });
+    },
+
+    async resetPassword(input: { token: string; newPassword: string }) {
+      try {
+        await auth.api.resetPassword({ body: input });
+      } catch (error) {
+        if (
+          error instanceof APIError &&
+          (error.body?.code === "INVALID_TOKEN" || error.body?.code === "USER_NOT_FOUND")
+        ) {
+          throw DomainError.badRequest("重置链接已失效，请重新申请");
+        }
+        throw error;
+      }
+    },
+
     async createUser(input: CreateManagedUserInput) {
       return auth.api.createUser({
         body: {
@@ -260,7 +480,7 @@ export function createSessionGovernanceService(
           impersonatedBy: schema.session.impersonatedBy,
         })
         .from(schema.session)
-        .where(and(eq(schema.session.userId, userId), gt(schema.session.expiresAt, new Date())));
+        .where(ownActiveSessions(userId));
     },
 
     async isSessionImpersonatedBy(sessionId: string, operatorUserId: string): Promise<boolean> {
@@ -310,15 +530,11 @@ export function createSessionGovernanceService(
         body: { sessionToken: targetSession.token },
       });
 
-      await eventHub.publishToSession(targetSession.id, {
-        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-        payload: {
-          reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
-          message: input.message ?? "您的当前会话已被管理员强制下线，请重新登录",
-          sessionId: targetSession.id,
-          userId: targetSession.userId,
-          revokedAt: new Date().toISOString(),
-        },
+      await publishSessionRevocation({
+        reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
+        message: input.message ?? "您的当前会话已被管理员强制下线，请重新登录",
+        sessionId: targetSession.id,
+        userId: targetSession.userId,
       });
 
       return summary;

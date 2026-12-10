@@ -6,6 +6,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
+import { DomainError } from "../lib/errors";
 import { setRequestLogActor } from "../lib/observability";
 import type { AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
@@ -81,6 +82,13 @@ export function requireAuthzContext(c: Context<AppBindings>): AuthzSnapshot {
   }
   return authz;
 }
+
+export const blockImpersonation = createMiddleware<AppBindings>(async (c, next) => {
+  if (requireAuthContext(c).impersonatedBy) {
+    throw DomainError.forbidden("模拟登录期间无法修改个人资料或安全设置");
+  }
+  await next();
+});
 
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
   return createMiddleware<AppBindings>(async (c, next) => {

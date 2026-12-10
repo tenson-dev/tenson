@@ -54,6 +54,7 @@ import { createOnlineMonitorRoute } from "./modules/monitor/online/route";
 import { createServerMonitorRoute } from "./modules/monitor/server/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
+import { createPasswordRecoveryRoute } from "./modules/sessions/password-recovery-route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import {
   createStorageRoute,
@@ -112,6 +113,7 @@ function mountOpenApiRoutes(
 ) {
   app.route("/", createHealthRoute(options.healthDeps));
   app.route("/", createAuthConfigRoute(options.captchaPublicConfig));
+  app.route("/", createPasswordRecoveryRoute(runtime));
   app.route("/", createMeRoute(runtime));
   app.route("/", createAuthzRoute(runtime));
   app.route("/", createDepartmentsRoute(runtime));
@@ -239,7 +241,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.use("/api/auth-config", runtime.publicRateLimit);
 
-  // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
+  // Password recovery and admin actions must enter through the application's policy and audit routes.
   app.use("/api/auth/*", async (c, next) => {
     const normalizedPath = c.req.path.replace(/\/{2,}/g, "/").toLowerCase();
     if (normalizedPath === "/api/auth/admin" || normalizedPath.startsWith("/api/auth/admin/")) {
@@ -247,6 +249,16 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
         {
           code: ERROR_CODES.FORBIDDEN,
           message: "Direct access to Better Auth admin endpoints is forbidden",
+          requestId: c.get("requestId"),
+        },
+        403,
+      );
+    }
+    if (normalizedPath.replace(/\/$/, "") === "/api/auth/request-password-reset") {
+      return c.json(
+        {
+          code: ERROR_CODES.FORBIDDEN,
+          message: "Use the corresponding application API",
           requestId: c.get("requestId"),
         },
         403,
@@ -353,6 +365,9 @@ export function createOpenApiDocument() {
     fileStorage: undefined as unknown as FileStorageService,
     configReader: undefined as unknown as ConfigRuntimeReader,
     publicRateLimit: async (_c, next) => {
+      await next();
+    },
+    publicSensitiveRateLimit: async (_c, next) => {
       await next();
     },
     protect: () => [] as MiddlewareHandler<AppBindings>[],

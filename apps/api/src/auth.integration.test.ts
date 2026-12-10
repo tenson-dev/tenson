@@ -156,21 +156,18 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
     expect(banRes.status).toBe(403);
   });
 
-  it("prevents clients from tampering with input:false deptId via update-user", async () => {
+  it("requires the audited profile route and rejects updates to the User's Department", async () => {
     const alice = await harness.signIn("alice", "Password123!", { ip: "203.0.113.4" });
 
-    for (const tamperedDeptId of [999, 0, null]) {
-      const updateRes = await alice.json(
-        "/api/auth/update-user",
-        "POST",
-        {
-          name: "Alice Updated",
-          deptId: tamperedDeptId,
-        },
-        { origin: TEST_BASE_URL },
-      );
-      expect([200, 400]).toContain(updateRes.status);
-    }
+    const direct = await alice.json(
+      "/api/auth/update-user",
+      "POST",
+      { name: "Alice Updated" },
+      { origin: TEST_BASE_URL },
+    );
+    expect(direct.status).toBe(403);
+    const update = await alice.json("/api/me/profile", "PATCH", { deptId: null });
+    expect(update.status).toBe(400);
 
     const meRes = await alice.request("/api/me");
     expect(meRes.status).toBe(200);
@@ -179,7 +176,7 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
   });
 
   it("returns 403 from authMiddleware when the authenticated user has banned=true", async () => {
-    const { auth, pool, redis } = harness;
+    const { auth, pool } = harness;
     const created = await auth.api.createUser({
       body: {
         email: "banned-check@example.com",
@@ -199,18 +196,6 @@ describe("Spec 02 — AuthN core session flow (Testcontainers PG 17 + Redis 7)",
       "Policy violation",
       created.user.id,
     ]);
-
-    const keys = await redis.keys("ba:*");
-    for (const key of keys) {
-      const raw = await redis.get(key);
-      if (raw && raw.includes(created.user.id)) {
-        const parsed = JSON.parse(raw) as { user?: { banned?: boolean } };
-        if (parsed.user) {
-          parsed.user.banned = true;
-          await redis.set(key, JSON.stringify(parsed), "KEEPTTL");
-        }
-      }
-    }
 
     const meRes = await bannedSession.request("/api/me");
     expect(meRes.status).toBe(403);

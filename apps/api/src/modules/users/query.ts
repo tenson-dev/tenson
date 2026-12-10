@@ -117,7 +117,9 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     id: string,
     source: DbSelectable = db,
     options: { lockForUpdate?: boolean; actor?: AuthzSnapshot } = {},
-  ): Promise<(RawUserRecord & { readonly inScope: boolean }) | null> {
+  ): Promise<
+    (RawUserRecord & { readonly inScope: boolean; readonly image: string | null }) | null
+  > {
     const scopeFilter = options.actor
       ? buildDataScopeFilter(USER_DATA_SCOPE_COLS, options.actor)
       : undefined;
@@ -127,6 +129,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
         username: schema.user.username,
         name: schema.user.name,
         email: schema.user.email,
+        image: schema.user.image,
         phoneEncrypted: schema.user.phoneEncrypted,
         deptId: schema.user.deptId,
         deptName: schema.sysDepartments.name,

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { type AuthInstance, createAuth } from "@workspace/auth/server";
+import { type AuthInstance, type CaptchaConfig, createAuth } from "@workspace/auth/server";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -17,15 +17,17 @@ import { inject } from "vitest";
 
 import { createAppWithRuntime } from "../app";
 import { createBackingStores } from "../lib/bootstrap";
+import { createMailNotificationAdapter, type MailNotificationAdapter } from "../lib/mail";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem, type SeedSystemResult } from "../lib/seed";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
-import type { RealtimeEventHub } from "../modules/events/hub";
+import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { createPasswordRecoveryOptions } from "../modules/sessions/password-recovery";
 import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
@@ -156,6 +158,8 @@ export interface ApiTestHarnessOptions {
   stubAuth?: boolean;
   /** Optional public CAPTCHA config forwarded to `createApp`. */
   captchaPublicConfig?: PublicCaptchaConfig;
+  captcha?: CaptchaConfig;
+  mail?: MailNotificationAdapter;
   /** Optional field crypto key ring override forwarded to `createApp`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   /** Optional API rate-limit tier overrides forwarded to `createApp`. */
@@ -389,6 +393,7 @@ export async function createApiTestHarness(
       await migrateDatabase(db);
     }
 
+    const eventHub = createRealtimeEventHub({ redis });
     const auth: AuthInstance = shouldStubAuth
       ? ({} as AuthInstance)
       : createAuth({
@@ -396,6 +401,12 @@ export async function createApiTestHarness(
           redis,
           secret: TEST_SECRET,
           baseURL: TEST_BASE_URL,
+          captcha: options.captcha,
+          passwordRecovery: createPasswordRecoveryOptions({
+            appUrl: TEST_BASE_URL,
+            mail: options.mail ?? createMailNotificationAdapter({ provider: "none", from: "" }),
+            eventHub,
+          }),
         });
 
     const authzService = createAuthzService(db, redis);
@@ -410,6 +421,7 @@ export async function createApiTestHarness(
       db,
       redis,
       auth,
+      eventHub,
       authzService,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,

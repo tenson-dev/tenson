@@ -23,6 +23,8 @@ export interface AuditDiffCapture {
   before?: unknown;
   after?: unknown;
   meta?: Record<string, unknown>;
+  /** User identified by a verified credential on a public route. */
+  verifiedUserId?: string;
   /** Internal redaction directives consumed by audit recording; never persisted to DB. */
   redaction?: AuditRedactionDirectives;
 }
@@ -239,7 +241,7 @@ export function createAuditMiddlewareFactory(
 
         try {
           await options.db.insert(schema.sysAuditLogs).values({
-            userId: actor?.userId ?? null,
+            userId: actor?.userId ?? diff?.verifiedUserId ?? null,
             impersonatedBy: actor?.impersonatedBy ?? null,
             sessionId: actor?.sessionId ?? null,
             action,

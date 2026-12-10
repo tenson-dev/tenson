@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { createAuth } from "@workspace/auth/server";
+import { type AuthRateLimitOptions, createAuth } from "@workspace/auth/server";
 
 import { createAppWithRuntime } from "../app";
 import {
@@ -9,7 +9,9 @@ import {
   parseWorkerEnv,
   resolveFieldCryptoKeyRing,
 } from "../env";
+import { createRealtimeEventHub } from "../modules/events/hub";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { createPasswordRecoveryOptions } from "../modules/sessions/password-recovery";
 import { createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
@@ -17,10 +19,12 @@ import {
   createBackingStores,
   installGracefulShutdown,
 } from "./bootstrap";
+import { createMailNotificationAdapterFromEnv } from "./mail";
 import { configureLogger, logger, shutdownObservability } from "./observability";
 
 export interface StartApiProcessOptions {
   readonly rawEnv?: NodeJS.ProcessEnv;
+  readonly authRateLimit?: AuthRateLimitOptions;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly enableExports?: boolean;
   readonly logPrefix?: string;
@@ -69,6 +73,7 @@ export async function startApiProcess(
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
+  const eventHub = createRealtimeEventHub({ redis: stores.redis });
   const auth = createAuth({
     db: stores.db,
     redis: stores.redis,
@@ -77,6 +82,12 @@ export async function startApiProcess(
     trustedOrigins: Array.from(new Set([env.APP_URL, env.BETTER_AUTH_URL])),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
     captcha: env.captcha.server,
+    rateLimit: options.authRateLimit,
+    passwordRecovery: createPasswordRecoveryOptions({
+      appUrl: env.APP_URL,
+      mail: createMailNotificationAdapterFromEnv(env),
+      eventHub,
+    }),
   });
 
   const objectStorage = createS3ObjectStorageClient(env.storage);
@@ -86,6 +97,7 @@ export async function startApiProcess(
     db: stores.db,
     redis: stores.redis,
     auth,
+    eventHub,
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,
     syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
