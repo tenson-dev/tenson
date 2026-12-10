@@ -18,17 +18,20 @@ export interface ApiRateLimitConfig {
   general?: RateLimitTierRule;
   mutation?: RateLimitTierRule;
   sensitive?: RateLimitTierRule;
+  login?: RateLimitTierRule;
 }
 
-const DEFAULT_RATE_LIMITS: Record<"general" | "mutation" | "sensitive", RateLimitTierRule> = {
+export type RateLimitTier = "general" | "mutation" | "sensitive";
+type ApiRateLimitTier = RateLimitTier | "login";
+
+const DEFAULT_RATE_LIMITS: Record<ApiRateLimitTier, RateLimitTierRule> = {
   general: { windowMs: 60_000, max: 300 },
   mutation: { windowMs: 60_000, max: 60 },
   sensitive: { windowMs: 60_000, max: 20 },
+  login: { windowMs: 60_000, max: 10 },
 };
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-
-export type RateLimitTier = "general" | "mutation" | "sensitive";
 
 function defaultTierForMethod(method: string): RateLimitTier {
   return MUTATING_METHODS.has(method.toUpperCase()) ? "mutation" : "general";
@@ -39,7 +42,7 @@ export interface CreateRateLimitFactoryOptions {
   config?: ApiRateLimitConfig;
 }
 
-function createTierLimiter(redis: Redis, tier: RateLimitTier, rule: RateLimitTierRule) {
+function createTierLimiter(redis: Redis, tier: ApiRateLimitTier, rule: RateLimitTierRule) {
   const points = Math.max(1, Math.floor(rule.max));
   const duration = Math.max(1, Math.ceil(rule.windowMs / 1000));
   return new RateLimiterRedis({
@@ -57,21 +60,23 @@ function createTierLimiter(redis: Redis, tier: RateLimitTier, rule: RateLimitTie
  */
 export function createRateLimitFactory(
   options: CreateRateLimitFactoryOptions,
-): (tierOverride?: RateLimitTier) => MiddlewareHandler<AppBindings> {
+): (tierOverride?: ApiRateLimitTier) => MiddlewareHandler<AppBindings> {
   const enabled = options.config?.enabled ?? true;
-  const tiers: Record<RateLimitTier, RateLimitTierRule> = {
+  const tiers: Record<ApiRateLimitTier, RateLimitTierRule> = {
     general: options.config?.general ?? DEFAULT_RATE_LIMITS.general,
     mutation: options.config?.mutation ?? DEFAULT_RATE_LIMITS.mutation,
     sensitive: options.config?.sensitive ?? DEFAULT_RATE_LIMITS.sensitive,
+    login: options.config?.login ?? DEFAULT_RATE_LIMITS.login,
   };
 
-  const limiters: Record<RateLimitTier, RateLimiterRedis> = {
+  const limiters: Record<ApiRateLimitTier, RateLimiterRedis> = {
     general: createTierLimiter(options.redis, "general", tiers.general),
     mutation: createTierLimiter(options.redis, "mutation", tiers.mutation),
     sensitive: createTierLimiter(options.redis, "sensitive", tiers.sensitive),
+    login: createTierLimiter(options.redis, "login", tiers.login),
   };
 
-  return (tierOverride?: RateLimitTier) =>
+  return (tierOverride?: ApiRateLimitTier) =>
     createMiddleware<AppBindings>(async (c, next) => {
       if (!enabled) {
         await next();

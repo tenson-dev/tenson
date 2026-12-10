@@ -2,6 +2,7 @@ import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
 import {
   type AuthInstance,
+  type CaptchaConfig,
   DEFAULT_TRUSTED_PROXIES,
   extractClientIp,
 } from "@workspace/auth/server";
@@ -54,6 +55,7 @@ import { createOnlineMonitorRoute } from "./modules/monitor/online/route";
 import { createServerMonitorRoute } from "./modules/monitor/server/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
+import { createCredentialAuthRoute } from "./modules/sessions/auth-route";
 import { createSessionsRoute } from "./modules/sessions/route";
 import {
   createStorageRoute,
@@ -70,6 +72,8 @@ export interface AppDeps {
   auth: AuthInstance;
   authzService?: AuthzService;
   captchaPublicConfig?: PublicCaptchaConfig;
+  captcha?: CaptchaConfig | null;
+  trustedOrigins?: readonly string[];
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   eventHub?: RealtimeEventHub;
@@ -107,11 +111,14 @@ function mountOpenApiRoutes(
   options: {
     healthDeps: { pool: DbPool; redis: Redis; isDraining?: () => boolean };
     captchaPublicConfig?: PublicCaptchaConfig;
+    captcha?: CaptchaConfig | null;
+    trustedOrigins?: readonly string[];
     sseHeartbeatMs?: number;
   },
 ) {
   app.route("/", createHealthRoute(options.healthDeps));
   app.route("/", createAuthConfigRoute(options.captchaPublicConfig));
+  app.route("/", createCredentialAuthRoute(runtime, options));
   app.route("/", createMeRoute(runtime));
   app.route("/", createAuthzRoute(runtime));
   app.route("/", createDepartmentsRoute(runtime));
@@ -239,6 +246,18 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.use("/api/auth-config", runtime.publicRateLimit);
 
+  mountOpenApiRoutes(app, runtime, {
+    healthDeps: {
+      pool: deps.pool,
+      redis: deps.redis,
+      isDraining: () => draining || Boolean(deps.isDraining?.()),
+    },
+    captchaPublicConfig: deps.captchaPublicConfig,
+    captcha: deps.captcha,
+    trustedOrigins: deps.trustedOrigins,
+    sseHeartbeatMs: deps.sseHeartbeatMs,
+  });
+
   // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
   app.use("/api/auth/*", async (c, next) => {
     const normalizedPath = c.req.path.replace(/\/{2,}/g, "/").toLowerCase();
@@ -259,15 +278,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   // Mount Better Auth handler for sign-in, sign-out, session, etc.
   app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
 
-  mountOpenApiRoutes(app, runtime, {
-    healthDeps: {
-      pool: deps.pool,
-      redis: deps.redis,
-      isDraining: () => draining || Boolean(deps.isDraining?.()),
-    },
-    captchaPublicConfig: deps.captchaPublicConfig,
-    sseHeartbeatMs: deps.sseHeartbeatMs,
-  });
   app.route("/", createQueueBoardRoute(runtime));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
@@ -338,6 +348,9 @@ export function createApp(deps: AppDeps): ReturnType<typeof createOpenAPIApp> {
  */
 export function createOpenApiDocument() {
   const app = createOpenAPIApp();
+  const skipRateLimit: MiddlewareHandler<AppBindings> = async (_c, next) => {
+    await next();
+  };
   const inertRuntime: ApiRuntime = {
     db: undefined as unknown as Database,
     redis: undefined as unknown as Redis,
@@ -352,9 +365,8 @@ export function createOpenApiDocument() {
     objectStorage: createUnconfiguredObjectStorageClient(),
     fileStorage: undefined as unknown as FileStorageService,
     configReader: undefined as unknown as ConfigRuntimeReader,
-    publicRateLimit: async (_c, next) => {
-      await next();
-    },
+    publicRateLimit: skipRateLimit,
+    loginRateLimit: skipRateLimit,
     protect: () => [] as MiddlewareHandler<AppBindings>[],
     startWorkers: async () => {
       throw new Error("startWorkers cannot be called on inert OpenAPI runtime");

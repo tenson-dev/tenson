@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { type AuthInstance, createAuth } from "@workspace/auth/server";
+import { type AuthInstance, type CaptchaConfig, createAuth } from "@workspace/auth/server";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -156,6 +156,8 @@ export interface ApiTestHarnessOptions {
   stubAuth?: boolean;
   /** Optional public CAPTCHA config forwarded to `createApp`. */
   captchaPublicConfig?: PublicCaptchaConfig;
+  captcha?: CaptchaConfig | null;
+  trustedOrigins?: string[];
   /** Optional field crypto key ring override forwarded to `createApp`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   /** Optional API rate-limit tier overrides forwarded to `createApp`. */
@@ -389,6 +391,7 @@ export async function createApiTestHarness(
       await migrateDatabase(db);
     }
 
+    const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
     const auth: AuthInstance = shouldStubAuth
       ? ({} as AuthInstance)
       : createAuth({
@@ -396,6 +399,7 @@ export async function createApiTestHarness(
           redis,
           secret: TEST_SECRET,
           baseURL: TEST_BASE_URL,
+          trustedOrigins,
         });
 
     const authzService = createAuthzService(db, redis);
@@ -411,6 +415,8 @@ export async function createApiTestHarness(
       redis,
       auth,
       authzService,
+      trustedOrigins,
+      captcha: options.captcha,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       jobHandlerRegistry: options.jobHandlerRegistry,
