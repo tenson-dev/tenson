@@ -12,7 +12,7 @@
 
 ## 组件库开发边界（修改 `packages/ui` 时必读）
 
-- **领域无关（Domain-agnostic）**：本包仅依赖 React、Tailwind、`@ui-sdk/*` 及通用展示库（图标、富文本编辑器、图表、表格内核）；严禁引入 `@workspace/api-client`、`@workspace/db`、`@workspace/auth` 或 `apps/*` 中的任何业务逻辑与接口调用。
+- **领域无关（Domain-agnostic）**：本包仅依赖 React、Tailwind、`@ui-sdk/*` 及通用展示库（图标、富文本编辑器、图表、表格内核）；严禁引入 `@workspace/api-client`、`@workspace/db` 或 `apps/*` 中的任何业务逻辑与接口调用。
 - **样式扫描路径与 `shadcn` 样式源**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`）；`shadcn` 保留在 `devDependencies` 并直接 `@import "shadcn/tailwind.css"`，不手工 vendor 上游 CSS；Tailwind v4 属性存在性选择器写 `has-data-disabled:*`（勿写 `has-[data-disabled]:*`）。
 - **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
 - **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，不删除尚未被消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。

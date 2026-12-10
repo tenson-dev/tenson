@@ -1,6 +1,8 @@
-import type { AuthInstance } from "@workspace/auth/server";
 import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@workspace/db";
 import { eq, or } from "drizzle-orm";
+
+import { createInitialSuperAdminUser } from "../modules/sessions/authentication";
+import type { AuthInstance } from "../modules/sessions/engine";
 
 export interface SeedSuperAdminOptions {
   username?: string;
@@ -53,17 +55,12 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
         .where(eq(schema.user.id, existing.id));
     }
   } else {
-    const created = await options.auth.api.createUser({
-      body: {
-        email,
-        password,
-        name,
-        role: "admin",
-        data: {
-          username,
-          deptId: core.rootDepartment.id,
-        },
-      },
+    const created = await createInitialSuperAdminUser(options.auth, {
+      email,
+      password,
+      name,
+      username,
+      deptId: core.rootDepartment.id,
     });
     superAdminUserId = created.user.id;
     createdSuperAdmin = true;

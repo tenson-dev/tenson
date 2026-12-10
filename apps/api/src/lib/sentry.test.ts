@@ -4,7 +4,6 @@ import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
-import type { AuthInstance } from "@workspace/auth/server";
 import { AuthorizationGuardError, type Database, type DbPool } from "@workspace/db";
 import type { Redis } from "ioredis";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,6 +14,7 @@ import type { ConfigRuntimeReader } from "../modules/configs/service";
 import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
+import type { AuthInstance } from "../modules/sessions/engine";
 import { createQueueRegistry } from "./bullmq";
 import { DomainError } from "./errors";
 import {

@@ -2,12 +2,13 @@
 
 ## 模块表与 Schema 归属（单点真相）
 
-- **`modules/sessions`**：独占 `schema.session`（尤其是 `session.token`）、Better Auth 服务端管理调用及 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。其他模块通过 `sessionGovernance` 方法操作会话（如 `findActiveSessionSummaryById`、`listActiveSessionSummariesByUser`、`isSessionImpersonatedBy`、`revokeActiveSessionById`、`revokeUserSessions`），禁止在其他模块直接查询 `schema.session.token` 或调用 `auth.api.*`。
+- **`modules/sessions`**：独占 `schema.session`（尤其是 `session.token`）、Better Auth 服务端引擎及其 `auth.api.*` 调用，并维护 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。其他模块通过 `sessionGovernance` 方法操作会话（如 `findActiveSessionSummaryById`、`listActiveSessionSummariesByUser`、`isSessionImpersonatedBy`、`revokeActiveSessionById`、`revokeUserSessions`），禁止在其他模块直接查询 `schema.session.token` 或调用 `auth.api.*`。
 - **`modules/authz`**：独占 `sys_user_roles`、`sys_role_permissions`、`sys_role_departments` 聚合查询与越权校验（`loadUserAuthzSnapshot`、`loadRoleBindingsByRoleId`、`findActiveSuperAdminUserIds`、`findUserIdsBoundToDeptCustomRoles`、`verifyTargetUserGovernable`）。其他模块复用这些导出函数，禁止跨模块直连 RBAC 关联表。
 - **`modules/events`**：独占 Redis Pub/Sub 实时 SSE 推送（`eventHub`）。
 
 ## 路由、鉴权与查询规范
 
+- **认证 HTTP 入口**：通过 Hono OpenAPI 显式声明 `POST /api/auth/sign-in`、`POST /api/auth/sign-out`，由 Hono 处理可信来源、限流、CAPTCHA 和错误响应。认证路由经 `sessionGovernance` 调用服务端引擎并转发 `Set-Cookie`。禁止挂载 Better Auth 原生 HTTP Handler。
 - **路由守卫与上下文**：所有受保护端点通过 `runtime.protect(...)` 统一声明 `permission`、`audit`、`rateTier` 与 `allowImpersonationEscape`；在 Handler 内使用 `requireAuthContext(c)` 和 `requireAuthzContext(c)` 获取身份与权限快照，禁止使用 `c.get("auth")!` 非空断言。
 - **反越权与五级 Data Scope**：所有针对目标 **User** 的修改、封禁、重置密码、模拟登录（**Impersonation**）或强退会话操作，先调用 `verifyTargetUserGovernable(db, targetUserId, actor)` 完成存在性、数据范围与反提权四步校验；事务内加锁更新/删除（如 `users/service.ts`）通过单次 `FOR UPDATE OF "user"` 联合查询（含 `inScope` 与 `deptPath`）传入 `knownTargetUser` + `skipScopeCheck`，避免重复查表。
 - **`ILIKE` 安全转义**：所有基于用户输入构造的 `ilike(...)` 模糊查询统一调用 `@workspace/db` 的 `toContainsLikePattern(...)`，禁止手拼 `` `%${keyword}%` ``。

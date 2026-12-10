@@ -158,6 +158,7 @@ export function HeaderExportCenter() {
                 return (
                   <div
                     className="space-y-2 rounded-lg border border-border/70 p-3 text-xs"
+                    data-testid={`export-job-${job.id}`}
                     key={job.id}
                   >
                     <div className="flex items-start justify-between gap-2">

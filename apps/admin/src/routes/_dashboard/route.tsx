@@ -11,7 +11,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
-import { toast } from "@workspace/ui/components/toast";
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
 import { useMemo, useState } from "react";
 
@@ -22,7 +21,6 @@ import { RealtimeProvider } from "../../components/realtime-provider";
 import { UserMenu } from "../../components/user-menu";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { authClient } from "../../lib/auth-client";
 import { AuthzProvider, useAuthz } from "../../lib/authz";
 import { ADMIN_MENU_TREE, type AdminMenuItem, filterMenuTree } from "../../lib/menu";
 
@@ -144,27 +142,21 @@ function DashboardShell() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const [signingOut, setSigningOut] = useState(false);
+  const signOutAction = useApiAction();
   const stopImpersonationAction = useApiAction();
 
   const visibleMenus = useMemo(() => filterMenuTree(ADMIN_MENU_TREE, authz), [authz]);
 
   const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      const result = await authClient.signOut();
-      if (result.error) {
-        toast.error(result.error.message || "退出登录失败，请稍后重试");
-        return;
-      }
-      queryClient.clear();
-      toast.success("已安全退出登录");
-      await router.navigate({ to: "/login", replace: true });
-    } catch {
-      toast.error("退出登录失败，请稍后重试");
-    } finally {
-      setSigningOut(false);
-    }
+    await signOutAction.run((api) => api.POST("/api/auth/sign-out"), {
+      fallbackError: "退出登录失败，请稍后重试",
+      networkError: "退出登录失败，请稍后重试",
+      successMessage: "已安全退出登录",
+      onSuccess: async () => {
+        queryClient.clear();
+        await router.navigate({ to: "/login", replace: true });
+      },
+    });
   };
 
   const handleStopImpersonating = async () => {
@@ -240,7 +232,7 @@ function DashboardShell() {
                   roleLabel={
                     authz?.isSuperAdmin ? "超级管理员" : authz?.roleCodes.join("、") || "无有效角色"
                   }
-                  signingOut={signingOut}
+                  signingOut={signOutAction.pending}
                   userId={session.userId}
                 />
               </div>

@@ -2,8 +2,8 @@
 
 ## 客户端与服务端硬边界
 
-- **唯一数据入口**：所有业务接口读写走 `$api`（`src/lib/api.ts`，基于 `@workspace/api-client`），认证操作走 `@workspace/auth/client` 与 `adminAuth.getBootstrap()`（`src/lib/auth-bootstrap.ts`）。
-- **零服务端泄漏**：禁止导入 `@workspace/db`、`@workspace/auth/server`、`drizzle-orm`、`better-auth`（`better-auth/client` 与 `better-auth/react` 除外）、`pg`、`ioredis` 或指向 `apps/api` / `packages/db` 的相对路径；该边界由 `src/lib/architecture-boundary.test.ts`（含构建产物扫描）自动守卫。
+- **唯一数据入口**：认证与业务请求均使用 `@workspace/api-client` 的静态客户端。登录和登出调用 Hono OpenAPI 路由，`adminAuth.getBootstrap()`（`src/lib/auth-bootstrap.ts`）读取当前 **Session** 与 **Authorization Snapshot**。
+- **前端依赖边界**：包清单、源码和构建产物均禁止包含 Better Auth 及其子路径。禁止导入 `@workspace/db`、`drizzle-orm`、`pg`、`ioredis` 或指向 `apps/api` / `packages/db` 的相对路径。由 `src/lib/architecture-boundary.test.ts` 守卫。
 
 ## UI 与文案规范
 

@@ -273,7 +273,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     const adminSession = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
 
     // Trigger a failed login so sys_login_logs has both success and failure records
-    await harness.app.request("/api/auth/sign-in/username", {
+    await harness.app.request("/api/auth/sign-in", {
       method: "POST",
       headers: {
         "content-type": "application/json",

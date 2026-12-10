@@ -27,7 +27,6 @@
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
     "@workspace/api-client": "workspace:*",
-    "@workspace/auth": "workspace:*",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
     "content-disposition": "catalog:",

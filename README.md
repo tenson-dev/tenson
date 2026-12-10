@@ -28,7 +28,7 @@
 
 ### 认证、加密与接口安全
 
-- **Better Auth + Redis 会话治理**：纯 HttpOnly Cookie 会话、Redis `secondaryStorage`、账号封禁、人机验证与管理员模拟登录。
+- **Hono OpenAPI 认证与 Redis 会话治理**。统一登录、登出、限流与人机验证入口。API 内部使用 Better Auth 管理 `HttpOnly` Cookie **Session**，支持即时吊销与模拟登录。
 - **字段级加密与盲索引**：敏感字段（如手机号）采用 AES-256-GCM 密文存储，并结合盲索引实现精确检索与脱敏输出。
 - **双层操作审计与防线**：自动记录业务操作 Diff 审计日志，内置 Redis 分级限流与请求幂等防重。
 
@@ -50,7 +50,7 @@
 flowchart LR
   Browser["Browser"] -->|HTTPS / Same-Origin| Proxy["Caddy / Dev Proxy"]
   Proxy -->|"/"| Admin["apps/admin<br/>TanStack Start :3000"]
-  Proxy -->|"/api/*"| Api["apps/api<br/>Hono + Better Auth :3001"]
+  Proxy -->|"/api/*"| Api["apps/api<br/>Hono OpenAPI :3001"]
   Admin -. "openapi-fetch + React Query<br/>(packages/api-client)" .-> Proxy
   Api --> PG["PostgreSQL 17<br/>ltree / jsonb / Drizzle"]
   Api --> Redis["Redis 7<br/>Session / Cache / Rate Limit"]
@@ -62,19 +62,18 @@ flowchart LR
 
 ## 工作区结构
 
-| 路径                  | 端口   | 说明                                                                                    |
-| :-------------------- | :----- | :-------------------------------------------------------------------------------------- |
-| `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                         |
-| `apps/api`            | `3001` | 独立 Hono + `@hono/zod-openapi` REST API、Better Auth 与 Scalar `/reference` 文档       |
-| `apps/web`            | `3002` | Fumadocs（TanStack Start + MDX）项目官网与中文文档站，支持离线检索与 `/llms.txt`        |
-| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope`、脱敏与 Tiptap AST 校验 |
-| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope   |
-| `packages/auth`       | —      | Better Auth 服务端工厂（`./server`）与浏览器客户端（`./client`）                        |
-| `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
-| `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
-| `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
-| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0007）                                                 |
-| `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
+| 路径                  | 端口   | 说明                                                                                     |
+| :-------------------- | :----- | :--------------------------------------------------------------------------------------- |
+| `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                          |
+| `apps/api`            | `3001` | 独立 Hono OpenAPI 认证与业务 API，内置 Better Auth 服务端引擎和 Scalar `/reference` 文档 |
+| `apps/web`            | `3002` | Fumadocs（TanStack Start + MDX）项目官网与中文文档站，支持离线检索与 `/llms.txt`         |
+| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope`、脱敏与 Tiptap AST 校验  |
+| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope    |
+| `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                      |
+| `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                     |
+| `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                    |
+| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0007）                                                  |
+| `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                       |
 
 ## 快速开始
 

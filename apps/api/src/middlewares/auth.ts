@@ -1,4 +1,3 @@
-import type { AuthInstance } from "@workspace/auth/server";
 import { type Database, schema } from "@workspace/db";
 import { type AuthzSnapshot, ERROR_CODES } from "@workspace/shared";
 import { eq } from "drizzle-orm";
@@ -7,32 +6,13 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
 import { setRequestLogActor } from "../lib/observability";
-import type { AppBindings } from "../lib/openapi";
+import { appendSetCookies, type AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
-
-export interface AuthContext {
-  userId: string;
-  sessionId: string;
-  sessionToken: string;
-  username: string | null;
-  name: string;
-  email: string;
-  deptId: number | null;
-  impersonatedBy: string | null;
-}
-
-export interface CurrentSessionDto {
-  userId: string;
-  sessionId: string;
-  username: string | null;
-  name: string;
-  email: string;
-  deptId: number | null;
-  impersonatedBy: string | null;
-}
+import type { CurrentSessionDto } from "../modules/sessions/schema";
+import type { SessionGovernanceService } from "../modules/sessions/service";
 
 export interface AuthMiddlewareOptions {
-  auth: AuthInstance;
+  sessionGovernance: Pick<SessionGovernanceService, "readSession">;
   db: Database;
   authzService?: AuthzService;
   /**
@@ -42,31 +22,7 @@ export interface AuthMiddlewareOptions {
   allowBannedWhenImpersonating?: boolean;
 }
 
-export function toCurrentSessionDto(source: {
-  user: {
-    id: string;
-    username?: string | null;
-    name: string;
-    email: string;
-    deptId?: unknown;
-  };
-  session: {
-    id: string;
-    impersonatedBy?: string | null;
-  };
-}): CurrentSessionDto {
-  return {
-    userId: source.user.id,
-    sessionId: source.session.id,
-    username: source.user.username ?? null,
-    name: source.user.name,
-    email: source.user.email,
-    deptId: typeof source.user.deptId === "number" ? source.user.deptId : null,
-    impersonatedBy: source.session.impersonatedBy ?? null,
-  };
-}
-
-export function requireAuthContext(c: Context<AppBindings>): AuthContext {
+export function requireAuthContext(c: Context<AppBindings>): CurrentSessionDto {
   const authCtx = c.get("auth");
   if (!authCtx) {
     throw new HTTPException(401, { message: "Unauthorized" });
@@ -84,17 +40,10 @@ export function requireAuthzContext(c: Context<AppBindings>): AuthzSnapshot {
 
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
   return createMiddleware<AppBindings>(async (c, next) => {
-    const result = await options.auth.api.getSession({
-      headers: c.req.raw.headers,
-      returnHeaders: true,
-    });
+    const { session, setCookies } = await options.sessionGovernance.readSession(c.req.raw.headers);
+    appendSetCookies(c, setCookies);
 
-    for (const cookie of result.headers?.getSetCookie() ?? []) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
-
-    const sessionData = result.response;
-    if (!sessionData) {
+    if (!session) {
       return c.json(
         {
           code: ERROR_CODES.UNAUTHORIZED,
@@ -105,7 +54,8 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       );
     }
 
-    const impersonatedBy = sessionData.session.impersonatedBy ?? null;
+    const { authContext, banned } = session;
+    const { impersonatedBy, userId } = authContext;
 
     // Defense-in-depth (ADR-0003): verify an impersonating operator has not been disabled.
     if (impersonatedBy) {
@@ -126,7 +76,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       }
     }
 
-    if (sessionData.user.banned && !(options.allowBannedWhenImpersonating && impersonatedBy)) {
+    if (banned && !(options.allowBannedWhenImpersonating && impersonatedBy)) {
       return c.json(
         {
           code: ERROR_CODES.FORBIDDEN,
@@ -137,18 +87,11 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       );
     }
 
-    const dto = toCurrentSessionDto(sessionData);
-    c.set("auth", {
-      ...dto,
-      sessionToken: sessionData.session.token,
-    });
-    setRequestLogActor({
-      userId: dto.userId,
-      impersonatedBy: dto.impersonatedBy,
-    });
+    c.set("auth", authContext);
+    setRequestLogActor({ userId, impersonatedBy });
 
     if (options.authzService) {
-      const snapshot = await options.authzService.getSnapshot(sessionData.user.id);
+      const snapshot = await options.authzService.getSnapshot(userId);
       c.set("authz", snapshot);
     }
 

@@ -1,16 +1,19 @@
-import { APIError, type AuthInstance, REDIS_AUTH_PREFIX } from "@workspace/auth/server";
 import { type Database, type DbSelectable, schema } from "@workspace/db";
 import {
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
   type SessionRevokeReason,
 } from "@workspace/shared";
+import { APIError } from "better-auth/api";
 import { and, eq, gt, inArray, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { RealtimeEventHub } from "../events/hub";
+import { createSessionAuthentication } from "./authentication";
+import type { AuthInstance } from "./engine";
 
 export interface CreateManagedUserInput {
   email: string;
@@ -118,9 +121,8 @@ function isRecoverableImpersonationError(error: unknown): boolean {
 /**
  * Controlled server-side identity & Session governance adapter over Better Auth (ADR-0003).
  *
- * External HTTP access to `/api/auth/admin/*` is hard-blocked. RBAC business modules invoke these
- * methods in-process only after passing custom Permission and Data Scope checks. Owns the full
- * Session termination lifecycle: Better Auth revocation, Redis secondary storage purge, operator
+ * Hono business routes invoke these methods after their Permission and Data Scope checks.
+ * This service coordinates Better Auth revocation, Redis secondary storage purge, operator
  * Impersonation termination, and real-time `session.revoked` SSE fan-out.
  */
 export function createSessionGovernanceService(
@@ -195,6 +197,8 @@ export function createSessionGovernanceService(
   }
 
   return {
+    ...createSessionAuthentication(auth, db),
+
     async createUser(input: CreateManagedUserInput) {
       return auth.api.createUser({
         body: {
@@ -382,12 +386,12 @@ export function createSessionGovernanceService(
     async purgeDeletedUserSessions(input: PurgeDeletedUserSessionsInput): Promise<void> {
       const { userId, __sessions: sessions } = input.snapshot;
       const now = new Date();
-      const redisKeys = new Set<string>([`${REDIS_AUTH_PREFIX}active-sessions-${userId}`]);
+      const redisKeys = new Set<string>([`${REDIS_KEY_PREFIXES.auth}active-sessions-${userId}`]);
       const impersonationSessionIds: string[] = [];
       const impersonationEntries: Array<{ id: string; token: string; userId: string }> = [];
 
       for (const sess of sessions) {
-        redisKeys.add(`${REDIS_AUTH_PREFIX}${sess.token}`);
+        redisKeys.add(`${REDIS_KEY_PREFIXES.auth}${sess.token}`);
         if (sess.impersonatedBy === userId && sess.userId !== userId) {
           impersonationEntries.push({ id: sess.id, token: sess.token, userId: sess.userId });
           if (sess.expiresAt > now) {
@@ -412,7 +416,7 @@ export function createSessionGovernanceService(
           if (result.status === "rejected") {
             const failed = impersonationEntries[index]!;
             fallbackDeleteIds.push(failed.id);
-            redisKeys.add(`${REDIS_AUTH_PREFIX}active-sessions-${failed.userId}`);
+            redisKeys.add(`${REDIS_KEY_PREFIXES.auth}active-sessions-${failed.userId}`);
             logger.error(
               {
                 scope: "[sessions]",

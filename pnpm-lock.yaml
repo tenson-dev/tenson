@@ -63,9 +63,6 @@ catalogs:
     '@vitejs/plugin-react':
       specifier: ^6.3.1
       version: 6.3.1
-    better-auth:
-      specifier: ^1.7.29
-      version: 1.7.29
     content-disposition:
       specifier: ^3.1.0
       version: 3.1.0
@@ -194,9 +191,6 @@ importers:
       '@workspace/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@workspace/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
       '@workspace/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -321,15 +315,15 @@ importers:
       '@sentry/node':
         specifier: ^11.24.0
         version: 11.24.0
-      '@workspace/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
       '@workspace/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@workspace/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      better-auth:
+        specifier: ^1.7.29
+        version: 1.7.29(@opentelemetry/api@1.10.0)(@tanstack/react-start@1.170.0(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
       bullmq:
         specifier: ^6.7.12
         version: 6.7.12(ioredis@6.1.1(supports-color@10.2.2))(pg@8.23.1)
@@ -501,40 +495,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
-
-  packages/auth:
-    dependencies:
-      '@workspace/db':
-        specifier: workspace:*
-        version: link:../db
-      better-auth:
-        specifier: 'catalog:'
-        version: 1.7.29(@opentelemetry/api@1.10.0)(@tanstack/react-start@1.170.0(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(supports-color@10.2.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
-      ioredis:
-        specifier: 'catalog:'
-        version: 6.1.1(supports-color@10.2.2)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 22.20.7
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.3
-      '@workspace/tsconfig':
-        specifier: workspace:*
-        version: link:../../tooling/tsconfig
-      esbuild:
-        specifier: 'catalog:'
-        version: 0.28.2
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/db:
     dependencies:
