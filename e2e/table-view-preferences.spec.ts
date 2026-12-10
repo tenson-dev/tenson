@@ -377,9 +377,13 @@ test.describe("表格视图偏好", () => {
     await signIn(page);
     await page.setViewportSize({ width: 1920, height: 920 });
     await page.goto("/monitor/online");
+    // The controls can be ready before SSE populates any online Session rows.
+    const options = await openViewOptions(page);
+    await page.keyboard.press("Escape");
+    await expect(options).toBeHidden();
+
     const table = mainTable(page);
     const scrollArea = table.locator("..");
-    await expect(table.locator("tbody")).toContainText(E2E_CONFIG.adminUsername);
     await expect
       .poll(() => width(table))
       .toBeCloseTo(await scrollArea.evaluate((el) => el.clientWidth), 0);
