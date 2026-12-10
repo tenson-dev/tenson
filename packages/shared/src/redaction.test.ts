@@ -129,12 +129,14 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     expect(redacted).not.toContain("key_999");
     expect(redacted).toContain('"name": "ok"');
     expect(redacted).toContain(REDACTED_VALUE);
+    expect(redactSensitiveText(redacted)).toBe(redacted);
   });
 
   it("exports canonical SENSITIVE_LOG_FIELDS and PINO_REDACT_PATHS covering env secrets and HTTP headers", () => {
     expect(SENSITIVE_LOG_FIELDS).toContain("password");
     expect(SENSITIVE_LOG_FIELDS).toContain("authorization");
     expect(SENSITIVE_LOG_FIELDS).toContain("set-cookie");
+    expect(SENSITIVE_LOG_FIELDS).toContain("AUTH_SECRET");
     expect(SENSITIVE_LOG_FIELDS).toContain("SMTP_PASS");
     expect(SENSITIVE_LOG_FIELDS).toContain("OTEL_EXPORTER_OTLP_HEADERS");
     expect(SENSITIVE_LOG_FIELDS).toContain("SENTRY_DSN");

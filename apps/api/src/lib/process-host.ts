@@ -74,14 +74,13 @@ export async function startApiProcess(
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
-  const trustedOrigins = Array.from(new Set([env.APP_URL, env.BETTER_AUTH_URL]));
   const eventHub = createRealtimeEventHub({ redis: stores.redis });
   const auth = createAuth({
     db: stores.db,
     redis: stores.redis,
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
-    trustedOrigins,
+    secret: env.AUTH_SECRET,
+    baseURL: env.APP_URL,
+    trustedOrigins: env.trustedOrigins,
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
     passwordRecovery: createPasswordRecoveryOptions({
       appUrl: env.APP_URL,
@@ -99,7 +98,7 @@ export async function startApiProcess(
     auth,
     eventHub,
     rateLimit: options.rateLimit,
-    trustedOrigins,
+    trustedOrigins: env.trustedOrigins,
     captcha: env.captcha.server,
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,

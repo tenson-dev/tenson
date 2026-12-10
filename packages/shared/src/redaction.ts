@@ -11,6 +11,8 @@ const SENSITIVE_KEY_EXACT = new Set([
   "altchahmackey",
   "otelexporterotlpheaders",
   "sentrydsn",
+  "sid",
+  "hostsid",
 ]);
 
 const SENSITIVE_KEY_SUBSTRINGS = [
@@ -43,6 +45,8 @@ export const SENSITIVE_LOG_FIELDS = [
   "authorization",
   "cookie",
   "set-cookie",
+  "sid",
+  "__Host-sid",
   "x-api-key",
   "credential",
   "encryptionKey",
@@ -52,7 +56,7 @@ export const SENSITIVE_LOG_FIELDS = [
   "FIELD_ENCRYPTION_KEY",
   "FIELD_ENCRYPTION_LEGACY_KEYS",
   "BLIND_INDEX_KEY",
-  "BETTER_AUTH_SECRET",
+  "AUTH_SECRET",
   "S3_SECRET_KEY",
   "SMTP_PASS",
   "RESEND_API_KEY",
@@ -187,8 +191,9 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
 
 const QUOTED_KV_PATTERN =
   /(["'])([A-Za-z0-9_.-]{2,64})\1(\s*:\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,}\]]+)/g;
+// Formatters can receive an already sanitized error, so consume the full redaction marker.
 const PLAIN_KV_PATTERN =
-  /\b([A-Za-z][A-Za-z0-9_.-]{1,63})(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/g;
+  /\b([A-Za-z][A-Za-z0-9_.-]{1,63})(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|\[REDACTED\]|[^\s,;}\]]+)/g;
 const BEARER_PATTERN = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
 const URI_CREDENTIALS_PATTERN = /(\b[a-z][a-z0-9+.-]*:\/\/)([^/\s:@]*):([^/\s@]+)@/gi;
 
