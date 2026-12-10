@@ -31,7 +31,7 @@ import {
   wireAdminSearchMessages,
   wireSharedMessages,
   wireAdminQueryKeysFile,
-  wireApiAppFile,
+  wireApiRouteRegistry,
   wirePermissionsFile,
   wireSchemaIndex,
   type WiringContext,
@@ -505,7 +505,10 @@ export function scaffoldModule(
         resolve(targetRoot, "packages/shared/src/permissions.ts"),
         (src) => wirePermissionsFile(src, context),
       ],
-      [resolve(targetRoot, "apps/api/src/app.ts"), (src) => wireApiAppFile(src, context)],
+      [
+        resolve(targetRoot, "apps/api/src/app-routes.ts"),
+        (src) => wireApiRouteRegistry(src, context),
+      ],
       [resolve(targetRoot, "apps/admin/src/lib/menu.ts"), (src) => wireAdminMenuFile(src, context)],
       [
         resolve(targetRoot, "apps/admin/src/lib/query-keys.ts"),

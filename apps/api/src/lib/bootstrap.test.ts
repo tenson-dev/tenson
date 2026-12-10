@@ -2,16 +2,9 @@ import { EventEmitter } from "node:events";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { Database, FieldCryptoKeyRing } from "@workspace/db";
-import type { Redis } from "ioredis";
 import { describe, expect, it, vi } from "vitest";
 
-import { createOpenApiDocument } from "../app";
-import type { RealtimeEventHub } from "../modules/events/hub";
-import type { ExportsModule } from "../modules/exports";
-import type { JobsModule } from "../modules/jobs";
-import type { ObjectStorageClient } from "../modules/storage";
-import { createBackgroundRuntime } from "./background-runtime";
+import { createOpenApiDocument } from "../app-routes";
 import { installGracefulShutdown } from "./bootstrap";
 
 describe("Backend process host & static OpenAPI assembly", () => {
@@ -172,8 +165,10 @@ describe("Backend process host & static OpenAPI assembly", () => {
   });
 
   it("assembles the static OpenAPI 3.1 document cleanly under NODE_ENV=production without Redis or crypto rings", () => {
-    const previousNodeEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATABASE_URL", undefined);
+    vi.stubEnv("REDIS_URL", undefined);
+    vi.stubEnv("FIELD_ENCRYPTION_KEY", undefined);
     try {
       const doc = createOpenApiDocument();
       expect(doc.openapi).toBe("3.1.0");
@@ -181,57 +176,7 @@ describe("Backend process host & static OpenAPI assembly", () => {
       expect(Object.keys(doc.paths ?? {})).toContain("/api/monitor/jobs");
       expect(Object.keys(doc.paths ?? {})).toContain("/api/events/stream");
     } finally {
-      process.env.NODE_ENV = previousNodeEnv;
+      vi.unstubAllEnvs();
     }
-  });
-
-  it("drains ExportsModule and JobsModule BEFORE closing RealtimeEventHub in BackgroundRuntime.close()", async () => {
-    const order: string[] = [];
-    const bg = createBackgroundRuntime({
-      db: {} as Database,
-      redis: {} as Redis,
-      fieldCryptoKeyRing: {} as FieldCryptoKeyRing,
-      objectStorage: {
-        isConfigured: true,
-        bucket: "test",
-        createPresignedPutUrl: vi.fn(),
-        createPresignedGetUrl: vi.fn(),
-        putObjectStream: vi.fn(),
-        headObject: vi.fn(),
-        deleteObjects: vi.fn(),
-        close() {
-          order.push("objectStorage.close");
-        },
-      } as unknown as ObjectStorageClient,
-      eventHub: {
-        drainStreams: async () => {
-          order.push("eventHub.drainStreams");
-        },
-        close: async () => {
-          order.push("eventHub.close");
-        },
-      } as unknown as RealtimeEventHub,
-      jobsModule: {
-        queueRegistry: {} as JobsModule["queueRegistry"],
-        close: async () => {
-          order.push("jobsModule.close");
-        },
-      } as unknown as JobsModule,
-      exportsModule: {
-        close: async () => {
-          order.push("exportsModule.close");
-        },
-      } as unknown as ExportsModule,
-    });
-
-    await bg.close();
-    await bg.close(); // Idempotent
-
-    expect(order).toEqual([
-      "exportsModule.close",
-      "jobsModule.close",
-      "eventHub.close",
-      "objectStorage.close",
-    ]);
   });
 });

@@ -21,13 +21,8 @@ import {
 import { extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
-import { type ConfigRuntimeReader, createConfigValues } from "../configs/values";
-import {
-  createFileStorageService,
-  createUnconfiguredObjectStorageClient,
-  type FileStorageService,
-  type ObjectStorageClient,
-} from "../storage";
+import type { ConfigRuntimeReader } from "../configs/values";
+import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
 
@@ -58,9 +53,9 @@ export interface CreateScheduledJobsWorkerOptions {
   db: Database;
   redis: Redis;
   registry: JobHandlerRegistry;
-  objectStorage?: ObjectStorageClient;
-  fileStorage?: FileStorageService;
-  configReader?: ConfigRuntimeReader;
+  objectStorage: ObjectStorageClient;
+  fileStorage: FileStorageService;
+  configReader: ConfigRuntimeReader;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
@@ -77,11 +72,16 @@ export type ScheduledJobsWorkerHandle = ManagedWorkerHandle<ScheduledJobQueuePay
 export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
-  const { db, redis, registry, onFinalFailure, locale: defaultLocale = DEFAULT_LOCALE } = options;
-  const objectStorage = options.objectStorage ?? createUnconfiguredObjectStorageClient();
-  const fileStorage =
-    options.fileStorage ?? createFileStorageService({ db, storage: objectStorage });
-  const configReader = options.configReader ?? createConfigValues(db, redis);
+  const {
+    configReader,
+    db,
+    fileStorage,
+    locale: defaultLocale = DEFAULT_LOCALE,
+    objectStorage,
+    onFinalFailure,
+    redis,
+    registry,
+  } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
   const concurrency = Math.max(1, options.concurrency ?? 4);

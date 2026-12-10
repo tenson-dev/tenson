@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { createOpenApiDocument } from "../app";
+import { createOpenApiDocument } from "../app-routes";
 
 const document = createOpenApiDocument();
 const outputPath = resolve(import.meta.dirname, "../../dist/openapi.json");

@@ -12,50 +12,18 @@ import {
   createRateLimitFactory,
   type RateLimitTier,
 } from "../middlewares/rate-limit";
-import type { AuthzService } from "../modules/authz/service";
-import type { RealtimeEventHub } from "../modules/events/hub";
-import type { ExportDefinitionRegistry, ExportsModule } from "../modules/exports";
-import type { JobsModule } from "../modules/jobs";
-import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
 } from "../modules/sessions/service";
-import type { FileStorageService, ObjectStorageClient } from "../modules/storage";
-import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
+import {
+  type BackgroundRuntime,
+  type CreateBackgroundRuntimeDeps,
+  createBackgroundRuntime,
+} from "./background-runtime";
 import type { MailNotificationAdapter } from "./mail";
-import { apiErrorResponseSchema, type AppBindings, jsonResponse } from "./openapi";
-
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
-
-const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
-  400: "Validation or domain rule error",
-  401: "Unauthenticated",
-  403: "Forbidden",
-  404: "Resource not found",
-  409: "Conflict",
-  429: "Rate limit exceeded",
-  503: "Service unavailable",
-};
-
-type ErrorResponseEntry = ReturnType<typeof jsonResponse<typeof apiErrorResponseSchema>>;
-
-/**
- * Generates typed OpenAPI error response entries for standard 4xx status codes so routes do not
- * duplicate `apiErrorResponseSchema` blocks across every endpoint (ADR-0002).
- */
-export function errorResponses<const T extends readonly ApiErrorStatus[]>(
-  ...statuses: T
-): Record<T[number], ErrorResponseEntry> {
-  const entries = {} as Record<T[number], ErrorResponseEntry>;
-  for (const status of statuses) {
-    entries[status as T[number]] = jsonResponse(
-      STANDARD_ERROR_DESCRIPTIONS[status],
-      apiErrorResponseSchema,
-    );
-  }
-  return entries;
-}
+import type { AppBindings } from "./openapi";
 
 export interface RouteSecurityPolicy {
   /** Require an explicit Super Admin Role (non-Super-Admin receives 403 regardless of Permissions). */
@@ -90,24 +58,14 @@ export interface ApiRuntime extends BackgroundRuntime {
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
 
-export function createApiRuntime(deps: {
-  db: Database;
-  redis: Redis;
+export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
   authSecret: string;
   appUrl: string;
   mail?: MailNotificationAdapter;
-  authzService: AuthzService;
-  fieldCryptoKeyRing: FieldCryptoKeyRing;
-  eventHub?: RealtimeEventHub;
-  jobHandlerRegistry?: JobHandlerRegistry;
-  exportRegistry?: ExportDefinitionRegistry;
-  jobsModule?: JobsModule;
-  exportsModule?: ExportsModule;
-  syncExportMaxRows?: number;
-  objectStorage?: ObjectStorageClient;
-  fileStorage?: FileStorageService;
   rateLimit?: ApiRateLimitConfig;
-}): ApiRuntime {
+}
+
+export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   const rateLimitFactory = createRateLimitFactory({
     redis: deps.redis,
     config: deps.rateLimit,
@@ -121,20 +79,8 @@ export function createApiRuntime(deps: {
     redis: deps.redis,
   });
 
-  const background = createBackgroundRuntime({
-    db: deps.db,
-    redis: deps.redis,
-    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-    objectStorage: deps.objectStorage,
-    fileStorage: deps.fileStorage,
-    eventHub: deps.eventHub,
-    jobHandlerRegistry: deps.jobHandlerRegistry,
-    exportRegistry: deps.exportRegistry,
-    jobsModule: deps.jobsModule,
-    exportsModule: deps.exportsModule,
-    syncExportMaxRows: deps.syncExportMaxRows,
-  });
-
+  const background = createBackgroundRuntime(deps);
+  const authzService = createAuthzService(deps.db, deps.redis);
   const sessionGovernance = createSessionGovernanceService({
     db: deps.db,
     authSecret: deps.authSecret,
@@ -144,7 +90,7 @@ export function createApiRuntime(deps: {
   });
   const authMiddleware = createAuthMiddleware({
     sessionGovernance,
-    authzService: deps.authzService,
+    authzService,
   });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
@@ -161,7 +107,7 @@ export function createApiRuntime(deps: {
     ...background,
     db: deps.db,
     redis: deps.redis,
-    authzService: deps.authzService,
+    authzService,
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,

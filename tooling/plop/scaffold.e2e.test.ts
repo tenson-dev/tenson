@@ -17,7 +17,7 @@ const WIRED_FILES = [
     `apps/admin/src/i18n/messages/${locale}/index.ts`,
     `apps/admin/src/i18n/messages/${locale}/shell.ts`,
   ]),
-  "apps/api/src/app.ts",
+  "apps/api/src/app-routes.ts",
   "apps/admin/src/lib/menu.ts",
   "apps/admin/src/lib/query-keys.ts",
   "apps/admin/src/routeTree.gen.ts",

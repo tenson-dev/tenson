@@ -23,8 +23,8 @@ import { seedSystem, type SeedSystemResult } from "../lib/seed";
 import type { CaptchaConfig } from "../middlewares/captcha";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
-import { type AuthzService, createAuthzService } from "../modules/authz/service";
-import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
+import type { AuthzService } from "../modules/authz/service";
+import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
@@ -156,14 +156,14 @@ export interface ApiTestHarnessOptions {
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
   seed?: boolean;
   authSecret?: string;
-  /** Optional public CAPTCHA config forwarded to `createApp`. */
+  /** Optional public CAPTCHA config forwarded to `createAppWithRuntime`. */
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
   trustedOrigins?: string[];
   mail?: MailNotificationAdapter;
-  /** Optional field crypto key ring override forwarded to `createApp`. */
+  /** Optional field crypto key ring override forwarded to `createAppWithRuntime`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
-  /** Optional API rate-limit tier overrides forwarded to `createApp`. */
+  /** Optional API rate-limit tier overrides forwarded to `createAppWithRuntime`. */
   rateLimit?: ApiRateLimitConfig;
   /** Optional SSE heartbeat interval override in milliseconds. */
   sseHeartbeatMs?: number;
@@ -405,8 +405,6 @@ export async function createApiTestHarness(
     const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
     const authSecret = options.authSecret ?? TEST_SECRET;
     const mail = options.mail ?? createMailNotificationAdapter({ provider: "none", from: "" });
-    const eventHub = createRealtimeEventHub({ redis });
-    const authzService = createAuthzService(db, redis);
     const fieldCryptoKeyRing =
       options.fieldCryptoKeyRing ??
       createFieldCryptoKeyRing({
@@ -420,8 +418,6 @@ export async function createApiTestHarness(
       authSecret,
       appUrl: TEST_BASE_URL,
       mail,
-      eventHub,
-      authzService,
       trustedOrigins,
       captcha: options.captcha,
       captchaPublicConfig: options.captchaPublicConfig,
@@ -479,7 +475,7 @@ export async function createApiTestHarness(
       databaseUrl: pgUri,
       redis,
       redisUri,
-      authzService,
+      authzService: runtime.authzService,
       fieldCryptoKeyRing,
       eventHub: runtime.eventHub,
       jobsModule: runtime.jobsModule,

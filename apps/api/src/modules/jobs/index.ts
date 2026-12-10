@@ -6,7 +6,6 @@ import { createManagedWorkerPool } from "../../lib/bullmq";
 import type { ConfigRuntimeReader } from "../configs/values";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
-  createQueueRegistry,
   createScheduledJobsQueueHandle,
   type QueueRegistry,
   type ScheduledJobQueuePayload,
@@ -50,17 +49,15 @@ export interface JobsModule {
 export function createJobsModule(deps: {
   db: Database;
   redis: Redis;
-  objectStorage?: ObjectStorageClient;
-  fileStorage?: FileStorageService;
-  configReader?: ConfigRuntimeReader;
-  queueRegistry?: QueueRegistry;
+  objectStorage: ObjectStorageClient;
+  fileStorage: FileStorageService;
+  configReader: ConfigRuntimeReader;
+  queueRegistry: QueueRegistry;
   jobHandlerRegistry?: JobHandlerRegistry;
-  scheduledJobsQueue?: ScheduledJobsQueueHandle;
 }): JobsModule {
-  const queueRegistry = deps.queueRegistry ?? createQueueRegistry();
+  const { queueRegistry } = deps;
   const jobHandlerRegistry = deps.jobHandlerRegistry ?? createBuiltinJobHandlerRegistry();
-  const scheduledJobsQueue =
-    deps.scheduledJobsQueue ?? createScheduledJobsQueueHandle(deps.redis, { queueRegistry });
+  const scheduledJobsQueue = createScheduledJobsQueueHandle(deps.redis, { queueRegistry });
   const service = createScheduledJobService({
     db: deps.db,
     registry: jobHandlerRegistry,

@@ -11,8 +11,8 @@ status: updated
 
 为在大规模后台接口场景下兼顾类型安全与 TypeScript 编译速度，前后端采用 **静态 OpenAPI 契约生成** 而非 Hono RPC 链式泛型或 tRPC：
 
-1. **后端显式声明契约**：`apps/api` 的业务路由统一使用 `@hono/zod-openapi` + Zod v4 声明请求参数、请求体与响应 DTO，避免不小心把数据库敏感列直接透出。
-2. **导出与生成 SDK**：运行 `pnpm openapi:sync` 会从 `apps/api` 导出静态 `openapi.json`，并经由 `openapi-typescript` 生成扁平的 `.d.ts` 契约，供 `packages/api-client`（`openapi-fetch` + `openapi-react-query`）在 `apps/admin` 中消费。
+1. **后端显式声明契约**：`apps/api` 的业务路由统一使用 `@hono/zod-openapi` + Zod v4 声明请求参数、请求体与响应 DTO，避免不小心把数据库敏感列直接透出。路由契约与运行期中间件、处理函数分开绑定，同一路由列表负责两者注册。
+2. **导出与生成 SDK**：运行 `pnpm openapi:sync` 会读取 `apps/api/src/app-routes.ts` 中的声明导出 `openapi.json`，再由 `openapi-typescript` 生成扁平的 `.d.ts` 契约，供 `packages/api-client`（`openapi-fetch` + `openapi-react-query`）在 `apps/admin` 中消费。静态导出无需 PostgreSQL、Redis、队列或加密配置。
 3. **零漂移检查**：CI 与本地提交前通过 `pnpm openapi:check` 校验生成的客户端文件与后端路由定义完全一致。
 
 ### 交互式 API 文档（Scalar）

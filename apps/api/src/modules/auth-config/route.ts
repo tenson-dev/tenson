@@ -23,6 +23,8 @@ const getAuthConfigRoute = createRoute({
   },
 });
 
+export const authConfigRouteContracts = [getAuthConfigRoute];
+
 export function createAuthConfigRoute(captchaConfig?: PublicCaptchaConfig) {
   const router = createOpenAPIApp();
   const resolved: PublicCaptchaConfig = captchaConfig ?? {

@@ -1,9 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { createDbPool } from "@workspace/db";
 import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { createApp } from "./app";
+import { createAppWithRuntime } from "./app";
+import { createOpenApiDocument } from "./app-routes";
+import { createBackgroundRuntime } from "./lib/background-runtime";
 import {
   type ApiTestHarness,
   createApiTestHarness,
@@ -40,14 +42,16 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     const brokenPool = createDbPool("postgresql://bad:bad@127.0.0.1:1/bad", {
       connectionTimeoutMillis: 1000,
     });
+    let closeRuntime: (() => Promise<void>) | undefined;
     try {
-      const degradedApp = createApp({
+      const { app, close } = createAppWithRuntime({
         pool: brokenPool,
         redis: harness.redis,
         authSecret: TEST_SECRET,
         appUrl: TEST_BASE_URL,
       });
-      const res = await degradedApp.request("/api/health");
+      closeRuntime = close;
+      const res = await app.request("/api/health");
       expect(res.status).toBe(503);
       const body = (await res.json()) as {
         status: string;
@@ -57,7 +61,11 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       expect(body.checks.database.ok).toBe(false);
       expect(body.checks.redis.ok).toBe(true);
     } finally {
-      await brokenPool.end();
+      try {
+        await closeRuntime?.();
+      } finally {
+        await brokenPool.end();
+      }
     }
   });
 
@@ -68,49 +76,87 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(notFoundBody.code).toBe(ERROR_CODES.NOT_FOUND);
     expect(notFoundBody.requestId).toBeTruthy();
 
-    const failingApp = createApp({
+    const { app: failingApp, close } = createAppWithRuntime({
       pool: harness.pool,
       redis: harness.redis,
       authSecret: TEST_SECRET,
       appUrl: TEST_BASE_URL,
     });
-    failingApp.get("/api/test-boom", () => {
-      throw new Error("unexpected boom");
-    });
+    try {
+      failingApp.get("/api/test-boom", () => {
+        throw new Error("unexpected boom");
+      });
 
-    const validatedRoute = createRoute({
-      method: "get",
-      path: "/api/test-validated",
-      request: {
-        query: z.object({
-          page: z.coerce.number().int().min(1),
-        }),
-      },
-      responses: {
-        200: {
-          description: "ok",
-          content: {
-            "application/json": {
-              schema: z.object({ ok: z.boolean() }),
+      const validatedRoute = createRoute({
+        method: "get",
+        path: "/api/test-validated",
+        request: {
+          query: z.object({
+            page: z.coerce.number().int().min(1),
+          }),
+        },
+        responses: {
+          200: {
+            description: "ok",
+            content: {
+              "application/json": {
+                schema: z.object({ ok: z.boolean() }),
+              },
             },
           },
         },
-      },
+      });
+      failingApp.openapi(validatedRoute, (c) => c.json({ ok: true }, 200));
+
+      const errorRes = await failingApp.request("/api/test-boom");
+      expect(errorRes.status).toBe(500);
+      const errorBody = errorResponseSchema.parse(await errorRes.json());
+      expect(errorBody.code).toBe(ERROR_CODES.INTERNAL_ERROR);
+      expect(errorBody.requestId).toBeTruthy();
+
+      const invalidRes = await failingApp.request("/api/test-validated?page=0");
+      expect(invalidRes.status).toBe(400);
+      const invalidBody = errorResponseSchema.parse(await invalidRes.json());
+      expect(invalidBody.code).toBe(ERROR_CODES.VALIDATION_ERROR);
+      expect(invalidBody.requestId).toBeTruthy();
+      expect(invalidBody.details).toBeTruthy();
+    } finally {
+      await close();
+    }
+  });
+
+  it("closes the real background modules in order and shares one shutdown promise", async () => {
+    const runtime = createBackgroundRuntime({
+      db: harness.db,
+      redis: harness.redis,
+      fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
     });
-    failingApp.openapi(validatedRoute, (c) => c.json({ ok: true }, 200));
+    const exportGate = Promise.withResolvers<void>();
+    const closeExports = runtime.exportsModule.close.bind(runtime.exportsModule);
+    const exportsClosing = vi.spyOn(runtime.exportsModule, "close").mockImplementation(async () => {
+      await exportGate.promise;
+      await closeExports();
+    });
+    const jobsClosing = vi.spyOn(runtime.jobsModule, "close");
+    const eventsClosing = vi.spyOn(runtime.eventHub, "close");
+    const storageClosing = vi.spyOn(runtime.objectStorage, "close");
 
-    const errorRes = await failingApp.request("/api/test-boom");
-    expect(errorRes.status).toBe(500);
-    const errorBody = errorResponseSchema.parse(await errorRes.json());
-    expect(errorBody.code).toBe(ERROR_CODES.INTERNAL_ERROR);
-    expect(errorBody.requestId).toBeTruthy();
+    const closing = runtime.close();
+    try {
+      expect(runtime.close()).toBe(closing);
+      expect(exportsClosing).toHaveBeenCalledTimes(1);
+      expect(jobsClosing).not.toHaveBeenCalled();
+      expect(eventsClosing).not.toHaveBeenCalled();
+    } finally {
+      exportGate.resolve();
+      await closing;
+    }
 
-    const invalidRes = await failingApp.request("/api/test-validated?page=0");
-    expect(invalidRes.status).toBe(400);
-    const invalidBody = errorResponseSchema.parse(await invalidRes.json());
-    expect(invalidBody.code).toBe(ERROR_CODES.VALIDATION_ERROR);
-    expect(invalidBody.requestId).toBeTruthy();
-    expect(invalidBody.details).toBeTruthy();
+    expect(jobsClosing).toHaveBeenCalledTimes(1);
+    expect(eventsClosing).toHaveBeenCalledTimes(1);
+    expect(storageClosing).toHaveBeenCalledTimes(1);
+    expect(jobsClosing).toHaveBeenCalledBefore(eventsClosing);
+    expect(eventsClosing).toHaveBeenCalledBefore(storageClosing);
   });
 
   it("exposes OpenAPI 3.1 JSON at /doc and Scalar API docs HTML at /reference", async () => {
@@ -122,6 +168,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     };
     expect(doc.openapi).toMatch(/^3\.1\./);
     expect(doc.paths["/api/health"]).toBeDefined();
+    expect(doc).toEqual(createOpenApiDocument());
 
     const refRes = await harness.app.request("/reference");
     expect(refRes.status).toBe(200);
