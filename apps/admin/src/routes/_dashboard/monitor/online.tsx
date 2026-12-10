@@ -9,6 +9,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
+import { useTranslations } from "use-intl";
 
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import {
@@ -16,6 +17,7 @@ import {
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -48,9 +50,13 @@ export const Route = createFileRoute("/_dashboard/monitor/online")({
   validateSearch: onlineTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_ONLINE_LIST),
   component: OnlineSessionsPage,
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("operations.onlineUsers") }],
+  }),
 });
 
 function OnlineSessionsPage() {
+  const t = useTranslations("operations");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -74,7 +80,7 @@ function OnlineSessionsPage() {
   const columns: DataTableColumnDefList<OnlineSessionItem> = [
     {
       id: "user",
-      header: "在线用户",
+      header: t("onlineUsers"),
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
@@ -87,15 +93,19 @@ function OnlineSessionsPage() {
               ) : null}
               {item.isSuperAdmin ? (
                 <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                  超管
+                  {t("superAdmin")}
                 </span>
               ) : null}
-              {item.isCurrentSession ? <DictBadge variant="info">当前会话</DictBadge> : null}
+              {item.isCurrentSession ? (
+                <DictBadge variant="info">{t("currentSession")}</DictBadge>
+              ) : null}
             </div>
             {item.impersonatedBy ? (
               <DictBadge variant="warning">
-                模拟操作者：
-                {item.impersonatedByName ?? item.impersonatedByUsername ?? item.impersonatedBy}
+                {t("impersonatedBy", {
+                  name:
+                    item.impersonatedByName ?? item.impersonatedByUsername ?? item.impersonatedBy,
+                })}
               </DictBadge>
             ) : null}
           </div>
@@ -104,13 +114,15 @@ function OnlineSessionsPage() {
     },
     {
       accessorKey: "deptName",
-      header: "所属部门",
+      header: t("department"),
       enableSorting: false,
-      cell: ({ row }) => <span className="text-xs">{row.original.deptName ?? "未分配"}</span>,
+      cell: ({ row }) => (
+        <span className="text-xs">{row.original.deptName ?? t("unassigned")}</span>
+      ),
     },
     {
       accessorKey: "ipAddress",
-      header: "来源 IP",
+      header: t("sourceIp"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
@@ -120,7 +132,7 @@ function OnlineSessionsPage() {
     },
     {
       accessorKey: "userAgent",
-      header: "客户端 User-Agent",
+      header: t("clientUserAgent"),
       enableSorting: false,
       cell: ({ row }) => (
         <span
@@ -133,8 +145,8 @@ function OnlineSessionsPage() {
     },
     {
       accessorKey: "createdAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="登录时间" />,
-      meta: { label: "登录时间" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("signInTime")} />,
+      meta: { label: t("signInTime") },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -143,8 +155,8 @@ function OnlineSessionsPage() {
     },
     {
       accessorKey: "expiresAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="过期时间" />,
-      meta: { label: "过期时间" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("expiresAt")} />,
+      meta: { label: t("expiresAt") },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.expiresAt)}
@@ -152,16 +164,18 @@ function OnlineSessionsPage() {
       ),
     },
     createActionsColumn<OnlineSessionItem>({
-      header: "操作",
+      header: t("actions"),
       size: 160,
       maxInline: 1,
       emptyContent: (row) => {
         const item = row.original;
         if (item.isCurrentSession) {
-          return <span className="text-xs text-muted-foreground">当前使用中</span>;
+          return <span className="text-xs text-muted-foreground">{t("inUse")}</span>;
         }
         const canGovern = !item.isSuperAdmin || Boolean(authz?.isSuperAdmin);
-        return !canGovern ? <span className="text-xs text-muted-foreground">受保护</span> : null;
+        return !canGovern ? (
+          <span className="text-xs text-muted-foreground">{t("protected")}</span>
+        ) : null;
       },
       actions: (row) => {
         const item = row.original;
@@ -173,7 +187,7 @@ function OnlineSessionsPage() {
         return [
           {
             id: "revoke-session",
-            label: "强退会话",
+            label: t("revokeSession"),
             hidden: !canRevokeOnline,
             destructive: true,
             onSelect: (targetRow) =>
@@ -181,7 +195,7 @@ function OnlineSessionsPage() {
           },
           {
             id: "revoke-user",
-            label: "强退全部",
+            label: t("revokeAll"),
             hidden: !canRevokeOnline || isSelfUser,
             destructive: true,
             onSelect: (targetRow) =>
@@ -201,14 +215,15 @@ function OnlineSessionsPage() {
           type="button"
           variant="outline"
         >
-          刷新列表
+          {t("refreshList")}
         </Button>
       }
-      description="实时巡检数据范围内的活跃会话，强退后将立即吊销目标会话并向对方实时推送下线提醒。"
-      title="在线用户"
+      description={t("onlineDescription")}
+      title={t("onlineUsers")}
     >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         <DepartmentFilterSidebar
+          label={t("filterByDepartment")}
           nodes={deptTreeOptions}
           onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
           value={search.deptId ?? null}
@@ -218,7 +233,7 @@ function OnlineSessionsPage() {
           columns={columns}
           data={onlineQuery.data?.items}
           defaultColumnPinning={{ start: [], end: ["actions"] }}
-          errorMessage="加载在线会话失败，请稍后重试。"
+          errorMessage={t("onlineSessionsLoadFailed")}
           filters={
             <label
               className="inline-flex h-8 items-center gap-2 text-xs"
@@ -234,27 +249,32 @@ function OnlineSessionsPage() {
                   })
                 }
               />
-              仅看模拟登录
+              {t("impersonationOnly")}
             </label>
           }
           getRowId={(row) => row.sessionId}
           isError={onlineQuery.isError}
           loading={onlineQuery.isPending}
           onRetry={() => void onlineQuery.refetch()}
-          searchAriaLabel="搜索用户名、姓名、邮箱或来源 IP"
-          searchPlaceholder="搜索用户名、姓名或来源 IP…"
+          searchAriaLabel={t("onlineSearchLabel")}
+          searchPlaceholder={t("onlineSearchPlaceholder")}
           tableState={tableState}
           total={onlineQuery.data?.total}
         />
       </div>
 
       <ConfirmActionDialog
-        confirmText={(action) => (action.kind === "user" ? "强退全部会话" : "确认强退")}
+        confirmText={(action) =>
+          action.kind === "user" ? t("revokeAllSessions") : t("confirmRevocation")
+        }
         controller={revokeConfirm}
         description={(action) =>
           action.kind === "user"
-            ? `确认强制下线用户「${action.item.name}」的全部活跃会话吗？对方浏览器将立即收到下线提示。`
-            : `确认强制下线用户「${action.item.name}」的该会话（IP: ${action.item.ipAddress ?? "-"}）吗？`
+            ? t("confirmRevokeAllSessions", { name: action.item.name })
+            : t("confirmRevokeSession", {
+                name: action.item.name,
+                ip: action.item.ipAddress ?? "-",
+              })
         }
         onConfirm={(action, run) => {
           const target = action.item;
@@ -265,8 +285,8 @@ function OnlineSessionsPage() {
                   params: { path: { sessionId: target.sessionId } },
                 }),
               {
-                fallbackError: "强退会话失败",
-                successMessage: `已强制下线用户「${target.name}」的该会话`,
+                fallbackError: t("sessionRevokeFailed"),
+                successMessage: t("sessionRevoked", { name: target.name }),
                 invalidateKeys: INVALIDATE_SCOPES.online,
               },
             );
@@ -278,14 +298,16 @@ function OnlineSessionsPage() {
                 params: { path: { userId: target.userId } },
               }),
             {
-              fallbackError: "强退用户全部会话失败",
+              fallbackError: t("userSessionsRevokeFailed"),
               successMessage: (data) =>
-                `已强制下线用户「${target.name}」的全部 ${data?.revokedCount ?? 0} 个活跃会话`,
+                t("userSessionsRevoked", { name: target.name, count: data?.revokedCount ?? 0 }),
               invalidateKeys: INVALIDATE_SCOPES.online,
             },
           );
         }}
-        title={(action) => (action.kind === "user" ? "强退用户全部会话" : "强制下线会话")}
+        title={(action) =>
+          action.kind === "user" ? t("revokeAllUserSessions") : t("revokeSession")
+        }
       />
     </AdminPage>
   );

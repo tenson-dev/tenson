@@ -1,0 +1,51 @@
+export default {
+  cacheNamespaces: {
+    authz: {
+      label: "权限快照",
+      description: "用户 RBAC 权限码与五级 Data Scope 快照缓存",
+    },
+    dict: {
+      label: "数据字典",
+      description: "启用状态的字典项按字典编码缓存",
+    },
+    config: {
+      label: "系统参数",
+      description: "运行期全局系统参数缓存（敏感键自动脱敏）",
+    },
+    rateLimit: {
+      label: "接口限流",
+      description: "API 分级限流固定窗口计数器",
+    },
+    idempotency: {
+      label: "幂等防重",
+      description: "写接口 Idempotency-Key 锁与响应快照（敏感字段自动脱敏）",
+    },
+    auth: {
+      label: "认证会话",
+      description: "Better Auth Session 二级存储（敏感，键名与值均强制脱敏）",
+    },
+    bull: {
+      label: "作业调度队列",
+      description: "BullMQ 定时任务与异步作业队列元数据（只读受保护，禁止经缓存监控清理）",
+    },
+  },
+  jobHandlers: {
+    systemHealthCheck: {
+      name: "系统健康巡检",
+      description: "检查 PostgreSQL 与 Redis 连通性并输出巡检摘要，适合周期性探活与调度验证",
+      payloadHint: "使用 includeDatabase 和 includeRedis 选择要检查的依赖。",
+    },
+    cleanupExpiredExports: {
+      name: "清理过期导出与临时文件",
+      description:
+        "清理过期的异步导出产物、导入错误报告和超期未确认的上传文件。使用 sys.export.retentionDays 或指定 retentionDays。",
+      payloadHint: "将 dryRun 设为 true 进行试运行。可选 retentionDays 覆盖系统参数。",
+    },
+    cleanupExpiredLogs: {
+      name: "清理过期日志",
+      description: "按留存天数分批清理过期的操作审计日志、登录日志和终态任务日志",
+      payloadHint:
+        "将 dryRun 设为 true 进行试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize 和 maxDeletePerTable。",
+    },
+  },
+};

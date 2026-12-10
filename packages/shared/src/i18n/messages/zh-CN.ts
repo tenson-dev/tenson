@@ -1,5 +1,5 @@
 import type { DataScope } from "../../data-scope";
-import { CRON_PRESETS } from "../../jobs";
+import { CRON_PRESETS, type CronPresetExpression } from "../../jobs";
 import { AUDIT_ACTION_MODULES, PERMISSION_CATALOG, type PermissionCode } from "../../permissions";
 import validation from "./validation/zh-CN";
 
@@ -10,7 +10,7 @@ export default {
   auditModules: Object.fromEntries(AUDIT_ACTION_MODULES.map(({ value, label }) => [value, label])),
   cronPresets: Object.fromEntries(
     CRON_PRESETS.map(({ expression, label, description }) => [expression, { label, description }]),
-  ),
+  ) as Record<CronPresetExpression, { label: string; description: string }>,
   dataScopes: {
     ALL: "全部数据",
     CUSTOM: "自定义部门",

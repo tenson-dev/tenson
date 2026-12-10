@@ -4,10 +4,12 @@ import {
   FieldCryptoError,
   type FieldCryptoKeyRing,
 } from "@workspace/db";
+import type { Locale } from "@workspace/shared/i18n";
 import type { Redis } from "ioredis";
 
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError } from "../../../lib/errors";
+import { createApiTranslator } from "../../../lib/i18n";
 import { deleteRedisKeysByPrefix } from "../../../lib/redis";
 import {
   getRedisNamespace,
@@ -114,7 +116,8 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
   }
 
   return {
-    async getOverview() {
+    async getOverview(locale: Locale) {
+      const t = createApiTranslator(locale);
       const [serverInfo, clientsInfo, memoryInfo, statsInfo, totalKeys] = await Promise.all([
         redis.info("server"),
         redis.info("clients"),
@@ -142,9 +145,9 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
         instantaneousOpsPerSec: parseIntMetric(info, "instantaneous_ops_per_sec"),
         namespaces: REDIS_NAMESPACES.map((spec) => ({
           id: spec.id,
-          label: spec.label,
+          label: t(`cacheNamespaces.${spec.id}.label`),
           prefix: spec.prefix,
-          description: spec.description,
+          description: t(`cacheNamespaces.${spec.id}.description`),
           sensitive: spec.sensitive,
           readOnly: spec.readOnly,
         })),

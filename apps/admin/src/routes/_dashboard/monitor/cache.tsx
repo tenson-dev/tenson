@@ -21,11 +21,13 @@ import {
   TableRow,
 } from "@workspace/ui/components/table";
 import { useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { AdminPage } from "../../../components/server-data-table";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -43,10 +45,15 @@ type CacheConfirmAction =
 export const Route = createFileRoute("/_dashboard/monitor/cache")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_CACHE_LIST),
   component: CacheMonitorPage,
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("operations.cacheMonitoring") }],
+  }),
 });
 
 function CacheMonitorPage() {
-  const { formatBytes, formatDuration, formatTtl } = useAdminFormat();
+  const t = useTranslations("operations");
+  const locale = useLocale();
+  const { formatBytes, formatDuration, formatNumber, formatTtl } = useAdminFormat();
   const canDeleteCache = useHasPermission(PERMISSIONS.MONITOR_CACHE_DELETE);
   const [selectedNamespace, setSelectedNamespace] = useState<CacheNamespaceId>("authz");
   const [cursor, setCursor] = useState("0");
@@ -57,7 +64,9 @@ function CacheMonitorPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const deleteConfirm = useConfirmAction<CacheConfirmAction>();
 
-  const overviewQuery = $api.useQuery("get", "/api/monitor/cache/overview");
+  const overviewQuery = $api.useQuery("get", "/api/monitor/cache/overview", {
+    headers: { "accept-language": locale },
+  });
   const keysQuery = $api.useQuery("get", "/api/monitor/cache/keys", {
     params: {
       query: {
@@ -105,15 +114,15 @@ function CacheMonitorPage() {
           type="button"
           variant="outline"
         >
-          刷新状态
+          {t("refreshStatus")}
         </Button>
       }
-      description="严格基于非阻塞游标 SCAN 巡检受控业务命名空间、通过 UNLINK 安全清理，并对认证会话与敏感参数值自动脱敏预览。"
-      title="缓存监控"
+      description={t("cacheDescription")}
+      title={t("cacheMonitoring")}
     >
       {overviewQuery.isError ? (
         <QueryErrorAlert
-          message="加载 Redis 运行概览失败，请稍后重试。"
+          message={t("cacheOverviewLoadFailed")}
           onRetry={() => void overviewQuery.refetch()}
         />
       ) : null}
@@ -121,38 +130,52 @@ function CacheMonitorPage() {
       {/* Redis runtime KPI cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">Redis 版本 / 运行时长</div>
+          <div className="text-xs text-muted-foreground">{t("redisVersionUptime")}</div>
           <div className="mt-1 text-lg font-semibold">
             {overview ? `v${overview.redisVersion}` : "-"}
           </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            已运行 {overview ? formatDuration(overview.uptimeSeconds) : "-"}
+            {t("cacheUptime", {
+              duration: overview ? formatDuration(overview.uptimeSeconds) : "-",
+            })}
           </div>
         </div>
         <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">内存占用 / 峰值</div>
-          <div className="mt-1 text-lg font-semibold">{overview?.usedMemoryHuman ?? "-"}</div>
+          <div className="text-xs text-muted-foreground">{t("memoryUsagePeak")}</div>
+          <div className="mt-1 text-lg font-semibold">
+            {overview ? formatBytes(overview.usedMemoryBytes) : "-"}
+          </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            峰值 {overview?.usedMemoryPeakHuman ?? "-"}
+            {t("peakMemory", { value: overview ? formatBytes(overview.usedMemoryPeakBytes) : "-" })}
           </div>
         </div>
         <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">当前库键总数 / 连接数</div>
-          <div className="mt-1 text-lg font-semibold">{overview?.totalKeys ?? "-"}</div>
+          <div className="text-xs text-muted-foreground">{t("keysInDatabaseConnections")}</div>
+          <div className="mt-1 text-lg font-semibold">
+            {overview ? formatNumber(overview.totalKeys) : "-"}
+          </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            活跃客户端 {overview?.connectedClients ?? "-"} · {overview?.instantaneousOpsPerSec ?? 0}{" "}
-            ops/s
+            {t("cacheActivity", {
+              clients: overview ? formatNumber(overview.connectedClients) : "-",
+              ops: overview?.instantaneousOpsPerSec ?? 0,
+            })}
           </div>
         </div>
         <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">缓存命中率</div>
+          <div className="text-xs text-muted-foreground">{t("cacheHitRate")}</div>
           <div className="mt-1 text-lg font-semibold">
             {overview?.hitRatePercent !== null && overview?.hitRatePercent !== undefined
-              ? `${overview.hitRatePercent}%`
-              : "暂无统计"}
+              ? formatNumber(overview.hitRatePercent / 100, {
+                  style: "percent",
+                  maximumFractionDigits: 2,
+                })
+              : t("noStatisticsAvailable")}
           </div>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            命中 {overview?.keyspaceHits ?? 0} / 未命中 {overview?.keyspaceMisses ?? 0}
+            {t("cacheHitsAndMisses", {
+              hits: overview?.keyspaceHits ?? 0,
+              misses: overview?.keyspaceMisses ?? 0,
+            })}
           </div>
         </div>
       </div>
@@ -161,7 +184,7 @@ function CacheMonitorPage() {
         {/* Controlled namespace directory */}
         <aside className="space-y-2 rounded-xl border bg-card p-3 shadow-xs">
           <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-            受控业务命名空间
+            {t("managedNamespaces")}
           </div>
           <div className="space-y-1">
             {namespaces.map((spec) => {
@@ -180,8 +203,12 @@ function CacheMonitorPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">{spec.label}</span>
                     <div className="flex items-center gap-1">
-                      {spec.readOnly ? <DictBadge variant="secondary">只读</DictBadge> : null}
-                      {spec.sensitive ? <DictBadge variant="warning">脱敏</DictBadge> : null}
+                      {spec.readOnly ? (
+                        <DictBadge variant="secondary">{t("readOnly")}</DictBadge>
+                      ) : null}
+                      {spec.sensitive ? (
+                        <DictBadge variant="warning">{t("redacted")}</DictBadge>
+                      ) : null}
                     </div>
                   </div>
                   <code className="mt-1 block font-mono text-[11px] text-muted-foreground">
@@ -199,7 +226,7 @@ function CacheMonitorPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold">
-                {activeNamespaceSpec?.label ?? "缓存键列表"}{" "}
+                {activeNamespaceSpec?.label ?? t("cacheKeys")}{" "}
                 <code className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-normal text-muted-foreground">
                   {activeNamespaceSpec?.prefix ?? ""}*
                 </code>
@@ -217,15 +244,15 @@ function CacheMonitorPage() {
                 }}
               >
                 <Input
-                  aria-label="按当前命名空间键名过滤"
+                  aria-label={t("filterKeysInThisNamespace")}
                   className="h-8 w-52 px-2.5 text-xs md:text-xs"
                   onChange={(event) => setDraftKeyword(event.target.value)}
-                  placeholder="过滤键名关键字..."
+                  placeholder={t("filterByKeyName")}
                   type="search"
                   value={draftKeyword}
                 />
                 <Button size="xs" type="submit" variant="outline">
-                  扫描
+                  {t("scan")}
                 </Button>
               </form>
 
@@ -239,10 +266,10 @@ function CacheMonitorPage() {
                     type="button"
                     variant="destructive"
                   >
-                    清空命名空间
+                    {t("clearNamespace")}
                   </Button>
                 ) : activeNamespaceSpec?.readOnly ? (
-                  <DictBadge variant="secondary">系统只读保护</DictBadge>
+                  <DictBadge variant="secondary">{t("protectedReadOnlyNamespace")}</DictBadge>
                 ) : null}
               </Can>
             </div>
@@ -250,7 +277,7 @@ function CacheMonitorPage() {
 
           {keysQuery.isError ? (
             <QueryErrorAlert
-              message="扫描缓存键失败，请稍后重试。"
+              message={t("cacheScanFailed")}
               onRetry={() => void keysQuery.refetch()}
             />
           ) : null}
@@ -259,11 +286,15 @@ function CacheMonitorPage() {
             <Table className="text-xs">
               <TableHeader>
                 <TableRow className="border-border/70 bg-muted/40 text-[11px] text-muted-foreground hover:bg-muted/40">
-                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">缓存键</TableHead>
-                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">类型</TableHead>
-                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">剩余 TTL</TableHead>
+                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">
+                    {t("cacheKey")}
+                  </TableHead>
+                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">{t("type")}</TableHead>
+                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">
+                    {t("remainingTtl")}
+                  </TableHead>
                   <TableHead className="h-8 px-3 py-2 text-right text-muted-foreground">
-                    操作
+                    {t("actions")}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -271,15 +302,15 @@ function CacheMonitorPage() {
                 {keysQuery.isPending ? (
                   <TableRow>
                     <TableCell className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
-                      正在通过 SCAN 游标读取缓存键...
+                      {t("scanningCacheKeys")}
                     </TableCell>
                   </TableRow>
                 ) : keyItems.length === 0 ? (
                   <TableRow>
                     <TableCell className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
                       {keysQuery.data?.hasMore
-                        ? "本批次 SCAN 未匹配到关键字，请点击下方「继续 SCAN 下一批」继续扫描"
-                        : "当前命名空间下暂无匹配的缓存键"}
+                        ? t("noMatchingKeysInBatch")
+                        : t("noMatchingKeysInNamespace")}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -294,12 +325,12 @@ function CacheMonitorPage() {
                       <TableCell className="px-3 py-2 font-mono text-muted-foreground">
                         {formatTtl(item.ttlSeconds)}
                       </TableCell>
-                      <TableCell aria-label="缓存键操作" className="px-3 py-2 text-right">
+                      <TableCell aria-label={t("cacheKeyActions")} className="px-3 py-2 text-right">
                         <DataTableRowActions
                           actions={[
                             {
                               id: "inspect",
-                              label: "查看值",
+                              label: t("viewValue"),
                               onSelect: (target) => {
                                 setInspectTarget(target);
                                 setSheetOpen(true);
@@ -308,7 +339,7 @@ function CacheMonitorPage() {
                             { type: "separator" },
                             {
                               id: "delete",
-                              label: "删除",
+                              label: t("delete"),
                               hidden: !canDeleteCache || Boolean(activeNamespaceSpec?.readOnly),
                               destructive: true,
                               onSelect: (target) =>
@@ -328,8 +359,11 @@ function CacheMonitorPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              当前 SCAN 游标：<code className="font-mono">{cursor}</code> · 本批次返回{" "}
-              {keyItems.length} 条
+              {t.rich("scanBatch", {
+                cursor,
+                count: keyItems.length,
+                code: (chunks) => <code className="font-mono">{chunks}</code>,
+              })}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -343,7 +377,7 @@ function CacheMonitorPage() {
                 type="button"
                 variant="outline"
               >
-                上一批
+                {t("previousBatch")}
               </Button>
               <Button
                 disabled={cursor === "0" && cursorHistory.length === 0}
@@ -355,7 +389,7 @@ function CacheMonitorPage() {
                 type="button"
                 variant="ghost"
               >
-                回到起点
+                {t("backToStart")}
               </Button>
               <Button
                 disabled={!keysQuery.data?.hasMore}
@@ -368,7 +402,7 @@ function CacheMonitorPage() {
                 type="button"
                 variant="outline"
               >
-                继续 SCAN 下一批
+                {t("scanNextBatch")}
               </Button>
             </div>
           </div>
@@ -379,7 +413,7 @@ function CacheMonitorPage() {
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl" side="right">
           <SheetHeader className="border-b border-border/70 pb-4">
-            <SheetTitle>缓存键详情</SheetTitle>
+            <SheetTitle>{t("cacheKeyDetails")}</SheetTitle>
             <SheetDescription>
               <code className="font-mono text-xs">{inspectTarget?.displayKey ?? ""}</code>
             </SheetDescription>
@@ -389,22 +423,22 @@ function CacheMonitorPage() {
             {valueQuery.isPending ? (
               <div className="h-40 animate-pulse rounded-lg bg-muted" />
             ) : valueQuery.isError ? (
-              <QueryErrorAlert message="读取缓存值失败，该键可能已过期或已被清理。" />
+              <QueryErrorAlert message={t("cacheValueLoadFailed")} />
             ) : valueQuery.data ? (
               <>
                 <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/20 p-3">
                   <div>
-                    <div className="text-[11px] text-muted-foreground">数据类型</div>
+                    <div className="text-[11px] text-muted-foreground">{t("dataType")}</div>
                     <div className="mt-0.5 font-mono font-medium">{valueQuery.data.type}</div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-muted-foreground">剩余 TTL</div>
+                    <div className="text-[11px] text-muted-foreground">{t("remainingTtl")}</div>
                     <div className="mt-0.5 font-mono font-medium">
                       {formatTtl(valueQuery.data.ttlSeconds)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-muted-foreground">原始大小</div>
+                    <div className="text-[11px] text-muted-foreground">{t("originalSize")}</div>
                     <div className="mt-0.5 font-mono font-medium">
                       {formatBytes(valueQuery.data.sizeBytes)}
                     </div>
@@ -413,7 +447,7 @@ function CacheMonitorPage() {
 
                 {valueQuery.data.redacted ? (
                   <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
-                    已启用敏感字段自动脱敏（会话令牌、密码与敏感系统参数值均已遮蔽）。
+                    {t("cacheValueRedacted")}
                   </div>
                 ) : null}
 
@@ -427,14 +461,22 @@ function CacheMonitorPage() {
       </Sheet>
 
       <ConfirmActionDialog
-        confirmText={(action) => (action.kind === "namespace" ? "确认清空命名空间" : "确认删除")}
+        confirmText={(action) =>
+          action.kind === "namespace" ? t("confirmClearingNamespace") : t("confirmDeletion")
+        }
         controller={deleteConfirm}
         description={(action) =>
           action.kind === "namespace"
             ? action.spec.id === "auth"
-              ? `高风险提示：清空「${action.spec.label}」(${action.spec.prefix}*) 将导致所有在线用户认证会话缓存失效并触发重校验/下线，确认继续吗？`
-              : `确认通过 SCAN + UNLINK 清空命名空间「${action.spec.label}」(${action.spec.prefix}*) 下的全部缓存键吗？`
-            : `确认通过非阻塞 UNLINK 删除缓存键「${action.item.displayKey}」吗？`
+              ? t("confirmClearAuthCache", {
+                  namespace: action.spec.label,
+                  prefix: action.spec.prefix,
+                })
+              : t("confirmClearCacheNamespace", {
+                  namespace: action.spec.label,
+                  prefix: action.spec.prefix,
+                })
+            : t("confirmDeleteCacheKey", { key: action.item.displayKey })
         }
         onConfirm={(action, run) => {
           if (action.kind === "key") {
@@ -445,8 +487,8 @@ function CacheMonitorPage() {
                   params: { query: { key: target.key } },
                 }),
               {
-                fallbackError: "清理缓存键失败",
-                successMessage: `已通过 UNLINK 清理缓存键「${target.displayKey}」`,
+                fallbackError: t("cacheKeyDeleteFailed"),
+                successMessage: t("cacheKeyDeleted", { key: target.displayKey }),
                 invalidateKeys: INVALIDATE_SCOPES.cache,
                 onSuccess: () => {
                   if (inspectTarget?.key === target.key) {
@@ -465,9 +507,12 @@ function CacheMonitorPage() {
                 params: { path: { namespace: spec.id } },
               }),
             {
-              fallbackError: "清空命名空间缓存失败",
+              fallbackError: t("cacheNamespaceClearFailed"),
               successMessage: (data) =>
-                `已清理命名空间「${spec.label}」下 ${data?.clearedKeys ?? 0} 个缓存键`,
+                t("cacheNamespaceCleared", {
+                  namespace: spec.label,
+                  count: data?.clearedKeys ?? 0,
+                }),
               invalidateKeys: INVALIDATE_SCOPES.cache,
               onSuccess: () => {
                 setCursor("0");
@@ -476,7 +521,9 @@ function CacheMonitorPage() {
             },
           );
         }}
-        title={(action) => (action.kind === "namespace" ? "清空命名空间缓存" : "删除缓存键")}
+        title={(action) =>
+          action.kind === "namespace" ? t("clearNamespaceCache") : t("deleteCacheKey")
+        }
       />
     </AdminPage>
   );

@@ -1,5 +1,6 @@
 import { buttonVariants } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
+import { useTranslations } from "use-intl";
 
 import { useAuthz } from "../../lib/authz";
 
@@ -10,6 +11,7 @@ export const QUEUE_BOARD_PATH = "/api/monitor/queues" as const;
  * Completely hidden from non-Super-Admin Users regardless of held Permissions.
  */
 export function QueueBoardLink({ className }: { className?: string }) {
+  const t = useTranslations("operations");
   const authz = useAuthz();
   if (!authz?.isSuperAdmin) {
     return null;
@@ -22,7 +24,7 @@ export function QueueBoardLink({ className }: { className?: string }) {
       rel="noopener noreferrer"
       target="_blank"
     >
-      队列看板（超级管理员）
+      {t("queueBoard")}
     </a>
   );
 }

@@ -73,6 +73,9 @@ export default {
   noticeTitleMax: "お知らせのタイトルは 200 文字以内で入力してください。",
   noticeBodyInvalid: "お知らせ本文の形式が無効です。",
   jobNameRequired: "定期ジョブ名を入力してください。",
+  jobPayloadJson: "ペイロードには有効な JSON オブジェクトを入力してください。",
+  jobPayloadObject:
+    "ペイロードには JSON オブジェクトを指定してください。配列とプリミティブ値は使用できません。",
   jobNamePrompt: "定期ジョブ名を入力してください。",
   jobNameMax: "定期ジョブ名は 100 文字以内で入力してください。",
   jobGroupRequired: "ジョブグループを入力してください。",

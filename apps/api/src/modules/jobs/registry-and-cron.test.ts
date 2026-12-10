@@ -50,7 +50,7 @@ describe("Scheduled Job Cron expression utilities", () => {
 describe("Scheduled Job allowlisted handler registry", () => {
   it("registers builtin handlers and rejects duplicate or unregistered handler keys", () => {
     const registry = createBuiltinJobHandlerRegistry();
-    const descriptors = registry.listDescriptors();
+    const descriptors = registry.listDescriptors("zh-CN");
     const keys = descriptors.map((item) => item.handlerKey);
 
     expect(keys).toContain(BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK);
