@@ -57,7 +57,7 @@ export interface RawUserRecord {
   readonly deptId: number | null;
   readonly deptName: string | null;
   readonly deptPath?: string | null;
-  readonly banned: boolean | null;
+  readonly banned: boolean;
   readonly banReason: string | null;
   readonly createdBy: string | null;
   readonly createdAt: Date;
@@ -128,7 +128,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
         phoneMasked: phoneField.maskFromCiphertext(row.phoneEncrypted, { userId: row.id }),
         deptId: row.deptId,
         deptName: row.deptName,
-        banned: Boolean(row.banned),
+        banned: row.banned,
         banReason: row.banReason,
         isSuperAdmin: assignedRoles.some((r) => r.code === SUPER_ADMIN_ROLE_CODE),
         roleIds: assignedRoles.map((r) => r.id).sort((a, b) => a - b),

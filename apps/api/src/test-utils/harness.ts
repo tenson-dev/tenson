@@ -28,7 +28,7 @@ import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import { hashPassword } from "../modules/sessions/password";
+import { prepareUserInsert } from "../modules/sessions/credentials";
 import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
 
@@ -439,13 +439,15 @@ export async function createApiTestHarness(
     const seeded = shouldSeed ? await seedSystem({ db }) : null;
     const createUser: ApiTestHarness["createUser"] = async ({ password, ...input }) => {
       const id = randomUUID();
-      await db.insert(schema.sysUsers).values({
-        ...input,
-        id,
-        username: input.username.trim().toLowerCase(),
-        email: input.email.trim().toLowerCase(),
-        passwordHash: await hashPassword(password),
-      });
+      await db.insert(schema.sysUsers).values(
+        await prepareUserInsert({
+          ...input,
+          id,
+          username: input.username.trim().toLowerCase(),
+          email: input.email.trim().toLowerCase(),
+          password,
+        }),
+      );
       return { id };
     };
 

@@ -253,6 +253,28 @@ describe("OpenAPI credential authentication", () => {
     }
   });
 
+  it("rejects a password over the login length limit and records the failed attempt", async () => {
+    const ip = "203.0.113.25";
+    const response = await signIn(
+      harness.app,
+      { "x-forwarded-for": ip },
+      {
+        username: USERNAME,
+        password: "X".repeat(129),
+      },
+    );
+    expect(response.headers.getSetCookie()).toEqual([]);
+    await expectError(response.clone(), 400, ERROR_CODES.BAD_REQUEST);
+    expect(errorResponseSchema.parse(await response.json()).message).toBe("用户名或密码格式无效。");
+    const { rows } = await harness.pool.query(
+      "SELECT user_id, status, fail_reason FROM sys_login_logs WHERE ip = $1",
+      [ip],
+    );
+    expect(rows).toEqual([
+      { user_id: userId, status: "failure", fail_reason: "PASSWORD_TOO_LONG" },
+    ]);
+  });
+
   it("renews an active Session after 24 hours only once and caps it at 30 days from creation", async () => {
     const { app, pool } = harness;
     const response = await signIn(app, { "x-forwarded-for": "203.0.113.23" });
@@ -265,13 +287,13 @@ describe("OpenAPI credential authentication", () => {
 
     const {
       rows: [original],
-    } = await pool.query<{ created_at: Date; expires_at: Date; updated_at: Date }>(
+    } = await pool.query<{ expires_at: Date; updated_at: Date }>(
       `UPDATE sys_sessions
-       SET created_at = date_trunc('milliseconds', now()) - INTERVAL '29 days',
+       SET created_at = date_trunc('milliseconds', now()) - INTERVAL '23 hours',
            updated_at = date_trunc('milliseconds', now()) - INTERVAL '23 hours',
-           expires_at = date_trunc('milliseconds', now()) + INTERVAL '12 hours'
+           expires_at = date_trunc('milliseconds', now()) + INTERVAL '6 days 1 hour'
        WHERE id = $1
-       RETURNING created_at, expires_at, updated_at`,
+       RETURNING expires_at, updated_at`,
       [sessionId],
     );
     expect((await read()).headers.getSetCookie()).toEqual([]);
@@ -286,9 +308,16 @@ describe("OpenAPI credential authentication", () => {
       updated_at: original!.updated_at,
     });
 
-    // Two callers can observe the same lease before one transaction extends it.
-    await pool.query(
-      "UPDATE sys_sessions SET updated_at = now() - INTERVAL '25 hours' WHERE id = $1",
+    // Credential rotation updates the record without extending its existing expiry.
+    const {
+      rows: [rotation],
+    } = await pool.query<{ created_at: Date }>(
+      `UPDATE sys_sessions
+       SET created_at = date_trunc('milliseconds', now()) - INTERVAL '29 days',
+           updated_at = date_trunc('milliseconds', now()),
+           expires_at = date_trunc('milliseconds', now()) + INTERVAL '12 hours'
+       WHERE id = $1
+       RETURNING created_at`,
       [sessionId],
     );
     const reads = await Promise.all([read(), read()]);
@@ -305,7 +334,7 @@ describe("OpenAPI credential authentication", () => {
       [sessionId],
     );
     const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
-    expect(renewed!.expires_at.getTime()).toBe(original!.created_at.getTime() + thirtyDaysMs);
+    expect(renewed!.expires_at.getTime()).toBe(rotation!.created_at.getTime() + thirtyDaysMs);
 
     await pool.query(
       "UPDATE sys_sessions SET created_at = now() - INTERVAL '31 days' WHERE id = $1",

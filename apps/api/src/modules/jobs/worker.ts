@@ -5,6 +5,7 @@ import {
   type JobTriggerType,
   redactSensitiveText,
 } from "@workspace/shared";
+import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
 import { UnrecoverableError, Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -18,6 +19,7 @@ import {
   wrapManagedWorker,
 } from "../../lib/bullmq";
 import { extractPgErrorCode } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
 import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
 import {
@@ -62,6 +64,7 @@ export interface CreateScheduledJobsWorkerOptions {
   queueName?: string;
   prefix?: string;
   concurrency?: number;
+  locale?: Locale;
   onFinalFailure?: JobFinalFailureCallback;
 }
 
@@ -74,7 +77,8 @@ export type ScheduledJobsWorkerHandle = ManagedWorkerHandle<ScheduledJobQueuePay
 export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
-  const { db, redis, registry, onFinalFailure } = options;
+  const { db, redis, registry, onFinalFailure, locale = DEFAULT_LOCALE } = options;
+  const t = createApiTranslator(locale);
   const objectStorage = options.objectStorage ?? createUnconfiguredObjectStorageClient();
   const fileStorage =
     options.fileStorage ?? createFileStorageService({ db, storage: objectStorage });
@@ -140,6 +144,7 @@ export function createScheduledJobsWorker(
               jobName,
               triggerType,
               attempt: attemptNumber,
+              locale,
               db,
               redis,
               objectStorage,
@@ -150,7 +155,7 @@ export function createScheduledJobsWorker(
               },
             }),
           (ms) => {
-            const message = `定时任务执行超时（超过 ${ms} ms）`;
+            const message = t("jobLogs.timedOut", { milliseconds: ms });
             const summary = formatTimeoutSummary?.();
             return new Error(summary ? `${message}\n${summary}` : message);
           },

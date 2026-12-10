@@ -23,9 +23,9 @@ import {
   deleteUserSessions,
   insertSession,
   regularSessionExpiry,
+  regularSessionRenewalCutoff,
   revocableSession,
   type RevocableSession,
-  SESSION_REFRESH_MS,
   sessionsRelatedTo,
   sessionUser,
 } from "./records";
@@ -42,7 +42,7 @@ interface ImpersonationScope extends OwnSessionScope {
 
 interface RevokeActiveSessionByIdInput {
   sessionId: string;
-  authorize: (source: DatabaseTransaction, summary: ActiveSessionSummary) => Promise<void>;
+  authorize: (source: DatabaseTransaction, summary: ActiveSessionSummary) => Promise<string | null>;
 }
 
 interface ActiveSessionSummary extends RevocableSession {
@@ -51,7 +51,10 @@ interface ActiveSessionSummary extends RevocableSession {
 
 interface RevokeUserSessionsInput {
   userId: string;
-  authorize: (source: DatabaseTransaction, sessions: readonly RevocableSession[]) => Promise<void>;
+  authorize: (
+    source: DatabaseTransaction,
+    sessions: readonly RevocableSession[],
+  ) => Promise<string | null>;
 }
 
 interface Revocation {
@@ -244,13 +247,10 @@ export function createSessionGovernanceService(options: {
       return ownRevocationResult(revoked, actor);
     },
 
-    async setUserPassword(
-      tx: DatabaseTransaction,
-      input: { userId: string; passwordHash: string },
-    ) {
+    async setUserPassword(tx: DatabaseTransaction, input: { userId: string; newPassword: string }) {
       await tx
         .update(users)
-        .set({ passwordHash: input.passwordHash, updatedAt: new Date() })
+        .set({ passwordHash: await hashPassword(input.newPassword), updatedAt: new Date() })
         .where(eq(users.id, input.userId));
       return deleteUserSessions(tx, input.userId);
     },
@@ -279,13 +279,13 @@ export function createSessionGovernanceService(options: {
           .for("update");
         if (!target) throw DomainError.notFound("errors.sessionNotFound");
 
-        await input.authorize(tx, target);
+        const targetUsername = await input.authorize(tx, target);
 
         const revoked = await tx
           .delete(sessions)
           .where(or(eq(sessions.id, target.id), eq(sessions.impersonatorSessionId, target.id)))
           .returning(revocableSession);
-        return { target, revoked };
+        return { target, targetUsername, revoked };
       });
     },
 
@@ -296,10 +296,10 @@ export function createSessionGovernanceService(options: {
           .select(revocableSession)
           .from(sessions)
           .where(and(sessionsRelatedTo(input.userId), activeSession()));
-        await input.authorize(tx, related);
+        const targetUsername = await input.authorize(tx, related);
         const revoked = await deleteUserSessions(tx, input.userId);
         const activeIds = new Set(related.map(({ id }) => id));
-        return revoked.filter(({ id }) => activeIds.has(id));
+        return { targetUsername, revoked: revoked.filter(({ id }) => activeIds.has(id)) };
       });
     },
 
@@ -336,6 +336,13 @@ export function createSessionGovernanceService(options: {
         });
         return { user: target, issued };
       });
+      recordAuditDiff({
+        meta: {
+          targetUserId: input.targetUserId,
+          targetUsername: user.username,
+          operatorUserId: input.actor.userId,
+        },
+      });
       return {
         user,
         session: { id: issued.id, impersonatedBy: issued.impersonatedBy },
@@ -368,7 +375,6 @@ export function createSessionGovernanceService(options: {
           .select({
             id: sessions.id,
             createdAt: sessions.createdAt,
-            updatedAt: sessions.updatedAt,
             expiresAt: sessions.expiresAt,
           })
           .from(sessions)
@@ -386,7 +392,7 @@ export function createSessionGovernanceService(options: {
         const token = generateToken();
         const renewedExpiry = regularSessionExpiry(now, original.createdAt);
         const expiresAt =
-          now.getTime() - original.updatedAt.getTime() >= SESSION_REFRESH_MS &&
+          original.expiresAt <= regularSessionRenewalCutoff(now) &&
           original.expiresAt < renewedExpiry
             ? renewedExpiry
             : original.expiresAt;
@@ -401,6 +407,13 @@ export function createSessionGovernanceService(options: {
           token,
           expiresAt,
         };
+      });
+      recordAuditDiff({
+        meta: {
+          restoredUserId: restored.user.id,
+          previousTargetUserId: actor.userId,
+          operatorUserId: actor.impersonatedBy,
+        },
       });
       return {
         user: restored.user,

@@ -51,12 +51,14 @@ export interface AuthzInvalidationQueue {
   deptSubtree: (deptPath: string) => void;
 }
 
-export interface AuthzTransactionOptions {
+export interface AuthzTransactionOptions<T = unknown> {
   /**
    * Acquires the PostgreSQL transaction-scoped advisory lock (`DEPT_TREE_ADVISORY_LOCK_KEY`)
    * before running the callback so Department `ltree` mutations never interleave.
    */
   lockDeptTree?: boolean;
+  /** Captures committed changes before Authorization Snapshot invalidation. */
+  afterCommit?: (result: T) => void;
 }
 
 export function authzSnapshotKey(userId: string): string {
@@ -485,7 +487,7 @@ export function createAuthzService(db: Database, redis: Redis) {
      */
     async withTransaction<T>(
       fn: (tx: DatabaseTransaction, invalidate: AuthzInvalidationQueue) => Promise<T>,
-      options: AuthzTransactionOptions = {},
+      options: AuthzTransactionOptions<T> = {},
     ): Promise<T> {
       const queuedUserIds = new Set<string>();
       const queuedRoleIds = new Set<number>();
@@ -514,6 +516,7 @@ export function createAuthzService(db: Database, redis: Redis) {
         }
         return fn(tx, collector);
       });
+      options.afterCommit?.(result);
 
       const pendingQueries: Array<Promise<Array<{ userId: string }>>> = [];
 

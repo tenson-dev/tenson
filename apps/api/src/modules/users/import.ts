@@ -38,7 +38,7 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { hashPassword } from "../sessions/password";
+import { prepareUserInserts } from "../sessions/credentials";
 import type { FileStorageService } from "../storage";
 import type { FileDownloadUrlResponseDto } from "../storage/schema";
 import {
@@ -52,7 +52,6 @@ const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
-const PASSWORD_HASH_CONCURRENCY = 4;
 const USER_INSERT_CHUNK_SIZE = 200;
 const ROLE_INSERT_CHUNK_SIZE = 500;
 
@@ -195,16 +194,6 @@ function extractRowRawInput(row: ParsedExcelRow) {
     roleCodes: row.cells.roleCodes ?? "",
     statusRaw: row.cells.status ?? "",
   };
-}
-
-async function hashPasswordsInBatches(passwords: readonly string[]): Promise<string[]> {
-  const results: string[] = [];
-  for (let i = 0; i < passwords.length; i += PASSWORD_HASH_CONCURRENCY) {
-    const slice = passwords.slice(i, i + PASSWORD_HASH_CONCURRENCY);
-    const hashed = await Promise.all(slice.map((pwd) => hashPassword(pwd)));
-    results.push(...hashed);
-  }
-  return results;
 }
 
 export interface UserImportServiceDeps {
@@ -698,12 +687,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     actor: AuthzSnapshot,
   ): Promise<UserImportExecutionResult> {
     // Prepare password hashes and encrypted phones outside DB transaction
-    const passwordHashes = await hashPasswordsInBatches(
-      validatedUsers.map((item) => item.password),
-    );
     const now = new Date();
 
-    const preparedUsers = validatedUsers.map((item, idx) => {
+    const preparedUsers = validatedUsers.map((item) => {
       const userId = randomUUID();
       const sealedPhone = phoneField.seal(item.phone);
       return {
@@ -713,7 +699,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           name: item.name,
           email: item.email,
           username: item.username,
-          passwordHash: passwordHashes[idx]!,
+          password: item.password,
           banned: item.banned,
           banReason: item.banned ? "批量导入初始停用" : null,
           deptId: item.deptId,
@@ -730,11 +716,11 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       };
     });
 
+    const userRows = await prepareUserInserts(preparedUsers.map((item) => item.userRow));
     try {
       await authzService.withTransaction(async (tx) => {
-        for (let i = 0; i < preparedUsers.length; i += USER_INSERT_CHUNK_SIZE) {
-          const chunk = preparedUsers.slice(i, i + USER_INSERT_CHUNK_SIZE);
-          await tx.insert(schema.sysUsers).values(chunk.map((item) => item.userRow));
+        for (let i = 0; i < userRows.length; i += USER_INSERT_CHUNK_SIZE) {
+          await tx.insert(schema.sysUsers).values(userRows.slice(i, i + USER_INSERT_CHUNK_SIZE));
         }
 
         const allRoleRows = preparedUsers.flatMap((item) => item.roleBindings);

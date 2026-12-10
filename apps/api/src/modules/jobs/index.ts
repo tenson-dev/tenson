@@ -1,4 +1,5 @@
 import type { Database } from "@workspace/db";
+import type { Locale } from "@workspace/shared/i18n";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool } from "../../lib/bullmq";
@@ -36,6 +37,7 @@ export interface JobsModule {
    */
   startWorker: (options?: {
     concurrency?: number;
+    locale?: Locale;
     onFinalFailure?: JobFinalFailureCallback;
   }) => ScheduledJobsWorkerHandle;
   close: () => Promise<void>;
@@ -84,6 +86,7 @@ export function createJobsModule(deps: {
           queueName: scheduledJobsQueue.queueName,
           prefix: scheduledJobsQueue.prefix,
           concurrency: options?.concurrency,
+          locale: options?.locale,
           onFinalFailure: options?.onFinalFailure,
         }),
       );

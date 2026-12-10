@@ -44,10 +44,12 @@ describe("ADR-0011 authentication boundaries", () => {
     }
   });
 
-  it("keeps Session and password reset token hashes inside the API Sessions module", () => {
+  it("keeps credential primitives and token hashes inside the API Sessions module", () => {
     const authenticationTables =
       /\b(?:sysSessions|sysPasswordResetTokens|sys_sessions|sys_password_reset_tokens)\b/u;
     const tokenHashColumns = /\b(?:tokenHash|token_hash)\b/u;
+    const credentialPrimitiveImport =
+      /["'][^"'\n]*\bsessions\/(?:cookie|password|token)(?:\.[cm]?[jt]s)?["']/u;
     const unprojectedCredentialRead =
       /\bselect\s+\*\s+from\s+(?:(?:"public"|public)\.)?"?(?:sys_sessions|sys_password_reset_tokens)\b|\.select\(\s*\)\s*\.from\(\s*(?:schema\.)?(?:sysSessions|sysPasswordResetTokens)\b/iu;
 
@@ -64,6 +66,9 @@ describe("ADR-0011 authentication boundaries", () => {
       }
 
       const source = readFileSync(file, "utf8");
+      expect(source, `Credential primitive outside the Sessions module in ${location}`).not.toMatch(
+        credentialPrimitiveImport,
+      );
       if (authenticationTables.test(source)) {
         expect(source, `Credential hash outside the Sessions module in ${location}`).not.toMatch(
           tokenHashColumns,

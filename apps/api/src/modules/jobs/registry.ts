@@ -36,6 +36,7 @@ export interface JobHandlerContext {
   readonly jobName: string;
   readonly triggerType: JobTriggerType;
   readonly attempt: number;
+  readonly locale: Locale;
   readonly db: Database;
   readonly redis: Redis;
   readonly objectStorage: ObjectStorageClient;
@@ -248,8 +249,14 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       metadataKey: "cleanupExpiredAuthRecords",
       payloadSchema: cleanupExpiredAuthRecordsPayloadSchema,
       defaultPayload: { dryRun: false },
-      execute(payload, { db, signal, registerTimeoutSummary }) {
-        return executeExpiredAuthRecordsCleanup({ db, payload, signal, registerTimeoutSummary });
+      execute(payload, { db, locale, signal, registerTimeoutSummary }) {
+        return executeExpiredAuthRecordsCleanup({
+          db,
+          locale,
+          payload,
+          signal,
+          registerTimeoutSummary,
+        });
       },
     }),
   ]);

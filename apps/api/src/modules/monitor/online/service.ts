@@ -194,13 +194,16 @@ export function createOnlineMonitorService(
         throw DomainError.badRequest("errors.revokeCurrentSession");
       }
 
-      let targetUsername: string | null = null;
-      const { target: targetSession, revoked } = await sessionGovernance.revokeActiveSessionById({
+      const {
+        target: targetSession,
+        targetUsername,
+        revoked,
+      } = await sessionGovernance.revokeActiveSessionById({
         sessionId: input.sessionId,
         async authorize(tx, summary) {
           const targetUser = await verifyTargetUserGovernable(tx, summary.userId, actor);
-          targetUsername = targetUser.username;
           await assertCanGovernImpersonators(tx, actor, [summary.impersonatedBy]);
+          return targetUser.username;
         },
       });
 
@@ -233,12 +236,10 @@ export function createOnlineMonitorService(
         throw DomainError.badRequest("errors.revokeSelf");
       }
 
-      let targetUsername: string | null = null;
-      const revoked = await sessionGovernance.revokeUserSessions({
+      const { targetUsername, revoked } = await sessionGovernance.revokeUserSessions({
         userId: input.userId,
         async authorize(tx, related) {
           const targetUser = await verifyTargetUserGovernable(tx, input.userId, actor);
-          targetUsername = targetUser.username;
           if (related.some(({ id }) => id === currentSessionId)) {
             throw DomainError.badRequest("errors.revokeUserWithCurrentSession");
           }
@@ -249,6 +250,7 @@ export function createOnlineMonitorService(
               .filter(({ userId }) => userId === input.userId)
               .map(({ impersonatedBy }) => impersonatedBy),
           );
+          return targetUser.username;
         },
       });
       const revokedCount = revoked.length;

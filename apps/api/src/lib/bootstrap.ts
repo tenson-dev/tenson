@@ -93,6 +93,7 @@ export async function reconcileAndStartWorker(
   }
 
   const workerHandle = jobsModule.startWorker({
+    locale: env.APP_DEFAULT_LOCALE,
     onFinalFailure: createJobFailureAlertHandlerFromEnv(env),
   });
   await workerHandle.waitUntilReady();

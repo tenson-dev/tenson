@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@workspace/db";
 import { eq, or } from "drizzle-orm";
 
-import { hashPassword } from "../modules/sessions/password";
+import { prepareUserInsert } from "../modules/sessions/credentials";
 
 export interface SeedSuperAdminOptions {
   username?: string;
@@ -50,17 +50,18 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
     let [user] = await findExisting();
     let createdSuperAdmin = false;
     if (!user) {
-      const passwordHash = await hashPassword(password);
       [user] = await tx
         .insert(users)
-        .values({
-          id: randomUUID(),
-          email,
-          passwordHash,
-          name,
-          username,
-          deptId: core.rootDepartment.id,
-        })
+        .values(
+          await prepareUserInsert({
+            id: randomUUID(),
+            email,
+            password,
+            name,
+            username,
+            deptId: core.rootDepartment.id,
+          }),
+        )
         .onConflictDoNothing()
         .returning({ id: users.id, deptId: users.deptId });
       createdSuperAdmin = Boolean(user);

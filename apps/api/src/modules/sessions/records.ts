@@ -6,7 +6,7 @@ import { and, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 import { generateToken, hashToken } from "./token";
 
 const HOUR_MS = 60 * 60 * 1000;
-export const SESSION_REFRESH_MS = 24 * HOUR_MS;
+const SESSION_REFRESH_MS = 24 * HOUR_MS;
 const SESSION_LIFETIME_MS = 7 * SESSION_REFRESH_MS;
 export const SESSION_MAX_AGE_MS = 30 * SESSION_REFRESH_MS;
 const IMPERSONATION_LIFETIME_MS = HOUR_MS;
@@ -34,6 +34,11 @@ export function regularSessionExpiry(now: Date, createdAt: Date): Date {
   return new Date(
     Math.min(now.getTime() + SESSION_LIFETIME_MS, createdAt.getTime() + SESSION_MAX_AGE_MS),
   );
+}
+
+export function regularSessionRenewalCutoff(now: Date): Date {
+  // Credential rotation also changes updatedAt. Only the expiry tracks the sliding window.
+  return new Date(now.getTime() + SESSION_LIFETIME_MS - SESSION_REFRESH_MS);
 }
 
 export function cookieMaxAge(expiresAt: Date): number {

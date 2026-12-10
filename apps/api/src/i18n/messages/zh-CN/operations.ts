@@ -25,6 +25,17 @@ export default {
       description: "BullMQ 定时任务与异步作业队列元数据（只读受保护，禁止经缓存监控清理）",
     },
   },
+  jobLogs: {
+    timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
+    authCleanup: {
+      completed: "过期认证记录清理完成",
+      timeoutProgress: "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",
+      sessions: "会话",
+      resetTokens: "密码重置令牌",
+      pending: "{label}：待清理 {count} 条",
+      deleted: "{label}：删除 {count} 条",
+    },
+  },
   jobHandlers: {
     systemHealthCheck: {
       name: "系统健康巡检",

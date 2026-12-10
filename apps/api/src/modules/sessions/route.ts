@@ -3,7 +3,6 @@ import { createRoute } from "@hono/zod-openapi";
 import { DomainError } from "../../lib/errors";
 import { appendSetCookies, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "./schema";
 
@@ -39,14 +38,6 @@ export function createSessionsRoute(runtime: ApiRuntime) {
       sessionId: authCtx.sessionId,
       userId: authCtx.userId,
       impersonatedBy: authCtx.impersonatedBy,
-    });
-
-    recordAuditDiff({
-      meta: {
-        restoredUserId: restored.user.id,
-        previousTargetUserId: authCtx.userId,
-        operatorUserId: authCtx.impersonatedBy,
-      },
     });
 
     appendSetCookies(c, restored.setCookies);

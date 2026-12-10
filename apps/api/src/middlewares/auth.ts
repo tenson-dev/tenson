@@ -40,7 +40,7 @@ export const blockImpersonation = createMiddleware<AppBindings>(async (c, next) 
 
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
   return createMiddleware<AppBindings>(async (c, next) => {
-    const { session, setCookies } = await options.sessionGovernance.readSession(c.req.raw.headers);
+    const { session, renew } = await options.sessionGovernance.readSession(c.req.raw.headers);
 
     if (!session) {
       return jsonHttpError(c, 401, ERROR_CODES.UNAUTHORIZED, "errors.unauthorized");
@@ -68,7 +68,10 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
 
     await next();
     // A route that issues a replacement Session decides which credential the browser keeps.
-    if (!c.res.headers.has("Set-Cookie")) appendSetCookies(c, setCookies);
+    if (renew && !c.res.headers.has("Set-Cookie")) {
+      const renewedCookie = await renew();
+      if (renewedCookie) appendSetCookies(c, [renewedCookie]);
+    }
     return undefined;
   });
 }

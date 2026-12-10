@@ -22,11 +22,21 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
   let deptTargetId: number;
   let operatorRoleId: number;
   let admin: TestSession;
+  const delayedReadStarted = Promise.withResolvers<void>();
+  const releaseDelayedRead = Promise.withResolvers<void>();
 
   beforeAll(async () => {
     harness = await createApiTestHarness({
       seed: true,
       captchaPublicConfig: { provider: "none", siteKey: null },
+    });
+
+    const { app, protect } = harness;
+    app.use("/api/test/session-renewal", ...protect());
+    app.get("/api/test/session-renewal", async (c) => {
+      delayedReadStarted.resolve();
+      await releaseDelayedRead.promise;
+      return c.json({ ok: true });
     });
 
     deptAliceId = harness.seeded!.rootDepartment.id;
@@ -225,9 +235,16 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
        WHERE id = $1`,
       [original.sessionId],
     );
-    const started = await operator.json(`/api/users/${bob.id}/impersonate`, "POST");
+    const delayedRead = operator.request("/api/test/session-renewal");
+    await delayedReadStarted.promise;
+    const started = await operator
+      .json(`/api/users/${bob.id}/impersonate`, "POST")
+      .finally(releaseDelayedRead.resolve);
     expect(started.status).toBe(200);
     expect(started.headers.getSetCookie()).toHaveLength(1);
+    const delayedResponse = await delayedRead;
+    expect(delayedResponse.status).toBe(200);
+    expect(delayedResponse.headers.getSetCookie()).toEqual([]);
     operator.applyResponse(started);
     expect(operator.jar.size).toBe(1);
     const impersonationCookie = operator.cookie;
@@ -254,9 +271,16 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     );
     expect((await operator.request("/api/me")).headers.getSetCookie()).toEqual([]);
 
+    await pool.query("UPDATE sys_sessions SET updated_at = now() WHERE id = $1", [
+      original.sessionId,
+    ]);
     const restored = await operator.json("/api/sessions/stop-impersonating", "POST");
     expect(restored.status).toBe(200);
-    expect(restored.headers.getSetCookie()).toHaveLength(1);
+    const restoredCookies = restored.headers.getSetCookie();
+    expect(restoredCookies).toHaveLength(1);
+    expect(Number(restoredCookies[0]?.match(/Max-Age=(\d+)/u)?.[1])).toBeGreaterThan(
+      6 * 24 * 60 * 60,
+    );
     operator.applyResponse(restored);
     expect(await currentSession(operator)).toEqual(original);
     expect(operator.cookie).not.toBe(originalCookie);
@@ -322,6 +346,7 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
         };
         expect((await operations[action]()).status).toBe(200);
         await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
+        await expect(stream.nextChunk()).rejects.toThrow("SSE stream ended unexpectedly");
         if (action !== "target_ban") {
           expect(
             (await harness.app.request("/api/me", { headers: { cookie: originalCookie } })).status,
