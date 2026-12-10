@@ -20,13 +20,13 @@ import { HeaderNoticeBell } from "../../components/header-notice-bell";
 import { RealtimeProvider } from "../../components/realtime-provider";
 import { UserMenu } from "../../components/user-menu";
 import { useApiAction } from "../../lib/api-action";
-import { adminAuth } from "../../lib/auth-bootstrap";
+import { evaluateProtectedRoute } from "../../lib/auth-bootstrap";
 import { AuthzProvider, useAuthz } from "../../lib/authz";
 import { ADMIN_MENU_TREE, type AdminMenuItem, filterMenuTree } from "../../lib/menu";
 
 export const Route = createFileRoute("/_dashboard")({
-  beforeLoad: async ({ location }) => {
-    const decision = await adminAuth.loadSessionAndAuthz(location.href);
+  beforeLoad: ({ context, location }) => {
+    const decision = evaluateProtectedRoute(context.bootstrap, location.href);
     if (!decision.allowed) {
       throw redirect({
         to: decision.redirectTo,

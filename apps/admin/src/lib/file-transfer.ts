@@ -10,6 +10,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getBrowserApiHeaders } from "../i18n/preferences";
 import { apiFetchClient } from "./api";
 import {
   type ApiFetchClient,
@@ -189,6 +190,7 @@ export async function executeBinaryDownload(
     const response = await fetchFn(requestUrl, {
       method: "GET",
       credentials: "include",
+      headers: getBrowserApiHeaders(),
     });
 
     if (!response.ok) {

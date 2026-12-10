@@ -13,6 +13,7 @@ import type { Logger } from "pino";
 import { resolveFieldCryptoKeyRing } from "./env";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError } from "./lib/errors";
+import { createRequestPreferencesMiddleware } from "./lib/i18n";
 import { captureApiException } from "./lib/observability";
 import {
   type AppBindings,
@@ -81,6 +82,7 @@ export interface AppDeps {
   jobsModule?: JobsModule;
   exportsModule?: ExportsModule;
   syncExportMaxRows?: number;
+  defaultTimezone?: string;
   objectStorage?: ObjectStorageClient;
   fileStorage?: FileStorageService;
   configReader?: ConfigRuntimeReader;
@@ -203,6 +205,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   app.use("*", requestId());
   app.use("*", httpInstrumentationMiddleware());
   app.use("*", requestLoggerMiddleware({ logger: deps.logger }));
+  app.use("/api/*", createRequestPreferencesMiddleware(deps.defaultTimezone));
 
   app.use("*", async (c, next) => {
     c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies, tryGetRemoteAddress(c)));

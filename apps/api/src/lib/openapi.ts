@@ -1,6 +1,7 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { type AuthzSnapshot, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import type { Context } from "hono";
 
 import type { CurrentSessionDto } from "../modules/sessions/schema";
@@ -23,6 +24,8 @@ export interface AppBindings {
     clientIp?: string | null;
     auth?: CurrentSessionDto;
     authz?: AuthzSnapshot;
+    preferences?: RegionalPreferences;
+    defaultTimezone?: string;
   };
 }
 

@@ -9,13 +9,20 @@ import {
 } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Button } from "@workspace/ui/components/button";
+import { useTranslations } from "use-intl";
 
 import { PasswordField } from "../../components/account/password-field";
 import { AuthPageHeading } from "../../components/auth-page-heading";
+import { createAdminTranslator } from "../../i18n/messages";
 import { useApiAction } from "../../lib/api-action";
 import { resetPasswordFormSchema } from "../../lib/password-form";
 
 export const Route = createFileRoute("/_auth/reset-password")({
+  head: ({ match }) => ({
+    meta: [
+      { title: createAdminTranslator(match.context.regional)("preferences.resetPasswordTitle") },
+    ],
+  }),
   component: ResetPasswordPage,
 });
 
@@ -88,13 +95,14 @@ function ResetPasswordForm({ token }: { token: string }) {
 }
 
 function ResetPasswordPage() {
+  const t = useTranslations("preferences");
   const hydrated = useHydrated();
   const fragment = useLocation({ select: (location) => location.hash });
   const token = new URLSearchParams(fragment.replace(/^#/, "")).get("token");
 
   return (
     <>
-      <AuthPageHeading title="重置密码" />
+      <AuthPageHeading title={t("resetPasswordTitle")} />
       <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
         {/* The reset credential lives in the fragment, which the server cannot read. */}
         {hydrated &&

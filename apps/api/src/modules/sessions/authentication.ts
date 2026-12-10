@@ -82,6 +82,8 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
             email: schema.user.email,
             deptId: schema.user.deptId,
             banned: schema.user.banned,
+            locale: schema.user.locale,
+            timezone: schema.user.timezone,
           },
         })
         .from(schema.session)
@@ -92,7 +94,11 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
       if (!record) return { session: null, setCookies: [] };
 
       return {
-        session: { authContext: toCurrentSessionDto(record), banned: record.user.banned },
+        session: {
+          authContext: toCurrentSessionDto(record),
+          banned: record.user.banned,
+          preferences: { locale: record.user.locale, timezone: record.user.timezone },
+        },
         setCookies,
       };
     },

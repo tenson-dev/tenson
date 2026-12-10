@@ -89,6 +89,65 @@ describe("个人中心", () => {
     expect(await cleared.json()).toMatchObject({ hasPhone: false, phoneMasked: null });
   });
 
+  it("保存部分 Locale 和 Time Zone 偏好并记录 Audit Log", async () => {
+    const admin = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
+    const userId = await provisionUser(admin, "regional_user", "Regional123!");
+    const user = await harness.signIn("regional_user", "Regional123!");
+    expect(await (await user.request("/api/me")).json()).toMatchObject({
+      locale: null,
+      timezone: null,
+    });
+
+    const save = await user.json("/api/me/preferences", "PATCH", {
+      locale: "ja-JP",
+      timezone: "UTC",
+    });
+    expect(save.status).toBe(200);
+    expect(await save.json()).toMatchObject({ locale: "ja-JP", timezone: "UTC" });
+
+    const anotherDevice = await harness.signIn("regional_user", "Regional123!");
+    const read = await anotherDevice.request("/api/me", {
+      headers: { "x-browser-accept-language": "zh-CN" },
+    });
+    expect(read.headers.get("content-language")).toBe("ja-JP");
+    expect(await read.json()).toMatchObject({ locale: "ja-JP", timezone: "UTC" });
+
+    anotherDevice.jar.set("admin-locale", "en-US");
+    const cookieRead = await anotherDevice.request("/api/me", {
+      headers: { "x-browser-accept-language": "ja-JP" },
+    });
+    expect(cookieRead.headers.get("content-language")).toBe("en-US");
+    const explicitRead = await anotherDevice.request("/api/me", {
+      headers: { "accept-language": "ja;q=0.9, en;q=0.2" },
+    });
+    expect(explicitRead.headers.get("content-language")).toBe("ja-JP");
+
+    for (const body of [{}, { timezone: "+05:00" }, { locale: "fr-FR" }]) {
+      expect((await user.json("/api/me/preferences", "PATCH", body)).status).toBe(400);
+    }
+    const cleared = await user.json("/api/me/preferences", "PATCH", { timezone: null });
+    expect(cleared.status).toBe(200);
+    expect(await cleared.json()).toMatchObject({ locale: "ja-JP", timezone: null });
+
+    const audit = await harness.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(
+        and(
+          eq(schema.sysAuditLogs.userId, userId),
+          eq(schema.sysAuditLogs.action, "me:preferences:update"),
+          eq(schema.sysAuditLogs.statusCode, 200),
+        ),
+      );
+    expect(audit).toHaveLength(2);
+    expect(audit.map(({ payload }) => payload)).toContainEqual(
+      expect.objectContaining({
+        before: { locale: null, timezone: null },
+        after: { locale: "ja-JP", timezone: "UTC" },
+      }),
+    );
+  });
+
   it("从本人设备列表远程退出其他 Session，并保留当前设备", async () => {
     const current = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
     const other = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
@@ -223,11 +282,23 @@ describe("个人中心", () => {
     const targetId = await provisionUser(admin, "impersonation_target", "Original123!");
     const target = await harness.signIn("impersonation_target", "Original123!");
     const { sessionId } = (await (await target.request("/api/me")).json()) as { sessionId: string };
+    expect(
+      (
+        await target.json("/api/me/preferences", "PATCH", {
+          locale: "ja-JP",
+          timezone: "Asia/Tokyo",
+        })
+      ).status,
+    ).toBe(200);
+    admin.jar.set("admin-locale", "en-US");
+    admin.jar.set("admin-timezone", "UTC");
     const switched = admin.applyResponse(
       await admin.json(`/api/users/${targetId}/impersonate`, "POST"),
     );
     expect(switched.status).toBe(200);
-    expect((await admin.request("/api/me")).status).toBe(200);
+    const simulatedMe = await admin.request("/api/me");
+    expect(simulatedMe.status).toBe(200);
+    expect(simulatedMe.headers.get("content-language")).toBe("en-US");
     const sessions = await admin.request("/api/me/sessions");
     expect(await sessions.json()).toMatchObject({
       items: [{ id: sessionId, isCurrent: false }],
@@ -235,6 +306,7 @@ describe("个人中心", () => {
 
     const writes = [
       ["/api/me/profile", "PATCH", { name: "变更尝试" }],
+      ["/api/me/preferences", "PATCH", { locale: "zh-CN", timezone: null }],
       [
         "/api/me/password",
         "POST",
@@ -247,7 +319,11 @@ describe("个人中心", () => {
       expect((await admin.json(path, method, body)).status, path).toBe(403);
     }
     const profile = await target.request("/api/me");
-    expect(await profile.json()).toMatchObject({ name: "原姓名" });
+    expect(await profile.json()).toMatchObject({
+      name: "原姓名",
+      locale: "ja-JP",
+      timezone: "Asia/Tokyo",
+    });
     const revoked = await target.json("/api/me/sessions/revoke-others", "POST");
     expect(revoked.status).toBe(200);
     expect(await revoked.json()).toEqual({ revokedCount: 1 });

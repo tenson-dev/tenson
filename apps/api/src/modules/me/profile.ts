@@ -28,6 +28,8 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
         roleNames: profile.roleNames,
         phoneMasked: profile.phoneMasked,
         hasPhone: raw.phoneEncrypted !== null,
+        locale: raw.locale,
+        timezone: raw.timezone,
         createdAt: profile.createdAt,
       };
     },

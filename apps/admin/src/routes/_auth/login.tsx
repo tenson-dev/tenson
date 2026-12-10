@@ -5,11 +5,13 @@ import { Button } from "@workspace/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
+import { createAdminTranslator } from "../../i18n/messages";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
@@ -38,19 +40,22 @@ export const Route = createFileRoute("/_auth/login")({
     const safe = sanitizeRedirectTarget(search.redirect, "/");
     return safe === "/" ? {} : { redirect: safe };
   },
-  beforeLoad: async ({ search }) => {
-    const bootstrap = await adminAuth.getBootstrap();
-    if (bootstrap) {
+  beforeLoad: ({ context, search }) => {
+    if (context.bootstrap) {
       throw redirect({ href: sanitizeRedirectTarget(search.redirect, "/") });
     }
   },
   loader: async () => {
     return adminAuth.getAuthConfig();
   },
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("preferences.loginTitle") }],
+  }),
   component: LoginPage,
 });
 
 function LoginPage() {
+  const t = useTranslations("preferences");
   const search = Route.useSearch();
   const authConfig = Route.useLoaderData();
   const router = useRouter();
@@ -113,7 +118,7 @@ function LoginPage() {
 
   return (
     <>
-      <AuthPageHeading description="请使用管理员分配的用户名和密码登录系统" title="管理后台登录" />
+      <AuthPageHeading description={t("loginDescription")} title={t("loginTitle")} />
       <section className="rounded-xl border bg-card p-6 shadow-xs">
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (

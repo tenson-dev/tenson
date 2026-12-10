@@ -29,9 +29,11 @@
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm i18n:check",
+    "i18n:check": "tsx tooling/check-i18n.ts"
   },
   "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "^3.5.21",
     "@playwright/test": "^1.58.0",
     "@sentry/cli": "^4.7.0",
     "@types/node": "catalog:",

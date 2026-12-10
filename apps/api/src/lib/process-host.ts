@@ -104,6 +104,7 @@ export async function startApiProcess(
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,
     syncExportMaxRows: env.SYNC_EXPORT_MAX_ROWS,
+    defaultTimezone: env.APP_DEFAULT_TIMEZONE,
     objectStorage,
     ...(options.jobHandlerRegistry ? { jobHandlerRegistry: options.jobHandlerRegistry } : {}),
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),

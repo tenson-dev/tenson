@@ -14,6 +14,8 @@ import {
   type SessionRevokedPayload,
 } from "@workspace/shared";
 
+import { getBrowserApiHeaders } from "../i18n/preferences";
+
 export interface RealtimeEventHandlers {
   onConnected?: (payload: RealtimeConnectedPayload) => void;
   onSessionRevoked?: (payload: SessionRevokedPayload) => void;
@@ -82,6 +84,7 @@ export function createRealtimeSubscription(options: RealtimeSubscriptionOptions)
 
   void startStream(url, {
     credentials: "include",
+    headers: getBrowserApiHeaders(),
     openWhenHidden: true,
     signal: controller.signal,
     ...(options.fetchImpl ? { fetch: options.fetchImpl } : {}),
