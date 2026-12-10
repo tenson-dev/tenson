@@ -1,6 +1,6 @@
 # Spec: 后台全栈国际化与用户时区体系（Full-Stack Internationalization & User Time Zone）
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 01-foundation-and-openapi-pipeline, 02-auth-and-session-governance, 03-org-tree-and-rbac-datascope, 04-system-dictionaries-configs-notices, 05-audit-logs-and-api-security, 06-realtime-sse-and-monitor, 07-async-jobs-and-scheduler, 08-object-storage-and-excel-io, account-center-and-security, log-retention-cleanup
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010
 
