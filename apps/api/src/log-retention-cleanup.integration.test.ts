@@ -1,5 +1,6 @@
 import { schema, seedRbacCore } from "@workspace/db";
 import {
+  BUILTIN_LOG_CLEANUP_JOB,
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
   type JobLogStatus,
@@ -141,15 +142,28 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     });
     expect(edited.status).toBe(200);
     expect(await edited.json()).toMatchObject({
-      jobGroup: "system",
+      ...BUILTIN_LOG_CLEANUP_JOB,
       status: SCHEDULED_JOB_STATUSES.PAUSED,
       retryAttempts: 2,
     });
+    for (const identityChange of [
+      { name: "改名的清理任务" },
+      { jobGroup: "maintenance" },
+      { handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK },
+    ]) {
+      const rejected = await admin.json(
+        `/api/monitor/jobs/${cleanupJob.id}`,
+        "PATCH",
+        identityChange,
+      );
+      expect(rejected.status).toBe(409);
+    }
     await seedRbacCore(harness.db);
     await harness.jobsModule.reconcileSchedulers();
     expect(await findCleanupJobs()).toEqual([
       expect.objectContaining({
         id: cleanupJob.id,
+        ...BUILTIN_LOG_CLEANUP_JOB,
         cronExpression: "0 5 * * *",
         payload: { dryRun: true },
         status: SCHEDULED_JOB_STATUSES.PAUSED,
@@ -292,7 +306,7 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     const completed = await runCleanup();
     expect(completed.status).toBe(JOB_LOG_STATUSES.SUCCESS);
     expect(completed.resultSummary).toContain(
-      "操作审计日志：保留期 0 天（来源=config），永久保留，已跳过",
+      "操作审计日志：保留期 0 天（来源=config），扫描 0 条，删除 0 条，永久保留，已跳过",
     );
     expect(completed.resultSummary).toContain(
       "登录日志：保留期 7 天（来源=payload），扫描 1 条，删除 1 条",
@@ -362,7 +376,9 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     await startWorker();
     const failed = await runCleanup();
     expect(failed.status).toBe(JOB_LOG_STATUSES.FAILED);
-    expect(failed.resultSummary).toContain(`配置 ${key} 非法（来源=config），已跳过`);
+    expect(failed.resultSummary).toContain(
+      `配置 ${key} 非法（来源=config），扫描 0 条，删除 0 条，已跳过`,
+    );
     expect(failed.resultSummary).toContain(
       "登录日志：保留期 90 天（来源=config），扫描 1 条，删除 1 条",
     );
@@ -416,11 +432,17 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
 
   it("stops at a batch boundary on Worker timeout while retaining committed progress", async () => {
     const { db, pool } = harness;
-    const old = auditLog(daysAgo(200));
-    await db.insert(schema.sysAuditLogs).values(Array.from({ length: 100 }, () => old));
-    await db.insert(schema.sysAuditLogs).values({ ...old, path: "/fixture/block-delete" });
-    await db.insert(schema.sysAuditLogs).values(Array.from({ length: 149 }, () => old));
-    await db.insert(schema.sysLoginLogs).values(loginLog(daysAgo(100)));
+    const old = loginLog(daysAgo(100));
+    await db.insert(schema.sysAuditLogs).values(auditLog(daysAgo(200)));
+    await db.insert(schema.sysLoginLogs).values(Array.from({ length: 100 }, () => old));
+    await db.insert(schema.sysLoginLogs).values({ ...old, failReason: "block-cleanup" });
+    await db.insert(schema.sysLoginLogs).values(Array.from({ length: 149 }, () => old));
+    const [expiredJob] = await db
+      .insert(schema.sysJobLogs)
+      .values(jobLog(cleanupJob.id, daysAgo(31), JOB_LOG_STATUSES.SUCCESS))
+      .returning({ id: schema.sysJobLogs.id });
+    const countFixtureLoginLogs = () =>
+      db.$count(schema.sysLoginLogs, eq(schema.sysLoginLogs.username, old.username));
     await pool.query(`
       CREATE FUNCTION block_fixture_delete() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
@@ -428,8 +450,8 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
         RETURN OLD;
       END;
       $$;
-      CREATE TRIGGER block_fixture_delete BEFORE DELETE ON sys_audit_logs
-      FOR EACH ROW WHEN (OLD.path = '/fixture/block-delete') EXECUTE FUNCTION block_fixture_delete();
+      CREATE TRIGGER block_fixture_delete BEFORE DELETE ON sys_login_logs
+      FOR EACH ROW WHEN (OLD.fail_reason = 'block-cleanup') EXECUTE FUNCTION block_fixture_delete();
     `);
 
     // The Worker records a timeout before the in-flight statement settles.
@@ -460,19 +482,30 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
       const timedOut = await runCleanup();
       expect(timedOut.status).toBe(JOB_LOG_STATUSES.FAILED);
       expect(timedOut.resultSummary).toContain("定时任务执行超时");
-      expect(await countFixtureAuditLogs()).toBe(150);
+      expect(timedOut.resultSummary).toContain(
+        "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",
+      );
+      expect(timedOut.resultSummary).toContain(
+        "操作审计日志：保留期 180 天（来源=config），扫描 1 条，删除 1 条，已处理",
+      );
+      expect(timedOut.resultSummary).toContain(
+        "登录日志：保留期 90 天（来源=config），扫描 100 条，删除 100 条，处理中",
+      );
+      expect(timedOut.resultSummary).toContain(
+        "任务日志：留存期未确定，扫描 0 条，删除 0 条，未处理",
+      );
+      expect(finalFailures).toEqual([
+        expect.objectContaining({ logId: timedOut.id, errorMessage: timedOut.resultSummary }),
+      ]);
+      expect(await countFixtureAuditLogs()).toBe(0);
+      expect(await countFixtureLoginLogs()).toBe(150);
     } finally {
       await lock.query("ROLLBACK");
       lock.release();
     }
 
     await settled.promise;
-    expect(await countFixtureAuditLogs()).toBe(50);
-    expect(
-      await db.$count(
-        schema.sysLoginLogs,
-        eq(schema.sysLoginLogs.username, "log-retention-fixture"),
-      ),
-    ).toBe(1);
+    expect(await countFixtureLoginLogs()).toBe(50);
+    expect(await db.$count(schema.sysJobLogs, eq(schema.sysJobLogs.id, expiredJob!.id))).toBe(1);
   });
 });

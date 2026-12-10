@@ -1,5 +1,5 @@
 import type { Database } from "@workspace/db";
-import type { JobTriggerType } from "@workspace/shared";
+import { BUILTIN_LOG_CLEANUP_JOB, type JobTriggerType } from "@workspace/shared";
 import { sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -15,7 +15,7 @@ const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 export const BUILTIN_JOB_HANDLER_KEYS = {
   SYSTEM_HEALTH_CHECK: "system.health-check",
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
-  CLEANUP_EXPIRED_LOGS: "cleanup-expired-logs",
+  CLEANUP_EXPIRED_LOGS: BUILTIN_LOG_CLEANUP_JOB.handlerKey,
 } as const;
 
 export interface JobHandlerContext {
@@ -29,6 +29,8 @@ export interface JobHandlerContext {
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
   readonly configReader: ConfigRuntimeReader;
+  /** Formats confirmed progress synchronously before the Worker aborts the run. */
+  readonly registerTimeoutSummary: (formatProgress: () => string) => void;
 }
 
 export interface JobHandlerExecutionResult {
@@ -210,14 +212,20 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
     }),
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS,
-      name: "清理过期日志",
+      name: BUILTIN_LOG_CLEANUP_JOB.name,
       description: "按留存天数分批清理过期的操作审计日志、登录日志和终态任务日志",
       payloadSchema: cleanupExpiredLogsPayloadSchema,
       defaultPayload: { dryRun: false },
       payloadHint:
         '{"dryRun": true} 试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable。',
-      execute(payload, { db, configReader, signal }) {
-        return executeExpiredLogsCleanup({ db, configReader, signal, payload });
+      execute(payload, { db, configReader, signal, registerTimeoutSummary }) {
+        return executeExpiredLogsCleanup({
+          db,
+          configReader,
+          signal,
+          payload,
+          registerTimeoutSummary,
+        });
       },
     }),
   ]);

@@ -1,5 +1,6 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import {
+  isBuiltinLogCleanupJob,
   JOB_TRIGGER_TYPES,
   redactSensitiveData,
   SCHEDULED_JOB_STATUSES,
@@ -361,22 +362,31 @@ export function createScheduledJobService(deps: {
           if (!existing) {
             throw DomainError.notFound("定时任务不存在");
           }
-          targetGroupForError = input.jobGroup ?? existing.jobGroup;
+          const nextIdentity = {
+            name: input.name ?? existing.name,
+            jobGroup: input.jobGroup ?? existing.jobGroup,
+            handlerKey: input.handlerKey ?? existing.handlerKey,
+          };
+          targetGroupForError = nextIdentity.jobGroup;
 
-          const nextHandlerKey = input.handlerKey ?? existing.handlerKey;
+          // Keep the seed identity stable so reseeding can match a paused Scheduled Job.
+          if (isBuiltinLogCleanupJob(existing) && !isBuiltinLogCleanupJob(nextIdentity)) {
+            throw DomainError.conflict("内置日志清理任务的名称、分组和处理器不可修改");
+          }
           const nextCron =
             input.cronExpression !== undefined
               ? assertValidCronExpression(input.cronExpression)
               : existing.cronExpression;
           const nextRawPayload = input.payload !== undefined ? input.payload : existing.payload;
-          const validatedPayload = registry.validatePayload(nextHandlerKey, nextRawPayload);
+          const validatedPayload = registry.validatePayload(
+            nextIdentity.handlerKey,
+            nextRawPayload,
+          );
 
           const [updated] = await tx
             .update(schema.sysJobs)
             .set({
-              name: input.name ?? existing.name,
-              jobGroup: input.jobGroup ?? existing.jobGroup,
-              handlerKey: nextHandlerKey,
+              ...nextIdentity,
               cronExpression: nextCron,
               payload: validatedPayload,
               status: input.status ?? existing.status,

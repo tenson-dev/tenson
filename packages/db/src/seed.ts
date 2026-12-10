@@ -1,4 +1,5 @@
 import {
+  BUILTIN_LOG_CLEANUP_JOB,
   DEFAULT_EXPORT_RETENTION_DAYS,
   DICT_CODES,
   DICT_TAG_VARIANTS,
@@ -193,9 +194,7 @@ const DEFAULT_SCHEDULED_JOBS = [
       "每日凌晨 03:00（UTC）自动清理已过期的异步导出产物、导入错误报告及超期未确认上传文件（保留天数默认读取系统参数 sys.export.retentionDays）",
   },
   {
-    name: "清理过期日志",
-    jobGroup: "system",
-    handlerKey: "cleanup-expired-logs",
+    ...BUILTIN_LOG_CLEANUP_JOB,
     cronExpression: "0 4 * * *",
     payload: { dryRun: false },
     status: SCHEDULED_JOB_STATUSES.ENABLED,

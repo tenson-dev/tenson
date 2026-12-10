@@ -85,11 +85,13 @@ export async function executeExpiredLogsCleanup({
   configReader,
   payload,
   signal,
+  registerTimeoutSummary,
 }: {
   db: Database;
   configReader: ConfigRuntimeReader;
   payload: z.output<typeof cleanupExpiredLogsPayloadSchema>;
   signal: AbortSignal;
+  registerTimeoutSummary: (formatProgress: () => string) => void;
 }): Promise<{ summary: string }> {
   const {
     dryRun,
@@ -97,29 +99,44 @@ export async function executeExpiredLogsCleanup({
     maxDeletePerTable = LOG_CLEANUP_MAX_DELETE_PER_TABLE.defaultValue,
   } = payload;
   const now = Date.now();
-  const summaries: string[] = [];
+  const mode = dryRun ? "[dryRun] " : "";
+  const tables = LOG_TABLES.map((target) => ({
+    ...target,
+    policy: "留存期未确定",
+    outcome: "未处理",
+    scanned: 0,
+    deleted: 0,
+  }));
+  const formatSummary = (title: string) =>
+    [
+      `${mode}${title}`,
+      ...tables.map(
+        ({ label, policy, scanned, deleted, outcome }) =>
+          `${label}：${policy}，扫描 ${scanned} 条，删除 ${deleted} 条，${outcome}`,
+      ),
+    ].join("\n");
+  registerTimeoutSummary(() =>
+    formatSummary("截至超时已确认的分表进度。已开始的短语句可能在超时后完成。"),
+  );
   let failed = false;
 
-  for (const { label, table, timestamp, config, override } of LOG_TABLES) {
+  for (const progress of tables) {
     signal.throwIfAborted();
-    let policy = "留存期未确定";
-    let detail = "";
-    let scanned = 0;
-    let deleted = 0;
+    progress.outcome = "处理中";
+    const { table, timestamp, config, override } = progress;
     try {
       const retention = await resolveRetention(configReader, config, payload[override]);
       signal.throwIfAborted();
       if (retention.source === "invalid") {
         failed = true;
-        summaries.push(
-          `${label}：配置 ${config.key} 非法（来源=config），已跳过，扫描 0 条，删除 0 条`,
-        );
+        progress.policy = `配置 ${config.key} 非法（来源=config）`;
+        progress.outcome = "已跳过";
         continue;
       }
 
-      policy = `保留期 ${retention.value} 天（来源=${retention.source}）`;
+      progress.policy = `保留期 ${retention.value} 天（来源=${retention.source}）`;
       if (retention.value === 0) {
-        summaries.push(`${label}：${policy}，永久保留，已跳过，扫描 0 条，删除 0 条`);
+        progress.outcome = "永久保留，已跳过";
         continue;
       }
 
@@ -130,11 +147,11 @@ export async function executeExpiredLogsCleanup({
           : expired;
 
       if (dryRun) {
-        scanned = await db.$count(table, eligible);
+        progress.scanned = await db.$count(table, eligible);
       } else {
-        while (deleted < maxDeletePerTable) {
+        while (progress.deleted < maxDeletePerTable) {
           signal.throwIfAborted();
-          const limit = Math.min(batchSize, maxDeletePerTable - deleted);
+          const limit = Math.min(batchSize, maxDeletePerTable - progress.deleted);
           // Lock candidates in primary key order so a concurrent run cannot consume the same batch.
           const batch = db
             .select({ id: table.id })
@@ -145,28 +162,26 @@ export async function executeExpiredLogsCleanup({
             .for("update");
           const result = await db.delete(table).where(inArray(table.id, batch));
           const deletedThisBatch = result.rowCount ?? 0;
-          deleted += deletedThisBatch;
-          scanned = deleted;
+          progress.deleted += deletedThisBatch;
+          progress.scanned = progress.deleted;
           if (deletedThisBatch < limit) break;
         }
-        if (deleted === maxDeletePerTable) {
-          detail = "，已达到本轮单表删除上限（truncated: true）";
-        }
       }
+      progress.outcome =
+        progress.deleted === maxDeletePerTable
+          ? "已达到本轮单表删除上限（truncated: true）"
+          : "已处理";
     } catch (error) {
       signal.throwIfAborted();
       failed = true;
       const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
       const { text } = truncateText(cause instanceof Error ? cause.message : String(cause), 500);
-      detail = `，处理失败：${text}`;
+      progress.outcome = `处理失败：${text}`;
     }
-    summaries.push(`${label}：${policy}，扫描 ${scanned} 条，删除 ${deleted} 条${detail}`);
   }
 
   signal.throwIfAborted();
-  const mode = dryRun ? "[dryRun] " : "";
-  const outcome = failed ? "失败" : "完成";
-  const summary = `${mode}日志留存清理${outcome}\n${summaries.join("\n")}`;
+  const summary = formatSummary(failed ? "日志留存清理失败" : "日志留存清理完成");
   if (failed) throw new Error(summary);
   return { summary };
 }
