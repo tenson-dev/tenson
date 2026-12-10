@@ -21,10 +21,9 @@ import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 import { mergePartClassName } from "../lib/merge-part-class-name";
-
-const DEFAULT_DECREMENT_LABEL = "减小数值";
-const DEFAULT_INCREMENT_LABEL = "增大数值";
 
 const numberInputButtonBase = [
   "font-sans text-muted-foreground hover:text-foreground inline-flex min-h-8 min-w-9 shrink-0 cursor-pointer items-center justify-center bg-transparent px-2 text-sm font-medium no-underline select-none",
@@ -115,7 +114,7 @@ type NumberInputGroupVariantProps = VariantProps<typeof numberInputGroupVariants
 
 export type NumberInputControlsLayout = "sides" | "stacked" | "none";
 
-export interface NumberInputOwnProps {
+export interface NumberInputOwnProps extends UiLabelProps<"numberInput"> {
   /**
    * Visual style variant of the number input container.
    * @default "default"
@@ -147,12 +146,10 @@ export interface NumberInputOwnProps {
   suffix?: ReactNode;
   /**
    * Accessible label for the built-in decrement button when `children` is omitted.
-   * @default "减小数值"
    */
   decrementLabel?: string;
   /**
    * Accessible label for the built-in increment button when `children` is omitted.
-   * @default "增大数值"
    */
   incrementLabel?: string;
   /**
@@ -229,8 +226,10 @@ export const NumberInput = ({
   children,
   className,
   controls = "sides",
-  decrementLabel = DEFAULT_DECREMENT_LABEL,
-  incrementLabel = DEFAULT_INCREMENT_LABEL,
+  decrementLabel,
+  incrementLabel,
+  locale,
+  labels,
   inputId,
   placeholder,
   prefix,
@@ -239,6 +238,8 @@ export const NumberInput = ({
   variant,
   ...props
 }: NumberInputProps) => {
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("numberInput", { locale: currentLocale, labels });
   const prefixNode =
     prefix !== undefined && prefix !== null ? (
       <span className={addonClassName} data-slot="number-input-prefix">
@@ -263,64 +264,73 @@ export const NumberInput = ({
     : undefined;
 
   return (
-    <UiNumberInput
-      aria-invalid={ariaInvalid}
-      className={mergePartClassName<NumberInputState>(
-        numberInputVariants({ size, variant }),
-        className,
-      )}
-      {...props}
-    >
-      {children ?? (
-        <NumberInputGroup size={size} variant={variant}>
-          {isSides ? (
-            <NumberInputDecrement aria-label={decrementLabel} render={stepperRender} />
-          ) : null}
-          {prefixNode}
-          <NumberInputControl
-            aria-invalid={ariaInvalid}
-            className={isSides ? "text-center" : "text-start"}
-            id={inputId}
-            placeholder={placeholder}
-          />
-          {suffixNode}
-          {isSides ? (
-            <NumberInputIncrement aria-label={incrementLabel} render={stepperRender} />
-          ) : null}
-          {isStacked ? (
-            <div
-              className="flex w-7 shrink-0 flex-col border-s border-border"
-              data-slot="number-input-stepper"
-            >
-              <NumberInputIncrement
-                aria-label={incrementLabel}
-                className="min-h-0 min-w-0 flex-1 border-0 border-b border-border px-0"
-                render={stepperRender}
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  className="size-3"
-                  icon={ArrowUp01Icon}
-                  strokeWidth={2}
-                />
-              </NumberInputIncrement>
+    <UiLocaleProvider locale={currentLocale}>
+      <UiNumberInput
+        locale={currentLocale}
+        aria-invalid={ariaInvalid}
+        className={mergePartClassName<NumberInputState>(
+          numberInputVariants({ size, variant }),
+          className,
+        )}
+        {...props}
+      >
+        {children ?? (
+          <NumberInputGroup size={size} variant={variant}>
+            {isSides ? (
               <NumberInputDecrement
-                aria-label={decrementLabel}
-                className="min-h-0 min-w-0 flex-1 border-0 px-0"
+                aria-label={decrementLabel ?? text.decrement}
                 render={stepperRender}
+              />
+            ) : null}
+            {prefixNode}
+            <NumberInputControl
+              aria-invalid={ariaInvalid}
+              className={isSides ? "text-center" : "text-start"}
+              id={inputId}
+              placeholder={placeholder}
+            />
+            {suffixNode}
+            {isSides ? (
+              <NumberInputIncrement
+                aria-label={incrementLabel ?? text.increment}
+                render={stepperRender}
+              />
+            ) : null}
+            {isStacked ? (
+              <div
+                className="flex w-7 shrink-0 flex-col border-s border-border"
+                data-slot="number-input-stepper"
               >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  className="size-3"
-                  icon={ArrowDown01Icon}
-                  strokeWidth={2}
-                />
-              </NumberInputDecrement>
-            </div>
-          ) : null}
-        </NumberInputGroup>
-      )}
-    </UiNumberInput>
+                <NumberInputIncrement
+                  aria-label={incrementLabel ?? text.increment}
+                  className="min-h-0 min-w-0 flex-1 border-0 border-b border-border px-0"
+                  render={stepperRender}
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    className="size-3"
+                    icon={ArrowUp01Icon}
+                    strokeWidth={2}
+                  />
+                </NumberInputIncrement>
+                <NumberInputDecrement
+                  aria-label={decrementLabel ?? text.decrement}
+                  className="min-h-0 min-w-0 flex-1 border-0 px-0"
+                  render={stepperRender}
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    className="size-3"
+                    icon={ArrowDown01Icon}
+                    strokeWidth={2}
+                  />
+                </NumberInputDecrement>
+              </div>
+            ) : null}
+          </NumberInputGroup>
+        )}
+      </UiNumberInput>
+    </UiLocaleProvider>
   );
 };
 NumberInput.displayName = "NumberInput";
@@ -369,46 +379,63 @@ export const NumberInputControl = ({ className, ...props }: NumberInputControlPr
 );
 NumberInputControl.displayName = "NumberInputControl";
 
-export type NumberInputDecrementProps = UiNumberInputDecrementProps;
+export type NumberInputDecrementProps = UiNumberInputDecrementProps & UiLabelProps<"numberInput">;
 
 export const NumberInputDecrement = ({
   children,
   className,
+  locale,
+  labels,
   ...props
-}: NumberInputDecrementProps) => (
-  <UiNumberInputDecrement
-    className={mergePartClassName<NumberInputButtonState>(
-      `${numberInputButtonBase} border-border border-e`,
-      className,
-    )}
-    {...props}
-  >
-    {children ?? (
-      <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={MinusSignIcon} strokeWidth={2} />
-    )}
-  </UiNumberInputDecrement>
-);
+}: NumberInputDecrementProps) => {
+  const text = useUiLabels("numberInput", { locale, labels });
+  return (
+    <UiNumberInputDecrement
+      aria-label={text.decrement}
+      className={mergePartClassName<NumberInputButtonState>(
+        `${numberInputButtonBase} border-border border-e`,
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <HugeiconsIcon
+          aria-hidden="true"
+          className="size-3.5"
+          icon={MinusSignIcon}
+          strokeWidth={2}
+        />
+      )}
+    </UiNumberInputDecrement>
+  );
+};
 NumberInputDecrement.displayName = "NumberInputDecrement";
 
-export type NumberInputIncrementProps = UiNumberInputIncrementProps;
+export type NumberInputIncrementProps = UiNumberInputIncrementProps & UiLabelProps<"numberInput">;
 
 export const NumberInputIncrement = ({
   children,
   className,
+  locale,
+  labels,
   ...props
-}: NumberInputIncrementProps) => (
-  <UiNumberInputIncrement
-    className={mergePartClassName<NumberInputButtonState>(
-      `${numberInputButtonBase} border-border border-s`,
-      className,
-    )}
-    {...props}
-  >
-    {children ?? (
-      <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Add01Icon} strokeWidth={2} />
-    )}
-  </UiNumberInputIncrement>
-);
+}: NumberInputIncrementProps) => {
+  const text = useUiLabels("numberInput", { locale, labels });
+  return (
+    <UiNumberInputIncrement
+      aria-label={text.increment}
+      className={mergePartClassName<NumberInputButtonState>(
+        `${numberInputButtonBase} border-border border-s`,
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Add01Icon} strokeWidth={2} />
+      )}
+    </UiNumberInputIncrement>
+  );
+};
 NumberInputIncrement.displayName = "NumberInputIncrement";
 
 export type NumberInputScrubAreaProps = UiNumberInputScrubAreaProps;

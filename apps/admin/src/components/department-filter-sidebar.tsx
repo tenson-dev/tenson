@@ -1,6 +1,7 @@
 import type { ApiComponents } from "@workspace/api-client";
 import { buildTree } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
+import { useUiLocale } from "@workspace/ui/lib/locale";
 import { useMemo } from "react";
 
 import { $api } from "../lib/api";
@@ -36,10 +37,18 @@ export function DepartmentFilterSidebar({
   onChange,
   label = "按组织部门筛选（含子部门）",
 }: DepartmentFilterSidebarProps) {
+  const locale = useUiLocale();
   return (
     <aside className="space-y-2">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <DeptTreeSelect allowClear mode="single" nodes={nodes} onChange={onChange} value={value} />
+      <DeptTreeSelect
+        allowClear
+        locale={locale}
+        mode="single"
+        nodes={nodes}
+        onChange={onChange}
+        value={value}
+      />
     </aside>
   );
 }

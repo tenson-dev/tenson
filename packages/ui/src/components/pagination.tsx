@@ -1,3 +1,5 @@
+"use client";
+
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
@@ -8,11 +10,19 @@ import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
-function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
+function Pagination({
+  className,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<"nav"> & UiLabelProps<"pagination">) {
+  const messages = useUiLabels("pagination", { locale, labels });
   return (
     <nav
       role="navigation"
-      aria-label="pagination"
+      aria-label={messages.navigation}
       data-slot="pagination"
       className={cn("mx-auto flex w-full justify-center", className)}
       {...props}
@@ -59,41 +69,53 @@ function PaginationLink({ className, isActive, size = "icon", ...props }: Pagina
 
 function PaginationPrevious({
   className,
-  text = "Previous",
+  text,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+}: React.ComponentProps<typeof PaginationLink> & UiLabelProps<"pagination"> & { text?: string }) {
+  const messages = useUiLabels("pagination", { locale, labels });
   return (
     <PaginationLink
-      aria-label="Go to previous page"
+      aria-label={messages.goPrevious}
       size="default"
       className={cn("pl-2!", className)}
       {...props}
     >
       <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} data-icon="inline-start" />
-      <span className="hidden sm:block">{text}</span>
+      <span className="hidden sm:block">{text ?? messages.previous}</span>
     </PaginationLink>
   );
 }
 
 function PaginationNext({
   className,
-  text = "Next",
+  text,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+}: React.ComponentProps<typeof PaginationLink> & UiLabelProps<"pagination"> & { text?: string }) {
+  const messages = useUiLabels("pagination", { locale, labels });
   return (
     <PaginationLink
-      aria-label="Go to next page"
+      aria-label={messages.goNext}
       size="default"
       className={cn("pr-2!", className)}
       {...props}
     >
-      <span className="hidden sm:block">{text}</span>
+      <span className="hidden sm:block">{text ?? messages.next}</span>
       <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} data-icon="inline-end" />
     </PaginationLink>
   );
 }
 
-function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span">) {
+function PaginationEllipsis({
+  className,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<"span"> & UiLabelProps<"pagination">) {
+  const messages = useUiLabels("pagination", { locale, labels });
   return (
     <span
       aria-hidden
@@ -105,7 +127,7 @@ function PaginationEllipsis({ className, ...props }: React.ComponentProps<"span"
       {...props}
     >
       <HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} />
-      <span className="sr-only">More pages</span>
+      <span className="sr-only">{messages.more}</span>
     </span>
   );
 }

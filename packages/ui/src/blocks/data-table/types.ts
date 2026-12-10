@@ -286,8 +286,7 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
    */
   getRowClassName?: (row: DataTableRow<TData>) => string | undefined;
   /**
-   * Language for the built-in text and accessible labels.
-   * @default "zh"
+   * Locale for the built-in text and accessible labels. Defaults to the page locale.
    */
   locale?: DataTableLocale;
   /**

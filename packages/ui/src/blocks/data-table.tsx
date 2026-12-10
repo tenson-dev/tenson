@@ -20,6 +20,7 @@ import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
+import { UiLocaleProvider, uiLanguage, useUiLocale } from "../lib/locale";
 import { DataTableContent } from "./data-table/content";
 import { DataTableProvider } from "./data-table/context";
 import { dataTableFeatures } from "./data-table/features";
@@ -154,7 +155,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     getRowClassName,
     labels: labelOverrides,
     loading = false,
-    locale = "zh",
+    locale,
     maxHeight,
     onDensityChange,
     onResetView,
@@ -227,9 +228,11 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     ...restDivProps
   } = props;
 
+  const currentLocale = useUiLocale(locale);
+  const language = uiLanguage(currentLocale);
   const labels = useMemo(
-    () => ({ ...DATA_TABLE_LABELS[locale], ...labelOverrides }),
-    [locale, labelOverrides],
+    () => ({ ...DATA_TABLE_LABELS[language], ...labelOverrides }),
+    [language, labelOverrides],
   );
 
   const [internalDensity, setInternalDensity] = useState(defaultDensity);
@@ -319,16 +322,18 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     );
 
   return (
-    <DataTableProvider value={contextValue}>
-      <div
-        className={cn("flex w-full min-w-0 flex-col gap-3 font-sans", className)}
-        data-density={density}
-        data-slot="data-table"
-        {...restDivProps}
-      >
-        {content}
-      </div>
-    </DataTableProvider>
+    <UiLocaleProvider locale={currentLocale}>
+      <DataTableProvider value={contextValue}>
+        <div
+          className={cn("flex w-full min-w-0 flex-col gap-3 font-sans", className)}
+          data-density={density}
+          data-slot="data-table"
+          {...restDivProps}
+        >
+          {content}
+        </div>
+      </DataTableProvider>
+    </UiLocaleProvider>
   );
 };
 

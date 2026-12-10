@@ -1,3 +1,5 @@
+"use client";
+
 import { SearchIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as CommandPrimitive from "@ui-sdk/react/command";
@@ -12,57 +14,85 @@ import { InputGroup, InputGroupAddon } from "@workspace/ui/components/input-grou
 import { cn } from "cn";
 import * as React from "react";
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Command>) {
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { useListLabels } from "../lib/list-labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
+
+function Command({
+  className,
+  locale,
+  labels,
+  announcement,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Command> & UiLabelProps<"list">) {
+  const currentLocale = useUiLocale(locale);
+  const text = useListLabels({ locale: currentLocale, labels });
+  const { pending } = useUiLabels("state", { locale: currentLocale });
   return (
-    <CommandPrimitive.Command
-      className={cn(
-        "flex size-full flex-col overflow-hidden rounded-xl bg-popover p-1 text-popover-foreground",
-        className,
-      )}
-      {...props}
-    />
+    <UiLocaleProvider locale={currentLocale}>
+      <CommandPrimitive.Command
+        announcement={announcement ?? text.announcement}
+        pendingAnnouncement={pending}
+        className={cn(
+          "flex size-full flex-col overflow-hidden rounded-xl bg-popover p-1 text-popover-foreground",
+          className,
+        )}
+        {...props}
+      />
+    </UiLocaleProvider>
   );
 }
 
 function CommandDialog({
-  title = "Command Palette",
-  description = "Search for a command to run...",
+  title,
+  description,
+  locale,
+  labels,
   children,
   className,
   showCloseButton = false,
   ...props
-}: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
-  title?: string;
-  description?: string;
-  className?: string;
-  showCloseButton?: boolean;
-  children: React.ReactNode;
-}) {
+}: Omit<React.ComponentProps<typeof Dialog>, "children" | "labels" | "locale"> &
+  UiLabelProps<"command"> & {
+    title?: string;
+    description?: string;
+    className?: string;
+    showCloseButton?: boolean;
+    children: React.ReactNode;
+  }) {
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("command", { locale: currentLocale, labels });
   return (
-    <Dialog {...props}>
-      <DialogContent
-        className={cn("top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0", className)}
-        showCloseButton={showCloseButton}
-      >
-        <DialogHeader className="sr-only">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
+    <UiLocaleProvider locale={currentLocale}>
+      <Dialog {...props}>
+        <DialogContent
+          className={cn("top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0", className)}
+          showCloseButton={showCloseButton}
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>{title ?? text.title}</DialogTitle>
+            <DialogDescription>{description ?? text.description}</DialogDescription>
+          </DialogHeader>
+          {children}
+        </DialogContent>
+      </Dialog>
+    </UiLocaleProvider>
   );
 }
 
 function CommandInput({
   className,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.CommandInput>) {
+}: React.ComponentProps<typeof CommandPrimitive.CommandInput> & UiLabelProps<"command">) {
+  const text = useUiLabels("command", { locale, labels });
   return (
     <div data-slot="command-input-wrapper" className="p-1 pb-0">
       <InputGroup className="h-9 bg-input/50">
         <CommandPrimitive.CommandInput
-          aria-label={props.placeholder || "Search"}
+          aria-label={props.placeholder ?? text.search}
+          placeholder={text.search}
           className={cn(
             "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
             className,

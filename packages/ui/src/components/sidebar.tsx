@@ -1,3 +1,5 @@
+"use client";
+
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { mergeProps, renderElement, type RenderProp } from "@ui-sdk/react/primitive";
@@ -17,6 +19,8 @@ import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
+
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
@@ -146,13 +150,17 @@ function Sidebar({
   className,
   children,
   dir,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<"div"> & {
-  side?: "left" | "right";
-  variant?: "sidebar" | "floating" | "inset";
-  collapsible?: "offcanvas" | "icon" | "none";
-}) {
+}: React.ComponentProps<"div"> &
+  UiLabelProps<"sidebar"> & {
+    side?: "left" | "right";
+    variant?: "sidebar" | "floating" | "inset";
+    collapsible?: "offcanvas" | "icon" | "none";
+  }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+  const text = useUiLabels("sidebar", { locale, labels });
 
   if (collapsible === "none") {
     return (
@@ -186,8 +194,8 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
+            <SheetTitle>{text.navigation}</SheetTitle>
+            <SheetDescription>{text.description}</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
@@ -241,7 +249,14 @@ function Sidebar({
   );
 }
 
-function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
+function SidebarTrigger({
+  className,
+  onClick,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<typeof Button> & UiLabelProps<"sidebar">) {
+  const text = useUiLabels("sidebar", { locale, labels });
   const { toggleSidebar } = useSidebar();
 
   return (
@@ -258,22 +273,28 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       {...props}
     >
       <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />
-      <span className="sr-only">Toggle Sidebar</span>
+      <span className="sr-only">{text.toggle}</span>
     </Button>
   );
 }
 
-function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
+function SidebarRail({
+  className,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<"button"> & UiLabelProps<"sidebar">) {
+  const text = useUiLabels("sidebar", { locale, labels });
   const { toggleSidebar } = useSidebar();
 
   return (
     <button
       data-sidebar="rail"
       data-slot="sidebar-rail"
-      aria-label="Toggle Sidebar"
+      aria-label={text.toggle}
       tabIndex={-1}
       onClick={toggleSidebar}
-      title="Toggle Sidebar"
+      title={text.toggle}
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",

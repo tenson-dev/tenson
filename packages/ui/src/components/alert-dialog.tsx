@@ -1,10 +1,19 @@
+"use client";
+
 import * as AlertDialogPrimitive from "@ui-sdk/react/alert-dialog";
 import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
-function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialog>) {
-  return <AlertDialogPrimitive.AlertDialog {...props} />;
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
+function AlertDialog({
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialog> & UiLabelProps<"state">) {
+  const text = useUiLabels("state", { locale, labels });
+  return <AlertDialogPrimitive.AlertDialog pendingAnnouncement={text.pending} {...props} />;
 }
 
 function AlertDialogTrigger({

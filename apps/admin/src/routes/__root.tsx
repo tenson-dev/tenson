@@ -4,6 +4,7 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { Preferences, usePreference } from "@ui-sdk/react/preferences";
 import { Toaster } from "@workspace/ui/components/toast";
+import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -79,10 +80,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             </head>
             <body className="min-h-svh bg-background text-foreground antialiased">
               <AdminColorSchemeContext value={colorScheme}>
-                <Preferences preferences={[colorScheme]}>
-                  {children}
-                  <Toaster />
-                </Preferences>
+                <UiLocaleProvider locale={current.locale}>
+                  <Preferences preferences={[colorScheme]}>
+                    {children}
+                    <Toaster />
+                  </Preferences>
+                </UiLocaleProvider>
               </AdminColorSchemeContext>
               <Scripts />
             </body>

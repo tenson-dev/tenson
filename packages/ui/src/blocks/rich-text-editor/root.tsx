@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 
+import { UiLocaleProvider, uiLanguage, useUiLocale } from "../../lib/locale";
 import type {
   MediaKind,
   RichTextEditorImageOptions,
@@ -40,8 +41,7 @@ import {
   SafeImage,
   Video,
 } from "./media";
-import type { RichTextEditorLocale } from "./messages";
-import { editorMessages } from "./messages";
+import { editorMessages, type RichTextEditorLabels, type RichTextEditorLocale } from "./messages";
 
 export type {
   RichTextEditorImageOptions,
@@ -87,8 +87,9 @@ export interface RichTextEditorProps {
   image?: RichTextEditorImageOptions;
   /** Accessible name (`aria-label`) for the editor textbox. */
   label?: string;
-  /** UI language (`"en"`, `"zh"`, or `"ja"`). Defaults to `"zh"`. */
-  locale?: RichTextEditorLocale;
+  /** Locale for formatting and editor labels. Defaults to the page locale. */
+  locale?: string;
+  labels?: Partial<RichTextEditorLabels>;
   /** Placeholder text displayed when the document is empty. */
   placeholder?: string;
   /** Displays the document as read-only and hides editing controls. */
@@ -122,6 +123,7 @@ interface EditorSettings {
   hasVideo: boolean;
   imageConfig: MediaDialogConfig;
   locale: RichTextEditorLocale;
+  messages: RichTextEditorLabels;
   maxLength: number | null;
   maxWords: number | null;
   mediaError: MediaError | null;
@@ -688,7 +690,8 @@ export const RichTextEditorRoot = ({
   image,
   invalid,
   label,
-  locale = "zh",
+  labels,
+  locale: requestedLocale,
   maxLength,
   maxWords,
   onBlur,
@@ -700,6 +703,8 @@ export const RichTextEditorRoot = ({
   value,
   video,
 }: RichTextEditorRootProps) => {
+  const currentLocale = useUiLocale(requestedLocale);
+  const locale = uiLanguage(currentLocale);
   const { isDisabled, isEditable, isInvalid, resolvedDescribedBy, resolvedId, resolvedLabelledBy } =
     useResolvedFieldState({
       ariaDescribedBy,
@@ -721,7 +726,7 @@ export const RichTextEditorRoot = ({
     videoFile,
   } = useMediaConfigs(image, video);
 
-  const messages = editorMessages[locale];
+  const messages = useMemo(() => ({ ...editorMessages[locale], ...labels }), [locale, labels]);
   const resolvedPlaceholder = placeholder ?? messages.placeholder;
   const mediaFileOptions = useRef({ image: imageFile, video: videoFile });
   const mediaPasteOptions = useRef({ image: imageConfig, video: videoConfig });
@@ -1063,6 +1068,7 @@ export const RichTextEditorRoot = ({
       hasVideo: videoConfig.enabled,
       imageConfig,
       locale,
+      messages,
       maxLength: normalizedMaxLength,
       maxWords: normalizedMaxWords,
       mediaError,
@@ -1078,6 +1084,7 @@ export const RichTextEditorRoot = ({
       imageConfig,
       isDisabled,
       locale,
+      messages,
       mediaError,
       normalizedMaxLength,
       normalizedMaxWords,
@@ -1090,54 +1097,56 @@ export const RichTextEditorRoot = ({
   );
 
   return (
-    <div
-      aria-busy={!editor || undefined}
-      className={cn(
-        "min-w-0 rounded-xl border border-border bg-background font-sans text-foreground",
-        "data-invalid:border-destructive data-disabled:cursor-not-allowed data-disabled:bg-muted data-disabled:opacity-65",
-        className,
-      )}
-      data-disabled={isDisabled || undefined}
-      data-invalid={isInvalid || undefined}
-      data-readonly={readOnly || undefined}
-      data-slot="rich-text-editor"
-      ref={rootRef}
-    >
-      {editor ? (
-        <EditorSettingsContext.Provider value={settings}>
-          <Tiptap editor={editor}>{children}</Tiptap>
-          {imageFile && isEditable && (
-            <input
-              accept={imageAccept}
-              aria-label={messages.image}
-              hidden
-              multiple
-              onChange={(event) => selectFiles(event, "image")}
-              ref={imageInput}
-              type="file"
-            />
-          )}
-          {videoFile && isEditable && (
-            <input
-              accept={videoAccept}
-              aria-label={messages.video}
-              hidden
-              multiple
-              onChange={(event) => selectFiles(event, "video")}
-              ref={videoInput}
-              type="file"
-            />
-          )}
-        </EditorSettingsContext.Provider>
-      ) : (
-        <output
-          aria-label={messages.loading}
-          className="block min-h-64 px-4 py-3 text-sm text-muted-foreground"
-        >
-          {readOnly ? messages.loading : resolvedPlaceholder}
-        </output>
-      )}
-    </div>
+    <UiLocaleProvider locale={currentLocale}>
+      <div
+        aria-busy={!editor || undefined}
+        className={cn(
+          "min-w-0 rounded-xl border border-border bg-background font-sans text-foreground",
+          "data-invalid:border-destructive data-disabled:cursor-not-allowed data-disabled:bg-muted data-disabled:opacity-65",
+          className,
+        )}
+        data-disabled={isDisabled || undefined}
+        data-invalid={isInvalid || undefined}
+        data-readonly={readOnly || undefined}
+        data-slot="rich-text-editor"
+        ref={rootRef}
+      >
+        {editor ? (
+          <EditorSettingsContext.Provider value={settings}>
+            <Tiptap editor={editor}>{children}</Tiptap>
+            {imageFile && isEditable && (
+              <input
+                accept={imageAccept}
+                aria-label={messages.image}
+                hidden
+                multiple
+                onChange={(event) => selectFiles(event, "image")}
+                ref={imageInput}
+                type="file"
+              />
+            )}
+            {videoFile && isEditable && (
+              <input
+                accept={videoAccept}
+                aria-label={messages.video}
+                hidden
+                multiple
+                onChange={(event) => selectFiles(event, "video")}
+                ref={videoInput}
+                type="file"
+              />
+            )}
+          </EditorSettingsContext.Provider>
+        ) : (
+          <output
+            aria-label={messages.loading}
+            className="block min-h-64 px-4 py-3 text-sm text-muted-foreground"
+          >
+            {readOnly ? messages.loading : resolvedPlaceholder}
+          </output>
+        )}
+      </div>
+    </UiLocaleProvider>
   );
 };
 
@@ -1226,9 +1235,8 @@ const LimitCounter = ({
 };
 
 export const RichTextEditorStatusBar = ({ className, ...props }: EditorPartProps) => {
-  const { clearMediaError, disabled, locale, maxLength, maxWords, mediaError } =
+  const { clearMediaError, disabled, locale, maxLength, maxWords, mediaError, messages } =
     useEditorSettings();
-  const messages = editorMessages[locale];
   const { count, editable, words } = useTiptapState(({ editor }) => ({
     count: getDocumentCharacterCount(editor),
     editable: editor.isEditable,

@@ -52,7 +52,6 @@ import { Toggle } from "../../components/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/tooltip";
 import { EditorMediaButton } from "./media-button";
 import type { EditorMessage } from "./messages";
-import { editorMessages } from "./messages";
 import { useEditorSettings, useRichTextEditor } from "./root";
 
 export type EditorCommand = (chain: ChainedCommands) => ChainedCommands;
@@ -240,13 +239,13 @@ const normalizeLinkHref = (raw: string) => {
 };
 
 export const EditorActionButton = ({ action }: { action: Action }) => {
-  const { locale } = useEditorSettings();
+  const { messages } = useEditorSettings();
   const { editor } = useRichTextEditor();
   const state = useTiptapState(({ editor: instance }) => ({
     active: action.active?.(instance),
     enabled: instance.isEditable && action.command(instance.can().chain()).run(),
   }));
-  const label = editorMessages[locale][action.label];
+  const label = messages[action.label];
   const Icon = action.icon;
   const actionProps = {
     "aria-label": label,
@@ -276,8 +275,7 @@ export const EditorActionButton = ({ action }: { action: Action }) => {
 };
 
 const HeadingMenu = () => {
-  const { locale } = useEditorSettings();
-  const messages = editorMessages[locale];
+  const { messages } = useEditorSettings();
   const { editor } = useRichTextEditor();
   const [open, setOpen] = useState(false);
   const { headings, level, paragraph } = useTiptapState(({ editor: instance }) => ({
@@ -322,8 +320,7 @@ const HeadingMenu = () => {
 };
 
 const TableMenu = () => {
-  const { locale } = useEditorSettings();
-  const messages = editorMessages[locale];
+  const { messages } = useEditorSettings();
   const { editor } = useRichTextEditor();
   const [open, setOpen] = useState(false);
   const enabled = useTiptapState(({ editor: instance }) => {
@@ -372,8 +369,7 @@ const TableMenu = () => {
 };
 
 export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) => {
-  const { locale, registerLinkOpener } = useEditorSettings();
-  const messages = editorMessages[locale];
+  const { messages, registerLinkOpener } = useEditorSettings();
   const { editor } = useRichTextEditor();
   const { active, enabled } = useTiptapState(({ editor: instance }) => {
     const isLink = instance.isActive("link");
@@ -626,8 +622,7 @@ export const RichTextEditorToolbar = ({
   sticky = false,
   ...props
 }: RichTextEditorToolbarProps) => {
-  const { locale } = useEditorSettings();
-  const messages = editorMessages[locale];
+  const { messages } = useEditorSettings();
   const editable = useTiptapState(({ editor }) => editor.isEditable);
   if (!editable) {
     return null;

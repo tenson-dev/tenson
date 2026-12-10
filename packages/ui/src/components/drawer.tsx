@@ -1,6 +1,10 @@
+"use client";
+
 import * as DrawerPrimitive from "@ui-sdk/react/drawer";
 import { cn } from "cn";
 import * as React from "react";
+
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
 type SwipeDirection = "up" | "down" | "left" | "right";
 
@@ -36,11 +40,15 @@ function Drawer({
   showSwipeHandle = false,
   snapPoints,
   swipeDirection = "down",
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof DrawerPrimitive.Drawer>, "side"> & {
-  showSwipeHandle?: boolean;
-  swipeDirection?: SwipeDirection;
-}) {
+}: Omit<React.ComponentProps<typeof DrawerPrimitive.Drawer>, "side"> &
+  UiLabelProps<"state"> & {
+    showSwipeHandle?: boolean;
+    swipeDirection?: SwipeDirection;
+  }) {
+  const text = useUiLabels("state", { locale, labels });
   const hasSnapPoints = snapPoints != null && snapPoints.length > 0;
   const contextValue = React.useMemo(
     () => ({ hasSnapPoints, modal, showSwipeHandle, swipeDirection }),
@@ -51,6 +59,7 @@ function Drawer({
     <DrawerContext.Provider value={contextValue}>
       <DrawerPrimitive.Drawer
         modal={modal}
+        pendingAnnouncement={text.pending}
         snapPoints={snapPoints}
         side={SIDES[swipeDirection]}
         {...props}
@@ -63,8 +72,18 @@ function DrawerTrigger({ ...props }: React.ComponentProps<typeof DrawerPrimitive
   return <DrawerPrimitive.DrawerTrigger {...props} />;
 }
 
-function DrawerClose({ ...props }: React.ComponentProps<typeof DrawerPrimitive.DrawerClose>) {
-  return <DrawerPrimitive.DrawerClose {...props} />;
+function DrawerClose({
+  children,
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<typeof DrawerPrimitive.DrawerClose> & UiLabelProps<"overlay">) {
+  const text = useUiLabels("overlay", { locale, labels });
+  return (
+    <DrawerPrimitive.DrawerClose aria-label={children == null ? text.close : undefined} {...props}>
+      {children}
+    </DrawerPrimitive.DrawerClose>
+  );
 }
 
 function DrawerOverlay({
@@ -84,11 +103,14 @@ function DrawerOverlay({
 
 function DrawerSwipeHandle({
   className,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.DrawerHandle>) {
+}: React.ComponentProps<typeof DrawerPrimitive.DrawerHandle> & UiLabelProps<"overlay">) {
+  const text = useUiLabels("overlay", { locale, labels });
   return (
     <DrawerPrimitive.DrawerHandle
-      aria-label="Resize"
+      aria-label={text.resize}
       className={cn(
         "relative z-10 flex shrink-0 cursor-grab group-data-[swipe-axis=x]/drawer-popup:h-full group-data-[swipe-axis=x]/drawer-popup:w-3 group-data-[swipe-axis=x]/drawer-popup:items-center group-data-[swipe-axis=y]/drawer-popup:h-3 group-data-[swipe-axis=y]/drawer-popup:w-full group-data-[swipe-axis=y]/drawer-popup:justify-center group-data-[swipe-direction=down]/drawer-popup:items-end group-data-[swipe-direction=left]/drawer-popup:order-last group-data-[swipe-direction=left]/drawer-popup:justify-start group-data-[swipe-direction=right]/drawer-popup:justify-end group-data-[swipe-direction=up]/drawer-popup:order-last group-data-[swipe-direction=up]/drawer-popup:items-start after:block after:shrink-0 after:rounded-full after:bg-muted group-data-[swipe-axis=x]/drawer-popup:after:h-[100px] group-data-[swipe-axis=x]/drawer-popup:after:w-1.5 group-data-[swipe-axis=y]/drawer-popup:after:h-1.5 group-data-[swipe-axis=y]/drawer-popup:after:w-[100px] active:cursor-grabbing",
         className,
@@ -101,10 +123,13 @@ function DrawerSwipeHandle({
 function DrawerContent({
   className,
   children,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof DrawerPrimitive.DrawerContent>, "children"> & {
-  children?: React.ReactNode;
-}) {
+}: Omit<React.ComponentProps<typeof DrawerPrimitive.DrawerContent>, "children"> &
+  UiLabelProps<"overlay"> & {
+    children?: React.ReactNode;
+  }) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer();
   const swipeAxis = swipeDirection === "down" || swipeDirection === "up" ? "y" : "x";
 
@@ -121,7 +146,7 @@ function DrawerContent({
         )}
         {...props}
       >
-        {showSwipeHandle && <DrawerSwipeHandle />}
+        {showSwipeHandle && <DrawerSwipeHandle locale={locale} labels={labels} />}
         <div
           data-slot="drawer-content"
           className="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-dragging/drawer-popup:select-none group-data-nested-open/drawer-popup:opacity-0"

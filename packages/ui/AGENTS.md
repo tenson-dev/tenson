@@ -7,7 +7,7 @@
 - **`Select` 与 `SegmentedControl` 选型**：静态固定、短标签（2–4 字）、2–4 项且始终有明确默认值的单选（如视图切换、对等二态枚举）优先使用 `SegmentedControl`（搭配 `<FieldTitle id=...>` + `aria-labelledby`，`onValueChange` 判空 `if (next)`；默认 `w-fit` + `h-9`，表单内撑满传 `fullWidth`，紧凑行传 `size="sm"` 对齐 `h-8`）；选项 ≥ 5 项、文案较长、来自动态数据源或需支持「全部 / 未选」占位时使用 `Select`（传入可变数组 `items: Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正常解析且避免只读元组触发 `TS4104`）。布尔开关用 `Switch`，切换下方内容面板用 `Tabs`。
 - **标准日期范围**：日期区间筛选直接使用 `<DatePicker mode="range" months={2} clearable />`，不拼装两个单日期输入框。
 - **内嵌滚动列表与树容器**：弹窗或面板内的定高/限高滚动树与明细列表统一使用 `<ScrollArea>`（原生支持 `max-h-*`），避免原生滚动条破坏圆角边框。
-- **表格操作列规范**：`<DataTable>` 页面统一使用 `createActionsColumn`（含条件占位文本时传入 `emptyContent`），独立 `<Table>` 页面使用 `DataTableRowActions`（无 `DataTableProvider` 时自动回退中文标签）；高频操作外露（`maxInline` 1–2），次要/危险操作（`destructive: true`）折叠进 `⋯` 下拉菜单，不在操作列平铺多颗独立 `<Button>`。
+- **表格操作列规范**：`<DataTable>` 页面统一使用 `createActionsColumn`（含条件占位文本时传入 `emptyContent`），独立 `<Table>` 页面使用 `DataTableRowActions`（无 `DataTableProvider` 时继承页面 Locale）；高频操作外露（`maxInline` 1–2），次要/危险操作（`destructive: true`）折叠进 `⋯` 下拉菜单，不在操作列平铺多颗独立 `<Button>`。
 - **无障碍绑定**：每个 `Checkbox` 显式传入 `id` 并与外层 `<label htmlFor>` 配对；仅含按钮或进度条的 `TableCell` 保留 `aria-label`；导航样式按钮使用 `<Link className={buttonVariants(...)}>`，不嵌套 `<Link><Button>`。
 
 ## 组件库开发边界（修改 `packages/ui` 时必读）
@@ -21,6 +21,7 @@
 - `RichTextEditor` 默认不注册 `SafeImage` / `Video` 扩展（仅在调用方显式传入 `image` / `video` 配置时启用，且 `data:video/` 限定白名单 MIME），默认 Schema 与 `@workspace/shared` 公告白名单一致。
 - `DataTable` 采用 TanStack Table v9 部分受控状态，仅为显式受控的列显隐、列顺序、列宽、列固定等状态传 `state`，未受控的 TanStack 状态由内核 store 驱动。列顺序的接口为 `columnOrder` / `defaultColumnOrder` / `onColumnOrderChange`，行密度的接口为 `density` / `defaultDensity` / `onDensityChange`。
 - `DataTableViewOptions` 提供视图设置入口。通过 `onResetView` 接收重置通知，复用组件内的默认视图恢复行为。浏览器存储、页面路由与身份由调用方处理。
+- **组件 Locale**：原语继承页面 Locale，支持显式 `locale` 和 `labels`。宿主在 SSR 时通过 `UiLocaleProvider` 传入与 `<html lang>` 相同的值，保证首帧与浏览器一致。组件词条由 UI 包维护。
 - **日期控件封装**：日历与日期选择统一基于 `@ui-sdk/react/calendar`、`@ui-sdk/react/date-input`、`@ui-sdk/react/date-picker`。
 
 ## 测试约定

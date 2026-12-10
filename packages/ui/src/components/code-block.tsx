@@ -7,6 +7,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
 
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
 const codeBlockVariants = cva(
   "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-xl text-sm has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/30 data-[size=sm]:rounded-xl data-[size=sm]:text-xs",
   {
@@ -86,8 +88,11 @@ function CodeBlockCopyButton({
   size = "icon-xs",
   className,
   onClick,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof Button> & { value: string }) {
+}: React.ComponentProps<typeof Button> & UiLabelProps<"codeBlock"> & { value: string }) {
+  const text = useUiLabels("codeBlock", { locale, labels });
   const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
@@ -106,7 +111,7 @@ function CodeBlockCopyButton({
         data-copied={copied || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? "Copied" : "Copy"}
+        aria-label={copied ? text.copied : text.copy}
         className={cn("hover:bg-foreground/5 dark:hover:bg-foreground/10", className)}
         onClick={(event, details) => {
           onClick?.(event, details);
@@ -124,7 +129,7 @@ function CodeBlockCopyButton({
         )}
       </Button>
       <span aria-live="polite" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? text.copied : ""}
       </span>
     </>
   );
