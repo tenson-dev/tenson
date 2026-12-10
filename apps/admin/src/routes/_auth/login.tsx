@@ -10,8 +10,9 @@ import { useMemo, useState } from "react";
 import { z } from "zod";
 
 import { TurnstileWidget } from "../../components/turnstile-widget";
+import { apiFetchClient } from "../../lib/api";
+import { formatApiErrorMessage } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { authClient } from "../../lib/auth-client";
 import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
@@ -27,25 +28,6 @@ function createLoginSchema(requireCaptcha: boolean) {
     password: z.string().min(1, "请输入密码"),
     captchaToken: requireCaptcha ? z.string().min(1, "请先完成人机安全验证") : z.string(),
   });
-}
-
-function mapLoginErrorMessage(error: { status?: number; code?: string; message?: string }): string {
-  if (error.status === 429) {
-    return "登录尝试过于频繁，请稍后再试。";
-  }
-
-  switch (error.code) {
-    case "INVALID_USERNAME_OR_PASSWORD":
-    case "INVALID_EMAIL_OR_PASSWORD":
-      return "用户名或密码错误，请核对后重试。";
-    case "BANNED_USER":
-      return "该用户已被停用，请联系系统管理员。";
-    case "MISSING_RESPONSE":
-    case "VERIFICATION_FAILED":
-      return "人机验证未通过，请完成验证后重试。";
-    default:
-      return error.message || "登录失败，请稍后重试。";
-  }
 }
 
 export const Route = createFileRoute("/_auth/login")({
@@ -99,23 +81,16 @@ function LoginPage() {
     onSubmit: async ({ value }) => {
       setErrorMessage(null);
       try {
-        const result = await authClient.signIn.username(
-          {
+        const { error, response } = await apiFetchClient.POST("/api/auth/sign-in", {
+          body: {
             username: value.username.trim(),
             password: value.password,
           },
-          value.captchaToken
-            ? {
-                headers: {
-                  "x-captcha-response": value.captchaToken,
-                },
-              }
-            : undefined,
-        );
+          params: { header: { "x-captcha-response": value.captchaToken || undefined } },
+        });
 
-        if (result.error) {
-          const message = mapLoginErrorMessage(result.error);
-          setErrorMessage(message);
+        if (!response.ok) {
+          setErrorMessage(formatApiErrorMessage(error, "登录失败，请稍后重试。"));
           if (turnstileSiteKey) {
             setCaptchaResetNonce((prev) => prev + 1);
           }

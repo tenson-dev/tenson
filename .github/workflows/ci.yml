@@ -121,7 +121,10 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Start backing infrastructure (PostgreSQL 17, Redis 7, RustFS)
-        run: docker compose up -d --wait
+        run: |
+          # Compose wait treats a normal bucket initializer exit as a startup failure.
+          docker compose up -d --wait postgres redis rustfs
+          docker compose run --rm --no-deps rustfs-init
 
       - name: Run standalone pre-deploy database migrations & seed
         run: |

@@ -74,9 +74,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
     }
   });
 
-  test("1. Login failure shows error on /login and valid Super Admin login loads authorized navigation", async ({
-    page,
-  }) => {
+  test("1. Sign-in error, Super Admin navigation, and sign-out", async ({ page }) => {
     await page.goto("/login", { waitUntil: "networkidle" });
 
     await page.locator("#login-username").fill(E2E_CONFIG.adminUsername);
@@ -97,6 +95,20 @@ test.describe.serial("Core E2E Regression Suite", () => {
     await expect(sidebarNav.getByRole("link", { name: "角色管理" })).toBeVisible();
     await expect(sidebarNav.getByRole("link", { name: "用户管理" })).toBeVisible();
     await expect(sidebarNav.getByRole("link", { name: "在线用户" })).toBeVisible();
+
+    await page.getByRole("button", { name: "用户菜单" }).click();
+    const signOutResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/auth/sign-out" &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("menuitem", { name: "退出登录" }).click();
+    expect((await signOutResponse).status()).toBe(200);
+    await expect(page).toHaveURL((url) => url.pathname === "/login");
+    await page.goto("/system/users");
+    await expect(page).toHaveURL(
+      (url) => url.pathname === "/login" && url.searchParams.get("redirect") === "/system/users",
+    );
   });
 
   test("2. Department, DEPT Data Scope Role, User creation and cross-department isolation", async ({
@@ -381,9 +393,11 @@ test.describe.serial("Core E2E Regression Suite", () => {
       expect(asyncPayload.mode).toBe("async");
       expect(asyncPayload.job.id).toBeGreaterThan(0);
 
-      await expect(page.getByText(`导出任务「${asyncPayload.job.fileName}」已完成`)).toBeVisible({
-        timeout: 20_000,
-      });
+      await expect(
+        page
+          .getByRole("region", { name: "Notifications" })
+          .getByText(`导出任务「${asyncPayload.job.fileName}」已完成`),
+      ).toBeVisible({ timeout: 20_000 });
 
       await page.getByRole("button", { name: /我的导出记录/ }).click();
       const exportSheet = page.getByRole("dialog", { name: "我的导出记录" });

@@ -194,9 +194,6 @@ importers:
       '@workspace/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@workspace/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
       '@workspace/shared':
         specifier: workspace:*
         version: link:../../packages/shared

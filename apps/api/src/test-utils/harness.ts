@@ -435,7 +435,7 @@ export async function createApiTestHarness(
     const signIn: ApiTestHarness["signIn"] = async (username, password, signInOptions) => {
       ipCounter += 1;
       const ip = signInOptions?.ip ?? `198.51.100.${((ipCounter - 1) % 254) + 1}`;
-      const res = await app.request("/api/auth/sign-in/username", {
+      const res = await app.request("/api/auth/sign-in", {
         method: "POST",
         headers: {
           "content-type": "application/json",
