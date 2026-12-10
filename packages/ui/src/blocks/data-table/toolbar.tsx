@@ -44,6 +44,7 @@ import {
 import { useDataTable } from "./context";
 import { getDataTableColumnLabel, isDataTableToolColumn, type DataTableRow } from "./features";
 import { DATA_TABLE_LABELS, type DataTableLabels, type DataTableLocale } from "./labels";
+import { clampColumnSize } from "./pinning";
 import type { DataTableDensity } from "./types";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
@@ -463,9 +464,10 @@ export const DataTableViewOptions = ({
   const columnsLabelId = id + "-columns";
   const lastColumnHintId = id + "-last-column";
   const title = label ?? labels.viewOptions;
-  const dataColumns = table
-    .getAllLeafColumns()
-    .filter((column) => !isDataTableToolColumn(column.id, column.columnDef.meta));
+  const allColumns = table.getAllLeafColumns();
+  const dataColumns = allColumns.filter(
+    (column) => !isDataTableToolColumn(column.id, column.columnDef.meta),
+  );
   const hideableColumns = dataColumns.filter((column) => column.getCanHide());
   const visibleDataColumnCount = dataColumns.filter((column) => column.getIsVisible()).length;
   const { columnPinning, columnVisibility } = table.state;
@@ -481,7 +483,15 @@ export const DataTableViewOptions = ({
       pinned.length !== defaults.length || pinned.some((columnId, i) => columnId !== defaults[i])
     );
   });
-  const isCustomized = density !== defaultDensity || hasCustomVisibility || hasCustomPinning;
+  const initialSizing = table.initialState.columnSizing;
+  const hasCustomSizing = allColumns.some((column) => {
+    const defaultSize = Object.hasOwn(initialSizing, column.id)
+      ? initialSizing[column.id]
+      : undefined;
+    return column.getSize() !== clampColumnSize(defaultSize, column.columnDef);
+  });
+  const isCustomized =
+    density !== defaultDensity || hasCustomVisibility || hasCustomPinning || hasCustomSizing;
 
   return (
     <Popover>

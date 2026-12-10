@@ -1,4 +1,4 @@
-import { DataTable } from "@workspace/ui/blocks/data-table";
+import { createActionsColumn, DataTable } from "@workspace/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -123,5 +123,46 @@ describe("<DataTable/> view settings SSR contract", () => {
     expect(html).toContain('aria-description="已应用自定义视图"');
     expect(html).toContain("data-customized");
     expect(html).not.toContain("private@example.test");
+  });
+
+  it("marks column width overrides and leaves the configured default view unmarked", () => {
+    const props = {
+      columns: [{ accessorKey: "name", size: 160 }],
+      data: [{ name: "样例" }],
+      enableColumnResizing: true,
+      showViewOptions: true,
+    };
+    const customized = renderToStaticMarkup(<DataTable {...props} columnSizing={{ name: 280 }} />);
+    const defaults = renderToStaticMarkup(<DataTable {...props} columnSizing={{ name: 160 }} />);
+
+    expect(customized).toContain("data-customized");
+    expect(defaults).not.toContain("data-customized");
+  });
+
+  it("renders a named resizing handle by default and allows the caller to disable it", () => {
+    const { tableState } = sampleTableSearch.createControls({}, () => {});
+    const props = {
+      columns: [
+        { accessorKey: "name", header: "名称" },
+        createActionsColumn<{ name: string }>({ actions: [], header: "操作" }),
+      ],
+      data: [{ name: "样例" }],
+      errorMessage: "",
+      isError: false,
+      loading: false,
+      onRetry: () => {},
+      tableState,
+      total: 1,
+    };
+    const enabled = renderToStaticMarkup(<ServerDataTable {...props} />);
+    const disabled = renderToStaticMarkup(
+      <ServerDataTable {...props} enableColumnResizing={false} />,
+    );
+
+    expect(enabled).toMatch(
+      /<button aria-label="调整「名称」列宽"[^>]*data-slot="data-table-resizer"[^>]*type="button"/,
+    );
+    expect(enabled).not.toContain('aria-label="调整「操作」列宽"');
+    expect(disabled).not.toContain('data-slot="data-table-resizer"');
   });
 });

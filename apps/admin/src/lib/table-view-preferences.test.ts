@@ -36,6 +36,7 @@ function createMemoryStorage(): Storage {
 const session = { userId: "user:1", impersonatedBy: null };
 const key = getTableViewPreferenceStorageKey("/system/users", session)!;
 const preferences = {
+  columnSizing: { name: 240 },
   columnVisibility: { name: false },
   density: "compact",
 } satisfies TableViewPreferences;
@@ -99,16 +100,26 @@ describe("table view preference storage", () => {
   it.each([
     "{",
     "null",
-    '{"version":2,"density":"default","columnVisibility":{}}',
-    '{"version":1,"density":"small","columnVisibility":{}}',
-    '{"version":1,"density":"default","columnVisibility":{"name":0}}',
-    '{"version":1,"density":"default","columnVisibility":[]}',
-    '{"version":1,"density":"default","columnVisibility":{},"pageIndex":2}',
+    '{"version":2,"density":"default","columnVisibility":{},"columnSizing":{}}',
+    '{"version":1,"density":"small","columnVisibility":{},"columnSizing":{}}',
+    '{"version":1,"density":"default","columnVisibility":{"name":0},"columnSizing":{}}',
+    '{"version":1,"density":"default","columnVisibility":[],"columnSizing":{}}',
+    '{"version":1,"density":"default","columnVisibility":{},"columnSizing":[]}',
+    '{"version":1,"density":"default","columnVisibility":{},"columnSizing":{},"pageIndex":2}',
   ])("ignores invalid cache data %s", (raw) => {
     const storage = createMemoryStorage();
     storage.setItem(key, raw);
 
     expect(readTableViewPreferences(key, storage)).toBeNull();
+  });
+
+  it("preserves valid widths while dropping invalid sizes from a saved view", () => {
+    const storage = createMemoryStorage();
+    storage.setItem(
+      key,
+      '{"version":1,"density":"compact","columnVisibility":{"name":false},"columnSizing":{"name":240,"overflow":1e309,"negative":-5,"zero":0,"text":"320","null":null}}',
+    );
+    expect(readTableViewPreferences(key, storage)).toEqual(preferences);
   });
 
   it("treats storage API errors as a memory-only view", () => {
@@ -128,6 +139,42 @@ describe("table view preference storage", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("column sizing reconciliation", () => {
+  it("clips to column bounds and discards stale, unresizable and invalid overrides", () => {
+    const columns = describeTableViewColumns([
+      { id: "name", minSize: 64, maxSize: 300 },
+      { id: "status", minSize: 64, maxSize: 300 },
+      { id: "address" },
+      { id: "department" },
+      { id: "username" },
+      { id: "email" },
+      createActionsColumn({ actions: [] }),
+    ]);
+    const stored = {
+      ...preferences,
+      columnSizing: {
+        name: 1,
+        status: 500,
+        address: 10000,
+        department: Number.POSITIVE_INFINITY,
+        username: 0,
+        email: -15,
+        actions: 300,
+        removedColumn: 160,
+      },
+    };
+
+    expect(reconcileTableViewPreferences(stored, columns).columnSizing).toEqual({
+      name: 64,
+      status: 300,
+      address: 2000,
+    });
+    expect(
+      reconcileTableViewPreferences({ ...stored, columnSizing: {} }, columns).columnSizing,
+    ).toEqual({});
   });
 });
 
