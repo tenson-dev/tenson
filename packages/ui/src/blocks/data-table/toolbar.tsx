@@ -44,6 +44,7 @@ import { reconcileDataTableColumnOrder } from "./column-order";
 import { useDataTable } from "./context";
 import { isDataTableToolColumn, type DataTableRow } from "./features";
 import { DATA_TABLE_LABELS, type DataTableLabels, type DataTableLocale } from "./labels";
+import { clampColumnSize } from "./pinning";
 import type { DataTableDensity } from "./types";
 import { DataTableViewColumnList } from "./view-column-list";
 
@@ -491,8 +492,19 @@ export const DataTableViewOptions = ({
   const initialOrder = new Set(table.initialState.columnOrder.filter((id) => definedIds.has(id)));
   const defaultOrder = [...initialOrder, ...[...definedIds].filter((id) => !initialOrder.has(id))];
   const hasCustomOrder = leafColumns.some((column, index) => column.id !== defaultOrder[index]);
+  const initialSizing = table.initialState.columnSizing;
+  const hasCustomSizing = leafColumns.some((column) => {
+    const defaultSize = Object.hasOwn(initialSizing, column.id)
+      ? initialSizing[column.id]
+      : undefined;
+    return column.getSize() !== clampColumnSize(defaultSize, column.columnDef);
+  });
   const isCustomized =
-    density !== defaultDensity || hasCustomVisibility || hasCustomPinning || hasCustomOrder;
+    density !== defaultDensity ||
+    hasCustomVisibility ||
+    hasCustomPinning ||
+    hasCustomOrder ||
+    hasCustomSizing;
 
   const handleColumnOrderChange = (order: string[]) => {
     const movable = new Set(order);

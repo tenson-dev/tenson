@@ -1,4 +1,5 @@
 import {
+  type ColumnSizingState,
   type DataTableColumnDefList,
   isDataTableToolColumn,
   reconcileDataTableColumnOrder,
@@ -9,11 +10,26 @@ import type { DashboardSession } from "./auth-bootstrap";
 
 const VERSION = 1;
 
+export const TABLE_VIEW_COLUMN_SIZING_DEFAULTS = { minSize: 20, maxSize: 2000 };
+
+function isValidColumnWidth(width: unknown): width is number {
+  return typeof width === "number" && Number.isFinite(width) && width > 0;
+}
+
 const snapshotSchema = z.strictObject({
   version: z.literal(VERSION),
   density: z.enum(["compact", "default", "comfortable"]),
   columnVisibility: z.record(z.string(), z.boolean()),
   columnOrder: z.array(z.string()),
+  columnSizing: z
+    .record(z.string(), z.unknown())
+    .transform((sizes) =>
+      Object.fromEntries(
+        Object.entries(sizes).filter((entry): entry is [string, number] =>
+          isValidColumnWidth(entry[1]),
+        ),
+      ),
+    ),
 });
 
 export type TableViewPreferences = Omit<z.infer<typeof snapshotSchema>, "version">;
@@ -21,6 +37,9 @@ export type TableViewPreferences = Omit<z.infer<typeof snapshotSchema>, "version
 interface TableViewPreferenceColumn {
   id: string;
   canHide: boolean;
+  canResize: boolean;
+  minSize: number;
+  maxSize: number;
   toolColumn: boolean;
 }
 
@@ -43,6 +62,9 @@ export function describeTableViewColumns<TData extends object>(
       {
         id,
         canHide: column.enableHiding !== false,
+        canResize: column.enableResizing !== false,
+        minSize: column.minSize ?? TABLE_VIEW_COLUMN_SIZING_DEFAULTS.minSize,
+        maxSize: column.maxSize ?? TABLE_VIEW_COLUMN_SIZING_DEFAULTS.maxSize,
         toolColumn: isDataTableToolColumn(id, column.meta),
       },
     ];
@@ -73,7 +95,21 @@ export function reconcileTableViewPreferences(
       hiddenColumns.length === dataColumns.length
         ? {}
         : Object.fromEntries(hiddenColumns.map(({ id }) => [id, false])),
+    columnSizing: reconcileColumnSizing(preferences.columnSizing, columns),
   };
+}
+
+function reconcileColumnSizing(
+  sizes: ColumnSizingState,
+  columns: readonly TableViewPreferenceColumn[],
+): ColumnSizingState {
+  return Object.fromEntries(
+    columns.flatMap(({ canResize, id, minSize, maxSize }) => {
+      if (!canResize || !Object.hasOwn(sizes, id)) return [];
+      const width = sizes[id];
+      return isValidColumnWidth(width) ? [[id, Math.min(Math.max(width, minSize), maxSize)]] : [];
+    }),
+  );
 }
 
 export function getTableViewPreferenceStorageKey(

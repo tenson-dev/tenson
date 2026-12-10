@@ -16,11 +16,15 @@ import type { ReactNode } from "react";
 
 import type { DashboardSession } from "../lib/auth-bootstrap";
 import type { TableSearchTableState } from "../lib/table-search";
-import { getTableViewPreferenceStorageKey } from "../lib/table-view-preferences";
+import {
+  getTableViewPreferenceStorageKey,
+  TABLE_VIEW_COLUMN_SIZING_DEFAULTS,
+} from "../lib/table-view-preferences";
 import { useTableViewPreferences } from "../lib/use-table-view-preferences";
 import { QueryErrorAlert } from "./query-error-alert";
 
 const EMPTY_ROWS: never[] = [];
+const TABLE_OPTIONS = { defaultColumn: TABLE_VIEW_COLUMN_SIZING_DEFAULTS };
 
 export interface AdminPageProps {
   title: ReactNode;
@@ -62,6 +66,7 @@ export interface ServerDataTableProps<TData extends object> {
   defaultDensity?: DataTableDensity;
   preferenceKey?: string;
   persistPreferences?: boolean;
+  enableColumnResizing?: boolean;
   enableSorting?: boolean;
   /** Replaces the default search + filters + view options toolbar when full custom control is needed. */
   toolbar?: ReactNode;
@@ -128,6 +133,7 @@ function ServerDataTableView<TData extends object>({
   defaultColumnPinning,
   defaultDensity = "default",
   storageKey,
+  enableColumnResizing = true,
   enableSorting = true,
   toolbar,
   searchPlaceholder,
@@ -151,12 +157,15 @@ function ServerDataTableView<TData extends object>({
 
       <DataTable
         columnOrder={preferences.columnOrder}
+        columnResizeMode="onEnd"
+        columnSizing={preferences.columnSizing}
         columnVisibility={preferences.columnVisibility}
         columns={columns}
         data={rows}
         defaultColumnPinning={defaultColumnPinning}
         defaultDensity={defaultDensity}
         density={preferences.density}
+        enableColumnResizing={enableColumnResizing}
         enableMultiSort={false}
         enablePagination
         enableSorting={enableSorting}
@@ -171,6 +180,18 @@ function ServerDataTableView<TData extends object>({
             columnOrder: functionalUpdate(updater, current.columnOrder),
           }));
         }}
+        onColumnSizingChange={(updater) => {
+          updatePreferences((current) => ({
+            ...current,
+            // A far-left drag may round to zero before TanStack applies the column minimum.
+            columnSizing: Object.fromEntries(
+              Object.entries(functionalUpdate(updater, current.columnSizing)).map(([id, width]) => [
+                id,
+                Math.max(0.01, width),
+              ]),
+            ),
+          }));
+        }}
         onColumnVisibilityChange={(updater) => {
           updatePreferences((current) => ({
             ...current,
@@ -182,6 +203,7 @@ function ServerDataTableView<TData extends object>({
         }}
         onResetView={resetPreferences}
         rowCount={total ?? 0}
+        tableOptions={TABLE_OPTIONS}
         {...tableState}
       >
         <DataTableToolbar>
