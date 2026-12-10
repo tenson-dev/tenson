@@ -67,16 +67,20 @@ An internal announcement or notification published to back-office **Users**.
 _Avoid_: Bulletin, broadcast, post
 
 **Audit Log**:
-An immutable record of a state-changing back-office action—capturing actor, optional **Impersonation** actor, **Session**, and redacted change details—retained for traceability.
+An append-only record of a state-changing back-office action—capturing actor, optional **Impersonation** actor, **Session**, and redacted change details—protected from manual modification or deletion until automated retention purge.
 _Avoid_: Operation log, activity log
 
 **Login Log**:
-An immutable record of a **User** authentication attempt—whether succeeded or failed—capturing network and client context.
+An append-only record of a **User** authentication attempt—whether succeeded or failed—capturing network and client context, protected from manual modification or deletion until automated retention purge.
 _Avoid_: Auth log, sign-in history
 
 **Scheduled Job**:
-A dynamically configurable recurring or on-demand background task with persisted execution history.
+A dynamically configurable recurring or on-demand background task whose runs are recorded as **Job Logs**.
 _Avoid_: Cron, task, worker
+
+**Job Log**:
+An execution record of a single **Scheduled Job** run capturing trigger source, outcome status, duration, redacted summary, and optional error stack until automated retention purge.
+_Avoid_: Task log, execution history, run log
 
 **Export Job**:
 An asynchronous background transfer that streams large tabular datasets into managed file storage and notifies the requesting **User** upon completion.

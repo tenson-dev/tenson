@@ -6720,20 +6720,15 @@ export interface components {
         };
         UpdateScheduledJobBody: {
             name?: string;
-            /** @default default */
-            jobGroup: string;
+            jobGroup?: string;
             handlerKey?: string;
             cronExpression?: string;
             payload?: {
                 [key: string]: unknown;
             } | null;
-            /**
-             * @default enabled
-             * @enum {string}
-             */
-            status: "enabled" | "paused";
-            /** @default 3 */
-            retryAttempts: number;
+            /** @enum {string} */
+            status?: "enabled" | "paused";
+            retryAttempts?: number;
             timeoutMs?: number | null;
             remark?: string | null;
         };

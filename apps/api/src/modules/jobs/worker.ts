@@ -130,6 +130,7 @@ export function createScheduledJobsWorker(
           );
         }
 
+        let formatTimeoutSummary: (() => string) | undefined;
         const result = await withTimeout(
           timeoutMs,
           (signal) =>
@@ -144,8 +145,15 @@ export function createScheduledJobsWorker(
               objectStorage,
               fileStorage,
               configReader,
+              registerTimeoutSummary(formatProgress) {
+                formatTimeoutSummary = formatProgress;
+              },
             }),
-          (ms) => new Error(`定时任务执行超时（超过 ${ms} ms）`),
+          (ms) => {
+            const message = `定时任务执行超时（超过 ${ms} ms）`;
+            const summary = formatTimeoutSummary?.();
+            return new Error(summary ? `${message}\n${summary}` : message);
+          },
         );
 
         const finishedAt = new Date();

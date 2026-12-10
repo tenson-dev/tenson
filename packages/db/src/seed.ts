@@ -1,9 +1,11 @@
 import {
+  BUILTIN_LOG_CLEANUP_JOB,
   DEFAULT_EXPORT_RETENTION_DAYS,
   DICT_CODES,
   DICT_TAG_VARIANTS,
   type DictTagVariant,
   EXPORT_RETENTION_CONFIG_KEY,
+  LOG_RETENTION_CONFIGS,
   PERMISSION_CATALOG,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
@@ -155,6 +157,27 @@ const DEFAULT_SYSTEM_CONFIGS = [
     isBuiltin: true,
     remark: "异步导出任务产物在对象存储中的默认保留天数",
   },
+  {
+    configKey: LOG_RETENTION_CONFIGS.audit.key,
+    name: "操作审计日志保留天数",
+    configValue: String(LOG_RETENTION_CONFIGS.audit.defaultDays),
+    isBuiltin: true,
+    remark: "0 表示永久保留",
+  },
+  {
+    configKey: LOG_RETENTION_CONFIGS.login.key,
+    name: "登录日志保留天数",
+    configValue: String(LOG_RETENTION_CONFIGS.login.defaultDays),
+    isBuiltin: true,
+    remark: "0 表示永久保留",
+  },
+  {
+    configKey: LOG_RETENTION_CONFIGS.job.key,
+    name: "任务日志保留天数",
+    configValue: String(LOG_RETENTION_CONFIGS.job.defaultDays),
+    isBuiltin: true,
+    remark: "0 表示永久保留",
+  },
 ] as const;
 
 const DEFAULT_SCHEDULED_JOBS = [
@@ -169,6 +192,15 @@ const DEFAULT_SCHEDULED_JOBS = [
     timeoutMs: 300_000,
     remark:
       "每日凌晨 03:00（UTC）自动清理已过期的异步导出产物、导入错误报告及超期未确认上传文件（保留天数默认读取系统参数 sys.export.retentionDays）",
+  },
+  {
+    ...BUILTIN_LOG_CLEANUP_JOB,
+    cronExpression: "0 4 * * *",
+    payload: { dryRun: false },
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark: "每日 04:00（UTC）按系统参数清理过期的操作审计日志、登录日志和终态任务日志",
   },
 ] as const;
 

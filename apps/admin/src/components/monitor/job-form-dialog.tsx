@@ -1,6 +1,7 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 import {
   CRON_PRESETS,
+  isBuiltinLogCleanupJob,
   MAX_JOB_RETRY_ATTEMPTS,
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
@@ -86,6 +87,7 @@ export function JobFormDialog(props: JobFormDialogProps) {
 }
 
 function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDialogProps) {
+  const identityLocked = editing !== null && isBuiltinLogCleanupJob(editing);
   const initial = useMemo(
     () => buildJobFormInitialValues(editing, handlers),
     // Initialized once per mount (remounted on open/editing change)
@@ -213,7 +215,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   return (
     <FormDialog
       contentClassName="sm:max-w-2xl"
-      description="仅允许选择白名单注册的处理器；保存后无需重启服务即可实时生效。"
+      description={
+        identityLocked
+          ? "内置清理任务的名称、分组和处理器固定。调度和清理参数可编辑。"
+          : "仅允许选择白名单注册的处理器；保存后无需重启服务即可实时生效。"
+      }
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
@@ -229,8 +235,9 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
               field={field}
               label="任务名称"
               labelClassName="text-xs"
-              required
+              required={!identityLocked}
               className="text-xs"
+              disabled={identityLocked}
               id="job-name"
               maxLength={100}
               placeholder="例如 系统依赖健康巡检"
@@ -244,8 +251,9 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
               field={field}
               label="任务分组"
               labelClassName="text-xs"
-              required
+              required={!identityLocked}
               className="font-mono text-xs"
+              disabled={identityLocked}
               id="job-group"
               maxLength={50}
               placeholder="default"
@@ -255,10 +263,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
       </div>
 
       <Field className="gap-1.5">
-        <FieldLabel className="text-xs" htmlFor="job-handler" required>
+        <FieldLabel className="text-xs" htmlFor="job-handler" required={!identityLocked}>
           白名单处理器
         </FieldLabel>
         <Select
+          disabled={identityLocked}
           items={handlerSelectItems}
           onValueChange={handleSelectHandler}
           value={effectiveHandlerKey}

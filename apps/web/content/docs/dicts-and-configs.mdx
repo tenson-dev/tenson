@@ -44,8 +44,9 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 
 **System Config** 用于在运行期安全调节全局行为而无需重新部署（后台入口：`/system/configs`）：
 
-- **内置参数与种子初始化**：幂等 `seedRbacCore` 预置 3 项内置参数（`sys.name`、`sys.user.initPasswordMinLength`、`sys.export.retentionDays`），重跑种子脚本绝不覆盖管理员修改。
+- **内置参数与种子初始化**涵盖 `sys.name`、`sys.user.initPasswordMinLength`、`sys.export.retentionDays` 和三项[日志留存参数](/docs/audit-and-crypto#日志留存自动清理)。重复执行 `seedRbacCore` 会保留管理员修改。
 - **内置保护守卫**：内置参数（`is_builtin = true`）在 `FOR UPDATE` 行锁事务内禁止删除、禁止修改 `configKey`、禁止取消内置标识（违反返回 `409 Conflict`），界面同步锁定对应字段并禁用删除按钮。
-- **Redis 缓存与 fail-open 运行时读取**：
+- **读取方式**
   - 按 `config:key:{key}` 缓存参数值（`GET /api/configs/by-key/{key}`），更新、删除或自定义参数更名时在事务提交后精准失效旧键与新键，并支持受 `system:config:update` 保护的手动 `SCAN` + `UNLINK` 刷新缓存。
-  - `createConfigRuntimeReader` 通过共享 `createRedisJsonCache.getOrLoad` 读取参数（搭配 `isValidCachedConfigValue` 校验 DTO 结构与 `configKey` 一致性），Redis 短时异常时自动 **fail-open** 回退 PostgreSQL 与默认值，确保导出清理等后台任务不因缓存抖动中断。
+  - 导出清理使用 `ConfigRuntimeReader.getInt`。Redis 缓存不可用时从 PostgreSQL 读取，缺少有效参数时使用调用方指定的默认值。
+  - 日志清理使用 `ConfigRuntimeReader.getStrictInt` 直查 PostgreSQL，以识别绕过接口的配置修改。返回 `missing` 表示配置行缺失，`invalid` 表示现有值不合法，`config` 表示现有值有效。清理任务仅在缺失时使用默认值，发现非法配置时跳过对应日志表并记录任务失败。

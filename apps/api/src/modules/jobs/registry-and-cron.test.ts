@@ -55,6 +55,7 @@ describe("Scheduled Job allowlisted handler registry", () => {
 
     expect(keys).toContain(BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK);
     expect(keys).toContain(BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS);
+    expect(keys).toContain(BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS);
     expect(registry.has("shell.exec")).toBe(false);
     expect(registry.get("shell.exec")).toBeUndefined();
 
@@ -99,5 +100,46 @@ describe("Scheduled Job allowlisted handler registry", () => {
     });
     expect(() => registry.validatePayload("demo.sync", { batchSize: 9999 })).toThrow(DomainError);
     expect(() => registry.validatePayload("demo.sync", "raw-string")).toThrow(DomainError);
+  });
+
+  it("accepts empty and boundary payloads for the log retention cleanup handler", () => {
+    const registry = createBuiltinJobHandlerRegistry();
+    const handlerKey = BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS;
+    expect(registry.validatePayload(handlerKey, null)).toEqual({ dryRun: false });
+    const lowerBounds = {
+      dryRun: true,
+      auditRetentionDays: 0,
+      loginRetentionDays: 0,
+      jobRetentionDays: 0,
+      batchSize: 100,
+      maxDeletePerTable: 1_000,
+    };
+    const upperBounds = {
+      dryRun: false,
+      auditRetentionDays: 3_650,
+      loginRetentionDays: 3_650,
+      jobRetentionDays: 3_650,
+      batchSize: 20_000,
+      maxDeletePerTable: 1_000_000,
+    };
+    expect(registry.validatePayload(handlerKey, lowerBounds)).toEqual(lowerBounds);
+    expect(registry.validatePayload(handlerKey, upperBounds)).toEqual(upperBounds);
+  });
+
+  it.each([
+    { dryRun: "true" },
+    { auditRetentionDays: -1 },
+    { loginRetentionDays: 3_651 },
+    { jobRetentionDays: 1.5 },
+    { batchSize: 99 },
+    { batchSize: 20_001 },
+    { maxDeletePerTable: 999 },
+    { maxDeletePerTable: 1_000_001 },
+    { unknown: true },
+  ])("rejects invalid log retention cleanup payload %o", (payload) => {
+    const registry = createBuiltinJobHandlerRegistry();
+    expect(() =>
+      registry.validatePayload(BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS, payload),
+    ).toThrow(DomainError);
   });
 });

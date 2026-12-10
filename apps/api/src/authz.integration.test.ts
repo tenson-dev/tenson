@@ -50,7 +50,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(first.createdSuperAdmin).toBe(true);
     expect(first.syncedPermissionCount).toBe(PERMISSION_CATALOG.length);
     expect(first.seededDictionaryCount).toBe(5);
-    expect(first.seededConfigCount).toBe(3);
+    expect(first.seededConfigCount).toBe(6);
     expect(first.rootDepartment.path).toBe(String(first.rootDepartment.id));
 
     // Customize a seeded System Config value to confirm re-running seed never overwrites operator edits

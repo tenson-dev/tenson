@@ -5,6 +5,7 @@ export * from "./exports";
 export * from "./files";
 export * from "./health";
 export * from "./jobs";
+export * from "./log-retention";
 export * from "./permissions";
 export * from "./realtime";
 export * from "./redaction";
