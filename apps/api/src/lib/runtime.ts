@@ -27,7 +27,7 @@ import type { FileStorageService, ObjectStorageClient } from "../modules/storage
 import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
 import { apiErrorResponseSchema, type AppBindings } from "./openapi";
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409;
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
 
 const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   400: "Validation or domain rule error",
@@ -35,6 +35,8 @@ const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   403: "Forbidden",
   404: "Resource not found",
   409: "Conflict",
+  429: "Rate limit exceeded",
+  503: "Service unavailable",
 };
 
 type ErrorResponseEntry = {
@@ -83,6 +85,7 @@ export interface ApiRuntime extends BackgroundRuntime {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
+  loginRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
    * `Session auth -> tiered rate limit -> optional Super Admin / Permission -> atomic Idempotency -> optional Audit Log`.
@@ -172,6 +175,7 @@ export function createApiRuntime(deps: {
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
+    loginRateLimit: rateLimitFactory("login"),
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,

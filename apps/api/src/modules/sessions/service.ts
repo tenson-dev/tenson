@@ -11,6 +11,7 @@ import type { Redis } from "ioredis";
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
 import type { RealtimeEventHub } from "../events/hub";
+import { createSessionAuthentication } from "./authentication";
 
 export interface CreateManagedUserInput {
   email: string;
@@ -195,6 +196,8 @@ export function createSessionGovernanceService(
   }
 
   return {
+    ...createSessionAuthentication(auth, db),
+
     async createUser(input: CreateManagedUserInput) {
       return auth.api.createUser({
         body: {

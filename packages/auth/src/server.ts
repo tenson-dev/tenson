@@ -226,8 +226,8 @@ export function createAuth(options: CreateAuthOptions) {
       session: {
         create: {
           after: async (session, ctx) => {
-            // Impersonation sessions are admin-initiated rather than credential logins.
-            if ("impersonatedBy" in session && session.impersonatedBy) {
+            // OpenAPI credential calls own their Login Logs. Keep this hook on legacy HTTP only.
+            if (!ctx?.request || ("impersonatedBy" in session && session.impersonatedBy)) {
               return;
             }
 
@@ -278,7 +278,7 @@ export function createAuth(options: CreateAuthOptions) {
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
-        if (!SIGN_IN_PATHS.has(ctx.path)) {
+        if (!ctx.request || !SIGN_IN_PATHS.has(ctx.path)) {
           return;
         }
 
