@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_auth/login")({
     return safe === "/" ? {} : { redirect: safe };
   },
   beforeLoad: ({ context, search }) => {
-    if (context.bootstrap) {
+    if (context.bootstrap.status === "ok") {
       throw redirect({ href: sanitizeRedirectTarget(search.redirect, "/") });
     }
   },
