@@ -7,20 +7,20 @@ export type ApiPaths = paths;
 export type ApiComponents = components;
 
 export interface ApiClientOptions extends ClientOptions {
-  getRequestHeaders?: () => HeadersInit;
+  getHeaders?: () => HeadersInit;
 }
 
-export function createApiClient({ getRequestHeaders, ...options }: ApiClientOptions = {}) {
+export function createApiClient({ getHeaders, ...options }: ApiClientOptions = {}) {
   const fetchClient = createFetchClient<paths>({
     baseUrl: "",
     credentials: "include",
     ...options,
   });
 
-  if (getRequestHeaders) {
+  if (getHeaders) {
     fetchClient.use({
       onRequest({ request }) {
-        new Headers(getRequestHeaders()).forEach((value, name) => {
+        new Headers(getHeaders()).forEach((value, name) => {
           if (!request.headers.has(name)) request.headers.set(name, value);
         });
         return request;

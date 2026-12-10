@@ -156,7 +156,7 @@ export function createIdempotentApiClient(
 ): ApiFetchClient {
   const { fetchClient } = createApiClient({
     fetch: baseFetch,
-    getRequestHeaders: getBrowserApiHeaders,
+    getHeaders: getBrowserApiHeaders,
     ...(options?.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
   });
 
