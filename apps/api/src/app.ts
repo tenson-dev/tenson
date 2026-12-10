@@ -12,8 +12,8 @@ import type { Logger } from "pino";
 
 import { resolveFieldCryptoKeyRing } from "./env";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
-import { resolveHttpError } from "./lib/errors";
-import { createRequestPreferencesMiddleware } from "./lib/i18n";
+import { resolveHttpError, jsonHttpError } from "./lib/errors";
+import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/i18n";
 import { captureApiException } from "./lib/observability";
 import {
   type AppBindings,
@@ -231,15 +231,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       "/api/users/import",
       bodyLimit({
         maxSize: 2 * 1024 * 1024,
-        onError: (c) =>
-          c.json(
-            {
-              code: ERROR_CODES.VALIDATION_ERROR,
-              message: "请求体体积超过允许上限（最大 2 MB）",
-              requestId: c.get("requestId"),
-            },
-            413,
-          ),
+        onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
       }),
     ),
   );
@@ -269,19 +261,10 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     }),
   );
 
-  app.notFound((c) =>
-    c.json(
-      {
-        code: ERROR_CODES.NOT_FOUND,
-        message: "Route not found",
-        requestId: c.get("requestId"),
-      },
-      404,
-    ),
-  );
+  app.notFound((c) => jsonHttpError(c, 404, ERROR_CODES.NOT_FOUND, "errors.routeNotFound"));
 
   app.onError((err, c) => {
-    const resolved = resolveHttpError(err);
+    const resolved = resolveHttpError(err, getRequestPreferences(c).locale);
     if (resolved.status >= 500) {
       const auth = c.get("auth");
       captureApiException(err, {
@@ -301,6 +284,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       {
         code: resolved.code,
         message: resolved.message,
+        messageKey: resolved.messageKey,
+        messageParams: resolved.messageParams,
         requestId: c.get("requestId"),
       },
       resolved.status,

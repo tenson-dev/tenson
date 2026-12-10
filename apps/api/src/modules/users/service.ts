@@ -88,10 +88,10 @@ export function createUserService(
       lockForUpdate: options.lockForUpdate,
     });
     if (!existing) {
-      throw DomainError.notFound("用户不存在");
+      throw DomainError.notFound("errors.userNotFound");
     }
     if (!existing.inScope) {
-      throw DomainError.forbidden("目标用户超出您的数据范围");
+      throw DomainError.forbidden("errors.userOutsideDataScope");
     }
     return existing;
   }
@@ -153,7 +153,7 @@ export function createUserService(
       .where(inArray(schema.sysRoles.id, uniqueRoleIds));
 
     if (roles.length !== uniqueRoleIds.length) {
-      throw DomainError.badRequest("包含不存在的角色");
+      throw DomainError.badRequest("errors.rolesMissing");
     }
 
     if (actor.isSuperAdmin) {
@@ -186,15 +186,15 @@ export function createUserService(
       .where(eq(schema.sysDepartments.id, deptId))
       .limit(1);
     if (!dept) {
-      throw DomainError.badRequest("归属部门不存在");
+      throw DomainError.badRequest("errors.assignedDepartmentNotFound");
     }
     if (dept.status === "disabled") {
-      throw DomainError.badRequest("不能将用户分配到已停用的部门");
+      throw DomainError.badRequest("errors.assignDisabledDepartment");
     }
 
     const allowed = await isDeptInDataScope(source, actor, deptId, { allowOwnDeptForSelf: true });
     if (!allowed) {
-      throw DomainError.forbidden("目标部门超出您的数据范围");
+      throw DomainError.forbidden("errors.departmentOutsideDataScope");
     }
 
     return { id: dept.id, path: dept.path };
@@ -248,9 +248,9 @@ export function createUserService(
         .limit(1);
       if (duplicate) {
         if (duplicate.username === normalizedUsername) {
-          throw DomainError.conflict(`用户名「${normalizedUsername}」已被占用`);
+          throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
         }
-        throw DomainError.conflict(`邮箱「${normalizedEmail}」已被占用`);
+        throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
       }
 
       const created = await sessionGovernance.createUser({
@@ -340,7 +340,7 @@ export function createUserService(
             .where(eq(schema.user.email, normalizedEmail))
             .limit(1);
           if (dupEmail && dupEmail.id !== target.id) {
-            throw DomainError.conflict(`邮箱「${normalizedEmail}」已被其他用户使用`);
+            throw DomainError.conflict("errors.emailTakenByAnother", { email: normalizedEmail });
           }
         }
 
@@ -370,7 +370,7 @@ export function createUserService(
             .returning({ id: schema.user.id });
 
           if (updatedRows.length === 0) {
-            throw DomainError.forbidden("目标用户超出您的数据范围");
+            throw DomainError.forbidden("errors.userOutsideDataScope");
           }
         }
 
@@ -396,7 +396,7 @@ export function createUserService(
 
     async updateStatus(input: UpdateUserStatusInput, actor: AuthzSnapshot): Promise<UserItemDto> {
       if (input.id === actor.userId && input.banned) {
-        throw DomainError.badRequest("不能停用当前登录的自己");
+        throw DomainError.badRequest("errors.disableSelf");
       }
 
       const target = await assertTargetUserGovernable(input.id, actor);
@@ -441,16 +441,16 @@ export function createUserService(
 
     async impersonate(input: ImpersonateUserRequest, actor: AuthzSnapshot) {
       if (input.currentImpersonatedBy !== null) {
-        throw DomainError.forbidden("当前已处于模拟登录状态，请先退出模拟登录再切换目标用户");
+        throw DomainError.forbidden("errors.alreadyImpersonating");
       }
       if (input.targetId === actor.userId) {
-        throw DomainError.badRequest("不能模拟登录当前自己");
+        throw DomainError.badRequest("errors.impersonateSelf");
       }
       const target = await verifyTargetUserGovernable(db, input.targetId, actor, {
         isImpersonation: true,
       });
       if (target.banned) {
-        throw DomainError.conflict("无法模拟登录已停用的用户");
+        throw DomainError.conflict("errors.impersonateDisabled");
       }
 
       return sessionGovernance.impersonateUser({
@@ -464,7 +464,7 @@ export function createUserService(
       actor: AuthzSnapshot,
     ): Promise<{ deleted: true; id: string }> {
       if (input.targetId === actor.userId) {
-        throw DomainError.badRequest("不能删除当前登录的自己");
+        throw DomainError.badRequest("errors.deleteSelf");
       }
 
       // Lock, verify governance, capture Sessions, and delete User atomically BEFORE touching
@@ -493,7 +493,7 @@ export function createUserService(
             .returning({ id: schema.user.id });
 
           if (deletedRows.length === 0) {
-            throw DomainError.forbidden("目标用户超出您的数据范围");
+            throw DomainError.forbidden("errors.userOutsideDataScope");
           }
 
           invalidate.user(governableTarget.id);

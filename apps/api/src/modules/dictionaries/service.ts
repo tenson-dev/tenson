@@ -253,7 +253,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         .limit(1);
 
       if (existing) {
-        throw DomainError.conflict(`字典编码「${normalizedCode}」已存在`);
+        throw DomainError.conflict("errors.dictionaryCodeExists", { code: normalizedCode });
       }
 
       const [created] = await db
@@ -295,7 +295,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         beforeSnapshot = toDictTypeAuditSnapshot(locked);
@@ -312,7 +312,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
         return saved;
       });
@@ -334,7 +334,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const [child] = await tx
@@ -344,7 +344,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (child) {
-          throw DomainError.conflict("该字典下仍存在字典项，请先删除全部字典项后再删除");
+          throw DomainError.conflict("errors.dictionaryNotEmpty");
         }
 
         beforeSnapshot = toDictTypeAuditSnapshot(locked);
@@ -371,7 +371,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         .limit(1);
 
       if (!dictType) {
-        throw DomainError.notFound("字典不存在");
+        throw DomainError.notFound("errors.dictionaryNotFound");
       }
 
       const rows = await db
@@ -393,7 +393,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!parent) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const normalizedValue = input.value.trim();
@@ -409,7 +409,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (duplicate) {
-          throw DomainError.conflict(`字典值「${normalizedValue}」在当前字典下已存在`);
+          throw DomainError.conflict("errors.dictionaryValueExists", { value: normalizedValue });
         }
 
         if (input.isDefault) {
@@ -469,7 +469,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!parent) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const [lockedItem] = await tx
@@ -482,7 +482,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!lockedItem) {
-          throw DomainError.notFound("字典项不存在");
+          throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
         beforeSnapshot = toDictItemAuditSnapshot(lockedItem);
@@ -500,7 +500,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
             )
             .limit(1);
           if (duplicate && duplicate.id !== lockedItem.id) {
-            throw DomainError.conflict(`字典值「${normalizedValue}」在当前字典下已存在`);
+            throw DomainError.conflict("errors.dictionaryValueExists", { value: normalizedValue });
           }
         }
 
@@ -533,7 +533,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("字典项不存在");
+          throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
         return { code: parent.code, item: saved };
@@ -559,7 +559,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!parent) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const deleted = await tx
@@ -570,7 +570,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .returning();
 
         if (deleted.length === 0 || !deleted[0]) {
-          throw DomainError.notFound("字典项不存在");
+          throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
         beforeSnapshot = toDictItemAuditSnapshot(deleted[0]);

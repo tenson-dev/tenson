@@ -1,18 +1,19 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { validationMessage } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError } from "@workspace/ui/components/field";
+import { Field } from "@workspace/ui/components/field";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
+import { FormFieldError } from "../../components/form-field-error";
 import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { createAdminTranslator } from "../../i18n/messages";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { toFieldErrors } from "../../lib/form";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   loader: () => adminAuth.getAuthConfig(),
@@ -35,8 +36,13 @@ function ForgotPasswordPage() {
     defaultValues: { email: "", captchaToken: "" },
     validators: {
       onSubmit: z.object({
-        email: z.string().trim().pipe(z.email("请输入合法的邮箱地址")),
-        captchaToken: siteKey ? z.string().min(1, "请先完成人机验证") : z.string(),
+        email: z
+          .string()
+          .trim()
+          .pipe(z.email(validationMessage("validation.emailInvalid"))),
+        captchaToken: siteKey
+          ? z.string().min(1, validationMessage("validation.captchaRequired"))
+          : z.string(),
       }),
     },
     onSubmit: async ({ value }) => {
@@ -100,7 +106,7 @@ function ForgotPasswordPage() {
                       resetNonce={captchaReset}
                       siteKey={siteKey}
                     />
-                    <FieldError errors={toFieldErrors(field.state.meta.errors)} />
+                    <FormFieldError errors={field.state.meta.errors} value={field.state.value} />
                   </Field>
                 )}
               </form.Field>

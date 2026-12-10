@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { z } from "zod";
@@ -15,13 +16,17 @@ const configFormSchema = z.object({
   configKey: z
     .string()
     .trim()
-    .min(2, "参数键长度需在 2–100 个字符之间")
-    .max(100, "参数键长度需在 2–100 个字符之间")
-    .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, "须以字母开头，仅允许字母、数字、点、下划线和连字符"),
-  name: z.string().trim().min(1, "请输入参数名称").max(100, "参数名称不能超过 100 个字符"),
-  configValue: z.string().max(4000, "参数值不能超过 4000 个字符"),
+    .min(2, validationMessage("validation.configKeyRange"))
+    .max(100, validationMessage("validation.configKeyRange"))
+    .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, validationMessage("validation.configKeyStart")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.configNameRequired"))
+    .max(100, validationMessage("validation.configNameMax")),
+  configValue: z.string().max(4000, validationMessage("validation.configValueMax")),
   isBuiltin: z.boolean(),
-  remark: z.string().max(500, "备注不能超过 500 个字符"),
+  remark: z.string().max(500, validationMessage("validation.remarkMax")),
 });
 
 export interface ConfigFormDialogProps {

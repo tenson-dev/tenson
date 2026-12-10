@@ -4,6 +4,7 @@ import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
+  type TranslateValidation,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
@@ -305,6 +306,7 @@ const defaultDirectUploadTransport: DirectUploadTransport = {
 
 export interface UploadControlledFileOptions {
   readonly file: File;
+  readonly translateValidation: TranslateValidation;
   readonly bizType?: ClientUploadFileBizType;
   readonly maxSizeBytes?: number;
   readonly api?: ApiFetchClient;
@@ -322,6 +324,7 @@ export async function uploadControlledFile(
 ): Promise<UploadedFileItem> {
   const {
     file,
+    translateValidation,
     bizType = FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
     maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
     api = createIdempotentApiClient(createIdempotencyKeyTracker()),
@@ -335,7 +338,7 @@ export async function uploadControlledFile(
     maxSizeBytes,
   });
   if (!metaCheck.ok) {
-    throw new Error(metaCheck.reason);
+    throw new Error(translateValidation(metaCheck.messageKey, metaCheck.messageParams));
   }
 
   let presignResult: Awaited<ReturnType<ApiFetchClient["POST"]>>;
@@ -405,6 +408,7 @@ export interface UploadBatchResult {
 export async function executeControlledUploadBatch(
   files: readonly File[],
   options: {
+    readonly translateValidation: TranslateValidation;
     readonly bizType?: ClientUploadFileBizType;
     readonly maxSizeBytes?: number;
     readonly api?: ApiFetchClient;
@@ -412,7 +416,7 @@ export async function executeControlledUploadBatch(
     readonly onFileUploaded?: (item: UploadedFileItem) => void;
     readonly notifySuccess?: (message: string) => void;
     readonly notifyError?: (message: string) => void;
-  } = {},
+  },
 ): Promise<UploadBatchResult> {
   const notifySuccess = options.notifySuccess ?? ((msg: string) => toast.success(msg));
   const notifyError = options.notifyError ?? ((msg: string) => toast.error(msg));
@@ -424,6 +428,7 @@ export async function executeControlledUploadBatch(
     try {
       const confirmed = await uploadControlledFile({
         file,
+        translateValidation: options.translateValidation,
         bizType: options.bizType,
         maxSizeBytes: options.maxSizeBytes,
         api: options.api,

@@ -1,4 +1,5 @@
 import { useForm, useSelector } from "@tanstack/react-form";
+import { validationMessage } from "@workspace/shared";
 import {
   CRON_PRESETS,
   isBuiltinLogCleanupJob,
@@ -10,7 +11,7 @@ import {
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
+import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import {
@@ -32,10 +33,11 @@ import { z } from "zod";
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 import { FormDialog } from "../form-dialog";
+import { FormFieldError } from "../form-field-error";
 import { TextFormField } from "../text-form-field";
 import {
   buildJobFormInitialValues,
@@ -54,14 +56,22 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ScheduledJobStatus; label: string }
 ];
 
 const jobFormSchema = z.object({
-  name: z.string().trim().min(1, "请输入任务名称").max(100, "任务名称不能超过 100 个字符"),
-  jobGroup: z.string().trim().min(1, "请输入任务分组").max(50, "任务分组不能超过 50 个字符"),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.jobNamePrompt"))
+    .max(100, validationMessage("validation.jobNameMax")),
+  jobGroup: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.jobGroupRequired"))
+    .max(50, validationMessage("validation.jobGroupMax")),
   handlerKey: z.string(),
   cronExpression: z
     .string()
     .trim()
-    .min(1, "请输入 Cron 表达式")
-    .max(100, "Cron 表达式不能超过 100 个字符"),
+    .min(1, validationMessage("validation.cronRequired"))
+    .max(100, validationMessage("validation.cronMax")),
   payloadText: z.string().superRefine((raw, ctx) => {
     const parsed = parseJobPayloadInput(raw);
     if (!parsed.ok) {
@@ -71,7 +81,7 @@ const jobFormSchema = z.object({
   status: z.enum([SCHEDULED_JOB_STATUSES.ENABLED, SCHEDULED_JOB_STATUSES.PAUSED]),
   retryAttempts: z.number().nullable(),
   timeoutMs: z.number().nullable(),
-  remark: z.string().max(500, "备注不能超过 500 个字符"),
+  remark: z.string().max(500, validationMessage("validation.remarkMax")),
 });
 
 export interface JobFormDialogProps {
@@ -316,7 +326,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
 
               <div className="flex flex-wrap gap-1.5">
@@ -401,7 +415,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 value={effectivePayloadText}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );

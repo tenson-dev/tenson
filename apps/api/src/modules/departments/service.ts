@@ -80,15 +80,15 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             .limit(1);
 
           if (!parent) {
-            throw DomainError.notFound("上级部门不存在");
+            throw DomainError.notFound("errors.parentDepartmentNotFound");
           }
 
           if (!isSubtreeInDataScope(actor, parent.path)) {
-            throw DomainError.forbidden("目标上级部门超出您可管理的子树数据范围");
+            throw DomainError.forbidden("errors.parentOutsideDataScope");
           }
 
           if (parent.status === "disabled") {
-            throw DomainError.badRequest("停用部门下不允许新增子部门");
+            throw DomainError.badRequest("errors.disabledDepartmentChild");
           }
 
           const [inserted] = await tx
@@ -137,16 +137,16 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             .limit(1);
 
           if (!existing) {
-            throw DomainError.notFound("部门不存在");
+            throw DomainError.notFound("errors.departmentNotFound");
           }
 
           const allowed = await isDeptInDataScope(tx, actor, existing.id);
           if (!allowed) {
-            throw DomainError.forbidden("目标部门超出您的数据范围");
+            throw DomainError.forbidden("errors.departmentOutsideDataScope");
           }
 
           if (existing.parentId === null && input.status === "disabled") {
-            throw DomainError.conflict("根部门不允许停用");
+            throw DomainError.conflict("errors.disableRootDepartment");
           }
 
           beforeSnapshot = toDepartmentDto(existing);
@@ -163,7 +163,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             .returning();
 
           if (!saved) {
-            throw DomainError.notFound("部门不存在");
+            throw DomainError.notFound("errors.departmentNotFound");
           }
 
           if (input.name !== undefined && input.name !== existing.name) {
@@ -188,7 +188,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
      */
     async move(input: MoveDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
       if (input.id === input.targetParentId) {
-        throw DomainError.conflict("不能将部门移动到自身下");
+        throw DomainError.conflict("errors.departmentMoveToSelf");
       }
 
       let beforeSnapshot: DepartmentItemDto | null = null;
@@ -205,26 +205,26 @@ export function createDepartmentService(db: Database, authzService: AuthzService
 
           const dept = lockedRows.find((row) => row.id === input.id);
           if (!dept) {
-            throw DomainError.notFound("待移动部门不存在");
+            throw DomainError.notFound("errors.movingDepartmentNotFound");
           }
           if (dept.parentId === null) {
-            throw DomainError.conflict("根部门不能调整上级部门");
+            throw DomainError.conflict("errors.rootDepartmentMove");
           }
 
           const targetParent = lockedRows.find((row) => row.id === input.targetParentId);
           if (!targetParent) {
-            throw DomainError.notFound("目标上级部门不存在");
+            throw DomainError.notFound("errors.targetDepartmentParentMissing");
           }
 
           if (
             !isSubtreeInDataScope(actor, dept.path) ||
             !isSubtreeInDataScope(actor, targetParent.path)
           ) {
-            throw DomainError.forbidden("源部门或目标上级部门超出您可管理的子树数据范围");
+            throw DomainError.forbidden("errors.departmentMoveOutsideScope");
           }
 
           if (targetParent.status === "disabled") {
-            throw DomainError.badRequest("不能将部门移动到已停用的部门下");
+            throw DomainError.badRequest("errors.departmentMoveToDisabled");
           }
 
           beforeSnapshot = toDepartmentDto(dept);
@@ -238,7 +238,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             sql`SELECT (${targetParent.path}::ltree <@ ${dept.path}::ltree) AS is_descendant`,
           );
           if (cycleCheck.rows[0]?.is_descendant) {
-            throw DomainError.conflict("不能将部门移动到自身或后代部门下");
+            throw DomainError.conflict("errors.departmentMoveToSelfOrDescendant");
           }
 
           // Single-statement atomic subtree path splice
@@ -286,16 +286,16 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             .limit(1);
 
           if (!dept) {
-            throw DomainError.notFound("部门不存在");
+            throw DomainError.notFound("errors.departmentNotFound");
           }
 
           if (dept.parentId === null) {
-            throw DomainError.conflict("根部门不可删除");
+            throw DomainError.conflict("errors.deleteRootDepartment");
           }
 
           const allowed = await isDeptInDataScope(tx, actor, dept.id);
           if (!allowed) {
-            throw DomainError.forbidden("目标部门超出您的数据范围");
+            throw DomainError.forbidden("errors.departmentOutsideDataScope");
           }
 
           const [child] = await tx
@@ -305,7 +305,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             .limit(1);
 
           if (child) {
-            throw DomainError.conflict("该部门下仍存在子部门，请先移除或迁移子部门");
+            throw DomainError.conflict("errors.departmentHasChildren");
           }
 
           const [assignedUser] = await tx
@@ -315,7 +315,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             .limit(1);
 
           if (assignedUser) {
-            throw DomainError.conflict("该部门下仍存在关联用户，请先调整用户所属部门");
+            throw DomainError.conflict("errors.departmentHasUsers");
           }
 
           beforeSnapshot = toDepartmentDto(dept);

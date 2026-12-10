@@ -9,7 +9,7 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
   const { findRawUserById, hydrateUsers, phoneField } = createUserQueryRepo(db, fieldCryptoKeyRing);
 
   function requireUser<T>(user: T | null | undefined): T {
-    if (!user) throw DomainError.notFound("用户不存在");
+    if (!user) throw DomainError.notFound("errors.userNotFound");
     return user;
   }
 

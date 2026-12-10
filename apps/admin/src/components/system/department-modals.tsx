@@ -1,8 +1,9 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import { isLtreeDescendantOrEqual } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
+import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import {
   SegmentedControl,
@@ -13,7 +14,7 @@ import { useMemo } from "react";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import {
   DEPARTMENT_SORT_ORDER_MAX,
@@ -22,6 +23,7 @@ import {
 } from "../../lib/sort-order";
 import { DepartmentFormField } from "../department-form-field";
 import { FormDialog } from "../form-dialog";
+import { FormFieldError } from "../form-field-error";
 import { TextFormField } from "../text-form-field";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
@@ -32,13 +34,21 @@ const createDepartmentSchema = z.object({
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "请选择上级部门"),
-  name: z.string().trim().min(1, "请输入部门名称").max(100, "部门名称不能超过 100 个字符"),
+    .refine((value) => value !== null, validationMessage("validation.departmentParentRequired")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.departmentNamePrompt"))
+    .max(100, validationMessage("validation.departmentNameMax")),
   sortOrder: z.number().nullable(),
 });
 
 const editDepartmentSchema = z.object({
-  name: z.string().trim().min(1, "请输入部门名称").max(100, "部门名称不能超过 100 个字符"),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.departmentNamePrompt"))
+    .max(100, validationMessage("validation.departmentNameMax")),
   sortOrder: z.number().nullable(),
   status: z.enum(["active", "disabled"]),
 });
@@ -49,7 +59,7 @@ const moveDepartmentSchema = z.object({
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "请选择新的上级部门"),
+    .refine((value) => value !== null, validationMessage("validation.departmentNewParent")),
 });
 
 export interface CreateDepartmentDialogProps {
@@ -359,7 +369,11 @@ function MoveDepartmentDialogBody({
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );

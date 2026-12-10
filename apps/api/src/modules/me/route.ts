@@ -2,7 +2,6 @@ import { createRoute } from "@hono/zod-openapi";
 import { changePasswordSchema } from "@workspace/shared";
 import type { Context } from "hono";
 
-import { createApiTranslator, getRequestPreferences } from "../../lib/i18n";
 import {
   type AppBindings,
   createOpenAPIApp,
@@ -99,12 +98,7 @@ export function createMeRoute(runtime: ApiRuntime) {
   });
 
   router.openapi(updatePreferencesRoute, async (c) => {
-    const translate = createApiTranslator(getRequestPreferences(c).locale);
-    await preferences.update(
-      requireAuthContext(c).userId,
-      c.req.valid("json"),
-      translate("preferences.userNotFound"),
-    );
+    await preferences.update(requireAuthContext(c).userId, c.req.valid("json"));
     return c.json(await getMe(c), 200);
   });
 

@@ -33,7 +33,7 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     const authCtx = requireAuthContext(c);
 
     if (!authCtx.impersonatedBy) {
-      throw DomainError.badRequest("Current session is not impersonating any user");
+      throw DomainError.badRequest("errors.notImpersonating");
     }
 
     const restored = await runtime.sessionGovernance.stopImpersonating({

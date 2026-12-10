@@ -29,6 +29,8 @@ export type ErrorCode = (typeof ERROR_CODE_VALUES)[number];
 export const errorResponseSchema = z.object({
   code: z.enum(ERROR_CODE_VALUES),
   message: z.string(),
+  messageKey: z.string().optional(),
+  messageParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   requestId: z.string().optional(),
   details: z.unknown().optional(),
 });

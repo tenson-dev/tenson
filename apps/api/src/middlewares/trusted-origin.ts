@@ -17,7 +17,7 @@ export function createTrustedOriginMiddleware(trustedOrigins: readonly string[])
         : fetchSite === undefined || fetchSite === "same-origin" || fetchSite === "none";
 
     if (!trusted) {
-      throw DomainError.forbidden("请求来源不受信任。");
+      throw DomainError.forbidden("errors.untrustedOrigin");
     }
     await next();
   });

@@ -1,4 +1,6 @@
 import { FILE_BIZ_TYPES, FILE_STATUSES } from "@workspace/shared";
+import messages from "@workspace/shared/i18n/messages/zh-CN";
+import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -11,6 +13,8 @@ import {
   POPUP_BLOCKED_DOWNLOAD_MESSAGE,
 } from "./file-transfer";
 import { INVALIDATE_SCOPES } from "./query-keys";
+
+const translateValidation = createTranslator({ locale: "zh-CN", messages });
 
 describe("file-transfer unified client seam", () => {
   it("normalizes browser network TypeError into localized Chinese text", () => {
@@ -168,6 +172,7 @@ describe("file-transfer unified client seam", () => {
     };
 
     const result = await executeControlledUploadBatch([goodFile, badFile], {
+      translateValidation,
       api: mockApi as never,
       transport: { putObject: vi.fn(async () => {}) },
       onFileUploaded: (item) => uploadedItems.push(item.id),

@@ -19,12 +19,12 @@ interface LoginAttempt {
 function toSignInError(error: APIError): DomainError | undefined {
   switch (error.statusCode) {
     case 401:
-      return new DomainError(401, ERROR_CODES.UNAUTHORIZED, "用户名或密码错误，请核对后重试。");
+      return new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.invalidCredentials");
     case 403:
-      return DomainError.forbidden("该用户已被停用，请联系系统管理员。");
+      return DomainError.forbidden("errors.userDisabled");
     case 400:
     case 422:
-      return new DomainError(400, ERROR_CODES.BAD_REQUEST, "用户名或密码格式无效。");
+      return new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
     default:
       return undefined;
   }
@@ -150,7 +150,7 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
         query: { disableRefresh: true },
       });
       if (remainingSession) {
-        throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "退出登录失败，请稍后重试。");
+        throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.signOutFailed");
       }
       return { setCookies: result.headers?.getSetCookie() ?? [] };
     },
@@ -169,7 +169,7 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
           error instanceof APIError &&
           (error.body?.code === "INVALID_TOKEN" || error.body?.code === "USER_NOT_FOUND")
         ) {
-          throw DomainError.badRequest("重置链接已失效，请重新申请");
+          throw DomainError.badRequest("errors.resetTokenInvalid");
         }
         throw error;
       }

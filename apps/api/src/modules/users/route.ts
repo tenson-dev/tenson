@@ -9,7 +9,8 @@ import {
 } from "@workspace/shared";
 import { bodyLimit } from "hono/body-limit";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, jsonHttpError } from "../../lib/errors";
+import { getRequestPreferences } from "../../lib/i18n";
 import {
   appendSetCookies,
   createOpenAPIApp,
@@ -295,14 +296,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     bodyLimit({
       maxSize: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES + 1024 * 1024,
       onError: (c) =>
-        c.json(
-          {
-            code: ERROR_CODES.VALIDATION_ERROR,
-            message: "上传的 Excel 文件体积超出系统上限",
-            requestId: c.get("requestId"),
-          },
-          413,
-        ),
+        jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge"),
     }),
   );
   router.post("/api/users/import", async (c) => {
@@ -311,12 +305,12 @@ export function createUsersRoute(runtime: ApiRuntime) {
     try {
       formData = await c.req.formData();
     } catch {
-      throw DomainError.badRequest("请以 multipart/form-data 格式上传 .xlsx 文件");
+      throw DomainError.badRequest("errors.importMultipartRequired");
     }
 
     const uploaded = formData.get("file");
     if (!uploaded || typeof uploaded === "string") {
-      throw DomainError.badRequest("请选择要导入的 .xlsx 文件（字段名：file）");
+      throw DomainError.badRequest("errors.importFileRequired");
     }
 
     const arrayBuffer = await uploaded.arrayBuffer();
@@ -327,6 +321,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
         buffer: Buffer.from(arrayBuffer),
       },
       actor,
+      getRequestPreferences(c).locale,
     );
 
     if (!result.ok) {

@@ -134,7 +134,8 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
     expect(meRes.status).toBe(403);
     const meErr = errorResponseSchema.parse(await meRes.json());
     expect(meErr.code).toBe(ERROR_CODES.FORBIDDEN);
-    expect(meErr.message).toBe("User disabled");
+    expect(meErr.messageKey).toBe("errors.userDisabled");
+    expect(meErr.message).toBe("该用户已被停用，请联系系统管理员。");
   });
 
   it("revokes sessions with zero cache delay on banUser and single/all session revocation", async () => {

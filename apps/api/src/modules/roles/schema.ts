@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@workspace/shared";
 
 export const roleStatusSchema = z.enum(["active", "disabled"]);
@@ -64,10 +65,14 @@ export const createRoleBodySchema = z
     code: z
       .string()
       .trim()
-      .min(2, "角色编码至少 2 个字符")
-      .max(64)
-      .regex(/^[a-zA-Z0-9_-]+$/, "角色编码仅允许字母、数字、下划线与连字符"),
-    name: z.string().trim().min(1, "角色名称不能为空").max(100),
+      .min(2, validationMessage("validation.roleCodeMin"))
+      .max(64, validationMessage("validation.roleCodeRange"))
+      .regex(/^[a-zA-Z0-9_-]+$/, validationMessage("validation.roleCodeFormat")),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.roleNameRequired"))
+      .max(100, validationMessage("validation.roleNameMax")),
     dataScope: z.enum(DATA_SCOPE_VALUES).default("SELF"),
     status: roleStatusSchema.default("active"),
     permissionCodes: z.array(z.string().trim().min(1)).default([]),
@@ -77,7 +82,12 @@ export const createRoleBodySchema = z
 
 export const updateRoleBodySchema = z
   .object({
-    name: z.string().trim().min(1, "角色名称不能为空").max(100).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.roleNameRequired"))
+      .max(100)
+      .optional(),
     dataScope: z.enum(DATA_SCOPE_VALUES).optional(),
     status: roleStatusSchema.optional(),
     permissionCodes: z.array(z.string().trim().min(1)).optional(),
@@ -90,7 +100,7 @@ export const updateRoleBodySchema = z
       data.status !== undefined ||
       data.permissionCodes !== undefined ||
       data.customDeptIds !== undefined,
-    { message: "至少提供一项待修改字段" },
+    { message: validationMessage("validation.updateRequired") },
   )
   .openapi("UpdateRoleBody");
 

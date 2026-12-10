@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import { DICT_TAG_VARIANT_VALUES, type DictTagVariant } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -56,22 +57,34 @@ const dictTypeSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(2, "字典编码长度需在 2–64 个字符之间")
-    .max(64, "字典编码长度需在 2–64 个字符之间")
-    .regex(/^[a-z][a-z0-9_]*$/, "仅允许小写字母、数字和下划线，且须以字母开头"),
-  name: z.string().trim().min(1, "请输入字典名称").max(100, "字典名称不能超过 100 个字符"),
+    .min(2, validationMessage("validation.dictionaryCodeRange"))
+    .max(64, validationMessage("validation.dictionaryCodeRange"))
+    .regex(/^[a-z][a-z0-9_]*$/, validationMessage("validation.dictionaryCodeStart")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.dictionaryNameRequired"))
+    .max(100, validationMessage("validation.dictionaryNameMax")),
   status: z.enum(["active", "disabled"]),
-  remark: z.string().max(500, "备注不能超过 500 个字符"),
+  remark: z.string().max(500, validationMessage("validation.remarkMax")),
 });
 
 const dictItemSchema = z.object({
-  label: z.string().trim().min(1, "请输入显示标签").max(100, "显示标签不能超过 100 个字符"),
-  value: z.string().trim().min(1, "请输入字典值").max(100, "字典值不能超过 100 个字符"),
+  label: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.dictionaryLabelRequired"))
+    .max(100, validationMessage("validation.dictionaryLabelMax")),
+  value: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.dictionaryValueRequired"))
+    .max(100, validationMessage("validation.dictionaryValueMax")),
   tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
   sortOrder: z.number().nullable(),
   isDefault: z.boolean(),
   status: z.enum(["active", "disabled"]),
-  remark: z.string().max(500, "备注不能超过 500 个字符"),
+  remark: z.string().max(500, validationMessage("validation.remarkMax")),
 });
 
 export interface DictTypeFormDialogProps {

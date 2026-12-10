@@ -300,11 +300,11 @@ export function createSessionGovernanceService(
       options: { targetId?: string; message: string },
     ) {
       if (options.targetId === actor.sessionId) {
-        throw DomainError.badRequest("请使用退出登录结束当前会话");
+        throw DomainError.badRequest("errors.signOutCurrentSession");
       }
       const rows = await deleteOwnSessions(db, actor, options.targetId);
       if (options.targetId && rows.length === 0) {
-        throw DomainError.notFound("在线会话不存在或已过期");
+        throw DomainError.notFound("errors.sessionNotFound");
       }
       recordAuditDiff({ meta: { revokedSessionIds: rows.map(({ id }) => id) } });
       return finishOwnSessionRevocation(
@@ -336,7 +336,8 @@ export function createSessionGovernanceService(
             .from(schema.session)
             .where(and(ownActiveSessions(actor.userId), eq(schema.session.id, actor.sessionId)))
             .for("update");
-          if (!current) throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "当前会话已失效");
+          if (!current)
+            throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.sessionExpired");
 
           // Better Auth's bulk switch also rotates the current Session. Preserve its SSE identity.
           await auth.api.changePassword({
@@ -351,7 +352,7 @@ export function createSessionGovernanceService(
         });
       } catch (error) {
         if (error instanceof APIError && error.body?.code === "INVALID_PASSWORD") {
-          throw DomainError.badRequest("当前密码不正确");
+          throw DomainError.badRequest("errors.currentPasswordInvalid");
         }
         throw error;
       }
@@ -465,7 +466,7 @@ export function createSessionGovernanceService(
         .limit(1);
 
       if (!targetSession || targetSession.expiresAt <= new Date()) {
-        throw DomainError.notFound("在线会话不存在或已过期");
+        throw DomainError.notFound("errors.sessionNotFound");
       }
 
       const summary: ActiveSessionSummary = {
@@ -655,7 +656,7 @@ export function createSessionGovernanceService(
         };
       } catch (error) {
         if (isRecoverableImpersonationError(error)) {
-          throw DomainError.badRequest("Unable to restore original operator session");
+          throw DomainError.badRequest("errors.restoreOperatorSession");
         }
         throw error;
       }

@@ -40,7 +40,8 @@ describe("shared file upload validation and filename sanitization", () => {
       }),
     ).toEqual({
       ok: false,
-      reason: expect.stringContaining("不匹配"),
+      messageKey: "validation.uploadExtensionMismatch",
+      messageParams: { extension: ".exe", mime: "image/png" },
     });
 
     expect(
@@ -49,9 +50,9 @@ describe("shared file upload validation and filename sanitization", () => {
         mimeType: "application/pdf",
         sizeBytes: DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES + 1,
       }),
-    ).toEqual({
+    ).toMatchObject({
       ok: false,
-      reason: expect.stringContaining("超过上限"),
+      messageKey: "validation.uploadSizeLimit",
     });
 
     expect(

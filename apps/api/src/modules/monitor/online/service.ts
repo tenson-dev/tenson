@@ -191,7 +191,7 @@ export function createOnlineMonitorService(
       currentSessionId: string,
     ): Promise<{ revoked: true; sessionId: string; userId: string }> {
       if (input.sessionId === currentSessionId) {
-        throw DomainError.badRequest("不能强退当前正在使用的会话");
+        throw DomainError.badRequest("errors.revokeCurrentSession");
       }
 
       let targetUsername: string | null = null;
@@ -229,7 +229,7 @@ export function createOnlineMonitorService(
       currentSessionId: string,
     ): Promise<{ revoked: true; userId: string; revokedCount: number }> {
       if (input.userId === actor.userId) {
-        throw DomainError.badRequest("不能强退当前登录的自己");
+        throw DomainError.badRequest("errors.revokeSelf");
       }
 
       const targetUser = await verifyTargetUserGovernable(db, input.userId, actor);
@@ -243,7 +243,7 @@ export function createOnlineMonitorService(
         activeOwnSessions.some((sess) => sess.id === currentSessionId) ||
         callerImpersonatedByTarget
       ) {
-        throw DomainError.badRequest("不能强退包含当前正在使用会话的用户");
+        throw DomainError.badRequest("errors.revokeUserWithCurrentSession");
       }
 
       await assertCanGovernImpersonators(

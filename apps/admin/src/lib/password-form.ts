@@ -1,7 +1,8 @@
+import { validationMessage } from "@workspace/shared";
 import { changePasswordSchema, newPasswordSchema } from "@workspace/shared";
 import { z } from "zod";
 
-const confirmationField = z.string().min(1, "请再次输入新密码");
+const confirmationField = z.string().min(1, validationMessage("validation.passwordRepeat"));
 const passwordsMatch = ({
   newPassword,
   confirmPassword,
@@ -9,7 +10,10 @@ const passwordsMatch = ({
   newPassword: string;
   confirmPassword: string;
 }) => newPassword === confirmPassword;
-const mismatch = { path: ["confirmPassword"], message: "两次输入的新密码不一致" };
+const mismatch = {
+  path: ["confirmPassword"],
+  message: validationMessage("validation.passwordMismatch"),
+};
 
 export const changePasswordFormSchema = changePasswordSchema
   .safeExtend({ confirmPassword: confirmationField, revokeOtherSessions: z.boolean() })

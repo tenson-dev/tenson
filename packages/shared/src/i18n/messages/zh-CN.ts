@@ -1,6 +1,7 @@
 import type { DataScope } from "../../data-scope";
 import { CRON_PRESETS } from "../../jobs";
 import { AUDIT_ACTION_MODULES, PERMISSION_CATALOG, type PermissionCode } from "../../permissions";
+import validation from "./validation/zh-CN";
 
 export default {
   permissions: Object.fromEntries(
@@ -17,8 +18,5 @@ export default {
     DEPT_AND_CHILD: "本部门及以下",
     SELF: "仅本人",
   } satisfies Record<DataScope, string>,
-  validation: {
-    preferencesRequired: "至少提供一项偏好设置",
-    invalidTimeZone: "请选择有效的 IANA 时区",
-  },
+  validation,
 };

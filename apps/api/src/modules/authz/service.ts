@@ -308,7 +308,7 @@ export async function assertUserInDataScope(
     .limit(1);
 
   if (visible.length === 0) {
-    throw DomainError.forbidden("目标用户超出您的数据范围");
+    throw DomainError.forbidden("errors.userOutsideDataScope");
   }
 }
 
@@ -354,7 +354,7 @@ export async function verifyTargetUserGovernable(
       .limit(1);
 
     if (!row) {
-      throw DomainError.notFound("用户不存在");
+      throw DomainError.notFound("errors.userNotFound");
     }
     targetUser = {
       id: row.id,
@@ -404,7 +404,6 @@ export interface RoleGovernanceTarget {
 
 export interface AssertRoleGovernableOptions {
   readonly anchor?: TargetScopeAnchor;
-  readonly superAdminDeniedMessage?: string;
 }
 
 /**
@@ -424,9 +423,7 @@ export async function assertRoleGovernableByActor(
   }
 
   if (role.code === SUPER_ADMIN_ROLE_CODE) {
-    throw DomainError.forbidden(
-      options.superAdminDeniedMessage ?? "非超级管理员不能分配 super_admin 角色",
-    );
+    throw DomainError.forbidden("errors.assignSuperAdmin");
   }
 
   const rolePerms = bindings?.permissionCodes ?? [];

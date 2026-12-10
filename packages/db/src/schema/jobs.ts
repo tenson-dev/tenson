@@ -26,6 +26,7 @@ export const sysJobs = pgTable(
     name: text("name").notNull(),
     jobGroup: text("job_group").notNull().default(DEFAULT_JOB_GROUP),
     handlerKey: text("handler_key").notNull(),
+    builtinKey: text("builtin_key"),
     cronExpression: text("cron_expression").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown> | null>(),
     status: text("status", { enum: SCHEDULED_JOB_STATUS_VALUES })
@@ -40,6 +41,7 @@ export const sysJobs = pgTable(
   },
   (table) => [
     uniqueIndex("sys_jobs_group_name_uidx").on(table.jobGroup, table.name),
+    uniqueIndex("sys_jobs_builtin_key_uidx").on(table.builtinKey),
     index("sys_jobs_status_idx").on(table.status),
     index("sys_jobs_handler_key_idx").on(table.handlerKey),
   ],

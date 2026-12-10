@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import { DICT_TAG_VARIANT_VALUES } from "@workspace/shared";
 
 export const dictTypeItemSchema = z
@@ -76,44 +77,91 @@ export const createDictTypeBodySchema = z
     code: z
       .string()
       .trim()
-      .min(2)
-      .max(64)
-      .regex(/^[a-z][a-z0-9_]*$/, "字典编码仅允许小写字母、数字和下划线，且须以字母开头"),
-    name: z.string().trim().min(1).max(100),
+      .min(2, validationMessage("validation.dictionaryCodeRange"))
+      .max(64, validationMessage("validation.dictionaryCodeRange"))
+      .regex(/^[a-z][a-z0-9_]*$/, validationMessage("validation.dictionaryCodeFormat")),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.dictionaryNameRequired"))
+      .max(100, validationMessage("validation.dictionaryNameMax")),
     status: z.enum(["active", "disabled"]).default("active"),
-    remark: z.string().trim().max(500).nullable().optional(),
+    remark: z
+      .string()
+      .trim()
+      .max(500, validationMessage("validation.remarkMax"))
+      .nullable()
+      .optional(),
   })
   .openapi("CreateDictTypeRequest");
 
 export const updateDictTypeBodySchema = z
   .object({
-    name: z.string().trim().min(1).max(100).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.dictionaryNameRequired"))
+      .max(100, validationMessage("validation.dictionaryNameMax"))
+      .optional(),
     status: z.enum(["active", "disabled"]).optional(),
-    remark: z.string().trim().max(500).nullable().optional(),
+    remark: z
+      .string()
+      .trim()
+      .max(500, validationMessage("validation.remarkMax"))
+      .nullable()
+      .optional(),
   })
   .openapi("UpdateDictTypeRequest");
 
 export const createDictItemBodySchema = z
   .object({
-    label: z.string().trim().min(1).max(100),
-    value: z.string().trim().min(1).max(100),
+    label: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.dictionaryLabelRequired"))
+      .max(100, validationMessage("validation.dictionaryLabelMax")),
+    value: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.dictionaryValueRequired"))
+      .max(100, validationMessage("validation.dictionaryValueMax")),
     tagVariant: z.enum(DICT_TAG_VARIANT_VALUES).default("default"),
     sortOrder: z.number().int().min(0).max(999999).default(0),
     isDefault: z.boolean().default(false),
     status: z.enum(["active", "disabled"]).default("active"),
-    remark: z.string().trim().max(500).nullable().optional(),
+    remark: z
+      .string()
+      .trim()
+      .max(500, validationMessage("validation.remarkMax"))
+      .nullable()
+      .optional(),
   })
   .openapi("CreateDictItemRequest");
 
 export const updateDictItemBodySchema = z
   .object({
-    label: z.string().trim().min(1).max(100).optional(),
-    value: z.string().trim().min(1).max(100).optional(),
+    label: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.dictionaryLabelRequired"))
+      .max(100, validationMessage("validation.dictionaryLabelMax"))
+      .optional(),
+    value: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.dictionaryValueRequired"))
+      .max(100, validationMessage("validation.dictionaryValueMax"))
+      .optional(),
     tagVariant: z.enum(DICT_TAG_VARIANT_VALUES).optional(),
     sortOrder: z.number().int().min(0).max(999999).optional(),
     isDefault: z.boolean().optional(),
     status: z.enum(["active", "disabled"]).optional(),
-    remark: z.string().trim().max(500).nullable().optional(),
+    remark: z
+      .string()
+      .trim()
+      .max(500, validationMessage("validation.remarkMax"))
+      .nullable()
+      .optional(),
   })
   .openapi("UpdateDictItemRequest");
 

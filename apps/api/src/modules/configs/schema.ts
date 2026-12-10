@@ -1,11 +1,12 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 
 export const configKeySchema = z
   .string()
   .trim()
-  .min(2)
-  .max(100)
-  .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, "参数键须以字母开头，仅允许字母、数字、点、下划线和连字符");
+  .min(2, validationMessage("validation.configKeyRange"))
+  .max(100, validationMessage("validation.configKeyRange"))
+  .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, validationMessage("validation.configKeyFormat"));
 
 export const systemConfigItemSchema = z
   .object({
@@ -52,20 +53,39 @@ export const listConfigsResponseSchema = z
 export const createConfigBodySchema = z
   .object({
     configKey: configKeySchema,
-    name: z.string().trim().min(1).max(100),
-    configValue: z.string().max(4000),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.configNameRequired"))
+      .max(100, validationMessage("validation.configNameMax")),
+    configValue: z.string().max(4000, validationMessage("validation.configValueMax")),
     isBuiltin: z.boolean().default(false),
-    remark: z.string().trim().max(500).nullable().optional(),
+    remark: z
+      .string()
+      .trim()
+      .max(500, validationMessage("validation.remarkMax"))
+      .nullable()
+      .optional(),
   })
   .openapi("CreateSystemConfigRequest");
 
 export const updateConfigBodySchema = z
   .object({
     configKey: configKeySchema.optional(),
-    name: z.string().trim().min(1).max(100).optional(),
-    configValue: z.string().max(4000).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.configNameRequired"))
+      .max(100, validationMessage("validation.configNameMax"))
+      .optional(),
+    configValue: z.string().max(4000, validationMessage("validation.configValueMax")).optional(),
     isBuiltin: z.boolean().optional(),
-    remark: z.string().trim().max(500).nullable().optional(),
+    remark: z
+      .string()
+      .trim()
+      .max(500, validationMessage("validation.remarkMax"))
+      .nullable()
+      .optional(),
   })
   .openapi("UpdateSystemConfigRequest");
 

@@ -195,7 +195,7 @@ export function createLogsService(db: Database) {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("审计日志不存在");
+        throw DomainError.notFound("errors.auditLogNotFound");
       }
 
       return {

@@ -1,21 +1,23 @@
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { validationMessage } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
+import { FormFieldError } from "../../components/form-field-error";
 import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { createAdminTranslator } from "../../i18n/messages";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
 const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
@@ -26,9 +28,11 @@ interface LoginSearch {
 
 function createLoginSchema(requireCaptcha: boolean) {
   return z.object({
-    username: z.string().trim().min(1, "请输入用户名"),
-    password: z.string().min(1, "请输入密码"),
-    captchaToken: requireCaptcha ? z.string().min(1, "请先完成人机安全验证") : z.string(),
+    username: z.string().trim().min(1, validationMessage("validation.usernameRequired")),
+    password: z.string().min(1, validationMessage("validation.passwordRequired")),
+    captchaToken: requireCaptcha
+      ? z.string().min(1, validationMessage("validation.captchaSecurityRequired"))
+      : z.string(),
   });
 }
 
@@ -174,9 +178,10 @@ function LoginPage() {
                         value={field.state.value}
                       />
                       {invalid ? (
-                        <FieldError
+                        <FormFieldError
                           className="text-xs"
-                          errors={toFieldErrors(field.state.meta.errors)}
+                          errors={field.state.meta.errors}
+                          value={field.state.value}
                         />
                       ) : null}
                     </Field>
@@ -196,9 +201,10 @@ function LoginPage() {
                           siteKey={turnstileSiteKey}
                         />
                         {invalid ? (
-                          <FieldError
+                          <FormFieldError
                             className="text-xs"
-                            errors={toFieldErrors(field.state.meta.errors)}
+                            errors={field.state.meta.errors}
+                            value={field.state.value}
                           />
                         ) : null}
                       </Field>

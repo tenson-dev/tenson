@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import type { ReactNode } from "react";
 import { z } from "zod";
@@ -11,8 +11,9 @@ import { z } from "zod";
 import { useApiAction } from "../../lib/api-action";
 import type { DashboardSession } from "../../lib/auth-bootstrap";
 import { formatDateTime } from "../../lib/date";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { FormFieldError } from "../form-field-error";
 import { TextFormField } from "../text-form-field";
 
 const profileSchema = z.object({
@@ -124,7 +125,7 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
                 ? `${profile.phoneMasked ?? "已填写手机号"}，留空保留现有号码。`
                 : "选填，支持带 + 区号的号码。"}
             </FieldDescription>
-            <FieldError errors={toFieldErrors(field.state.meta.errors)} />
+            <FormFieldError errors={field.state.meta.errors} value={field.state.value} />
           </Field>
         )}
       </form.Field>

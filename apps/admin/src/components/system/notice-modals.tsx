@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import {
   DICT_CODES,
   EMPTY_RICH_TEXT_DOC,
@@ -24,23 +25,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
+import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
 import { formatDateTime } from "../../lib/date";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
+import { FormFieldError } from "../form-field-error";
 import { QueryErrorAlert } from "../query-error-alert";
 import { TextFormField } from "../text-form-field";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
 const noticeFormSchema = z.object({
-  title: z.string().trim().min(1, "请输入公告标题").max(200, "公告标题不能超过 200 个字符"),
+  title: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.noticeTitleRequired"))
+    .max(200, validationMessage("validation.noticeTitleMax")),
   noticeType: z.enum([NOTICE_TYPES.NOTICE, NOTICE_TYPES.ANNOUNCEMENT]),
   content: z.custom<JSONContent>().superRefine((val, ctx) => {
     try {
@@ -48,7 +54,11 @@ const noticeFormSchema = z.object({
     } catch (error) {
       ctx.addIssue({
         code: "custom",
-        message: error instanceof RichTextValidationError ? error.message : "公告正文格式无效",
+        message:
+          error instanceof RichTextValidationError
+            ? error.messageKey
+            : validationMessage("validation.noticeBodyInvalid"),
+        params: error instanceof RichTextValidationError ? error.messageParams : undefined,
       });
     }
   }),
@@ -176,7 +186,11 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );

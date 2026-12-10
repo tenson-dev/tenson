@@ -4,6 +4,7 @@ import {
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
   type JobLogStatus,
+  LOG_CLEANUP_BUILTIN_KEY,
   LOG_RETENTION_CONFIGS,
   PERMISSIONS,
   SCHEDULED_JOB_STATUSES,
@@ -186,6 +187,43 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
           log.resultSummary?.startsWith("[dryRun]"),
       );
     }, 10_000);
+  });
+
+  it("identifies the built-in Scheduled Job independently of its display name and handler reuse", async () => {
+    await harness.db
+      .update(schema.sysJobs)
+      .set({ name: "Localized built-in cleanup" })
+      .where(eq(schema.sysJobs.id, cleanupJob.id));
+    const protectedJob = await admin.json(
+      `/api/monitor/jobs/${cleanupJob.id}`,
+      "PATCH",
+      { handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK },
+      { "accept-language": "en-US" },
+    );
+    expect(protectedJob.status).toBe(409);
+    expect(await protectedJob.json()).toMatchObject({
+      messageKey: "errors.builtinLogJobIdentityLocked",
+    });
+
+    const customJob = await admin.json("/api/monitor/jobs", "POST", {
+      name: "Custom cleanup",
+      cronExpression: "0 6 * * *",
+      jobGroup: BUILTIN_LOG_CLEANUP_JOB.jobGroup,
+      handlerKey: HANDLER_KEY,
+      status: SCHEDULED_JOB_STATUSES.PAUSED,
+    });
+    expect(customJob.status).toBe(201);
+    const { id } = (await customJob.json()) as { id: number };
+    const updated = await admin.json(`/api/monitor/jobs/${id}`, "PATCH", {
+      name: "Renamed cleanup",
+    });
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({ name: "Renamed cleanup", builtinKey: null });
+
+    await seedRbacCore(harness.db);
+    const jobs = await findCleanupJobs();
+    expect(jobs).toHaveLength(2);
+    expect(jobs.find((job) => job.builtinKey === LOG_CLEANUP_BUILTIN_KEY)?.id).toBe(cleanupJob.id);
   });
 
   it("previews eligible rows, then removes only expired logs and protects nonterminal Job Logs", async () => {

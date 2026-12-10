@@ -127,7 +127,7 @@ export function createJobHandlerRegistry(
     validatePayload(handlerKey: string, rawPayload: unknown): Record<string, unknown> | null {
       const handler = handlers.get(handlerKey);
       if (!handler) {
-        throw DomainError.badRequest(`未注册的处理器标识：${handlerKey}`);
+        throw DomainError.badRequest("errors.unknownJobHandler", { handler: handlerKey });
       }
 
       if (
@@ -135,13 +135,13 @@ export function createJobHandlerRegistry(
         rawPayload !== undefined &&
         (typeof rawPayload !== "object" || Array.isArray(rawPayload))
       ) {
-        throw DomainError.badRequest("任务参数载荷必须为 JSON 对象或留空");
+        throw DomainError.badRequest("errors.jobPayloadObject");
       }
 
       const candidate = rawPayload === null || rawPayload === undefined ? {} : rawPayload;
       const parsed = handler.payloadSchema.safeParse(candidate);
       if (!parsed.success) {
-        throw DomainError.badRequest(`任务参数校验失败：${z.prettifyError(parsed.error)}`);
+        throw DomainError.badRequest("errors.jobPayloadInvalid");
       }
 
       return parsed.data;
