@@ -702,6 +702,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
+      '@workspace/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@workspace/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

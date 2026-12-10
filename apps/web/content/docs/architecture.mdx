@@ -1,6 +1,6 @@
 ---
 title: 系统架构与 ADR
-description: 系统整体拓扑、同源代理策略以及 ADR-0001 至 ADR-0007 的核心架构决策汇总。
+description: 系统整体拓扑、同源代理策略以及 ADR-0001 至 ADR-0010 的核心架构决策汇总。
 icon: Layers
 ---
 
@@ -33,7 +33,13 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 2. **Hono OpenAPI 认证边界**只公开显式注册的登录与登出路由。来源校验、限流、人机验证和错误响应在 Hono 层统一处理，Better Auth 由 `modules/sessions` 在进程内调用。
 3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
 
-## 架构决策记录（ADR-0001 ~ ADR-0007）
+## 全栈国际化与用户时区
+
+后台支持简体中文 `zh-CN`、美式英语 `en-US` 和日语 `ja-JP`，使用相同的静态路由。SSR 与浏览器首帧共用语言和时区，切换时原地加载该语种词条，并更新页面标题。语言和时区的来源与保存方式见 [个人偏好](/docs/auth-and-sessions#个人偏好)。
+
+`@workspace/shared/i18n` 提供纯数据词条与偏好解析，管理端使用 `use-intl` 的 React Provider 和 hooks，API 与 Worker 使用 `use-intl/core` 创建独立翻译器和格式化器。管理端和 API 分别持有各自的词条，只有两端复用的 **Permission**、**Data Scope**、审计模块和校验等词条进入共享包。
+
+## 架构决策记录（ADR-0001 至 ADR-0010）
 
 | ADR          | 标题                                                | 核心结论                                                                                                                       |
 | ------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -44,3 +50,6 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 | **ADR-0005** | 代码即权限目录与静态路由                            | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
 | **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                    | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，为后续引入 `organization()` 与 PostgreSQL RLS 保留平滑演进路径             |
 | **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站      | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
+| **ADR-0008** | 偏好驱动的全栈国际化                                | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
+| **ADR-0009** | 用户时区与 UTC 调度                                 | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
+| **ADR-0010** | 动态实体翻译                                        | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |

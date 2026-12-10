@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
+import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { planModuleScaffold, scaffoldModule } from "./scaffolder";
@@ -22,6 +23,12 @@ function createTempRepoFixture(): string {
     "packages/db/src/schema/files.ts",
     "packages/db/src/schema/notices.ts",
     "packages/shared/src/permissions.ts",
+    "packages/shared/src/i18n/messages/en-US.ts",
+    "packages/shared/src/i18n/messages/ja-JP.ts",
+    ...SUPPORTED_LOCALES.flatMap((locale) => [
+      `apps/admin/src/i18n/messages/${locale}/index.ts`,
+      `apps/admin/src/i18n/messages/${locale}/shell.ts`,
+    ]),
     "apps/api/src/app.ts",
     "apps/admin/src/lib/menu.ts",
     "apps/admin/src/lib/query-keys.ts",
@@ -52,8 +59,10 @@ describe("Module Scaffolder programmatic interface", () => {
     const input = {
       name: "workOrders",
       label: "工单管理",
+      labelEn: "Work order",
+      labelJa: "作業指示",
+      fieldLabels: '{"title":{"zh-CN":"标题","en-US":"Title","ja-JP":"件名"}}',
       group: "biz",
-      groupLabel: "业务管理",
       enableDataScope: true,
       schemaSource: "new" as const,
       fields:
@@ -76,12 +85,12 @@ describe("Module Scaffolder programmatic interface", () => {
       tableName: "biz_work_orders",
       enableDataScope: true,
     });
-    expect(firstRun.generatedFiles).toHaveLength(6);
-    expect(firstRun.wiredFiles).toHaveLength(5);
+    expect(firstRun.generatedFiles).toHaveLength(9);
+    expect(firstRun.wiredFiles).toHaveLength(13);
     expect(formatSpy).toHaveBeenCalledTimes(1);
     expect(routeGenSpy).toHaveBeenCalledWith(tmpRoot);
 
-    // Re-running scaffoldModule must leave all 5 wired integration files completely unchanged
+    // Re-running the scaffolder keeps existing Permission and Locale registrations.
     const permissionsAfterFirst = readFileSync(
       resolve(tmpRoot, "packages/shared/src/permissions.ts"),
       "utf8",
@@ -156,6 +165,31 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(dialogSrc).toContain("DateTimePicker");
     expect(dialogSrc).toContain("NumberInput");
     expect(dialogSrc).toContain("DeptTreeSelect");
+    expect(pageSrc).toContain('useTranslations("workOrders")');
+    expect(dialogSrc).toContain("FormFieldError");
+    expect(serviceSrc).toContain('DomainError.conflict("errors.recordValueExists"');
+    for (const [locale, label] of [
+      ["en-US", "Work order"],
+      ["ja-JP", "作業指示"],
+    ]) {
+      const shared = readFileSync(
+        resolve(tmpRoot, `packages/shared/src/i18n/messages/${locale}.ts`),
+        "utf8",
+      );
+      expect(shared).toContain(`[PERMISSIONS.BIZ_WORK_ORDER_LIST]: "${label}"`);
+      expect(shared).toContain(`"biz:work-order:": "${label}"`);
+      const admin = readFileSync(
+        resolve(tmpRoot, `apps/admin/src/i18n/messages/${locale}/work-orders.ts`),
+        "utf8",
+      );
+      expect(admin).toContain(label);
+    }
+    expect(
+      readFileSync(resolve(tmpRoot, "apps/admin/src/i18n/messages/ja-JP/work-orders.ts"), "utf8"),
+    ).toContain("件名");
+    expect(readFileSync(resolve(tmpRoot, "apps/admin/src/lib/menu.ts"), "utf8")).toContain(
+      '"kwWorkOrders"',
+    );
   });
 
   it("derives from existing Drizzle schemas, auto-detects Data Scope, resolves enums, and inserts under existing DIR groups", () => {
@@ -168,13 +202,15 @@ describe("Module Scaffolder programmatic interface", () => {
         sourceSchemaFile: "packages/db/src/schema/files.ts",
         name: "fileRecords",
         label: "文件记录",
+        labelEn: "File record",
+        labelJa: "ファイルレコード",
         group: "system",
       },
       { targetRoot: REPO_ROOT },
     );
     expect(filesPlan.context.enableDataScope).toBe(true);
     expect(filesPlan.context.tableExport).toBe("sysFiles");
-    expect(filesPlan.files).toHaveLength(5); // Does not regenerate DB schema
+    expect(filesPlan.files).toHaveLength(8); // Does not regenerate DB schema
 
     // 2. Existing table with imported enums (`sysNotices`) and actor FK exclusion (`sysConfigs`)
     const noticesPlan = planModuleScaffold(
@@ -184,6 +220,8 @@ describe("Module Scaffolder programmatic interface", () => {
         sourceTableExport: "sysNotices",
         name: "noticeItems",
         label: "公告项",
+        labelEn: "Notice item",
+        labelJa: "お知らせ項目",
         group: "system",
       },
       { targetRoot: REPO_ROOT },
@@ -198,6 +236,8 @@ describe("Module Scaffolder programmatic interface", () => {
         sourceSchemaFile: "packages/db/src/schema/configs.ts",
         name: "configAudits",
         label: "参数配置镜像",
+        labelEn: "Configuration record",
+        labelJa: "設定レコード",
         group: "system",
         runRouteGen: false,
       },
@@ -246,6 +286,20 @@ describe("Module Scaffolder programmatic interface", () => {
     ).toThrow(/deptId.*createdBy/);
   });
 
+  it("rejects missing Locale labels before writing generated or wired files", () => {
+    const tmpRoot = createTempRepoFixture();
+    const permissions = resolve(tmpRoot, "packages/shared/src/permissions.ts");
+    const before = readFileSync(permissions, "utf8");
+    expect(() =>
+      scaffoldModule(
+        { name: "projects", label: "项目", labelEn: "Project" },
+        { targetRoot: tmpRoot },
+      ),
+    ).toThrow(/Module requires zh-CN, en-US, and ja-JP labels/);
+    expect(readFileSync(permissions, "utf8")).toBe(before);
+    expect(existsSync(resolve(tmpRoot, "apps/api/src/modules/projects"))).toBe(false);
+  });
+
   it("wires CLI flags through bin.mjs into scaffoldModule cleanly", () => {
     const tmpRoot = createTempRepoFixture();
 
@@ -258,7 +312,11 @@ describe("Module Scaffolder programmatic interface", () => {
         "--name",
         "projects",
         "--label",
-        "项目管理",
+        "项目",
+        "--labelEn",
+        "Project",
+        "--labelJa",
+        "プロジェクト",
         "--group",
         "biz",
         "--enableDataScope",

@@ -29,13 +29,18 @@ status: updated
 
 ```json
 {
-  "code": "FORBIDDEN",
-  "message": "错误描述信息",
+  "code": "NOT_FOUND",
+  "message": "Dictionary not found.",
+  "messageKey": "errors.dictionaryNotFound",
   "requestId": "c1f8a92b-..."
 }
 ```
 
 常见错误码统一定义在 `@workspace/shared` 的 `ERROR_CODES` 中（包括 `VALIDATION_ERROR`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`SERVICE_UNAVAILABLE`、`INTERNAL_ERROR`）。
+
+API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `message`。`code` 用于判断错误类别。`messageKey` 与 `messageParams` 为可选的结构化元数据。客户端发送 `Accept-Language` 和 `X-Timezone` 可为单次请求选择语言和时区。
+
+业务异常通过 `DomainError` 声明词条键与参数。静态 Zod Schema 使用 `validationMessage` 声明业务校验问题，OpenAPI 的 `defaultHook` 按请求语种翻译。
 
 ## 统一领域术语（GLOSSARY.md）
 
@@ -70,8 +75,10 @@ status: updated
 - **提交前全量门禁**：
 
 ```bash
-pnpm check          # Oxfmt 格式检查 + Oxlint (type-aware) + 全工作区 tsc --noEmit
+pnpm check          # 格式、类型感知 Lint、TypeScript 和三语 Key / ICU 占位符检查
 pnpm test           # 全工作区单元测试与集成测试
 pnpm build          # 全工作区构建（含 apps/web 静态预渲染）
 pnpm openapi:check  # OpenAPI 静态契约零漂移校验
 ```
+
+Playwright 同源回归固定使用 `zh-CN` 和 `Asia/Shanghai`。独立国际化用例覆盖三语首帧、热切换、跨浏览器偏好、**Impersonation**、字典与错误翻译以及时区自然日筛选，可用 `pnpm test:e2e e2e/i18n.spec.ts` 运行。

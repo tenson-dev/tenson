@@ -5,9 +5,11 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   createRunNamespace,
   E2E_CONFIG,
+  E2E_ZH_CN,
   E2EAdminFixtures,
   isValidXlsxBuffer,
   loginViaUI,
+  openLoginPage,
 } from "./helpers/fixtures";
 
 async function toggleRolePermissionCheckbox(
@@ -75,7 +77,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
   });
 
   test("1. Sign-in error, Super Admin navigation, and sign-out", async ({ page }) => {
-    await page.goto("/login", { waitUntil: "networkidle" });
+    await openLoginPage(page);
 
     await page.locator("#login-username").fill(E2E_CONFIG.adminUsername);
     await page.locator("#login-password").fill("WrongPassword999!");
@@ -114,7 +116,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
   test("2. Department, DEPT Data Scope Role, User creation and cross-department isolation", async ({
     browser,
   }) => {
-    const adminContext = await browser.newContext();
+    const adminContext = await browser.newContext(E2E_ZH_CN);
     const adminPage = await adminContext.newPage();
 
     try {
@@ -241,7 +243,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
     }
 
     // Verify cross-department Data Scope & action isolation in an isolated browser context as userA.
-    const userContext = await browser.newContext();
+    const userContext = await browser.newContext(E2E_ZH_CN);
     const userPage = await userContext.newPage();
 
     try {
@@ -276,7 +278,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
   test("3. List filtering, pagination URL Search Params and hard reload state restoration", async ({
     browser,
   }) => {
-    const adminContext = await browser.newContext();
+    const adminContext = await browser.newContext(E2E_ZH_CN);
     const page = await adminContext.newPage();
 
     try {
@@ -329,7 +331,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
   test("4. Excel export supports synchronous .xlsx download and asynchronous Export Job center", async ({
     browser,
   }) => {
-    const adminContext = await browser.newContext();
+    const adminContext = await browser.newContext(E2E_ZH_CN);
     const page = await adminContext.newPage();
 
     try {
@@ -433,8 +435,8 @@ test.describe.serial("Core E2E Regression Suite", () => {
   test("5. Real-time online Session forced logout pushes SSE modal and rejects subsequent navigation", async ({
     browser,
   }) => {
-    const userContext = await browser.newContext();
-    const adminContext = await browser.newContext();
+    const userContext = await browser.newContext(E2E_ZH_CN);
+    const adminContext = await browser.newContext(E2E_ZH_CN);
     const userPage = await userContext.newPage();
     const adminPage = await adminContext.newPage();
 

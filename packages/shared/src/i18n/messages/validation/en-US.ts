@@ -1,4 +1,7 @@
 export default {
+  scaffoldFieldRequired: "Fill in this field.",
+  scaffoldShortTextMax: "Enter at most 200 characters.",
+  scaffoldLongTextMax: "Enter at most 2000 characters.",
   preferencesRequired: "Provide at least one preference.",
   invalidTimeZone: "Select a valid IANA time zone.",
   updateRequired: "Provide at least one field to update.",

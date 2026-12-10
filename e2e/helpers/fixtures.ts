@@ -1,10 +1,12 @@
-import { type APIRequestContext, expect, type Page, request } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, request } from "@playwright/test";
 
 export const E2E_CONFIG = {
   baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
   adminUsername: process.env.E2E_ADMIN_USERNAME ?? "admin",
   adminPassword: process.env.E2E_ADMIN_PASSWORD ?? "Admin123!",
 } as const;
+
+export const E2E_ZH_CN = { locale: "zh-CN", timezoneId: "Asia/Shanghai" } as const;
 
 export interface RunNamespace {
   readonly suffix: string;
@@ -99,9 +101,12 @@ export class E2EAdminFixtures {
     this.namespace = namespace;
   }
 
-  static async create(namespace: RunNamespace): Promise<E2EAdminFixtures> {
+  static async create(
+    namespace: RunNamespace,
+    baseURL = E2E_CONFIG.baseURL,
+  ): Promise<E2EAdminFixtures> {
     const apiContext = await request.newContext({
-      baseURL: E2E_CONFIG.baseURL,
+      baseURL,
       ignoreHTTPSErrors: true,
     });
     const manager = new E2EAdminFixtures(apiContext, namespace);
@@ -163,7 +168,7 @@ export class E2EAdminFixtures {
       data: { ...user, deptId: await this.getRootDepartmentId(), roleIds },
     });
     expect(response.status(), "User fixture creation").toBe(201);
-    const created = (await response.json()) as TrackedUserRecord;
+    const created = (await response.json()) as TrackedUserRecord & { readonly createdAt: string };
     this.trackUser(created);
     return created;
   }
@@ -273,11 +278,27 @@ export class E2EAdminFixtures {
   }
 }
 
+export async function openMenu(trigger: Locator): Promise<void> {
+  // SSR exposes the trigger before React connects its handlers.
+  await expect(async () => {
+    if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+}
+
+export async function openLoginPage(page: Page): Promise<void> {
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  const language = page.getByRole("button", { name: "语言", exact: true });
+  await openMenu(language);
+  await page.keyboard.press("Escape");
+  await expect(language).toHaveAttribute("aria-expanded", "false");
+}
+
 export async function loginViaUI(
   page: Page,
   credentials: { readonly username: string; readonly password: string },
 ): Promise<void> {
-  await page.goto("/login", { waitUntil: "networkidle" });
+  await openLoginPage(page);
   await page.locator("#login-username").fill(credentials.username);
   await page.locator("#login-password").fill(credentials.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();

@@ -90,6 +90,8 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 后台认证经 Caddy 的同源 API 代理转发。使用 `APP_URL` 和 `BETTER_AUTH_URL` 配置认证请求的可信来源，按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 
+通过 `APP_DEFAULT_TIMEZONE` 配置 API、Admin 首帧和 Worker 使用的部署默认时区，默认 `Asia/Shanghai`。没有请求上下文的 **Scheduled Job** 告警使用 `APP_DEFAULT_LOCALE`，默认 `zh-CN`，并按部署默认时区格式化时间。Cron 调度统一使用 UTC。
+
 校验、执行发版前迁移并启动生产编排：
 
 ```bash
@@ -122,7 +124,7 @@ pnpm prod:up
 
 仓库内置 `.github/workflows/ci.yml`，在每次 PR 与推送 `main` 时强制按序执行：
 
-1. **质量门禁（`quality-gates`）**：`pnpm format:check` → 类型感知 `pnpm lint`（含 `oxlint-tsgolint`）→ `pnpm openapi:check`（静态契约零漂移）→ 全仓 `pnpm typecheck` → `pnpm --filter web build`。
+1. **质量门禁（`quality-gates`）**：`pnpm format:check` → 类型感知 `pnpm lint`（含 `oxlint-tsgolint`）→ `pnpm openapi:check`（静态契约零漂移）→ 全仓 `pnpm typecheck` → `pnpm i18n:check` 与词条校验器测试 → `pnpm --filter web build`。
 2. **单元、容器集成与脚手架测试（`unit-and-integration-tests`）**：全仓 `pnpm build` → `pnpm test`（Testcontainers 真实 PostgreSQL 17 / Redis 7 / RustFS，含真实子进程 `SIGTERM` 优雅停机与独立迁移 CLI 验证）→ `pnpm test:scaffold-e2e`（Plop 代码生成开箱编译验证）。
-3. **同域浏览器 E2E 回归（`e2e`）**：拉起 PostgreSQL / Redis / RustFS → 执行 `pnpm db:migrate` 与 `pnpm db:seed` → 启动同域栈运行 Playwright 核心闭环回归，失败自动归档 Trace 与报告。
+3. **同域浏览器 E2E 回归（`e2e`）**：拉起 PostgreSQL / Redis / RustFS → 执行 `pnpm db:migrate` 与 `pnpm db:seed` → 启动同域栈运行 Playwright 核心回归与国际化冒烟，失败自动归档 Trace 与报告。
 4. **双服务镜像构建与可选 Sentry SourceMap（`docker-and-release`）**：校验 `pnpm prod:config` → 构建 `api` 与 `admin` 多阶段生产镜像并校验非 root 运行与迁移入口存在 → 主分支配置 Sentry 密钥时按需上传 Release SourceMap。

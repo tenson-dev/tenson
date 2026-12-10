@@ -21,6 +21,12 @@
 - **生产数据驱动隔离与测试容器分工**：生产数据驱动与迁移工具（`pg`、`drizzle-kit`）仅归属 `packages/db`，`apps/api` 通过 `@workspace/db` 消费连接池与 `type DbPool`；容器测试工具（`testcontainers`、`@testcontainers/*`）不进入生产运行时，通过 `pnpm-workspace.yaml` `catalog:` 在需要运行集成测试的工作区（如 `packages/db`、`apps/api`）的 `devDependencies` 中按需声明。
 - **依赖变更同步**：增删依赖后同步更新 `pnpm-lock.yaml`，不得遗留未同步锁文件。
 
+## 国际化归属
+
+- `@workspace/shared/i18n` 提供纯偏好解析与共享领域词条，三个语种独立导出。`apps/admin` 按语种懒加载界面词条，通过 React `use-intl` 消费。
+- `apps/api` 持有错误、通知、邮件、Excel 与运维等服务端词条，使用 `use-intl/core` 按请求或任务翻译。`packages/ui` 独立维护原语标签，并从页面 `lang` 继承语种。
+- `pnpm i18n:check` 校验三语 Key 集合与 ICU 占位符。
+
 ## OpenAPI 静态契约闭环
 
 任何涉及 `apps/api` 路由路径、参数、请求体或响应 DTO 的变更，完成后必须执行：

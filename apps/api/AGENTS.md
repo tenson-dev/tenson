@@ -19,6 +19,13 @@
 - **Audit Diff 闭环**：所有写操作（增/改/删/发布/撤回/刷新缓存/强退会话）在 Service 内调用 `AsyncLocalStorage` 驱动的 `recordAuditDiff(diff)`（`src/middlewares/audit.ts`），不再在 Route 与 Service 间透传 `onAuditDiff` 回调。写库后、触发 Redis/SSE 等后置副作用前记录 Diff；敏感键值经脱敏后记录；富文本实体（如 **Notice**）仅记录轻量摘要（`id`、`title`、`status`、`excerpt` 等），避免完整 AST 写入审计表造成膨胀。
 - **环境加载统一**：服务入口与 CLI 脚本统一使用 `src/env.ts` 的按角色环境解析器（`loadAndParseApiEnv()`、`loadAndParseWorkerEnv()`、`loadAndParseSeedEnv()`）。
 
+## 请求级国际化与地区偏好
+
+- 使用 `getRequestPreferences(c)` 读取有效 **Locale** 与 **Time Zone**，并通过 `createApiTranslator` / `createApiFormatter` 在当前请求或任务中生成文案。服务端词条置于 `src/i18n/messages/<Locale>/`，三个语种同步注册。
+- `DomainError` 使用结构化词条键与参数，静态 Zod Schema 使用 `validationMessage` 标注业务校验。由统一错误处理器与 OpenAPI `defaultHook` 根据有效 **Locale** 翻译，保持粗粒度 `ErrorCode`。
+- **Entity Translation** 统一经 `modules/translations/service.ts` 操作。在实体写入或删除的同一事务中更新译文，提交后再失效字典缓存。按编码缓存全部语种，响应中再按请求语种投影。
+- 同步 Excel 使用请求偏好，异步 **Export Job** 入队时固化偏好。无请求上下文的任务告警使用部署默认 `APP_DEFAULT_LOCALE` 和 `APP_DEFAULT_TIMEZONE`，**Scheduled Job** 的 Cron 调度固定为 UTC。
+
 ## Redis 命名空间与提交后失效
 
 - **命名空间注册与 fail-open 缓存**：新增 Redis 键前缀必须先注册到 `src/lib/redis-namespaces.ts`（`REDIS_KEY_PREFIXES` 与 `REDIS_NAMESPACES`），确保缓存监控脱敏、不透明句柄（`requireOpaqueHandle`）与前缀清理策略统一受控；业务 JSON 缓存（含运行时配置读取）统一经 `createRedisJsonCache.getOrLoad`（`src/lib/redis.ts`）读写，保证 Redis 故障自动 fail-open 降级（与 fail-closed 的 AuthZ/Data Scope 区分）。
