@@ -3,6 +3,7 @@ import {
   createFormHookContexts,
   revalidateLogic,
   useSelector,
+  type ValidationLogicFn,
 } from "@tanstack/react-form";
 import { formatFieldValidation } from "@workspace/shared";
 import { DeptTreeSelect, type DeptTreeSelectProps } from "@workspace/ui/blocks/dept-tree-select";
@@ -38,7 +39,7 @@ import {
 import { Switch } from "@workspace/ui/components/switch";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { cn } from "@workspace/ui/lib/utils";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
 import {
@@ -92,11 +93,14 @@ function Control({
   const locale = useLocale();
   const translate = useTranslations();
   const generatedId = useId();
+  const pendingBlur = useRef<AbortController>(null);
+  useEffect(() => () => pendingBlur.current?.abort(), []);
   const controlId = id ?? generatedId;
   const labelId = label == null ? undefined : `${controlId}-label`;
   const descriptionId = description == null ? undefined : `${controlId}-description`;
   const { meta, value } = field.state;
-  const invalid = meta.isTouched && !meta.isValid;
+  const attempted = useSelector(field.form.store, (state) => state.submissionAttempts > 0);
+  const invalid = (meta.isBlurred || attempted) && !meta.isValid;
   const errors = invalid
     ? meta.errors.flatMap((error) => {
         const message = formatFieldValidation(error, locale, translate, value);
@@ -139,7 +143,28 @@ function Control({
       data-invalid={attributes["aria-invalid"]}
       onBlur={(event) => {
         // Tabbing between a composite control's buttons does not leave the field.
-        if (!event.currentTarget.contains(event.relatedTarget)) field.handleBlur();
+        const source = event.currentTarget;
+        const destination = event.relatedTarget;
+        if (source.contains(destination)) return;
+        if (!destination?.matches(":active")) {
+          field.handleBlur();
+          return;
+        }
+
+        // Updating errors during a press can move the next control before the browser clicks it.
+        pendingBlur.current?.abort();
+        const release = new AbortController();
+        pendingBlur.current = release;
+        const finishBlur = () => {
+          release.abort();
+          pendingBlur.current = null;
+          requestAnimationFrame(() => {
+            if (source.isConnected) field.handleBlur();
+          });
+        };
+        const options = { capture: true, once: true, signal: release.signal };
+        source.ownerDocument.addEventListener("pointerup", finishBlur, options);
+        source.ownerDocument.addEventListener("pointercancel", finishBlur, options);
       }}
     >
       {horizontal ? (
@@ -559,11 +584,14 @@ export const { useAppForm: useAdminForm } = createFormHook({
   formComponents: { Dialog: BoundDialog, Form: BoundForm },
 });
 
-const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
+const validateOnBlur = revalidateLogic({ mode: "blur", modeAfterSubmission: "blur" });
+const validateOnChange = revalidateLogic({ mode: "change" });
+// TanStack Form checks existing field errors before its submit-time form validation.
+const validationLogic: ValidationLogicFn = (context) =>
+  (context.event.type === "blur" ? validateOnBlur : validateOnChange)(context);
 
 export function formValidation<T>(schema: T) {
   return {
-    // Enter can submit a corrected field before it blurs again. Recheck the draft on submit.
     canSubmitWhenInvalid: true,
     validationLogic,
     validators: { onDynamic: schema },
