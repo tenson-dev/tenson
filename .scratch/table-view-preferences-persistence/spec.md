@@ -1,6 +1,6 @@
 # Spec: 前端表格视图偏好持久化（Table View Preferences Persistence）
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Related ADRs:** ADR-0001, ADR-0005
 
 ## Problem Statement
