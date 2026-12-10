@@ -403,11 +403,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
       const exportSheet = page.getByRole("dialog", { name: "我的导出记录" });
       await expect(exportSheet).toBeVisible();
 
-      const jobCard = exportSheet
-        .locator("div")
-        .filter({ hasText: asyncPayload.job.fileName })
-        .filter({ has: page.getByRole("button", { name: "受控下载" }) })
-        .first();
+      const jobCard = exportSheet.getByTestId(`export-job-${asyncPayload.job.id}`);
       await expect(jobCard).toContainText("已完成");
 
       adminContext.on("page", (popup) => {
