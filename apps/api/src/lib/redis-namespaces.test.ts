@@ -12,7 +12,8 @@ import {
 describe("redis-namespaces registry", () => {
   it("registers every namespace ID with a unique non-overlapping prefix", () => {
     expect(REDIS_NAMESPACES.map((spec) => spec.id).sort()).toEqual([...REDIS_NAMESPACE_IDS].sort());
-    expect(REDIS_KEY_PREFIXES.auth).toBe("ba:");
+    expect(Object.keys(REDIS_KEY_PREFIXES).sort()).toEqual([...REDIS_NAMESPACE_IDS].sort());
+    expect(REDIS_NAMESPACE_IDS).not.toContain("auth");
 
     const prefixes = REDIS_NAMESPACES.map((spec) => spec.prefix);
     for (let i = 0; i < prefixes.length; i += 1) {
@@ -30,40 +31,13 @@ describe("redis-namespaces registry", () => {
     expect(resolveRedisNamespaceForRawKey("config:key:site.name")?.id).toBe("config");
     expect(resolveRedisNamespaceForRawKey("rl:general:ip:127.0.0.1")?.id).toBe("rateLimit");
     expect(resolveRedisNamespaceForRawKey("idemp:abc123")?.id).toBe("idempotency");
-    expect(resolveRedisNamespaceForRawKey("ba:token-value")?.id).toBe("auth");
+    expect(resolveRedisNamespaceForRawKey("ba:retired-session-cache")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("bull:scheduled-jobs:meta")?.id).toBe("bull");
 
     expect(resolveRedisNamespaceForRawKey("ba:")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("bull:")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("authz:user:")).toBeNull();
     expect(resolveRedisNamespaceForRawKey("uncontrolled:secret")).toBeNull();
-  });
-
-  it("enforces opaque handles, display masking, and fail-closed redaction for auth keys", () => {
-    const auth = getRedisNamespace("auth")!;
-    expect(auth.sensitive).toBe(true);
-    expect(auth.requireOpaqueHandle).toBe(true);
-
-    expect(auth.formatDisplayKey("ba:abcdefghijklmnop")).toBe("ba:abcd****mnop");
-    expect(auth.formatDisplayKey("ba:short")).toBe("ba:****");
-    expect(auth.formatDisplayKey("ba:active-sessions-user-1")).toBe("ba:active-sessions-user-1");
-    expect(auth.formatDisplayKey("ba:rate-limit:ip")).toBe("ba:rate-limit:ip");
-
-    expect(auth.redactPreview("raw-non-json-token", "ba:abc")).toEqual({
-      preview: REDACTED_VALUE,
-      redacted: true,
-    });
-    expect(auth.redactPreview('["raw-token-1"]', "ba:abc")).toEqual({
-      preview: REDACTED_VALUE,
-      redacted: true,
-    });
-    const sessionPreview = auth.redactPreview(
-      JSON.stringify({ session: { id: "s1", token: "secret-tok" } }),
-      "ba:abc",
-    );
-    expect(sessionPreview.redacted).toBe(true);
-    expect(sessionPreview.preview).not.toContain("secret-tok");
-    expect(sessionPreview.preview).toContain(REDACTED_VALUE);
   });
 
   it("redacts nested JSON response bodies in idempotency snapshots", () => {

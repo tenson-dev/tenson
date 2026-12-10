@@ -467,15 +467,10 @@ function CacheMonitorPage() {
         controller={deleteConfirm}
         description={(action) =>
           action.kind === "namespace"
-            ? action.spec.id === "auth"
-              ? t("confirmClearAuthCache", {
-                  namespace: action.spec.label,
-                  prefix: action.spec.prefix,
-                })
-              : t("confirmClearCacheNamespace", {
-                  namespace: action.spec.label,
-                  prefix: action.spec.prefix,
-                })
+            ? t("confirmClearCacheNamespace", {
+                namespace: action.spec.label,
+                prefix: action.spec.prefix,
+              })
             : t("confirmDeleteCacheKey", { key: action.item.displayKey })
         }
         onConfirm={(action, run) => {

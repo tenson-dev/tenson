@@ -48,7 +48,7 @@ export default {
   cacheScanFailed: "扫描缓存键失败，请稍后重试。",
   cacheUptime: "已运行 {duration}",
   cacheValueLoadFailed: "读取缓存值失败，该键可能已过期或已被清理。",
-  cacheValueRedacted: "已启用敏感字段自动脱敏（会话令牌、密码与敏感系统参数值均已遮蔽）。",
+  cacheValueRedacted: "已自动遮蔽密码及其他敏感字段。",
   changesBeforeAndAfter: "变更对比（Before / After Diff）",
   clearJobFilter: "清除任务 #{id} 筛选",
   clearNamespace: "清空命名空间",
@@ -56,8 +56,6 @@ export default {
   clientUserAgent: "客户端 User-Agent",
   collecting: "采集中...",
   collectingDiskPartitionInformation: "正在采集磁盘分区信息...",
-  confirmClearAuthCache:
-    "高风险操作：清空「{namespace}」({prefix}*) 会使所有在线用户的认证会话缓存失效，可能触发重校验或下线。确认继续吗？",
   confirmClearCacheNamespace:
     "确定通过 SCAN + UNLINK 清空「{namespace}」({prefix}*) 中的全部缓存键吗？",
   confirmClearingNamespace: "确认清空命名空间",

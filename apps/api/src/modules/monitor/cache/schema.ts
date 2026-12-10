@@ -46,9 +46,9 @@ export const listCacheKeysQuerySchema = z.object({
 
 export const cacheKeyItemSchema = z
   .object({
-    /** Opaque key reference for value lookup / delete (`ref:...` for sensitive session-token keys). */
+    /** Key identifier for value lookup and deletion. Namespaces requiring opaque handles return `ref:...`. */
     key: z.string(),
-    /** Safe human-readable key name with raw session tokens masked. */
+    /** Key name formatted for safe display according to the namespace policy. */
     displayKey: z.string(),
     namespace: cacheNamespaceIdSchema,
     type: z.string(),

@@ -44,7 +44,7 @@ const captchaHeaderSchema = z.object({
 
 const sessionCookieHeaders = {
   "Set-Cookie": {
-    description: "One or more separate HttpOnly Session Cookie headers",
+    description: "One HttpOnly Session Cookie named sid for HTTP or __Host-sid for HTTPS",
     schema: { type: "string" },
   },
 } as const;
@@ -116,7 +116,7 @@ export function createCredentialAuthRoute(
     method: "post",
     path: "/api/auth/sign-out",
     tags: ["Auth"],
-    summary: "Revoke the current Session and clear its Cookies",
+    summary: "Revoke the current Session and clear its Cookie",
     middleware: [checkOrigin, runtime.publicRateLimit],
     responses: {
       200: {
