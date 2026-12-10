@@ -73,7 +73,8 @@ jobs:
         run: pnpm build
 
       - name: Run unit & Testcontainers integration tests (incl. SIGTERM graceful shutdown & migrate CLI)
-        run: pnpm test
+        # Cold MDX and generator compilation share the runner with Testcontainers.
+        run: pnpm test --concurrency=1
 
       - name: Verify Plop code generator end-to-end compile & lint
         run: pnpm test:scaffold-e2e

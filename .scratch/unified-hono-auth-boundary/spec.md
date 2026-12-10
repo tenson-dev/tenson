@@ -1,6 +1,6 @@
 # Spec: 统一 Auth 边界至 Hono OpenAPI 并收口 `@workspace/auth`（Unified Hono Auth Boundary）
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 02-auth-and-session-governance, 05-audit-logs-and-api-security, 09-observability-scaffolding-and-delivery, fumadocs-web-docs-site
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0003, ADR-0007
 
