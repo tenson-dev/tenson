@@ -172,7 +172,7 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       }),
     ).rejects.toThrow();
 
-    await db.insert(schema.user).values({
+    await db.insert(schema.sysUsers).values({
       id: "notice_test_user",
       name: "Notice Reader",
       email: "notice_reader@example.com",

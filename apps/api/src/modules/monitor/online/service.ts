@@ -52,7 +52,7 @@ export function createOnlineMonitorService(
       currentSessionId: string,
     ): Promise<{ items: OnlineSessionItemDto[]; total: number; page: number; pageSize: number }> {
       const now = new Date();
-      const conditions: SQL[] = [gt(schema.session.expiresAt, now)];
+      const conditions: SQL[] = [gt(schema.sysSessions.expiresAt, now)];
 
       const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
       if (scopeFilter) {
@@ -60,7 +60,7 @@ export function createOnlineMonitorService(
       }
 
       if (input.deptId !== undefined) {
-        const deptFilter = await resolveDeptSubtreeFilter(db, schema.user.deptId, input.deptId);
+        const deptFilter = await resolveDeptSubtreeFilter(db, schema.sysUsers.deptId, input.deptId);
         if (!deptFilter) {
           return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
         }
@@ -68,16 +68,16 @@ export function createOnlineMonitorService(
       }
 
       if (input.impersonatedOnly) {
-        conditions.push(isNotNull(schema.session.impersonatedBy));
+        conditions.push(isNotNull(schema.sysSessions.impersonatedBy));
       }
 
       if (input.keyword && input.keyword.trim().length > 0) {
         const pattern = toContainsLikePattern(input.keyword);
         const keywordCond = or(
-          ilike(schema.user.username, pattern),
-          ilike(schema.user.name, pattern),
-          ilike(schema.user.email, pattern),
-          ilike(schema.session.ipAddress, pattern),
+          ilike(schema.sysUsers.username, pattern),
+          ilike(schema.sysUsers.name, pattern),
+          ilike(schema.sysUsers.email, pattern),
+          ilike(schema.sysSessions.ipAddress, pattern),
         );
         if (keywordCond) {
           conditions.push(keywordCond);
@@ -87,39 +87,39 @@ export function createOnlineMonitorService(
       const whereClause = and(...conditions);
       const sortColumn =
         input.sortBy === "expiresAt"
-          ? schema.session.expiresAt
+          ? schema.sysSessions.expiresAt
           : input.sortBy === "updatedAt"
-            ? schema.session.updatedAt
-            : schema.session.createdAt;
+            ? schema.sysSessions.updatedAt
+            : schema.sysSessions.createdAt;
       const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
       const [totalResult, rows] = await Promise.all([
         db
           .select({ total: count() })
-          .from(schema.session)
-          .innerJoin(schema.user, eq(schema.session.userId, schema.user.id))
+          .from(schema.sysSessions)
+          .innerJoin(schema.sysUsers, eq(schema.sysSessions.userId, schema.sysUsers.id))
           .where(whereClause),
         db
           .select({
-            sessionId: schema.session.id,
-            userId: schema.session.userId,
-            username: schema.user.username,
-            name: schema.user.name,
-            email: schema.user.email,
-            deptId: schema.user.deptId,
+            sessionId: schema.sysSessions.id,
+            userId: schema.sysSessions.userId,
+            username: schema.sysUsers.username,
+            name: schema.sysUsers.name,
+            email: schema.sysUsers.email,
+            deptId: schema.sysUsers.deptId,
             deptName: schema.sysDepartments.name,
-            ipAddress: schema.session.ipAddress,
-            userAgent: schema.session.userAgent,
-            impersonatedBy: schema.session.impersonatedBy,
-            createdAt: schema.session.createdAt,
-            updatedAt: schema.session.updatedAt,
-            expiresAt: schema.session.expiresAt,
+            ipAddress: schema.sysSessions.ipAddress,
+            userAgent: schema.sysSessions.userAgent,
+            impersonatedBy: schema.sysSessions.impersonatedBy,
+            createdAt: schema.sysSessions.createdAt,
+            updatedAt: schema.sysSessions.updatedAt,
+            expiresAt: schema.sysSessions.expiresAt,
           })
-          .from(schema.session)
-          .innerJoin(schema.user, eq(schema.session.userId, schema.user.id))
-          .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+          .from(schema.sysSessions)
+          .innerJoin(schema.sysUsers, eq(schema.sysSessions.userId, schema.sysUsers.id))
+          .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
           .where(whereClause)
-          .orderBy(orderExpr, asc(schema.session.id))
+          .orderBy(orderExpr, asc(schema.sysSessions.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
@@ -143,12 +143,12 @@ export function createOnlineMonitorService(
         operatorIds.length > 0
           ? db
               .select({
-                id: schema.user.id,
-                username: schema.user.username,
-                name: schema.user.name,
+                id: schema.sysUsers.id,
+                username: schema.sysUsers.username,
+                name: schema.sysUsers.name,
               })
-              .from(schema.user)
-              .where(inArray(schema.user.id, operatorIds))
+              .from(schema.sysUsers)
+              .where(inArray(schema.sysUsers.id, operatorIds))
           : Promise.resolve([]),
       ]);
 

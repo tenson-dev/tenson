@@ -114,9 +114,9 @@ export function createExportJobsWorker(
       // Re-validate actor account status and latest Authorization Snapshot directly from DB
       // so permissions revoked while queued can never leak unauthorized data.
       const [creator] = await db
-        .select({ id: schema.user.id, banned: schema.user.banned })
-        .from(schema.user)
-        .where(eq(schema.user.id, row.createdBy))
+        .select({ id: schema.sysUsers.id, banned: schema.sysUsers.banned })
+        .from(schema.sysUsers)
+        .where(eq(schema.sysUsers.id, row.createdBy))
         .limit(1);
 
       if (!creator || creator.banned) {

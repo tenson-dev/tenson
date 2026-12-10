@@ -6,7 +6,7 @@ import {
 } from "@workspace/shared";
 import { bigint, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 
 export const sysFiles = pgTable(
@@ -26,7 +26,7 @@ export const sysFiles = pgTable(
       .references(() => sysDepartments.id, { onDelete: "restrict" }),
     createdBy: text("created_by")
       .notNull()
-      .references(() => user.id, { onDelete: "restrict" }),
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

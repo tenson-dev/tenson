@@ -353,8 +353,8 @@ function toFieldDescriptor(col: ParsedColumnInfo): FieldDescriptor | null {
     return null;
   }
 
-  // Actor audit FKs such as updatedBy are populated server-side, not by form input.
-  if (col.references?.tableExport === "user" && col.propertyName === "updatedBy") {
+  // The service records the authenticated User as the audit actor.
+  if (col.references?.tableExport === "sysUsers" && col.propertyName === "updatedBy") {
     return null;
   }
 

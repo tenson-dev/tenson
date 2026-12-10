@@ -213,9 +213,9 @@ export function createConfigService(db: Database, redis: Redis) {
     let updatedByName: string | null = null;
     if (row.updatedBy) {
       const [actor] = await db
-        .select({ name: schema.user.name })
-        .from(schema.user)
-        .where(eq(schema.user.id, row.updatedBy))
+        .select({ name: schema.sysUsers.name })
+        .from(schema.sysUsers)
+        .where(eq(schema.sysUsers.id, row.updatedBy))
         .limit(1);
       updatedByName = actor?.name ?? null;
     }
@@ -290,12 +290,12 @@ export function createConfigService(db: Database, redis: Redis) {
             isBuiltin: schema.sysConfigs.isBuiltin,
             remark: schema.sysConfigs.remark,
             updatedBy: schema.sysConfigs.updatedBy,
-            updatedByName: schema.user.name,
+            updatedByName: schema.sysUsers.name,
             createdAt: schema.sysConfigs.createdAt,
             updatedAt: schema.sysConfigs.updatedAt,
           })
           .from(schema.sysConfigs)
-          .leftJoin(schema.user, eq(schema.sysConfigs.updatedBy, schema.user.id))
+          .leftJoin(schema.sysUsers, eq(schema.sysConfigs.updatedBy, schema.sysUsers.id))
           .where(whereClause)
           .orderBy(orderExpr, asc(schema.sysConfigs.id))
           .limit(input.pageSize)

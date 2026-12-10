@@ -179,14 +179,14 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
 
       const expectedTotalRows = await harness.db
         .select({ count: sql<number>`count(*)::int` })
-        .from(schema.user);
+        .from(schema.sysUsers);
       const totalUserCount = expectedTotalRows[0]?.count ?? 0;
       expect(totalUserCount).toBeGreaterThanOrEqual(20_002);
 
       await harness.db
-        .update(schema.user)
+        .update(schema.sysUsers)
         .set({ createdAt: new Date("2030-01-01T02:03:04Z") })
-        .where(eq(schema.user.id, harness.seeded!.superAdminUserId));
+        .where(eq(schema.sysUsers.id, harness.seeded!.superAdminUserId));
 
       // Open authenticated SSE streams for both admin (initiator) and otherUser
       const adminSse = await adminSession.openSseStream();

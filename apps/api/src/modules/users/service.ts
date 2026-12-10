@@ -333,9 +333,9 @@ export function createUserService(
 
         if (normalizedEmail && normalizedEmail !== lockedUser.email) {
           const [dupEmail] = await tx
-            .select({ id: schema.user.id })
-            .from(schema.user)
-            .where(eq(schema.user.email, normalizedEmail))
+            .select({ id: schema.sysUsers.id })
+            .from(schema.sysUsers)
+            .where(eq(schema.sysUsers.email, normalizedEmail))
             .limit(1);
           if (dupEmail && dupEmail.id !== target.id) {
             throw DomainError.conflict("errors.emailTakenByAnother", { email: normalizedEmail });
@@ -351,7 +351,7 @@ export function createUserService(
           sealedPhonePatch !== null
         ) {
           const updatedRows = await tx
-            .update(schema.user)
+            .update(schema.sysUsers)
             .set({
               ...(input.name !== undefined ? { name: input.name.trim() } : {}),
               ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
@@ -364,8 +364,8 @@ export function createUserService(
                 : {}),
               updatedAt: new Date(),
             })
-            .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.user.id, target.id)))
-            .returning({ id: schema.user.id });
+            .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.sysUsers.id, target.id)))
+            .returning({ id: schema.sysUsers.id });
 
           if (updatedRows.length === 0) {
             throw DomainError.forbidden("errors.userOutsideDataScope");
@@ -500,11 +500,15 @@ export function createUserService(
           );
 
           const deletedRows = await tx
-            .delete(schema.user)
+            .delete(schema.sysUsers)
             .where(
-              withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.user.id, governableTarget.id)),
+              withDataScope(
+                USER_DATA_SCOPE_COLS,
+                actor,
+                eq(schema.sysUsers.id, governableTarget.id),
+              ),
             )
-            .returning({ id: schema.user.id });
+            .returning({ id: schema.sysUsers.id });
 
           if (deletedRows.length === 0) {
             throw DomainError.forbidden("errors.userOutsideDataScope");

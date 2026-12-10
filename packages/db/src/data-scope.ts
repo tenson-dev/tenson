@@ -10,7 +10,7 @@ import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 import type { Database } from "./client";
-import { user } from "./schema/auth";
+import { sysUsers } from "./schema/auth";
 import { sysDepartments } from "./schema/departments";
 import { sysFiles } from "./schema/files";
 
@@ -23,10 +23,10 @@ export interface DataScopeColumns {
   createdBy: PgColumn;
 }
 
-/** Canonical Data Scope column mapping for `user` queries and mutations. */
+/** Canonical Data Scope column mapping for `sys_users` queries and mutations. */
 export const USER_DATA_SCOPE_COLS: DataScopeColumns = {
-  deptId: user.deptId,
-  createdBy: user.createdBy,
+  deptId: sysUsers.deptId,
+  createdBy: sysUsers.createdBy,
 };
 
 /** Canonical Data Scope column mapping for `sys_files` queries and controlled downloads. */

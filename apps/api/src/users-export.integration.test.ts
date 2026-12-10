@@ -193,9 +193,9 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
 
     // The same date predicate drives list, count, and synchronous workbook rows.
     await harness.db
-      .update(schema.user)
+      .update(schema.sysUsers)
       .set({ createdAt: new Date("2026-03-09T03:59:59Z") })
-      .where(eq(schema.user.id, expUserA.id));
+      .where(eq(schema.sysUsers.id, expUserA.id));
     const dateQuery = new URLSearchParams({
       startAt: "2026-03-08T05:00:00.000Z",
       endAt: "2026-03-09T03:59:59.999Z",

@@ -65,9 +65,12 @@ describe("个人中心", () => {
     expect(details).not.toHaveProperty("phoneEncrypted");
     expect(details).not.toHaveProperty("phoneHash");
     const [raw] = await harness.db
-      .select({ phoneEncrypted: schema.user.phoneEncrypted, phoneHash: schema.user.phoneHash })
-      .from(schema.user)
-      .where(eq(schema.user.id, userId));
+      .select({
+        phoneEncrypted: schema.sysUsers.phoneEncrypted,
+        phoneHash: schema.sysUsers.phoneHash,
+      })
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.id, userId));
     expect(raw?.phoneEncrypted).toMatch(/^v1:/u);
     expect(raw?.phoneEncrypted).not.toContain("13812348888");
     expect(raw?.phoneHash).toMatch(/^[a-f0-9]{64}$/u);
@@ -179,9 +182,9 @@ describe("个人中心", () => {
       const event = await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
       expect(event.payload.sessionId).toBe(otherMe.sessionId);
       const [deleted] = await harness.db
-        .select({ id: schema.session.id })
-        .from(schema.session)
-        .where(eq(schema.session.id, otherMe.sessionId));
+        .select({ id: schema.sysSessions.id })
+        .from(schema.sysSessions)
+        .where(eq(schema.sysSessions.id, otherMe.sessionId));
       expect(deleted).toBeUndefined();
       expect((await other.request("/api/me")).status).toBe(401);
       expect((await current.request("/api/me")).status).toBe(200);

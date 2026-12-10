@@ -39,15 +39,18 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
       const diff = await db.transaction(async (tx) => {
         const before = requireUser(await findRawUserById(userId, tx, { lockForUpdate: true }));
         const [after] = await tx
-          .update(schema.user)
+          .update(schema.sysUsers)
           .set({
             name: input.name,
             phoneEncrypted: sealed?.encrypted,
             phoneHash: sealed?.hash,
             updatedAt: new Date(),
           })
-          .where(eq(schema.user.id, userId))
-          .returning({ name: schema.user.name, phoneEncrypted: schema.user.phoneEncrypted });
+          .where(eq(schema.sysUsers.id, userId))
+          .returning({
+            name: schema.sysUsers.name,
+            phoneEncrypted: schema.sysUsers.phoneEncrypted,
+          });
 
         const snapshot = (user: { name: string; phoneEncrypted: string | null }) => ({
           name: user.name,

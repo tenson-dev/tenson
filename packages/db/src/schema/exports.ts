@@ -5,7 +5,7 @@ import {
 } from "@workspace/shared";
 import { bigint, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 import { sysFiles } from "./files";
 
 export const sysExportJobs = pgTable(
@@ -25,7 +25,7 @@ export const sysExportJobs = pgTable(
     errorMessage: text("error_message"),
     createdBy: text("created_by")
       .notNull()
-      .references(() => user.id, { onDelete: "restrict" }),
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),

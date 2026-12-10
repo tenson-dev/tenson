@@ -294,9 +294,9 @@ describe("邮件重置密码", () => {
       });
       try {
         const [user] = await protectedHarness.db
-          .select({ email: schema.user.email })
-          .from(schema.user)
-          .where(eq(schema.user.id, protectedHarness.seeded!.superAdminUserId));
+          .select({ email: schema.sysUsers.email })
+          .from(schema.sysUsers)
+          .where(eq(schema.sysUsers.id, protectedHarness.seeded!.superAdminUserId));
         const anonymous = createTestSession(protectedHarness.app);
         const path = "/api/auth/forgot-password";
         expect((await anonymous.json(path, "POST", { email: user!.email })).status).toBe(400);

@@ -6,7 +6,7 @@ import {
 } from "@workspace/shared";
 import { bigint, index, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 
 export const sysNotices = pgTable(
   "sys_notices",
@@ -17,7 +17,7 @@ export const sysNotices = pgTable(
     content: jsonb("content").$type<RichTextDoc>().notNull().default(EMPTY_RICH_TEXT_DOC),
     status: text("status", { enum: NOTICE_STATUS_VALUES }).notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -32,7 +32,7 @@ export const sysNoticeReads = pgTable(
       .references(() => sysNotices.id, { onDelete: "cascade" }),
     userId: text("user_id")
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
     readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
