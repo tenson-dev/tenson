@@ -7,12 +7,14 @@ import {
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { LoginLogDetailSheet } from "../../../components/logs/login-log-detail-sheet";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
@@ -42,9 +44,13 @@ export const Route = createFileRoute("/_dashboard/logs/login")({
   validateSearch: loginTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.LOG_LOGIN_LIST),
   component: LoginLogsPage,
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("operations.loginLogs") }],
+  }),
 });
 
 function LoginLogsPage() {
+  const t = useTranslations("operations");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -65,8 +71,8 @@ function LoginLogsPage() {
   const columns: DataTableColumnDefList<LoginLogItem> = [
     {
       accessorKey: "createdAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="登录时间" />,
-      meta: { label: "登录时间" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("signInTime")} />,
+      meta: { label: t("signInTime") },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -75,7 +81,7 @@ function LoginLogsPage() {
     },
     {
       accessorKey: "username",
-      header: "登录用户",
+      header: t("loginUser"),
       enableSorting: false,
       cell: ({ row }) => (
         <div className="space-y-0.5">
@@ -88,13 +94,13 @@ function LoginLogsPage() {
     },
     {
       accessorKey: "status",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="结果" />,
-      meta: { label: "结果" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("result")} />,
+      meta: { label: t("result") },
       cell: ({ row }) => <DictTag code={DICT_CODES.LOGIN_STATUS} value={row.original.status} />,
     },
     {
       accessorKey: "failReason",
-      header: "失败原因",
+      header: t("failureReason"),
       enableSorting: false,
       cell: ({ row }) => (
         <span
@@ -107,7 +113,7 @@ function LoginLogsPage() {
     },
     {
       accessorKey: "ip",
-      header: "来源 IP",
+      header: t("sourceIp"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">{row.original.ip ?? "-"}</span>
@@ -115,7 +121,7 @@ function LoginLogsPage() {
     },
     {
       accessorKey: "userAgent",
-      header: "客户端 User-Agent",
+      header: t("clientUserAgent"),
       enableSorting: false,
       cell: ({ row }) => (
         <span
@@ -127,12 +133,12 @@ function LoginLogsPage() {
       ),
     },
     createActionsColumn<LoginLogItem>({
-      header: "操作",
+      header: t("actions"),
       maxInline: 1,
       actions: [
         {
           id: "detail",
-          label: "查看详情",
+          label: t("viewDetails"),
           onSelect: (targetRow) => {
             setSelectedLog(targetRow.original);
             setSheetOpen(true);
@@ -143,20 +149,17 @@ function LoginLogsPage() {
   ];
 
   return (
-    <AdminPage
-      description="只读查看用户认证成功与失败审计记录（含失败原因、来源 IP 与客户端信息）。"
-      title="登录日志"
-    >
+    <AdminPage description={t("loginDescription")} title={t("loginLogs")}>
       <ServerDataTable
         columns={columns}
         data={loginLogsQuery.data?.items}
-        errorMessage="加载登录日志失败，请稍后重试。"
+        errorMessage={t("loginLogsLoadFailed")}
         filters={
           <>
             <DataTableDictionaryFilter
               code={DICT_CODES.LOGIN_STATUS}
               columnId="status"
-              title="登录结果"
+              title={t("signInResult")}
             />
             <LogDateRangeFilter
               endAt={search.endAt}
@@ -169,8 +172,8 @@ function LoginLogsPage() {
         isError={loginLogsQuery.isError}
         loading={loginLogsQuery.isPending}
         onRetry={() => void loginLogsQuery.refetch()}
-        searchAriaLabel="搜索用户名、IP 或失败原因"
-        searchPlaceholder="搜索用户名、IP 或失败原因…"
+        searchAriaLabel={t("loginSearchLabel")}
+        searchPlaceholder={t("loginSearchPlaceholder")}
         tableState={tableState}
         total={loginLogsQuery.data?.total}
       />

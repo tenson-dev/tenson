@@ -50,7 +50,7 @@ export interface CronPreset {
   readonly description: string;
 }
 
-export const CRON_PRESETS: readonly CronPreset[] = [
+export const CRON_PRESETS = [
   { label: "每分钟", expression: "* * * * *", description: "每 1 分钟整点触发一次" },
   { label: "每 5 分钟", expression: "*/5 * * * *", description: "每隔 5 分钟触发一次" },
   { label: "每 15 分钟", expression: "*/15 * * * *", description: "每隔 15 分钟触发一次" },
@@ -59,4 +59,6 @@ export const CRON_PRESETS: readonly CronPreset[] = [
   { label: "每日 03:30", expression: "30 3 * * *", description: "每天凌晨 3 点半执行清理作业" },
   { label: "每周一 04:00", expression: "0 4 * * 1", description: "每周一凌晨 4 点触发" },
   { label: "每月 1 日 00:00", expression: "0 0 1 * *", description: "每月 1 号零点触发" },
-] as const;
+] as const satisfies readonly CronPreset[];
+
+export type CronPresetExpression = (typeof CRON_PRESETS)[number]["expression"];

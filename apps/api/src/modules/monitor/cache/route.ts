@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
+import { getRequestPreferences } from "../../../lib/i18n";
 import { createOpenAPIApp, jsonResponse } from "../../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../../lib/runtime";
 import {
@@ -92,7 +93,7 @@ export function createCacheMonitorRoute(runtime: ApiRuntime) {
   });
 
   router.openapi(getCacheOverviewRoute, async (c) => {
-    return c.json(await service.getOverview(), 200);
+    return c.json(await service.getOverview(getRequestPreferences(c).locale), 200);
   });
 
   router.openapi(listCacheKeysRoute, async (c) => {

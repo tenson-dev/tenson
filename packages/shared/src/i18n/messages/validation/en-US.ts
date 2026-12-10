@@ -75,6 +75,8 @@ export default {
   noticeTitleMax: "The notice title must contain at most 200 characters.",
   noticeBodyInvalid: "The notice content format is invalid.",
   jobNameRequired: "Enter a scheduled job name.",
+  jobPayloadJson: "Enter a valid JSON object for the payload.",
+  jobPayloadObject: "The payload must be a JSON object. Arrays and primitive values are invalid.",
   jobNamePrompt: "Enter a scheduled job name.",
   jobNameMax: "The scheduled job name must contain at most 100 characters.",
   jobGroupRequired: "Enter a job group.",

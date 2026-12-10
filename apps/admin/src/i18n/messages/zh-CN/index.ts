@@ -5,6 +5,7 @@ import auth from "./auth";
 import dictionaryTranslations from "./dictionary-translations";
 import exports from "./exports";
 import notice from "./notice";
+import operations from "./operations";
 import preferences from "./preferences";
 import realtime from "./realtime";
 import regional from "./regional";
@@ -21,6 +22,7 @@ export default {
   dictionaryTranslations,
   exports,
   notice,
+  operations,
   preferences,
   realtime,
   regional,

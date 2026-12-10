@@ -6,6 +6,7 @@ import {
   SCHEDULED_JOB_STATUSES,
   type ScheduledJobStatus,
 } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
@@ -110,7 +111,10 @@ export function createScheduledJobService(deps: {
     }
   }
 
-  async function hydrateJobs(rows: schema.ScheduledJobRow[]): Promise<ScheduledJobItemDto[]> {
+  async function hydrateJobs(
+    rows: schema.ScheduledJobRow[],
+    locale: Locale,
+  ): Promise<ScheduledJobItemDto[]> {
     const creatorIds = Array.from(
       new Set(rows.map((row) => row.createdBy).filter((id): id is string => Boolean(id))),
     );
@@ -125,13 +129,16 @@ export function createScheduledJobService(deps: {
       }
     }
 
+    const handlersByKey = new Map(
+      registry.listDescriptors(locale).map((item) => [item.handlerKey, item]),
+    );
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
       jobGroup: row.jobGroup,
       handlerKey: row.handlerKey,
       builtinKey: row.builtinKey,
-      handlerName: registry.get(row.handlerKey)?.name ?? null,
+      handlerName: handlersByKey.get(row.handlerKey)?.name ?? null,
       cronExpression: row.cronExpression,
       payload: row.payload ?? null,
       status: row.status,
@@ -146,8 +153,11 @@ export function createScheduledJobService(deps: {
     }));
   }
 
-  async function hydrateSingle(row: schema.ScheduledJobRow): Promise<ScheduledJobItemDto> {
-    const [dto] = await hydrateJobs([row]);
+  async function hydrateSingle(
+    row: schema.ScheduledJobRow,
+    locale: Locale,
+  ): Promise<ScheduledJobItemDto> {
+    const [dto] = await hydrateJobs([row], locale);
     if (!dto) {
       throw new Error("Failed to hydrate Scheduled Job row");
     }
@@ -235,6 +245,7 @@ export function createScheduledJobService(deps: {
   async function finalizeJobMutation(
     before: schema.ScheduledJobRow | null,
     after: schema.ScheduledJobRow,
+    locale: Locale,
   ): Promise<ScheduledJobItemDto> {
     // Record committed DB diff immediately so Audit Log reflects persisted state even if Redis hiccups.
     recordAuditDiff({
@@ -242,19 +253,19 @@ export function createScheduledJobService(deps: {
       after: toJobAuditSnapshot(after),
     });
     await syncJobFromAuthoritativeDb(after.id);
-    return hydrateSingle(after);
+    return hydrateSingle(after, locale);
   }
 
   return {
-    listHandlers() {
-      return { items: registry.listDescriptors() };
+    listHandlers(locale: Locale) {
+      return { items: registry.listDescriptors(locale) };
     },
 
     previewCron(expression: string, countArg: number) {
       return previewCronExpression(expression, countArg);
     },
 
-    async listJobs(input: ListScheduledJobsInput) {
+    async listJobs(input: ListScheduledJobsInput, locale: Locale) {
       const filters: SQL[] = [];
       if (input.keyword) {
         const pattern = toContainsLikePattern(input.keyword);
@@ -302,7 +313,7 @@ export function createScheduledJobService(deps: {
       ]);
 
       return {
-        items: await hydrateJobs(rows),
+        items: await hydrateJobs(rows, locale),
         total: Number(totalRow[0]?.value ?? 0),
         page: input.page,
         pageSize: input.pageSize,
@@ -312,6 +323,7 @@ export function createScheduledJobService(deps: {
     async createJob(
       input: CreateScheduledJobInput,
       actorUserId: string,
+      locale: Locale,
     ): Promise<ScheduledJobItemDto> {
       const normalizedCron = assertValidCronExpression(input.cronExpression);
       const validatedPayload = registry.validatePayload(input.handlerKey, input.payload ?? null);
@@ -344,10 +356,14 @@ export function createScheduledJobService(deps: {
         throw new Error("Failed to insert Scheduled Job");
       }
 
-      return finalizeJobMutation(null, created);
+      return finalizeJobMutation(null, created, locale);
     },
 
-    async updateJob(id: number, input: UpdateScheduledJobInput): Promise<ScheduledJobItemDto> {
+    async updateJob(
+      id: number,
+      input: UpdateScheduledJobInput,
+      locale: Locale,
+    ): Promise<ScheduledJobItemDto> {
       let existingRow: schema.ScheduledJobRow | undefined;
       let updatedRow: schema.ScheduledJobRow | undefined;
       let targetGroupForError = input.jobGroup;
@@ -421,10 +437,14 @@ export function createScheduledJobService(deps: {
         throw error;
       }
 
-      return finalizeJobMutation(existingRow, updatedRow);
+      return finalizeJobMutation(existingRow, updatedRow, locale);
     },
 
-    async setJobStatus(id: number, status: ScheduledJobStatus): Promise<ScheduledJobItemDto> {
+    async setJobStatus(
+      id: number,
+      status: ScheduledJobStatus,
+      locale: Locale,
+    ): Promise<ScheduledJobItemDto> {
       const { existing, updated } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
@@ -456,7 +476,7 @@ export function createScheduledJobService(deps: {
         return { existing: locked, updated: next };
       });
 
-      return finalizeJobMutation(existing, updated);
+      return finalizeJobMutation(existing, updated, locale);
     },
 
     async deleteJob(id: number) {

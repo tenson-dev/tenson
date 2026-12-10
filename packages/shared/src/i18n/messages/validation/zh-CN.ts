@@ -69,6 +69,8 @@ export default {
   noticeTitleMax: "公告标题不能超过 200 个字符",
   noticeBodyInvalid: "公告正文格式无效",
   jobNameRequired: "任务名称不能为空",
+  jobPayloadJson: "参数载荷必须为合法的 JSON 对象",
+  jobPayloadObject: "参数载荷应为 JSON 对象，不能为数组或基本类型",
   jobNamePrompt: "请输入任务名称",
   jobNameMax: "任务名称不能超过 100 个字符",
   jobGroupRequired: "请输入任务分组",

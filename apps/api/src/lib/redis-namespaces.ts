@@ -41,9 +41,7 @@ export interface RedactPreviewResult {
 
 export interface RedisNamespaceSpec {
   readonly id: RedisNamespaceId;
-  readonly label: string;
   readonly prefix: string;
-  readonly description: string;
   readonly sensitive: boolean;
   /** When true, Cache Monitor allows inspection only and blocks single-key or prefix UNLINK deletes. */
   readonly readOnly: boolean;
@@ -168,9 +166,7 @@ function redactConfigPreview(rawValue: string, rawKey: string): RedactPreviewRes
 export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   {
     id: "authz",
-    label: "权限快照",
     prefix: REDIS_KEY_PREFIXES.authz,
-    description: "用户 RBAC 权限码与五级 Data Scope 快照缓存",
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -179,9 +175,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "dict",
-    label: "数据字典",
     prefix: REDIS_KEY_PREFIXES.dict,
-    description: "启用状态的字典项按字典编码缓存",
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -190,9 +184,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "config",
-    label: "系统参数",
     prefix: REDIS_KEY_PREFIXES.config,
-    description: "运行期全局系统参数缓存（敏感键自动脱敏）",
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -201,9 +193,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "rateLimit",
-    label: "接口限流",
     prefix: REDIS_KEY_PREFIXES.rateLimit,
-    description: "API 分级限流固定窗口计数器",
     sensitive: false,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -212,9 +202,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "idempotency",
-    label: "幂等防重",
     prefix: REDIS_KEY_PREFIXES.idempotency,
-    description: "写接口 Idempotency-Key 锁与响应快照（敏感字段自动脱敏）",
     sensitive: true,
     readOnly: false,
     requireOpaqueHandle: false,
@@ -223,9 +211,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "auth",
-    label: "认证会话",
     prefix: REDIS_KEY_PREFIXES.auth,
-    description: "Better Auth Session 二级存储（敏感，键名与值均强制脱敏）",
     sensitive: true,
     readOnly: false,
     requireOpaqueHandle: true,
@@ -235,9 +221,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
   },
   {
     id: "bull",
-    label: "作业调度队列",
     prefix: REDIS_KEY_PREFIXES.bull,
-    description: "BullMQ 定时任务与异步作业队列元数据（只读受保护，禁止经缓存监控清理）",
     sensitive: false,
     readOnly: true,
     requireOpaqueHandle: false,

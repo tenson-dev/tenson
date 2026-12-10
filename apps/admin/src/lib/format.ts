@@ -59,10 +59,10 @@ export function useAdminFormat() {
 }
 
 export const SERVER_REFRESH_INTERVAL_OPTIONS = [
-  { label: "自动刷新：关闭", value: 0 },
-  { label: "每 5 秒刷新", value: 5_000 },
-  { label: "每 10 秒刷新", value: 10_000 },
-  { label: "每 30 秒刷新", value: 30_000 },
+  { value: 0 },
+  { value: 5_000 },
+  { value: 10_000 },
+  { value: 30_000 },
 ] as const;
 
 const ALLOWED_REFRESH_INTERVALS = new Set<number>(
