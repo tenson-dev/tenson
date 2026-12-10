@@ -5,6 +5,7 @@ import { cn } from "cn";
 import * as React from "react";
 
 import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 
 type SwipeDirection = "up" | "down" | "left" | "right";
 
@@ -48,7 +49,8 @@ function Drawer({
     showSwipeHandle?: boolean;
     swipeDirection?: SwipeDirection;
   }) {
-  const text = useUiLabels("state", { locale, labels });
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("state", { locale: currentLocale, labels });
   const hasSnapPoints = snapPoints != null && snapPoints.length > 0;
   const contextValue = React.useMemo(
     () => ({ hasSnapPoints, modal, showSwipeHandle, swipeDirection }),
@@ -56,15 +58,17 @@ function Drawer({
   );
 
   return (
-    <DrawerContext.Provider value={contextValue}>
-      <DrawerPrimitive.Drawer
-        modal={modal}
-        pendingAnnouncement={text.pending}
-        snapPoints={snapPoints}
-        side={SIDES[swipeDirection]}
-        {...props}
-      />
-    </DrawerContext.Provider>
+    <UiLocaleProvider locale={currentLocale}>
+      <DrawerContext.Provider value={contextValue}>
+        <DrawerPrimitive.Drawer
+          modal={modal}
+          pendingAnnouncement={text.pending}
+          snapPoints={snapPoints}
+          side={SIDES[swipeDirection]}
+          {...props}
+        />
+      </DrawerContext.Provider>
+    </UiLocaleProvider>
   );
 }
 

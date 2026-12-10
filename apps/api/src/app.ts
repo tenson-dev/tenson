@@ -280,15 +280,12 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
         },
       });
     }
-    return c.json(
-      {
-        code: resolved.code,
-        message: resolved.message,
-        messageKey: resolved.messageKey,
-        messageParams: resolved.messageParams,
-        requestId: c.get("requestId"),
-      },
+    return jsonHttpError(
+      c,
       resolved.status,
+      resolved.code,
+      resolved.messageKey,
+      resolved.messageParams,
     );
   });
 

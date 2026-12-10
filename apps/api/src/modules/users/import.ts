@@ -107,7 +107,8 @@ const USER_IMPORT_COLUMNS = [
     key: "status",
     required: false,
     width: 12,
-    example: "",
+    // A translated label can match another status code, which always takes precedence on import.
+    example: "active",
     dictCode: DICT_CODES.USER_STATUS,
   },
 ] as const;
@@ -839,9 +840,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
                 : undefined,
           };
         }
-        return col.key === "status"
-          ? { ...col, example: dictTranslator.toLabel(DICT_CODES.USER_STATUS, "active") }
-          : col;
+        return col;
       });
 
       const buffer = await buildExcelImportTemplateBuffer({

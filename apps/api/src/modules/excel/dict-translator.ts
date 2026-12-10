@@ -17,7 +17,7 @@ export type ReverseDictLookupResult =
 export interface ExcelDictTranslator {
   toLabel: (dictCode: string, value: string | null | undefined) => string;
   toValue: (dictCode: string, labelOrValue: string) => ReverseDictLookupResult;
-  getAllowedLabels: (dictCode: string) => readonly string[];
+  getTemplateValues: (dictCode: string) => readonly string[];
 }
 
 /**
@@ -31,6 +31,7 @@ export function createExcelDictTranslator(
   const labelToValueMap = new Map<string, Map<string, string | null>>();
   const codeValueSetMap = new Map<string, Map<string, string>>();
   const allowedLabelsMap = new Map<string, readonly string[]>();
+  const templateValuesMap = new Map<string, readonly string[]>();
 
   for (const [rawCode, entries] of Object.entries(entriesByCode)) {
     if (!entries) continue;
@@ -39,6 +40,7 @@ export function createExcelDictTranslator(
     const l2v = new Map<string, string | null>();
     const v2v = new Map<string, string>();
     const labels: string[] = [];
+    const templateValues: string[] = [];
 
     for (const entry of entries) {
       const label = entry.labels?.[locale] ?? entry.label;
@@ -46,7 +48,9 @@ export function createExcelDictTranslator(
       v2v.set(entry.value.trim().toLowerCase(), entry.value);
       labels.push(label);
 
-      for (const translated of Object.values(entry.labels ?? { [DEFAULT_LOCALE]: entry.label })) {
+      const localizedLabels = Object.values(entry.labels ?? { [DEFAULT_LOCALE]: entry.label });
+      templateValues.push(Array.from(new Set([entry.value, ...localizedLabels])).join(" / "));
+      for (const translated of localizedLabels) {
         const key = translated.trim().toLowerCase();
         const existing = l2v.get(key);
         // A label shared by distinct values is ambiguous, even across different Locales.
@@ -59,6 +63,7 @@ export function createExcelDictTranslator(
     labelToValueMap.set(dictCode, l2v);
     codeValueSetMap.set(dictCode, v2v);
     allowedLabelsMap.set(dictCode, labels);
+    templateValuesMap.set(dictCode, templateValues);
   }
 
   return {
@@ -97,8 +102,8 @@ export function createExcelDictTranslator(
       };
     },
 
-    getAllowedLabels(dictCode: string): readonly string[] {
-      return allowedLabelsMap.get(dictCode.trim().toLowerCase()) ?? [];
+    getTemplateValues(dictCode: string): readonly string[] {
+      return templateValuesMap.get(dictCode.trim().toLowerCase()) ?? [];
     },
   };
 }

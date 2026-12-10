@@ -7,7 +7,7 @@ import {
   hasPermissions,
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -49,6 +49,14 @@ export interface CreateExportJobsWorkerOptions {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+// Existing queued jobs had the original Chinese/Shanghai export preferences implicitly.
+function readQueuedPreferences({
+  locale = DEFAULT_REGIONAL_PREFERENCES.locale,
+  timezone = DEFAULT_REGIONAL_PREFERENCES.timezone,
+}: Partial<RegionalPreferences>): RegionalPreferences {
+  return { locale, timezone };
+}
+
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
@@ -70,12 +78,8 @@ export function createExportJobsWorker(
   const worker = new Worker<ExportJobQueuePayload>(
     queueName,
     async (bullJob) => {
-      const { exportJobId, locale, timezone } = bullJob.data;
-      // Existing queued jobs were submitted with the original Chinese/Shanghai export defaults.
-      const preferences = {
-        locale: locale ?? DEFAULT_REGIONAL_PREFERENCES.locale,
-        timezone: timezone ?? DEFAULT_REGIONAL_PREFERENCES.timezone,
-      };
+      const { exportJobId } = bullJob.data;
+      const preferences = readQueuedPreferences(bullJob.data);
       const t = createApiTranslator(preferences.locale);
       const [row] = await db
         .select()

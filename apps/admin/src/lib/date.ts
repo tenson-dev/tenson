@@ -5,6 +5,7 @@ import { enUS, ja, zhCN } from "date-fns/locale";
 import { useLocale, useTimeZone } from "use-intl";
 
 const CALENDAR_DATE = "yyyy-MM-dd";
+export const DATE_TIME_INPUT_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
 const DATE_LOCALES = { "zh-CN": zhCN, "en-US": enUS, "ja-JP": ja };
 
 function zonedDate(input: string | Date | null | undefined, timezone: string): TZDate | null {
@@ -46,4 +47,9 @@ export function toLocalDayBoundaryIso(
   const boundary = edge === "start" ? startOfDay(date) : endOfDay(date);
   // TZDate serializes its own offset. The API filters use UTC instants.
   return new Date(boundary.getTime()).toISOString();
+}
+
+export function parseDateTimeInput(input: string, timezone: string): string | null {
+  const date = parse(input.trim(), DATE_TIME_INPUT_PATTERN, new TZDate(2000, 0, 1, timezone));
+  return isValid(date) ? new Date(date.getTime()).toISOString() : null;
 }

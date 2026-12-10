@@ -88,15 +88,26 @@ async function selectTab(tab: Locator) {
 
 async function selectPreferences(
   page: Page,
-  labels: { tab: string; language?: string; timezone: string; save: string },
+  labels: {
+    tab: string;
+    language?: string;
+    timezone: string;
+    save: string;
+    customTimezone?: boolean;
+  },
 ) {
   await selectTab(page.getByRole("tab", { name: labels.tab, exact: true }));
   if (labels.language) {
     await page.locator("#preferences-locale").click();
     await page.getByRole("option", { name: labels.language, exact: true }).click();
   }
-  await page.locator("#preferences-timezone").click();
-  await page.getByRole("option", { name: labels.timezone, exact: true }).click();
+  const timezone = page.locator("#preferences-timezone");
+  await timezone.fill(labels.timezone);
+  if (labels.customTimezone) {
+    await timezone.press("Enter");
+  } else {
+    await page.getByRole("option", { name: labels.timezone, exact: true }).click();
+  }
   await page.getByRole("button", { name: labels.save, exact: true }).click();
 }
 
@@ -115,9 +126,7 @@ test.describe("匿名首帧", () => {
     });
 
     await firstFrame(page, "/login", "ja-JP", "管理画面にログイン");
-    await page.evaluate(() => {
-      document.documentElement.dataset.i18nSmoke = "one-document";
-    });
+    await page.evaluate(() => Reflect.set(window, "i18nSmokeDocument", true));
 
     for (const [trigger, option, locale, title] of [
       ["言語", "简体中文", "zh-CN", "管理后台登录"],
@@ -126,13 +135,14 @@ test.describe("匿名首帧", () => {
       await openMenu(page.getByRole("button", { name: trigger, exact: true }));
       await page.getByRole("menuitemradio", { name: option, exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
-      await expect(page.locator("html")).toHaveAttribute("data-i18n-smoke", "one-document");
+      expect(await page.evaluate(() => Reflect.get(window, "i18nSmokeDocument"))).toBe(true);
       await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
       await expect(page).toHaveTitle(title);
     }
 
     const refreshed = await page.reload({ waitUntil: "domcontentloaded" });
     const refreshedHtml = await refreshed!.text();
+    expect(await page.evaluate(() => Reflect.get(window, "i18nSmokeDocument"))).toBeUndefined();
     expect(refreshedHtml).toMatch(/<html\b[^>]* lang="en-US"/u);
     expect(refreshedHtml).toContain("<title>Sign in to Admin</title>");
     expect(refreshedHtml).toContain(">Sign in to Admin</h1>");
@@ -167,13 +177,14 @@ test("账户偏好即时生效，刷新和另一浏览器重新登录均用已�
   await selectPreferences(page, {
     tab: "Preferences",
     language: "日本語",
-    timezone: "Asia/Tokyo",
+    timezone: "Asia/Kolkata",
+    customTimezone: true,
     save: "Save preferences",
   });
   expect((await preferencesSaved).status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", "ja-JP");
-  await expect(page.locator("html")).toHaveAttribute("data-timezone", "Asia/Tokyo");
-  await firstFrame(page, "/account", "ja-JP", "プロフィールと設定", "Asia/Tokyo");
+  await expect(page.locator("html")).toHaveAttribute("data-timezone", "Asia/Kolkata");
+  await firstFrame(page, "/account", "ja-JP", "プロフィールと設定", "Asia/Kolkata");
 
   const secondBrowser = await browser.newContext({
     baseURL: E2E_CONFIG.baseURL,
@@ -192,7 +203,7 @@ test("账户偏好即时生效，刷新和另一浏览器重新登录均用已�
       "/account",
       "ja-JP",
       "プロフィールと設定",
-      "Asia/Tokyo",
+      "Asia/Kolkata",
     );
   } finally {
     await secondBrowser.close();

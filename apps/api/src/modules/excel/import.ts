@@ -551,10 +551,10 @@ export async function buildExcelImportTemplateBuffer(options: {
   });
 
   for (const col of options.columns) {
-    const allowedLabels = col.dictCode ? dictTranslator.getAllowedLabels(col.dictCode) : [];
+    const acceptedValues = col.dictCode ? dictTranslator.getTemplateValues(col.dictCode) : [];
     const hintParts: string[] = [];
-    if (allowedLabels.length > 0) {
-      hintParts.push(t("excel.valuesHint", { values: allowedLabels.join(" / ") }));
+    if (acceptedValues.length > 0) {
+      hintParts.push(t("excel.valuesHint", { values: acceptedValues.join(" · ") }));
     }
     if (col.extraHint) {
       hintParts.push(col.extraHint);

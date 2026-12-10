@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDateTime, toLocalDateInputValue, toLocalDayBoundaryIso } from "./date";
+import {
+  DATE_TIME_INPUT_PATTERN,
+  formatDateTime,
+  parseDateTimeInput,
+  toLocalDateInputValue,
+  toLocalDayBoundaryIso,
+} from "./date";
 
 describe("regional date and Time Zone presentation", () => {
   it("formats the same instant in the active Locale and Time Zone", () => {
@@ -26,6 +32,20 @@ describe("regional date and Time Zone presentation", () => {
     expect((Date.parse(end) - Date.parse(start) + 1) / 3_600_000).toBe(hours);
     expect(toLocalDateInputValue(start, timezone)).toBe(localDate);
     expect(toLocalDateInputValue(end, timezone)).toBe(localDate);
+  });
+
+  it("formats both instants in the repeated DST hour as the same editable wall time", () => {
+    const preferences = { locale: "en-US" as const, timezone: "America/New_York" };
+    const first = "2025-11-02T05:30:00.000Z";
+    const second = "2025-11-02T06:30:00.000Z";
+    expect(formatDateTime(first, preferences, DATE_TIME_INPUT_PATTERN)).toBe("2025-11-02T01:30:00");
+    expect(formatDateTime(second, preferences, DATE_TIME_INPUT_PATTERN)).toBe(
+      "2025-11-02T01:30:00",
+    );
+    expect(parseDateTimeInput("2025-11-02T02:30:00", preferences.timezone)).toBe(
+      "2025-11-02T07:30:00.000Z",
+    );
+    expect(parseDateTimeInput("", preferences.timezone)).toBeNull();
   });
 
   it("validates date-only filter inputs without relying on the process Time Zone", () => {

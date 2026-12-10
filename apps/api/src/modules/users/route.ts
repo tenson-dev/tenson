@@ -10,7 +10,7 @@ import {
 import { bodyLimit } from "hono/body-limit";
 
 import { DomainError, jsonHttpError } from "../../lib/errors";
-import { getRequestPreferences } from "../../lib/i18n";
+import { createApiTranslator, getRequestPreferences } from "../../lib/i18n";
 import {
   appendSetCookies,
   createOpenAPIApp,
@@ -318,6 +318,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }
 
     const arrayBuffer = await uploaded.arrayBuffer();
+    const preferences = getRequestPreferences(c);
     const result = await importService.importUsersFromXlsx(
       {
         fileName: uploaded.name || "import.xlsx",
@@ -325,14 +326,18 @@ export function createUsersRoute(runtime: ApiRuntime) {
         buffer: Buffer.from(arrayBuffer),
       },
       actor,
-      getRequestPreferences(c),
+      preferences,
     );
 
     if (!result.ok) {
+      const translate = createApiTranslator(preferences.locale);
       return c.json(
         {
           code: "IMPORT_VALIDATION_FAILED",
-          message: `共解析 ${result.totalRows} 行，其中 ${result.failedRowCount} 行存在校验错误，未写入任何数据`,
+          message: translate("excel.importValidationSummary", {
+            totalRows: result.totalRows,
+            failedRowCount: result.failedRowCount,
+          }),
           totalRows: result.totalRows,
           failedRowCount: result.failedRowCount,
           importedCount: 0,

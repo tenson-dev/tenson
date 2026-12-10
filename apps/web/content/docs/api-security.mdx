@@ -50,7 +50,8 @@ Request
 2. **原子抢锁与锁所有权校验**：通过 `SET key pendingJson EX 30 NX` 原子加锁并写入每请求独立的 `lockToken`；释放锁与写入完成态均使用 `ioredis.defineCommand` 注册的 Lua 比较并操作脚本，防止慢请求误删或覆盖后续请求的锁。
 3. **并发冲突、无响应体与二进制安全处理**：
    - 并发进行中重复提交返回 `409 Conflict`；
-   - 窗口内（默认 300s）已完成请求在校验请求体摘要一致后原样重放响应并附加 `Idempotency-Replayed: true`，若请求体不一致则返回 `409 Conflict`；
+   - 窗口内（默认 300s）重试同一请求体时附加 `Idempotency-Replayed: true`。标准 `4xx` 错误与 Zod 校验错误依据本次请求的 **Locale** 重放安全文案，响应体保留首次请求的 `requestId`。指纹与锁和语言无关。成功响应和已生成 Excel 错误报告的导入结果按首次表示重放，并保留对应的 `Content-Language`。
+   - 复用键时请求体不一致则返回 `409 Conflict`。
    - 对 `204` / `205` / `304` 无响应体状态码安全存储与重放 `new Response(null, { status, headers })`，对非文本/二进制响应跳过缓存并立即释放锁，避免错误调用 `.text()` 损坏数据；
    - 遇到 `5xx` 或未捕获异常自动释放锁以便安全重试；若 Redis 不可用则 fail-closed 返回 `503 SERVICE_UNAVAILABLE`。
 4. **前端表单自动集成**：`apps/admin/src/lib/api-action.ts` 的 `useApiAction` 为每次提交意图维护稳定的 `Idempotency-Key`（网络断开、超时、`429` 或 `5xx` 重试期间复用同一键；`2xx` 提交成功或确定性 `4xx` 参数错误后自动轮换新键）：

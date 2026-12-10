@@ -1,11 +1,11 @@
-import { type Database, schema } from "@workspace/db";
+import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import {
   DEFAULT_LOCALE,
   ENTITY_TRANSLATION_LOCALES,
   type EntityTranslationLocale,
   type Locale,
 } from "@workspace/shared/i18n";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, exists, ilike, inArray, sql, type SQLWrapper } from "drizzle-orm";
 
 const TRANSLATABLE_FIELDS = {
   dict_type: ["name"],
@@ -13,7 +13,7 @@ const TRANSLATABLE_FIELDS = {
 } as const;
 
 type EntityType = keyof typeof TRANSLATABLE_FIELDS;
-type EntityField = (typeof TRANSLATABLE_FIELDS)[EntityType][number];
+type EntityField<Type extends EntityType = EntityType> = (typeof TRANSLATABLE_FIELDS)[Type][number];
 type EntityId = number | string;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -24,8 +24,52 @@ type TranslationLabels = Partial<Record<EntityTranslationLocale, string>>;
 
 const { sysTranslations } = schema;
 
-export function translationField(field: EntityField) {
+function translationField(field: EntityField) {
   return sql<string | null>`NULLIF(btrim(${sysTranslations.translations} ->> ${field}::text), '')`;
+}
+
+export function matchesEntityTranslation<Type extends EntityType>(
+  db: Pick<Database, "select">,
+  entityType: Type,
+  entityId: SQLWrapper,
+  field: EntityField<Type>,
+  keyword: string,
+) {
+  return exists(
+    db
+      .select({ id: sysTranslations.id })
+      .from(sysTranslations)
+      .where(
+        and(
+          eq(sysTranslations.entityType, entityType),
+          eq(sysTranslations.entityId, sql`${entityId}::text`),
+          inArray(sysTranslations.locale, ENTITY_TRANSLATION_LOCALES),
+          ilike(translationField(field), toContainsLikePattern(keyword)),
+        ),
+      ),
+  );
+}
+
+export function effectiveEntityTranslation<Type extends EntityType>(
+  db: Pick<Database, "select">,
+  entityType: Type,
+  entityId: SQLWrapper,
+  field: EntityField<Type>,
+  locale: Locale,
+  base: SQLWrapper,
+): SQLWrapper {
+  if (locale === DEFAULT_LOCALE) return base;
+  const translated = db
+    .select({ value: translationField(field) })
+    .from(sysTranslations)
+    .where(
+      and(
+        eq(sysTranslations.entityType, entityType),
+        eq(sysTranslations.entityId, sql`${entityId}::text`),
+        eq(sysTranslations.locale, locale),
+      ),
+    );
+  return sql<string>`COALESCE((${translated}), ${base})`;
 }
 
 export async function listEntityTranslations(

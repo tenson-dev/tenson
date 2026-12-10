@@ -113,6 +113,13 @@
       "when": 1796902300061,
       "tag": "0015_identify_builtin_log_cleanup_job",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796905344862,
+      "tag": "0016_backfill_builtin_dictionary_translations",
+      "breakpoints": true
     }
   ]
 }

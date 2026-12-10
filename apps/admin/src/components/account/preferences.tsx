@@ -1,6 +1,13 @@
 import { useForm } from "@tanstack/react-form";
-import { SUPPORTED_TIME_ZONES } from "@workspace/shared/i18n";
+import { isTimeZone, SUPPORTED_TIME_ZONES } from "@workspace/shared/i18n";
 import { Button } from "@workspace/ui/components/button";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@workspace/ui/components/combobox";
 import { Field, FieldLabel } from "@workspace/ui/components/field";
 import {
   Select,
@@ -82,25 +89,31 @@ export function PreferencesPanel() {
         {(field) => (
           <Field>
             <FieldLabel htmlFor="preferences-timezone">{t("timezone")}</FieldLabel>
-            <Select
+            <Combobox<string>
+              allowCustomValue
               disabled={pending}
               items={timezoneItems}
               value={field.state.value}
-              onValueChange={(value) => {
-                if (value) field.handleChange(value);
+              onValueChange={(value, details) => {
+                const candidate = value?.trim();
+                if (candidate === FOLLOW_BROWSER || isTimeZone(candidate)) {
+                  field.handleChange(candidate);
+                } else {
+                  details.cancel();
+                }
               }}
             >
-              <SelectTrigger id="preferences-timezone" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {timezoneItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <ComboboxInput id="preferences-timezone" className="w-full" disabled={pending} />
+              <ComboboxContent>
+                <ComboboxList>
+                  {(item: { value: string; label: string }) => (
+                    <ComboboxItem key={item.value} value={item.value}>
+                      {item.label}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
           </Field>
         )}
       </form.Field>

@@ -10,12 +10,13 @@ describe("Locale and Time Zone resolution", () => {
     ["fr;q=1, JA-JP;q=0.9, en;q=0.9", "ja-JP"],
     ["fr, *;q=0.2, en;q=0, ja;q=2", "zh-CN"],
     ["en;q=bogus, ja;q=0.2", "ja-JP"],
+    ["ja-x, en-US;q=0.8", "en-US"],
     [undefined, "zh-CN"],
   ])("resolves %s to %s", (header, expected) => {
     expect(resolveLocale(header)).toBe(expected);
   });
 
-  it.each(["UTC", "Asia/Tokyo", "America/New_York", "Asia/Calcutta"])(
+  it.each(["UTC", "Asia/Tokyo", "America/New_York", "Asia/Calcutta", "Asia/Kolkata", "Etc/GMT+5"])(
     "accepts the IANA Time Zone %s",
     (value) => {
       expect(isTimeZone(value)).toBe(true);
