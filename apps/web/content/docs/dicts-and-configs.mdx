@@ -44,7 +44,7 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 
 **System Config** 用于在运行期安全调节全局行为而无需重新部署（后台入口：`/system/configs`）：
 
-- **内置参数与种子初始化**：幂等 `seedRbacCore` 预置 3 项内置参数（`sys.name`、`sys.user.initPasswordMinLength`、`sys.export.retentionDays`），重跑种子脚本绝不覆盖管理员修改。
+- **内置参数与种子初始化**涵盖 `sys.name`、`sys.user.initPasswordMinLength`、`sys.export.retentionDays` 和三项[日志留存参数](/docs/audit-and-crypto#日志留存自动清理)。重复执行 `seedRbacCore` 会保留管理员修改。
 - **内置保护守卫**：内置参数（`is_builtin = true`）在 `FOR UPDATE` 行锁事务内禁止删除、禁止修改 `configKey`、禁止取消内置标识（违反返回 `409 Conflict`），界面同步锁定对应字段并禁用删除按钮。
 - **Redis 缓存与 fail-open 运行时读取**：
   - 按 `config:key:{key}` 缓存参数值（`GET /api/configs/by-key/{key}`），更新、删除或自定义参数更名时在事务提交后精准失效旧键与新键，并支持受 `system:config:update` 保护的手动 `SCAN` + `UNLINK` 刷新缓存。

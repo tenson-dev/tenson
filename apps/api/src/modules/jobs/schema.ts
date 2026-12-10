@@ -95,34 +95,30 @@ export const jobIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
-export const createScheduledJobBodySchema = z
-  .object({
-    name: z.string().trim().min(1, "任务名称不能为空").max(100),
-    jobGroup: z.string().trim().min(1).max(50).default(DEFAULT_JOB_GROUP),
-    handlerKey: z.string().trim().min(1, "请选择处理器").max(64),
-    cronExpression: z.string().trim().min(1, "请输入 Cron 表达式").max(100),
-    payload: z.record(z.string(), z.unknown()).nullable().optional(),
-    status: scheduledJobStatusSchema.default(SCHEDULED_JOB_STATUSES.ENABLED),
-    retryAttempts: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_JOB_RETRY_ATTEMPTS)
-      .default(DEFAULT_JOB_RETRY_ATTEMPTS),
-    timeoutMs: z
-      .number()
-      .int()
-      .min(MIN_JOB_TIMEOUT_MS)
-      .max(MAX_JOB_TIMEOUT_MS)
-      .nullable()
-      .optional(),
-    remark: z.string().trim().max(500).nullable().optional(),
+const scheduledJobBodySchema = z.object({
+  name: z.string().trim().min(1, "任务名称不能为空").max(100),
+  jobGroup: z.string().trim().min(1).max(50),
+  handlerKey: z.string().trim().min(1, "请选择处理器").max(64),
+  cronExpression: z.string().trim().min(1, "请输入 Cron 表达式").max(100),
+  payload: z.record(z.string(), z.unknown()).nullable().optional(),
+  status: scheduledJobStatusSchema,
+  retryAttempts: z.number().int().min(1).max(MAX_JOB_RETRY_ATTEMPTS),
+  timeoutMs: z.number().int().min(MIN_JOB_TIMEOUT_MS).max(MAX_JOB_TIMEOUT_MS).nullable().optional(),
+  remark: z.string().trim().max(500).nullable().optional(),
+});
+
+export const createScheduledJobBodySchema = scheduledJobBodySchema
+  .extend({
+    jobGroup: scheduledJobBodySchema.shape.jobGroup.default(DEFAULT_JOB_GROUP),
+    status: scheduledJobBodySchema.shape.status.default(SCHEDULED_JOB_STATUSES.ENABLED),
+    retryAttempts: scheduledJobBodySchema.shape.retryAttempts.default(DEFAULT_JOB_RETRY_ATTEMPTS),
   })
   .openapi("CreateScheduledJobBody");
 
 export type CreateScheduledJobInput = z.infer<typeof createScheduledJobBodySchema>;
 
-export const updateScheduledJobBodySchema = createScheduledJobBodySchema
+// Zod applies defaults inside optional fields. PATCH omissions must preserve stored job settings.
+export const updateScheduledJobBodySchema = scheduledJobBodySchema
   .partial()
   .openapi("UpdateScheduledJobBody");
 

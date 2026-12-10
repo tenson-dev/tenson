@@ -192,6 +192,17 @@ const DEFAULT_SCHEDULED_JOBS = [
     remark:
       "每日凌晨 03:00（UTC）自动清理已过期的异步导出产物、导入错误报告及超期未确认上传文件（保留天数默认读取系统参数 sys.export.retentionDays）",
   },
+  {
+    name: "清理过期日志",
+    jobGroup: "system",
+    handlerKey: "cleanup-expired-logs",
+    cronExpression: "0 4 * * *",
+    payload: { dryRun: false },
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark: "每日 04:00（UTC）按系统参数清理过期的操作审计日志、登录日志和终态任务日志",
+  },
 ] as const;
 
 /**

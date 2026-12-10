@@ -7,6 +7,7 @@ import { z } from "zod";
 import { DomainError } from "../../lib/errors";
 import type { ConfigRuntimeReader } from "../configs/service";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
+import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
@@ -14,6 +15,7 @@ const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 export const BUILTIN_JOB_HANDLER_KEYS = {
   SYSTEM_HEALTH_CHECK: "system.health-check",
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
+  CLEANUP_EXPIRED_LOGS: "cleanup-expired-logs",
 } as const;
 
 export interface JobHandlerContext {
@@ -204,6 +206,18 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
           dryRun: payload.dryRun,
         });
         return { summary: result.summary };
+      },
+    }),
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS,
+      name: "清理过期日志",
+      description: "按留存天数分批清理过期的操作审计日志、登录日志和终态任务日志",
+      payloadSchema: cleanupExpiredLogsPayloadSchema,
+      defaultPayload: { dryRun: false },
+      payloadHint:
+        '{"dryRun": true} 试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable。',
+      execute(payload, { db, configReader, signal }) {
+        return executeExpiredLogsCleanup({ db, configReader, signal, payload });
       },
     }),
   ]);
