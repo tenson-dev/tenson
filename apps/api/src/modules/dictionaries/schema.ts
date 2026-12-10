@@ -1,11 +1,19 @@
 import { z } from "@hono/zod-openapi";
 import { DICT_TAG_VARIANT_VALUES } from "@workspace/shared";
 
+const dictTranslationsSchema = z
+  .strictObject({
+    "en-US": z.string().trim().max(100).optional(),
+    "ja-JP": z.string().trim().max(100).optional(),
+  })
+  .openapi("DictionaryTranslations");
+
 export const dictTypeItemSchema = z
   .object({
     id: z.number().int(),
     code: z.string(),
     name: z.string(),
+    translations: dictTranslationsSchema,
     status: z.enum(["active", "disabled"]),
     remark: z.string().nullable(),
     itemCount: z.number().int(),
@@ -19,6 +27,7 @@ export const dictDataItemSchema = z
     id: z.number().int(),
     dictTypeId: z.number().int(),
     label: z.string(),
+    translations: dictTranslationsSchema,
     value: z.string(),
     tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
     sortOrder: z.number().int(),
@@ -33,6 +42,11 @@ export const dictDataItemSchema = z
 export const dictPublicItemSchema = z
   .object({
     label: z.string(),
+    labels: z.object({
+      "zh-CN": z.string(),
+      "en-US": z.string(),
+      "ja-JP": z.string(),
+    }),
     value: z.string(),
     tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
     sortOrder: z.number().int(),
@@ -81,6 +95,7 @@ export const createDictTypeBodySchema = z
       .regex(/^[a-z][a-z0-9_]*$/, "字典编码仅允许小写字母、数字和下划线，且须以字母开头"),
     name: z.string().trim().min(1).max(100),
     status: z.enum(["active", "disabled"]).default("active"),
+    translations: dictTranslationsSchema.optional(),
     remark: z.string().trim().max(500).nullable().optional(),
   })
   .openapi("CreateDictTypeRequest");
@@ -89,6 +104,7 @@ export const updateDictTypeBodySchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
     status: z.enum(["active", "disabled"]).optional(),
+    translations: dictTranslationsSchema.optional(),
     remark: z.string().trim().max(500).nullable().optional(),
   })
   .openapi("UpdateDictTypeRequest");
@@ -101,6 +117,7 @@ export const createDictItemBodySchema = z
     sortOrder: z.number().int().min(0).max(999999).default(0),
     isDefault: z.boolean().default(false),
     status: z.enum(["active", "disabled"]).default("active"),
+    translations: dictTranslationsSchema.optional(),
     remark: z.string().trim().max(500).nullable().optional(),
   })
   .openapi("CreateDictItemRequest");
@@ -113,6 +130,7 @@ export const updateDictItemBodySchema = z
     sortOrder: z.number().int().min(0).max(999999).optional(),
     isDefault: z.boolean().optional(),
     status: z.enum(["active", "disabled"]).optional(),
+    translations: dictTranslationsSchema.optional(),
     remark: z.string().trim().max(500).nullable().optional(),
   })
   .openapi("UpdateDictItemRequest");
@@ -147,6 +165,7 @@ export const refreshCacheResponseSchema = z
   })
   .openapi("RefreshCacheResponse");
 
+export type DictTranslations = z.infer<typeof dictTranslationsSchema>;
 export type DictTypeItemDto = z.infer<typeof dictTypeItemSchema>;
 export type DictDataItemDto = z.infer<typeof dictDataItemSchema>;
 export type DictPublicItemDto = z.infer<typeof dictPublicItemSchema>;

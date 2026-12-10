@@ -1,8 +1,13 @@
 export const SUPPORTED_LOCALES = ["zh-CN", "en-US", "ja-JP"] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
-export const DEFAULT_LOCALE: Locale = "zh-CN";
+export const DEFAULT_LOCALE = "zh-CN" satisfies Locale;
 export const DEFAULT_TIMEZONE = "Asia/Shanghai";
+
+export const ENTITY_TRANSLATION_LOCALES = SUPPORTED_LOCALES.filter(
+  (locale) => locale !== DEFAULT_LOCALE,
+);
+export type EntityTranslationLocale = (typeof ENTITY_TRANSLATION_LOCALES)[number];
 
 export const LOCALE_COOKIE = "admin-locale";
 export const TIMEZONE_COOKIE = "admin-timezone";
