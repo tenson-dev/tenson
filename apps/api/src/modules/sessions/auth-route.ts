@@ -1,5 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import type { CaptchaConfig } from "@workspace/auth/server";
 import { ERROR_CODES } from "@workspace/shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -7,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { DomainError } from "../../lib/errors";
 import { type AppBindings, createOpenAPIApp, resolveRequestClientIp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { createCaptchaMiddleware } from "../../middlewares/captcha";
+import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
 import { createTrustedOriginMiddleware } from "../../middlewares/trusted-origin";
 import { currentSessionResponseSchema } from "./schema";
 

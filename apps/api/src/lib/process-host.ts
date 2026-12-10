@@ -1,5 +1,4 @@
 import { serve } from "@hono/node-server";
-import { createAuth } from "@workspace/auth/server";
 
 import { createAppWithRuntime } from "../app";
 import {
@@ -10,6 +9,7 @@ import {
   resolveFieldCryptoKeyRing,
 } from "../env";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { createAuth } from "../modules/sessions/engine";
 import { createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
@@ -77,7 +77,6 @@ export async function startApiProcess(
     baseURL: env.BETTER_AUTH_URL,
     trustedOrigins,
     ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
-    captcha: env.captcha.server,
   });
 
   const objectStorage = createS3ObjectStorageClient(env.storage);

@@ -1,10 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import type { AuthInstance } from "@workspace/auth/server";
 import { createDbPool } from "@workspace/db";
 import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createApp } from "./app";
+import type { AuthInstance } from "./modules/sessions/engine";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () => {

@@ -1,4 +1,3 @@
-import type { AuthInstance } from "@workspace/auth/server";
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
@@ -19,6 +18,7 @@ import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportDefinitionRegistry, ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import type { AuthInstance } from "../modules/sessions/engine";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
@@ -79,7 +79,6 @@ export interface RouteSecurityPolicy {
 export interface ApiRuntime extends BackgroundRuntime {
   db: Database;
   redis: Redis;
-  auth: AuthInstance;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
@@ -110,17 +109,6 @@ export function createApiRuntime(deps: {
   configReader?: ConfigRuntimeReader;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
-  const authMiddleware = createAuthMiddleware({
-    auth: deps.auth,
-    db: deps.db,
-    authzService: deps.authzService,
-  });
-  const impersonationEscapeAuthMiddleware = createAuthMiddleware({
-    auth: deps.auth,
-    db: deps.db,
-    authzService: deps.authzService,
-    allowBannedWhenImpersonating: true,
-  });
   const rateLimitFactory = createRateLimitFactory({
     redis: deps.redis,
     config: deps.rateLimit,
@@ -155,6 +143,17 @@ export function createApiRuntime(deps: {
     deps.redis,
     background.eventHub,
   );
+  const authMiddleware = createAuthMiddleware({
+    sessionGovernance,
+    db: deps.db,
+    authzService: deps.authzService,
+  });
+  const impersonationEscapeAuthMiddleware = createAuthMiddleware({
+    sessionGovernance,
+    db: deps.db,
+    authzService: deps.authzService,
+    allowBannedWhenImpersonating: true,
+  });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });
@@ -170,7 +169,6 @@ export function createApiRuntime(deps: {
     ...background,
     db: deps.db,
     redis: deps.redis,
-    auth: deps.auth,
     authzService: deps.authzService,
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,

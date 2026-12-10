@@ -13,13 +13,9 @@ import { DomainError } from "../../lib/errors";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
-import {
-  requireAuthContext,
-  requireAuthzContext,
-  toCurrentSessionDto,
-} from "../../middlewares/auth";
+import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { XLSX_MIME_TYPE } from "../excel";
-import { currentSessionResponseSchema } from "../sessions/schema";
+import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import { createUserImportService, USER_IMPORT_TEMPLATE_FILE_NAME } from "./import";

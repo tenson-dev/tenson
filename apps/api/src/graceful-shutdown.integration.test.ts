@@ -80,7 +80,7 @@ async function signInOverHttp(
   username: string,
   password: string,
 ): Promise<string> {
-  const response = await fetch(`${baseUrl}/api/auth/sign-in/username`, {
+  const response = await fetch(`${baseUrl}/api/auth/sign-in`, {
     method: "POST",
     headers: {
       "content-type": "application/json",

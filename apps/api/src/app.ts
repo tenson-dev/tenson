@@ -1,11 +1,5 @@
 import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
-import {
-  type AuthInstance,
-  type CaptchaConfig,
-  DEFAULT_TRUSTED_PROXIES,
-  extractClientIp,
-} from "@workspace/auth/server";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
@@ -17,6 +11,7 @@ import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 
 import { resolveFieldCryptoKeyRing } from "./env";
+import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError } from "./lib/errors";
 import { captureApiException } from "./lib/observability";
 import {
@@ -26,6 +21,7 @@ import {
   tryGetRemoteAddress,
 } from "./lib/openapi";
 import { type ApiRuntime, createApiRuntime } from "./lib/runtime";
+import type { CaptchaConfig } from "./middlewares/captcha";
 import type { ApiRateLimitConfig } from "./middlewares/rate-limit";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
 import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-config/route";
@@ -56,6 +52,7 @@ import { createServerMonitorRoute } from "./modules/monitor/server/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createCredentialAuthRoute } from "./modules/sessions/auth-route";
+import type { AuthInstance } from "./modules/sessions/engine";
 import { createSessionsRoute } from "./modules/sessions/route";
 import {
   createStorageRoute,
@@ -258,26 +255,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     sseHeartbeatMs: deps.sseHeartbeatMs,
   });
 
-  // Block external direct calls to Better Auth admin endpoints before rate-limit or handler (ADR-0003).
-  app.use("/api/auth/*", async (c, next) => {
-    const normalizedPath = c.req.path.replace(/\/{2,}/g, "/").toLowerCase();
-    if (normalizedPath === "/api/auth/admin" || normalizedPath.startsWith("/api/auth/admin/")) {
-      return c.json(
-        {
-          code: ERROR_CODES.FORBIDDEN,
-          message: "Direct access to Better Auth admin endpoints is forbidden",
-          requestId: c.get("requestId"),
-        },
-        403,
-      );
-    }
-    await next();
-    return undefined;
-  });
-
-  // Mount Better Auth handler for sign-in, sign-out, session, etc.
-  app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
-
   app.route("/", createQueueBoardRoute(runtime));
 
   app.doc31("/doc", OPENAPI_DOCUMENT_CONFIG);
@@ -354,7 +331,6 @@ export function createOpenApiDocument() {
   const inertRuntime: ApiRuntime = {
     db: undefined as unknown as Database,
     redis: undefined as unknown as Redis,
-    auth: undefined as unknown as AuthInstance,
     authzService: undefined as unknown as AuthzService,
     sessionGovernance: undefined as unknown as ApiRuntime["sessionGovernance"],
     fieldCryptoKeyRing: undefined as unknown as FieldCryptoKeyRing,

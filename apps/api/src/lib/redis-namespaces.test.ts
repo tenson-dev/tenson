@@ -1,4 +1,3 @@
-import { REDIS_AUTH_PREFIX } from "@workspace/auth/server";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
@@ -13,7 +12,7 @@ import {
 describe("redis-namespaces registry", () => {
   it("registers every namespace ID with a unique non-overlapping prefix", () => {
     expect(REDIS_NAMESPACES.map((spec) => spec.id).sort()).toEqual([...REDIS_NAMESPACE_IDS].sort());
-    expect(REDIS_KEY_PREFIXES.auth).toBe(REDIS_AUTH_PREFIX);
+    expect(REDIS_KEY_PREFIXES.auth).toBe("ba:");
 
     const prefixes = REDIS_NAMESPACES.map((spec) => spec.prefix);
     for (let i = 0; i < prefixes.length; i += 1) {

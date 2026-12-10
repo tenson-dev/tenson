@@ -1,8 +1,7 @@
-import { createAuth } from "@workspace/auth/server";
-
 import { loadAndParseSeedEnv } from "../env";
 import { createBackingStores } from "../lib/bootstrap";
 import { seedSystem } from "../lib/seed";
+import { createAuth } from "../modules/sessions/engine";
 
 async function main() {
   const env = loadAndParseSeedEnv();

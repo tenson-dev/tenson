@@ -1,11 +1,11 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "@workspace/auth/server";
 import { type AuthzSnapshot, ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
 import type { ErrorResponse } from "@workspace/shared";
 import type { Context } from "hono";
 
-import type { AuthContext } from "../middlewares/auth";
+import type { CurrentSessionDto } from "../modules/sessions/schema";
+import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./client-ip";
 
 export const apiErrorResponseSchema = z
   .object({
@@ -21,7 +21,7 @@ export interface AppBindings {
     requestId: string;
     requestStartedNs?: bigint;
     clientIp?: string | null;
-    auth?: AuthContext;
+    auth?: CurrentSessionDto;
     authz?: AuthzSnapshot;
   };
 }

@@ -1,4 +1,3 @@
-import type { CaptchaConfig } from "@workspace/auth/server";
 import { ERROR_CODES } from "@workspace/shared";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -11,6 +10,17 @@ const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/sit
 const TURNSTILE_VERIFY_TIMEOUT_MS = 5_000;
 const TURNSTILE_MAX_RESPONSE_LENGTH = 2048;
 const verifiedResponseSchema = z.object({ success: z.literal(true) });
+
+export type CaptchaConfig =
+  | {
+      provider: "cloudflare-turnstile";
+      secretKey: string;
+      siteVerifyURLOverride?: string;
+    }
+  | {
+      provider: "altcha";
+      hmacKey: string;
+    };
 
 type CaptchaFailureReason = "CAPTCHA_REQUIRED" | "CAPTCHA_VERIFICATION_FAILED";
 type OnCaptchaFailure = (c: Context<AppBindings>, reason: CaptchaFailureReason) => Promise<void>;

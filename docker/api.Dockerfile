@@ -20,7 +20,6 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
 RUN pnpm --filter @workspace/shared build \
   && pnpm --filter @workspace/db build \
-  && pnpm --filter @workspace/auth build \
   && pnpm --filter api build \
   && if [ -n "$SENTRY_RELEASE" ]; then pnpm exec sentry-cli sourcemaps inject apps/api/dist; fi
 
@@ -42,7 +41,6 @@ COPY --from=prod-deps --chown=appuser:nodejs /app/pnpm-workspace.yaml ./pnpm-wor
 COPY --from=prod-deps --chown=appuser:nodejs /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/db/node_modules ./packages/db/node_modules
-COPY --from=prod-deps --chown=appuser:nodejs /app/packages/auth/node_modules ./packages/auth/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/apps/api/node_modules ./apps/api/node_modules
 
 COPY --from=builder --chown=appuser:nodejs /app/packages/shared/package.json ./packages/shared/package.json
@@ -50,8 +48,6 @@ COPY --from=builder --chown=appuser:nodejs /app/packages/shared/dist ./packages/
 COPY --from=builder --chown=appuser:nodejs /app/packages/db/package.json ./packages/db/package.json
 COPY --from=builder --chown=appuser:nodejs /app/packages/db/dist ./packages/db/dist
 COPY --from=builder --chown=appuser:nodejs /app/packages/db/drizzle ./packages/db/drizzle
-COPY --from=builder --chown=appuser:nodejs /app/packages/auth/package.json ./packages/auth/package.json
-COPY --from=builder --chown=appuser:nodejs /app/packages/auth/dist ./packages/auth/dist
 COPY --from=builder --chown=appuser:nodejs /app/apps/api/package.json ./apps/api/package.json
 COPY --from=builder --chown=appuser:nodejs /app/apps/api/dist ./apps/api/dist
 

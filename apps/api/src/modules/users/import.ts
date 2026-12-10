@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { hashPassword } from "@workspace/auth/server";
 import { type Database, type FieldCryptoKeyRing, isDeptInDataScope, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
@@ -32,6 +31,7 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
+import { hashPassword } from "../sessions/authentication";
 import type { FileStorageService } from "../storage";
 import type { FileDownloadUrlResponseDto } from "../storage/schema";
 import {

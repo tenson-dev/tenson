@@ -39,6 +39,10 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
     expect(allDeps.ioredis).toBeUndefined();
   });
 
+  it("has absorbed the former auth workspace into apps/api", () => {
+    expect(existsSync(resolve(import.meta.dirname, "../../../../packages/auth"))).toBe(false);
+  });
+
   it("keeps auth engine references and backend imports out of admin source", () => {
     const srcDir = resolve(import.meta.dirname, "..");
     const forbiddenImport =

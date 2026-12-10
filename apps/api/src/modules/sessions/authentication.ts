@@ -1,9 +1,13 @@
-import { APIError, type AuthInstance } from "@workspace/auth/server";
 import { type Database, schema } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
+import { APIError } from "better-auth/api";
 import { eq, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import type { AuthInstance } from "./engine";
+import { toCurrentSessionDto } from "./schema";
+
+export { hashPassword } from "better-auth/crypto";
 
 interface LoginAttempt {
   username: string;
@@ -23,6 +27,16 @@ function toSignInError(error: APIError): DomainError | undefined {
     default:
       return undefined;
   }
+}
+
+export function createInitialSuperAdminUser(
+  auth: AuthInstance,
+  user: { email: string; password: string; name: string; username: string; deptId: number },
+) {
+  const { email, password, name, username, deptId } = user;
+  return auth.api.createUser({
+    body: { email, password, name, role: "admin", data: { username, deptId } },
+  });
 }
 
 export function createSessionAuthentication(auth: AuthInstance, db: Database) {
@@ -47,6 +61,20 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
 
   return {
     recordSignInFailure,
+
+    async readSession(headers: Headers) {
+      const { response, headers: responseHeaders } = await auth.api.getSession({
+        headers,
+        returnHeaders: true,
+      });
+      const session = response
+        ? {
+            authContext: toCurrentSessionDto(response),
+            banned: response.user.banned,
+          }
+        : null;
+      return { session, setCookies: responseHeaders?.getSetCookie() ?? [] };
+    },
 
     async signIn(input: LoginAttempt & { password: string }) {
       const { username, password, ip, userAgent } = input;

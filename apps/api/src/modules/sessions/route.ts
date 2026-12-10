@@ -4,8 +4,8 @@ import { DomainError } from "../../lib/errors";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { requireAuthContext, toCurrentSessionDto } from "../../middlewares/auth";
-import { currentSessionResponseSchema } from "./schema";
+import { requireAuthContext } from "../../middlewares/auth";
+import { currentSessionResponseSchema, toCurrentSessionDto } from "./schema";
 
 export function createSessionsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();

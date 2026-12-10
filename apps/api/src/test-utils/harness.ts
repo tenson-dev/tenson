@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { type AuthInstance, type CaptchaConfig, createAuth } from "@workspace/auth/server";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -19,6 +18,7 @@ import { createAppWithRuntime } from "../app";
 import { createBackingStores } from "../lib/bootstrap";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem, type SeedSystemResult } from "../lib/seed";
+import type { CaptchaConfig } from "../middlewares/captcha";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
@@ -26,6 +26,7 @@ import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { type AuthInstance, createAuth } from "../modules/sessions/engine";
 import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
 

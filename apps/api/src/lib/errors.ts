@@ -1,6 +1,6 @@
-import { APIError } from "@workspace/auth/server";
 import { AuthorizationGuardError } from "@workspace/db";
 import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
+import { APIError } from "better-auth/api";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
