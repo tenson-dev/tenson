@@ -126,9 +126,11 @@ describe("Spec 05-04 — Security Headers, Redis Tiered Rate Limiting & Atomic I
     const [resA, resB] = await Promise.all([
       adminSession.json("/api/configs", "POST", body, {
         "Idempotency-Key": idempotencyKey,
+        "Accept-Language": "en-US",
       }),
       adminSession.json("/api/configs", "POST", body, {
         "Idempotency-Key": idempotencyKey,
+        "Accept-Language": "en-US",
       }),
     ]);
 
@@ -147,9 +149,11 @@ describe("Spec 05-04 — Security Headers, Redis Tiered Rate Limiting & Atomic I
     // Subsequent sequential retry with same key & same body replays 201 + Idempotency-Replayed: true
     const replayRes = await adminSession.json("/api/configs", "POST", body, {
       "Idempotency-Key": idempotencyKey,
+      "Accept-Language": "ja-JP",
     });
     expect(replayRes.status).toBe(201);
     expect(replayRes.headers.get("idempotency-replayed")).toBe("true");
+    expect(replayRes.headers.get("content-language")).toBe("en-US");
     const replayedJson = (await replayRes.json()) as { id: number; configKey: string };
     expect(replayedJson.id).toBe(rows[0]!.id);
     expect(replayedJson.configKey).toBe("idempotency.concurrent.test");

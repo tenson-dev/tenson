@@ -38,8 +38,10 @@ export default {
   roleCodesDescription:
     "Enter assignable role codes, separated by commas or the Japanese comma (、). This field is optional.",
   statusDescription:
-    "Optional user status. Enter a label in any supported language or a status code.",
+    "Optional user status. Enter a label in any supported language or a status code. If both match, the code takes precedence.",
   reportFile: "User import error report",
+  importValidationSummary:
+    "{totalRows, plural, one {Parsed # row} other {Parsed # rows}}. {failedRowCount, plural, one {# row has validation errors} other {# rows have validation errors}}. No data was imported.",
   valuesHint: "Accepted values: {values}",
   departmentHint: "Examples of available departments: {examples}",
   roleHint: "Example role codes: {examples}",

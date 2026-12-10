@@ -73,6 +73,7 @@ const english = {
     previous: "Previous slide",
     next: "Next slide",
   },
+  questionnaire: { previous: "Previous", skip: "Skip", next: "Next", submit: "Submit" },
   codeBlock: {
     copy: "Copy",
     copied: "Copied",
@@ -146,6 +147,7 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
       previous: "前のスライド",
       next: "次のスライド",
     },
+    questionnaire: { previous: "前へ", skip: "スキップ", next: "次へ", submit: "送信" },
     codeBlock: { copy: "コピー", copied: "コピーしました" },
     messageScroll: { start: "先頭に移動", end: "末尾に移動" },
     list: {
@@ -206,6 +208,7 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
       previous: "上一张",
       next: "下一张",
     },
+    questionnaire: { previous: "上一步", skip: "跳过", next: "下一步", submit: "提交" },
     codeBlock: { copy: "复制", copied: "已复制" },
     messageScroll: { start: "滚动到开头", end: "滚动到底部" },
     list: {

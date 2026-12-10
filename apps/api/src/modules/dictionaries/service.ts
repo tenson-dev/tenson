@@ -1,7 +1,7 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import type { DictTagVariant } from "@workspace/shared";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
-import { and, asc, count, desc, eq, exists, ilike, inArray, ne, or, sql } from "drizzle-orm";
+import type { Locale } from "@workspace/shared/i18n";
+import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
@@ -12,9 +12,10 @@ import { recordAuditDiff } from "../../middlewares/audit";
 import {
   applyTranslations,
   deleteByEntity,
+  effectiveEntityTranslation,
   getTranslationLabels,
   listEntityTranslations,
-  translationField,
+  matchesEntityTranslation,
   upsertEntityTranslations,
 } from "../translations/service";
 import {
@@ -234,12 +235,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
     },
 
     async listTypes(input: ListDictTypesInput, locale: Locale) {
-      const { sysDictTypes, sysTranslations } = schema;
-      const translatedName = translationField("name");
-      const translationLink = and(
-        eq(sysTranslations.entityType, "dict_type"),
-        eq(sysTranslations.entityId, sql`${sysDictTypes.id}::text`),
-      );
+      const { sysDictTypes } = schema;
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
         const pattern = toContainsLikePattern(input.keyword);
@@ -247,12 +243,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           or(
             ilike(sysDictTypes.name, pattern),
             ilike(sysDictTypes.code, pattern),
-            exists(
-              db
-                .select({ id: sysTranslations.id })
-                .from(sysTranslations)
-                .where(and(translationLink, ilike(translatedName, pattern))),
-            ),
+            matchesEntityTranslation(db, "dict_type", sysDictTypes.id, "name", input.keyword),
           ),
         );
       }
@@ -268,13 +259,15 @@ export function createDictionaryService(db: Database, redis: Redis) {
         id: sysDictTypes.id,
       };
       const sortColumn =
-        input.sortBy === "name" && locale !== DEFAULT_LOCALE
-          ? sql`COALESCE((${db
-              .select({ name: translatedName })
-              .from(sysTranslations)
-              .where(
-                and(translationLink, eq(sysTranslations.locale, locale)),
-              )}), ${sysDictTypes.name})`
+        input.sortBy === "name"
+          ? effectiveEntityTranslation(
+              db,
+              "dict_type",
+              sysDictTypes.id,
+              "name",
+              locale,
+              sysDictTypes.name,
+            )
           : sortColumns[input.sortBy];
       const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
 

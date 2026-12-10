@@ -1,6 +1,6 @@
 import { schema, seedRbacCore } from "@workspace/db";
 import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dictTypeCacheKey } from "./modules/dictionaries/service";
@@ -336,6 +336,13 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       translations: { name: " " },
     });
 
+    await harness.db.execute(sql`
+      INSERT INTO sys_translations (entity_type, entity_id, locale, translations)
+      VALUES
+        ('dict_type', ${String(fallback.id)}, 'zh-CN', '{"name":"unsupported-default-name"}'),
+        ('dict_type', ${String(fallback.id)}, 'fr-FR', '{"name":"unsupported-foreign-name"}')
+    `);
+
     const listCodes = async (locale: string, keyword: string, page = 1, pageSize = 10) => {
       const query = new URLSearchParams({
         keyword,
@@ -372,6 +379,7 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       codes: [second.code, first.code],
     });
     expect(await listCodes("en-US", "locale%order")).toEqual({ total: 0, codes: [] });
+    expect(await listCodes("en-US", "unsupported-")).toEqual({ total: 0, codes: [] });
   });
 
   it("seeds both Entity Translation Locales for all built-in Dictionaries and Dictionary Items and only fills gaps on rerun", async () => {

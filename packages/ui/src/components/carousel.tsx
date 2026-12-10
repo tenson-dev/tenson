@@ -3,27 +3,41 @@
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as CarouselPrimitive from "@ui-sdk/react/carousel";
+import { renderElement } from "@ui-sdk/react/primitive";
 import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
 import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 
 function Carousel({
   orientation = "horizontal",
   className,
   locale,
   labels,
+  render,
+  "aria-roledescription": description,
   ...props
 }: React.ComponentProps<typeof CarouselPrimitive.Carousel> & UiLabelProps<"carousel">) {
-  const text = useUiLabels("carousel", { locale, labels });
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("carousel", { locale: currentLocale, labels });
   return (
-    <CarouselPrimitive.Carousel
-      aria-roledescription={text.description}
-      orientation={orientation}
-      className={cn("group/carousel relative", className)}
-      {...props}
-    />
+    <UiLocaleProvider locale={currentLocale}>
+      <CarouselPrimitive.Carousel
+        orientation={orientation}
+        className={cn("group/carousel relative", className)}
+        {...props}
+        render={(slotProps, state) =>
+          renderElement(
+            "div",
+            { ...slotProps, "aria-roledescription": description ?? text.description },
+            render,
+            state,
+          )
+        }
+      />
+    </UiLocaleProvider>
   );
 }
 
@@ -48,17 +62,26 @@ function CarouselItem({
   className,
   locale,
   labels,
+  render,
+  "aria-roledescription": description,
   ...props
 }: React.ComponentProps<typeof CarouselPrimitive.CarouselItem> & UiLabelProps<"carousel">) {
   const text = useUiLabels("carousel", { locale, labels });
   return (
     <CarouselPrimitive.CarouselItem
-      aria-roledescription={text.slide}
       className={cn(
         "min-w-0 shrink-0 grow-0 basis-full group-data-horizontal/carousel:pl-4 group-data-vertical/carousel:pt-4",
         className,
       )}
       {...props}
+      render={(slotProps, state) =>
+        renderElement(
+          "div",
+          { ...slotProps, "aria-roledescription": description ?? text.slide },
+          render,
+          state,
+        )
+      }
     />
   );
 }

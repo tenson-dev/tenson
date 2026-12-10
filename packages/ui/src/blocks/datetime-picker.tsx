@@ -26,8 +26,6 @@ const dateTimeLabels = {
     hours: "小时",
     minutes: "分钟",
     seconds: "秒",
-    previous: "上个月",
-    next: "下个月",
     clear: "清空",
     now: "此刻",
   },
@@ -38,8 +36,6 @@ const dateTimeLabels = {
     hours: "Hours",
     minutes: "Minutes",
     seconds: "Seconds",
-    previous: "Previous month",
-    next: "Next month",
     clear: "Clear",
     now: "Now",
   },
@@ -49,14 +45,15 @@ const dateTimeLabels = {
     hours: "時",
     minutes: "分",
     seconds: "秒",
-    previous: "前の月",
-    next: "次の月",
     clear: "クリア",
     now: "現在",
   },
 } satisfies Record<UiLanguage, Record<string, string | ((format: string) => string)>>;
 
-export type DateTimePickerLabels = (typeof dateTimeLabels)["en"];
+export type DateTimePickerLabels = (typeof dateTimeLabels)["en"] & {
+  previous: string;
+  next: string;
+};
 
 export type DateTimePickerProps = Pick<
   ComponentProps<"input">,
@@ -343,8 +340,8 @@ export function DateTimePicker({
           <Calendar
             mode="single"
             locale={currentLocale}
-            previousLabel={text.previous}
-            nextLabel={text.next}
+            previousLabel={labels?.previous}
+            nextLabel={labels?.next}
             value={parsed?.date ?? null}
             defaultMonth={(parsed?.date ?? minBound?.date ?? maxBound?.date)?.slice(0, 7)}
             min={minBound?.date}

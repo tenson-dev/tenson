@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { ERROR_CODES } from "@workspace/shared";
+import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -8,6 +9,7 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { jsonHttpError } from "../lib/errors";
+import { getRequestPreferences } from "../lib/i18n";
 import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -51,7 +53,8 @@ const completedIdempotencyRecordSchema = z.object({
   bodyHash: z.string(),
   status: z.number(),
   contentType: z.string(),
-  body: z.string(),
+  contentLanguage: z.string().optional(),
+  body: z.union([z.string(), z.record(z.enum(SUPPORTED_LOCALES), z.string())]),
 });
 
 const idempotencyRecordSchema = z.discriminatedUnion("state", [
@@ -242,11 +245,15 @@ export function createIdempotencyMiddleware(
       }
 
       c.header("Idempotency-Replayed", "true");
+      const { locale } = getRequestPreferences(c);
+      const isOriginalRepresentation = typeof existing.body === "string";
+      c.header("Content-Language", isOriginalRepresentation ? existing.contentLanguage : locale);
       if (existing.status === 204 || existing.status === 205 || existing.status === 304) {
         return new Response(null, { status: existing.status, headers: c.res.headers });
       }
       c.header("Content-Type", existing.contentType);
-      return c.body(existing.body, existing.status as ContentfulStatusCode);
+      const body = typeof existing.body === "string" ? existing.body : existing.body[locale];
+      return c.body(body, existing.status as ContentfulStatusCode);
     }
 
     try {
@@ -262,6 +269,7 @@ export function createIdempotencyMiddleware(
       return undefined;
     }
 
+    const renderLocalizedError = c.get("renderLocalizedError");
     const rawContentType = c.res.headers.get("content-type") ?? "";
     const normalizedContentType = rawContentType.toLowerCase().split(";")[0]?.trim() ?? "";
     const isNoBodyStatus = status === 204 || status === 205 || status === 304;
@@ -279,8 +287,20 @@ export function createIdempotencyMiddleware(
     }
 
     try {
-      const responseBody = isNoBodyStatus ? "" : await c.res.clone().text();
-      if (Buffer.byteLength(responseBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
+      // Localize while the request's validation context is still in memory. Redis only
+      // receives the public representations, and replay retains the original RequestId.
+      const responseBody = renderLocalizedError
+        ? ({
+            "zh-CN": JSON.stringify(renderLocalizedError("zh-CN")),
+            "en-US": JSON.stringify(renderLocalizedError("en-US")),
+            "ja-JP": JSON.stringify(renderLocalizedError("ja-JP")),
+          } satisfies Record<(typeof SUPPORTED_LOCALES)[number], string>)
+        : isNoBodyStatus
+          ? ""
+          : await c.res.clone().text();
+      const serializedBody =
+        typeof responseBody === "string" ? responseBody : JSON.stringify(responseBody);
+      if (Buffer.byteLength(serializedBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
         await releaseOwnedLock(redisKey, pendingJson);
         return undefined;
       }
@@ -290,6 +310,7 @@ export function createIdempotencyMiddleware(
         bodyHash,
         status,
         contentType,
+        contentLanguage: c.res.headers.get("content-language") ?? undefined,
         body: responseBody,
       };
       const completedJson = JSON.stringify(completedRecord);

@@ -5,7 +5,12 @@ import { DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { RichTextEditor, RichTextViewer } from "@workspace/ui/blocks/rich-text-editor";
 import { Breadcrumb } from "@workspace/ui/components/breadcrumb";
 import { Calendar } from "@workspace/ui/components/calendar";
-import { Carousel, CarouselNext } from "@workspace/ui/components/carousel";
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+} from "@workspace/ui/components/carousel";
 import { CodeBlockCopyButton } from "@workspace/ui/components/code-block";
 import { Command, CommandInput } from "@workspace/ui/components/command";
 import { DateInput } from "@workspace/ui/components/date-input";
@@ -15,6 +20,13 @@ import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "@workspace/ui/c
 import { NumberInput } from "@workspace/ui/components/number-input";
 import { Pagination, PaginationPrevious } from "@workspace/ui/components/pagination";
 import { PasswordInput } from "@workspace/ui/components/password-input";
+import {
+  Questionnaire,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+} from "@workspace/ui/components/questionnaire";
 import { Sheet, SheetContent, SheetTitle } from "@workspace/ui/components/sheet";
 import { SidebarProvider, SidebarTrigger } from "@workspace/ui/components/sidebar";
 import { Spinner } from "@workspace/ui/components/spinner";
@@ -222,6 +234,71 @@ describe("Design system Locale and accessible names", () => {
     expect(html).toContain('aria-label="日程を選択"');
     expect(html).toContain('aria-label="Dismiss preview"');
   });
+
+  it("localizes Carousel and Drawer descendants and preserves custom Carousel render slots", () => {
+    const html = renderToStaticMarkup(
+      <UiLocaleProvider locale="zh-CN">
+        <Carousel locale="ja-JP" aria-label="Gallery" render={<section data-gallery="custom" />}>
+          <CarouselContent>
+            <CarouselItem render={(props) => <article {...props} data-slide="custom" />}>
+              Slide content
+            </CarouselItem>
+            <CarouselItem locale="en-US">English slide</CarouselItem>
+          </CarouselContent>
+          <CarouselNext labels={{ next: "続きの画像" }} />
+        </Carousel>
+        <Drawer locale="ja-JP" open showSwipeHandle>
+          <DrawerContent>
+            <DrawerTitle>Example</DrawerTitle>
+            <DrawerClose />
+            <DrawerClose locale="en-US" labels={{ close: "Dismiss" }} />
+          </DrawerContent>
+        </Drawer>
+      </UiLocaleProvider>,
+    );
+    expect(html).toMatch(
+      /<section(?=[^>]*role="region")(?=[^>]*aria-roledescription="カルーセル")(?=[^>]*data-gallery="custom")[^>]*>/,
+    );
+    expect(html).toMatch(
+      /<article(?=[^>]*role="group")(?=[^>]*aria-roledescription="スライド")(?=[^>]*data-slide="custom")[^>]*>/,
+    );
+    expect(html).toContain("Slide content");
+    expect(html).toContain('aria-roledescription="Slide"');
+    expect(html).toContain('aria-label="続きの画像"');
+    expect(html).toContain('aria-label="閉じる"');
+    expect(html).toContain('aria-label="サイズを変更"');
+    expect(html).toContain('aria-label="Dismiss"');
+  });
+
+  it.each([
+    ["zh-CN", "上一步", "跳过", "下一步", "提交"],
+    ["en-US", "Previous", "Skip", "Next", "Submit"],
+    ["ja-JP", "前へ", "スキップ", "次へ", "送信"],
+  ])(
+    "localizes the questionnaire's %s controls and preserves overrides",
+    (locale, previous, skip, next, submit) => {
+      const controls = renderToStaticMarkup(
+        <UiLocaleProvider locale={locale}>
+          <Questionnaire
+            defaultItem="second"
+            items={[{ name: "first" }, { name: "second" }, { name: "third" }]}
+          >
+            <QuestionnairePrevious />
+            <QuestionnaireSkip />
+            <QuestionnaireNext />
+            <QuestionnaireNext labels={{ next: "Custom action" }} />
+          </Questionnaire>
+          <Questionnaire defaultItem="last" items={[{ name: "last" }]}>
+            <QuestionnaireSubmit />
+            <QuestionnaireSubmit>Explicit content</QuestionnaireSubmit>
+          </Questionnaire>
+        </UiLocaleProvider>,
+      );
+      for (const label of [previous, skip, next, submit, "Custom action", "Explicit content"]) {
+        expect(controls).toContain(`>${label}</button>`);
+      }
+    },
+  );
 
   it("formats date and time segments for the effective locale with a stable ISO form value", () => {
     const html = renderToStaticMarkup(

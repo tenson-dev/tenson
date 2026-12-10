@@ -34,8 +34,11 @@ export default {
   departmentDescription:
     "归属部门名称或部门 ID（须为您当前数据范围内存在的启用状态部门；同名部门请填写部门 ID）",
   roleCodesDescription: "分配的角色编码（选填，多个编码用英文逗号 , 或顿号 、 分隔；禁止越权授角）",
-  statusDescription: "用户状态（选填，支持各语种标签或编码）",
+  statusDescription:
+    "用户状态（选填，支持各语种标签或编码。同一值同时匹配编码和标签时，以编码为准。）",
   reportFile: "用户导入错误报告",
+  importValidationSummary:
+    "共解析 {totalRows, number} 行，其中 {failedRowCount, number} 行存在校验错误，未写入任何数据",
   valuesHint: "可选字典值：{values}",
   departmentHint: "当前可选部门示例：{examples}",
   roleHint: "角色编码示例：{examples}",

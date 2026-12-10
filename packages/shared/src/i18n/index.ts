@@ -54,16 +54,20 @@ export function matchLocale(acceptLanguage: string | null | undefined): Locale |
   let best: Locale | undefined;
   let bestWeight = 0;
   for (const range of acceptLanguage?.split(",") ?? []) {
-    const match =
-      /^\s*([a-z]{2,8})(?:-[a-z0-9]{1,8})*\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(
-        range,
-      );
+    const match = /^\s*([^;\s]+)\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(
+      range,
+    );
     if (!match) continue;
-    const language = match[1]!.toLowerCase();
     const weight = match[2] === undefined ? 1 : Number(match[2]);
-    if (weight > bestWeight && Object.hasOwn(LOCALES_BY_LANGUAGE, language)) {
-      best = LOCALES_BY_LANGUAGE[language];
-      bestWeight = weight;
+    if (weight <= bestWeight) continue;
+    try {
+      const { language } = new Intl.Locale(match[1]!);
+      if (Object.hasOwn(LOCALES_BY_LANGUAGE, language)) {
+        best = LOCALES_BY_LANGUAGE[language];
+        bestWeight = weight;
+      }
+    } catch {
+      continue;
     }
   }
   return best;

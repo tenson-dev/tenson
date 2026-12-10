@@ -38,8 +38,10 @@ export default {
   roleCodesDescription:
     "付与できるロールのコードを入力します。複数指定する場合は、カンマ（,）または読点（、）で区切ります。入力は任意です。",
   statusDescription:
-    "ユーザーステータスは任意です。対応言語のラベルまたはステータスコードを入力できます。",
+    "ユーザーステータスは任意です。対応言語のラベルまたはステータスコードを入力できます。両方に一致する場合はコードが優先されます。",
   reportFile: "ユーザーインポートエラーレポート",
+  importValidationSummary:
+    "{totalRows, number} 行を読み込みました。{failedRowCount, number} 行に入力エラーがあるため、データは取り込まれませんでした。",
   valuesHint: "入力可能な値：{values}",
   departmentHint: "利用可能な部署の例：{examples}",
   roleHint: "ロールコードの例：{examples}",

@@ -165,6 +165,15 @@ export function resolveHttpError(err: unknown, locale: Locale): ResolvedHttpErro
   return resolve(500, ERROR_CODES.INTERNAL_ERROR);
 }
 
+export function jsonLocalizedError<Body extends object, Status extends ContentfulStatusCode>(
+  c: Context<AppBindings>,
+  status: Status,
+  render: (locale: Locale) => Body,
+) {
+  if (status >= 400 && status < 500) c.set("renderLocalizedError", render);
+  return c.json(render(getRequestPreferences(c).locale), status);
+}
+
 export function jsonHttpError<Status extends ContentfulStatusCode>(
   c: Context<AppBindings>,
   status: Status,
@@ -172,14 +181,12 @@ export function jsonHttpError<Status extends ContentfulStatusCode>(
   messageKey: ErrorMessageKey = defaultErrorKeys[code],
   messageParams?: MessageParams,
 ) {
-  return c.json(
-    {
-      code,
-      message: localizeError(getRequestPreferences(c).locale, messageKey, messageParams),
-      messageKey,
-      messageParams,
-      requestId: c.get("requestId"),
-    },
-    status,
-  );
+  const requestId = c.get("requestId");
+  return jsonLocalizedError(c, status, (locale) => ({
+    code,
+    message: localizeError(locale, messageKey, messageParams),
+    messageKey,
+    messageParams,
+    requestId,
+  }));
 }

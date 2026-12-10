@@ -12,7 +12,8 @@ import type { $ZodIssue } from "zod/v4/core";
 
 import type { CurrentSessionDto } from "../modules/sessions/schema";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./client-ip";
-import { createApiTranslator, getRequestPreferences } from "./i18n";
+import { jsonLocalizedError } from "./errors";
+import { createApiTranslator } from "./i18n";
 
 export const apiErrorResponseSchema = z.object(errorResponseSchema.shape).openapi("ErrorResponse");
 
@@ -33,6 +34,7 @@ export interface AppBindings {
     authz?: AuthzSnapshot;
     preferences?: RegionalPreferences;
     defaultTimezone?: string;
+    renderLocalizedError?: (locale: Locale) => object;
   };
 }
 
@@ -110,23 +112,25 @@ export function formatValidationIssues(
     issue: $ZodIssue,
     parent: unknown,
   ): { message: string; [key: string]: unknown } => {
+    // Structural messages need the input type, but issue details only expose public metadata.
+    const { input: _input, ...publicIssue } = issue;
     const value = readIssueInput(parent, issue.path);
     const message = formatValidationIssue(issue, locale, translate, value);
     if (issue.code === "invalid_union") {
       return {
-        ...issue,
+        ...publicIssue,
         message,
         errors: issue.errors.map((branch) => branch.map((error) => translateIssue(error, value))),
       };
     }
     if (issue.code === "invalid_key" || issue.code === "invalid_element") {
       return {
-        ...issue,
+        ...publicIssue,
         message,
         issues: issue.issues.map((error) => translateIssue(error, value)),
       };
     }
-    return { ...issue, message };
+    return { ...publicIssue, message };
   };
   const details = issues.map((issue) => translateIssue(issue, input));
   const messages = Array.from(
@@ -147,19 +151,14 @@ export function createOpenAPIApp() {
   return new OpenAPIHono<AppBindings>({
     defaultHook: (result, c) => {
       if (!result.success) {
-        const { locale } = getRequestPreferences(c);
         const input = "data" in result ? result.data : undefined;
-        const { message, details } = formatValidationIssues(result.error.issues, locale, input);
-        return c.json(
-          {
-            code: ERROR_CODES.VALIDATION_ERROR,
-            message,
-            messageKey: "errors.invalidInput",
-            requestId: c.get("requestId"),
-            details,
-          },
-          400,
-        );
+        const requestId = c.get("requestId");
+        return jsonLocalizedError(c, 400, (locale) => ({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          ...formatValidationIssues(result.error.issues, locale, input),
+          messageKey: "errors.invalidInput",
+          requestId,
+        }));
       }
       return undefined;
     },
