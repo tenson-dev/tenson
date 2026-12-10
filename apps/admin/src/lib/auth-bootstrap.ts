@@ -177,7 +177,7 @@ export function createAdminAuthBootstrap(transport: AuthBootstrapTransport) {
 
 /**
  * Fetches authenticated User, Session, and effective Authorization Snapshot in 1 RTT via `GET /api/me`.
- * Never touches server-side auth, database, or Redis modules directly (ADR-0001 / ADR-0003).
+ * Never touches server-side auth, database, or Redis modules directly (ADR-0001 / ADR-0011).
  */
 const fetchCurrentBootstrapHttp = createIsomorphicFn()
   .server(async (): Promise<AdminBootstrap | null> => {

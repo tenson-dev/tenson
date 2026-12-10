@@ -45,7 +45,7 @@ status: new
 1. **双工作表标准模板（`GET /api/users/import/template`）**：生成包含「用户导入数据」（规范列头 + 示例行）与「填写说明」（实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。模板与错误报告均采用发起请求的 **Locale**。
 2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，基于 `fflate` 在解压前检查中央目录条目数与总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
 3. **五阶段流水线与防 N+1 原子校验**：`users/import.ts` 拆分为解析、上下文预加载、行校验、失败报告生成与批量落库五个高内聚阶段——单轮并发预加载字典/部门/角色/重名与角色绑定，并通过 `roleGovernableCache` 缓存消除数千行循环查库。若任意一行出错则**零数据写入**，生成脱敏密码列的 `.xlsx` 失败报告存入私有桶，仅允许发起人经 `GET /api/users/import/error-reports/{fileId}/download-url` 受控下载。
-4. **事务落库**：全量校验通过后，在单一事务内分批写入 `user`、Better Auth 兼容的 scrypt 凭据 `account`（支持直接登录）、AES-GCM 加密手机号与盲索引及 `sys_user_roles`，并记录不含明文密码与未脱敏手机号的 **Audit Log**。
+4. **事务落库**：全量校验通过后，在单一事务内分批写入 `sys_users`（含 Argon2id 密码摘要、AES-GCM 加密手机号与盲索引）及 `sys_user_roles`，并记录不含明文密码与未脱敏手机号的 **Audit Log**。
 
 ## 过期清理定时任务与 System Config 联动
 

@@ -2,15 +2,15 @@
 
 ## 模块表与 Schema 归属（单点真相）
 
-- **`modules/sessions`**：独占 `schema.session`（尤其是 `session.token`）、Better Auth 服务端引擎及其 `auth.api.*` 调用，并维护 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。其他模块通过 `sessionGovernance` 方法操作会话（如 `findActiveSessionSummaryById`、`listActiveSessionSummariesByUser`、`isSessionImpersonatedBy`、`revokeActiveSessionById`、`revokeUserSessions`），禁止在其他模块直接查询 `schema.session.token` 或调用 `auth.api.*`。
+- **`modules/sessions`**：负责原生 **Session**、密码与找回凭证，维护 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。仅该模块读写 `sys_sessions.token_hash` 与 `sys_password_reset_tokens.token_hash`。其他模块通过 `sessionGovernance` 撤销会话，在线监控查询显式投影所需字段。
 - **`modules/authz`**：独占 `sys_user_roles`、`sys_role_permissions`、`sys_role_departments` 聚合查询与越权校验（`loadUserAuthzSnapshot`、`loadRoleBindingsByRoleId`、`findActiveSuperAdminUserIds`、`findUserIdsBoundToDeptCustomRoles`、`verifyTargetUserGovernable`）。其他模块复用这些导出函数，禁止跨模块直连 RBAC 关联表。
 - **`modules/events`**：独占 Redis Pub/Sub 实时 SSE 推送（`eventHub`）。
 
 ## 路由、鉴权与查询规范
 
-- **认证 HTTP 入口**：登录、登出及密码找回由 Hono OpenAPI 显式声明。Hono 处理可信来源、限流、CAPTCHA 和错误响应，认证路由经 `sessionGovernance` 调用服务端引擎。涉及 Cookie 的接口转发 `Set-Cookie`。禁止挂载 Better Auth 原生 HTTP Handler。
-- **路由守卫与上下文**：所有受保护端点通过 `runtime.protect(...)` 统一声明 `permission`、`audit`、`rateTier` 与 `allowImpersonationEscape`；在 Handler 内使用 `requireAuthContext(c)` 和 `requireAuthzContext(c)` 获取身份与权限快照，禁止使用 `c.get("auth")!` 非空断言。
-- **反越权与五级 Data Scope**：所有针对目标 **User** 的修改、封禁、重置密码、模拟登录（**Impersonation**）或强退会话操作，先调用 `verifyTargetUserGovernable(db, targetUserId, actor)` 完成存在性、数据范围与反提权四步校验；事务内加锁更新/删除（如 `users/service.ts`）通过单次 `FOR UPDATE OF "user"` 联合查询（含 `inScope` 与 `deptPath`）传入 `knownTargetUser` + `skipScopeCheck`，避免重复查表。
+- **认证 HTTP 入口**：登录、登出及密码找回由 Hono OpenAPI 显式声明。Hono 处理可信来源、限流、CAPTCHA 和错误响应，认证路由经 `sessionGovernance` 校验凭证，以 PostgreSQL 为权威存储，签发、续期与撤销 **Session**，通过 `Set-Cookie` 传递会话 Cookie。API 以 `AUTH_SECRET` 派生凭证摘要，以 `APP_URL` 的协议决定 Cookie 名称和属性。
+- **路由守卫与上下文**：所有受保护端点通过 `runtime.protect(...)` 统一声明 `permission`、`audit`、`rateTier` 与 `blockImpersonation`；在 Handler 内使用 `requireAuthContext(c)` 和 `requireAuthzContext(c)` 获取身份与权限快照，禁止使用 `c.get("auth")!` 非空断言。
+- **反越权与五级 Data Scope**：所有针对目标 **User** 的修改、封禁、重置密码、模拟登录（**Impersonation**）或强退会话操作，先调用 `verifyTargetUserGovernable(db, targetUserId, actor)` 完成存在性、数据范围与反提权四步校验；事务内加锁更新/删除（如 `users/service.ts`）通过单次 `FOR UPDATE OF "sys_users"` 联合查询（含 `inScope` 与 `deptPath`）传入 `knownTargetUser` + `skipScopeCheck`，避免重复查表。
 - **`ILIKE` 安全转义**：所有基于用户输入构造的 `ilike(...)` 模糊查询统一调用 `@workspace/db` 的 `toContainsLikePattern(...)`，禁止手拼 `` `%${keyword}%` ``。
 - **已选型基础设施复用**：HTTP 基础设施优先用 Hono 内置（`hono/request-id`、`hono/body-limit`、`hono/combine`、`getConnInfo`）；限流与 Redis 遍历用 `rate-limiter-flexible` 与 `ioredis` `defineCommand`/`scanStream`/`hscan`/`sscan`；ZIP 校验、下载头、对象 Diff 与调度用 `fflate`、`content-disposition`、`microdiff`、`cron-parser` `.take()` 与 BullMQ `getJobScheduler`。
 - **事务克制与防 N+1**：单条原子 SQL（如单条 `INSERT/DELETE ... RETURNING`）不包多余 `db.transaction`；批量校验优先 `inArray` 批量 SQL 或批次内缓存（如 `findFirstOutOfScopeDeptId`、`users/import.ts` 的 `roleGovernableCache`），避免循环逐条查库。
@@ -33,6 +33,6 @@
 
 ## 完成标准
 
-- 仅 `src/modules/sessions/` 内存在 `schema.session.token` 访问；所有 `ilike(` 均经 `toContainsLikePattern` 转义。
+- 仅 `src/modules/sessions/` 的生产代码访问两张认证表的 `token_hash`。所有 `ilike(` 均经 `toContainsLikePattern` 转义。
 - `./node_modules/.bin/oxlint --type-aware apps/api/src` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit` 通过。
 - 受影响的 `src/*.integration.test.ts` 通过；若改动了路由路径或 Zod OpenAPI schema，`pnpm openapi:check` 零漂移。

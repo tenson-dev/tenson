@@ -1,6 +1,6 @@
 ---
 title: 系统架构与 ADR
-description: 系统整体拓扑、同源代理策略以及 ADR-0001 至 ADR-0010 的核心架构决策汇总。
+description: 系统整体拓扑、同源代理策略以及 ADR-0001 至 ADR-0011 的核心架构决策汇总。
 icon: Layers
 ---
 
@@ -29,8 +29,8 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 
 ## 核心边界约束
 
-1. **后台工作台**通过同源代理和 `@workspace/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，数据库和认证引擎由 `apps/api` 管理。
-2. **Hono OpenAPI 认证边界**只公开显式注册的登录与登出路由。来源校验、限流、人机验证和错误响应在 Hono 层统一处理，Better Auth 由 `modules/sessions` 在进程内调用。
+1. **后台工作台**通过同源代理和 `@workspace/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，API 通过 PostgreSQL 校验与续期会话。SSR 会将续期 Cookie 返回给浏览器。
+2. **Hono OpenAPI 认证边界**显式注册登录、登出与找回密码路由。Hono 统一执行来源校验、限流和人机验证。`modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，Redis 则承担 Authorization Snapshot、限流、幂等、队列和实时事件分发。
 3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
 
 ## 全栈国际化与用户时区
@@ -39,17 +39,17 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 
 `@workspace/shared/i18n` 提供纯数据词条与偏好解析，管理端使用 `use-intl` 的 React Provider 和 hooks，API 与 Worker 使用 `use-intl/core` 创建独立翻译器和格式化器。管理端和 API 分别持有各自的词条，只有两端复用的 **Permission**、**Data Scope**、审计模块和校验等词条进入共享包。
 
-## 架构决策记录（ADR-0001 至 ADR-0010）
+## 架构决策记录
 
-| ADR          | 标题                                                | 核心结论                                                                                                                       |
-| ------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                     | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
-| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC         | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
-| **ADR-0003** | 双平面认证（Better Auth）与自定义 RBAC / Data Scope | Hono OpenAPI 管理 HTTP 认证入口，Better Auth 管理凭证与 Session。业务 RBAC 和五级 Data Scope 由领域表与中间件承载。            |
-| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤   | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
-| **ADR-0005** | 代码即权限目录与静态路由                            | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
-| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                    | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，为后续引入 `organization()` 与 PostgreSQL RLS 保留平滑演进路径             |
-| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站      | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
-| **ADR-0008** | 偏好驱动的全栈国际化                                | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
-| **ADR-0009** | 用户时区与 UTC 调度                                 | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
-| **ADR-0010** | 动态实体翻译                                        | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
+| ADR          | 标题                                              | 核心结论                                                                                                                       |
+| ------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                   | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
+| **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC       | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
+| **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤 | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
+| **ADR-0005** | 代码即权限目录与静态路由                          | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
+| **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                  | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，在多租户版本引入 `tenant_id` 与 PostgreSQL RLS                             |
+| **ADR-0007** | 基于 Fumadocs on TanStack Start 的官网与文档站    | `apps/web` 采用 TanStack Start + Fumadocs MDX，与工作区共用 Vite / Tailwind v4 / React 19 工具链，静态预渲染并输出 `/llms.txt` |
+| **ADR-0008** | 偏好驱动的全栈国际化                              | 静态路由、按语种加载的管理端词条与请求级 API 翻译共用偏好契约。                                                                |
+| **ADR-0009** | 用户时区与 UTC 调度                               | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
+| **ADR-0010** | 动态实体翻译                                      | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
+| **ADR-0011** | 原生 Cookie Session 与 Argon2id                   | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                             |

@@ -58,10 +58,10 @@ const WORKSPACE_LAYERS: readonly WorkspacePlane[] = [
     port: ":3001",
     role: "独立业务与认证服务",
     boundary: "Hono OpenAPI 认证与业务入口",
-    stack: "Hono · Zod OpenAPI · Better Auth · Drizzle",
+    stack: "Hono · Zod OpenAPI · Node.js 24 Argon2id · Drizzle",
     detail:
-      "Hono 处理认证请求，Better Auth 在 API 内部管理会话。业务路由执行 RBAC 与 Data Scope 检查。",
-    trace: "HONO OPENAPI → SESSION COOKIE + REDIS → AUTHORIZATION SNAPSHOT → DATA SCOPE",
+      "Hono 处理认证请求，API 在 PostgreSQL 中管理会话。业务路由执行 RBAC 与 Data Scope 检查。",
+    trace: "HONO OPENAPI → COOKIE + POSTGRESQL SESSION → REDIS AUTHORIZATION SNAPSHOT → DATA SCOPE",
     activePackages: ["@workspace/shared", "@workspace/db"],
     activeInfra: ["PostgreSQL 17 + ltree", "Redis 7", "RustFS / S3", "BullMQ", "OpenTelemetry"],
     href: localApiReferenceUrl,

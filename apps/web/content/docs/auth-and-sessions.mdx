@@ -1,10 +1,10 @@
 ---
 title: 认证与会话治理
-description: Hono OpenAPI 认证入口、HttpOnly Cookie 零窗口吊销、登录日志、限流与模拟登录（Impersonation）。
+description: Hono OpenAPI 认证入口、原生 Argon2id、PostgreSQL 会话、登录日志与模拟登录（Impersonation）。
 icon: KeyRound
 ---
 
-遵循 **ADR-0003**，Hono OpenAPI 统一对外处理认证请求。Better Auth 在 `apps/api` 内管理凭证和 **Session**（AuthN），Hono 通过自定义 RBAC、五级 **Data Scope** 和 **Authorization Snapshot** 执行业务授权（AuthZ）。
+遵循 **ADR-0011**，Hono OpenAPI 提供显式认证入口。API 的 `modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，以 PostgreSQL 为 **Session** 的权威存储。业务授权由 RBAC、五级 **Data Scope** 与 Redis 中的 **Authorization Snapshot** 承担。
 
 ## 认证 API
 
@@ -21,21 +21,22 @@ icon: KeyRound
 
 `GET /api/me` 同时返回 **User** 已保存的 `locale` 和 `timezone`。`PATCH /api/me/preferences` 支持局部更新这两个字段，写入会记入 **Audit Log**。
 
-Better Auth 原生 Handler 仅在服务端使用。管理员停用用户、为其他用户重置密码、强退会话和发起模拟登录时，业务路由先检查 **Permission** 与 **Data Scope**，再由 `modules/sessions` 调用认证引擎。
+管理员停用用户、重置密码、强退或发起模拟登录前，业务路由校验 **Permission** 与 **Data Scope**。停用用户或为其重置密码时，API 在同一数据库事务中更新用户状态或凭证，并撤销关联会话。事务提交后，SSE 通知受影响的浏览器。
 
-## Session Cookie 与 Redis 即时吊销
+## Session 生命周期
 
-- Better Auth 使用 Redis `secondaryStorage` 并关闭 `cookieCache`。受保护请求以 PostgreSQL 中的 **Session** 和 **User** 状态决定是否放行，用户停用或会话吊销在下一次请求生效。
-- **Authorization Snapshot** 存于独立的 Redis 键。调整角色权限或部门归属时更新授权结果，现有会话可继续使用。
-- **用户停用**以 `user.banned` 为准，并触发会话吊销。
+- **单一会话 Cookie**。HTTP 签发 `sid`。当 `APP_URL` 使用 HTTPS 时，API 签发带 `Secure` 的 `__Host-sid`。两者均使用 `HttpOnly`、`SameSite=Lax` 与 `Path=/`，由当前主机接收。
+- **权威校验**。每个受保护请求按凭证摘要查询 `sys_sessions`，并读取 `sys_users` 中的关联用户状态。会话撤销在下一次请求立即生效。
+- **续期**。普通 **Session** 使用 7 天滑动有效期，最多每 24 小时续期一次。自建立起最长保留 30 天。Admin SSR 会将 API 返回的续期 Cookie 转发给浏览器。
+- **凭证存储**。PostgreSQL 在 `sys_sessions` 和 `sys_password_reset_tokens` 分别保存带用途分隔的 HMAC-SHA256 摘要。统一轮换 `AUTH_SECRET` 后，现有会话与未使用的密码重置链接立即失效。已过期记录由[定时任务](/docs/async-jobs-and-scheduler)分批清理。
 
 ## 登录来源、限流与审计
 
-- **可信来源校验**覆盖登录、登出和密码找回。Hono 校验浏览器的 `Origin` 和 Fetch Metadata，拒绝不受信任的跨站请求。
+- **可信来源校验**覆盖登录、登出和密码找回。可信来源由 `APP_URL` 和可选的 `TRUSTED_ORIGINS` 决定。Hono 使用 `Origin` 与 Fetch Metadata 检查请求。
 - **登录限流**按客户端 IP 在 Redis 中计数，默认每分钟 10 次。配置 `TRUSTED_PROXIES` 后，Hono 根据可信代理 CIDR 解析请求来源。超限返回 `429 RATE_LIMITED` 和 `Retry-After`。计数不可用时，登录请求返回 `503 SERVICE_UNAVAILABLE`。
 - **人机验证**由 Hono 按 `CAPTCHA_PROVIDER` 配置执行。启用 Turnstile 时，客户端在 `x-captcha-response` 请求头传递令牌，令牌缺失或无效时返回 `400 BAD_REQUEST`。`CAPTCHA_PROVIDER=none` 关闭验证，预留的 `altcha` 会在启动校验时被拒绝。
-- **认证错误**使用统一 API 错误结构并带有 `requestId`。凭证错误返回 `401 UNAUTHORIZED`，用户停用或来源不受信任返回 `403 FORBIDDEN`。
-- **Login Log**（`sys_login_logs`）保留成功登录、凭证错误、用户停用及人机验证失败等记录，包含用户名、匹配的用户 ID、失败原因、客户端 IP 和 User-Agent。
+- **认证错误**使用统一 API 错误结构并带有 `requestId`。凭证错误返回 `401 UNAUTHORIZED`。凭证正确但用户停用、或来源不受信任时，返回 `403 FORBIDDEN`。
+- **Login Log**（`sys_login_logs`）保留成功登录、凭证错误、用户停用及人机验证失败等记录，包含用户名、匹配的用户 ID、失败原因、客户端 IP 和 User-Agent。成功登录与 **Session** 写入在同一事务提交，提交后才签发 Cookie。
 
 ## 模拟登录（Impersonation）安全闭环
 
@@ -43,19 +44,20 @@ Better Auth 原生 Handler 仅在服务端使用。管理员停用用户、为�
 
 - **禁止模拟 Super Admin**：任何操作者（包括 Super Admin 自身）均不得模拟 **Super Admin** 用户；非 Super Admin 亦不得修改或禁用 Super Admin 用户。
 - **越权范围校验**：被模拟目标用户必须处于当前操作者允许的 **Data Scope** 之内，且禁止在已处于模拟状态的会话中发起嵌套模拟。
-- **独立退出逃生通道**：退出模拟登录使用专用接口 `POST /api/sessions/stop-impersonating`（声明 `allowImpersonationEscape`），即使被模拟用户本身没有任何后台管理权限，操作者也能随时安全恢复原始 **Session**。
+- **切换与恢复**。发起模拟时，浏览器的会话 Cookie 切到关联原会话的 **Impersonation** **Session**，固定有效 1 小时。操作者可调用 `POST /api/sessions/stop-impersonating` 恢复仍有效的原会话。恢复时保留原 Session ID、轮换凭证，并撤销模拟会话。
+- **撤销**。停用或删除目标用户或操作者，或强退操作者的原会话，都会立即撤销相关模拟会话并发送 SSE 通知。受影响的浏览器需要重新登录。
 - **操作者上下文追踪**：模拟会话的 `session.impersonatedBy` 实时记录真实发起操作者并透传至当前会话接口与后台顶栏横幅，为后续审计日志模块（`sys_audit_logs`）提供完整的双主体溯源依据。
 
 ## 个人中心与安全设置
 
 已登录用户可从顶部用户菜单进入「个人中心」，更新姓名和手机号、修改密码，或从「登录设备」退出其他会话。手机号在页面上以脱敏形式显示。修改密码默认退出其他设备并保留当前设备。模拟登录期间，个人资料与安全设置为只读。
 
-登录页的「忘记密码？」通过绑定邮箱申请重置，默认每个 IP 每分钟可申请 5 次。重置邮件使用请求的 **Locale** 与 **Time Zone**，通过现有 SMTP 或 Resend 配置发送。链接根据 `APP_URL` 生成，有效期为 30 分钟且只能使用一次。重置成功后，用户的既有会话立即失效。未配置邮件服务时，发送日志会隐去链接和凭证。
+登录页的「忘记密码？」通过绑定邮箱申请重置，默认每个 IP 每分钟可申请 5 次。重置邮件使用请求的 **Locale** 与 **Time Zone**，通过现有 SMTP 或 Resend 配置发送。链接根据 `APP_URL` 生成，有效期为 30 分钟。再次申请时旧链接失效。重置过程原子消费凭证，成功后用户的既有会话立即失效。邮件服务由 `MAIL_PROVIDER` 配置。
 
 ### 个人偏好
 
 登录页和顶栏用户菜单可切换语言。已登录的 **User** 还可在「偏好设置」保存 **Locale** 与 **Time Zone**，并在其他设备重新登录时恢复。时区默认显示检测到的浏览器时区和 UTC 偏移。可以选择 `UTC` 或 `Asia/Tokyo` 等固定 IANA 时区。固定后，选择「恢复自动」并保存即可重新使用设备时区。接口中 `null` 表示清除已保存的对应偏好。
 
-- **Locale** 的优先级依次为 API 显式 `Accept-Language`、`admin-locale` Cookie、已保存的 `user.locale`、浏览器语言和 `zh-CN`。直接访问后台页面时，SSR 将浏览器的 `Accept-Language` 作为浏览器语言候选。
-- **Time Zone** 的优先级依次为显式 `X-Timezone`、`admin-timezone` Cookie、已保存的 `user.timezone` 和 `APP_DEFAULT_TIMEZONE`。自动模式下，浏览器探测设备的 IANA 时区并写入 Cookie，供后续 SSR 使用。
+- **Locale** 的优先级依次为 API 显式 `Accept-Language`、`admin-locale` Cookie、已保存的 `sys_users.locale`、浏览器语言和 `zh-CN`。直接访问后台页面时，SSR 将浏览器的 `Accept-Language` 作为浏览器语言候选。
+- **Time Zone** 的优先级依次为显式 `X-Timezone`、`admin-timezone` Cookie、已保存的 `sys_users.timezone` 和 `APP_DEFAULT_TIMEZONE`。自动模式下，浏览器探测设备的 IANA 时区并写入 Cookie，供后续 SSR 使用。
 - **Impersonation** 期间继续使用操作者 Cookie 中的语言与时区。偏好调整仅写入当前浏览器的 Cookie，API 拒绝模拟 **Session** 写入目标 **User** 的偏好。

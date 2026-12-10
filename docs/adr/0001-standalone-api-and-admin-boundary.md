@@ -1,6 +1,6 @@
 # Standalone Hono API separated from TanStack Start admin shell
 
-Although TanStack Start supports Server Functions, we keep `apps/admin` as a pure UI and routing shell that never imports the database or server-side auth packages directly, and isolate all persistence, Redis sessions, RBAC enforcement, and background workers inside a standalone Hono service (`apps/api`). This keeps the backend reusable by future mobile or mini-program clients, prevents server secrets and drivers from leaking into browser bundles, and gives BullMQ workers and database pools an independent runtime lifecycle.
+Although TanStack Start supports Server Functions, we keep `apps/admin` as a pure UI and routing shell that never imports the database or server-side auth packages directly, and isolate persistence, native Cookie Session authentication backed by PostgreSQL, RBAC enforcement, and background workers inside a standalone Hono service (`apps/api`). This keeps the backend reusable by future mobile or mini-program clients, prevents server secrets and drivers from leaking into browser bundles, and gives BullMQ workers and database pools an independent runtime lifecycle.
 
 ## Considered Options
 
