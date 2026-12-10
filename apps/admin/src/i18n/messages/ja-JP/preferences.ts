@@ -1,0 +1,21 @@
+export default {
+  appTitle: "TanStack Admin 管理画面",
+  notFound: "指定されたページが見つかりません。",
+  language: "言語",
+  timezone: "タイムゾーン",
+  title: "表示設定",
+  impersonationNotice: "代理ログイン中はプロフィールとセキュリティ設定の閲覧のみ可能です。",
+  localOnlyNotice: "表示設定の変更はこのブラウザーに適用されます。",
+  followBrowser: "ブラウザーに合わせる",
+  save: "表示設定を保存",
+  saving: "保存中…",
+  saved: "表示設定を保存しました",
+  saveError: "アカウントの表示設定を保存できませんでした。もう一度お試しください。",
+  loadError: "言語を読み込めませんでした。もう一度お試しください。",
+  loginTitle: "管理画面にログイン",
+  loginDescription: "管理者から割り当てられたユーザー名とパスワードを使用してください。",
+  forgotPasswordTitle: "パスワードをお忘れの場合",
+  forgotPasswordDescription:
+    "登録したメールアドレスを入力し、再設定用のリンクを受け取ってください。",
+  resetPasswordTitle: "パスワードの再設定",
+};

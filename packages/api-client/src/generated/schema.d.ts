@@ -552,6 +552,82 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the current User's Locale and Time Zone */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateMePreferencesBody"];
+                };
+            };
+            responses: {
+                /** @description Updated preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MeResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/me/password": {
         parameters: {
             query?: never;
@@ -5970,6 +6046,9 @@ export interface components {
             roleNames: string[];
             phoneMasked: string | null;
             hasPhone: boolean;
+            /** @enum {string|null} */
+            locale: "zh-CN" | "en-US" | "ja-JP" | null;
+            timezone: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -6001,6 +6080,11 @@ export interface components {
         UpdateMeProfileBody: {
             name?: string;
             phone?: string | null;
+        };
+        UpdateMePreferencesBody: {
+            /** @enum {string|null} */
+            locale?: "zh-CN" | "en-US" | "ja-JP" | null;
+            timezone?: string | null;
         };
         OwnSessionRevocationResponse: {
             revokedCount: number;

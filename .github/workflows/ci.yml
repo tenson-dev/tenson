@@ -45,7 +45,12 @@ jobs:
       - name: 4. Full monorepo typecheck
         run: pnpm typecheck
 
-      - name: 5. Build Fumadocs documentation site
+      - name: 5. Locale catalog consistency
+        run: |
+          pnpm i18n:check
+          pnpm exec vitest run tooling/check-i18n.test.ts
+
+      - name: 6. Build Fumadocs documentation site
         run: pnpm --filter web build
 
   unit-and-integration-tests:

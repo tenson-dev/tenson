@@ -19,8 +19,10 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
 import { toast } from "@workspace/ui/components/toast";
+import { useTranslations } from "use-intl";
 
 import { useAdminColorScheme } from "../lib/color-scheme";
+import { LocaleMenuOptions } from "./locale-menu";
 
 const COLOR_SCHEME_OPTIONS = [
   { value: "light", label: "浅色" },
@@ -47,6 +49,7 @@ export function UserMenu({
   signingOut,
   onSignOut,
 }: UserMenuProps) {
+  const t = useTranslations("preferences");
   const colorScheme = useAdminColorScheme();
   const { value } = usePreference(colorScheme);
 
@@ -94,6 +97,12 @@ export function UserMenu({
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>{t("language")}</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <LocaleMenuOptions />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem onSelect={handleCopyUserId}>复制用户 ID</DropdownMenuItem>

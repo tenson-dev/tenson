@@ -3,21 +3,29 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Field, FieldError } from "@workspace/ui/components/field";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
+import { createAdminTranslator } from "../../i18n/messages";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { toFieldErrors } from "../../lib/form";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   loader: () => adminAuth.getAuthConfig(),
+  head: ({ match }) => ({
+    meta: [
+      { title: createAdminTranslator(match.context.regional)("preferences.forgotPasswordTitle") },
+    ],
+  }),
   component: ForgotPasswordPage,
 });
 
 function ForgotPasswordPage() {
+  const t = useTranslations("preferences");
   const { captcha } = Route.useLoaderData();
   const siteKey = captcha.provider === "cloudflare-turnstile" ? captcha.siteKey : null;
   const action = useApiAction();
@@ -51,7 +59,10 @@ function ForgotPasswordPage() {
 
   return (
     <>
-      <AuthPageHeading title="找回密码" description="输入绑定邮箱，获取密码重置链接。" />
+      <AuthPageHeading
+        title={t("forgotPasswordTitle")}
+        description={t("forgotPasswordDescription")}
+      />
       <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
         {submitted ? (
           <output className="block text-sm text-muted-foreground">

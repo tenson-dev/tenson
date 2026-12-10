@@ -3,6 +3,12 @@ import {
   type FieldCryptoKeyRing,
   parseLegacyEncryptionKeys,
 } from "@workspace/db";
+import {
+  DEFAULT_LOCALE,
+  DEFAULT_TIMEZONE,
+  isTimeZone,
+  SUPPORTED_LOCALES,
+} from "@workspace/shared/i18n";
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
@@ -40,6 +46,14 @@ const baseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
+};
+
+const preferencesEnvFields = {
+  APP_DEFAULT_LOCALE: z.enum(SUPPORTED_LOCALES).default(DEFAULT_LOCALE),
+  APP_DEFAULT_TIMEZONE: z
+    .string()
+    .refine(isTimeZone, "APP_DEFAULT_TIMEZONE must be an IANA Time Zone")
+    .default(DEFAULT_TIMEZONE),
 };
 
 const mailEnvFields = {
@@ -263,6 +277,7 @@ export const workerEnvSchema = z
       z.string().trim().min(1).default("tanstack-admin-worker"),
     ),
     ...mailEnvFields,
+    ...preferencesEnvFields,
     ...optionalWorkerCryptoEnvFields,
     ...optionalWorkerStorageEnvFields,
   })
@@ -359,6 +374,7 @@ export const envSchema = z
     ...baseEnvFields,
     ...observabilityEnvFields,
     ...apiHttpEnvFields,
+    ...preferencesEnvFields,
     ...authCoreEnvFields,
     ...cryptoEnvFields,
     ...storageEnvFields,

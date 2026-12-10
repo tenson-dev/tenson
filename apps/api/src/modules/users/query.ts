@@ -9,6 +9,7 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import type { StoredRegionalPreferences } from "@workspace/shared/i18n";
 import {
   and,
   asc,
@@ -139,13 +140,15 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     id: string,
     source: DbSelectable = db,
     options: { lockForUpdate?: boolean; actor?: AuthzSnapshot } = {},
-  ): Promise<(RawUserRecord & { readonly inScope: boolean }) | null> {
+  ): Promise<(RawUserRecord & StoredRegionalPreferences & { readonly inScope: boolean }) | null> {
     const scopeFilter = options.actor
       ? buildDataScopeFilter(USER_DATA_SCOPE_COLS, options.actor)
       : undefined;
     const baseQuery = source
       .select({
         ...userListFields,
+        locale: schema.user.locale,
+        timezone: schema.user.timezone,
         deptPath: schema.sysDepartments.path,
         inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
       })

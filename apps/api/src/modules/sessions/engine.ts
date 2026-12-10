@@ -136,6 +136,16 @@ export function createAuth(options: CreateAuthOptions) {
     },
     user: {
       additionalFields: {
+        locale: {
+          type: "string",
+          required: false,
+          input: false,
+        },
+        timezone: {
+          type: "string",
+          required: false,
+          input: false,
+        },
         deptId: {
           type: "number",
           required: false,

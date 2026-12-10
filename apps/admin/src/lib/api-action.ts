@@ -3,6 +3,7 @@ import { createApiClient } from "@workspace/api-client";
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getBrowserApiHeaders } from "../i18n/preferences";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
@@ -155,6 +156,7 @@ export function createIdempotentApiClient(
 ): ApiFetchClient {
   const { fetchClient } = createApiClient({
     fetch: baseFetch,
+    getRequestHeaders: getBrowserApiHeaders,
     ...(options?.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
   });
 

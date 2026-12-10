@@ -1,3 +1,4 @@
+import type { Locale } from "@workspace/shared/i18n";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -30,6 +31,8 @@ export const user = pgTable(
     }),
     phoneEncrypted: text("phone_encrypted"),
     phoneHash: text("phone_hash"),
+    locale: text("locale").$type<Locale>(),
+    timezone: text("timezone"),
     createdBy: text("created_by").references((): AnyPgColumn => user.id, {
       onDelete: "set null",
     }),

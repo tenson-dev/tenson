@@ -1,5 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
+import { LocaleMenu } from "../../components/locale-menu";
+
 export const Route = createFileRoute("/_auth")({
   component: AuthLayout,
 });
@@ -7,6 +9,9 @@ export const Route = createFileRoute("/_auth")({
 function AuthLayout() {
   return (
     <div className="flex min-h-svh flex-col items-center justify-center bg-muted/30 px-4 py-10">
+      <div className="absolute end-4 top-4 sm:end-6 sm:top-6">
+        <LocaleMenu />
+      </div>
       <div className="w-full max-w-md space-y-6">
         <p className="mb-1.5 text-center text-xs font-medium tracking-widest text-muted-foreground uppercase">
           TanStack Admin

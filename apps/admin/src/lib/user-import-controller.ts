@@ -9,6 +9,7 @@ import {
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getBrowserApiHeaders } from "../i18n/preferences";
 import { normalizeTransferErrorMessage, readResponseErrorMessage } from "./file-transfer";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 
@@ -138,6 +139,7 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         const response = await fetchFn("/api/users/import", {
           method: "POST",
           credentials: "include",
+          headers: getBrowserApiHeaders(),
           body: formData,
         });
 

@@ -56,6 +56,7 @@
     "rate-limiter-flexible": "^11.7.1",
     "resend": "^6.42.0",
     "systeminformation": "^5.33.31",
+    "use-intl": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

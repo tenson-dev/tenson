@@ -6,6 +6,7 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
 import { DomainError } from "../lib/errors";
+import { applyRequestPreferences } from "../lib/i18n";
 import { setRequestLogActor } from "../lib/observability";
 import { appendSetCookies, type AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
@@ -62,8 +63,9 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       );
     }
 
-    const { authContext, banned } = session;
+    const { authContext, banned, preferences } = session;
     const { impersonatedBy, userId } = authContext;
+    applyRequestPreferences(c, { user: preferences, impersonating: Boolean(impersonatedBy) });
 
     // Defense-in-depth (ADR-0003): verify an impersonating operator has not been disabled.
     if (impersonatedBy) {
