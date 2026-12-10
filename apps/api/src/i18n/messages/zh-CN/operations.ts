@@ -20,10 +20,6 @@ export default {
       label: "幂等防重",
       description: "写接口 Idempotency-Key 锁与响应快照（敏感字段自动脱敏）",
     },
-    auth: {
-      label: "认证会话",
-      description: "Better Auth Session 二级存储（敏感，键名与值均强制脱敏）",
-    },
     bull: {
       label: "作业调度队列",
       description: "BullMQ 定时任务与异步作业队列元数据（只读受保护，禁止经缓存监控清理）",

@@ -21,10 +21,6 @@ export default {
       description:
         "Idempotency-Key locks and response snapshots for writes. Sensitive fields are masked.",
     },
-    auth: {
-      label: "Authentication sessions",
-      description: "Secondary authentication session storage. Key names and values are masked.",
-    },
     bull: {
       label: "Job scheduling queues",
       description: "Protected, read-only queue metadata for scheduled and background jobs.",

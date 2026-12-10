@@ -21,10 +21,6 @@ export default {
       description:
         "書き込み時の Idempotency-Key ロックと応答スナップショットです。機密性の高い項目はマスクされます。",
     },
-    auth: {
-      label: "認証セッション",
-      description: "認証セッションの二次ストレージです。キー名と値はマスクされます。",
-    },
     bull: {
       label: "ジョブスケジュールキュー",
       description:

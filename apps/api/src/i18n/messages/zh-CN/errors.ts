@@ -10,7 +10,6 @@ export default {
   exportJobIdInvalid: "无效的导出任务 ID",
   importBodyTooLarge: "上传的 Excel 文件体积超出系统上限",
   cacheOpaqueHandleRequired: "敏感缓存键仅允许通过系统签发句柄访问",
-  sessionCacheOpaqueHandleRequired: "认证会话缓存键仅允许通过系统签发句柄访问",
   badRequest: "请求无效。",
   invalidInput: "请求参数校验失败。",
   unauthorized: "请登录后继续操作。",
