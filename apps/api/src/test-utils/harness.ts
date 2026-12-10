@@ -155,7 +155,6 @@ export interface ApiTestHarnessOptions {
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
   seed?: boolean;
-  appUrl?: string;
   authSecret?: string;
   /** Optional public CAPTCHA config forwarded to `createApp`. */
   captchaPublicConfig?: PublicCaptchaConfig;
@@ -403,8 +402,7 @@ export async function createApiTestHarness(
       await migrateDatabase(db);
     }
 
-    const appUrl = options.appUrl ?? TEST_BASE_URL;
-    const trustedOrigins = options.trustedOrigins ?? [appUrl];
+    const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
     const authSecret = options.authSecret ?? TEST_SECRET;
     const mail = options.mail ?? createMailNotificationAdapter({ provider: "none", from: "" });
     const eventHub = createRealtimeEventHub({ redis });
@@ -420,7 +418,7 @@ export async function createApiTestHarness(
       db,
       redis,
       authSecret,
-      appUrl,
+      appUrl: TEST_BASE_URL,
       mail,
       eventHub,
       authzService,
@@ -459,7 +457,7 @@ export async function createApiTestHarness(
         method: "POST",
         headers: {
           "content-type": "application/json",
-          origin: appUrl,
+          origin: TEST_BASE_URL,
           "x-forwarded-for": ip,
         },
         body: JSON.stringify({ username, password }),

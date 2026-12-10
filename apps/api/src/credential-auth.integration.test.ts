@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { ERROR_CODES, type ErrorCode, errorResponseSchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createAppWithRuntime } from "./app";
 import { REDIS_KEY_PREFIXES } from "./lib/redis-namespaces";
 import {
   type ApiTestHarness,
@@ -151,10 +152,21 @@ describe("OpenAPI credential authentication", () => {
   });
 
   it("issues and clears the single host-only Secure Cookie for an HTTPS application", async () => {
-    const httpsHarness = await createApiTestHarness({ appUrl: TRUSTED_ORIGIN });
+    const { pool, db, redis, fieldCryptoKeyRing } = harness;
+    const { app, close } = createAppWithRuntime({
+      pool,
+      db,
+      redis,
+      fieldCryptoKeyRing,
+      authSecret: TEST_SECRET,
+      appUrl: TRUSTED_ORIGIN,
+      trustedOrigins: [TRUSTED_ORIGIN],
+    });
     try {
-      await createLoginUser(httpsHarness, USERNAME);
-      const response = await signIn(httpsHarness.app, { origin: TRUSTED_ORIGIN });
+      const response = await signIn(app, {
+        origin: TRUSTED_ORIGIN,
+        "x-forwarded-for": "203.0.113.24",
+      });
       expect(response.status).toBe(200);
       const cookies = response.headers.getSetCookie();
       expect(cookies).toHaveLength(1);
@@ -165,17 +177,18 @@ describe("OpenAPI credential authentication", () => {
       expect(cookies[0]).toContain("Path=/");
       expect(cookies[0]).not.toContain("Domain");
       const cookie = extractCookieHeader(response);
-      expect((await httpsHarness.app.request("/api/me", { headers: { cookie } })).status).toBe(200);
+      expect((await app.request("/api/me", { headers: { cookie } })).status).toBe(200);
 
-      const signedOut = await httpsHarness.app.request("/api/auth/sign-out", {
+      const signedOut = await app.request("/api/auth/sign-out", {
         method: "POST",
         headers: { cookie, origin: TRUSTED_ORIGIN },
       });
       expect(signedOut.status).toBe(200);
       expectClearedSessionCookie(signedOut, true);
     } finally {
-      await httpsHarness.dispose();
+      await close();
     }
+    expect((await harness.app.request("/api/health")).status).toBe(200);
   });
 
   it("rolls back the new Session when the successful Login Log fails", async () => {
