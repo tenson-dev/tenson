@@ -69,6 +69,9 @@ async function chooseHeaderLanguage(
   await page.getByRole("menuitemradio", { name: labels.option, exact: true }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", labels.locale);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 function waitForPreferencesWrite(page: Page) {
@@ -173,6 +176,33 @@ test("账户偏好即时生效，刷新和另一浏览器重新登录均用已�
   });
 
   await page.goto("/account", { waitUntil: "domcontentloaded" });
+  await test.step("Time Zone 下拉对齐输入框并支持滚动", async () => {
+    await selectTab(page.getByRole("tab", { name: "Preferences", exact: true }));
+    await page.getByRole("button", { name: "Show options", exact: true }).click();
+    const timezoneList = page.getByRole("listbox");
+    await expect(timezoneList.getByRole("option").first()).toHaveText("UTC");
+    await timezoneList.getByRole("option", { name: "UTC", exact: true }).hover();
+    const timezoneInput = page.locator("#preferences-timezone");
+    const inputGroup = page.locator('[data-slot="input-group"]').filter({ has: timezoneInput });
+    const popup = page.locator('[data-slot="combobox-content"]');
+    await expect
+      .poll(async () => {
+        const [inputBounds, popupBounds] = await Promise.all([
+          inputGroup.boundingBox(),
+          popup.boundingBox(),
+        ]);
+        return Math.max(
+          Math.abs(inputBounds!.x - popupBounds!.x),
+          Math.abs(inputBounds!.width - popupBounds!.width),
+        );
+      })
+      .toBeLessThanOrEqual(1);
+    const readScrollTop = () => timezoneList.evaluate((element) => element.scrollTop);
+    const initialScrollTop = await readScrollTop();
+    await page.mouse.wheel(0, 460);
+    await expect.poll(readScrollTop).toBeGreaterThan(initialScrollTop);
+    await page.locator("#preferences-timezone").press("Escape");
+  });
   const preferencesSaved = waitForPreferencesWrite(page);
   await selectPreferences(page, {
     tab: "Preferences",
@@ -198,16 +228,80 @@ test("账户偏好即时生效，刷新和另一浏览器重新登录均用已�
     expect(cookies.some(({ name }) => ["admin-locale", "admin-timezone"].includes(name))).toBe(
       false,
     );
-    await firstFrame(
-      await secondBrowser.newPage(),
-      "/account",
-      "ja-JP",
-      "プロフィールと設定",
-      "Asia/Kolkata",
-    );
+    const secondPage = await secondBrowser.newPage();
+    await firstFrame(secondPage, "/account", "ja-JP", "プロフィールと設定", "Asia/Kolkata");
+    await selectTab(secondPage.getByRole("tab", { name: "表示設定", exact: true }));
+    const timezone = secondPage.locator("#preferences-timezone");
+    const restore = secondPage.getByRole("button", { name: "自動に戻す", exact: true });
+    await expect(timezone).toHaveValue("Asia/Kolkata");
+    await restore.click();
+    await expect(timezone).toHaveAttribute("placeholder", /UTC-0[45]:00（自動）$/u);
+    await expect(restore).toBeHidden();
+    await expect(secondPage.locator("html")).toHaveAttribute("data-timezone", "Asia/Kolkata");
+
+    const restored = waitForPreferencesWrite(secondPage);
+    await secondPage.getByRole("button", { name: "表示設定を保存", exact: true }).click();
+    const response = await restored;
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toMatchObject({ timezone: null });
+    await expect(secondPage.locator("html")).toHaveAttribute("data-timezone", "America/New_York");
   } finally {
     await secondBrowser.close();
   }
+});
+
+test("顶栏切换 Locale 时更新时区文案并保留未保存的选择", async ({
+  page,
+  users: { fixtures, namespace },
+}) => {
+  const credentials = { username: namespace.userAUsername, password: namespace.userPassword };
+  await fixtures.provisionUser({
+    ...credentials,
+    name: namespace.userAName,
+    email: namespace.userAEmail,
+  });
+  await loginViaUI(page, credentials);
+  await page.goto("/account", { waitUntil: "domcontentloaded" });
+  await selectTab(page.getByRole("tab", { name: "偏好设置", exact: true }));
+
+  const timezone = page.locator("#preferences-timezone");
+  await expect(timezone).toHaveAttribute("placeholder", "中国标准时间 · UTC+08:00（自动）");
+  await expect(page.getByRole("button", { name: "恢复自动", exact: true })).toBeHidden();
+  await chooseHeaderLanguage(page, {
+    menu: "用户菜单",
+    language: "语言",
+    option: "English",
+    locale: "en-US",
+  });
+  await expect(timezone).toHaveAttribute(
+    "placeholder",
+    "China Standard Time · UTC+08:00 (automatic)",
+  );
+  await chooseHeaderLanguage(page, {
+    menu: "User menu",
+    language: "Language",
+    option: "日本語",
+    locale: "ja-JP",
+  });
+  await expect(timezone).toHaveAttribute("placeholder", "中国標準時 · UTC+08:00（自動）");
+
+  await timezone.fill("Asia/Shanghai");
+  await page.getByRole("option", { name: "Asia/Shanghai", exact: true }).click();
+  await chooseHeaderLanguage(page, {
+    menu: "ユーザーメニュー",
+    language: "言語",
+    option: "简体中文",
+    locale: "zh-CN",
+  });
+  await expect(timezone).toHaveValue("Asia/Shanghai");
+  await expect(page.locator("#preferences-locale")).toHaveText("简体中文");
+  await expect(page.getByRole("button", { name: "恢复自动", exact: true })).toBeVisible();
+
+  const saved = waitForPreferencesWrite(page);
+  await page.getByRole("button", { name: "保存偏好设置", exact: true }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ locale: "zh-CN", timezone: "Asia/Shanghai" });
 });
 
 test("模拟登录沿用操作者的偏好，请求使用同一语言和时区，更新仅保存到 Cookie", async ({

@@ -16,35 +16,64 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS } from "../../i18n/messages";
+import { browserTimeZone } from "../../i18n/preferences";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
 
-const FOLLOW_BROWSER = "browser";
 const LOCALE_ITEMS = ADMIN_LOCALE_OPTIONS.map((option) => ({ ...option }));
 const TIME_ZONE_ITEMS = SUPPORTED_TIME_ZONES.map((value) => ({ value, label: value }));
 
+function formatTimeZoneDetail(locale: string, timeZone: string, timestamp: number) {
+  const timeZonePart = (language: string, timeZoneName: "longGeneric" | "longOffset") => {
+    // Requesting a timeZoneName adds that part to the formatted date.
+    return new Intl.DateTimeFormat(language, { timeZone, timeZoneName })
+      .formatToParts(timestamp)
+      .find((part) => part.type === "timeZoneName")!.value;
+  };
+
+  return [
+    timeZonePart(locale, "longGeneric"),
+    timeZonePart("en-US", "longOffset").replace(/^GMT/, "UTC"),
+  ].join(" · ");
+}
+
 export function PreferencesPanel() {
   const t = useTranslations("preferences");
-  const { locale, timezonePreference, pending, savePreferences } = useAdminPreferences();
-  const initialTimezone = timezonePreference ?? FOLLOW_BROWSER;
-  const form = useForm({
-    defaultValues: { locale, timezone: initialTimezone },
-    onSubmit: async ({ value, formApi }) => {
-      const locale = formApi.getFieldMeta("locale")?.isDirty ? value.locale : undefined;
-      const timezone = formApi.getFieldMeta("timezone")?.isDirty
-        ? value.timezone === FOLLOW_BROWSER
-          ? null
-          : value.timezone
-        : undefined;
-      if (locale === undefined && timezone === undefined) return;
+  const [timezoneQuery, setTimezoneQuery] = useState<string | null>(null);
+  const [browserTime, setBrowserTime] = useState<{ timezone: string; timestamp: number }>();
+  const { locale, timezone, timezonePreference, defaultTimezone, pending, savePreferences } =
+    useAdminPreferences();
 
-      if (await savePreferences({ locale, timezone }, true)) formApi.reset(value);
+  useEffect(() => {
+    // Read the current offset after hydration and refresh it when the user returns to the page.
+    const readBrowserTime = () => {
+      setBrowserTime({ timezone: browserTimeZone(defaultTimezone), timestamp: Date.now() });
+    };
+    readBrowserTime();
+    window.addEventListener("focus", readBrowserTime);
+    return () => window.removeEventListener("focus", readBrowserTime);
+  }, [defaultTimezone]);
+
+  const automaticTimezone =
+    timezonePreference === null ? timezone : (browserTime?.timezone ?? defaultTimezone);
+  const automaticTimezoneLabel = t("automaticTimezone", {
+    timezone: browserTime
+      ? formatTimeZoneDetail(locale, automaticTimezone, browserTime.timestamp)
+      : automaticTimezone,
+  });
+  // Unedited fields read the applied preferences while the form holds only its draft patch.
+  const emptyDraft: Parameters<typeof savePreferences>[0] = {};
+  const form = useForm({
+    defaultValues: emptyDraft,
+    onSubmit: async ({ value, formApi }) => {
+      if (value.locale === undefined && value.timezone === undefined) return;
+      if (await savePreferences(value, true)) formApi.reset();
     },
   });
   const timezoneItems = [
-    { value: FOLLOW_BROWSER, label: t("followBrowser") },
     ...TIME_ZONE_ITEMS,
     ...(timezonePreference && !SUPPORTED_TIME_ZONES.includes(timezonePreference)
       ? [{ value: timezonePreference, label: timezonePreference }]
@@ -66,7 +95,7 @@ export function PreferencesPanel() {
             <Select
               disabled={pending}
               items={LOCALE_ITEMS}
-              value={field.state.value}
+              value={field.state.value ?? locale}
               onValueChange={(value) => {
                 if (value) field.handleChange(value);
               }}
@@ -86,40 +115,76 @@ export function PreferencesPanel() {
         )}
       </form.Field>
       <form.Field name="timezone">
-        {(field) => (
-          <Field>
-            <FieldLabel htmlFor="preferences-timezone">{t("timezone")}</FieldLabel>
-            <Combobox<string>
-              allowCustomValue
-              disabled={pending}
-              items={timezoneItems}
-              value={field.state.value}
-              onValueChange={(value, details) => {
-                const candidate = value?.trim();
-                if (candidate === FOLLOW_BROWSER || isTimeZone(candidate)) {
-                  field.handleChange(candidate);
-                } else {
-                  details.cancel();
-                }
-              }}
-            >
-              <ComboboxInput id="preferences-timezone" className="w-full" disabled={pending} />
-              <ComboboxContent>
-                <ComboboxList>
-                  {(item: { value: string; label: string }) => (
-                    <ComboboxItem key={item.value} value={item.value}>
-                      {item.label}
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </Field>
-        )}
+        {(field) => {
+          const draftTimezone = field.state.value;
+          const selectedTimezone = draftTimezone === undefined ? timezonePreference : draftTimezone;
+
+          return (
+            <Field>
+              <div className="flex items-center justify-between gap-3">
+                <FieldLabel htmlFor="preferences-timezone">{t("timezone")}</FieldLabel>
+                {selectedTimezone !== null && (
+                  <Button
+                    className="h-auto p-0"
+                    disabled={pending}
+                    onClick={() => {
+                      setTimezoneQuery(null);
+                      field.handleChange(timezonePreference === null ? undefined : null);
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="link"
+                  >
+                    {t("restoreAutomaticTimezone")}
+                  </Button>
+                )}
+              </div>
+              <Combobox<string>
+                allowCustomValue
+                disabled={pending}
+                items={timezoneItems}
+                value={selectedTimezone}
+                query={timezoneQuery ?? selectedTimezone ?? ""}
+                onQueryChange={(query, { reason }) => {
+                  setTimezoneQuery(reason === "input-change" ? query : null);
+                }}
+                onOpenChange={(open) => {
+                  if (!open) setTimezoneQuery(null);
+                }}
+                onValueChange={(value, details) => {
+                  const candidate = value?.trim();
+                  if (!isTimeZone(candidate)) {
+                    details.cancel();
+                    return;
+                  }
+                  field.handleChange(candidate === timezonePreference ? undefined : candidate);
+                }}
+              >
+                <ComboboxInput
+                  id="preferences-timezone"
+                  className="w-full [&_input]:placeholder:text-foreground"
+                  disabled={pending}
+                  placeholder={selectedTimezone === null ? automaticTimezoneLabel : undefined}
+                />
+                <ComboboxContent anchor='[data-slot="input-group"]:has(> #preferences-timezone)'>
+                  <ComboboxList>
+                    {(item: { value: string; label: string }) => (
+                      <ComboboxItem key={item.value} value={item.value}>
+                        {item.label}
+                      </ComboboxItem>
+                    )}
+                  </ComboboxList>
+                </ComboboxContent>
+              </Combobox>
+            </Field>
+          );
+        }}
       </form.Field>
-      <form.Subscribe selector={(state) => state.isDirty}>
-        {(isDirty) => (
-          <Button disabled={pending || !isDirty} type="submit">
+      <form.Subscribe
+        selector={({ values }) => values.locale !== undefined || values.timezone !== undefined}
+      >
+        {(hasDraft) => (
+          <Button disabled={pending || !hasDraft} type="submit">
             {t(pending ? "saving" : "save")}
           </Button>
         )}
