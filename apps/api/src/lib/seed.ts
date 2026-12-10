@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@workspace/db";
 import { eq, or } from "drizzle-orm";
 
+import { DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD } from "../env";
 import { prepareUserInsert } from "../modules/sessions/credentials";
 
 export interface SeedSuperAdminOptions {
@@ -33,7 +34,7 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
 
   const username = (options.superAdmin?.username ?? "admin").trim().toLowerCase();
   const email = (options.superAdmin?.email ?? "admin@example.com").trim().toLowerCase();
-  const password = options.superAdmin?.password ?? "Admin123!";
+  const password = options.superAdmin?.password ?? DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD;
   const name = (options.superAdmin?.name ?? "超级管理员").trim();
 
   const { superAdminUserId, createdSuperAdmin } = await options.db.transaction(async (tx) => {

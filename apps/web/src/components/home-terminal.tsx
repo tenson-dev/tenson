@@ -357,11 +357,11 @@ export function HomeTerminal() {
           <span aria-hidden="true">/</span>
           <button
             type="button"
-            onClick={() => void copyText("Admin123!", "pass")}
+            onClick={() => void copyText("Aa123456!", "pass")}
             title="点击复制密码"
             className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#84929F]/30 bg-[#19232D] px-1.5 py-0.5 font-mono text-[11px] text-[#EFF2F4] transition-colors hover:border-[#369DAD]"
           >
-            Admin123!
+            Aa123456!
             {copiedTarget === "pass" && (
               <Check className="size-3 text-[#369DAD]" aria-hidden="true" />
             )}

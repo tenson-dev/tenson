@@ -114,7 +114,7 @@ pnpm dev
 | RustFS Console               | http://localhost:9001           | Local S3-compatible object storage UI         |
 
 > [!NOTE]
-> On a fresh database, the default **Super Admin** has username `admin` and password `Admin123!`.
+> After seeding a fresh local development database, the default **Super Admin** has username `admin` and password `Aa123456!`.
 
 ## Upgrading an existing local database
 

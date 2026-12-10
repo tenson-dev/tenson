@@ -97,7 +97,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
   });
 
   it("grants Super Admin bypass on requirePermission and returns full snapshot on GET /api/authz/me", async () => {
-    const adminSession = await harness.signIn("admin", "Admin123!");
+    const adminSession = await harness.signIn("admin", "Aa123456!");
 
     const authzRes = await adminSession.request("/api/authz/me");
     expect(authzRes.status).toBe(200);

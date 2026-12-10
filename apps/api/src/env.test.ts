@@ -270,7 +270,7 @@ describe("Profile-scoped startup environment validation", () => {
     expect(devSeed.superAdmin).toEqual({
       username: "admin",
       email: "admin@example.com",
-      password: "Admin123!",
+      password: "Aa123456!",
       name: "超级管理员",
     });
 

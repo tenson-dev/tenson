@@ -3,7 +3,7 @@ import { type APIRequestContext, expect, type Locator, type Page, request } from
 export const E2E_CONFIG = {
   baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
   adminUsername: process.env.E2E_ADMIN_USERNAME ?? "admin",
-  adminPassword: process.env.E2E_ADMIN_PASSWORD ?? "Admin123!",
+  adminPassword: process.env.E2E_ADMIN_PASSWORD ?? "Aa123456!",
 } as const;
 
 export const E2E_ZH_CN = { locale: "zh-CN", timezoneId: "Asia/Shanghai" } as const;

@@ -114,7 +114,7 @@ pnpm dev
 | RustFS 控制台               | http://localhost:9001           | 本地 S3 兼容对象存储管理界面 |
 
 > [!NOTE]
-> 全新数据库的默认 **Super Admin** 登录用户名为 `admin`，密码为 `Admin123!`。
+> 本地开发首次初始化数据库后，默认 **Super Admin** 的用户名为 `admin`，密码为 `Aa123456!`。
 
 ## 升级已有本地数据库
 

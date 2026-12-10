@@ -116,7 +116,7 @@ jobs:
       SYNC_EXPORT_MAX_ROWS: "1"
       E2E_BASE_URL: http://localhost:3000
       E2E_ADMIN_USERNAME: admin
-      E2E_ADMIN_PASSWORD: Admin123!
+      E2E_ADMIN_PASSWORD: Aa123456!
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -436,7 +436,9 @@ export async function createApiTestHarness(
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;
 
-    const seeded = shouldSeed ? await seedSystem({ db }) : null;
+    const seeded = shouldSeed
+      ? await seedSystem({ db, superAdmin: { password: "Admin123!" } })
+      : null;
     const createUser: ApiTestHarness["createUser"] = async ({ password, ...input }) => {
       const id = randomUUID();
       await db.insert(schema.sysUsers).values(

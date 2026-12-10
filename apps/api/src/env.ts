@@ -135,6 +135,8 @@ const storageEnvFields = {
   S3_FORCE_PATH_STYLE: booleanTrueDefaultSchema,
 };
 
+export const DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD = "Aa123456!";
+
 const seedEnvFields = {
   SEED_SUPER_ADMIN_USERNAME: z.preprocess(
     emptyStringToUndefined,
@@ -555,7 +557,7 @@ export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {
     superAdmin: {
       username: data.SEED_SUPER_ADMIN_USERNAME,
       email: data.SEED_SUPER_ADMIN_EMAIL,
-      password: data.SEED_SUPER_ADMIN_PASSWORD || "Admin123!",
+      password: data.SEED_SUPER_ADMIN_PASSWORD || DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD,
       name: data.SEED_SUPER_ADMIN_NAME,
     },
   };
