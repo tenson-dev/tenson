@@ -26,6 +26,18 @@ export default {
       description: "Protected, read-only queue metadata for scheduled and background jobs.",
     },
   },
+  jobLogs: {
+    timedOut: "Scheduled Job timed out after {milliseconds} ms",
+    authCleanup: {
+      completed: "Expired authentication records cleanup completed.",
+      timeoutProgress:
+        "Progress confirmed before timeout. An in-flight database operation may still finish.",
+      sessions: "Sessions",
+      resetTokens: "Password reset tokens",
+      pending: "{label} pending cleanup: {count}",
+      deleted: "{label} deleted: {count}",
+    },
+  },
   jobHandlers: {
     systemHealthCheck: {
       name: "System health check",

@@ -74,8 +74,8 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
         RAISE EXCEPTION 'test Role binding insert failure';
       END;
       $$;
-      CREATE TRIGGER fail_initial_binding BEFORE INSERT ON sys_user_roles
-        FOR EACH ROW EXECUTE FUNCTION fail_initial_binding();
+      CREATE CONSTRAINT TRIGGER fail_initial_binding AFTER INSERT ON sys_user_roles
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_initial_binding();
     `);
     try {
       const rejected = await admin.json("/api/users", "POST", input);
@@ -84,6 +84,14 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
         (await harness.pool.query("SELECT id FROM sys_users WHERE username = $1", [input.username]))
           .rows,
       ).toEqual([]);
+      const { rows: auditRows } = await harness.pool.query(
+        `SELECT payload FROM sys_audit_logs
+         WHERE action = 'system:user:create' AND status_code = 500
+           AND payload->'request'->>'username' = $1`,
+        [input.username],
+      );
+      expect(auditRows).toHaveLength(1);
+      expect(auditRows[0]?.payload).not.toHaveProperty("after");
     } finally {
       await harness.pool.query(`
         DROP TRIGGER fail_initial_binding ON sys_user_roles;

@@ -12,7 +12,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { hashPassword } from "./modules/sessions/password";
+import { prepareUserInsert } from "./modules/sessions/credentials";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -147,7 +147,13 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       const phoneHash = computeBlindIndex("13812345678", harness.fieldCryptoKeyRing, "user.phone");
       const bulkPrefix = `bulk_${randomUUID().slice(0, 6)}`;
 
-      const passwordHash = await hashPassword("UnusedBulkFixture123!");
+      const { passwordHash } = await prepareUserInsert({
+        id: bulkPrefix,
+        username: bulkPrefix,
+        name: "Bulk fixture User",
+        email: `${bulkPrefix}@example.test`,
+        password: "UnusedBulkFixture123!",
+      });
       await harness.pool.query(
         `INSERT INTO sys_users (
              id, name, email, username, password_hash,

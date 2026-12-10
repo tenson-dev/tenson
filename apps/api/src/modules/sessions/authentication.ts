@@ -3,12 +3,13 @@ import { randomUUID } from "node:crypto";
 import { type Database, schema } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
-import { and, eq, gt, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
 import type { MailNotificationAdapter } from "../../lib/mail";
 import { recordAuditDiff } from "../../middlewares/audit";
+import { USER_PASSWORD_MAX_LENGTH } from "../users/schema";
 import type { createSessionCookie } from "./cookie";
 import { hashPassword, verifyPassword } from "./password";
 import { PASSWORD_RESET_TTL_MS, sendPasswordResetEmail } from "./password-recovery";
@@ -18,8 +19,8 @@ import {
   deleteUserSessions,
   insertSession,
   regularSessionExpiry,
+  regularSessionRenewalCutoff,
   type RevocableSession,
-  SESSION_REFRESH_MS,
   sessionUser,
 } from "./records";
 import { toCurrentSessionDto } from "./schema";
@@ -35,6 +36,7 @@ const users = schema.sysUsers;
 const sessions = schema.sysSessions;
 const resetTokens = schema.sysPasswordResetTokens;
 const operator = alias(users, "impersonating_operator");
+const impersonation = alias(sessions, "active_impersonation");
 const invalidCredentials = "INVALID_USERNAME_OR_PASSWORD";
 const bannedUser = "BANNED_USER";
 type CredentialFailure = typeof bannedUser | typeof invalidCredentials;
@@ -73,12 +75,52 @@ export function createSessionAuthentication(options: {
     throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.invalidCredentials");
   }
 
+  async function renewSession(session: { id: string; createdAt: Date }, tokenHash: string) {
+    const renewedAt = new Date();
+    const expiresAt = regularSessionExpiry(renewedAt, session.createdAt);
+    const scope = and(
+      eq(sessions.id, session.id),
+      eq(sessions.tokenHash, tokenHash),
+      activeSession(),
+      lte(sessions.expiresAt, regularSessionRenewalCutoff(renewedAt)),
+      lt(sessions.expiresAt, expiresAt),
+    );
+
+    const refreshed = await db.transaction(async (tx) => {
+      // Starting Impersonation locks the same parent. Check its children after obtaining
+      // that lock to skip renewal if Impersonation started while the handler was pending.
+      const [current] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(scope)
+        .for("update");
+      if (!current) return undefined;
+
+      const activeImpersonation = tx
+        .select({ id: impersonation.id })
+        .from(impersonation)
+        .where(
+          and(
+            eq(impersonation.impersonatorSessionId, current.id),
+            gt(impersonation.expiresAt, sql`clock_timestamp()`),
+          ),
+        );
+      const [updated] = await tx
+        .update(sessions)
+        .set({ updatedAt: renewedAt, expiresAt })
+        .where(and(scope, notExists(activeImpersonation)))
+        .returning({ expiresAt: sessions.expiresAt });
+      return updated;
+    });
+    return refreshed?.expiresAt;
+  }
+
   return {
     recordSignInFailure,
 
     async readSession(headers: Headers) {
       const token = cookie.read(headers);
-      if (!token) return { session: null, setCookies: [] };
+      if (!token) return { session: null, renew: undefined };
 
       const tokenHash = hashToken(authSecret, "session", token);
       const [record] = await db
@@ -87,7 +129,6 @@ export function createSessionAuthentication(options: {
             id: sessions.id,
             impersonatedBy: sessions.impersonatedBy,
             createdAt: sessions.createdAt,
-            updatedAt: sessions.updatedAt,
             expiresAt: sessions.expiresAt,
           },
           user: {
@@ -102,37 +143,21 @@ export function createSessionAuthentication(options: {
         .innerJoin(users, eq(users.id, sessions.userId))
         .leftJoin(operator, eq(operator.id, sessions.impersonatedBy))
         .where(and(eq(sessions.tokenHash, tokenHash), activeSession()));
-      if (!record) return { session: null, setCookies: [] };
+      if (!record) return { session: null, renew: undefined };
 
-      const setCookies: string[] = [];
       const now = new Date();
-      const refreshBefore = new Date(now.getTime() - SESSION_REFRESH_MS);
-      const expiresAt = regularSessionExpiry(now, record.session.createdAt);
-      if (
+      const renewalDue =
         !record.user.banned &&
         record.session.impersonatedBy === null &&
-        record.session.updatedAt <= refreshBefore &&
-        record.session.expiresAt < expiresAt
-      ) {
-        // The conditional UPDATE only refreshes a still-current credential. A concurrent
-        // renewal, rotation, or revocation cannot send an obsolete Set-Cookie.
-        const [refreshed] = await db
-          .update(sessions)
-          .set({ updatedAt: now, expiresAt })
-          .where(
-            and(
-              eq(sessions.id, record.session.id),
-              eq(sessions.tokenHash, tokenHash),
-              isNull(sessions.impersonatedBy),
-              activeSession(),
-              lte(sessions.updatedAt, refreshBefore),
-              lt(sessions.expiresAt, expiresAt),
-            ),
-          )
-          .returning({ expiresAt: sessions.expiresAt });
-        if (refreshed) setCookies.push(cookie.set(token, cookieMaxAge(refreshed.expiresAt)));
-      }
+        record.session.expiresAt <= regularSessionRenewalCutoff(now) &&
+        record.session.expiresAt < regularSessionExpiry(now, record.session.createdAt);
 
+      const renew = renewalDue
+        ? async () => {
+            const expiresAt = await renewSession(record.session, tokenHash);
+            return expiresAt ? cookie.set(token, cookieMaxAge(expiresAt)) : undefined;
+          }
+        : undefined;
       return {
         session: {
           authContext: toCurrentSessionDto(record),
@@ -140,12 +165,16 @@ export function createSessionAuthentication(options: {
           operatorBanned: record.session.impersonatedBy !== null && record.operatorBanned !== false,
           preferences: { locale: record.user.locale, timezone: record.user.timezone },
         },
-        setCookies,
+        renew,
       };
     },
 
     async signIn(input: LoginAttempt & { password: string }) {
       const { username, password, ip, userAgent } = input;
+      if (password.length > USER_PASSWORD_MAX_LENGTH) {
+        await recordSignInFailure(input, "PASSWORD_TOO_LONG");
+        throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
+      }
       const [credential] = await db
         .select({ id: users.id, passwordHash: users.passwordHash })
         .from(users)

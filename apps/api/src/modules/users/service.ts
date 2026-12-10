@@ -21,7 +21,7 @@ import {
   loadRoleBindingsByRoleId,
   verifyTargetUserGovernable,
 } from "../authz/service";
-import { hashPassword } from "../sessions/password";
+import { prepareUserInsert } from "../sessions/credentials";
 import type { SessionGovernanceService } from "../sessions/service";
 import { createUserQueryRepo, type ListUsersInput, type UserFilterInput } from "./query";
 import type { UserItemDto } from "./schema";
@@ -122,7 +122,7 @@ export function createUserService(
         id: raw.id,
         username: raw.username,
         name: raw.name,
-        banned: Boolean(raw.banned),
+        banned: raw.banned,
       },
       skipScopeCheck: true,
     });
@@ -233,62 +233,63 @@ export function createUserService(
       const normalizedEmail = input.email.trim().toLowerCase();
       const sealedPhone = phoneField.seal(input.phone);
 
-      const passwordHash = await hashPassword(input.password);
       const userId = randomUUID();
-
-      await authzService.withTransaction(async (tx, invalidate) => {
-        const dept = await ensureDepartmentExistsAndWritable(tx, input.deptId, actor);
-        const validRoleIds = await validateAssignableRoles(tx, input.roleIds, actor, {
-          targetDeptId: dept.id,
-          targetDeptPath: dept.path,
-          targetUserId: "__new__",
-        });
-
-        const [created] = await tx
-          .insert(schema.sysUsers)
-          .values({
-            id: userId,
-            username: normalizedUsername,
-            email: normalizedEmail,
-            name: input.name.trim(),
-            passwordHash,
-            deptId: dept.id,
-            createdBy: actor.userId,
-            phoneEncrypted: sealedPhone.encrypted,
-            phoneHash: sealedPhone.hash,
-          })
-          .onConflictDoNothing()
-          .returning({ id: schema.sysUsers.id });
-        if (!created) {
-          const conflicts = await tx
-            .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
-            .from(schema.sysUsers)
-            .where(
-              or(
-                eq(schema.sysUsers.username, normalizedUsername),
-                eq(schema.sysUsers.email, normalizedEmail),
-              ),
-            );
-          if (conflicts.some(({ username }) => username === normalizedUsername)) {
-            throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
-          }
-          if (conflicts.some(({ email }) => email === normalizedEmail)) {
-            throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
-          }
-          throw DomainError.conflict("errors.duplicateResource");
-        }
-
-        if (validRoleIds.length > 0) {
-          await tx
-            .insert(schema.sysUserRoles)
-            .values(validRoleIds.map((roleId) => ({ userId, roleId })));
-        }
-        invalidate.user(userId);
+      const userInsert = await prepareUserInsert({
+        id: userId,
+        username: normalizedUsername,
+        email: normalizedEmail,
+        name: input.name.trim(),
+        password: input.password,
+        deptId: input.deptId,
+        createdBy: actor.userId,
+        phoneEncrypted: sealedPhone.encrypted,
+        phoneHash: sealedPhone.hash,
       });
 
-      const createdDto = await this.getById(userId, actor);
-      recordAuditDiff({ before: null, after: createdDto });
-      return createdDto;
+      return authzService.withTransaction(
+        async (tx, invalidate) => {
+          const dept = await ensureDepartmentExistsAndWritable(tx, input.deptId, actor);
+          const validRoleIds = await validateAssignableRoles(tx, input.roleIds, actor, {
+            targetDeptId: dept.id,
+            targetDeptPath: dept.path,
+            targetUserId: "__new__",
+          });
+
+          const [created] = await tx
+            .insert(schema.sysUsers)
+            .values(userInsert)
+            .onConflictDoNothing()
+            .returning({ id: schema.sysUsers.id });
+          if (!created) {
+            const conflicts = await tx
+              .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
+              .from(schema.sysUsers)
+              .where(
+                or(
+                  eq(schema.sysUsers.username, normalizedUsername),
+                  eq(schema.sysUsers.email, normalizedEmail),
+                ),
+              );
+            if (conflicts.some(({ username }) => username === normalizedUsername)) {
+              throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
+            }
+            if (conflicts.some(({ email }) => email === normalizedEmail)) {
+              throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
+            }
+            throw DomainError.conflict("errors.duplicateResource");
+          }
+
+          if (validRoleIds.length > 0) {
+            await tx
+              .insert(schema.sysUserRoles)
+              .values(validRoleIds.map((roleId) => ({ userId, roleId })));
+          }
+          const createdDto = await assertTargetUserInScope(userId, actor, tx);
+          invalidate.user(userId);
+          return createdDto;
+        },
+        { afterCommit: (createdDto) => recordAuditDiff({ before: null, after: createdDto }) },
+      );
     },
 
     async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
@@ -397,7 +398,7 @@ export function createUserService(
         throw DomainError.badRequest("errors.disableSelf");
       }
 
-      const { target, updated, revoked } = await authzService.withTransaction(
+      const { updated, revoked } = await authzService.withTransaction(
         async (tx, invalidate) => {
           const target = await assertTargetUserGovernable(input.id, actor, {
             source: tx,
@@ -417,9 +418,11 @@ export function createUserService(
           invalidate.user(target.id);
           return { target, updated, revoked };
         },
+        {
+          afterCommit: ({ target, updated }) => recordAuditDiff({ before: target, after: updated }),
+        },
       );
 
-      recordAuditDiff({ before: target, after: updated });
       await sessionGovernance.publishSessionRevocations(revoked, {
         reason: SESSION_REVOKE_REASONS.USER_BANNED,
         copy: input.banReason
@@ -436,7 +439,6 @@ export function createUserService(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
     ): Promise<{ success: true }> {
-      const passwordHash = await hashPassword(input.newPassword);
       const { target, revoked } = await db.transaction(async (tx) => {
         const { raw: target } = await assertTargetUserGovernableWithRaw(input.id, actor, {
           source: tx,
@@ -444,7 +446,7 @@ export function createUserService(
         });
         const revoked = await sessionGovernance.setUserPassword(tx, {
           userId: target.id,
-          passwordHash,
+          newPassword: input.newPassword,
         });
         return { target, revoked };
       });
@@ -517,9 +519,9 @@ export function createUserService(
           invalidate.user(governableTarget.id);
           return { target: governableTarget, capturedSessions };
         },
+        { afterCommit: ({ target }) => recordAuditDiff({ before: target, after: null }) },
       );
 
-      recordAuditDiff({ before: target, after: null });
       await sessionGovernance.publishSessionRevocations(capturedSessions, {
         reason: SESSION_REVOKE_REASONS.USER_DELETED,
         copy: { messageKey: "sessionRevocation.deleted" },

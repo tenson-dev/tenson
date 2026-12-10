@@ -433,13 +433,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
       actor,
     );
     const sessionDto = toCurrentSessionDto(impersonated);
-    recordAuditDiff({
-      meta: {
-        targetUserId: id,
-        targetUsername: sessionDto.username,
-        operatorUserId: authCtx.userId,
-      },
-    });
     appendSetCookies(c, impersonated.setCookies);
     return c.json(sessionDto, 200);
   });

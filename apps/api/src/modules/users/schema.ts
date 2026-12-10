@@ -51,10 +51,12 @@ export const usernameFieldSchema = z
 
 export const emailFieldSchema = z.email(validationMessage("validation.emailInvalid"));
 
+export const USER_PASSWORD_MAX_LENGTH = 128;
+
 export const passwordFieldSchema = z
   .string()
   .min(8, validationMessage("validation.passwordInitialMin"))
-  .max(128, validationMessage("validation.passwordInitialMax"));
+  .max(USER_PASSWORD_MAX_LENGTH, validationMessage("validation.passwordInitialMax"));
 
 export const userStatusFilterSchema = z.enum(["active", "disabled"]);
 

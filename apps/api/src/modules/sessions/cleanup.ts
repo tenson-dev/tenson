@@ -1,7 +1,10 @@
 import { type Database, schema } from "@workspace/db";
+import type { Locale } from "@workspace/shared/i18n";
 import { and, eq, gt, inArray, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
+
+import { createApiTranslator } from "../../lib/i18n";
 
 const DEFAULT_BATCH_SIZE = 1_000;
 
@@ -73,18 +76,21 @@ async function deleteExpiredPasswordResetTokens(db: Database, limit: number) {
 
 export async function executeExpiredAuthRecordsCleanup({
   db,
+  locale,
   payload: { batchSize = DEFAULT_BATCH_SIZE, maxDeletePerTable = Infinity, dryRun },
   signal,
   registerTimeoutSummary,
 }: {
   db: Database;
+  locale: Locale;
   payload: z.output<typeof cleanupExpiredAuthRecordsPayloadSchema>;
   signal: AbortSignal;
   registerTimeoutSummary: (formatProgress: () => string) => void;
 }): Promise<{ summary: string }> {
+  const t = createApiTranslator(locale);
   const tables = [
     {
-      label: "会话",
+      label: t("jobLogs.authCleanup.sessions"),
       count: 0,
       // Impersonation cannot be nested. An expired parent becomes eligible after its expired
       // children are removed, so only live children exclude it from the preview.
@@ -92,7 +98,7 @@ export async function executeExpiredAuthRecordsCleanup({
       deleteBatch: (limit: number) => deleteExpiredSessions(db, limit, signal),
     },
     {
-      label: "密码重置令牌",
+      label: t("jobLogs.authCleanup.resetTokens"),
       count: 0,
       preview: () => db.$count(passwordResetTokens, expiredPasswordResetToken),
       deleteBatch: (limit: number) => deleteExpiredPasswordResetTokens(db, limit),
@@ -101,11 +107,11 @@ export async function executeExpiredAuthRecordsCleanup({
   const formatSummary = (title: string) =>
     [
       `${dryRun ? "[dryRun] " : ""}${title}`,
-      ...tables.map(({ label, count }) => `${label}：${dryRun ? "待清理" : "删除"} ${count} 条`),
+      ...tables.map(({ label, count }) =>
+        t(dryRun ? "jobLogs.authCleanup.pending" : "jobLogs.authCleanup.deleted", { label, count }),
+      ),
     ].join("\n");
-  registerTimeoutSummary(() =>
-    formatSummary("截至超时已确认的分表进度。已开始的短语句可能在超时后完成。"),
-  );
+  registerTimeoutSummary(() => formatSummary(t("jobLogs.authCleanup.timeoutProgress")));
 
   for (const table of tables) {
     signal.throwIfAborted();
@@ -123,5 +129,5 @@ export async function executeExpiredAuthRecordsCleanup({
     }
   }
   signal.throwIfAborted();
-  return { summary: formatSummary("过期认证记录清理完成") };
+  return { summary: formatSummary(t("jobLogs.authCleanup.completed")) };
 }

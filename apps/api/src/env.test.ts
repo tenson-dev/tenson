@@ -287,5 +287,28 @@ describe("Profile-scoped startup environment validation", () => {
         SEED_SUPER_ADMIN_EMAIL: "not-an-email",
       }),
     ).toThrow(/SEED_SUPER_ADMIN_EMAIL/);
+
+    expect(
+      parseSeedEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        SEED_SUPER_ADMIN_USERNAME: "  Super.User-01  ",
+      }).superAdmin.username,
+    ).toBe("super.user-01");
+
+    for (const username of ["ad", "admin user", "x".repeat(31)]) {
+      expect(() =>
+        parseSeedEnv({
+          DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+          SEED_SUPER_ADMIN_USERNAME: username,
+        }),
+      ).toThrow(/SEED_SUPER_ADMIN_USERNAME/);
+    }
+
+    expect(() =>
+      parseSeedEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        SEED_SUPER_ADMIN_PASSWORD: "x".repeat(129),
+      }),
+    ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
   });
 });

@@ -16,6 +16,7 @@ import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observabilit
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
+import { USER_PASSWORD_MAX_LENGTH, usernameFieldSchema } from "./modules/users/schema";
 
 export { loadWorkspaceEnvFile };
 
@@ -137,13 +138,13 @@ const storageEnvFields = {
 const seedEnvFields = {
   SEED_SUPER_ADMIN_USERNAME: z.preprocess(
     emptyStringToUndefined,
-    z.string().trim().min(1).default("admin"),
+    usernameFieldSchema.transform((username) => username.toLowerCase()).default("admin"),
   ),
   SEED_SUPER_ADMIN_EMAIL: z.preprocess(
     emptyStringToUndefined,
     z.email().default("admin@example.com"),
   ),
-  SEED_SUPER_ADMIN_PASSWORD: z.string().optional().default(""),
+  SEED_SUPER_ADMIN_PASSWORD: z.string().trim().max(USER_PASSWORD_MAX_LENGTH).default(""),
   SEED_SUPER_ADMIN_NAME: z.preprocess(
     emptyStringToUndefined,
     z.string().trim().min(1).default("超级管理员"),
@@ -368,7 +369,7 @@ export const seedEnvSchema = z
     ...seedEnvFields,
   })
   .superRefine((data, ctx) => {
-    if (data.NODE_ENV === "production" && data.SEED_SUPER_ADMIN_PASSWORD.trim().length === 0) {
+    if (data.NODE_ENV === "production" && data.SEED_SUPER_ADMIN_PASSWORD.length === 0) {
       ctx.addIssue({
         code: "custom",
         path: ["SEED_SUPER_ADMIN_PASSWORD"],
@@ -554,7 +555,7 @@ export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {
     superAdmin: {
       username: data.SEED_SUPER_ADMIN_USERNAME,
       email: data.SEED_SUPER_ADMIN_EMAIL,
-      password: data.SEED_SUPER_ADMIN_PASSWORD.trim() || "Admin123!",
+      password: data.SEED_SUPER_ADMIN_PASSWORD || "Admin123!",
       name: data.SEED_SUPER_ADMIN_NAME,
     },
   };

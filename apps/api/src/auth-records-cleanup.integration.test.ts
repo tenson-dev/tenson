@@ -262,13 +262,14 @@ describe("Expired authentication records Scheduled Job", () => {
     try {
       await lock.query("BEGIN");
       await lock.query("SELECT pg_advisory_xact_lock(716)");
-      await harness.jobsModule.startWorker().waitUntilReady();
+      await harness.jobsModule.startWorker({ locale: "en-US" }).waitUntilReady();
 
       const timedOut = await runCleanup();
       expect(timedOut.status).toBe(JOB_LOG_STATUSES.FAILED);
-      expect(timedOut.resultSummary).toContain("截至超时已确认的分表进度");
-      expect(timedOut.resultSummary).toContain("会话：删除 1 条");
-      expect(timedOut.resultSummary).toContain("密码重置令牌：删除 0 条");
+      expect(timedOut.resultSummary).toContain("Scheduled Job timed out");
+      expect(timedOut.resultSummary).toContain("Progress confirmed before timeout");
+      expect(timedOut.resultSummary).toContain("Sessions deleted: 1");
+      expect(timedOut.resultSummary).toContain("Password reset tokens deleted: 0");
     } finally {
       await lock.query("ROLLBACK");
       lock.release();

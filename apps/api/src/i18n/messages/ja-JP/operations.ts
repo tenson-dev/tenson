@@ -27,6 +27,18 @@ export default {
         "スケジュールジョブとバックグラウンドジョブのキューメタデータです。読み取り専用で保護されています。",
     },
   },
+  jobLogs: {
+    timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
+    authCleanup: {
+      completed: "期限切れの認証レコードのクリーンアップが完了しました。",
+      timeoutProgress:
+        "タイムアウト前に確認できた進捗です。実行中のデータベース処理は完了する場合があります。",
+      sessions: "セッション",
+      resetTokens: "パスワードリセットトークン",
+      pending: "{label}：クリーンアップ待ち {count} 件",
+      deleted: "{label}：削除 {count} 件",
+    },
+  },
   jobHandlers: {
     systemHealthCheck: {
       name: "システムヘルスチェック",
