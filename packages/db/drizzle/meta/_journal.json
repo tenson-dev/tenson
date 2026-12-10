@@ -120,6 +120,13 @@
       "when": 1796905344862,
       "tag": "0016_backfill_builtin_dictionary_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796919329570,
+      "tag": "0017_native_cookie_session_authn",
+      "breakpoints": true
     }
   ]
 }
