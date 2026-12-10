@@ -465,13 +465,12 @@ export const DataTableViewOptions = ({
   const columnsLabelId = id + "-columns";
   const title = label ?? labels.viewOptions;
   const leafColumns = table.getAllLeafColumns();
-  const dataColumns = leafColumns.filter(
-    (column) => !isDataTableToolColumn(column.id, column.columnDef.meta),
-  );
-  const hideableColumns = dataColumns.filter((column) => column.getCanHide());
-  const visibleDataColumnCount = dataColumns.filter((column) => column.getIsVisible()).length;
+  const hideableColumns = leafColumns.filter((column) => column.getCanHide());
+  const visibleDataColumnCount = leafColumns.filter(
+    (column) => column.getIsVisible() && !isDataTableToolColumn(column.columnDef.meta),
+  ).length;
   const { columnPinning, columnVisibility } = table.state;
-  const hasCustomVisibility = dataColumns.some(
+  const hasCustomVisibility = leafColumns.some(
     (column) =>
       (columnVisibility[column.id] !== false) !==
       (table.initialState.columnVisibility[column.id] !== false),
@@ -483,14 +482,13 @@ export const DataTableViewOptions = ({
       pinned.length !== defaults.length || pinned.some((columnId, i) => columnId !== defaults[i])
     );
   });
-  const definedIds = new Set(
+  const defaultOrder = reconcileDataTableColumnOrder(
     table
       .getAllFlatColumns()
       .filter((column) => column.columns.length === 0)
-      .map((column) => column.id),
+      .map(({ id }) => ({ id, movable: true })),
+    table.initialState.columnOrder,
   );
-  const initialOrder = new Set(table.initialState.columnOrder.filter((id) => definedIds.has(id)));
-  const defaultOrder = [...initialOrder, ...[...definedIds].filter((id) => !initialOrder.has(id))];
   const hasCustomOrder = leafColumns.some((column, index) => column.id !== defaultOrder[index]);
   const initialSizing = table.initialState.columnSizing;
   const hasCustomSizing = leafColumns.some((column) => {

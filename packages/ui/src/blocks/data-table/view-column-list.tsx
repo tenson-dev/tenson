@@ -19,7 +19,7 @@ import { Button, buttonVariants } from "../../components/button";
 import { Checkbox } from "../../components/checkbox";
 import { reconcileDataTableColumnOrder } from "./column-order";
 import { useDataTable } from "./context";
-import { getDataTableColumnLabel, type DataTableColumn } from "./features";
+import { getDataTableColumnLabel, isDataTableToolColumn, type DataTableColumn } from "./features";
 import type { DataTableLabels } from "./labels";
 
 interface ColumnListOptions {
@@ -101,7 +101,10 @@ export function DataTableViewColumnList<TData extends RowData>({
   const dragHintId = id + "-reorder";
   const { columnsById, positions, movableIds, names } = useMemo(() => {
     const columnsById = new Map(columns.map((column) => [column.id, column]));
-    const positions = columns.map((column) => ({ id: column.id, movable: !column.getIsPinned() }));
+    const positions = columns.map((column) => ({
+      id: column.id,
+      movable: !column.getIsPinned() && !isDataTableToolColumn(column.columnDef.meta),
+    }));
     const movableIds = positions.filter((column) => column.movable).map((column) => column.id);
     const names = new Map(
       movableIds.map((id) => [id, getDataTableColumnLabel(columnsById.get(id)!, labels)]),
@@ -128,7 +131,10 @@ export function DataTableViewColumnList<TData extends RowData>({
           const position = order.indexOf(columnId);
           const movable = position !== -1;
           const checked = column.getIsVisible();
-          const isLastVisible = checked && visibleDataColumnCount === 1;
+          const isLastVisible =
+            checked &&
+            visibleDataColumnCount === 1 &&
+            !isDataTableToolColumn(column.columnDef.meta);
           const checkboxId = id + "-column-" + encodeURIComponent(columnId);
           const label = getDataTableColumnLabel(column, labels);
           const visibility = (

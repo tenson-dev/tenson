@@ -1,5 +1,10 @@
-import type { DataTableColumnDefList, DataTableDensity } from "@workspace/ui/blocks/data-table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { stateSlicesEqual } from "@tanstack/react-table";
+import {
+  type DataTableColumnDefList,
+  type DataTableDensity,
+  useDataTable,
+} from "@workspace/ui/blocks/data-table";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   clearTableViewPreferences,
@@ -35,15 +40,6 @@ export function useTableViewPreferences<TData extends object>(
     }
   }, [storageKey]);
 
-  useEffect(() => {
-    // A reset can update several slices together. Only the final action may reach storage.
-    if (state?.action === "save") {
-      saveTableViewPreferences(storageKey, state.preferences);
-    } else if (state?.action === "reset") {
-      clearTableViewPreferences(storageKey);
-    }
-  }, [state, storageKey]);
-
   const preferences = useMemo(
     () => reconcileTableViewPreferences(state?.preferences ?? defaults, descriptors),
     [defaults, descriptors, state],
@@ -56,10 +52,8 @@ export function useTableViewPreferences<TData extends object>(
           current?.preferences ?? defaults,
           descriptors,
         );
-        return {
-          action: "save",
-          preferences: reconcileTableViewPreferences(updated(previous), descriptors),
-        };
+        const next = reconcileTableViewPreferences(updated(previous), descriptors);
+        return stateSlicesEqual(previous, next) ? current : { action: "save", preferences: next };
       });
     },
     [defaults, descriptors],
@@ -69,5 +63,42 @@ export function useTableViewPreferences<TData extends object>(
     setState({ action: "reset", preferences: defaults });
   }, [defaults]);
 
-  return { preferences, resetPreferences, updatePreferences };
+  return { preferences, resetPreferences, state, updatePreferences };
+}
+
+export function PersistTableViewPreferences({
+  preferences,
+  state,
+  storageKey,
+}: {
+  preferences: TableViewPreferences;
+  state: PreferenceState | null;
+  storageKey: string | null;
+}) {
+  const { table } = useDataTable();
+  const resizing = table.atoms.columnResizing;
+  const subscribe = useCallback(
+    (notify: () => void) => resizing.subscribe(notify).unsubscribe,
+    [resizing],
+  );
+  const isResizing = useSyncExternalStore(
+    subscribe,
+    () => resizing.get().isResizingColumn !== false,
+    () => false,
+  );
+  const applied = useRef({ preferences, state });
+
+  useEffect(() => {
+    // TanStack publishes the final width before releasing the resize state.
+    if (state === applied.current.state || (state?.action === "save" && isResizing)) return;
+
+    if (state?.action === "save" && !stateSlicesEqual(preferences, applied.current.preferences)) {
+      saveTableViewPreferences(storageKey, preferences);
+    } else if (state?.action === "reset") {
+      clearTableViewPreferences(storageKey);
+    }
+    applied.current = { preferences, state };
+  }, [isResizing, preferences, state, storageKey]);
+
+  return null;
 }

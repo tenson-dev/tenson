@@ -407,14 +407,15 @@ const ColumnHeaderMenu = <TData extends RowData, TValue extends CellData>({
   const { labels, table } = useDataTable<TData>();
   const canSort = column.getCanSort();
   const canPin = column.getCanPin();
-  const canHide = column.getCanHide() && !isDataTableToolColumn(column.id, column.columnDef.meta);
-  const hasAnotherVisibleDataColumn = table
-    .getVisibleLeafColumns()
-    .some(
-      (candidate) =>
-        candidate.id !== column.id &&
-        !isDataTableToolColumn(candidate.id, candidate.columnDef.meta),
-    );
+  const canHide = column.getCanHide();
+  const canHideWithoutEmptyingData =
+    isDataTableToolColumn(column.columnDef.meta) ||
+    table
+      .getVisibleLeafColumns()
+      .some(
+        (candidate) =>
+          candidate.id !== column.id && !isDataTableToolColumn(candidate.columnDef.meta),
+      );
   const sorted = column.getIsSorted();
   const pinned = column.getIsPinned();
 
@@ -519,7 +520,7 @@ const ColumnHeaderMenu = <TData extends RowData, TValue extends CellData>({
           {canPin && canHide ? <DropdownMenuSeparator /> : null}
           {canHide ? (
             <DropdownMenuItem
-              disabled={!hasAnotherVisibleDataColumn}
+              disabled={!canHideWithoutEmptyingData}
               onSelect={() => {
                 column.toggleVisibility(false);
               }}

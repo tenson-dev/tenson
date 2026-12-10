@@ -145,6 +145,12 @@ test.describe("表格视图偏好", () => {
       }
     });
     const options = await openViewOptions(page);
+    await page.keyboard.press("Escape");
+    await expect(options).toBeHidden();
+    await handle.click();
+    expect(await readStoredViews(page)).toEqual({});
+
+    await openViewOptions(page);
     await expect(densityOption(options, "默认")).toBeChecked();
     await densityOption(options, "紧凑").click();
     await expect(table).toHaveAttribute("data-density", "compact");
@@ -366,7 +372,7 @@ test.describe("表格视图偏好", () => {
     expect(errors).toEqual([]);
   });
 
-  test("宽屏铺满容器，窄屏横向滚动时操作列保持固定", async ({ page }) => {
+  test("宽屏铺满容器，窄屏拖拽和横向滚动时操作列保持固定", async ({ page }) => {
     const errors = observePageErrors(page);
     await signIn(page);
     await page.setViewportSize({ width: 1920, height: 920 });
@@ -383,14 +389,20 @@ test.describe("表格视图偏好", () => {
       await scrollArea.evaluate((el) => el.clientWidth),
     );
     const actions = table.getByRole("columnheader", { name: "操作", exact: true });
-    const initialRight = await actions.evaluate((el) => el.getBoundingClientRect().right);
+    const right = () => actions.evaluate((el) => el.getBoundingClientRect().right);
+    const initialRight = await right();
+    const handle = page.getByRole("button", { name: "调整「在线用户」列宽", exact: true });
+    const userHeader = table.getByRole("columnheader").filter({ has: handle });
+    const initialWidth = await width(userHeader);
+    await startColumnResize(page, handle);
+    await expect.poll(() => width(userHeader)).toBeGreaterThan(initialWidth + 70);
+    await expect.poll(right).toBeCloseTo(initialRight, 0);
+    await page.mouse.up();
     await scrollArea.evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });
     expect(await scrollArea.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-    await expect
-      .poll(() => actions.evaluate((el) => el.getBoundingClientRect().right))
-      .toBeCloseTo(initialRight, 0);
+    await expect.poll(right).toBeCloseTo(initialRight, 0);
     expect(errors).toEqual([]);
   });
 });

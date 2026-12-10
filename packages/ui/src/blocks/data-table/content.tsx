@@ -183,7 +183,16 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
       }}
       onDoubleClick={(event) => {
         event.stopPropagation();
-        header.column.resetSize();
+        // TanStack stores a grouped resize under the visible leaf IDs.
+        const leafIds = new Set(header.getLeafHeaders().map((leaf) => leaf.column.id));
+        header.table.setColumnSizing((current) =>
+          Object.fromEntries([
+            ...Object.entries(current).filter(([id]) => !leafIds.has(id)),
+            ...Object.entries(header.table.initialState.columnSizing).filter(([id]) =>
+              leafIds.has(id),
+            ),
+          ]),
+        );
       }}
       onMouseDown={(event) => {
         event.stopPropagation();
@@ -344,9 +353,7 @@ const DataTableVirtualizedBody = <TData extends RowData>({
           >
             {row.getVisibleCells().map((cell) => {
               const { meta } = cell.column.columnDef;
-              const pinningStyle = getColumnPinningStyle(cell.column, {
-                useSizingVars: isResizingEnabled,
-              });
+              const pinningStyle = getColumnPinningStyle(cell.column);
               const pinningAttrs = hasPinning
                 ? getPinningDataAttributes(cell.column, startPinnedCount)
                 : {};
@@ -432,7 +439,6 @@ const DataTableHeaderCell = <TData extends RowData>({
   const pinningStyle = getColumnPinningStyle(header.column, {
     isHeader: true,
     useExplicitWidth: hasPinning && !isResizingEnabled,
-    useSizingVars: isResizingEnabled,
   });
   const pinningAttrs = hasPinning ? getPinningDataAttributes(header.column, startPinnedCount) : {};
   const headerStyle = resolveHeaderStyle(header, pinningStyle, useVirtualLayout, isResizingEnabled);
@@ -528,7 +534,6 @@ const DataTableStandardBody = <TData extends RowData>({
               const { meta } = cell.column.columnDef;
               const pinningStyle = getColumnPinningStyle(cell.column, {
                 useExplicitWidth: hasPinning && !isResizingEnabled,
-                useSizingVars: isResizingEnabled,
               });
               const pinningAttrs = hasPinning
                 ? getPinningDataAttributes(cell.column, startPinnedCount)
@@ -657,16 +662,14 @@ export const DataTableContent = ({
         ...table.getEndVisibleLeafColumns(),
       ]
     : [];
-  const sizing = isResizingEnabled ? computeColumnSizeVars(table, visibleColumns) : undefined;
-
   const scrollStyle: CSSProperties = {
-    ...sizing?.vars,
+    ...(isResizingEnabled ? computeColumnSizeVars(table, visibleColumns) : undefined),
     ...style,
     maxHeight: resolvedMaxHeight,
   };
 
   const tableStyle = resolveTableStyle(
-    sizing?.totalSize ?? table.getTotalSize(),
+    table.getTotalSize(),
     useVirtualLayout,
     isResizingEnabled,
     hasPinning,

@@ -143,6 +143,23 @@ describe("<DataTable/> view settings SSR contract", () => {
     expect(defaults).not.toContain("data-customized");
   });
 
+  it("announces a hidden action column when its caller enabled hiding", () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        columns={[
+          { accessorKey: "name", header: "名称" },
+          createActionsColumn({ actions: [], enableHiding: true }),
+        ]}
+        columnVisibility={{ actions: false }}
+        data={[{ name: "样例" }]}
+        showViewOptions
+      />,
+    );
+
+    expect(html).toContain('aria-description="已应用自定义视图"');
+    expect(html).not.toContain("操作");
+  });
+
   it("renders a named resizing handle by default and allows the caller to disable it", () => {
     const { tableState } = sampleTableSearch.createControls({}, () => {});
     const props = {

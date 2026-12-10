@@ -20,7 +20,10 @@ import {
   getTableViewPreferenceStorageKey,
   TABLE_VIEW_COLUMN_SIZING_DEFAULTS,
 } from "../lib/table-view-preferences";
-import { useTableViewPreferences } from "../lib/use-table-view-preferences";
+import {
+  PersistTableViewPreferences,
+  useTableViewPreferences,
+} from "../lib/use-table-view-preferences";
 import { QueryErrorAlert } from "./query-error-alert";
 
 const EMPTY_ROWS: never[] = [];
@@ -145,7 +148,7 @@ function ServerDataTableView<TData extends object>({
   className,
 }: ServerDataTableProps<TData> & { storageKey: string | null }) {
   const rows = (data ?? EMPTY_ROWS) as TData[];
-  const { preferences, resetPreferences, updatePreferences } = useTableViewPreferences(
+  const { preferences, resetPreferences, state, updatePreferences } = useTableViewPreferences(
     storageKey,
     columns,
     defaultDensity,
@@ -157,7 +160,6 @@ function ServerDataTableView<TData extends object>({
 
       <DataTable
         columnOrder={preferences.columnOrder}
-        columnResizeMode="onEnd"
         columnSizing={preferences.columnSizing}
         columnVisibility={preferences.columnVisibility}
         columns={columns}
@@ -206,6 +208,13 @@ function ServerDataTableView<TData extends object>({
         tableOptions={TABLE_OPTIONS}
         {...tableState}
       >
+        {storageKey === null ? null : (
+          <PersistTableViewPreferences
+            preferences={preferences}
+            state={state}
+            storageKey={storageKey}
+          />
+        )}
         <DataTableToolbar>
           {toolbar ?? (
             <>

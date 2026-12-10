@@ -83,12 +83,12 @@ export interface DataTableColumnMeta {
    * Friendly label shown in the column visibility menu (`DataTableViewOptions`).
    */
   label?: string | ((labels: DataTableLabels) => string);
-  /** A selection, expansion or row-action column outside the editable data columns. */
+  /** A tool column that stays anchored even when it can be hidden. */
   toolColumn?: boolean;
 }
 
-export function isDataTableToolColumn(id: string, meta?: DataTableColumnMeta): boolean {
-  return meta?.toolColumn === true || id === "select" || id === "expand" || id === "actions";
+export function isDataTableToolColumn(meta?: DataTableColumnMeta): boolean {
+  return meta?.toolColumn === true;
 }
 
 /**

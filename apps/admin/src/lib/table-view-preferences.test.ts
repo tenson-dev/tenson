@@ -179,6 +179,17 @@ describe("column sizing reconciliation", () => {
       reconcileTableViewPreferences({ ...stored, columnSizing: {} }, columns).columnSizing,
     ).toEqual({});
   });
+
+  it("does not retain overrides that resolve to the current default width", () => {
+    const columns = describeTableViewColumns([
+      { id: "name", size: 220 },
+      { id: "department", minSize: 200 },
+      { id: "email" },
+    ]);
+    const stored = { ...preferences, columnSizing: { name: 220, department: 100, email: 150 } };
+
+    expect(reconcileTableViewPreferences(stored, columns).columnSizing).toEqual({});
+  });
 });
 
 describe("column visibility reconciliation", () => {
@@ -194,7 +205,7 @@ describe("column visibility reconciliation", () => {
     createActionsColumn({ actions: [], enableHiding: true, id: "manage" }),
   ];
 
-  it("drops unknown column IDs and protects tools and non-hideable columns", () => {
+  it("preserves explicit tool visibility while dropping unknown and non-hideable column IDs", () => {
     const stored = {
       ...preferences,
       columnVisibility: {
@@ -205,9 +216,11 @@ describe("column visibility reconciliation", () => {
         profile_email: false,
       },
     };
-    expect(reconcileTableViewPreferences(stored, describeTableViewColumns(columns))).toEqual({
-      ...preferences,
-      columnVisibility: { profile_email: false },
+    expect(
+      reconcileTableViewPreferences(stored, describeTableViewColumns(columns)).columnVisibility,
+    ).toEqual({
+      manage: false,
+      profile_email: false,
     });
   });
 
@@ -218,8 +231,9 @@ describe("column visibility reconciliation", () => {
       createActionsColumn({ actions: [] }),
     ];
     expect(
-      reconcileTableViewPreferences(preferences, describeTableViewColumns(singleDataColumn)),
-    ).toEqual({ ...preferences, columnVisibility: {} });
+      reconcileTableViewPreferences(preferences, describeTableViewColumns(singleDataColumn))
+        .columnVisibility,
+    ).toEqual({});
   });
 });
 
@@ -231,7 +245,7 @@ describe("column order reconciliation", () => {
     { accessorKey: "code", enableHiding: false },
     { accessorKey: "phone" },
     { accessorKey: "email" },
-    createActionsColumn({ actions: [], id: "manage" }),
+    createActionsColumn({ actions: [], enableHiding: true, id: "manage" }),
   ];
   const descriptors = describeTableViewColumns(columns);
 
@@ -260,7 +274,59 @@ describe("column order reconciliation", () => {
 
   it("uses declaration order when no custom business column order remains", () => {
     const stored = { ...preferences, columnOrder: ["manage", "retired", "choose"] };
-    expect(reconcileTableViewPreferences(stored, descriptors).columnOrder).toEqual([]);
-    expect(reconcileTableViewPreferences(preferences, descriptors).columnOrder).toEqual([]);
+    const defaultOrder = ["choose", "name", "code", "phone", "email", "manage"];
+    expect(reconcileTableViewPreferences(stored, descriptors).columnOrder).toEqual(defaultOrder);
+    expect(reconcileTableViewPreferences(preferences, descriptors).columnOrder).toEqual(
+      defaultOrder,
+    );
+  });
+
+  it("keeps the existing order when only density was changed before a column was added", () => {
+    const storage = createMemoryStorage();
+    const previousColumns = columns.filter(
+      (column) => !("accessorKey" in column && column.accessorKey === "phone"),
+    );
+    const densityOnly: TableViewPreferences = {
+      density: "compact",
+      columnOrder: [],
+      columnSizing: {},
+      columnVisibility: {},
+    };
+    saveTableViewPreferences(
+      key,
+      reconcileTableViewPreferences(densityOnly, describeTableViewColumns(previousColumns)),
+      storage,
+    );
+
+    const restored = readTableViewPreferences(key, storage);
+    expect(restored?.columnOrder).toEqual(["choose", "name", "code", "email", "manage"]);
+    expect(reconcileTableViewPreferences(restored!, descriptors).columnOrder).toEqual([
+      "choose",
+      "name",
+      "code",
+      "email",
+      "phone",
+      "manage",
+    ]);
+  });
+
+  it("allows data columns with tool-like IDs to be hidden and moved", () => {
+    const columnsWithToolLikeIds = describeTableViewColumns([
+      { id: "actions" },
+      { id: "select" },
+      { id: "expand" },
+      createActionsColumn({ actions: [], id: "manage" }),
+    ]);
+    const restored = reconcileTableViewPreferences(
+      {
+        ...preferences,
+        columnOrder: ["expand", "actions"],
+        columnVisibility: { actions: false, select: false },
+      },
+      columnsWithToolLikeIds,
+    );
+
+    expect(restored.columnOrder).toEqual(["expand", "actions", "select", "manage"]);
+    expect(restored.columnVisibility).toEqual({ actions: false, select: false });
   });
 });
