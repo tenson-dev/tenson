@@ -75,6 +75,7 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
       name: `User ${id}`,
       email: `${id}@example.com`,
       username: id,
+      passwordHash: "unused-test-password-hash",
       deptId,
       createdBy,
     });
