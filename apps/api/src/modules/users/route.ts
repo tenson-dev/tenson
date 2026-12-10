@@ -161,7 +161,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     method: "post",
     path: "/api/users/{id}/reset-password",
     tags: ["Users"],
-    summary: "Reset a User's password via Better Auth server API",
+    summary: "Reset a User's password and revoke their Sessions",
     middleware: runtime.protect({
       permission: PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
       rateTier: "sensitive",

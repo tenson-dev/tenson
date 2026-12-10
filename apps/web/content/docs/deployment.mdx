@@ -63,9 +63,9 @@ server {
 
 ### 1. 双服务 `turbo prune` 多阶段生产镜像
 
-仓库提供经由 `turbo prune --docker` 裁剪依赖后的最小化多阶段生产 Dockerfile：
+API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --docker` 裁剪依赖：
 
-- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db` 与 `apps/api`。Better Auth 随 API 安装。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/api/health` 探针。
+- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db` 与 `apps/api`。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/api/health` 探针。
 - **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@workspace/shared`、`@workspace/api-client` 与 `@workspace/ui`，构建 SSR 和客户端静态产物并剥离隐藏的 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
@@ -80,15 +80,37 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
 ```
 
+#### 旧库迁移与密码恢复
+
+迁移 `0017` 保留 **User**、角色关联与业务数据，并使旧密码、会话和密码重置链接失效。迁移前请为缺少 `username` 的旧记录补齐登录用户名。迁移后通过邮件找回密码，或由恢复访问的管理员重置密码。`pnpm db:seed` 保留已有管理员的密码。
+
+启动新版 API 前，在已有 `.env` 中设置至少 32 个字符的 `AUTH_SECRET`，并确认 `APP_URL` 为浏览器访问的后台地址。若需通过邮件找回管理员密码，请启用本地 SMTP。`MAIL_PROVIDER=none` 时可在另一个终端启动 Mailpit。
+
+```bash
+docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.4
+```
+
+为本地 API 设置以下环境变量：
+
+```dotenv
+MAIL_PROVIDER=smtp
+MAIL_FROM=tanstack-admin@example.com
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_SECURE=false
+```
+
+启动 API 后，在登录页使用旧库中已有管理员的邮箱申请重置密码，从 [Mailpit 收件箱](http://127.0.0.1:8025) 打开邮件链接并设置新密码。
+
 ### 3. 启动生产编排与自动 HTTPS
 
 仓库根目录的 `docker-compose.yml` 与 `docker-compose.prod.yml` 专门面向后台生产服务编排，不耦合 `apps/web`：
 
 1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
 2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`（健康探针 `/api/health`），其余路径转发至 `admin:3000`（健康探针 `/healthz`）。
-3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`（生产环境与密钥轮换期必填，禁止使用 `.env.example` 占位值；密钥轮换时同步配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`）、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码；可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
+3. **必填生产环境变量**。通过 `.env` 或密钥管理系统提供 `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN` 以及 PostgreSQL 和 Redis 密码。使用独立的生产密钥。轮换字段加密密钥时配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`。可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
 
-后台认证经 Caddy 的同源 API 代理转发。使用 `APP_URL` 和 `BETTER_AUTH_URL` 配置认证请求的可信来源，按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
+后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 
 通过 `APP_DEFAULT_TIMEZONE` 配置 API、Admin 首帧和 Worker 使用的部署默认时区，默认 `Asia/Shanghai`。没有请求上下文的 **Scheduled Job** 告警使用 `APP_DEFAULT_LOCALE`，默认 `zh-CN`，并按部署默认时区格式化时间。Cron 调度统一使用 UTC。
 
@@ -122,9 +144,10 @@ pnpm prod:up
 
 ## GitHub Actions CI/CD 质量门禁
 
-仓库内置 `.github/workflows/ci.yml`，在每次 PR 与推送 `main` 时强制按序执行：
+仓库内置 `.github/workflows/ci.yml`，在 PR 与推送 `main` 时使用 Node.js 24 运行质量门禁：
 
 1. **质量门禁（`quality-gates`）**：`pnpm format:check` → 类型感知 `pnpm lint`（含 `oxlint-tsgolint`）→ `pnpm openapi:check`（静态契约零漂移）→ 全仓 `pnpm typecheck` → `pnpm i18n:check` 与词条校验器测试 → `pnpm --filter web build`。
 2. **单元、容器集成与脚手架测试（`unit-and-integration-tests`）**：全仓 `pnpm build` → `pnpm test`（Testcontainers 真实 PostgreSQL 17 / Redis 7 / RustFS，含真实子进程 `SIGTERM` 优雅停机与独立迁移 CLI 验证）→ `pnpm test:scaffold-e2e`（Plop 代码生成开箱编译验证）。
 3. **同域浏览器 E2E 回归（`e2e`）**：拉起 PostgreSQL / Redis / RustFS → 执行 `pnpm db:migrate` 与 `pnpm db:seed` → 启动同域栈运行 Playwright 核心回归与国际化冒烟，失败自动归档 Trace 与报告。
-4. **双服务镜像构建与可选 Sentry SourceMap（`docker-and-release`）**：校验 `pnpm prod:config` → 构建 `api` 与 `admin` 多阶段生产镜像并校验非 root 运行与迁移入口存在 → 主分支配置 Sentry 密钥时按需上传 Release SourceMap。
+4. **双服务镜像构建（`docker-images`）**。质量门禁通过后与集成测试和浏览器测试并行运行，校验 Compose、非 root 运行和独立迁移入口。
+5. **Sentry SourceMap（`sentry-source-maps`）**。主分支已配置 Sentry 密钥且测试与镜像验证通过时，上传 Release SourceMap。

@@ -141,11 +141,11 @@ const TECH_STACK = [
     ),
   },
   {
-    id: "better-auth",
-    name: "Better Auth",
-    tag: "DUAL-PLANE",
+    id: "node-auth",
+    name: "Node.js 24",
+    tag: "ARGON2ID / SESSION",
     layer: "BACKEND",
-    role: "纯 HttpOnly Cookie 会话治理、Redis secondaryStorage 零窗口吊销与模拟登录溯源",
+    role: "使用 node:crypto 原生 Argon2id 校验密码，通过单一 HttpOnly Cookie 与 PostgreSQL 管理会话",
     icon: (
       <svg viewBox="0 0 24 24" className="size-6" fill="none" aria-hidden="true">
         <path
@@ -186,7 +186,7 @@ const TECH_STACK = [
     name: "PostgreSQL 17",
     tag: "LTREE + GIST",
     layer: "DATA",
-    role: "原生 ltree 无限级组织树、GiST 索引、Advisory Lock 无环移动与 jsonb 富文本存储",
+    role: "会话与凭证摘要存储、原生 ltree 组织树、GiST 索引与 jsonb 富文本存储",
     icon: (
       <svg viewBox="0 0 24 24" className="size-6" fill="none" aria-hidden="true">
         <ellipse cx="12" cy="6.2" rx="7.5" ry="2.8" stroke="currentColor" strokeWidth="1.7" />
@@ -208,7 +208,7 @@ const TECH_STACK = [
     name: "Redis 7",
     tag: "CACHE / PUBSUB",
     layer: "DATA",
-    role: "会话存储、权限快照精准失效、分级限流、幂等键锁与多副本 SSE Pub/Sub 总线",
+    role: "Authorization Snapshot、分级限流、请求幂等、BullMQ 队列与 SSE Pub/Sub",
     icon: (
       <svg viewBox="0 0 24 24" className="size-6" fill="none" aria-hidden="true">
         <path

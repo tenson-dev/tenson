@@ -28,7 +28,7 @@
 
 ### 认证、加密与接口安全
 
-- **Hono OpenAPI 认证与 Redis 会话治理**。统一登录、登出、限流与人机验证入口。API 内部使用 Better Auth 管理 `HttpOnly` Cookie **Session**，支持即时吊销与模拟登录。
+- **原生 Cookie Session 与 Argon2id**。Hono OpenAPI 提供登录、登出和密码找回。PostgreSQL 管理 **Session**，支持即时吊销和模拟登录。
 - **字段级加密与盲索引**：敏感字段（如手机号）采用 AES-256-GCM 密文存储，并结合盲索引实现精确检索与脱敏输出。
 - **双层操作审计与防线**：自动记录业务操作 Diff 审计日志，内置 Redis 分级限流与请求幂等防重。
 
@@ -52,8 +52,8 @@ flowchart LR
   Proxy -->|"/"| Admin["apps/admin<br/>TanStack Start :3000"]
   Proxy -->|"/api/*"| Api["apps/api<br/>Hono OpenAPI :3001"]
   Admin -. "openapi-fetch + React Query<br/>(packages/api-client)" .-> Proxy
-  Api --> PG["PostgreSQL 17<br/>ltree / jsonb / Drizzle"]
-  Api --> Redis["Redis 7<br/>Session / Cache / Rate Limit"]
+  Api --> PG["PostgreSQL 17<br/>Session / ltree / Drizzle"]
+  Api --> Redis["Redis 7<br/>Authorization Snapshot / Cache / Rate Limit"]
   Api --> RustFS["RustFS (S3)<br/>Object Storage"]
 ```
 
@@ -62,24 +62,24 @@ flowchart LR
 
 ## 工作区结构
 
-| 路径                  | 端口   | 说明                                                                                     |
-| :-------------------- | :----- | :--------------------------------------------------------------------------------------- |
-| `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                          |
-| `apps/api`            | `3001` | 独立 Hono OpenAPI 认证与业务 API，内置 Better Auth 服务端引擎和 Scalar `/reference` 文档 |
-| `apps/web`            | `3002` | Fumadocs（TanStack Start + MDX）项目官网与中文文档站，支持离线检索与 `/llms.txt`         |
-| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope`、脱敏与 Tiptap AST 校验  |
-| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope    |
-| `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                      |
-| `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                     |
-| `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                    |
-| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0007）                                                  |
-| `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                       |
+| 路径                  | 端口   | 说明                                                                                    |
+| :-------------------- | :----- | :-------------------------------------------------------------------------------------- |
+| `apps/admin`          | `3000` | TanStack Start 企业级后台工作台（通过同源 `/api` 代理访问后端）                         |
+| `apps/api`            | `3001` | 独立 Hono OpenAPI 认证与业务 API，提供原生 **Session** 管理和 Scalar `/reference` 文档  |
+| `apps/web`            | `3002` | Fumadocs（TanStack Start + MDX）项目官网与中文文档站，支持离线检索与 `/llms.txt`        |
+| `packages/shared`     | —      | 跨端共享 Zod v4 校验、错误码、`PERMISSION_CATALOG`、`DataScope`、脱敏与 Tiptap AST 校验 |
+| `packages/db`         | —      | Drizzle ORM Schema、迁移、PostgreSQL `ltree`/`jsonb`、AES-256-GCM 加解密与 Data Scope   |
+| `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
+| `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
+| `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
+| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0011）                                                 |
+| `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
 
 ## 快速开始
 
 ### 环境要求
 
-- **Node.js** `>= 24.10.0`
+- **Node.js** 24 LTS (`>= 24.10.0`)
 - **pnpm** `11.25.0`（推荐通过 Corepack 管理）
 - **Docker**（用于启动 PostgreSQL 17、Redis 7 与 RustFS）
 
@@ -114,7 +114,13 @@ pnpm dev
 | RustFS 控制台               | http://localhost:9001           | 本地 S3 兼容对象存储管理界面 |
 
 > [!NOTE]
-> 默认种子 **Super Admin** 账号：用户名 `admin`，密码 `Admin123!`。
+> 全新数据库的默认 **Super Admin** 登录用户名为 `admin`，密码为 `Admin123!`。
+
+## 升级已有本地数据库
+
+迁移 `0017` 保留已有 **User**、角色关联和业务数据。旧密码、会话与密码重置链接在升级后失效。旧库中缺少 `username` 的记录须在迁移前补齐登录用户名。
+
+启动新版 API 前，在已有 `.env` 中设置至少 32 个字符的 `AUTH_SECRET`，并确认 `APP_URL` 为浏览器访问的后台地址。已有管理员的密码不会被 `pnpm db:seed` 覆盖。需要通过邮件恢复管理员访问时，请启用本地 SMTP（例如 Mailpit），并使用旧库中已有管理员的邮箱申请重置。
 
 ## 常用命令
 
@@ -165,7 +171,7 @@ pnpm prod:down      # 停止生产服务栈
 ```
 
 > [!IMPORTANT]
-> 生产环境启动前，请务必在 `.env` 或部署环境中配置强随机密钥：`BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 以及数据库/Redis 凭据。
+> 生产环境启动前，请务必在 `.env` 或部署环境中配置强随机密钥：`AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 以及数据库/Redis 凭据。
 
 ## 文档与架构决策
 
@@ -174,8 +180,8 @@ pnpm prod:down      # 停止生产服务栈
 - **架构决策记录（ADR）**：
   - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)：独立 API 与 Admin 同源边界
   - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md)：采用 OpenAPI 静态代码生成而非 RPC
-  - [ADR-0003](./docs/adr/0003-dual-plane-better-auth-and-custom-rbac.md)：Better Auth 认证层与自定义 RBAC 双平面设计
   - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md)：`ltree` 组织树与应用层 Data Scope
   - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md)：代码归属的权限目录与静态路由
   - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)：单租户优先与多租户版本演进路线
   - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md)：Fumadocs 官网与文档站方案
+  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md)：原生 Cookie Session 与 Argon2id

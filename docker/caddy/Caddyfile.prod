@@ -8,7 +8,7 @@
 		}
 	}
 
-	# 2. Better Auth, business API, and Scalar OpenAPI docs -> standalone Hono API
+	# 2. Cookie Session authentication, business API, and Scalar docs -> standalone Hono API
 	@api path /api/* /doc /reference /reference/*
 	handle @api {
 		encode zstd gzip

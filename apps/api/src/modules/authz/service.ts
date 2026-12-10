@@ -436,8 +436,8 @@ export async function assertRoleGovernableByActor(
 
 /**
  * Manages per-User Authorization Snapshots in Redis (`authz:user:{userId}`) and transactional
- * governance boundaries, strictly decoupled from Better Auth Sessions so Role/Department/Permission
- * mutations invalidate authorization immediately post-commit without ending Sessions (ADR-0003).
+ * governance boundaries. Role, Department, and Permission changes invalidate the
+ * Authorization Snapshot after commit because active Sessions do not carry authorization state.
  */
 export function createAuthzService(db: Database, redis: Redis) {
   const snapshotCache = createRedisJsonCache<AuthzSnapshot>({

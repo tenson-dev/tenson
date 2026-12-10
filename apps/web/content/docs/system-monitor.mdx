@@ -9,33 +9,32 @@ status: updated
 
 ## 在线用户（Session）监控与防提权强退
 
-在线用户监控（`/monitor/online`）围绕活跃 Better Auth **Session** 提供分页检索与即时强退能力，并完全服从平台五级 **Data Scope** 与防提权体系：
+在线用户监控（`/monitor/online`）基于 PostgreSQL 中的活跃 **Session** 提供分页检索与即时强退能力，并完全服从平台五级 **Data Scope** 与防提权体系：
 
 | 接口                                             | 所需 Permission         | 说明                                                                                               |
 | ------------------------------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------- |
 | `GET /api/monitor/online`                        | `monitor:online:list`   | 分页查看活跃会话，支持关键字（用户名/姓名/邮箱/IP）、**Department** `ltree` 子树与仅看模拟登录筛选 |
-| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | 强制下线指定单个活跃 **Session**，立即吊销 Redis/PG 会话并向该会话推送 `session.revoked`           |
-| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | 强制下线目标 **User** 全部活跃会话（含其作为操作人发起的 **Impersonation** 会话）并推送 SSE 通知   |
+| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | 强制下线指定单个活跃 **Session**，在 PostgreSQL 撤销会话并推送 `session.revoked`                   |
+| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | 强制下线目标 **User** 全部活跃会话（含关联的 **Impersonation** 会话）并推送 SSE 通知               |
 
-1. **零敏感令牌暴露**：列表与详情 DTO 严格仅输出 `sessionId`、用户标识、部门、IP、User-Agent、模拟人信息与过期时间，绝不返回原始 `session.token`。
+1. **显式会话字段**。监控接口仅返回会话 ID、用户标识、部门、IP、User-Agent、操作者与过期时间。
 2. **统一 Data Scope 与四步防提权**：强退操作统一经过 `authz/service.ts` 的 `verifyTargetUserGovernable` 四步校验（存在性 -> Data Scope -> 权威 **Authorization Snapshot** -> 防提权），禁止强退自身、禁止非 **Super Admin** 强退 **Super Admin** 或高权 **Impersonation** 会话。
 
 ## 非阻塞 Redis 缓存监控与受控命名空间
 
 缓存监控（`/monitor/cache`）提供 Redis 运行指标概览、受控命名空间游标浏览、脱敏键值查看与非阻塞清理能力。`apps/api/src/lib/redis-namespaces.ts` 作为全后端唯一的命名空间注册表，集中收敛前缀、敏感策略与句柄规则：
 
-| 命名空间 ID   | 键前缀        | 敏感标记 | 安全与脱敏策略                                                                                  |
-| ------------- | ------------- | -------- | ----------------------------------------------------------------------------------------------- |
-| `authz`       | `authz:user:` | 否       | **Authorization Snapshot** 缓存，JSON 格式化展示                                                |
-| `dict`        | `dict:type:`  | 否       | 启用态 **Dictionary Item** 按字典编码缓存                                                       |
-| `config`      | `config:key:` | 动态判定 | 命中 `isSensitiveKey` 的 **System Config** 自动遮蔽 `configValue` 与明文标量                    |
-| `rateLimit`   | `rl:`         | 否       | API 分级限流固定窗口计数器                                                                      |
-| `idempotency` | `idemp:`      | 是       | 强制脱敏并二次解析嵌套 JSON `body` 字符串，非 JSON 响应体 fail-closed 遮蔽                      |
-| `auth`        | `ba:`         | 是       | Better Auth 二级缓存；键名掩码展示、值强制脱敏，且所有查看/删除必须通过 AES-256-GCM `ref:` 句柄 |
-| `bull`        | `bull:`       | 否       | BullMQ 调度队列元数据；标记为只读受保护，允许只读 `SCAN` 巡检但禁止经缓存监控 `UNLINK` 清理     |
+| 命名空间 ID   | 键前缀        | 敏感标记 | 安全与脱敏策略                                                                              |
+| ------------- | ------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `authz`       | `authz:user:` | 否       | **Authorization Snapshot** 缓存，JSON 格式化展示                                            |
+| `dict`        | `dict:type:`  | 否       | 启用态 **Dictionary Item** 按字典编码缓存                                                   |
+| `config`      | `config:key:` | 动态判定 | 命中 `isSensitiveKey` 的 **System Config** 自动遮蔽 `configValue` 与明文标量                |
+| `rateLimit`   | `rl:`         | 否       | API 分级限流固定窗口计数器                                                                  |
+| `idempotency` | `idemp:`      | 是       | 强制脱敏并二次解析嵌套 JSON `body` 字符串，非 JSON 响应体 fail-closed 遮蔽                  |
+| `bull`        | `bull:`       | 否       | BullMQ 调度队列元数据；标记为只读受保护，允许只读 `SCAN` 巡检但禁止经缓存监控 `UNLINK` 清理 |
 
 - **原生流式迭代与非阻塞删除**：列表与聚合键基于 `ioredis` 原生 `scanStream`、`hscan`、`sscan` 实现，单键删除与命名空间清空统一使用非阻塞 `UNLINK`，严禁 `KEYS *`。
-- **白名单与不透明句柄校验**：`auth` 命名空间拒绝直接传入原始 `ba:<token>`，只接受服务端签发的 AES-256-GCM 句柄 `ref:<ciphertext>`，防止浏览缓存时窃取会话凭证。
+- **命名空间白名单**。查看和清理仅适用于注册的 Redis 键。命名空间要求不透明句柄时，服务端按登记策略验证 `ref:` 句柄。
 
 ## 服务器监控与按需 ECharts 仪表盘
 

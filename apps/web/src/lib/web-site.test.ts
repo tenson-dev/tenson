@@ -49,14 +49,7 @@ describe("apps/web architecture boundaries (ADR-0001 / ADR-0007)", () => {
     expect(pkg.name).toBe("web");
 
     const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
-    for (const forbidden of [
-      "@workspace/db",
-      "@workspace/auth",
-      "better-auth",
-      "@workspace/ui",
-      "pg",
-      "ioredis",
-    ]) {
+    for (const forbidden of ["@workspace/db", "@workspace/ui", "pg", "ioredis"]) {
       expect(allDeps).not.toHaveProperty(forbidden);
     }
   });
@@ -64,8 +57,6 @@ describe("apps/web architecture boundaries (ADR-0001 / ADR-0007)", () => {
   it("never imports backend/database/admin-ui modules or template placeholder GitHub links", () => {
     const forbiddenPatterns = [
       /(?:from|import\s*\()\s*["']@workspace\/db(?:\/[^"']*)?["']/,
-      /(?:from|import\s*\()\s*["']@workspace\/auth(?:\/[^"']*)?["']/,
-      /(?:from|import\s*\()\s*["']better-auth(?:\/[^"']*)?["']/,
       /(?:from|import\s*\()\s*["']@workspace\/ui(?:\/[^"']*)?["']/,
       /(?:from|import\s*\()\s*["']pg["']/,
       /(?:from|import\s*\()\s*["']ioredis["']/,
@@ -258,7 +249,7 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     expect(homeHtml).toContain(localAdminUrl);
     expect(homeHtml).toContain(localApiReferenceUrl);
     expect(homeHtml).toContain("Hono OpenAPI 认证与业务入口");
-    expect(homeHtml).not.toContain("@workspace/auth");
+    expect(homeHtml).toContain("原生 Cookie Session");
 
     const docsHomeHtml = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "docs/index.html"), "utf8");
     expect(docsHomeHtml).toContain("跳至正文");

@@ -3881,7 +3881,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset a User's password via Better Auth server API */
+        /** Reset a User's password and revoke their Sessions */
         post: {
             parameters: {
                 query?: never;
