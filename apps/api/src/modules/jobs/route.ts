@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
@@ -33,10 +33,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     summary: "List allowlisted Scheduled Job handlers and payload schemas",
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
     responses: {
-      200: {
-        description: "Allowlisted Scheduled Job handlers",
-        content: { "application/json": { schema: listJobHandlersResponseSchema } },
-      },
+      200: jsonResponse("Allowlisted Scheduled Job handlers", listJobHandlersResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -49,10 +46,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
     request: { query: cronPreviewQuerySchema },
     responses: {
-      200: {
-        description: "Cron validation and upcoming schedule preview",
-        content: { "application/json": { schema: cronPreviewResponseSchema } },
-      },
+      200: jsonResponse("Cron validation and upcoming schedule preview", cronPreviewResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -65,10 +59,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
     request: { query: listScheduledJobsQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Scheduled Jobs",
-        content: { "application/json": { schema: listScheduledJobsResponseSchema } },
-      },
+      200: jsonResponse("Paginated Scheduled Jobs", listScheduledJobsResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -83,16 +74,10 @@ export function createJobsRoute(runtime: ApiRuntime) {
       audit: "monitor:job:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createScheduledJobBodySchema } },
-      },
+      body: requiredJsonBody(createScheduledJobBodySchema),
     },
     responses: {
-      201: {
-        description: "Created Scheduled Job",
-        content: { "application/json": { schema: scheduledJobItemSchema } },
-      },
+      201: jsonResponse("Created Scheduled Job", scheduledJobItemSchema),
       ...errorResponses(400, 401, 403, 409),
     },
   });
@@ -108,16 +93,10 @@ export function createJobsRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: jobIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateScheduledJobBodySchema } },
-      },
+      body: requiredJsonBody(updateScheduledJobBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Scheduled Job",
-        content: { "application/json": { schema: scheduledJobItemSchema } },
-      },
+      200: jsonResponse("Updated Scheduled Job", scheduledJobItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -133,16 +112,10 @@ export function createJobsRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: jobIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: toggleScheduledJobStatusBodySchema } },
-      },
+      body: requiredJsonBody(toggleScheduledJobStatusBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Scheduled Job status",
-        content: { "application/json": { schema: scheduledJobItemSchema } },
-      },
+      200: jsonResponse("Updated Scheduled Job status", scheduledJobItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -159,10 +132,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     }),
     request: { params: jobIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted Scheduled Job",
-        content: { "application/json": { schema: deleteScheduledJobResponseSchema } },
-      },
+      200: jsonResponse("Deleted Scheduled Job", deleteScheduledJobResponseSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -179,10 +149,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     }),
     request: { params: jobIdParamSchema },
     responses: {
-      202: {
-        description: "Manual execution job enqueued",
-        content: { "application/json": { schema: triggerJobRunResponseSchema } },
-      },
+      202: jsonResponse("Manual execution job enqueued", triggerJobRunResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -195,10 +162,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
     request: { query: listJobLogsQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Scheduled Job execution logs",
-        content: { "application/json": { schema: listJobLogsResponseSchema } },
-      },
+      200: jsonResponse("Paginated Scheduled Job execution logs", listJobLogsResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -211,10 +175,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
     request: { params: jobLogIdParamSchema },
     responses: {
-      200: {
-        description: "Scheduled Job execution log detail",
-        content: { "application/json": { schema: jobLogDetailSchema } },
-      },
+      200: jsonResponse("Scheduled Job execution log detail", jobLogDetailSchema),
       ...errorResponses(401, 403, 404),
     },
   });

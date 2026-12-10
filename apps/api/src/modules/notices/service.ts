@@ -79,7 +79,30 @@ export interface UpdateNoticeInput {
   content?: RichTextDoc;
 }
 
+function noticeReadBy(userId: string) {
+  return and(
+    eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
+    eq(schema.sysNoticeReads.userId, userId),
+  );
+}
+
 export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
+  function selectInbox(userId: string) {
+    return db
+      .select({
+        id: schema.sysNotices.id,
+        title: schema.sysNotices.title,
+        noticeType: schema.sysNotices.noticeType,
+        content: schema.sysNotices.content,
+        publishedAt: schema.sysNotices.publishedAt,
+        createdByName: schema.user.name,
+        readAt: schema.sysNoticeReads.readAt,
+      })
+      .from(schema.sysNotices)
+      .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
+      .leftJoin(schema.sysNoticeReads, noticeReadBy(userId));
+  }
+
   async function countUnreadPublished(
     userId: string,
     executor: Pick<Database, "select"> = db,
@@ -87,13 +110,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     const [result] = await executor
       .select({ total: count() })
       .from(schema.sysNotices)
-      .leftJoin(
-        schema.sysNoticeReads,
-        and(
-          eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
-          eq(schema.sysNoticeReads.userId, userId),
-        ),
-      )
+      .leftJoin(schema.sysNoticeReads, noticeReadBy(userId))
       .where(
         and(
           eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
@@ -443,34 +460,10 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         db
           .select({ total: count() })
           .from(schema.sysNotices)
-          .leftJoin(
-            schema.sysNoticeReads,
-            and(
-              eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
-              eq(schema.sysNoticeReads.userId, userId),
-            ),
-          )
+          .leftJoin(schema.sysNoticeReads, noticeReadBy(userId))
           .where(whereClause),
         countUnreadPublished(userId),
-        db
-          .select({
-            id: schema.sysNotices.id,
-            title: schema.sysNotices.title,
-            noticeType: schema.sysNotices.noticeType,
-            content: schema.sysNotices.content,
-            publishedAt: schema.sysNotices.publishedAt,
-            createdByName: schema.user.name,
-            readAt: schema.sysNoticeReads.readAt,
-          })
-          .from(schema.sysNotices)
-          .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
-          .leftJoin(
-            schema.sysNoticeReads,
-            and(
-              eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
-              eq(schema.sysNoticeReads.userId, userId),
-            ),
-          )
+        selectInbox(userId)
           .where(whereClause)
           .orderBy(desc(schema.sysNotices.publishedAt), desc(schema.sysNotices.id))
           .limit(input.pageSize)
@@ -498,25 +491,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     },
 
     async getInboxById(userId: string, id: number): Promise<NoticeInboxDetailDto> {
-      const [row] = await db
-        .select({
-          id: schema.sysNotices.id,
-          title: schema.sysNotices.title,
-          noticeType: schema.sysNotices.noticeType,
-          content: schema.sysNotices.content,
-          publishedAt: schema.sysNotices.publishedAt,
-          createdByName: schema.user.name,
-          readAt: schema.sysNoticeReads.readAt,
-        })
-        .from(schema.sysNotices)
-        .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
-        .leftJoin(
-          schema.sysNoticeReads,
-          and(
-            eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
-            eq(schema.sysNoticeReads.userId, userId),
-          ),
-        )
+      const [row] = await selectInbox(userId)
         .where(
           and(
             eq(schema.sysNotices.id, id),

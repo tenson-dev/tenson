@@ -2,7 +2,7 @@ import { createRoute } from "@hono/zod-openapi";
 import { checkDatabaseHealth, type DbPool } from "@workspace/db";
 import type { Redis } from "ioredis";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { checkRedisHealth } from "../../lib/redis";
 import { healthResponseSchema } from "./schema";
 
@@ -18,22 +18,11 @@ const getHealthRoute = createRoute({
   tags: ["System"],
   summary: "Check API, PostgreSQL, and Redis health",
   responses: {
-    200: {
-      description: "Service and dependencies are healthy",
-      content: {
-        "application/json": {
-          schema: healthResponseSchema,
-        },
-      },
-    },
-    503: {
-      description: "Service is draining or one or more dependencies are degraded",
-      content: {
-        "application/json": {
-          schema: healthResponseSchema,
-        },
-      },
-    },
+    200: jsonResponse("Service and dependencies are healthy", healthResponseSchema),
+    503: jsonResponse(
+      "Service is draining or one or more dependencies are degraded",
+      healthResponseSchema,
+    ),
   },
 });
 

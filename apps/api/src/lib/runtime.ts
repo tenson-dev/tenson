@@ -25,7 +25,7 @@ import {
 } from "../modules/sessions/service";
 import type { FileStorageService, ObjectStorageClient } from "../modules/storage";
 import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
-import { apiErrorResponseSchema, type AppBindings } from "./openapi";
+import { apiErrorResponseSchema, type AppBindings, jsonResponse } from "./openapi";
 
 export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
 
@@ -39,10 +39,7 @@ const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   503: "Service unavailable",
 };
 
-type ErrorResponseEntry = {
-  description: string;
-  content: { "application/json": { schema: typeof apiErrorResponseSchema } };
-};
+type ErrorResponseEntry = ReturnType<typeof jsonResponse<typeof apiErrorResponseSchema>>;
 
 /**
  * Generates typed OpenAPI error response entries for standard 4xx status codes so routes do not
@@ -53,10 +50,10 @@ export function errorResponses<const T extends readonly ApiErrorStatus[]>(
 ): Record<T[number], ErrorResponseEntry> {
   const entries = {} as Record<T[number], ErrorResponseEntry>;
   for (const status of statuses) {
-    entries[status as T[number]] = {
-      description: STANDARD_ERROR_DESCRIPTIONS[status],
-      content: { "application/json": { schema: apiErrorResponseSchema } },
-    };
+    entries[status as T[number]] = jsonResponse(
+      STANDARD_ERROR_DESCRIPTIONS[status],
+      apiErrorResponseSchema,
+    );
   }
   return entries;
 }

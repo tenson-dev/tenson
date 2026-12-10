@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import {
   auditLogDetailSchema,
@@ -25,10 +25,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.LOG_AUDIT_LIST }),
     request: { query: listAuditLogsQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Audit Logs",
-        content: { "application/json": { schema: listAuditLogsResponseSchema } },
-      },
+      200: jsonResponse("Paginated Audit Logs", listAuditLogsResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });
@@ -41,10 +38,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.LOG_AUDIT_LIST }),
     request: { params: auditLogIdParamSchema },
     responses: {
-      200: {
-        description: "Audit Log detail",
-        content: { "application/json": { schema: auditLogDetailSchema } },
-      },
+      200: jsonResponse("Audit Log detail", auditLogDetailSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -57,10 +51,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.LOG_LOGIN_LIST }),
     request: { query: listLoginLogsQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Login Logs",
-        content: { "application/json": { schema: listLoginLogsResponseSchema } },
-      },
+      200: jsonResponse("Paginated Login Logs", listLoginLogsResponseSchema),
       ...errorResponses(400, 401, 403),
     },
   });

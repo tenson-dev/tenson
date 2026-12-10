@@ -9,8 +9,7 @@ import {
 } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
+import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   SegmentedControl,
@@ -27,9 +26,9 @@ import {
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { FormDialog } from "../form-dialog";
+import { TextFormField } from "../text-form-field";
 
 export type RoleItem = ApiComponents["schemas"]["RoleItem"];
 export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
@@ -196,54 +195,28 @@ function RoleFormDialogBody({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="code">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="role-code" required>
-                  角色编码
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  disabled={Boolean(editingRole)}
-                  id="role-code"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：dept_manager"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="角色编码"
+              required
+              disabled={Boolean(editingRole)}
+              id="role-code"
+              placeholder="例如：dept_manager"
+            />
+          )}
         </form.Field>
 
         <form.Field name="name">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="role-name" required>
-                  角色名称
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="role-name"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：部门经理"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="角色名称"
+              required
+              id="role-name"
+              placeholder="例如：部门经理"
+            />
+          )}
         </form.Field>
       </div>
 

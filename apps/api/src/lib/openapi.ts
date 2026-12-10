@@ -1,20 +1,20 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { type AuthzSnapshot, ERROR_CODE_VALUES, ERROR_CODES } from "@workspace/shared";
-import type { ErrorResponse } from "@workspace/shared";
+import { type AuthzSnapshot, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import type { Context } from "hono";
 
 import type { CurrentSessionDto } from "../modules/sessions/schema";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./client-ip";
 
-export const apiErrorResponseSchema = z
-  .object({
-    code: z.enum(ERROR_CODE_VALUES),
-    message: z.string(),
-    requestId: z.string().optional(),
-    details: z.unknown().optional(),
-  })
-  .openapi("ErrorResponse") satisfies z.ZodType<ErrorResponse>;
+export const apiErrorResponseSchema = z.object(errorResponseSchema.shape).openapi("ErrorResponse");
+
+export function jsonResponse<Schema extends z.ZodType>(description: string, schema: Schema) {
+  return { description, content: { "application/json": { schema } } };
+}
+
+export function requiredJsonBody<Schema extends z.ZodType>(schema: Schema) {
+  return { required: true, content: { "application/json": { schema } } } as const;
+}
 
 export interface AppBindings {
   Variables: {

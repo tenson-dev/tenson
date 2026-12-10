@@ -59,6 +59,21 @@ export interface RawUserRecord {
   readonly updatedAt: Date;
 }
 
+const userListFields = {
+  id: schema.user.id,
+  username: schema.user.username,
+  name: schema.user.name,
+  email: schema.user.email,
+  phoneEncrypted: schema.user.phoneEncrypted,
+  deptId: schema.user.deptId,
+  deptName: schema.sysDepartments.name,
+  banned: schema.user.banned,
+  banReason: schema.user.banReason,
+  createdBy: schema.user.createdBy,
+  createdAt: schema.user.createdAt,
+  updatedAt: schema.user.updatedAt,
+};
+
 /**
  * Read-only User query & export batching repository decoupled from Session writes so both
  * HTTP User routes and background Export Job definitions share identical Data Scope filtering,
@@ -66,6 +81,13 @@ export interface RawUserRecord {
  */
 export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCryptoKeyRing) {
   const phoneField = createUserPhoneField(fieldCryptoKeyRing);
+
+  function selectUsers() {
+    return db
+      .select(userListFields)
+      .from(schema.user)
+      .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id));
+  }
 
   async function hydrateUsers(
     rows: readonly RawUserRecord[],
@@ -123,19 +145,8 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       : undefined;
     const baseQuery = source
       .select({
-        id: schema.user.id,
-        username: schema.user.username,
-        name: schema.user.name,
-        email: schema.user.email,
-        phoneEncrypted: schema.user.phoneEncrypted,
-        deptId: schema.user.deptId,
-        deptName: schema.sysDepartments.name,
+        ...userListFields,
         deptPath: schema.sysDepartments.path,
-        banned: schema.user.banned,
-        banReason: schema.user.banReason,
-        createdBy: schema.user.createdBy,
-        createdAt: schema.user.createdAt,
-        updatedAt: schema.user.updatedAt,
         inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
       })
       .from(schema.user)
@@ -232,23 +243,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
       const [totalResult, rows] = await Promise.all([
         db.select({ total: count() }).from(schema.user).where(whereClause),
-        db
-          .select({
-            id: schema.user.id,
-            username: schema.user.username,
-            name: schema.user.name,
-            email: schema.user.email,
-            phoneEncrypted: schema.user.phoneEncrypted,
-            deptId: schema.user.deptId,
-            deptName: schema.sysDepartments.name,
-            banned: schema.user.banned,
-            banReason: schema.user.banReason,
-            createdBy: schema.user.createdBy,
-            createdAt: schema.user.createdAt,
-            updatedAt: schema.user.updatedAt,
-          })
-          .from(schema.user)
-          .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+        selectUsers()
           .where(whereClause)
           .orderBy(orderExpr, asc(schema.user.id))
           .limit(input.pageSize)
@@ -295,23 +290,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       let offset = 0;
 
       const fetchBatch = async (batchWhere: SQL | undefined, batchOffset: number | null) => {
-        const query = db
-          .select({
-            id: schema.user.id,
-            username: schema.user.username,
-            name: schema.user.name,
-            email: schema.user.email,
-            phoneEncrypted: schema.user.phoneEncrypted,
-            deptId: schema.user.deptId,
-            deptName: schema.sysDepartments.name,
-            banned: schema.user.banned,
-            banReason: schema.user.banReason,
-            createdBy: schema.user.createdBy,
-            createdAt: schema.user.createdAt,
-            updatedAt: schema.user.updatedAt,
-          })
-          .from(schema.user)
-          .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+        const query = selectUsers()
           .where(batchWhere)
           .orderBy(orderExpr, asc(schema.user.id))
           .limit(batchSize);

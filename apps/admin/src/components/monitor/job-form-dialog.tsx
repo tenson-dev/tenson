@@ -35,6 +35,7 @@ import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 import { FormDialog } from "../form-dialog";
+import { TextFormField } from "../text-form-field";
 import {
   buildJobFormInitialValues,
   buildJobSubmitBody,
@@ -223,57 +224,33 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field name="name">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel className="text-xs" htmlFor="job-name" required>
-                  任务名称
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  className="text-xs"
-                  id="job-name"
-                  maxLength={100}
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如 系统依赖健康巡检"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="任务名称"
+              labelClassName="text-xs"
+              required
+              className="text-xs"
+              id="job-name"
+              maxLength={100}
+              placeholder="例如 系统依赖健康巡检"
+            />
+          )}
         </form.Field>
 
         <form.Field name="jobGroup">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel className="text-xs" htmlFor="job-group" required>
-                  任务分组
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  className="font-mono text-xs"
-                  id="job-group"
-                  maxLength={50}
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="default"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="任务分组"
+              labelClassName="text-xs"
+              required
+              className="font-mono text-xs"
+              id="job-group"
+              maxLength={50}
+              placeholder="default"
+            />
+          )}
         </form.Field>
       </div>
 
@@ -493,30 +470,18 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
       </div>
 
       <form.Field name="remark">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="job-remark">
-                备注说明
-              </FieldLabel>
-              <Textarea
-                aria-invalid={invalid || undefined}
-                className="min-h-16 p-2.5 text-xs"
-                id="job-remark"
-                maxLength={500}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="补充任务用途、值班注意事项等"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="备注说明"
+            labelClassName="text-xs"
+            control={Textarea}
+            className="min-h-16 p-2.5 text-xs"
+            id="job-remark"
+            maxLength={500}
+            placeholder="补充任务用途、值班注意事项等"
+          />
+        )}
       </form.Field>
     </FormDialog>
   );

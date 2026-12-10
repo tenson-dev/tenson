@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 
 import { DomainError } from "../../lib/errors";
-import { appendSetCookies, createOpenAPIApp } from "../../lib/openapi";
+import { appendSetCookies, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext } from "../../middlewares/auth";
@@ -21,14 +21,10 @@ export function createSessionsRoute(runtime: ApiRuntime) {
       audit: "system:session:stop-impersonating",
     }),
     responses: {
-      200: {
-        description: "Impersonation stopped and original Session restored",
-        content: {
-          "application/json": {
-            schema: currentSessionResponseSchema,
-          },
-        },
-      },
+      200: jsonResponse(
+        "Impersonation stopped and original Session restored",
+        currentSessionResponseSchema,
+      ),
       ...errorResponses(400, 401, 403),
     },
   });

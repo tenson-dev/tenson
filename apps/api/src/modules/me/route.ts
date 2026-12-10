@@ -1,6 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { toAuthzMeResponseDto } from "../authz/schema";
@@ -16,14 +16,10 @@ export function createMeRoute(runtime: ApiRuntime) {
     summary: "Get current authenticated User, Session, and Authorization Snapshot",
     middleware: runtime.protect(),
     responses: {
-      200: {
-        description: "Authenticated User, Session, and effective Authorization Snapshot",
-        content: {
-          "application/json": {
-            schema: meResponseSchema,
-          },
-        },
-      },
+      200: jsonResponse(
+        "Authenticated User, Session, and effective Authorization Snapshot",
+        meResponseSchema,
+      ),
       ...errorResponses(401, 403),
     },
   });

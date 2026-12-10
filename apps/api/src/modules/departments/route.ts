@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
@@ -39,10 +39,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: DEPARTMENT_TREE_READ_PERMISSIONS, mode: "ANY" }),
     request: { query: departmentListQuerySchema },
     responses: {
-      200: {
-        description: "Department list",
-        content: { "application/json": { schema: departmentListResponseSchema } },
-      },
+      200: jsonResponse("Department list", departmentListResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -57,16 +54,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       audit: "system:dept:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createDepartmentBodySchema } },
-      },
+      body: requiredJsonBody(createDepartmentBodySchema),
     },
     responses: {
-      201: {
-        description: "Created Department",
-        content: { "application/json": { schema: departmentItemSchema } },
-      },
+      201: jsonResponse("Created Department", departmentItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -82,16 +73,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: departmentIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateDepartmentBodySchema } },
-      },
+      body: requiredJsonBody(updateDepartmentBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Department",
-        content: { "application/json": { schema: departmentItemSchema } },
-      },
+      200: jsonResponse("Updated Department", departmentItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -107,16 +92,10 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: departmentIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: moveDepartmentBodySchema } },
-      },
+      body: requiredJsonBody(moveDepartmentBodySchema),
     },
     responses: {
-      200: {
-        description: "Moved Department",
-        content: { "application/json": { schema: departmentItemSchema } },
-      },
+      200: jsonResponse("Moved Department", departmentItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -132,10 +111,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     }),
     request: { params: departmentIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted Department",
-        content: { "application/json": { schema: deleteDepartmentResponseSchema } },
-      },
+      200: jsonResponse("Deleted Department", deleteDepartmentResponseSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
