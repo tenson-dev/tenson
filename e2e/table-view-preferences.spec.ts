@@ -34,7 +34,7 @@ function observePageErrors(page: Page) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error" || /hydrat|server.rendered/i.test(message.text())) {
-      errors.push(message.text());
+      errors.push(message.location().url + " " + message.text());
     }
   });
   return errors;
@@ -46,6 +46,8 @@ async function signIn(page: Page, credentials = superAdmin) {
 }
 
 async function signOut(page: Page) {
+  // The outgoing document would otherwise keep making API requests after its Session expires.
+  await page.goto("about:blank");
   await expect(await page.request.post("/api/auth/sign-out")).toBeOK();
 }
 
@@ -282,6 +284,7 @@ test.describe("表格视图偏好", () => {
     const savedViews = await readStoredViews(page);
     expect(Object.keys(savedViews)).toHaveLength(2);
 
+    await page.goto("about:blank");
     const started = await page.request.post(
       "/api/users/" + encodeURIComponent(target.id) + "/impersonate",
     );
