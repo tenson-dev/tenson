@@ -77,6 +77,7 @@ export function NoticeFormDialog(props: NoticeFormDialogProps) {
 }
 
 function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogProps) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const form = useForm({
@@ -100,8 +101,8 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
               body,
             }),
           {
-            fallbackError: "更新通知公告失败",
-            successMessage: "通知公告已保存",
+            fallbackError: tSystem("notices.updateFailed"),
+            successMessage: tSystem("notices.updated"),
             invalidateKeys: INVALIDATE_SCOPES.notices,
             onSuccess: () => onOpenChange(false),
           },
@@ -115,8 +116,8 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
             body,
           }),
         {
-          fallbackError: "创建草稿失败",
-          successMessage: "通知公告草稿已创建，确认后可点击「发布」推送给全员",
+          fallbackError: tSystem("notices.draftFailed"),
+          successMessage: tSystem("notices.draftCreated"),
           invalidateKeys: INVALIDATE_SCOPES.notices,
           onSuccess: () => onOpenChange(false),
         },
@@ -127,25 +128,25 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
   return (
     <FormDialog
       contentClassName="sm:max-w-4xl"
-      description="支持标题、列表、粗斜体、链接、代码块与表格；正文以结构化 Tiptap JSON 存储并经服务端严格 AST 白名单校验。"
+      description={tSystem("notices.editorHelp")}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel={editing ? "保存修改" : "保存为草稿"}
-      title={editing ? "编辑通知公告" : "起草通知公告"}
+      submitLabel={editing ? tSystem("common.saveChanges") : tSystem("notices.saveDraft")}
+      title={editing ? tSystem("notices.edit") : tSystem("notices.draft")}
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
         <form.Field name="title">
           {(field) => (
             <TextFormField
               field={field}
-              label="标题"
+              label={tSystem("notices.titleField")}
               labelClassName="text-xs"
               required
               id="notice-title"
               maxLength={200}
-              placeholder="例如：系统本周六凌晨例行维护通知"
+              placeholder={tSystem("notices.titleExample")}
             />
           )}
         </form.Field>
@@ -154,7 +155,7 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
           {(field) => (
             <Field className="gap-1.5">
               <FieldLabel className="text-xs" htmlFor="notice-type">
-                公告类型
+                {tSystem("notices.type")}
               </FieldLabel>
               <DictSelect
                 code={DICT_CODES.NOTICE_TYPE}
@@ -177,13 +178,13 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
               <FieldTitle className="text-xs" required>
-                公告正文
+                {tSystem("notices.content")}
               </FieldTitle>
               <RichTextEditor
                 disabled={action.pending}
-                label="公告正文富文本编辑器"
+                label={tSystem("notices.editorLabel")}
                 onChange={(next) => field.handleChange(next)}
-                placeholder="输入正文，或键入 / 插入内容…"
+                placeholder={tSystem("notices.contentPlaceholder")}
                 value={field.state.value}
               />
               {invalid ? (

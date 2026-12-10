@@ -13,7 +13,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table";
 import { useState } from "react";
-import { useLocale } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -26,6 +26,7 @@ import {
   DictTypeFormDialog,
   type DictTypeItem,
 } from "../../../components/system/dictionary-modals";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -50,10 +51,14 @@ export const Route = createFileRoute("/_dashboard/system/dictionaries")({
     };
   },
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_DICT_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("system.dictionaries.title") }],
+  }),
   component: DictionariesPage,
 });
 
 function DictionariesPage() {
+  const tSystem = useTranslations("system");
   const locale = useLocale();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -97,8 +102,9 @@ function DictionariesPage() {
 
   const handleRefreshCache = async () => {
     await refreshAction.run((api) => api.POST("/api/dictionaries/refresh-cache"), {
-      fallbackError: "刷新字典缓存失败",
-      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条字典缓存`,
+      fallbackError: tSystem("dictionaries.refreshFailed"),
+      successMessage: (data) =>
+        tSystem("dictionaries.refreshed", { count: data?.clearedKeys ?? 0 }),
       invalidateKeys: INVALIDATE_SCOPES.dictionaryLookup,
     });
   };
@@ -117,7 +123,9 @@ function DictionariesPage() {
               type="button"
               variant="outline"
             >
-              {refreshAction.pending ? "刷新中..." : "刷新缓存"}
+              {refreshAction.pending
+                ? tSystem("common.refreshing")
+                : tSystem("common.refreshCache")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_DICT_CREATE}>
@@ -128,13 +136,13 @@ function DictionariesPage() {
               }}
               size="sm"
             >
-              新增字典
+              {tSystem("dictionaries.create")}
             </Button>
           </Can>
         </>
       }
-      description="统一管理系统枚举分类与状态标签，写操作自动刷新缓存并即时生效。"
-      title="数据字典"
+      description={tSystem("dictionaries.description")}
+      title={tSystem("dictionaries.title")}
     >
       <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-3 rounded-xl border bg-card p-4">
@@ -150,30 +158,32 @@ function DictionariesPage() {
             }}
           >
             <Input
-              aria-label="搜索字典名称或编码"
+              aria-label={tSystem("dictionaries.search")}
               className="h-8 flex-1 px-2.5 text-xs md:text-xs"
               defaultValue={keyword}
               name="keyword"
-              placeholder="搜索字典名称或编码..."
+              placeholder={tSystem("dictionaries.searchPlaceholder")}
               type="search"
             />
             <Button size="sm" type="submit" variant="outline">
-              搜索
+              {tSystem("common.search")}
             </Button>
           </form>
 
           <div className="max-h-[560px] space-y-1.5 overflow-y-auto">
             {typesQuery.isPending ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
-                正在加载字典列表...
+                {tSystem("dictionaries.loading")}
               </div>
             ) : typesQuery.isError ? (
               <QueryErrorAlert
-                message="加载字典列表失败，请稍后重试。"
+                message={tSystem("dictionaries.loadFailed")}
                 onRetry={() => void typesQuery.refetch()}
               />
             ) : dictTypes.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">暂无匹配字典</div>
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                {tSystem("dictionaries.noMatches")}
+              </div>
             ) : (
               dictTypes.map((dict) => {
                 const isSelected = selectedType?.id === dict.id;
@@ -210,7 +220,7 @@ function DictionariesPage() {
                       <div className="flex shrink-0 flex-col items-end gap-1">
                         <DictTag code={DICT_CODES.COMMON_STATUS} value={dict.status} />
                         <span className="text-[11px] text-muted-foreground">
-                          {dict.itemCount} 项
+                          {tSystem("dictionaries.itemTotal", { count: dict.itemCount })}
                         </span>
                       </div>
                     </button>
@@ -226,7 +236,7 @@ function DictionariesPage() {
                           type="button"
                           variant="ghost"
                         >
-                          编辑
+                          {tSystem("common.edit")}
                         </Button>
                       </Can>
                       <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
@@ -237,7 +247,7 @@ function DictionariesPage() {
                           type="button"
                           variant="ghost"
                         >
-                          删除
+                          {tSystem("common.delete")}
                         </Button>
                       </Can>
                     </div>
@@ -276,7 +286,7 @@ function DictionariesPage() {
                     size="sm"
                     type="button"
                   >
-                    新增字典项
+                    {tSystem("dictionaries.createItem")}
                   </Button>
                 </Can>
               </div>
@@ -285,13 +295,15 @@ function DictionariesPage() {
                 <Table>
                   <TableHeader className="bg-muted/60 text-xs text-muted-foreground">
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="h-9 px-3.5">显示标签</TableHead>
-                      <TableHead className="h-9 px-3.5">字典值</TableHead>
-                      <TableHead className="h-9 px-3.5">排序</TableHead>
-                      <TableHead className="h-9 px-3.5">默认</TableHead>
-                      <TableHead className="h-9 px-3.5">状态</TableHead>
-                      <TableHead className="h-9 px-3.5">备注</TableHead>
-                      <TableHead className="h-9 px-3.5 text-right">操作</TableHead>
+                      <TableHead className="h-9 px-3.5">{tSystem("dictionaries.label")}</TableHead>
+                      <TableHead className="h-9 px-3.5">{tSystem("dictionaries.value")}</TableHead>
+                      <TableHead className="h-9 px-3.5">{tSystem("common.sort")}</TableHead>
+                      <TableHead className="h-9 px-3.5">{tSystem("common.default")}</TableHead>
+                      <TableHead className="h-9 px-3.5">{tSystem("common.status")}</TableHead>
+                      <TableHead className="h-9 px-3.5">{tSystem("common.notes")}</TableHead>
+                      <TableHead className="h-9 px-3.5 text-right">
+                        {tSystem("common.actions")}
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -301,14 +313,18 @@ function DictionariesPage() {
                           className="px-4 py-10 text-center text-sm text-muted-foreground"
                           colSpan={7}
                         >
-                          正在加载字典项...
+                          {tSystem("dictionaries.loadingItems")}
                         </TableCell>
                       </TableRow>
                     ) : itemsQuery.isError ? (
                       <TableRow>
-                        <TableCell aria-label="加载字典项失败" className="p-4" colSpan={7}>
+                        <TableCell
+                          aria-label={tSystem("dictionaries.itemLoadFailedTitle")}
+                          className="p-4"
+                          colSpan={7}
+                        >
                           <QueryErrorAlert
-                            message="加载字典项失败，请稍后重试。"
+                            message={tSystem("dictionaries.itemLoadFailed")}
                             onRetry={() => void itemsQuery.refetch()}
                           />
                         </TableCell>
@@ -319,7 +335,7 @@ function DictionariesPage() {
                           className="px-4 py-10 text-center text-sm text-muted-foreground"
                           colSpan={7}
                         >
-                          当前字典暂无字典项，点击右上角「新增字典项」添加。
+                          {tSystem("dictionaries.emptyItems")}
                         </TableCell>
                       </TableRow>
                     ) : (
@@ -339,7 +355,7 @@ function DictionariesPage() {
                           <TableCell className="px-3.5 py-2.5 text-xs">
                             {item.isDefault ? (
                               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
-                                默认
+                                {tSystem("common.default")}
                               </span>
                             ) : (
                               <span className="text-muted-foreground">-</span>
@@ -351,12 +367,15 @@ function DictionariesPage() {
                           <TableCell className="px-3.5 py-2.5 text-xs text-muted-foreground">
                             {item.remark ?? "-"}
                           </TableCell>
-                          <TableCell aria-label="字典项操作" className="px-3.5 py-2.5 text-right">
+                          <TableCell
+                            aria-label={tSystem("dictionaries.itemActions")}
+                            className="px-3.5 py-2.5 text-right"
+                          >
                             <DataTableRowActions
                               actions={[
                                 {
                                   id: "edit",
-                                  label: "编辑",
+                                  label: tSystem("common.edit"),
                                   hidden: !canUpdateDict,
                                   onSelect: (target) => {
                                     setEditingItem(target);
@@ -366,7 +385,7 @@ function DictionariesPage() {
                                 { type: "separator" },
                                 {
                                   id: "delete",
-                                  label: "删除",
+                                  label: tSystem("common.delete"),
                                   hidden: !canDeleteDict,
                                   destructive: true,
                                   onSelect: (target) =>
@@ -390,7 +409,7 @@ function DictionariesPage() {
             </>
           ) : (
             <div className="py-16 text-center text-sm text-muted-foreground">
-              请先从左侧选择一个字典，或新建一个字典分类。
+              {tSystem("dictionaries.selectDictionary")}
             </div>
           )}
         </section>
@@ -410,12 +429,17 @@ function DictionariesPage() {
       />
 
       <ConfirmActionDialog
-        confirmText="确认删除"
+        confirmText={tSystem("common.deleteConfirm")}
         controller={deleteConfirm}
         description={(target) =>
           target.kind === "type"
-            ? `确认删除字典「${getDictionaryText(target.target.name, target.target.translations, locale)}」吗？若该字典下仍包含字典项，操作将被拒绝。`
-            : `确认删除字典项「${getDictionaryText(target.target.label, target.target.translations, locale)}（${target.target.value}）」吗？删除后对应缓存将立即失效。`
+            ? tSystem("dictionaries.deleteDescription", {
+                name: getDictionaryText(target.target.name, target.target.translations, locale),
+              })
+            : tSystem("dictionaries.deleteItemDescription", {
+                label: getDictionaryText(target.target.label, target.target.translations, locale),
+                value: target.target.value,
+              })
         }
         onConfirm={(target, run) => {
           if (target.kind === "type") {
@@ -426,8 +450,8 @@ function DictionariesPage() {
                   params: { path: { id: item.id } },
                 }),
               {
-                fallbackError: "删除字典失败",
-                successMessage: `已删除字典「${item.name}」`,
+                fallbackError: tSystem("dictionaries.deleteFailed"),
+                successMessage: tSystem("dictionaries.deleted", { name: item.name }),
                 invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
                 onSuccess: () => {
                   if (search.typeId === item.id) {
@@ -444,13 +468,19 @@ function DictionariesPage() {
                 params: { path: { typeId: target.dictTypeId, itemId: target.target.id } },
               }),
             {
-              fallbackError: "删除字典项失败",
-              successMessage: `已删除字典项「${getDictionaryText(target.target.label, target.target.translations, locale)}」`,
+              fallbackError: tSystem("dictionaries.deleteItemFailed"),
+              successMessage: tSystem("dictionaries.itemDeleted", {
+                label: getDictionaryText(target.target.label, target.target.translations, locale),
+              }),
               invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
             },
           );
         }}
-        title={(target) => (target.kind === "type" ? "删除字典" : "删除字典项")}
+        title={(target) =>
+          target.kind === "type"
+            ? tSystem("dictionaries.delete")
+            : tSystem("dictionaries.deleteItem")
+        }
       />
     </AdminPage>
   );

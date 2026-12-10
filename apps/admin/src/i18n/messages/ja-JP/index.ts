@@ -10,6 +10,7 @@ import realtime from "./realtime";
 import regional from "./regional";
 import shell from "./shell";
 import showcase from "./showcase";
+import system from "./system";
 import transfer from "./transfer";
 import workbench from "./workbench";
 
@@ -25,6 +26,7 @@ export default {
   regional,
   shell,
   showcase,
+  system,
   transfer,
   workbench,
 };
