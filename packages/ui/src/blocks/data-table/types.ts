@@ -64,11 +64,11 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
   getRowCanExpand?: (row: DataTableRow<TData>) => boolean;
   /** Controlled view for the internally managed table. */
   viewState?: DataTableViewState;
-  /** Initial and reset values for density, visibility, order and column widths. */
+  /** Initial and reset view values for the internally managed table. */
   defaultViewState?: Partial<DataTableViewState>;
-  /** Receives the aligned view immediately, including intermediate resize widths. */
+  /** Receives the internally managed view immediately, including intermediate resize widths. */
   onViewStateChange?: (state: DataTableViewState) => void;
-  /** Receives user changes when stable, after dragging ends. Restoring a value does not commit it. */
+  /** Receives stable changes from the internally managed table after dragging ends. */
   onViewStateCommit?: (change: DataTableViewCommit) => void;
   /**
    * Applies alternating subtle background striping to body rows.

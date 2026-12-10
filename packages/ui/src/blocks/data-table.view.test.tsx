@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { DataTable } from "@workspace/ui/blocks/data-table";
+import { DataTable, type DataTableViewState } from "@workspace/ui/blocks/data-table";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +72,47 @@ describe("DataTable view commits", () => {
       ]);
     },
   );
+
+  it("starts a new controlled view change from the view the parent accepted", async () => {
+    const change = vi.fn<(state: DataTableViewState) => void>();
+    const viewState: DataTableViewState = {
+      columnOrder: ["name", "email"],
+      columnSizing: {},
+      columnVisibility: {},
+      density: "default",
+    };
+    await act(async () =>
+      root.render(
+        <DataTable
+          columns={[
+            { accessorKey: "name", header: "Name" },
+            { accessorKey: "email", header: "Email" },
+          ]}
+          data={[{ name: "Ada", email: "ada@example.test" }]}
+          locale="en"
+          viewState={viewState}
+          onViewStateChange={change}
+          showViewOptions
+        />,
+      ),
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click(),
+    );
+    const email = document.querySelector<HTMLLabelElement>('label[title="Email"]')!;
+    await act(async () => {
+      document.getElementById(email.htmlFor)!.click();
+    });
+    expect(change).toHaveBeenLastCalledWith({ ...viewState, columnVisibility: { email: false } });
+
+    const compact = Array.from(document.querySelectorAll<HTMLElement>('[role="radio"]')).find(
+      (element) => element.textContent === "Compact",
+    )!;
+    await act(async () => compact.click());
+
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(change).toHaveBeenLastCalledWith({ ...viewState, density: "compact" });
+  });
 
   it("bounds numerical width changes in the view settings with the same column limits", async () => {
     const commit = vi.fn();

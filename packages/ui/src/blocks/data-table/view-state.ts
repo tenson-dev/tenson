@@ -134,15 +134,21 @@ export function useDataTableViewState<TData extends RowData>(props: DataTablePro
 
   const setSlice = useCallback(
     <K extends keyof DataTableViewState>(key: K, update: Updater<DataTableViewState[K]>) => {
-      const previous = pending.current?.next ?? current;
+      const change = pending.current;
+      const uncontrolled = viewState === undefined;
+      const previous = uncontrolled ? (change?.next ?? current) : current;
       const next = alignView(
         { ...previous, [key]: functionalUpdate(update, previous[key]) },
         columns,
       );
       if (stateSlicesEqual(previous, next)) return;
 
-      pending.current = { previous: pending.current?.previous ?? previous, next };
-      if (viewState === undefined) setLocalView(next);
+      const previousCommit =
+        change && (uncontrolled || stateSlicesEqual(change.next, current))
+          ? change.previous
+          : previous;
+      pending.current = { previous: previousCommit, next };
+      if (uncontrolled) setLocalView(next);
       onViewStateChange?.(next);
     },
     [columns, current, onViewStateChange, viewState],
