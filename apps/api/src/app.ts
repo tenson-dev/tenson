@@ -342,7 +342,9 @@ export function createOpenApiDocument() {
     fileStorage: undefined as unknown as FileStorageService,
     configReader: undefined as unknown as ConfigRuntimeReader,
     publicRateLimit: skipRateLimit,
+    publicSensitiveRateLimit: skipRateLimit,
     loginRateLimit: skipRateLimit,
+    passwordRecoveryRateLimit: skipRateLimit,
     protect: () => [] as MiddlewareHandler<AppBindings>[],
     startWorkers: async () => {
       throw new Error("startWorkers cannot be called on inert OpenAPI runtime");

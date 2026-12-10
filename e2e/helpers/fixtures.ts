@@ -149,6 +149,16 @@ export class E2EAdminFixtures {
     this.trackedUserIds.add(user.id);
   }
 
+  async provisionUser(input: { username: string; name: string; email: string; password: string }) {
+    const response = await this.apiContext.post("/api/users", {
+      data: { ...input, deptId: await this.getRootDepartmentId(), roleIds: [] },
+    });
+    expect(response.status(), "User fixture creation").toBe(201);
+    const created = (await response.json()) as TrackedUserRecord;
+    this.trackUser(created);
+    return created;
+  }
+
   trackRole(role: TrackedRoleRecord): void {
     if (role.code === "super_admin") {
       return;

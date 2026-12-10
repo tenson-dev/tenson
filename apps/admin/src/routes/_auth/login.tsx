@@ -1,12 +1,13 @@
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 
+import { AuthPageHeading } from "../../components/auth-page-heading";
 import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { apiFetchClient } from "../../lib/api";
@@ -111,70 +112,61 @@ function LoginPage() {
   });
 
   return (
-    <section className="rounded-xl border bg-card p-6 shadow-xs">
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => (
-          <form
-            className="space-y-4"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void form.handleSubmit();
-            }}
-          >
-            <form.Field name="username">
-              {(field) => (
-                <TextFormField
-                  field={field}
-                  label="用户名"
-                  autoComplete="username"
-                  className="h-10"
-                  disabled={isSubmitting}
-                  id="login-username"
-                  placeholder="请输入用户名"
-                  type="text"
-                />
-              )}
-            </form.Field>
-
-            <form.Field name="password">
-              {(field) => {
-                const invalid = isFieldInvalid(field.state.meta);
-                return (
-                  <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                    <FieldLabel htmlFor="login-password">密码</FieldLabel>
-                    <PasswordInput
-                      aria-invalid={invalid || undefined}
-                      autoComplete="current-password"
-                      disabled={isSubmitting}
-                      inputId="login-password"
-                      name={field.name}
-                      onValueChange={(next) => field.handleChange(next)}
-                      placeholder="请输入密码"
-                      size="lg"
-                      value={field.state.value}
-                    />
-                    {invalid ? (
-                      <FieldError
-                        className="text-xs"
-                        errors={toFieldErrors(field.state.meta.errors)}
-                      />
-                    ) : null}
-                  </Field>
-                );
+    <>
+      <AuthPageHeading description="请使用管理员分配的用户名和密码登录系统" title="管理后台登录" />
+      <section className="rounded-xl border bg-card p-6 shadow-xs">
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
+            <form
+              className="space-y-4"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void form.handleSubmit();
               }}
-            </form.Field>
+            >
+              <form.Field name="username">
+                {(field) => (
+                  <TextFormField
+                    field={field}
+                    label="用户名"
+                    autoComplete="username"
+                    className="h-10"
+                    disabled={isSubmitting}
+                    id="login-username"
+                    placeholder="请输入用户名"
+                    required
+                    type="text"
+                  />
+                )}
+              </form.Field>
 
-            {turnstileSiteKey ? (
-              <form.Field name="captchaToken">
+              <form.Field name="password">
                 {(field) => {
                   const invalid = isFieldInvalid(field.state.meta);
                   return (
                     <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                      <TurnstileWidget
-                        onTokenChange={(token) => field.handleChange(token)}
-                        resetNonce={captchaResetNonce}
-                        siteKey={turnstileSiteKey}
+                      <div className="flex items-center justify-between">
+                        <FieldLabel htmlFor="login-password" required>
+                          密码
+                        </FieldLabel>
+                        <Link
+                          className="text-xs font-medium text-primary hover:underline"
+                          to="/forgot-password"
+                        >
+                          忘记密码？
+                        </Link>
+                      </div>
+                      <PasswordInput
+                        aria-invalid={invalid || undefined}
+                        autoComplete="current-password"
+                        disabled={isSubmitting}
+                        inputId="login-password"
+                        name={field.name}
+                        onValueChange={(next) => field.handleChange(next)}
+                        placeholder="请输入密码"
+                        size="lg"
+                        value={field.state.value}
                       />
                       {invalid ? (
                         <FieldError
@@ -186,27 +178,50 @@ function LoginPage() {
                   );
                 }}
               </form.Field>
-            ) : null}
 
-            {errorMessage ? (
-              <div
-                className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                role="alert"
-              >
-                {errorMessage}
-              </div>
-            ) : null}
+              {turnstileSiteKey ? (
+                <form.Field name="captchaToken">
+                  {(field) => {
+                    const invalid = isFieldInvalid(field.state.meta);
+                    return (
+                      <Field className="gap-1.5" data-invalid={invalid || undefined}>
+                        <TurnstileWidget
+                          onTokenChange={(token) => field.handleChange(token)}
+                          resetNonce={captchaResetNonce}
+                          siteKey={turnstileSiteKey}
+                        />
+                        {invalid ? (
+                          <FieldError
+                            className="text-xs"
+                            errors={toFieldErrors(field.state.meta.errors)}
+                          />
+                        ) : null}
+                      </Field>
+                    );
+                  }}
+                </form.Field>
+              ) : null}
 
-            <Button className="w-full" disabled={isSubmitting} type="submit">
-              {isSubmitting ? "正在登录..." : "登录"}
-            </Button>
+              {errorMessage ? (
+                <div
+                  className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  role="alert"
+                >
+                  {errorMessage}
+                </div>
+              ) : null}
 
-            <p className="text-center text-xs text-muted-foreground">
-              本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
-            </p>
-          </form>
-        )}
-      </form.Subscribe>
-    </section>
+              <Button className="w-full" disabled={isSubmitting} type="submit">
+                {isSubmitting ? "正在登录..." : "登录"}
+              </Button>
+
+              <p className="text-center text-xs text-muted-foreground">
+                本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
+              </p>
+            </form>
+          )}
+        </form.Subscribe>
+      </section>
+    </>
   );
 }

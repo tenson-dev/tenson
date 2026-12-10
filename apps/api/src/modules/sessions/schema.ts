@@ -14,6 +14,23 @@ export const currentSessionResponseSchema = z
 
 export type CurrentSessionDto = z.infer<typeof currentSessionResponseSchema>;
 
+export const ownActiveSessionSchema = z
+  .object({
+    id: z.string(),
+    isCurrent: z.boolean(),
+    ipAddress: z.string().nullable(),
+    userAgent: z.string().nullable(),
+    browser: z.string().nullable(),
+    operatingSystem: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+  })
+  .openapi("OwnActiveSession");
+
+export const sessionRevocationResponseSchema = z
+  .object({ revokedCount: z.number().int().nonnegative() })
+  .openapi("OwnSessionRevocationResponse");
+
 export function toCurrentSessionDto(source: {
   user: {
     id: string;

@@ -1,6 +1,12 @@
 import { z } from "@hono/zod-openapi";
 import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@workspace/db";
-import { isValidPhoneNumber, maskPhone, normalizePhoneNumber } from "@workspace/shared";
+import {
+  isValidPhoneNumber,
+  maskPhone,
+  nameFieldSchema,
+  normalizePhoneNumber,
+  optionalPhoneInputSchema,
+} from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
@@ -42,20 +48,7 @@ export const usernameFieldSchema = z
   .max(30, "用户名最多 30 个字符")
   .regex(/^[a-zA-Z0-9_.-]+$/, "用户名仅允许字母、数字、下划线、点或连字符");
 
-export const nameFieldSchema = z
-  .string()
-  .trim()
-  .min(1, "姓名不能为空")
-  .max(100, "姓名最多 100 个字符");
-
 export const emailFieldSchema = z.email("请输入合法的邮箱地址");
-
-export const optionalPhoneInputSchema = z
-  .string()
-  .trim()
-  .refine((value) => value === "" || isValidPhoneNumber(value), {
-    message: "请输入合法的手机号（7-20 位数字，可选国际区号前缀 +）",
-  });
 
 export const passwordFieldSchema = z
   .string()

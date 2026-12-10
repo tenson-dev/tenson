@@ -9,12 +9,13 @@ import { sanitizeRedirectTarget } from "./redirect";
 export type CurrentSession = ApiComponents["schemas"]["CurrentSessionResponse"];
 export type AuthzMe = ApiComponents["schemas"]["AuthzMeResponse"];
 export type AdminBootstrap = ApiComponents["schemas"]["MeResponse"];
+export type DashboardSession = Omit<AdminBootstrap, "authz">;
 export type AuthConfig = ApiComponents["schemas"]["AuthConfigResponse"];
 
 export type ProtectedRouteDecision =
   | {
       allowed: true;
-      session: CurrentSession;
+      session: DashboardSession;
       authz: AuthzMe;
     }
   | {

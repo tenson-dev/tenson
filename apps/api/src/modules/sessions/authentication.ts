@@ -1,9 +1,10 @@
 import { type Database, schema } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import { APIError } from "better-auth/api";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import { recordAuditDiff } from "../../middlewares/audit";
 import type { AuthInstance } from "./engine";
 import { toCurrentSessionDto } from "./schema";
 
@@ -67,13 +68,33 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
         headers,
         returnHeaders: true,
       });
-      const session = response
-        ? {
-            authContext: toCurrentSessionDto(response),
-            banned: response.user.banned,
-          }
-        : null;
-      return { session, setCookies: responseHeaders?.getSetCookie() ?? [] };
+      const setCookies = responseHeaders?.getSetCookie() ?? [];
+      if (!response) return { session: null, setCookies };
+
+      // A Session revoked in PostgreSQL must stay invalid during Redis invalidation.
+      const [record] = await db
+        .select({
+          session: { id: schema.session.id, impersonatedBy: schema.session.impersonatedBy },
+          user: {
+            id: schema.user.id,
+            username: schema.user.username,
+            name: schema.user.name,
+            email: schema.user.email,
+            deptId: schema.user.deptId,
+            banned: schema.user.banned,
+          },
+        })
+        .from(schema.session)
+        .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
+        .where(
+          and(eq(schema.session.id, response.session.id), gt(schema.session.expiresAt, new Date())),
+        );
+      if (!record) return { session: null, setCookies: [] };
+
+      return {
+        session: { authContext: toCurrentSessionDto(record), banned: record.user.banned },
+        setCookies,
+      };
     },
 
     async signIn(input: LoginAttempt & { password: string }) {
@@ -126,6 +147,26 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
         throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "退出登录失败，请稍后重试。");
       }
       return { setCookies: result.headers?.getSetCookie() ?? [] };
+    },
+
+    async requestPasswordReset(email: string) {
+      await auth.api.requestPasswordReset({ body: { email } });
+      // An accepted request stays anonymous regardless of whether a credential was issued.
+      recordAuditDiff({ meta: { accepted: true } });
+    },
+
+    async resetPassword(input: { token: string; newPassword: string }) {
+      try {
+        await auth.api.resetPassword({ body: input });
+      } catch (error) {
+        if (
+          error instanceof APIError &&
+          (error.body?.code === "INVALID_TOKEN" || error.body?.code === "USER_NOT_FOUND")
+        ) {
+          throw DomainError.badRequest("重置链接已失效，请重新申请");
+        }
+        throw error;
+      }
     },
   };
 }

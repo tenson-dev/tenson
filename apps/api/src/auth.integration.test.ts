@@ -90,6 +90,8 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
       ["POST", "/api/auth/sign-up/email"],
       ["POST", "/api/auth/update-user"],
       ["POST", "/api/auth/change-password"],
+      ["POST", "/api/auth/request-password-reset"],
+      ["GET", "/api/auth/reset-password/unused"],
       ["GET", "/api/auth/list-sessions"],
       ["POST", "/api/auth/revoke-session"],
       ["GET", "/api/auth/get-session"],
@@ -107,7 +109,7 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
   });
 
   it("returns 403 from authMiddleware when the authenticated user has banned=true", async () => {
-    const { auth, pool, redis } = harness;
+    const { auth, pool } = harness;
     const created = await auth.api.createUser({
       body: {
         email: "banned-check@example.com",
@@ -127,18 +129,6 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
       "Policy violation",
       created.user.id,
     ]);
-
-    const keys = await redis.keys("ba:*");
-    for (const key of keys) {
-      const raw = await redis.get(key);
-      if (raw && raw.includes(created.user.id)) {
-        const parsed = JSON.parse(raw) as { user?: { banned?: boolean } };
-        if (parsed.user) {
-          parsed.user.banned = true;
-          await redis.set(key, JSON.stringify(parsed), "KEEPTTL");
-        }
-      }
-    }
 
     const meRes = await bannedSession.request("/api/me");
     expect(meRes.status).toBe(403);

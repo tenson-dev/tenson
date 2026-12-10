@@ -17,6 +17,9 @@ export const REDIS_KEY_PREFIXES = {
   bull: "bull:",
 } as const;
 
+// Revocation markers are part of the read-only, opaque Better Auth namespace.
+export const AUTH_REVOKED_SESSION_PREFIX = `${REDIS_KEY_PREFIXES.auth}revoked-session:`;
+
 export const REDIS_NAMESPACE_IDS = [
   "auth",
   "authz",

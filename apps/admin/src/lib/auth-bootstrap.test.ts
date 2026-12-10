@@ -16,6 +16,11 @@ const sampleBootstrap: AdminBootstrap = {
   email: "alice@example.com",
   deptId: 10,
   impersonatedBy: null,
+  departmentName: "研发部",
+  roleNames: ["部门管理员"],
+  hasPhone: false,
+  phoneMasked: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
   authz: {
     userId: "user_1",
     deptId: 10,
@@ -85,6 +90,11 @@ describe("Admin auth bootstrap & protected route guards", () => {
         email: "alice@example.com",
         deptId: 10,
         impersonatedBy: "super_admin_1",
+        departmentName: "研发部",
+        roleNames: ["部门管理员"],
+        hasPhone: false,
+        phoneMasked: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
       },
       authz: impersonatedBootstrap.authz,
     });

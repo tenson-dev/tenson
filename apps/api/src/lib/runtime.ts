@@ -4,7 +4,7 @@ import type { MiddlewareHandler } from "hono";
 import type { Redis } from "ioredis";
 
 import { type AuditRouteOptions, createAuditMiddlewareFactory } from "../middlewares/audit";
-import { createAuthMiddleware } from "../middlewares/auth";
+import { blockImpersonation, createAuthMiddleware } from "../middlewares/auth";
 import { createIdempotencyMiddleware } from "../middlewares/idempotency";
 import { requirePermission, requireSuperAdmin } from "../middlewares/permission";
 import {
@@ -71,6 +71,8 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Allow an active Impersonation Session to escape even if the target User is disabled. */
   allowImpersonationEscape?: boolean;
+  /** Disallow changing the target User's personal or security settings during Impersonation. */
+  blockImpersonation?: boolean;
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
@@ -81,10 +83,12 @@ export interface ApiRuntime extends BackgroundRuntime {
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
+  publicSensitiveRateLimit: MiddlewareHandler<AppBindings>;
   loginRateLimit: MiddlewareHandler<AppBindings>;
+  passwordRecoveryRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session auth -> tiered rate limit -> optional Super Admin / Permission -> atomic Idempotency -> optional Audit Log`.
+   * `Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
@@ -170,12 +174,16 @@ export function createApiRuntime(deps: {
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
+    publicSensitiveRateLimit: sensitiveRateLimitMiddleware,
     loginRateLimit: rateLimitFactory("login"),
+    passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
-        resolveRateLimit(policy.rateTier),
       ];
+
+      if (policy.blockImpersonation) middlewares.push(blockImpersonation);
+      middlewares.push(resolveRateLimit(policy.rateTier));
 
       if (policy.superAdminOnly) {
         middlewares.push(requireSuperAdmin());

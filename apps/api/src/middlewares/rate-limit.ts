@@ -20,16 +20,18 @@ export interface ApiRateLimitConfig {
   mutation?: RateLimitTierRule;
   sensitive?: RateLimitTierRule;
   login?: RateLimitTierRule;
+  passwordRecovery?: RateLimitTierRule;
 }
 
 export type RateLimitTier = "general" | "mutation" | "sensitive";
-type ApiRateLimitTier = RateLimitTier | "login";
+type ApiRateLimitTier = RateLimitTier | "login" | "passwordRecovery";
 
 const DEFAULT_RATE_LIMITS: Record<ApiRateLimitTier, RateLimitTierRule> = {
   general: { windowMs: 60_000, max: 300 },
   mutation: { windowMs: 60_000, max: 60 },
   sensitive: { windowMs: 60_000, max: 20 },
   login: { windowMs: 60_000, max: 10 },
+  passwordRecovery: { windowMs: 60_000, max: 5 },
 };
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -68,6 +70,7 @@ export function createRateLimitFactory(
     mutation: options.config?.mutation ?? DEFAULT_RATE_LIMITS.mutation,
     sensitive: options.config?.sensitive ?? DEFAULT_RATE_LIMITS.sensitive,
     login: options.config?.login ?? DEFAULT_RATE_LIMITS.login,
+    passwordRecovery: options.config?.passwordRecovery ?? DEFAULT_RATE_LIMITS.passwordRecovery,
   };
 
   const limiters: Record<ApiRateLimitTier, RateLimiterRedis> = {
@@ -75,6 +78,7 @@ export function createRateLimitFactory(
     mutation: createTierLimiter(options.redis, "mutation", tiers.mutation),
     sensitive: createTierLimiter(options.redis, "sensitive", tiers.sensitive),
     login: createTierLimiter(options.redis, "login", tiers.login),
+    passwordRecovery: createTierLimiter(options.redis, "passwordRecovery", tiers.passwordRecovery),
   };
 
   return (tierOverride?: ApiRateLimitTier) =>
@@ -111,8 +115,8 @@ export function createRateLimitFactory(
           );
         }
 
-        // Credential verification requires a successful rate-limit check.
-        const failClosed = tier === "login";
+        // Sign-in and reset email issuance both require a successful rate-limit check.
+        const failClosed = tier === "login" || tier === "passwordRecovery";
         logger.error(
           {
             scope: "[rate-limit]",
@@ -121,14 +125,15 @@ export function createRateLimitFactory(
             err: error,
           },
           failClosed
-            ? "[rate-limit] Redis evaluation failed and sign-in was rejected"
+            ? "[rate-limit] Redis evaluation failed and the authentication request was rejected"
             : "[rate-limit] Redis evaluation failed; failing open",
         );
         if (failClosed) {
+          const operation = tier === "login" ? "登录" : "密码找回";
           throw new DomainError(
             503,
             ERROR_CODES.SERVICE_UNAVAILABLE,
-            "登录服务暂不可用，请稍后重试。",
+            `${operation}服务暂不可用，请稍后重试。`,
           );
         }
       }

@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES, newPasswordSchema } from "@workspace/shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
@@ -7,11 +7,13 @@ import { DomainError } from "../../lib/errors";
 import {
   appendSetCookies,
   createOpenAPIApp,
+  jsonResponse,
   requiredJsonBody,
   resolveRequestClientIp,
   type AppBindings,
 } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
 import { createTrustedOriginMiddleware } from "../../middlewares/trusted-origin";
 import { usernameFieldSchema } from "../users/schema";
@@ -29,6 +31,14 @@ const signInResponseSchema = currentSessionResponseSchema
   .openapi("SignInResponse");
 
 const signOutResponseSchema = z.object({ signedOut: z.literal(true) }).openapi("SignOutResponse");
+
+const passwordRecoveryResponseSchema = z.object({ accepted: z.literal(true) });
+
+const captchaHeaderSchema = z.object({
+  "x-captcha-response": z.string().optional().openapi({
+    description: "Required when Turnstile CAPTCHA is enabled",
+  }),
+});
 
 const sessionCookieHeaders = {
   "Set-Cookie": {
@@ -67,7 +77,8 @@ export function createCredentialAuthRoute(
 ) {
   const router = createOpenAPIApp();
   const checkOrigin = createTrustedOriginMiddleware(options.trustedOrigins ?? []);
-  const verifyCaptcha = createCaptchaMiddleware(options.captcha, async (c, reason) => {
+  const audit = createAuditMiddlewareFactory({ db: runtime.db });
+  const verifySignInCaptcha = createCaptchaMiddleware(options.captcha, async (c, reason) => {
     // CAPTCHA runs before credential validation. The Login Log only needs a valid username.
     const body = loginUsernameSchema.safeParse(await c.req.json<unknown>().catch(() => null));
     if (body.success) {
@@ -83,13 +94,9 @@ export function createCredentialAuthRoute(
     path: "/api/auth/sign-in",
     tags: ["Auth"],
     summary: "Sign in a User with credentials and issue a Session Cookie",
-    middleware: [checkOrigin, runtime.loginRateLimit, verifyCaptcha],
+    middleware: [checkOrigin, runtime.loginRateLimit, verifySignInCaptcha],
     request: {
-      headers: z.object({
-        "x-captcha-response": z.string().optional().openapi({
-          description: "Required when Turnstile CAPTCHA is enabled",
-        }),
-      }),
+      headers: captchaHeaderSchema,
       body: requiredJsonBody(signInBodySchema),
     },
     responses: {
@@ -120,10 +127,57 @@ export function createCredentialAuthRoute(
     },
   });
 
+  const forgotPasswordRoute = createRoute({
+    method: "post",
+    path: "/api/auth/forgot-password",
+    tags: ["Auth"],
+    summary: "Request a password reset email",
+    middleware: [
+      checkOrigin,
+      runtime.passwordRecoveryRateLimit,
+      createCaptchaMiddleware(options.captcha),
+      audit("auth:password:request-reset", { failClosedRequestFields: ["email"] }),
+    ],
+    request: {
+      headers: captchaHeaderSchema,
+      body: requiredJsonBody(z.strictObject({ email: z.email("请输入合法的邮箱地址") })),
+    },
+    responses: {
+      200: jsonResponse("Reset request accepted", passwordRecoveryResponseSchema),
+      ...errorResponses(400, 403, 503),
+      429: rateLimitResponse,
+    },
+  });
+
+  const resetPasswordRoute = createRoute({
+    method: "post",
+    path: "/api/auth/reset-password",
+    tags: ["Auth"],
+    summary: "Consume a password reset credential and revoke existing Sessions",
+    middleware: [
+      checkOrigin,
+      runtime.publicSensitiveRateLimit,
+      audit("auth:password:reset", { failClosedRequestFields: ["token", "newPassword"] }),
+    ],
+    request: {
+      body: requiredJsonBody(
+        z.strictObject({
+          token: z.string().min(1, "重置链接已失效，请重新申请").max(256),
+          newPassword: newPasswordSchema,
+        }),
+      ),
+    },
+    responses: {
+      200: jsonResponse("Password reset", passwordRecoveryResponseSchema),
+      ...errorResponses(400, 403),
+      429: rateLimitResponse,
+    },
+  });
+
   router.onError((error) => {
     // Match schema validation errors when Hono rejects malformed JSON or its media type.
     if (error instanceof HTTPException && (error.status === 400 || error.status === 415)) {
-      throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "请提供有效的 JSON 登录数据。");
+      throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "请提供有效的 JSON 请求数据。");
     }
     throw error;
   });
@@ -152,6 +206,18 @@ export function createCredentialAuthRoute(
     appendSetCookies(c, setCookies);
     c.header("Cache-Control", "no-store");
     return c.json({ signedOut: true as const }, 200);
+  });
+
+  router.openapi(forgotPasswordRoute, async (c) => {
+    await runtime.sessionGovernance.requestPasswordReset(c.req.valid("json").email.toLowerCase());
+    c.header("Cache-Control", "no-store");
+    return c.json({ accepted: true as const }, 200);
+  });
+
+  router.openapi(resetPasswordRoute, async (c) => {
+    await runtime.sessionGovernance.resetPassword(c.req.valid("json"));
+    c.header("Cache-Control", "no-store");
+    return c.json({ accepted: true as const }, 200);
   });
 
   return router;

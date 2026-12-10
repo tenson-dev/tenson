@@ -1,13 +1,24 @@
 import { createRoute } from "@hono/zod-openapi";
+import { changePasswordSchema } from "@workspace/shared";
+import type { Context } from "hono";
 
-import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
+import {
+  type AppBindings,
+  createOpenAPIApp,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { toAuthzMeResponseDto } from "../authz/schema";
-import { meResponseSchema } from "./schema";
+import { sessionRevocationResponseSchema } from "../sessions/schema";
+import { createMeProfileService } from "./profile";
+import { meResponseSchema, updateMeProfileBodySchema } from "./schema";
+import { createMeSessionsRoute } from "./sessions";
 
 export function createMeRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
+  const profile = createMeProfileService(runtime.db, runtime.fieldCryptoKeyRing);
 
   const getCurrentSessionRoute = createRoute({
     method: "get",
@@ -24,24 +35,74 @@ export function createMeRoute(runtime: ApiRuntime) {
     },
   });
 
-  router.openapi(getCurrentSessionRoute, (c) => {
+  async function getMe(c: Context<AppBindings>) {
     const authCtx = requireAuthContext(c);
     const authz = requireAuthzContext(c);
 
-    return c.json(
-      {
-        userId: authCtx.userId,
-        sessionId: authCtx.sessionId,
-        username: authCtx.username,
-        name: authCtx.name,
-        email: authCtx.email,
-        deptId: authCtx.deptId,
-        impersonatedBy: authCtx.impersonatedBy,
-        authz: toAuthzMeResponseDto(authz),
-      },
-      200,
-    );
+    return {
+      userId: authCtx.userId,
+      sessionId: authCtx.sessionId,
+      impersonatedBy: authCtx.impersonatedBy,
+      authz: toAuthzMeResponseDto(authz),
+      ...(await profile.get(authCtx.userId)),
+    };
+  }
+
+  router.openapi(getCurrentSessionRoute, async (c) => c.json(await getMe(c), 200));
+
+  const updateProfileRoute = createRoute({
+    method: "patch",
+    path: "/api/me/profile",
+    tags: ["Auth"],
+    summary: "Update the current User's display name and phone",
+    middleware: runtime.protect({
+      blockImpersonation: true,
+      audit: { action: "me:profile:update", failClosedRequestFields: ["phone"] },
+    }),
+    request: {
+      body: requiredJsonBody(updateMeProfileBodySchema),
+    },
+    responses: {
+      200: jsonResponse("Updated profile", meResponseSchema),
+      ...errorResponses(400, 401, 403, 404),
+    },
   });
 
-  return router;
+  router.openapi(updateProfileRoute, async (c) => {
+    await profile.update(requireAuthContext(c).userId, c.req.valid("json"));
+    return c.json(await getMe(c), 200);
+  });
+
+  const changePasswordRoute = createRoute({
+    method: "post",
+    path: "/api/me/password",
+    tags: ["Auth"],
+    summary: "Change the current User's password and optionally revoke other Sessions",
+    middleware: runtime.protect({
+      blockImpersonation: true,
+      rateTier: "sensitive",
+      audit: {
+        action: "me:password:change",
+        failClosedRequestFields: ["currentPassword", "newPassword"],
+      },
+    }),
+    request: {
+      body: requiredJsonBody(changePasswordSchema),
+    },
+    responses: {
+      200: jsonResponse("Password changed", sessionRevocationResponseSchema),
+      ...errorResponses(400, 401, 403, 429),
+    },
+  });
+
+  router.openapi(changePasswordRoute, async (c) => {
+    const result = await runtime.sessionGovernance.changeOwnPassword(
+      requireAuthContext(c),
+      c.req.raw.headers,
+      c.req.valid("json"),
+    );
+    return c.json(result, 200);
+  });
+
+  return router.route("/", createMeSessionsRoute(runtime));
 }
