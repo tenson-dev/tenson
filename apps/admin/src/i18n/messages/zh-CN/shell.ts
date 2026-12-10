@@ -1,4 +1,6 @@
 export default {
+  filterAll: "全部",
+  chooseOption: "请选择",
   networkError: "无法连接服务端，请检查网络后重试",
   retry: "重试",
   pageError: "页面异常",

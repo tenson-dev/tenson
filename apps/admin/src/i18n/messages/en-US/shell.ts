@@ -1,4 +1,6 @@
 export default {
+  filterAll: "All",
+  chooseOption: "Select an option",
   networkError: "Could not connect to the service. Check your connection and try again.",
   retry: "Retry",
   pageError: "Page error",

@@ -395,7 +395,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
 
       await expect(
         page
-          .getByRole("region", { name: "Notifications" })
+          .getByRole("region", { name: "通知" })
           .getByText(`导出任务「${asyncPayload.job.fileName}」已完成`),
       ).toBeVisible({ timeout: 20_000 });
 

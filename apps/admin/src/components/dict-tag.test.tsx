@@ -2,11 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DICT_TAG_VARIANTS } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { DataTable } from "@workspace/ui/blocks/data-table";
+import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
+import en from "../i18n/messages/en-US";
+import ja from "../i18n/messages/ja-JP";
+import zh from "../i18n/messages/zh-CN";
 import type { DictPublicItem } from "../lib/dict";
 import { DICT_LOOKUP_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { DataTableDictionaryFilter } from "./data-table-dictionary-filter";
@@ -36,10 +40,12 @@ const STATUS_LOOKUP_KEY = [
   { params: { path: { code: "sys_user_status" } } },
 ] as const;
 
+const dictionaries = { "zh-CN": zh, "en-US": en, "ja-JP": ja };
+
 function renderDictionary(children: ReactNode, queryClient: QueryClient, locale: Locale = "zh-CN") {
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
-      <IntlProvider locale={locale} timeZone="UTC">
+      <IntlProvider locale={locale} messages={dictionaries[locale]} timeZone="UTC">
         {children}
       </IntlProvider>
     </QueryClientProvider>,
@@ -81,7 +87,13 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     expect(loadingHtml).toContain('aria-busy="true"');
 
     const loadingWithoutValue = renderToStaticMarkup(<DictTagView isLoading items={[]} value="" />);
-    expect(loadingWithoutValue).toContain("加载中...");
+    expect(loadingWithoutValue).toContain("加载中");
+    const englishLoading = renderToStaticMarkup(
+      <UiLocaleProvider locale="en-US">
+        <DictTagView isLoading items={[]} value="" />
+      </UiLocaleProvider>,
+    );
+    expect(englishLoading).toContain("Loading");
     expect(loadingWithoutValue).toContain('data-loading="true"');
 
     const queryClient = new QueryClient();
@@ -98,7 +110,7 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     // Empty code (disabled query) must NOT stay stuck in loading state
     const emptyCodeHtml = renderDictionary(<DictTag code="" value="" />, queryClient);
     expect(emptyCodeHtml).toContain("-");
-    expect(emptyCodeHtml).not.toContain("加载中...");
+    expect(emptyCodeHtml).not.toContain("加载中");
     expect(emptyCodeHtml).not.toContain('data-loading="true"');
   });
 
@@ -190,5 +202,19 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
       queryClient,
     );
     expect(allHtml).toContain("全部状态");
+    expect(
+      renderDictionary(
+        <DictSelect code="sys_user_status" includeAll onChange={() => {}} value="" />,
+        queryClient,
+        "en-US",
+      ),
+    ).toContain("All");
+    expect(
+      renderDictionary(
+        <DictSelect code="sys_user_status" onChange={() => {}} value="" />,
+        queryClient,
+        "ja-JP",
+      ),
+    ).toContain("選択してください");
   });
 });
