@@ -3,6 +3,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/noto-sans-jp";
+@import "@fontsource-variable/noto-sans-sc";
 
 @custom-variant dark {
   &:where([data-color-scheme="dark"], [data-color-scheme="dark"] *) {
@@ -17,6 +19,11 @@
 }
 @source "../../../../apps/admin/src/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
+
+/* 保留运行时引用，让基础排版和字体工具类都随 Locale 切换。 */
+@theme {
+  --font-sans: "Inter Variable", "Noto Sans SC Variable", sans-serif;
+}
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -58,7 +65,11 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --font-sans: "Inter Variable", sans-serif;
+}
+
+:root:lang(ja-JP) {
+  /* 日语界面也会显示简体中文公告，两套字形需使用相同的字重。 */
+  --font-sans: "Inter Variable", "Noto Sans JP Variable", "Noto Sans SC Variable", sans-serif;
 }
 
 :root {
