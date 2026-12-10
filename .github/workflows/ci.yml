@@ -182,11 +182,13 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  docker-and-release:
-    name: Multi-Stage Docker Builds & Optional Sentry SourceMaps
+  docker-images:
+    name: Multi-Stage Docker Builds
     runs-on: ubuntu-latest
-    needs: [unit-and-integration-tests, e2e]
+    needs: [quality-gates]
     timeout-minutes: 25
+    outputs:
+      sentry-configured: ${{ steps.sentry-config.outputs.configured }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -245,8 +247,41 @@ jobs:
           docker run --rm --entrypoint test tanstack-admin/api:ci -f /app/packages/db/dist/migrate-cli.js
           docker run --rm --entrypoint test tanstack-admin/admin:ci -f /app/apps/admin/server.mjs
 
-      - name: Upload API & Admin Sentry SourceMaps (optional when secrets configured)
+      # Check credential availability here so a skipped upload takes no extra runner.
+      - name: Check Sentry SourceMap upload configuration
+        id: sentry-config
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "Sentry secrets not configured; skipping SourceMap upload."
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+  sentry-source-maps:
+    name: Upload API & Admin Sentry SourceMaps
+    runs-on: ubuntu-latest
+    needs: [unit-and-integration-tests, e2e, docker-images]
+    if: needs.docker-images.outputs.sentry-configured == 'true'
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Upload API & Admin Sentry SourceMaps
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
@@ -254,10 +289,6 @@ jobs:
           SENTRY_RELEASE: ${{ github.sha }}
           VITE_SENTRY_RELEASE: ${{ github.sha }}
         run: |
-          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
-            echo "Sentry secrets not configured; skipping SourceMap upload."
-            exit 0
-          fi
           pnpm install --frozen-lockfile
           pnpm build
           pnpm exec sentry-cli sourcemaps inject apps/api/dist
