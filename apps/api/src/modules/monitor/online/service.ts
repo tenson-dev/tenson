@@ -6,7 +6,7 @@ import {
   toContainsLikePattern,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
+import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
 import {
   and,
   asc,
@@ -195,7 +195,7 @@ export function createOnlineMonitorService(
       }
 
       let targetUsername: string | null = null;
-      const targetSession = await sessionGovernance.revokeActiveSessionById({
+      const { target: targetSession, revoked } = await sessionGovernance.revokeActiveSessionById({
         sessionId: input.sessionId,
         async authorize(tx, summary) {
           const targetUser = await verifyTargetUserGovernable(tx, summary.userId, actor);
@@ -213,6 +213,10 @@ export function createOnlineMonitorService(
         },
       });
 
+      await sessionGovernance.publishSessionRevocations(revoked, {
+        reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
+        copy: { messageKey: "sessionRevocation.forced" },
+      });
       return {
         revoked: true,
         sessionId: targetSession.id,
@@ -230,7 +234,7 @@ export function createOnlineMonitorService(
       }
 
       let targetUsername: string | null = null;
-      const { revokedCount } = await sessionGovernance.revokeUserSessions({
+      const revoked = await sessionGovernance.revokeUserSessions({
         userId: input.userId,
         async authorize(tx, related) {
           const targetUser = await verifyTargetUserGovernable(tx, input.userId, actor);
@@ -247,6 +251,7 @@ export function createOnlineMonitorService(
           );
         },
       });
+      const revokedCount = revoked.length;
       recordAuditDiff({
         meta: {
           targetUserId: input.userId,
@@ -255,6 +260,14 @@ export function createOnlineMonitorService(
         },
       });
 
+      await sessionGovernance.publishSessionRevocations(revoked, {
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        copy: { messageKey: "sessionRevocation.forcedAll" },
+        operatorCopy: {
+          userId: input.userId,
+          copy: { messageKey: "sessionRevocation.operatorRevoked" },
+        },
+      });
       return {
         revoked: true,
         userId: input.userId,

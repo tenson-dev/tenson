@@ -271,7 +271,7 @@ export function createSessionGovernanceService(options: {
     },
 
     async revokeActiveSessionById(input: RevokeActiveSessionByIdInput) {
-      const { target, revoked } = await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         const [target] = await tx
           .select({ ...revocableSession, ipAddress: sessions.ipAddress })
           .from(sessions)
@@ -287,15 +287,10 @@ export function createSessionGovernanceService(options: {
           .returning(revocableSession);
         return { target, revoked };
       });
-      await publishSessionRevocations(revoked, {
-        reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-        copy: { messageKey: "sessionRevocation.forced" },
-      });
-      return target;
     },
 
     async revokeUserSessions(input: RevokeUserSessionsInput) {
-      const result = await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         await lockUsers(tx, [input.userId]);
         const related = await tx
           .select(revocableSession)
@@ -306,15 +301,6 @@ export function createSessionGovernanceService(options: {
         const activeIds = new Set(related.map(({ id }) => id));
         return revoked.filter(({ id }) => activeIds.has(id));
       });
-      await publishSessionRevocations(result, {
-        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        copy: { messageKey: "sessionRevocation.forcedAll" },
-        operatorCopy: {
-          userId: input.userId,
-          copy: { messageKey: "sessionRevocation.operatorRevoked" },
-        },
-      });
-      return { revokedCount: result.length };
     },
 
     captureSessionsForUserDeletion(source: DbSelectable, userId: string) {
