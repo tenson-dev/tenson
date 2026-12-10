@@ -1,4 +1,3 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 {{#if needsFormValidation}}
 import { validationMessage } from "@workspace/shared";
@@ -13,45 +12,19 @@ import { Checkbox } from "@workspace/ui/components/checkbox";
 import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
 {{/if}}
 {{#if enableDataScope}}
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-{{/if}}
-{{#if (or hasFormFieldErrors hasEnumField)}}
-import { Field, FieldLabel{{#if enableDataScope}}, FieldTitle{{/if}} } from "@workspace/ui/components/field";
-{{/if}}
-{{#if hasStringField}}
-import { Input } from "@workspace/ui/components/input";
-{{/if}}
-{{#if hasNumberField}}
-import { NumberInput } from "@workspace/ui/components/number-input";
-{{/if}}
-{{#if hasEnumField}}
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select";
-{{/if}}
-{{#if hasTextField}}
-import { Textarea } from "@workspace/ui/components/textarea";
+import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 {{/if}}
 import { useTranslations{{#if hasDatetimeField}}, useTimeZone{{/if}} } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
 {{#if hasDatetimeField}}
 import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
-{{/if}}
-{{#if hasFormFieldErrors}}
-import { isFieldInvalid } from "../../lib/form";
-import { FormFieldError } from "../form-field-error";
 {{/if}}
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 {{#if hasNumberField}}
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 {{/if}}
-import { FormDialog } from "../form-dialog";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type {{pascalSingular}}Item = ApiComponents["schemas"]["{{pascalSingular}}Item"];
 
@@ -131,14 +104,14 @@ function {{pascalSingular}}FormDialogBody({
   {{/if}}
   onOpenChange,
 }: {{pascalSingular}}FormDialogProps) {
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
   const t = useTranslations("{{camelPlural}}");
   {{#if hasDatetimeField}}
   const timezone = useTimeZone() ?? DEFAULT_TIMEZONE;
   const formatDateTime = useAdminDateTime();
   {{/if}}
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       {{#if enableDataScope}}
       deptId: editing?.deptId ?? defaultDeptId,
@@ -159,9 +132,7 @@ function {{pascalSingular}}FormDialogBody({
       {{/if}}
       {{/each}}
     },
-    validators: {
-      onSubmit: {{camelSingular}}FormSchema,
-    },
+    ...formValidation({{camelSingular}}FormSchema),
     onSubmit: async ({ value }) => {
       const payload = {
         {{#if enableDataScope}}
@@ -209,7 +180,6 @@ function {{pascalSingular}}FormDialogBody({
             fallbackError: t("updateFailed"),
             successMessage: t("updated"),
             invalidateKeys: INVALIDATE_SCOPES.{{camelPlural}},
-            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -224,198 +194,123 @@ function {{pascalSingular}}FormDialogBody({
           fallbackError: t("createFailed"),
           successMessage: t("created"),
           invalidateKeys: INVALIDATE_SCOPES.{{camelPlural}},
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={t("save")}
-      title={editing ? t("edit") : t("create")}
-    >
-      {{#if enableDataScope}}
-      <form.Field name="deptId">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldTitle className="text-xs" required>{t("department")}</FieldTitle>
-              <DeptTreeSelect
-                mode="single"
-                nodes={deptTreeOptions}
-                onChange={(next) => field.handleChange(next)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-      {{/if}}
+    <form.AppForm>
+      <form.Dialog
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={t("save")}
+        title={editing ? t("edit") : t("create")}
+      >
+        {{#if enableDataScope}}
+        <form.AppField name="deptId">
+          {(field) => (
+            <field.Department
+              id="{{kebabSingular}}-department"
+              label={t("department")}
+              labelClassName="text-xs"
+              nodes={deptTreeOptions}
+              required
+            />
+          )}
+        </form.AppField>
+        {{/if}}
 
-      {{#each fields}}
-      {{#if (eq kind "boolean")}}
-      <form.Field name="{{name}}">
-        {(field) => (
-          <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <p className="text-xs font-medium">{t("fields.{{name}}")}</p>
-            <label
-              className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
-              htmlFor="{{../kebabSingular}}-{{name}}"
+        {{#each fields}}
+        <form.AppField name="{{name}}">
+          {(field) => (
+            {{#if (eq kind "boolean")}}
+            <field.Control
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              fieldClassName="justify-between rounded-lg border bg-muted/20 px-3 py-2.5"
+              group
+              horizontal
             >
-              <Checkbox
-                checked={field.state.value}
-                id="{{../kebabSingular}}-{{name}}"
-                onCheckedChange={(checked) => field.handleChange(checked === true)}
-              />
-              {t("enable")}
-            </label>
-          </div>
-        )}
-      </form.Field>
-      {{else if (eq kind "number")}}
-      <form.Field name="{{name}}">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
-                {t("fields.{{name}}")}
-              </FieldLabel>
-              <NumberInput
-                aria-invalid={invalid || undefined}
-                controls="stacked"
-                format={INTEGER_NUMBER_FORMAT}
-                inputId="{{../kebabSingular}}-{{name}}"
-                onValueChange={(next) => field.handleChange(next)}
-                size="sm"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-      {{else if (eq kind "enum")}}
-      <form.Field name="{{name}}">
-        {(field) => (
-          <Field className="gap-1.5">
-            <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
-              {t("fields.{{name}}")}
-            </FieldLabel>
-            <Select
+              {(attrs) => (
+                <label
+                  className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
+                  htmlFor={attrs.id}
+                >
+                  <Checkbox
+                    {...attrs}
+                    checked={field.state.value}
+                    onCheckedChange={(checked) => field.handleChange(checked === true)}
+                  />
+                  {t("enable")}
+                </label>
+              )}
+            </field.Control>
+            {{else if (eq kind "number")}}
+            <field.Number
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              {{#if required}}required{{/if}}
+              controls="stacked"
+              format={INTEGER_NUMBER_FORMAT}
+              size="sm"
+            />
+            {{else if (eq kind "enum")}}
+            <field.Select
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              {{#if required}}required{{/if}}
+              className="text-xs"
               items={ {{upperSnakeName}}_SELECT_ITEMS }
-              onValueChange={(next) => {
-                if (next !== null) {
-                  field.handleChange(next);
-                }
-              }}
-              value={field.state.value ? field.state.value : null}
+              placeholder={t("choose")}
+              size="sm"
+              value={field.state.value || null}
+            />
+            {{else if (eq kind "datetime")}}
+            <field.Control
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              {{#if required}}required{{/if}}
             >
-              <SelectTrigger className="w-full text-xs" id="{{../kebabSingular}}-{{name}}" size="sm">
-                <SelectValue placeholder={t("choose")} />
-              </SelectTrigger>
-              <SelectContent>
-                { {{upperSnakeName}}_SELECT_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                )) }
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
-      </form.Field>
-      {{else if (eq kind "datetime")}}
-      <form.Field name="{{name}}">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
-                {t("fields.{{name}}")}
-              </FieldLabel>
-              <DateTimePicker
-                aria-invalid={invalid || undefined}
-                id="{{../kebabSingular}}-{{name}}"
-                // Keep the stored instant when two offsets share the same local time during a DST transition.
-                onValueChange={(next) => field.handleChange(parseDateTimeInput(next, timezone) ?? "")}
-                showSeconds
-                value={field.state.value ? formatDateTime(field.state.value, DATE_TIME_INPUT_PATTERN) : ""}
-              />
-              {invalid ? (
-                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-      {{else if (eq kind "text")}}
-      <form.Field name="{{name}}">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
-                {t("fields.{{name}}")}
-              </FieldLabel>
-              <Textarea
-                aria-invalid={invalid || undefined}
-                className="min-h-20 p-2.5 text-xs"
-                id="{{../kebabSingular}}-{{name}}"
-                maxLength={2000}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder={t("enter")}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-      {{else}}
-      <form.Field name="{{name}}">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
-                {t("fields.{{name}}")}
-              </FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                className="text-xs"
-                id="{{../kebabSingular}}-{{name}}"
-                maxLength={200}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder={t("enter")}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
-              ) : null}
-            </Field>
-          );
-        }}
-      </form.Field>
-      {{/if}}
-      {{/each}}
-    </FormDialog>
+              {(attrs) => (
+                <DateTimePicker
+                  {...attrs}
+                  // Keep the stored instant when two offsets share the same local time during a DST transition.
+                  onValueChange={(next) => field.handleChange(parseDateTimeInput(next, timezone) ?? "")}
+                  showSeconds
+                  value={field.state.value ? formatDateTime(field.state.value, DATE_TIME_INPUT_PATTERN) : ""}
+                />
+              )}
+            </field.Control>
+            {{else if (eq kind "text")}}
+            <field.Textarea
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              {{#if required}}required{{/if}}
+              className="min-h-20 p-2.5 text-xs"
+              maxLength={2000}
+              placeholder={t("enter")}
+            />
+            {{else}}
+            <field.Text
+              id="{{../kebabSingular}}-{{name}}"
+              label={t("fields.{{name}}")}
+              labelClassName="text-xs"
+              {{#if required}}required{{/if}}
+              className="text-xs"
+              maxLength={200}
+              placeholder={t("enter")}
+            />
+            {{/if}}
+          )}
+        </form.AppField>
+        {{/each}}
+      </form.Dialog>
+    </form.AppForm>
   );
 }

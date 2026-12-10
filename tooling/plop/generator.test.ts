@@ -177,16 +177,16 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(pageSrc).toContain("<ServerDataTable");
     expect(pageSrc).toContain("<ConfirmActionDialog");
     expect(pageSrc).toContain("requirePermission");
-    expect(dialogSrc).toContain("<FormDialog");
+    expect(dialogSrc).toContain("<form.Dialog");
     expect(dialogSrc).toContain("DateTimePicker");
     // The DateTimePicker formats with no offset, so only user edits may replace the stored instant.
     expect(dialogSrc).toContain('publishedAt: editing?.publishedAt ?? ""');
     expect(dialogSrc).toContain("publishedAt: value.publishedAt || null");
     expect(dialogSrc).toContain('field.handleChange(parseDateTimeInput(next, timezone) ?? "")');
-    expect(dialogSrc).toContain("NumberInput");
-    expect(dialogSrc).toContain("DeptTreeSelect");
+    expect(dialogSrc).toContain("<field.Number");
+    expect(dialogSrc).toContain("<field.Department");
     expect(pageSrc).toContain('useTranslations("workOrders")');
-    expect(dialogSrc).toContain("FormFieldError");
+    expect(dialogSrc).toContain("formValidation(workOrderFormSchema)");
     expect(serviceSrc).toContain('DomainError.conflict("errors.recordValueExists"');
     for (const [locale, label] of [
       ["en-US", "Work order"],

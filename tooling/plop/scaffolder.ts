@@ -95,9 +95,7 @@ export interface ModuleContext extends WiringContext {
   readonly hasNumberField: boolean;
   readonly hasStringField: boolean;
   readonly hasTextField: boolean;
-  readonly hasFormFieldErrors: boolean;
   readonly needsFormValidation: boolean;
-  readonly hasEnumField: boolean;
   readonly hasDatetimeField: boolean;
   readonly wireIntegrationPoints: boolean;
   readonly runRouteGen: boolean;
@@ -348,8 +346,6 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     hasNumberField: fields.some((f) => f.kind === "number"),
     hasStringField: fields.some((f) => f.kind === "string"),
     hasTextField: fields.some((f) => f.kind === "text"),
-    hasFormFieldErrors:
-      enableDataScope || fields.some(({ kind }) => kind !== "boolean" && kind !== "enum"),
     needsFormValidation:
       enableDataScope ||
       fields.some(
@@ -358,7 +354,6 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
           kind === "text" ||
           (required && (kind === "number" || kind === "datetime")),
       ),
-    hasEnumField: enumFields.length > 0,
     hasDatetimeField: fields.some((f) => f.kind === "datetime"),
     wireIntegrationPoints: parseBooleanOption(input.wireIntegrationPoints, true),
     runRouteGen: parseBooleanOption(input.runRouteGen, true),
