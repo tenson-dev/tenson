@@ -1,6 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
+import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
@@ -17,7 +18,6 @@ import {
   FieldLabel,
   FieldTitle,
 } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
@@ -264,15 +264,28 @@ function CreateUserDialogBody({
       </div>
 
       <form.Field name="phone">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label="手机号（可选）"
-            id="user-create-phone"
-            placeholder="例如 13812348888"
-            type="tel"
-          />
-        )}
+        {(field) => {
+          const invalid = isFieldInvalid(field.state.meta);
+          return (
+            <Field className="gap-1.5" data-invalid={invalid || undefined}>
+              <FieldLabel htmlFor="user-create-phone">手机号（可选）</FieldLabel>
+              <PhoneInput
+                aria-invalid={invalid || undefined}
+                defaultCountry="CN"
+                id="user-create-phone"
+                name={field.name}
+                onBlur={field.handleBlur}
+                onValueChange={(next) => field.handleChange(next ?? "")}
+                placeholder="输入手机号"
+                showFlags
+                value={field.state.value || null}
+              />
+              {invalid ? (
+                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+              ) : null}
+            </Field>
+          );
+        }}
       </form.Field>
 
       <form.Field name="deptId">
@@ -438,20 +451,21 @@ function EditUserDialogBody({
                       </form.Field>
                     ) : null}
                   </div>
-                  <Input
+                  <PhoneInput
                     aria-invalid={invalid || undefined}
+                    defaultCountry="CN"
                     disabled={clearPhone}
                     id="user-edit-phone"
                     name={field.name}
                     onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
+                    onValueChange={(next) => field.handleChange(next ?? "")}
                     placeholder={
                       target.phoneMasked
                         ? `当前 ${target.phoneMasked}，输入新手机号以覆盖`
-                        : "例如 13812348888"
+                        : "输入手机号"
                     }
-                    type="tel"
-                    value={field.state.value}
+                    showFlags
+                    value={field.state.value || null}
                   />
                   {invalid ? (
                     <FieldError

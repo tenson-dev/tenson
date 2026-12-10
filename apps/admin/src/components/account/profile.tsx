@@ -1,10 +1,10 @@
 import { useForm } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
+import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -106,23 +106,24 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
                 </Button>
               )}
             </div>
-            <Input
+            <PhoneInput
               aria-describedby="profile-phone-description"
               aria-invalid={isFieldInvalid(field.state.meta) || undefined}
               autoComplete="tel"
+              defaultCountry="CN"
               disabled={disabled}
               id="profile-phone"
               name={field.name}
               onBlur={field.handleBlur}
-              onChange={(event) => field.handleChange(event.target.value)}
+              onValueChange={(next) => field.handleChange(next ?? "")}
               placeholder={profile.hasPhone ? "输入新手机号" : "输入手机号"}
-              type="tel"
-              value={field.state.value}
+              showFlags
+              value={field.state.value || null}
             />
             <FieldDescription id="profile-phone-description">
               {profile.hasPhone
                 ? `${profile.phoneMasked ?? "已填写手机号"}，留空保留现有号码。`
-                : "选填，支持带 + 区号的号码。"}
+                : "选填，选择国家或地区区号后输入手机号。"}
             </FieldDescription>
             <FieldError errors={toFieldErrors(field.state.meta.errors)} />
           </Field>

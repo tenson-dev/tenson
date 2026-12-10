@@ -4,8 +4,6 @@ import { DatePicker } from "@workspace/ui/components/date-picker";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { LogDateRangeFilter } from "./logs/log-date-range-filter";
-
 describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => {
   it("formats visible calendar dates for Chinese and Japanese under SSR", () => {
     const html = renderToStaticMarkup(
@@ -86,20 +84,5 @@ describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => 
     expect(rangeHtml).toContain('data-slot="date-picker-presets"');
     expect(rangeHtml).toContain("近 7 天");
     expect(rangeHtml).toMatch(/<td[^>]*data-value="2026-12-06"[^>]*><span[^>]*>6<\/span>/);
-  });
-
-  it("renders LogDateRangeFilter as a single standard range DatePicker preserving start/end timestamps", () => {
-    const html = renderToStaticMarkup(
-      <LogDateRangeFilter
-        endAt="2026-12-06T15:59:59.999Z"
-        onChange={() => {}}
-        startAt="2026-12-01T00:00:00.000Z"
-      />,
-    );
-
-    expect(html).toContain('data-slot="date-picker"');
-    expect(html).toContain('data-mode="range"');
-    expect(html).toContain('aria-label="开始日期"');
-    expect(html).toContain('aria-label="结束日期"');
   });
 });

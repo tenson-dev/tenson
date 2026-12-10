@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
 import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
+import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import {
   Card,
   CardContent,
@@ -43,6 +44,7 @@ function ComponentShowcase() {
   const [viewMode, setViewMode] = useState<ViewMode | null>("list");
   const [time, setTime] = useState<string | null>("09:30:15");
   const [dateTime, setDateTime] = useState("2026-12-06T14:30:15");
+  const [phone, setPhone] = useState<string | null>(null);
 
   return (
     <div className="mx-auto flex w-full flex-col gap-6 py-6 lg:py-8">
@@ -84,6 +86,19 @@ function ComponentShowcase() {
             onValueChange={setDateTime}
             showSeconds
             value={dateTime}
+          />
+        </ComponentExample>
+
+        <ComponentExample title="PhoneInput" value={phone}>
+          <FieldLabel htmlFor="showcase-phone">手机号</FieldLabel>
+          <PhoneInput
+            className="max-w-xs"
+            defaultCountry="CN"
+            id="showcase-phone"
+            onValueChange={setPhone}
+            placeholder="输入手机号"
+            showFlags
+            value={phone}
           />
         </ComponentExample>
 

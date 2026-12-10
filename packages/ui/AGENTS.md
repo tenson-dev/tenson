@@ -25,10 +25,12 @@
 
 ## 测试约定
 
-- `packages/ui` 不包含独立 Vitest 运行器；新增或修改关键原语时，在 `apps/admin/src/components/*.test.tsx` 中通过 `react-dom/server` 的 `renderToStaticMarkup` 验证 SSR 渲染、无障碍属性与交互语义（注意 React 19 输出驼峰属性如 `autoComplete`）。
+- **包内就近测试**：纯 `@workspace/ui` 原语（`src/components/`）与复合区块（`src/blocks/`）的单元测试均与源码同目录（如 `ui-primitives.test.tsx`、`date-components.test.tsx`、`segmented-control.test.tsx`、`data-table.test.tsx`、`dept-tree-select.test.tsx`、`phone-input.test.tsx`、`rich-text-editor.test.tsx`），使用本包 `vitest.config.ts`（`environment: "node"`）运行，不放到 `apps/admin`。
+- **导出自测与 SSR 契约**：测试优先通过包自引用路径（`@workspace/ui/components/*`、`@workspace/ui/blocks/*`）导入以同步校验 `package.json` `exports`；用 `react-dom/server` 的 `renderToStaticMarkup` 验证 SSR 渲染、无障碍属性（注意 React 19 输出驼峰属性如 `autoComplete`）与公开 Props 行为。
+- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。
 
 ## 完成标准
 
 - `./node_modules/.bin/oxlint --type-aware packages/ui/src` 零警告零错误。
 - `./node_modules/.bin/tsc -p packages/ui/tsconfig.json --noEmit` 通过。
-- `apps/admin` 中对应组件测试（`./node_modules/.bin/vitest run --root apps/admin`）全部通过。
+- `pnpm --filter @workspace/ui test`（或 `./node_modules/.bin/vitest run --root packages/ui`）全部通过。

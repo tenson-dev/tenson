@@ -21,6 +21,10 @@
 - `ServerDataTable` 默认启用列宽拖拽与视图偏好保存。默认以静态路由 `pathname` 为表格标识，同一路由包含多张表格时为各表传入稳定且唯一的 `preferenceKey`。可传 `persistPreferences={false}` 关闭持久化，通过 `defaultDensity` 指定默认密度，通过 `enableColumnResizing={false}` 关闭调宽。
 - 由 `apps/admin` 在 `localStorage` 中按 **User** 和表格标识保存列显隐、列顺序、列宽及密度，SSR 与客户端首帧统一使用默认视图，挂载后按当前列定义校验恢复。视图重置清除对应记录，**Impersonation** 期间的调整与重置仅作用于当前表格的内存状态。
 
+## 测试边界
+
+- `apps/admin` 的 Vitest 套件仅覆盖消费端业务封装、页面/表单/状态逻辑及架构守卫（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`、视图偏好持久化与 `architecture-boundary.test.ts`）；纯 `@workspace/ui` 原语与复合区块的 SSR/无障碍测试统一归属 `packages/ui`（详见 `packages/ui/AGENTS.md`）。
+
 ## 完成标准
 
 - `rg -n "<(input|select|textarea|table)\b" apps/admin/src --glob "!*.test.*"` 在生产 JSX 中零命中。
