@@ -1,14 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import messages from "@workspace/shared/i18n/messages/zh-CN";
+import shared from "@workspace/shared/i18n/messages/zh-CN";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
+import system from "../../i18n/messages/zh-CN/system";
 import { DEFAULT_TRANSFER_NETWORK_ERROR } from "../../lib/file-transfer";
 import { createUserImportController } from "../../lib/user-import-controller";
 import { isValidUserImportFile, UserImportDialog } from "./user-import-dialog";
 
-const translateValidation = createTranslator({ locale: "zh-CN", messages });
+const translateValidation = createTranslator({ locale: "zh-CN", messages: { ...shared, system } });
 
 function makeXlsxFile(name = "users.xlsx") {
   return new File(["PK\x03\x04content"], name, {
@@ -156,7 +157,7 @@ describe("UserImportDialog and UserImportController", () => {
     const firstOutcome = await first;
     expect(firstOutcome.kind).toBe("error");
     expect(controller.canClose()).toBe(true);
-    expect(notifyError).toHaveBeenCalledWith("服务端返回了无法解析的校验结果，请重试");
+    expect(notifyError).toHaveBeenCalledWith("无法读取校验结果，请重试。");
 
     // Verify network TypeError is localized
     const networkController = createUserImportController({

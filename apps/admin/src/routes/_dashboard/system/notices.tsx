@@ -9,6 +9,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -20,6 +21,7 @@ import {
   type NoticeItem,
   NoticePreviewDialog,
 } from "../../../components/system/notice-modals";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -44,10 +46,14 @@ const noticesTableSearch = defineTableSearch({
 export const Route = createFileRoute("/_dashboard/system/notices")({
   validateSearch: noticesTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_NOTICE_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("system.notices.title") }],
+  }),
   component: NoticesPage,
 });
 
 function NoticesPage() {
+  const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -78,8 +84,8 @@ function NoticesPage() {
             params: { path: { id: notice.id } },
           }),
         {
-          fallbackError: "撤回通知公告失败",
-          successMessage: `已将「${notice.title}」撤回为草稿`,
+          fallbackError: tSystem("notices.withdrawFailed"),
+          successMessage: tSystem("notices.withdrawn", { title: notice.title }),
           invalidateKeys: INVALIDATE_SCOPES.notices,
         },
       );
@@ -92,8 +98,8 @@ function NoticesPage() {
           params: { path: { id: notice.id } },
         }),
       {
-        fallbackError: "发布通知公告失败",
-        successMessage: `已发布「${notice.title}」，所有登录用户可见`,
+        fallbackError: tSystem("notices.publishFailed"),
+        successMessage: tSystem("notices.published", { title: notice.title }),
         invalidateKeys: INVALIDATE_SCOPES.notices,
       },
     );
@@ -102,8 +108,10 @@ function NoticesPage() {
   const columns: DataTableColumnDefList<NoticeItem> = [
     {
       accessorKey: "title",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="标题" />,
-      meta: { label: "标题" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("notices.titleField")} />
+      ),
+      meta: { label: tSystem("notices.titleField") },
       cell: ({ row }) => (
         <button
           className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
@@ -120,47 +128,57 @@ function NoticesPage() {
     },
     {
       accessorKey: "noticeType",
-      header: "类型",
+      header: tSystem("common.type"),
       enableSorting: false,
       cell: ({ row }) => <DictTag code={DICT_CODES.NOTICE_TYPE} value={row.original.noticeType} />,
     },
     {
       accessorKey: "status",
-      header: "发布状态",
+      header: tSystem("notices.publicationStatus"),
       enableSorting: false,
       cell: ({ row }) => (
         <DictBadge
           variant={row.original.status === NOTICE_STATUSES.PUBLISHED ? "success" : "secondary"}
         >
-          {row.original.status === NOTICE_STATUSES.PUBLISHED ? "已发布" : "草稿"}
+          {row.original.status === NOTICE_STATUSES.PUBLISHED
+            ? tSystem("common.published")
+            : tSystem("common.draft")}
         </DictBadge>
       ),
     },
     {
       accessorKey: "readCount",
-      header: "已读人数",
+      header: tSystem("notices.readerCount"),
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">{row.original.readCount} 人</span>
+        <span className="text-xs text-muted-foreground">
+          {tSystem("notices.numberOfReaders", { count: row.original.readCount })}
+        </span>
       ),
     },
     {
       accessorKey: "publishedAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="发布时间" />,
-      meta: { label: "发布时间" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("notices.publishedAt")} />
+      ),
+      meta: { label: tSystem("notices.publishedAt") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>
-            {row.original.publishedAt ? formatDateTime(row.original.publishedAt) : "未发布"}
+            {row.original.publishedAt
+              ? formatDateTime(row.original.publishedAt)
+              : tSystem("notices.notPublished")}
           </div>
           {row.original.createdByName ? (
-            <div className="text-[11px]">创建人：{row.original.createdByName}</div>
+            <div className="text-[11px]">
+              {tSystem("notices.createdBy", { name: row.original.createdByName })}
+            </div>
           ) : null}
         </div>
       ),
     },
     createActionsColumn<NoticeItem>({
-      header: "操作",
+      header: tSystem("common.actions"),
       maxInline: 2,
       actions: (targetRow) => {
         const notice = targetRow.original;
@@ -168,7 +186,7 @@ function NoticesPage() {
         return [
           {
             id: "preview",
-            label: "预览",
+            label: tSystem("common.preview"),
             onSelect: () => {
               setPreviewTarget(notice);
               setPreviewOpen(true);
@@ -176,7 +194,7 @@ function NoticesPage() {
           },
           {
             id: "edit",
-            label: "编辑",
+            label: tSystem("common.edit"),
             hidden: !canUpdateNotice,
             onSelect: () => {
               setEditingNotice(notice);
@@ -185,7 +203,7 @@ function NoticesPage() {
           },
           {
             id: "toggle-publish",
-            label: isPublished ? "撤回" : "发布",
+            label: isPublished ? tSystem("notices.withdraw") : tSystem("notices.publish"),
             hidden: !canPublishNotice,
             disabled: publishAction.pending,
             onSelect: () => void handleTogglePublish(notice),
@@ -193,7 +211,7 @@ function NoticesPage() {
           { type: "separator" },
           {
             id: "delete",
-            label: "删除",
+            label: tSystem("common.delete"),
             hidden: !canDeleteNotice,
             destructive: true,
             onSelect: () => deleteConfirm.request(notice),
@@ -215,33 +233,33 @@ function NoticesPage() {
             size="sm"
             type="button"
           >
-            新增公告
+            {tSystem("notices.create")}
           </Button>
         </Can>
       }
-      description="使用富文本编辑器起草、发布与撤回内部通知和系统公告，正文以结构化 Tiptap JSON 经服务端严格 AST 白名单校验后持久化。"
-      title="通知公告"
+      description={tSystem("notices.description")}
+      title={tSystem("notices.title")}
     >
       <ServerDataTable
         columns={columns}
         data={noticesQuery.data?.items}
-        errorMessage="加载通知公告列表失败，请稍后重试。"
+        errorMessage={tSystem("notices.loadFailed")}
         filters={
           <>
             <DataTableDictionaryFilter
               code={DICT_CODES.NOTICE_TYPE}
               columnId="noticeType"
-              title="公告类型"
+              title={tSystem("notices.type")}
             />
             <DataTableFacetedFilter
               columnId="status"
               options={[
-                { label: "草稿", value: NOTICE_STATUSES.DRAFT },
-                { label: "已发布", value: NOTICE_STATUSES.PUBLISHED },
+                { label: tSystem("common.draft"), value: NOTICE_STATUSES.DRAFT },
+                { label: tSystem("common.published"), value: NOTICE_STATUSES.PUBLISHED },
               ]}
               selectionMode="single"
               showCounts={false}
-              title="发布状态"
+              title={tSystem("notices.publicationStatus")}
             />
           </>
         }
@@ -249,8 +267,8 @@ function NoticesPage() {
         isError={noticesQuery.isError}
         loading={noticesQuery.isPending}
         onRetry={() => void noticesQuery.refetch()}
-        searchAriaLabel="搜索通知公告标题"
-        searchPlaceholder="搜索公告标题…"
+        searchAriaLabel={tSystem("notices.search")}
+        searchPlaceholder={tSystem("notices.searchPlaceholder")}
         tableState={tableState}
         total={noticesQuery.data?.total}
       />
@@ -264,11 +282,9 @@ function NoticesPage() {
       />
 
       <ConfirmActionDialog
-        confirmText="确认删除"
+        confirmText={tSystem("common.deleteConfirm")}
         controller={deleteConfirm}
-        description={(target) =>
-          `确认删除通知公告「${target.title}」吗？删除后对应的已读记录也会一并清除。`
-        }
+        description={(target) => tSystem("notices.deleteDescription", { title: target.title })}
         onConfirm={(target, run) =>
           run(
             (api) =>
@@ -276,13 +292,13 @@ function NoticesPage() {
                 params: { path: { id: target.id } },
               }),
             {
-              fallbackError: "删除通知公告失败",
-              successMessage: `已删除通知公告「${target.title}」`,
+              fallbackError: tSystem("notices.deleteFailed"),
+              successMessage: tSystem("notices.deleted", { title: target.title }),
               invalidateKeys: INVALIDATE_SCOPES.notices,
             },
           )
         }
-        title="删除通知公告"
+        title={tSystem("notices.delete")}
       />
     </AdminPage>
   );

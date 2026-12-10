@@ -11,6 +11,7 @@ import {
   SegmentedControlItem,
 } from "@workspace/ui/components/segmented-control";
 import { useMemo } from "react";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
@@ -80,6 +81,7 @@ function CreateDepartmentDialogBody({
   treeOptions,
   onOpenChange,
 }: CreateDepartmentDialogProps) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const form = useForm({
@@ -105,8 +107,8 @@ function CreateDepartmentDialogBody({
             },
           }),
         {
-          fallbackError: "新增部门失败",
-          successMessage: "部门创建成功",
+          fallbackError: tSystem("departments.createFailed"),
+          successMessage: tSystem("departments.created"),
           invalidateKeys: INVALIDATE_SCOPES.departments,
           onSuccess: () => onOpenChange(false),
         },
@@ -117,27 +119,33 @@ function CreateDepartmentDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-lg"
-      description="选择上级部门并填写名称，系统将自动维护组织层级路径。"
+      description={tSystem("departments.createDescription")}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel="确认新增"
-      submitPendingLabel="提交中..."
-      title="新增部门"
+      submitLabel={tSystem("common.submitNew")}
+      submitPendingLabel={tSystem("common.submitting")}
+      title={tSystem("departments.create")}
     >
       <form.Field name="parentId">
-        {(field) => <DepartmentFormField field={field} label="上级部门" nodes={treeOptions} />}
+        {(field) => (
+          <DepartmentFormField
+            field={field}
+            label={tSystem("departments.parent")}
+            nodes={treeOptions}
+          />
+        )}
       </form.Field>
 
       <form.Field name="name">
         {(field) => (
           <TextFormField
             field={field}
-            label="部门名称"
+            label={tSystem("departments.name")}
             required
             id="dept-create-name"
-            placeholder="例如：华东研发部"
+            placeholder={tSystem("departments.nameExample")}
           />
         )}
       </form.Field>
@@ -145,7 +153,7 @@ function CreateDepartmentDialogBody({
       <form.Field name="sortOrder">
         {(field) => (
           <Field className="gap-1.5">
-            <FieldLabel htmlFor="dept-create-sort">排序值（越小越靠前）</FieldLabel>
+            <FieldLabel htmlFor="dept-create-sort">{tSystem("departments.sortHelp")}</FieldLabel>
             <NumberInput
               controls="stacked"
               format={INTEGER_NUMBER_FORMAT}
@@ -182,6 +190,7 @@ function EditDepartmentDialogBody({
   target: DepartmentItem;
   onClose: () => void;
 }) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const form = useForm({
@@ -205,8 +214,8 @@ function EditDepartmentDialogBody({
             },
           }),
         {
-          fallbackError: "更新部门失败",
-          successMessage: "部门信息已更新",
+          fallbackError: tSystem("departments.updateFailed"),
+          successMessage: tSystem("departments.updated"),
           invalidateKeys: INVALIDATE_SCOPES.departments,
           onSuccess: onClose,
         },
@@ -223,17 +232,24 @@ function EditDepartmentDialogBody({
       onSubmit={() => form.handleSubmit()}
       open
       pending={action.pending}
-      submitLabel="保存修改"
-      title={`编辑部门：${target.name}`}
+      submitLabel={tSystem("common.saveChanges")}
+      title={tSystem("departments.editTitle", { name: target.name })}
     >
       <form.Field name="name">
-        {(field) => <TextFormField field={field} label="部门名称" required id="dept-edit-name" />}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label={tSystem("departments.name")}
+            required
+            id="dept-edit-name"
+          />
+        )}
       </form.Field>
 
       <form.Field name="sortOrder">
         {(field) => (
           <Field className="gap-1.5">
-            <FieldLabel htmlFor="dept-edit-sort">排序值</FieldLabel>
+            <FieldLabel htmlFor="dept-edit-sort">{tSystem("common.sortValue")}</FieldLabel>
             <NumberInput
               controls="stacked"
               format={INTEGER_NUMBER_FORMAT}
@@ -252,7 +268,7 @@ function EditDepartmentDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldTitle id="dept-edit-status-label">状态</FieldTitle>
+              <FieldTitle id="dept-edit-status-label">{tSystem("common.status")}</FieldTitle>
               <SegmentedControl<"active" | "disabled">
                 aria-labelledby="dept-edit-status-label"
                 fullWidth
@@ -262,8 +278,12 @@ function EditDepartmentDialogBody({
                 value={field.state.value}
               >
                 <SegmentedControlIndicator />
-                <SegmentedControlItem value="active">启用</SegmentedControlItem>
-                <SegmentedControlItem value="disabled">停用</SegmentedControlItem>
+                <SegmentedControlItem value="active">
+                  {tSystem("common.enabled")}
+                </SegmentedControlItem>
+                <SegmentedControlItem value="disabled">
+                  {tSystem("common.disabled")}
+                </SegmentedControlItem>
               </SegmentedControl>
             </Field>
           )}
@@ -304,6 +324,7 @@ function MoveDepartmentDialogBody({
   treeOptions: readonly DeptTreeNode[];
   onClose: () => void;
 }) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const disabledIds = useMemo(() => {
@@ -333,8 +354,8 @@ function MoveDepartmentDialogBody({
             body: { targetParentId },
           }),
         {
-          fallbackError: "移动部门失败",
-          successMessage: "部门移动成功，子树路径与权限快照已同步刷新",
+          fallbackError: tSystem("departments.moveFailed"),
+          successMessage: tSystem("departments.moved"),
           invalidateKeys: INVALIDATE_SCOPES.departments,
           onSuccess: onClose,
         },
@@ -345,16 +366,16 @@ function MoveDepartmentDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-lg"
-      description="选择新的上级部门（自身及全部后代节点已禁用，防止形成循环引用）。"
+      description={tSystem("departments.moveDescription")}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
       onSubmit={() => form.handleSubmit()}
       open
       pending={action.pending}
-      submitLabel="确认移动"
-      submitPendingLabel="移动中..."
-      title={`调整上级部门：${target.name}`}
+      submitLabel={tSystem("departments.moveConfirm")}
+      submitPendingLabel={tSystem("departments.moving")}
+      title={tSystem("departments.moveTitle", { name: target.name })}
     >
       <form.Field name="targetParentId">
         {(field) => {

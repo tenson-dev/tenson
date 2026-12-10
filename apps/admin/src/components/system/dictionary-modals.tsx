@@ -1,6 +1,11 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
-import { DICT_TAG_VARIANT_VALUES, type DictTagVariant, validationMessage } from "@workspace/shared";
+import {
+  DICT_CODES,
+  DICT_TAG_VARIANT_VALUES,
+  type DictTagVariant,
+  validationMessage,
+} from "@workspace/shared";
 import { ENTITY_TRANSLATION_LOCALES } from "@workspace/shared/i18n";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -36,24 +41,19 @@ import { TextFormField } from "../text-form-field";
 export type DictTypeItem = ApiComponents["schemas"]["DictTypeItem"];
 export type DictDataItem = ApiComponents["schemas"]["DictDataItem"];
 
-export const DICT_TAG_VARIANT_LABELS: Record<DictTagVariant, string> = {
-  default: "默认主色 (default)",
-  secondary: "中性灰 (secondary)",
-  success: "成功绿 (success)",
-  warning: "警示琥珀 (warning)",
-  destructive: "危险红 (destructive)",
-  info: "信息蓝 (info)",
-};
+const TAG_VARIANT_LABEL_KEYS = {
+  default: "dictionaries.tagDefault",
+  secondary: "dictionaries.tagSecondary",
+  success: "dictionaries.tagSuccess",
+  warning: "dictionaries.tagWarning",
+  destructive: "dictionaries.tagDestructive",
+  info: "dictionaries.tagInfo",
+} as const satisfies Record<DictTagVariant, string>;
 
-const STATUS_OPTIONS: ReadonlyArray<{ value: "active" | "disabled"; label: string }> = [
-  { value: "active", label: "启用" },
-  { value: "disabled", label: "停用" },
-];
-
-const TAG_VARIANT_SELECT_ITEMS = DICT_TAG_VARIANT_VALUES.map((variant) => ({
-  value: variant,
-  label: DICT_TAG_VARIANT_LABELS[variant],
-}));
+const STATUS_OPTIONS = [
+  { value: "active", labelKey: "common.enabled" },
+  { value: "disabled", labelKey: "common.disabled" },
+] as const;
 
 const translationsSchema = z.object({
   "en-US": z.string().trim().max(100, validationMessage("validation.dictionaryTranslationMax")),
@@ -120,6 +120,7 @@ export function DictTypeFormDialog(props: DictTypeFormDialogProps) {
 }
 
 function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDialogProps) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
   const locale = useLocale();
   const tTranslations = useTranslations("dictionaryTranslations");
@@ -153,8 +154,8 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
               },
             }),
           {
-            fallbackError: "更新字典失败",
-            successMessage: "字典已更新，缓存已同步刷新",
+            fallbackError: tSystem("dictionaries.updateFailed"),
+            successMessage: tSystem("dictionaries.updated"),
             invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
             onSuccess: () => onOpenChange(false),
           },
@@ -174,8 +175,8 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
             },
           }),
         {
-          fallbackError: "新增字典失败",
-          successMessage: "字典创建成功",
+          fallbackError: tSystem("dictionaries.createFailed"),
+          successMessage: tSystem("dictionaries.created"),
           invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
           onSuccess: () => onOpenChange(false),
         },
@@ -185,20 +186,21 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
 
   return (
     <FormDialog
-      description={
-        <>
-          字典编码作为全系统唯一标识（如 <code>sys_common_status</code>），创建后不可修改。
-        </>
-      }
+      description={tSystem.rich("dictionaries.codeHelp", {
+        value: DICT_CODES.COMMON_STATUS,
+        code: (chunks) => <code>{chunks}</code>,
+      })}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel="保存字典"
+      submitLabel={tSystem("dictionaries.save")}
       title={
         editing
-          ? `编辑字典：${getDictionaryText(editing.name, editing.translations, locale)}`
-          : "新增字典"
+          ? tSystem("dictionaries.editTitle", {
+              name: getDictionaryText(editing.name, editing.translations, locale),
+            })
+          : tSystem("dictionaries.create")
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
@@ -206,13 +208,13 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
           {(field) => (
             <TextFormField
               field={field}
-              label="字典编码"
+              label={tSystem("dictionaries.code")}
               required
               className="font-mono"
               disabled={Boolean(editing)}
               id="dict-type-code"
               maxLength={64}
-              placeholder="例如：order_status"
+              placeholder={tSystem("dictionaries.codeExample")}
             />
           )}
         </form.Field>
@@ -225,7 +227,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
               required
               id="dict-type-name"
               maxLength={100}
-              placeholder="例如：订单状态"
+              placeholder={tSystem("dictionaries.nameExample")}
             />
           )}
         </form.Field>
@@ -254,7 +256,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       <form.Field name="status">
         {(field) => (
           <Field className="gap-1.5">
-            <FieldTitle id="dict-type-status-label">状态</FieldTitle>
+            <FieldTitle id="dict-type-status-label">{tSystem("common.status")}</FieldTitle>
             <SegmentedControl<"active" | "disabled">
               aria-labelledby="dict-type-status-label"
               fullWidth
@@ -266,7 +268,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
               <SegmentedControlIndicator />
               {STATUS_OPTIONS.map((item) => (
                 <SegmentedControlItem key={item.value} value={item.value}>
-                  {item.label}
+                  {tSystem(item.labelKey)}
                 </SegmentedControlItem>
               ))}
             </SegmentedControl>
@@ -278,11 +280,11 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
         {(field) => (
           <TextFormField
             field={field}
-            label="备注"
+            label={tSystem("common.notes")}
             control={Textarea}
             className="min-h-20 px-3 py-2"
             id="dict-type-remark"
-            placeholder="可选：说明该字典的使用场景"
+            placeholder={tSystem("dictionaries.notesPlaceholder")}
           />
         )}
       </form.Field>
@@ -321,6 +323,11 @@ function DictItemFormDialogBody({
   editing: DictDataItem | null;
   onOpenChange: (open: boolean) => void;
 }) {
+  const tSystem = useTranslations("system");
+  const tagVariantItems = DICT_TAG_VARIANT_VALUES.map((value) => ({
+    value,
+    label: tSystem(TAG_VARIANT_LABEL_KEYS[value]),
+  }));
   const action = useApiAction();
   const locale = useLocale();
   const tTranslations = useTranslations("dictionaryTranslations");
@@ -362,8 +369,8 @@ function DictItemFormDialogBody({
               body,
             }),
           {
-            fallbackError: "更新字典项失败",
-            successMessage: "字典项已更新，前端字典缓存已同步刷新",
+            fallbackError: tSystem("dictionaries.updateItemFailed"),
+            successMessage: tSystem("dictionaries.itemUpdated"),
             invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
             onSuccess: () => onOpenChange(false),
           },
@@ -378,8 +385,8 @@ function DictItemFormDialogBody({
             body,
           }),
         {
-          fallbackError: "新增字典项失败",
-          successMessage: "字典项创建成功",
+          fallbackError: tSystem("dictionaries.createItemFailed"),
+          successMessage: tSystem("dictionaries.itemCreated"),
           invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
           onSuccess: () => onOpenChange(false),
         },
@@ -389,21 +396,22 @@ function DictItemFormDialogBody({
 
   return (
     <FormDialog
-      description={
-        <>
-          所属字典：{getDictionaryText(dictType.name, dictType.translations, locale)}（
-          <code>{dictType.code}</code>）。标签样式仅限语义化枚举值。
-        </>
-      }
+      description={tSystem.rich("dictionaries.itemDescription", {
+        name: getDictionaryText(dictType.name, dictType.translations, locale),
+        value: dictType.code,
+        code: (chunks) => <code>{chunks}</code>,
+      })}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel="保存字典项"
+      submitLabel={tSystem("dictionaries.saveItem")}
       title={
         editing
-          ? `编辑字典项：${getDictionaryText(editing.label, editing.translations, locale)}`
-          : "新增字典项"
+          ? tSystem("dictionaries.editItemTitle", {
+              label: getDictionaryText(editing.label, editing.translations, locale),
+            })
+          : tSystem("dictionaries.createItem")
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
@@ -415,7 +423,7 @@ function DictItemFormDialogBody({
               required
               id="dict-item-label"
               maxLength={100}
-              placeholder="例如：正常"
+              placeholder={tSystem("dictionaries.labelExample")}
             />
           )}
         </form.Field>
@@ -424,11 +432,11 @@ function DictItemFormDialogBody({
           {(field) => (
             <TextFormField
               field={field}
-              label="字典值"
+              label={tSystem("dictionaries.value")}
               required
               className="font-mono"
               id="dict-item-value"
-              placeholder="例如：active"
+              placeholder={tSystem("dictionaries.valueExample")}
             />
           )}
         </form.Field>
@@ -458,9 +466,11 @@ function DictItemFormDialogBody({
         <form.Field name="tagVariant">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-variant">标签样式</FieldLabel>
+              <FieldLabel htmlFor="dict-item-variant">
+                {tSystem("dictionaries.tagStyle")}
+              </FieldLabel>
               <Select<DictTagVariant>
-                items={TAG_VARIANT_SELECT_ITEMS}
+                items={tagVariantItems}
                 onValueChange={(next) => {
                   if (next) field.handleChange(next);
                 }}
@@ -470,7 +480,7 @@ function DictItemFormDialogBody({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TAG_VARIANT_SELECT_ITEMS.map((item) => (
+                  {tagVariantItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>
@@ -489,9 +499,11 @@ function DictItemFormDialogBody({
         >
           {({ label, tagVariant }) => (
             <div className="space-y-1.5">
-              <div className="text-sm font-medium">实时预览</div>
+              <div className="text-sm font-medium">{tSystem("dictionaries.livePreview")}</div>
               <div className="flex h-9 items-center rounded-lg border bg-muted/30 px-3">
-                <DictBadge variant={tagVariant}>{label.trim() || "示例标签"}</DictBadge>
+                <DictBadge variant={tagVariant}>
+                  {label.trim() || tSystem("dictionaries.previewSample")}
+                </DictBadge>
               </div>
             </div>
           )}
@@ -502,7 +514,7 @@ function DictItemFormDialogBody({
         <form.Field name="sortOrder">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="dict-item-sort">排序值</FieldLabel>
+              <FieldLabel htmlFor="dict-item-sort">{tSystem("common.sortValue")}</FieldLabel>
               <NumberInput
                 controls="stacked"
                 format={INTEGER_NUMBER_FORMAT}
@@ -520,7 +532,7 @@ function DictItemFormDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldTitle id="dict-item-status-label">状态</FieldTitle>
+              <FieldTitle id="dict-item-status-label">{tSystem("common.status")}</FieldTitle>
               <SegmentedControl<"active" | "disabled">
                 aria-labelledby="dict-item-status-label"
                 fullWidth
@@ -532,7 +544,7 @@ function DictItemFormDialogBody({
                 <SegmentedControlIndicator />
                 {STATUS_OPTIONS.map((item) => (
                   <SegmentedControlItem key={item.value} value={item.value}>
-                    {item.label}
+                    {tSystem(item.labelKey)}
                   </SegmentedControlItem>
                 ))}
               </SegmentedControl>
@@ -552,7 +564,7 @@ function DictItemFormDialogBody({
                   id="dict-item-default"
                   onCheckedChange={(checked) => field.handleChange(checked === true)}
                 />
-                <span>设为默认项</span>
+                <span>{tSystem("dictionaries.setDefault")}</span>
               </label>
             </div>
           )}
@@ -561,7 +573,12 @@ function DictItemFormDialogBody({
 
       <form.Field name="remark">
         {(field) => (
-          <TextFormField field={field} label="备注" id="dict-item-remark" placeholder="可选备注" />
+          <TextFormField
+            field={field}
+            label={tSystem("common.notes")}
+            id="dict-item-remark"
+            placeholder={tSystem("common.optionalNotes")}
+          />
         )}
       </form.Field>
     </FormDialog>

@@ -9,6 +9,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -17,6 +18,7 @@ import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -37,10 +39,14 @@ const configsTableSearch = defineTableSearch({
 export const Route = createFileRoute("/_dashboard/system/configs")({
   validateSearch: configsTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_CONFIG_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("system.configs.title") }],
+  }),
   component: SystemConfigsPage,
 });
 
 function SystemConfigsPage() {
+  const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -61,8 +67,8 @@ function SystemConfigsPage() {
 
   const handleRefreshCache = async () => {
     await refreshAction.run((api) => api.POST("/api/configs/refresh-cache"), {
-      fallbackError: "刷新系统参数缓存失败",
-      successMessage: (data) => `已清理 ${data?.clearedKeys ?? 0} 条系统参数缓存`,
+      fallbackError: tSystem("configs.refreshFailed"),
+      successMessage: (data) => tSystem("configs.refreshed", { count: data?.clearedKeys ?? 0 }),
       invalidateKeys: INVALIDATE_SCOPES.configs,
     });
   };
@@ -70,8 +76,10 @@ function SystemConfigsPage() {
   const columns: DataTableColumnDefList<SystemConfigItem> = [
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="参数名称" />,
-      meta: { label: "参数名称" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("configs.name")} />
+      ),
+      meta: { label: tSystem("configs.name") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="font-medium">{row.original.name}</div>
@@ -88,8 +96,10 @@ function SystemConfigsPage() {
     },
     {
       accessorKey: "configKey",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="参数键" />,
-      meta: { label: "参数键" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("configs.key")} />
+      ),
+      meta: { label: tSystem("configs.key") },
       cell: ({ row }) => (
         <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
           {row.original.configKey}
@@ -98,47 +108,51 @@ function SystemConfigsPage() {
     },
     {
       accessorKey: "configValue",
-      header: "参数值",
+      header: tSystem("configs.value"),
       enableSorting: false,
       cell: ({ row }) => (
         <code
           className="block max-w-xs truncate text-xs text-muted-foreground"
           title={row.original.configValue}
         >
-          {row.original.configValue || "(空)"}
+          {row.original.configValue || tSystem("configs.empty")}
         </code>
       ),
     },
     {
       accessorKey: "isBuiltin",
-      header: "类型",
+      header: tSystem("common.type"),
       enableSorting: false,
       cell: ({ row }) => (
         <DictBadge variant={row.original.isBuiltin ? "info" : "secondary"}>
-          {row.original.isBuiltin ? "内置" : "自定义"}
+          {row.original.isBuiltin ? tSystem("common.builtIn") : tSystem("common.custom")}
         </DictBadge>
       ),
     },
     {
       accessorKey: "updatedAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="最近更新" />,
-      meta: { label: "最近更新" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("common.mostRecentUpdate")} />
+      ),
+      meta: { label: tSystem("common.mostRecentUpdate") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.updatedAt)}</div>
           {row.original.updatedByName ? (
-            <div className="text-[11px]">更新人：{row.original.updatedByName}</div>
+            <div className="text-[11px]">
+              {tSystem("configs.updatedBy", { name: row.original.updatedByName })}
+            </div>
           ) : null}
         </div>
       ),
     },
     createActionsColumn<SystemConfigItem>({
-      header: "操作",
+      header: tSystem("common.actions"),
       maxInline: 1,
       actions: [
         {
           id: "edit",
-          label: "编辑",
+          label: tSystem("common.edit"),
           hidden: !canUpdateConfig,
           onSelect: (targetRow) => {
             setEditingConfig(targetRow.original);
@@ -148,7 +162,7 @@ function SystemConfigsPage() {
         { type: "separator" },
         {
           id: "delete",
-          label: "删除",
+          label: tSystem("common.delete"),
           hidden: !canDeleteConfig,
           disabled: (targetRow) => targetRow.original.isBuiltin,
           destructive: true,
@@ -170,7 +184,9 @@ function SystemConfigsPage() {
               type="button"
               variant="outline"
             >
-              {refreshAction.pending ? "刷新中..." : "刷新缓存"}
+              {refreshAction.pending
+                ? tSystem("common.refreshing")
+                : tSystem("common.refreshCache")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_CONFIG_CREATE}>
@@ -182,36 +198,36 @@ function SystemConfigsPage() {
               size="sm"
               type="button"
             >
-              新增参数
+              {tSystem("configs.create")}
             </Button>
           </Can>
         </>
       }
-      description="管理全局运行期配置项，变更即时生效；内置系统参数受保护禁止删除。"
-      title="系统参数"
+      description={tSystem("configs.description")}
+      title={tSystem("configs.title")}
     >
       <ServerDataTable
         columns={columns}
         data={configsQuery.data?.items}
-        errorMessage="加载系统参数列表失败，请稍后重试。"
+        errorMessage={tSystem("configs.loadFailed")}
         filters={
           <DataTableFacetedFilter
             columnId="isBuiltin"
             options={[
-              { label: "内置参数", value: "true" },
-              { label: "自定义参数", value: "false" },
+              { label: tSystem("configs.filterBuiltin"), value: "true" },
+              { label: tSystem("configs.filterCustom"), value: "false" },
             ]}
             selectionMode="single"
             showCounts={false}
-            title="参数类型"
+            title={tSystem("configs.filterType")}
           />
         }
         getRowId={(row) => String(row.id)}
         isError={configsQuery.isError}
         loading={configsQuery.isPending}
         onRetry={() => void configsQuery.refetch()}
-        searchAriaLabel="搜索参数名称或参数键"
-        searchPlaceholder="搜索参数名称或参数键…"
+        searchAriaLabel={tSystem("configs.search")}
+        searchPlaceholder={tSystem("configs.searchPlaceholder")}
         tableState={tableState}
         total={configsQuery.data?.total}
       />
@@ -219,10 +235,10 @@ function SystemConfigsPage() {
       <ConfigFormDialog editing={editingConfig} onOpenChange={setDialogOpen} open={dialogOpen} />
 
       <ConfirmActionDialog
-        confirmText="确认删除"
+        confirmText={tSystem("common.deleteConfirm")}
         controller={deleteConfirm}
         description={(target) =>
-          `确认删除系统参数「${target.name}」(${target.configKey}) 吗？删除后对应缓存将立即清空。`
+          tSystem("configs.deleteDescription", { name: target.name, key: target.configKey })
         }
         onConfirm={(target, run) =>
           run(
@@ -231,13 +247,13 @@ function SystemConfigsPage() {
                 params: { path: { id: target.id } },
               }),
             {
-              fallbackError: "删除系统参数失败",
-              successMessage: `已删除系统参数「${target.name}」`,
+              fallbackError: tSystem("configs.deleteFailed"),
+              successMessage: tSystem("configs.deleted", { name: target.name }),
               invalidateKeys: INVALIDATE_SCOPES.configs,
             },
           )
         }
-        title="删除系统参数"
+        title={tSystem("configs.delete")}
       />
     </AdminPage>
   );
