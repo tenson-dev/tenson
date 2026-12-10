@@ -1,4 +1,5 @@
 export default {
+  excelHeadersDuplicate: "The column “{column}” is repeated",
   superAdminRequired: "Only a Super Admin can perform this action.",
   assignSuperAdmin: "Only a Super Admin can assign the Super Admin role.",
   signInUnavailable: "Sign-in is temporarily unavailable. Try again later.",

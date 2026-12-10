@@ -14,7 +14,6 @@ import {
   FileInputItemRemove,
   FileInputList,
   FileInputTrigger,
-  formatFileSize,
 } from "@workspace/ui/components/file-input";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
@@ -29,6 +28,7 @@ import { toast } from "@workspace/ui/components/toast";
 
 import { apiFetchClient } from "../../lib/api";
 import { useBinaryDownload, useControlledDownload } from "../../lib/file-transfer";
+import { useAdminFormat } from "../../lib/format";
 import {
   isValidUserImportFile,
   type UserImportErrorItem,
@@ -52,6 +52,7 @@ export function UserImportDialog(props: UserImportDialogProps) {
 }
 
 function UserImportDialogBody({ open, onOpenChange }: UserImportDialogProps) {
+  const { formatBytes, formatNumber } = useAdminFormat();
   const controller = useUserImportController({
     onCompleted: () => onOpenChange(false),
   });
@@ -158,8 +159,8 @@ function UserImportDialogBody({ open, onOpenChange }: UserImportDialogProps) {
               <div className="space-y-0.5 text-xs">
                 <p className="font-medium text-foreground">将 .xlsx 文件拖拽至此，或点击选择</p>
                 <p className="text-muted-foreground">
-                  仅支持 .xlsx 格式，单次最多 {DEFAULT_MAX_IMPORT_ROWS.toLocaleString()}{" "}
-                  行，文件不超过 {MAX_IMPORT_MB} MB
+                  仅支持 .xlsx 格式，单次最多 {formatNumber(DEFAULT_MAX_IMPORT_ROWS)} 行，文件不超过{" "}
+                  {MAX_IMPORT_MB} MB
                 </p>
               </div>
               <FileInputTrigger>选择 .xlsx 文件</FileInputTrigger>
@@ -173,7 +174,7 @@ function UserImportDialogBody({ open, onOpenChange }: UserImportDialogProps) {
                       {file.name}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {formatFileSize(file.size, "zh-CN")}
+                      {formatBytes(file.size)}
                     </span>
                     <FileInputItemRemove aria-label={`移除待导入文件 ${file.name}`} />
                   </>

@@ -1,47 +1,49 @@
+import { TZDate } from "@date-fns/tz";
+import { DEFAULT_TIMEZONE, type RegionalPreferences } from "@workspace/shared/i18n";
 import { endOfDay, format, isValid, parse, parseISO, startOfDay } from "date-fns";
-import { zhCN } from "date-fns/locale";
+import { enUS, ja, zhCN } from "date-fns/locale";
+import { useLocale, useTimeZone } from "use-intl";
 
-const LOCAL_DATE_FORMAT = "yyyy-MM-dd";
+const CALENDAR_DATE = "yyyy-MM-dd";
+const DATE_LOCALES = { "zh-CN": zhCN, "en-US": enUS, "ja-JP": ja };
 
-function toValidDate(input: string | Date | null | undefined): Date | null {
+function zonedDate(input: string | Date | null | undefined, timezone: string): TZDate | null {
   if (!input) return null;
   const date = typeof input === "string" ? parseISO(input) : input;
-  return isValid(date) ? date : null;
+  return isValid(date) ? new TZDate(date.getTime(), timezone) : null;
 }
 
 export function formatDateTime(
   input: string | Date | null | undefined,
-  pattern = "yyyy-MM-dd HH:mm:ss",
+  { locale, timezone }: RegionalPreferences,
+  pattern = "Ppp",
 ): string {
-  const date = toValidDate(input);
-  if (!date) return "-";
-  return format(date, pattern, { locale: zhCN });
+  const date = zonedDate(input, timezone);
+  return date ? format(date, pattern, { locale: DATE_LOCALES[locale] }) : "-";
 }
 
-/**
- * Formats an ISO timestamp into a local `YYYY-MM-DD` date string.
- */
-export function toLocalDateInputValue(iso: string | undefined): string {
-  const date = toValidDate(iso);
-  return date ? format(date, LOCAL_DATE_FORMAT) : "";
+export function useAdminDateTime() {
+  const locale = useLocale();
+  const timezone = useTimeZone() ?? DEFAULT_TIMEZONE;
+  return (input: string | Date | null | undefined, pattern?: string) =>
+    formatDateTime(input, { locale, timezone }, pattern);
 }
 
-/**
- * Converts a local `YYYY-MM-DD` date string to an ISO-8601 UTC timestamp representing the
- * start (`00:00:00.000`) or end (`23:59:59.999`) of that local calendar day.
- */
+export function toLocalDateInputValue(input: string | Date | undefined, timezone: string): string {
+  const date = zonedDate(input, timezone);
+  return date ? format(date, CALENDAR_DATE) : "";
+}
+
 export function toLocalDayBoundaryIso(
   dateValue: string,
   edge: "start" | "end",
+  timezone: string,
 ): string | undefined {
   const trimmed = dateValue.trim();
-  if (!trimmed) return undefined;
+  const date = parse(trimmed, CALENDAR_DATE, new TZDate(2000, 0, 1, timezone));
+  if (!isValid(date) || format(date, CALENDAR_DATE) !== trimmed) return undefined;
 
-  const parsed = parse(trimmed, LOCAL_DATE_FORMAT, new Date());
-  if (!isValid(parsed) || format(parsed, LOCAL_DATE_FORMAT) !== trimmed) {
-    return undefined;
-  }
-
-  const boundary = edge === "start" ? startOfDay(parsed) : endOfDay(parsed);
-  return boundary.toISOString();
+  const boundary = edge === "start" ? startOfDay(date) : endOfDay(date);
+  // TZDate serializes its own offset. The API filters use UTC instants.
+  return new Date(boundary.getTime()).toISOString();
 }

@@ -333,7 +333,8 @@ export type MailEnv = Pick<
   | "SMTP_PASS"
 >;
 
-export type MailAlertEnv = MailEnv & Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO">;
+export type MailAlertEnv = MailEnv &
+  Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO" | "APP_DEFAULT_LOCALE" | "APP_DEFAULT_TIMEZONE">;
 
 export const seedEnvSchema = z
   .object({

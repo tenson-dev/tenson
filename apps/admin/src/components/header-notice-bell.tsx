@@ -13,12 +13,13 @@ import {
 import { useState } from "react";
 
 import { $api } from "../lib/api";
-import { formatDateTime } from "../lib/date";
+import { useAdminDateTime } from "../lib/date";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export function HeaderNoticeBell() {
+  const formatDateTime = useAdminDateTime();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);

@@ -25,6 +25,7 @@ describe("邮件重置密码", () => {
   beforeAll(async () => {
     harness = await createApiTestHarness({
       seed: true,
+      rateLimit: { passwordRecovery: { windowMs: 60_000, max: 20 } },
       mail: {
         provider: "smtp",
         degraded: false,
@@ -132,6 +133,45 @@ describe("邮件重置密码", () => {
       request: { token: REDACTED_VALUE, newPassword: REDACTED_VALUE },
       meta: { allSessionsRevoked: true },
     });
+  });
+
+  it("uses each request's Locale and Time Zone for reset mail", async () => {
+    const admin = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
+    await Promise.all(
+      [
+        ["mail_zh", "zh-CN", "Asia/Shanghai", "TanStack Admin 密码重置", "链接在"],
+        [
+          "mail_en",
+          "en-US",
+          "America/New_York",
+          "Reset your TanStack Admin password",
+          "The link expires at",
+        ],
+        ["mail_ja", "ja-JP", "Asia/Tokyo", "TanStack Admin のパスワード再設定", "リンクの有効期限"],
+      ].map(async ([username, locale, timezone, subject, expiry]) => {
+        const email = username + "@example.com";
+        const created = await admin.json("/api/users", "POST", {
+          username,
+          email,
+          name: username,
+          password: "Previous123!",
+          deptId: harness.seeded!.rootDepartment.id,
+        });
+        expect(created.status).toBe(201);
+        const request = await createTestSession(harness.app).json(
+          "/api/auth/forgot-password",
+          "POST",
+          { email },
+          { "Accept-Language": locale!, "X-Timezone": timezone! },
+        );
+        expect(request.status).toBe(200);
+        const mail = messages.find((candidate) => candidate.to.includes(email));
+        expect(mail?.subject).toBe(subject);
+        expect(mail?.text).toContain(expiry);
+        expect(mail?.text).toContain(timezone);
+        expect(mail?.text).toMatch(/\/reset-password#token=/);
+      }),
+    );
   });
 
   it("不向已停用用户发送链接，已过期的凭证无法改密", async () => {

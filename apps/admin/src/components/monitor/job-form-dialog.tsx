@@ -32,7 +32,7 @@ import { z } from "zod";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
@@ -97,6 +97,7 @@ export function JobFormDialog(props: JobFormDialogProps) {
 }
 
 function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDialogProps) {
+  const formatDateTime = useAdminDateTime();
   const identityLocked = editing !== null && isBuiltinLogCleanupJob(editing);
   const initial = useMemo(
     () => buildJobFormInitialValues(editing, handlers),
@@ -353,7 +354,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                   <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
                     <div className="font-medium text-foreground">
                       最近 {cronPreview.nextRuns.length} 次预计触发时间（按 UTC
-                      解析，本地时区展示）：
+                      调度，按当前时区展示）：
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono">
                       {cronPreview.nextRuns.map((iso) => (

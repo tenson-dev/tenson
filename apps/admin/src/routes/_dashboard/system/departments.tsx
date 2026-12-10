@@ -30,7 +30,7 @@ import {
 } from "../../../components/system/department-modals";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 type DepartmentTreeNode = TreeNode<DepartmentItem>;
@@ -45,6 +45,7 @@ export const Route = createFileRoute("/_dashboard/system/departments")({
 });
 
 function DepartmentsPage() {
+  const formatDateTime = useAdminDateTime();
   const search = Route.useSearch();
   const keyword = search.keyword ?? "";
   const navigate = useNavigate({ from: Route.fullPath });

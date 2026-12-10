@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
 import { changePasswordFormSchema, resetPasswordFormSchema } from "../../lib/password-form";
@@ -49,14 +50,16 @@ describe("账号安全表单", () => {
       expiresAt: "2026-01-08T00:00:00.000Z",
     };
     const html = renderToStaticMarkup(
-      <LoginDeviceList
-        disabled
-        items={[
-          { ...session, id: "other", isCurrent: false, browser: "Firefox" },
-          { ...session, id: "current", isCurrent: true, browser: "Chrome" },
-        ]}
-        requestExit={() => undefined}
-      />,
+      <IntlProvider locale="zh-CN" timeZone="UTC">
+        <LoginDeviceList
+          disabled
+          items={[
+            { ...session, id: "other", isCurrent: false, browser: "Firefox" },
+            { ...session, id: "current", isCurrent: true, browser: "Chrome" },
+          ]}
+          requestExit={() => undefined}
+        />
+      </IntlProvider>,
     );
     expect(html).toContain("当前设备");
     expect(html.indexOf("当前设备")).toBeLessThan(html.indexOf("Firefox"));

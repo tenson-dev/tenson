@@ -2,8 +2,10 @@ import { Calendar } from "@workspace/ui/components/calendar";
 import { DateInput } from "@workspace/ui/components/date-input";
 import { DatePicker } from "@workspace/ui/components/date-picker";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
+import messages from "../i18n/messages/zh-CN";
 import { LogDateRangeFilter } from "./logs/log-date-range-filter";
 
 describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => {
@@ -90,11 +92,13 @@ describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => 
 
   it("renders LogDateRangeFilter as a single standard range DatePicker preserving start/end timestamps", () => {
     const html = renderToStaticMarkup(
-      <LogDateRangeFilter
-        endAt="2026-12-06T15:59:59.999Z"
-        onChange={() => {}}
-        startAt="2026-12-01T00:00:00.000Z"
-      />,
+      <IntlProvider locale="zh-CN" timeZone="UTC" messages={messages}>
+        <LogDateRangeFilter
+          endAt="2026-12-06T15:59:59.999Z"
+          onChange={() => {}}
+          startAt="2026-12-01T00:00:00.000Z"
+        />
+      </IntlProvider>,
     );
 
     expect(html).toContain('data-slot="date-picker"');

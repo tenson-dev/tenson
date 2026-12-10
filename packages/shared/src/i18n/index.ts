@@ -17,6 +17,11 @@ export interface RegionalPreferences {
   timezone: string;
 }
 
+export const DEFAULT_REGIONAL_PREFERENCES = {
+  locale: DEFAULT_LOCALE,
+  timezone: DEFAULT_TIMEZONE,
+} satisfies RegionalPreferences;
+
 export interface StoredRegionalPreferences {
   locale: Locale | null;
   timezone: string | null;

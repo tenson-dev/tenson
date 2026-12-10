@@ -174,4 +174,31 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
       }),
     );
   });
+  it.each([
+    ["zh-CN", "Asia/Shanghai", "最终失败告警", "失败时间"],
+    ["en-US", "America/New_York", "Scheduled job failed", "Failed at"],
+    ["ja-JP", "Asia/Tokyo", "スケジュールジョブ失敗", "失敗日時"],
+  ] as const)(
+    "delivers alerts in deployment preferences %s / %s",
+    async (locale, timezone, subject, time) => {
+      const wire = vi.fn(async () => ({
+        delivered: true,
+        provider: "smtp" as const,
+        degraded: false,
+      }));
+      const handle = createJobFailureAlertHandler({
+        mailer: { provider: "smtp", degraded: false, sendMail: wire },
+        recipients: ["ops@example.com"],
+        preferences: { locale, timezone },
+      });
+      await handle(SAMPLE_FAILURE_EVENT);
+      expect(wire).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subject: expect.stringContaining(subject),
+          text: expect.stringContaining(time),
+        }),
+      );
+      expect(JSON.stringify(wire.mock.calls)).toContain(timezone);
+    },
+  );
 });

@@ -3342,6 +3342,8 @@ export interface paths {
                     phone?: string;
                     deptId?: number;
                     status?: "active" | "disabled";
+                    startAt?: string;
+                    endAt?: string;
                     sortBy?: "createdAt" | "name" | "username";
                     sortOrder?: "asc" | "desc";
                     page?: number;

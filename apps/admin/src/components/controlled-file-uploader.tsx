@@ -14,7 +14,6 @@ import {
   FileInputItemRemove,
   FileInputList,
   FileInputTrigger,
-  formatFileSize,
 } from "@workspace/ui/components/file-input";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -29,6 +28,7 @@ import {
   type UploadedFileItem,
   useControlledDownload,
 } from "../lib/file-transfer";
+import { useAdminFormat } from "../lib/format";
 import { Can } from "./can";
 
 export {
@@ -58,6 +58,7 @@ export function ControlledFileUploader({
   onRemoveUploaded,
   disabled = false,
 }: ControlledFileUploaderProps) {
+  const { formatBytes } = useAdminFormat();
   const translateValidation = useTranslations();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [internalUploaded, setInternalUploaded] = useState<UploadedFileItem[]>([]);
@@ -151,7 +152,7 @@ export function ControlledFileUploader({
                   {file.name}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {formatFileSize(file.size, "zh-CN")}
+                  {formatBytes(file.size)}
                 </span>
                 <FileInputItemRemove aria-label={`移除待上传文件 ${file.name}`} />
               </>
@@ -204,7 +205,7 @@ export function ControlledFileUploader({
                     {item.originalName}
                   </span>
                   <span className="shrink-0 text-muted-foreground">
-                    {formatFileSize(item.sizeBytes, "zh-CN")}
+                    {formatBytes(item.sizeBytes)}
                   </span>
                   <DictBadge variant="success">已落盘</DictBadge>
                 </div>

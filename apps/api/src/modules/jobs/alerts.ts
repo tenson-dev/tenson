@@ -1,7 +1,9 @@
-import { redactSensitiveText } from "@workspace/shared";
+import { JOB_TRIGGER_TYPES, redactSensitiveText } from "@workspace/shared";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
 
 import type { MailAlertEnv } from "../../env";
 import { truncateText } from "../../lib/async-utils";
+import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
 import {
   createMailNotificationAdapterFromEnv,
   type MailNotificationAdapter,
@@ -11,7 +13,6 @@ import type { JobFinalFailureCallback, JobFinalFailureEvent } from "./worker";
 
 const MAX_ALERT_ERROR_SUMMARY_CHARS = 800;
 const MAX_ALERT_STACK_EXCERPT_CHARS = 1_500;
-const ALERT_TRUNCATE_SUFFIX = () => "\n... (已截断，完整堆栈请查看任务日志)";
 
 function sanitizeSubjectFragment(raw: string): string {
   return raw.replace(/[\r\n]+/g, " ").trim();
@@ -23,34 +24,45 @@ export interface FormattedJobFailureAlert {
   readonly errorSummary: string;
 }
 
-export function formatJobFailureAlert(event: JobFinalFailureEvent): FormattedJobFailureAlert {
+export function formatJobFailureAlert(
+  event: JobFinalFailureEvent,
+  preferences: RegionalPreferences = DEFAULT_REGIONAL_PREFERENCES,
+): FormattedJobFailureAlert {
+  const t = createApiTranslator(preferences.locale);
+  const format = createApiFormatter(preferences);
+  const truncateSuffix = () => t("mail.truncated");
   const safeJobName = sanitizeSubjectFragment(event.jobName);
   const errorSummary = truncateText(
     redactSensitiveText(event.errorMessage),
     MAX_ALERT_ERROR_SUMMARY_CHARS,
-    ALERT_TRUNCATE_SUFFIX,
+    truncateSuffix,
   ).text;
   const safeStackExcerpt = truncateText(
     redactSensitiveText(event.errorStack),
     MAX_ALERT_STACK_EXCERPT_CHARS,
-    ALERT_TRUNCATE_SUFFIX,
+    truncateSuffix,
   ).text;
 
-  const subject = `[Scheduled Job 最终失败告警] ${safeJobName} (#${event.jobId})`;
+  const subject = t("mail.jobSubject", { name: safeJobName, id: event.jobId });
   const text = [
-    "定时任务在耗尽全部重试次数后最终失败，请及时排查：",
+    t("mail.jobIntro"),
     "",
-    `- 任务标识：#${event.jobId}（${safeJobName} / 分组：${event.jobGroup}）`,
-    `- 处理器：${event.handlerKey}`,
-    `- 触发方式：${event.triggerType}`,
-    `- 重试进度：${event.attemptsMade}/${event.maxAttempts}`,
-    `- 失败时间：${event.failedAt}`,
-    `- 日志编号：${event.logId !== null ? `#${event.logId}` : "无"}`,
+    t("mail.jobId", { name: safeJobName, id: event.jobId, group: event.jobGroup }),
+    t("mail.handler", { key: event.handlerKey }),
+    t("mail.trigger", {
+      trigger: t(event.triggerType === JOB_TRIGGER_TYPES.MANUAL ? "mail.manual" : "mail.scheduled"),
+    }),
+    t("mail.attempts", { made: event.attemptsMade, max: event.maxAttempts }),
+    t("mail.failureTime", {
+      time: format.dateTime(new Date(event.failedAt), { dateStyle: "medium", timeStyle: "medium" }),
+      timezone: preferences.timezone,
+    }),
+    t("mail.logId", { id: event.logId === null ? t("mail.noLog") : "#" + event.logId }),
     "",
-    "错误摘要（已脱敏）：",
+    t("mail.errorSummary"),
     errorSummary,
     "",
-    "堆栈节选（已脱敏）：",
+    t("mail.stack"),
     safeStackExcerpt,
   ].join("\n");
 
@@ -64,11 +76,12 @@ export function formatJobFailureAlert(event: JobFinalFailureEvent): FormattedJob
 export function createJobFailureAlertHandler(deps: {
   readonly mailer: MailNotificationAdapter;
   readonly recipients: readonly string[];
+  readonly preferences?: RegionalPreferences;
 }): JobFinalFailureCallback {
-  const { mailer, recipients } = deps;
+  const { mailer, recipients, preferences } = deps;
 
   return async (event: JobFinalFailureEvent): Promise<void> => {
-    const formatted = formatJobFailureAlert(event);
+    const formatted = formatJobFailureAlert(event, preferences);
     await mailer.sendMail({
       to: recipients,
       subject: formatted.subject,
@@ -92,5 +105,9 @@ export function createJobFailureAlertHandler(deps: {
 export function createJobFailureAlertHandlerFromEnv(env: MailAlertEnv): JobFinalFailureCallback {
   const mailer = createMailNotificationAdapterFromEnv(env);
   const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
-  return createJobFailureAlertHandler({ mailer, recipients });
+  return createJobFailureAlertHandler({
+    mailer,
+    recipients,
+    preferences: { locale: env.APP_DEFAULT_LOCALE, timezone: env.APP_DEFAULT_TIMEZONE },
+  });
 }

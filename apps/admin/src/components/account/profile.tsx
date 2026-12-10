@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
 import type { DashboardSession } from "../../lib/auth-bootstrap";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { FormFieldError } from "../form-field-error";
@@ -151,6 +151,7 @@ export function ProfilePanel({
   profile: DashboardSession;
   readOnly: boolean;
 }) {
+  const formatDateTime = useAdminDateTime();
   return (
     <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.7fr)]">
       <Card>

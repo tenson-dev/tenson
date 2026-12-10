@@ -1,8 +1,10 @@
 import { PassThrough, type Writable } from "node:stream";
 
 import { DEFAULT_SYNC_EXPORT_MAX_ROWS, maskPhone, XLSX_MIME_TYPE } from "@workspace/shared";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
 import ExcelJS from "exceljs";
 
+import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 
 export { DEFAULT_SYNC_EXPORT_MAX_ROWS, XLSX_MIME_TYPE };
@@ -25,6 +27,7 @@ export interface StreamExcelWorkbookOptions<TRow> {
   readonly columns: readonly ExcelColumnDef<TRow>[];
   readonly batches: AsyncIterable<readonly TRow[]> | Iterable<readonly TRow[]>;
   readonly dictTranslator?: ExcelDictTranslator;
+  readonly preferences?: RegionalPreferences;
   readonly stream: Writable;
 }
 
@@ -65,47 +68,54 @@ export function maskPhoneCell(value: string | null | undefined): string {
   return maskPhone(value) ?? "";
 }
 
-const SHANGHAI_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
-/**
- * Formats an ISO timestamp or `Date` into `YYYY-MM-DD HH:mm:ss` (UTC+8 Asia/Shanghai) for Excel cells.
- */
-export function formatExportDateTime(input: string | Date | null | undefined): string {
-  if (!input) {
-    return "";
-  }
-  const date = input instanceof Date ? input : new Date(input);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return SHANGHAI_DATE_TIME_FORMATTER.format(date);
+function createExcelCellFormats(preferences: RegionalPreferences) {
+  const format = createApiFormatter(preferences);
+  const t = createApiTranslator(preferences.locale);
+  return {
+    date: (date: Date) =>
+      Number.isNaN(date.getTime())
+        ? ""
+        : format.dateTime(date, {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23",
+          }),
+    boolean: (value: boolean) => t(value ? "excel.true" : "excel.false"),
+  };
 }
 
-/**
- * Builds a UTC+8 (Asia/Shanghai) timestamped `.xlsx` filename shared across exports and error reports.
- */
-export function buildTimestampedExcelFileName(prefix: string, now: Date = new Date()): string {
-  const stamp = SHANGHAI_DATE_TIME_FORMATTER.format(now).replaceAll(/[-:]/g, "").replace(" ", "_");
-  return `${prefix}_${stamp}.xlsx`;
+export function buildTimestampedExcelFileName(
+  prefix: string,
+  timezone: string,
+  now: Date = new Date(),
+): string {
+  // A sortable timestamp stays safe for filenames, and its clock follows the export Time Zone.
+  const stamp = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(now)
+    .replaceAll(/[-:]/g, "")
+    .replace(" ", "_");
+  return prefix + "_" + stamp + ".xlsx";
 }
 
-/**
- * Evaluates a declarative column definition for one row, applying Dictionary translation,
- * optional masking, date formatting, and formula-prefix neutralization.
- */
-export function formatExcelCellValue<TRow>(
+/** Projects a value through Dictionary translation, masking and formula-prefix neutralization. */
+function formatExcelCellValue<TRow>(
   column: ExcelColumnDef<TRow>,
   row: TRow,
   dictTranslator: ExcelDictTranslator,
+  formats: ReturnType<typeof createExcelCellFormats>,
 ): string | number {
   const raw = column.value(row);
   if (raw === null || raw === undefined) {
@@ -114,9 +124,9 @@ export function formatExcelCellValue<TRow>(
 
   let formatted: string | number;
   if (raw instanceof Date) {
-    formatted = formatExportDateTime(raw);
+    formatted = formats.date(raw);
   } else if (typeof raw === "boolean") {
-    formatted = raw ? "是" : "否";
+    formatted = formats.boolean(raw);
   } else if (typeof raw === "number") {
     formatted = raw;
   } else {
@@ -154,6 +164,7 @@ export async function streamExcelWorkbookToWritable<TRow>(
   options: StreamExcelWorkbookOptions<TRow>,
 ): Promise<StreamExcelWorkbookResult> {
   const { columns, batches, stream } = options;
+  const formats = createExcelCellFormats(options.preferences ?? DEFAULT_REGIONAL_PREFERENCES);
   const dictTranslator = options.dictTranslator ?? createExcelDictTranslator({});
   const hasGroupHeaders = columns.some(
     (col) => typeof col.groupHeader === "string" && col.groupHeader.trim().length > 0,
@@ -243,7 +254,7 @@ export async function streamExcelWorkbookToWritable<TRow>(
   let totalRows = 0;
   for await (const batch of batches) {
     for (const item of batch) {
-      const values = columns.map((col) => formatExcelCellValue(col, item, dictTranslator));
+      const values = columns.map((col) => formatExcelCellValue(col, item, dictTranslator, formats));
       const row = worksheet.addRow(values);
       row.commit();
       totalRows += 1;

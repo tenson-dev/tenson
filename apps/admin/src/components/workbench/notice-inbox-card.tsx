@@ -4,7 +4,7 @@ import { Button } from "@workspace/ui/components/button";
 import { useState } from "react";
 
 import { $api } from "../../lib/api";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
 import { QueryErrorAlert } from "../query-error-alert";
@@ -12,6 +12,7 @@ import { QueryErrorAlert } from "../query-error-alert";
 const INBOX_PAGE_SIZE = 6;
 
 export function NoticeInboxCard() {
+  const formatDateTime = useAdminDateTime();
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);

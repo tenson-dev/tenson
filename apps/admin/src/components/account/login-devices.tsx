@@ -12,7 +12,7 @@ import {
 
 import { $api } from "../../lib/api";
 import { useConfirmAction } from "../../lib/confirm-action";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
@@ -32,6 +32,7 @@ export function LoginDeviceList({
   disabled: boolean;
   requestExit: (device: LoginDevice) => void;
 }) {
+  const formatDateTime = useAdminDateTime();
   // Keep the server's order for other Sessions when pinning the current one.
   const orderedItems = items.toSorted(
     (left, right) => Number(right.isCurrent) - Number(left.isCurrent),
@@ -93,6 +94,7 @@ export function LoginDeviceList({
 }
 
 export function LoginDevicesPanel({ readOnly }: { readOnly: boolean }) {
+  const formatDateTime = useAdminDateTime();
   const devices = useQuery($api.queryOptions("get", "/api/me/sessions"));
   const confirmation = useConfirmAction<LoginDevice | "all">();
   const items = devices.isSuccess ? devices.data.items : undefined;

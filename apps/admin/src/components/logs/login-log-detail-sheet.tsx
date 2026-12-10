@@ -9,7 +9,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet";
 
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
 
 type LoginLogItem = ApiComponents["schemas"]["LoginLogItem"];
@@ -30,6 +30,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function LoginLogDetailSheet({ log, open, onOpenChange }: LoginLogDetailSheetProps) {
+  const formatDateTime = useAdminDateTime();
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl" side="right">

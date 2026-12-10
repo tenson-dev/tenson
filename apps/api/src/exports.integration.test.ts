@@ -17,6 +17,7 @@ import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils
 
 async function streamParseXlsxStats(body: ReadableStream<Uint8Array>): Promise<{
   headers: string[];
+  sheetName: string;
   dataRowCount: number;
   sampleRows: string[][];
   hasPlaintextPhone: boolean;
@@ -31,6 +32,7 @@ async function streamParseXlsxStats(body: ReadableStream<Uint8Array>): Promise<{
   });
 
   let headers: string[] = [];
+  let sheetName = "";
   let dataRowCount = 0;
   const sampleRows: string[][] = [];
   let hasPlaintextPhone = false;
@@ -38,6 +40,7 @@ async function streamParseXlsxStats(body: ReadableStream<Uint8Array>): Promise<{
   const seenStatuses = new Set<string>();
 
   for await (const worksheet of reader) {
+    if ("name" in worksheet && typeof worksheet.name === "string") sheetName = worksheet.name;
     for await (const row of worksheet) {
       const rawValues = row.values;
       const cells: string[] = [];
@@ -86,6 +89,7 @@ async function streamParseXlsxStats(body: ReadableStream<Uint8Array>): Promise<{
 
   return {
     headers,
+    sheetName,
     dataRowCount,
     sampleRows,
     hasPlaintextPhone,
@@ -111,10 +115,8 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       objectStorage: rustfs.storage,
     });
 
-    const worker = harness.exportsModule.startWorker();
+    let worker: ReturnType<typeof harness.exportsModule.startWorker> | undefined;
     try {
-      await worker.waitUntilReady();
-
       const adminSession = await harness.signIn("admin", "Admin123!");
       const rootDeptId = harness.seeded!.rootDepartment.id;
 
@@ -173,6 +175,11 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       const totalUserCount = expectedTotalRows[0]?.count ?? 0;
       expect(totalUserCount).toBeGreaterThanOrEqual(20_002);
 
+      await harness.db
+        .update(schema.user)
+        .set({ createdAt: new Date("2030-01-01T02:03:04Z") })
+        .where(eq(schema.user.id, harness.seeded!.superAdminUserId));
+
       // Open authenticated SSE streams for both admin (initiator) and otherUser
       const adminSse = await adminSession.openSseStream();
       const otherSse = await otherSession.openSseStream();
@@ -186,6 +193,7 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         // Trigger export (> 5,000 rows -> 202 Accepted)
         const exportRes = await adminSession.request(
           "/api/users/export?sortBy=createdAt&sortOrder=desc",
+          { headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" } },
         );
         expect(exportRes.status).toBe(202);
         const accepted = (await exportRes.json()) as {
@@ -200,6 +208,15 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         expect(accepted.mode).toBe("async");
         expect(accepted.job.status).toBe(EXPORT_JOB_STATUSES.PENDING);
         expect(accepted.job.totalRows).toBe(totalUserCount);
+        expect(accepted.job.fileName).toMatch(/^ユーザー一覧_\d{8}_\d{6}\.xlsx$/u);
+
+        const changedPreferences = await adminSession.json("/api/me/preferences", "PATCH", {
+          locale: "en-US",
+          timezone: "UTC",
+        });
+        expect(changedPreferences.status).toBe(200);
+        worker = harness.exportsModule.startWorker();
+        await worker.waitUntilReady();
 
         // Wait for target User SSE notification
         const sseEvent = await adminSse.nextRealtimeEvent(
@@ -282,21 +299,24 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         expect(s3Res.body).not.toBeNull();
 
         const xlsxStats = await streamParseXlsxStats(s3Res.body!);
+        expect(xlsxStats.sheetName).toBe("ユーザー一覧");
         expect(xlsxStats.headers).toEqual([
-          "用户名",
-          "姓名",
-          "邮箱",
-          "手机号",
-          "所属部门",
-          "角色",
-          "状态",
-          "创建时间",
+          "ユーザー名",
+          "氏名",
+          "メールアドレス",
+          "電話番号",
+          "所属部署",
+          "ロール",
+          "ステータス",
+          "作成日時",
         ]);
+        expect(xlsxStats.sampleRows[0]?.[0]).toBe("admin");
+        expect(xlsxStats.sampleRows[0]?.[7]).toBe("2029/12/31 21:03:04");
         expect(xlsxStats.dataRowCount).toBe(totalUserCount);
         expect(xlsxStats.hasMaskedPhone).toBe(true);
         expect(xlsxStats.hasPlaintextPhone).toBe(false);
-        expect(xlsxStats.seenStatuses.has("正常")).toBe(true);
-        expect(xlsxStats.seenStatuses.has("停用")).toBe(true);
+        expect(xlsxStats.seenStatuses.has("有効")).toBe(true);
+        expect(xlsxStats.seenStatuses.has("無効")).toBe(true);
 
         // Verify Audit Log recorded async export enqueue and controlled download
         const auditLogs = await harness.db
@@ -320,7 +340,7 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         await otherSse.close();
       }
     } finally {
-      await worker.close();
+      await worker?.close();
       await harness.dispose();
     }
   }, 120_000);

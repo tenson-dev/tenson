@@ -12,7 +12,7 @@ import {
   SUPER_ADMIN_ROLE_CODE,
   type UserImportRowError,
 } from "@workspace/shared";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
+import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -32,6 +32,7 @@ import {
   type ExcelImportColumnSpec,
   type FailedImportRowRecord,
   loadExcelDictTranslatorFromDb,
+  normalizeExcelHeader,
   type ParsedExcelRow,
   readExcelRowsStream,
   validateXlsxUploadBuffer,
@@ -47,9 +48,7 @@ import {
   usernameFieldSchema,
 } from "./schema";
 
-export const USER_IMPORT_SHEET_NAME = "用户导入数据" as const;
-export const USER_IMPORT_TEMPLATE_FILE_NAME = "用户导入模板.xlsx" as const;
-export const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
+const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
@@ -57,85 +56,84 @@ const PASSWORD_HASH_CONCURRENCY = 16;
 const USER_INSERT_CHUNK_SIZE = 200;
 const ROLE_INSERT_CHUNK_SIZE = 500;
 
-export const USER_IMPORT_COLUMNS: readonly ExcelImportColumnSpec[] = [
+const USER_IMPORT_COLUMNS = [
   {
     key: "username",
-    header: "用户名",
     required: true,
     width: 18,
     example: "zhangsan",
-    description: "登录用户名（3-30 位字母、数字、下划线、点或连字符，全站唯一）",
   },
   {
     key: "name",
-    header: "姓名",
     required: true,
     width: 16,
-    example: "张三",
-    description: "用户显示姓名（1-100 个字符）",
+    example: "",
   },
   {
     key: "email",
-    header: "邮箱",
     required: true,
     width: 28,
     example: "zhangsan@example.com",
-    description: "电子邮箱地址（全站唯一）",
   },
   {
     key: "phone",
-    header: "手机号",
     required: false,
     width: 18,
     example: "13800138000",
-    description: "联系手机号（选填，7-20 位数字，支持国际区号 +，自动加密存储）",
     textFormat: true,
   },
   {
     key: "password",
-    header: "初始密码",
     required: true,
     width: 18,
     example: "InitPass123!",
-    description: "初始登录密码（8-128 位字符，落库自动哈希存储）",
     textFormat: true,
   },
   {
     key: "dept",
-    header: "所属部门",
     required: true,
     width: 22,
-    example: "总公司",
-    description:
-      "归属部门名称或部门 ID（须为您当前数据范围内存在的启用状态部门；同名部门请填写部门 ID）",
+    example: "",
     textFormat: true,
   },
   {
     key: "roleCodes",
-    header: "角色编码",
     required: false,
     width: 24,
     example: "",
-    description: "分配的角色编码（选填，多个编码用英文逗号 , 或顿号 、 分隔；禁止越权授角）",
     textFormat: true,
   },
   {
     key: "status",
-    header: "状态",
     required: false,
     width: 12,
-    example: "正常",
-    description: "账号状态（选填，默认「正常」，支持字典中文标签或编码）",
+    example: "",
     dictCode: DICT_CODES.USER_STATUS,
   },
-];
+] as const;
 
-export const USER_IMPORT_REQUIRED_HEADERS: readonly string[] = USER_IMPORT_COLUMNS.filter(
-  (col) => col.required,
-).map((col) => col.header);
+function getUserImportColumns(locale: Locale): ExcelImportColumnSpec[] {
+  const t = createApiTranslator(locale);
+  return USER_IMPORT_COLUMNS.map((column) => ({
+    ...column,
+    header: t(`excel.${column.key}`),
+    description: t(
+      column.key === "dept" ? "excel.departmentDescription" : `excel.${column.key}Description`,
+    ),
+    example: column.key === "name" ? t("excel.exampleName") : column.example,
+  }));
+}
 
-const HEADER_TO_FIELD_MAP = new Map<string, { key: string; header: string }>(
-  USER_IMPORT_COLUMNS.map((col) => [col.key, { key: col.key, header: col.header }]),
+const USER_IMPORT_REQUIRED_HEADERS = USER_IMPORT_COLUMNS.filter((column) => column.required).map(
+  (column) => column.key,
+);
+const HEADER_ALIASES = new Map(
+  SUPPORTED_LOCALES.flatMap((locale) =>
+    getUserImportColumns(locale).flatMap(({ key, header }) => [
+      [key.toLowerCase(), key] as const,
+      [normalizeExcelHeader(header).toLowerCase(), key] as const,
+    ]),
+  ),
 );
 
 export const userImportRowSchema = z.object({
@@ -187,14 +185,14 @@ export type UserImportExecutionResult =
 
 function extractRowRawInput(row: ParsedExcelRow) {
   return {
-    username: row.cells["用户名"] ?? "",
-    name: row.cells["姓名"] ?? "",
-    email: row.cells["邮箱"] ?? "",
-    phone: row.cells["手机号"] ?? "",
-    password: row.cells["初始密码"] ?? "",
-    dept: row.cells["所属部门"] ?? "",
-    roleCodes: row.cells["角色编码"] ?? "",
-    statusRaw: row.cells["状态"] ?? "",
+    username: row.cells.username ?? "",
+    name: row.cells.name ?? "",
+    email: row.cells.email ?? "",
+    phone: row.cells.phone ?? "",
+    password: row.cells.password ?? "",
+    dept: row.cells.dept ?? "",
+    roleCodes: row.cells.roleCodes ?? "",
+    statusRaw: row.cells.status ?? "",
   };
 }
 
@@ -235,7 +233,10 @@ interface ValidatedImportUser {
   readonly banned: boolean;
 }
 
-async function parseImportWorkbook(input: ImportUsersInput): Promise<readonly ParsedExcelRow[]> {
+async function parseImportWorkbook(
+  input: ImportUsersInput,
+  locale: Locale,
+): Promise<readonly ParsedExcelRow[]> {
   try {
     validateXlsxUploadBuffer({
       fileName: input.fileName,
@@ -246,6 +247,9 @@ async function parseImportWorkbook(input: ImportUsersInput): Promise<readonly Pa
     const parsedWorkbook = await readExcelRowsStream({
       buffer: input.buffer,
       requiredHeaders: USER_IMPORT_REQUIRED_HEADERS,
+      headerAliases: HEADER_ALIASES,
+      headerLabels: new Map(getUserImportColumns(locale).map((col) => [col.key, col.header])),
+      locale,
       maxRows: input.maxRows,
     });
     return parsedWorkbook.rows;
@@ -261,10 +265,10 @@ export function createUserImportService(deps: UserImportServiceDeps) {
   const { db, authzService, fieldCryptoKeyRing, fileStorage } = deps;
   const phoneField = createUserPhoneField(fieldCryptoKeyRing);
 
-  async function preloadImportContext(rows: readonly ParsedExcelRow[]) {
+  async function preloadImportContext(rows: readonly ParsedExcelRow[], locale: Locale) {
     // Preload reference catalogs in parallel once for the entire batch
     const [dictTranslator, deptRows, roleRows] = await Promise.all([
-      loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES),
+      loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES, locale),
       db
         .select({
           id: schema.sysDepartments.id,
@@ -340,6 +344,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     locale: Locale,
   ) {
     const translate = createApiTranslator(locale);
+    const headerLabels = new Map(
+      getUserImportColumns(locale).map((column) => [column.key, column.header]),
+    );
     const {
       dictTranslator,
       deptById,
@@ -360,17 +367,17 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     const validatedUsers: ValidatedImportUser[] = [];
 
     const pushError = (rowNumber: number, field: string, value: string, message: string): void => {
-      const fieldMeta = HEADER_TO_FIELD_MAP.get(field) ?? { key: field, header: field };
+      const fieldLabel = headerLabels.get(field) ?? field;
       const safeValue = field === "password" ? (value ? "******" : "") : value.slice(0, 120);
       allErrors.push({
         rowNumber,
-        field: fieldMeta.key,
-        fieldLabel: fieldMeta.header,
+        field,
+        fieldLabel,
         value: safeValue,
         message,
       });
       const list = rowErrorsMap.get(rowNumber) ?? [];
-      list.push(`[${fieldMeta.header}] ${message}`);
+      list.push(`[${fieldLabel}] ${message}`);
       rowErrorsMap.set(rowNumber, list);
     };
 
@@ -401,13 +408,13 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           rowHasError = true;
           const allowedText =
             dictLookup.allowedLabels.length > 0
-              ? `可选值：${dictLookup.allowedLabels.join(" / ")}`
-              : "字典未配置可用项";
+              ? translate("excel.statusAllowed", { values: dictLookup.allowedLabels.join(" / ") })
+              : translate("excel.noStatusValues");
           pushError(
             row.rowNumber,
             "status",
             raw.statusRaw,
-            `无效的用户状态「${raw.statusRaw}」（${allowedText}）`,
+            translate("excel.statusInvalid", { status: raw.statusRaw, allowed: allowedText }),
           );
         } else if (dictLookup.value === "disabled") {
           banned = true;
@@ -417,7 +424,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
             row.rowNumber,
             "status",
             raw.statusRaw,
-            `不支持的用户状态编码「${dictLookup.value}」`,
+            translate("excel.statusUnsupported", { status: dictLookup.value }),
           );
         }
       }
@@ -436,25 +443,40 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           row.rowNumber,
           "username",
           data.username,
-          `用户名与第 ${firstUsernameRow} 行重复`,
+          translate("excel.usernameRepeated", { row: firstUsernameRow }),
         );
       } else {
         seenUsernameRow.set(data.username, row.rowNumber);
         if (existingUsernames.has(data.username)) {
           rowHasError = true;
-          pushError(row.rowNumber, "username", data.username, `用户名「${data.username}」已存在`);
+          pushError(
+            row.rowNumber,
+            "username",
+            data.username,
+            translate("excel.usernameExists", { username: data.username }),
+          );
         }
       }
 
       const firstEmailRow = seenEmailRow.get(data.email);
       if (firstEmailRow !== undefined) {
         rowHasError = true;
-        pushError(row.rowNumber, "email", data.email, `邮箱与第 ${firstEmailRow} 行重复`);
+        pushError(
+          row.rowNumber,
+          "email",
+          data.email,
+          translate("excel.emailRepeated", { row: firstEmailRow }),
+        );
       } else {
         seenEmailRow.set(data.email, row.rowNumber);
         if (existingEmails.has(data.email)) {
           rowHasError = true;
-          pushError(row.rowNumber, "email", data.email, `邮箱「${data.email}」已存在`);
+          pushError(
+            row.rowNumber,
+            "email",
+            data.email,
+            translate("excel.emailExists", { email: data.email }),
+          );
         }
       }
 
@@ -480,18 +502,23 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           row.rowNumber,
           "dept",
           data.dept,
-          `部门名称「${data.dept}」存在多个同名部门，请改用具体部门 ID`,
+          translate("excel.departmentAmbiguous", { name: data.dept }),
         );
       } else if (!dept) {
         rowHasError = true;
-        pushError(row.rowNumber, "dept", data.dept, `部门「${data.dept}」不存在`);
+        pushError(
+          row.rowNumber,
+          "dept",
+          data.dept,
+          translate("excel.departmentMissing", { name: data.dept }),
+        );
       } else if (dept.status === "disabled") {
         rowHasError = true;
         pushError(
           row.rowNumber,
           "dept",
           data.dept,
-          `部门「${dept.name}（ID: ${dept.id}）」已停用，无法分配用户`,
+          translate("excel.departmentDisabled", { name: dept.name, id: dept.id }),
         );
       } else {
         let allowed = deptScopeCache.get(dept.id);
@@ -505,7 +532,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
             row.rowNumber,
             "dept",
             data.dept,
-            `目标部门「${dept.name}（ID: ${dept.id}）」超出您的数据范围`,
+            translate("excel.departmentOutsideScope", { name: dept.name, id: dept.id }),
           );
         }
       }
@@ -516,7 +543,12 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         const role = roleByCode.get(roleCode.toLowerCase());
         if (!role) {
           rowHasError = true;
-          pushError(row.rowNumber, "roleCodes", roleCode, `角色编码「${roleCode}」不存在`);
+          pushError(
+            row.rowNumber,
+            "roleCodes",
+            roleCode,
+            translate("excel.roleMissing", { code: roleCode }),
+          );
           continue;
         }
 
@@ -549,7 +581,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
               roleCode,
               role.code === SUPER_ADMIN_ROLE_CODE
                 ? denialReason
-                : `角色「${role.name}」越权：${denialReason}`,
+                : translate("excel.roleOutsideScope", { role: role.name, reason: denialReason }),
             );
             continue;
           }
@@ -582,7 +614,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     allErrors: readonly UserImportRowError[],
     rowErrorsMap: ReadonlyMap<number, string[]>,
     actor: AuthzSnapshot & { readonly deptId: number },
+    preferences: RegionalPreferences,
   ): Promise<UserImportExecutionResult> {
+    const t = createApiTranslator(preferences.locale);
     const failedRows: FailedImportRowRecord[] = [];
     for (const row of rows) {
       const reasons = rowErrorsMap.get(row.rowNumber);
@@ -590,7 +624,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         failedRows.push({
           rowNumber: row.rowNumber,
           cells: row.cells,
-          errorSummary: reasons.join("；"),
+          errorSummary: reasons.join(preferences.locale === "en-US" ? "; " : "；"),
         });
       }
     }
@@ -599,15 +633,19 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     let errorReportFileName: string | null = null;
 
     if (fileStorage.isConfigured) {
-      const reportFileName = buildTimestampedExcelFileName("用户导入错误报告");
+      const reportFileName = buildTimestampedExcelFileName(
+        t("excel.reportFile"),
+        preferences.timezone,
+      );
       const { stream, completion } = createImportErrorReportStream({
-        columns: USER_IMPORT_COLUMNS.map((col) => ({
+        columns: getUserImportColumns(preferences.locale).map((col) => ({
           key: col.key,
           header: col.header,
           width: col.width,
           sanitizeValue: col.key === "password" ? (v) => (v ? "******" : "") : undefined,
         })),
         failedRows,
+        preferences,
       });
 
       const [managedFile] = await Promise.all([
@@ -743,9 +781,10 @@ export function createUserImportService(deps: UserImportServiceDeps) {
   }
 
   return {
-    async generateTemplate(actor: AuthzSnapshot): Promise<Buffer> {
+    async generateTemplate(actor: AuthzSnapshot, locale: Locale) {
+      const t = createApiTranslator(locale);
       const [dictTranslator, allDepts, allRoles] = await Promise.all([
-        loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES),
+        loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES, locale),
         db
           .select({
             id: schema.sysDepartments.id,
@@ -778,16 +817,16 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         .slice(0, 8)
         .map((role) => `${role.code}（${role.name}）`);
 
-      const defaultDeptName = scopedDepts[0]?.name || "总公司";
+      const defaultDeptName = scopedDepts[0]?.name ?? "";
       const scopedDeptHints = scopedDepts.map((d) => `${d.name}（ID: ${d.id}）`);
-      const columnsWithHints: ExcelImportColumnSpec[] = USER_IMPORT_COLUMNS.map((col) => {
+      const columnsWithHints: ExcelImportColumnSpec[] = getUserImportColumns(locale).map((col) => {
         if (col.key === "dept") {
           return {
             ...col,
             example: defaultDeptName,
             extraHint:
               scopedDeptHints.length > 0
-                ? `当前可选部门示例：${scopedDeptHints.join("；")}`
+                ? t("excel.departmentHint", { examples: scopedDeptHints.join(" / ") })
                 : undefined,
           };
         }
@@ -796,44 +835,42 @@ export function createUserImportService(deps: UserImportServiceDeps) {
             ...col,
             extraHint:
               visibleRoleExamples.length > 0
-                ? `角色编码示例：${visibleRoleExamples.join("；")}`
+                ? t("excel.roleHint", { examples: visibleRoleExamples.join(" / ") })
                 : undefined,
           };
         }
-        return col;
+        return col.key === "status"
+          ? { ...col, example: dictTranslator.toLabel(DICT_CODES.USER_STATUS, "active") }
+          : col;
       });
 
-      return buildExcelImportTemplateBuffer({
-        dataSheetName: USER_IMPORT_SHEET_NAME,
+      const buffer = await buildExcelImportTemplateBuffer({
+        dataSheetName: t("excel.importSheet"),
         columns: columnsWithHints,
         dictTranslator,
         extraNotes: [
-          {
-            title: "原子性说明",
-            detail:
-              "批量导入采用全量校验后事务落库策略：若文件中任意一行校验失败，整批零数据写入，系统将提供可下载的错误明细 .xlsx 报告。",
-          },
-          {
-            title: "安全边界",
-            detail:
-              "导入时自动校验目标部门是否属于您的数据范围、所分配角色是否超出您的权限集；非超级管理员禁止分配 super_admin 角色。",
-          },
+          { title: t("excel.atomicTitle"), detail: t("excel.atomicDetail") },
+          { title: t("excel.scopeTitle"), detail: t("excel.scopeDetail") },
         ],
+        locale,
       });
+
+      return { buffer, fileName: t("excel.templateFile") + ".xlsx" };
     },
 
     async importUsersFromXlsx(
       input: ImportUsersInput,
       actor: AuthzSnapshot,
-      locale: Locale = DEFAULT_LOCALE,
+      preferences: RegionalPreferences,
     ): Promise<UserImportExecutionResult> {
       if (actor.deptId === null) {
         throw DomainError.forbidden("errors.importDepartmentRequired");
       }
       const scopedActor = { ...actor, deptId: actor.deptId };
 
-      const rows = await parseImportWorkbook(input);
-      const context = await preloadImportContext(rows);
+      const { locale } = preferences;
+      const rows = await parseImportWorkbook(input, locale);
+      const context = await preloadImportContext(rows, locale);
       const { validatedUsers, allErrors, rowErrorsMap } = await validateImportRows(
         rows,
         context,
@@ -843,7 +880,14 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
       // Atomic validation gate: if ANY row failed, write ZERO users and emit downloadable .xlsx report
       if (allErrors.length > 0) {
-        return emitImportValidationFailure(input, rows, allErrors, rowErrorsMap, scopedActor);
+        return emitImportValidationFailure(
+          input,
+          rows,
+          allErrors,
+          rowErrorsMap,
+          scopedActor,
+          preferences,
+        );
       }
 
       return persistValidatedImportUsers(validatedUsers, input, rows.length, scopedActor);

@@ -19,7 +19,7 @@ import {
 import diff from "microdiff";
 
 import { $api } from "../../lib/api";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { QueryErrorAlert } from "../query-error-alert";
 
 function formatCellValue(value: unknown): string {
@@ -79,6 +79,7 @@ export interface AuditDiffSheetProps {
 }
 
 export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProps) {
+  const formatDateTime = useAdminDateTime();
   const detailQuery = $api.useQuery(
     "get",
     "/api/logs/audit/{id}",

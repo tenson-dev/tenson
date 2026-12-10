@@ -414,4 +414,111 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(serializedAudit).not.toContain("BobPass123!");
     expect(serializedAudit).not.toContain("13866667777");
   });
+  it("writes localized templates and error reports and accepts mixed-Locale headers and Dictionary labels", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    for (const [locale, dataSheet, guide, firstHeader, fileName, statusLabel] of [
+      ["en-US", "User import data", "Instructions", "Username", "User import template", "Active"],
+      [
+        "ja-JP",
+        "ユーザーインポート",
+        "入力ガイド",
+        "ユーザー名",
+        "ユーザーインポート用テンプレート",
+        "有効",
+      ],
+    ] as const) {
+      const response = await admin.request("/api/users/import/template", {
+        headers: { "Accept-Language": locale },
+      });
+      expect(response.status).toBe(200);
+      expect(decodeURIComponent(response.headers.get("content-disposition") ?? "")).toContain(
+        fileName,
+      );
+      const workbook = await parseXlsxBuffer(Buffer.from(await response.arrayBuffer()));
+      expect(workbook.sheetNames).toEqual([dataSheet, guide]);
+      expect(workbook.firstSheetRows[0]?.[0]).toBe(firstHeader);
+      expect(workbook.secondSheetText).toContain(statusLabel);
+    }
+
+    const dept = String(harness.seeded!.rootDepartment.id);
+    const headers = [
+      "Username (Required)",
+      "氏名（必須）",
+      "email",
+      "Initial password*",
+      "所属部门（必填）",
+      "Status",
+    ];
+    const workbook = await createXlsxBuffer(headers, [
+      [
+        "mixed_locale_en",
+        "Mixed language",
+        "mixed_locale_en@example.com",
+        "Import321!",
+        dept,
+        "Active",
+      ],
+      [
+        "mixed_locale_ja",
+        "混合ロケール",
+        "mixed_locale_ja@example.com",
+        "Import321!",
+        dept,
+        "無効",
+      ],
+    ]);
+    const valid = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { "Accept-Language": "ja-JP" },
+      body: buildMultipartUpload("mixed.xlsx", workbook),
+    });
+    expect(valid.status, await valid.clone().text()).toBe(200);
+    expect(await valid.json()).toMatchObject({ importedCount: 2 });
+    const [user] = await harness.db
+      .select({ banned: schema.user.banned })
+      .from(schema.user)
+      .where(eq(schema.user.username, "mixed_locale_ja"));
+    expect(user?.banned).toBe(true);
+
+    const invalidWorkbook = await createXlsxBuffer(headers, [
+      [
+        "mixed_locale_invalid",
+        "Invalid status",
+        "mixed_bad@example.com",
+        "Import321!",
+        dept,
+        "invalid",
+      ],
+    ]);
+    const invalid = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { "Accept-Language": "en-US", "X-Timezone": "America/New_York" },
+      body: buildMultipartUpload("invalid.xlsx", invalidWorkbook),
+    });
+    expect(invalid.status).toBe(422);
+    const result = (await invalid.json()) as {
+      errorReportFileId: number;
+      errorReportFileName: string;
+      errors: unknown[];
+    };
+    expect(result.errorReportFileName).toContain("User import error report");
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        field: "status",
+        fieldLabel: "Status",
+        message: expect.stringContaining("Invalid user status"),
+      }),
+    ]);
+    const download = await admin.request(
+      "/api/users/import/error-reports/" + result.errorReportFileId + "/download-url",
+    );
+    const { downloadUrl } = (await download.json()) as { downloadUrl: string };
+    const file = await fetch(downloadUrl);
+    const report = await parseXlsxBuffer(Buffer.from(await file.arrayBuffer()));
+    expect(report.sheetNames).toEqual(["Import errors"]);
+    expect(report.firstSheetRows[0]?.[0]).toBe("Original row");
+    expect(report.firstSheetRows[0]?.at(-1)).toBe("Error details");
+    expect(report.firstSheetRows[1]?.at(-1)).toContain("Invalid user status");
+    expect(JSON.stringify(report)).not.toContain("Import321!");
+  });
 });

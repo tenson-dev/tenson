@@ -39,7 +39,8 @@ import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
+import { useAdminFormat } from "../../../lib/format";
 import {
   defineTableSearch,
   enumFilter,
@@ -81,13 +82,21 @@ export const Route = createFileRoute("/_dashboard/monitor/job-logs")({
   component: JobLogsPage,
 });
 
-function formatDurationMs(durationMs: number | null): string {
-  if (durationMs === null) return "执行中";
-  if (durationMs < 1_000) return `${durationMs} ms`;
-  return `${(durationMs / 1_000).toFixed(2)} s`;
-}
-
 function JobLogsPage() {
+  const formatDateTime = useAdminDateTime();
+  const { formatNumber } = useAdminFormat();
+  const formatDurationMs = (durationMs: number | null) => {
+    if (durationMs === null) return "执行中";
+    if (durationMs < 1_000) {
+      return formatNumber(durationMs, { style: "unit", unit: "millisecond" });
+    }
+    return formatNumber(durationMs / 1_000, {
+      style: "unit",
+      unit: "second",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);

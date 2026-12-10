@@ -7,7 +7,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
 import { $api } from "../../lib/api";
 import { useAuthz } from "../../lib/authz";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 
 type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 
@@ -31,6 +31,7 @@ function StatusBadge({ ok }: { ok: boolean }) {
 }
 
 function DashboardHomePage() {
+  const formatDateTime = useAdminDateTime();
   const { session } = Route.useRouteContext();
   const authz = useAuthz();
   const healthQuery = $api.useQuery("get", "/api/health");
