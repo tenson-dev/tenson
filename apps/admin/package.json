@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@date-fns/tz": "catalog:",
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
     "@marsidev/react-turnstile": "^1.6.4",
@@ -34,6 +35,7 @@
     "microdiff": "^1.6.0",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "use-intl": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

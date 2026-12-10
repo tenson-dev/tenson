@@ -9,7 +9,8 @@ import {
 } from "@workspace/shared";
 import { bodyLimit } from "hono/body-limit";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, jsonHttpError } from "../../lib/errors";
+import { createApiTranslator, getRequestPreferences } from "../../lib/i18n";
 import {
   appendSetCookies,
   createOpenAPIApp,
@@ -23,7 +24,7 @@ import { XLSX_MIME_TYPE } from "../excel";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
-import { createUserImportService, USER_IMPORT_TEMPLATE_FILE_NAME } from "./import";
+import { createUserImportService } from "./import";
 import {
   createUserBodySchema,
   deleteUserResponseSchema,
@@ -251,6 +252,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
       EXPORT_BIZ_TYPES.USERS,
       c.req.query(),
       actor,
+      getRequestPreferences(c),
     );
 
     if (result.mode === "async") {
@@ -276,10 +278,13 @@ export function createUsersRoute(runtime: ApiRuntime) {
   );
   router.get("/api/users/import/template", async (c) => {
     const actor = requireAuthzContext(c);
-    const buffer = await importService.generateTemplate(actor);
+    const { buffer, fileName } = await importService.generateTemplate(
+      actor,
+      getRequestPreferences(c).locale,
+    );
     return c.newResponse(new Uint8Array(buffer), 200, {
       "Content-Type": XLSX_MIME_TYPE,
-      "Content-Disposition": buildAttachmentContentDisposition(USER_IMPORT_TEMPLATE_FILE_NAME),
+      "Content-Disposition": buildAttachmentContentDisposition(fileName),
       "Cache-Control": "no-store",
     });
   });
@@ -295,14 +300,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     bodyLimit({
       maxSize: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES + 1024 * 1024,
       onError: (c) =>
-        c.json(
-          {
-            code: ERROR_CODES.VALIDATION_ERROR,
-            message: "上传的 Excel 文件体积超出系统上限",
-            requestId: c.get("requestId"),
-          },
-          413,
-        ),
+        jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge"),
     }),
   );
   router.post("/api/users/import", async (c) => {
@@ -311,15 +309,16 @@ export function createUsersRoute(runtime: ApiRuntime) {
     try {
       formData = await c.req.formData();
     } catch {
-      throw DomainError.badRequest("请以 multipart/form-data 格式上传 .xlsx 文件");
+      throw DomainError.badRequest("errors.importMultipartRequired");
     }
 
     const uploaded = formData.get("file");
     if (!uploaded || typeof uploaded === "string") {
-      throw DomainError.badRequest("请选择要导入的 .xlsx 文件（字段名：file）");
+      throw DomainError.badRequest("errors.importFileRequired");
     }
 
     const arrayBuffer = await uploaded.arrayBuffer();
+    const preferences = getRequestPreferences(c);
     const result = await importService.importUsersFromXlsx(
       {
         fileName: uploaded.name || "import.xlsx",
@@ -327,13 +326,18 @@ export function createUsersRoute(runtime: ApiRuntime) {
         buffer: Buffer.from(arrayBuffer),
       },
       actor,
+      preferences,
     );
 
     if (!result.ok) {
+      const translate = createApiTranslator(preferences.locale);
       return c.json(
         {
           code: "IMPORT_VALIDATION_FAILED",
-          message: `共解析 ${result.totalRows} 行，其中 ${result.failedRowCount} 行存在校验错误，未写入任何数据`,
+          message: translate("excel.importValidationSummary", {
+            totalRows: result.totalRows,
+            failedRowCount: result.failedRowCount,
+          }),
           totalRows: result.totalRows,
           failedRowCount: result.failedRowCount,
           importedCount: 0,

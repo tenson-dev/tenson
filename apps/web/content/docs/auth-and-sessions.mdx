@@ -19,6 +19,8 @@ icon: KeyRound
 | `POST /api/auth/reset-password`  | 使用一次性凭证设置新密码并吊销既有 **Session**                                                                      |
 | `GET /api/me`                    | 读取当前用户资料、**Session** 与 **Authorization Snapshot**                                                         |
 
+`GET /api/me` 同时返回 **User** 已保存的 `locale` 和 `timezone`。`PATCH /api/me/preferences` 支持局部更新这两个字段，写入会记入 **Audit Log**。
+
 Better Auth 原生 Handler 仅在服务端使用。管理员停用用户、为其他用户重置密码、强退会话和发起模拟登录时，业务路由先检查 **Permission** 与 **Data Scope**，再由 `modules/sessions` 调用认证引擎。
 
 ## Session Cookie 与 Redis 即时吊销
@@ -46,6 +48,14 @@ Better Auth 原生 Handler 仅在服务端使用。管理员停用用户、为�
 
 ## 个人中心与安全设置
 
-已登录用户可从顶部用户菜单进入「个人中心」，更新姓名和手机号、修改密码，或从「登录设备」退出其他会话。手机号在页面上以脱敏形式显示。修改密码默认退出其他设备并保留当前设备。模拟登录期间只可查看设置。
+已登录用户可从顶部用户菜单进入「个人中心」，更新姓名和手机号、修改密码，或从「登录设备」退出其他会话。手机号在页面上以脱敏形式显示。修改密码默认退出其他设备并保留当前设备。模拟登录期间，个人资料与安全设置为只读。
 
-登录页的「忘记密码？」通过绑定邮箱申请重置，默认每个 IP 每分钟可申请 5 次。重置邮件使用现有 SMTP 或 Resend 配置。链接根据 `APP_URL` 生成，有效期为 30 分钟且只能使用一次。重置成功后，用户的既有会话立即失效。未配置邮件服务时，发送日志会隐去链接和凭证。
+登录页的「忘记密码？」通过绑定邮箱申请重置，默认每个 IP 每分钟可申请 5 次。重置邮件使用请求的 **Locale** 与 **Time Zone**，通过现有 SMTP 或 Resend 配置发送。链接根据 `APP_URL` 生成，有效期为 30 分钟且只能使用一次。重置成功后，用户的既有会话立即失效。未配置邮件服务时，发送日志会隐去链接和凭证。
+
+### 个人偏好
+
+登录页和顶栏用户菜单可切换语言。已登录的 **User** 还可在「偏好设置」保存 **Locale** 与 **Time Zone**，并在其他设备重新登录时恢复。时区默认显示检测到的浏览器时区和 UTC 偏移。可以选择 `UTC` 或 `Asia/Tokyo` 等固定 IANA 时区。固定后，选择「恢复自动」并保存即可重新使用设备时区。接口中 `null` 表示清除已保存的对应偏好。
+
+- **Locale** 的优先级依次为 API 显式 `Accept-Language`、`admin-locale` Cookie、已保存的 `user.locale`、浏览器语言和 `zh-CN`。直接访问后台页面时，SSR 将浏览器的 `Accept-Language` 作为浏览器语言候选。
+- **Time Zone** 的优先级依次为显式 `X-Timezone`、`admin-timezone` Cookie、已保存的 `user.timezone` 和 `APP_DEFAULT_TIMEZONE`。自动模式下，浏览器探测设备的 IANA 时区并写入 Cookie，供后续 SSR 使用。
+- **Impersonation** 期间继续使用操作者 Cookie 中的语言与时区。偏好调整仅写入当前浏览器的 Cookie，API 拒绝模拟 **Session** 写入目标 **User** 的偏好。

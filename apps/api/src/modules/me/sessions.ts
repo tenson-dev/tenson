@@ -55,14 +55,11 @@ export function createMeSessionsRoute(runtime: ApiRuntime) {
   router.openapi(revokeSession, async (c) => {
     const result = await sessions.revokeOwnSessions(requireAuthContext(c), {
       targetId: c.req.valid("param").sessionId,
-      message: "此设备已从账号安全页退出，请重新登录",
     });
     return c.json(result, 200);
   });
   router.openapi(revokeOthers, async (c) => {
-    const result = await sessions.revokeOwnSessions(requireAuthContext(c), {
-      message: "此设备已从账号安全页退出，请重新登录",
-    });
+    const result = await sessions.revokeOwnSessions(requireAuthContext(c), {});
     return c.json(result, 200);
   });
 

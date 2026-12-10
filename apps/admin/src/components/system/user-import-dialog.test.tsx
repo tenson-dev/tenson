@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_TRANSFER_NETWORK_ERROR } from "../../lib/file-transfer";
+import zh from "../../i18n/messages/zh-CN";
 import { createUserImportController } from "../../lib/user-import-controller";
 import { isValidUserImportFile, UserImportDialog } from "./user-import-dialog";
+
+const translateValidation = createTranslator({ locale: "zh-CN", messages: zh });
 
 function makeXlsxFile(name = "users.xlsx") {
   return new File(["PK\x03\x04content"], name, {
@@ -62,7 +65,7 @@ describe("UserImportDialog and UserImportController", () => {
     });
 
     controller.selectFiles([makeXlsxFile()]);
-    const outcome = await controller.submit();
+    const outcome = await controller.submit(translateValidation);
 
     expect(outcome).toEqual({ kind: "succeeded", importedCount: 5, totalRows: 5 });
     expect(invalidateUsers).toHaveBeenCalledTimes(1);
@@ -111,7 +114,7 @@ describe("UserImportDialog and UserImportController", () => {
     });
 
     controller.selectFiles([makeXlsxFile()]);
-    const outcome = await controller.submit();
+    const outcome = await controller.submit(translateValidation);
 
     expect(outcome.kind).toBe("validation_failed");
     expect(controller.getState().failure?.errorReportFileId).toBe(99);
@@ -139,8 +142,8 @@ describe("UserImportDialog and UserImportController", () => {
     });
 
     controller.selectFiles([makeXlsxFile()]);
-    const first = controller.submit();
-    const second = await controller.submit();
+    const first = controller.submit(translateValidation);
+    const second = await controller.submit(translateValidation);
 
     expect(second).toEqual({ kind: "busy" });
     expect(controller.canClose()).toBe(false);
@@ -152,7 +155,7 @@ describe("UserImportDialog and UserImportController", () => {
     const firstOutcome = await first;
     expect(firstOutcome.kind).toBe("error");
     expect(controller.canClose()).toBe(true);
-    expect(notifyError).toHaveBeenCalledWith("服务端返回了无法解析的校验结果，请重试");
+    expect(notifyError).toHaveBeenCalledWith("无法读取校验结果，请重试。");
 
     // Verify network TypeError is localized
     const networkController = createUserImportController({
@@ -164,8 +167,8 @@ describe("UserImportDialog and UserImportController", () => {
       invalidateUsers: vi.fn(async () => {}),
     });
     networkController.selectFiles([makeXlsxFile()]);
-    const netOutcome = await networkController.submit();
-    expect(netOutcome).toEqual({ kind: "error", message: DEFAULT_TRANSFER_NETWORK_ERROR });
+    const netOutcome = await networkController.submit(translateValidation);
+    expect(netOutcome).toEqual({ kind: "error", message: zh.shell.networkError });
   });
 
   it("suppresses post-resolution UI callbacks when unmounted mid-flight", async () => {
@@ -190,7 +193,7 @@ describe("UserImportDialog and UserImportController", () => {
     });
 
     controller.selectFiles([makeXlsxFile()]);
-    const pending = controller.submit();
+    const pending = controller.submit(translateValidation);
     const stateChangesBeforeUnmount = onStateChange.mock.calls.length;
 
     mounted = false;

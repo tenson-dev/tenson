@@ -1,19 +1,24 @@
 import { z } from "zod";
 
+import { validationMessage } from "../validation";
+
 export const newPasswordSchema = z
   .string()
-  .min(8, "新密码至少需要 8 个字符")
-  .max(128, "新密码最多 128 个字符")
-  .regex(/\p{L}/u, "新密码至少需要一个字母")
-  .regex(/\p{Nd}/u, "新密码至少需要一个数字");
+  .min(8, validationMessage("validation.passwordMin"))
+  .max(128, validationMessage("validation.passwordMax"))
+  .regex(/\p{L}/u, validationMessage("validation.passwordLetter"))
+  .regex(/\p{Nd}/u, validationMessage("validation.passwordNumber"));
 
 export const changePasswordSchema = z
   .strictObject({
-    currentPassword: z.string().min(1, "请输入当前密码").max(128, "当前密码最多 128 个字符"),
+    currentPassword: z
+      .string()
+      .min(1, validationMessage("validation.passwordCurrentRequired"))
+      .max(128, validationMessage("validation.passwordCurrentMax")),
     newPassword: newPasswordSchema,
     revokeOtherSessions: z.boolean().default(true),
   })
   .refine(({ currentPassword, newPassword }) => currentPassword !== newPassword, {
     path: ["newPassword"],
-    message: "新密码不能与当前密码相同",
+    message: validationMessage("validation.passwordDifferent"),
   });

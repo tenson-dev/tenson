@@ -1,12 +1,16 @@
 import { EXPORT_BIZ_TYPES, EXPORT_JOB_STATUSES } from "@workspace/shared";
+import { createTranslator } from "use-intl/core";
 import { describe, expect, it } from "vitest";
 
+import zh from "../i18n/messages/zh-CN";
 import {
   EXPORT_POLL_CLOSED_ACTIVE_INTERVAL_MS,
   EXPORT_POLL_OPEN_INTERVAL_MS,
   resolveExportJobViewState,
   resolveExportPollInterval,
 } from "./export-center";
+
+const t = createTranslator({ locale: "zh-CN", messages: zh, namespace: "exports" });
 
 describe("export-center projection and polling rules", () => {
   it("projects completed-but-expired jobs to expired badge and non-downloadable state", () => {
@@ -19,6 +23,7 @@ describe("export-center projection and polling rules", () => {
         fileId: 12,
         expiresAt: "2026-06-12T06:00:00.000Z",
       },
+      t,
       now,
     );
     expect(active.bizTypeLabel).toBe("用户列表");
@@ -33,6 +38,7 @@ describe("export-center projection and polling rules", () => {
         fileId: 12,
         expiresAt: "2026-06-09T23:59:59.000Z",
       },
+      t,
       now,
     );
     expect(expired.badge).toEqual({ label: "已过期", variant: "secondary" });

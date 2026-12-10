@@ -8,6 +8,7 @@ import {
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
   SCHEDULED_JOB_STATUSES,
+  validationMessage,
   type ScheduledJobStatus,
 } from "@workspace/shared";
 
@@ -32,11 +33,11 @@ export function parseJobPayloadInput(raw: string): ParsedJobPayloadResult {
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    return { ok: false, error: "参数载荷必须为合法的 JSON 对象" };
+    return { ok: false, error: validationMessage("validation.jobPayloadJson") };
   }
 
   if (!isPlainRecord(parsed)) {
-    return { ok: false, error: "参数载荷必须为 JSON 对象（例如 {}），不能为数组或基本类型" };
+    return { ok: false, error: validationMessage("validation.jobPayloadObject") };
   }
 
   return { ok: true, value: parsed };
@@ -72,7 +73,7 @@ export function buildJobFormInitialValues(
     name: editing?.name ?? "",
     jobGroup: editing?.jobGroup ?? DEFAULT_JOB_GROUP,
     handlerKey: editing?.handlerKey ?? defaultHandler?.handlerKey ?? "",
-    cronExpression: editing?.cronExpression ?? CRON_PRESETS[1]?.expression ?? "*/5 * * * *",
+    cronExpression: editing?.cronExpression ?? CRON_PRESETS[1].expression,
     payloadText: editing
       ? formatJobPayloadForEditor(editing.payload)
       : formatJobPayloadForEditor(defaultHandler?.defaultPayload ?? null),

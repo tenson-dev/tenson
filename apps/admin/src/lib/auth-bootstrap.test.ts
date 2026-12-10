@@ -19,6 +19,8 @@ const sampleBootstrap: AdminBootstrap = {
   departmentName: "研发部",
   roleNames: ["部门管理员"],
   hasPhone: false,
+  locale: null,
+  timezone: null,
   phoneMasked: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   authz: {
@@ -93,6 +95,8 @@ describe("Admin auth bootstrap & protected route guards", () => {
         departmentName: "研发部",
         roleNames: ["部门管理员"],
         hasPhone: false,
+        locale: null,
+        timezone: null,
         phoneMasked: null,
         createdAt: "2026-01-01T00:00:00.000Z",
       },

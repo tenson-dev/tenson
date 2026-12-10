@@ -3,7 +3,16 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
+import { type Locale, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+
 import { type FieldDescriptor, parseFieldsDsl } from "./field-parser";
+import {
+  buildModuleMessages,
+  KNOWN_GROUP_LABELS,
+  type LocalizedLabels,
+  readFieldLabels,
+  requireLabels,
+} from "./localization";
 import {
   buildModuleNaming,
   toCamelCase,
@@ -18,6 +27,9 @@ import {
 } from "./schema-parser";
 import {
   wireAdminMenuFile,
+  wireAdminMessagesIndex,
+  wireAdminSearchMessages,
+  wireSharedMessages,
   wireAdminQueryKeysFile,
   wireApiAppFile,
   wirePermissionsFile,
@@ -28,14 +40,19 @@ import {
 export interface ModuleScaffoldInput {
   readonly name?: string;
   readonly label?: string;
+  readonly labelEn?: string;
+  readonly labelJa?: string;
   readonly group?: string;
   readonly groupLabel?: string;
+  readonly groupLabelEn?: string;
+  readonly groupLabelJa?: string;
   readonly permissionPrefix?: string;
   readonly enableDataScope?: boolean | string;
   readonly schemaSource?: "new" | "existing";
   readonly sourceSchemaFile?: string;
   readonly sourceTableExport?: string;
   readonly fields?: string;
+  readonly fieldLabels?: string;
   readonly wireIntegrationPoints?: boolean | string;
   readonly runRouteGen?: boolean | string;
 }
@@ -55,6 +72,7 @@ export interface ModuleContext extends WiringContext {
   readonly hasCreatedAt: boolean;
   readonly hasUpdatedAt: boolean;
   readonly fields: readonly EnrichedFieldDescriptor[];
+  readonly fieldLabels: ReadonlyMap<string, LocalizedLabels>;
   readonly enumFields: readonly EnrichedFieldDescriptor[];
   readonly searchableFields: readonly EnrichedFieldDescriptor[];
   readonly hasSearchableField: boolean;
@@ -77,6 +95,8 @@ export interface ModuleContext extends WiringContext {
   readonly hasNumberField: boolean;
   readonly hasStringField: boolean;
   readonly hasTextField: boolean;
+  readonly hasFormFieldErrors: boolean;
+  readonly needsFormValidation: boolean;
   readonly hasEnumField: boolean;
   readonly hasDatetimeField: boolean;
   readonly wireIntegrationPoints: boolean;
@@ -85,6 +105,7 @@ export interface ModuleContext extends WiringContext {
 
 export interface PlannedFileOutput {
   readonly templateFile: string;
+  readonly locale?: Locale;
   readonly outputPath: string;
 }
 
@@ -110,13 +131,6 @@ export interface ScaffoldModuleResult {
   readonly wiredFiles: readonly string[];
   readonly skippedWiring: boolean;
 }
-
-export const KNOWN_GROUP_LABELS: Record<string, string> = {
-  system: "系统管理",
-  log: "日志管理",
-  monitor: "系统监控",
-  biz: "业务管理",
-};
 
 interface HandlebarsRuntime {
   create: () => {
@@ -162,17 +176,14 @@ export function parseBooleanOption(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-function resolveGroupInfo(
-  rawGroup: string | undefined,
-  rawGroupLabel: string | undefined,
-): { group: string; groupUpper: string; groupLabel: string } {
-  const group = toKebabCase(rawGroup && rawGroup.trim().length > 0 ? rawGroup : "biz");
-  const groupUpper = toUpperSnakeCase(group);
-  const groupLabel =
-    rawGroupLabel && rawGroupLabel.trim().length > 0
-      ? rawGroupLabel.trim()
-      : (KNOWN_GROUP_LABELS[group] ?? `${group}管理`);
-  return { group, groupUpper, groupLabel };
+function resolveGroupInfo(input: ModuleScaffoldInput) {
+  const group = toKebabCase(input.group?.trim() || "biz");
+  const given = [input.groupLabel, input.groupLabelEn, input.groupLabelJa];
+  const groupLabels =
+    given.some((label) => label !== undefined) || !Object.hasOwn(KNOWN_GROUP_LABELS, group)
+      ? requireLabels(given, "Menu group")
+      : KNOWN_GROUP_LABELS[group]!;
+  return { group, groupUpper: toUpperSnakeCase(group), groupLabels };
 }
 
 function buildPermissionNames(
@@ -229,10 +240,7 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
   }
 
   const naming = buildModuleNaming(rawName);
-  const label =
-    input.label && input.label.trim().length > 0 ? input.label.trim() : naming.pascalSingular;
-
-  const { group, groupUpper, groupLabel } = resolveGroupInfo(input.group, input.groupLabel);
+  const { group, groupUpper, groupLabels } = resolveGroupInfo(input);
   const { permissionPrefix, permissionConstBase } = buildPermissionNames(
     input.permissionPrefix,
     group,
@@ -266,6 +274,8 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     );
   }
 
+  const labels = requireLabels([input.label, input.labelEn, input.labelJa], "Module");
+  const fieldLabels = readFieldLabels(input.fieldLabels, fields);
   const enumFields = fields.filter((f) => f.kind === "enum");
   const searchableFields = fields.filter((f) => f.searchable);
   const filterableFields = fields.filter(
@@ -296,9 +306,10 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     ...naming,
     schemaSource,
     enableDataScope,
-    label,
+    labels,
+    fieldLabels,
     group,
-    groupLabel,
+    groupLabels,
     groupUpper,
     permissionPrefix,
     permissionConstBase,
@@ -337,6 +348,16 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     hasNumberField: fields.some((f) => f.kind === "number"),
     hasStringField: fields.some((f) => f.kind === "string"),
     hasTextField: fields.some((f) => f.kind === "text"),
+    hasFormFieldErrors:
+      enableDataScope || fields.some(({ kind }) => kind !== "boolean" && kind !== "enum"),
+    needsFormValidation:
+      enableDataScope ||
+      fields.some(
+        ({ kind, required }) =>
+          kind === "string" ||
+          kind === "text" ||
+          (required && (kind === "number" || kind === "datetime")),
+      ),
     hasEnumField: enumFields.length > 0,
     hasDatetimeField: fields.some((f) => f.kind === "datetime"),
     wireIntegrationPoints: parseBooleanOption(input.wireIntegrationPoints, true),
@@ -392,6 +413,17 @@ export function planModuleScaffold(
     },
   );
 
+  for (const locale of SUPPORTED_LOCALES) {
+    files.push({
+      locale,
+      templateFile: resolve(templateDir, "admin-messages.ts.hbs"),
+      outputPath: resolve(
+        targetRoot,
+        `apps/admin/src/i18n/messages/${locale}/${context.kebabPlural}.ts`,
+      ),
+    });
+  }
+
   return { context, files };
 }
 
@@ -417,18 +449,13 @@ const DEFAULT_POST_HOOKS: Required<ScaffoldPostHooks> = {
   },
 };
 
-function applyFileWiring(absPath: string, transform: (source: string) => string): boolean {
+function planWiredFile(absPath: string, transform: (source: string) => string) {
   if (!existsSync(absPath)) {
     throw new Error(`Expected integration file does not exist: ${absPath}`);
   }
   const current = readFileSync(absPath, "utf8");
   const next = transform(current);
-  if (next !== current) {
-    mkdirSync(dirname(absPath), { recursive: true });
-    writeFileSync(absPath, next, "utf8");
-    return true;
-  }
-  return false;
+  return next !== current ? { path: absPath, content: next } : null;
 }
 
 /**
@@ -448,16 +475,22 @@ export function scaffoldModule(
   const handlebars = getHandlebars();
   const templateData = { ...context } as Record<string, unknown>;
 
-  const generatedFiles: string[] = [];
-  for (const file of files) {
-    const rawTemplate = readFileSync(file.templateFile, "utf8");
-    const rendered = handlebars.compile(rawTemplate)(templateData);
-    mkdirSync(dirname(file.outputPath), { recursive: true });
-    writeFileSync(file.outputPath, rendered, "utf8");
-    generatedFiles.push(file.outputPath);
-  }
+  const generated = files.map(({ locale, templateFile, outputPath }) => {
+    const template = handlebars.compile(readFileSync(templateFile, "utf8"));
+    const data = locale
+      ? {
+          ...templateData,
+          messages: JSON.stringify(
+            buildModuleMessages(locale, context.labels, context.fieldLabels),
+            null,
+            2,
+          ),
+        }
+      : templateData;
+    return { path: outputPath, content: template(data) };
+  });
 
-  const wiredFiles: string[] = [];
+  const wired: Array<{ path: string; content: string }> = [];
   if (context.wireIntegrationPoints) {
     const wiringSteps: Array<[string, (src: string) => string]> = [
       ...(context.schemaSource === "new"
@@ -480,13 +513,40 @@ export function scaffoldModule(
       ],
     ];
 
-    for (const [absPath, transform] of wiringSteps) {
-      if (applyFileWiring(absPath, transform)) {
-        wiredFiles.push(absPath);
+    for (const locale of SUPPORTED_LOCALES) {
+      const adminMessagesDir = `apps/admin/src/i18n/messages/${locale}`;
+      wiringSteps.push(
+        [
+          resolve(targetRoot, adminMessagesDir, "index.ts"),
+          (src) => wireAdminMessagesIndex(src, context),
+        ],
+        [
+          resolve(targetRoot, adminMessagesDir, "shell.ts"),
+          (src) => wireAdminSearchMessages(src, context),
+        ],
+      );
+      if (locale !== "zh-CN") {
+        wiringSteps.push([
+          resolve(targetRoot, `packages/shared/src/i18n/messages/${locale}.ts`),
+          (src) => wireSharedMessages(src, context, locale),
+        ]);
       }
+    }
+
+    // Validate the full wiring against the current repository before inserting Permission codes.
+    for (const [absPath, transform] of wiringSteps) {
+      const next = planWiredFile(absPath, transform);
+      if (next) wired.push(next);
     }
   }
 
+  for (const file of [...generated, ...wired]) {
+    mkdirSync(dirname(file.path), { recursive: true });
+    writeFileSync(file.path, file.content, "utf8");
+  }
+
+  const generatedFiles = generated.map((file) => file.path);
+  const wiredFiles = wired.map((file) => file.path);
   const touchedFiles = Array.from(new Set([...generatedFiles, ...wiredFiles]));
   const formatFiles = options.postHooks?.formatFiles ?? DEFAULT_POST_HOOKS.formatFiles;
   const generateRoutes = options.postHooks?.generateRoutes ?? DEFAULT_POST_HOOKS.generateRoutes;

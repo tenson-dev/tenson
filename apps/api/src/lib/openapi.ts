@@ -1,10 +1,19 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { type AuthzSnapshot, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import {
+  type AuthzSnapshot,
+  ERROR_CODES,
+  errorResponseSchema,
+  formatValidationIssue,
+} from "@workspace/shared";
+import type { Locale, RegionalPreferences } from "@workspace/shared/i18n";
 import type { Context } from "hono";
+import type { $ZodIssue } from "zod/v4/core";
 
 import type { CurrentSessionDto } from "../modules/sessions/schema";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./client-ip";
+import { jsonLocalizedError } from "./errors";
+import { createApiTranslator } from "./i18n";
 
 export const apiErrorResponseSchema = z.object(errorResponseSchema.shape).openapi("ErrorResponse");
 
@@ -23,6 +32,9 @@ export interface AppBindings {
     clientIp?: string | null;
     auth?: CurrentSessionDto;
     authz?: AuthzSnapshot;
+    preferences?: RegionalPreferences;
+    defaultTimezone?: string;
+    renderLocalizedError?: (locale: Locale) => object;
   };
 }
 
@@ -78,27 +90,75 @@ export const OPENAPI_DOCUMENT_CONFIG = {
   },
 } as const;
 
-function formatValidationErrorMessage(issues: readonly { message: string }[]): string {
-  const messages = Array.from(new Set(issues.map((issue) => issue.message.trim()).filter(Boolean)));
-  if (messages.length === 0) {
-    return "请求参数校验失败";
+const validationSeparators = { "zh-CN": "；", "en-US": "; ", "ja-JP": "。" } as const;
+
+function readIssueInput(input: unknown, path: readonly PropertyKey[]): unknown {
+  for (const key of path) {
+    if (input === null || typeof input !== "object" || !Object.hasOwn(input, key)) {
+      return undefined;
+    }
+    input = Reflect.get(input, key);
   }
-  return messages.slice(0, 3).join("；");
+  return input;
+}
+
+export function formatValidationIssues(
+  issues: readonly $ZodIssue[],
+  locale: Locale,
+  input: unknown,
+) {
+  const translate = createApiTranslator(locale);
+  const translateIssue = (
+    issue: $ZodIssue,
+    parent: unknown,
+  ): { message: string; [key: string]: unknown } => {
+    // Structural messages need the input type, but issue details only expose public metadata.
+    const { input: _input, ...publicIssue } = issue;
+    const value = readIssueInput(parent, issue.path);
+    const message = formatValidationIssue(issue, locale, translate, value);
+    if (issue.code === "invalid_union") {
+      return {
+        ...publicIssue,
+        message,
+        errors: issue.errors.map((branch) => branch.map((error) => translateIssue(error, value))),
+      };
+    }
+    if (issue.code === "invalid_key" || issue.code === "invalid_element") {
+      return {
+        ...publicIssue,
+        message,
+        issues: issue.issues.map((error) => translateIssue(error, value)),
+      };
+    }
+    return { ...publicIssue, message };
+  };
+  const details = issues.map((issue) => translateIssue(issue, input));
+  const messages = Array.from(
+    new Set(details.map((issue) => issue.message.trim()).filter(Boolean)),
+  );
+  const separator = validationSeparators[locale];
+  const message =
+    messages
+      .slice(0, 3)
+      .map((entry, index, items) =>
+        locale === "ja-JP" && index < items.length - 1 ? entry.replace(/。$/u, "") : entry,
+      )
+      .join(separator) || translate("errors.invalidInput");
+  return { message, details };
 }
 
 export function createOpenAPIApp() {
   return new OpenAPIHono<AppBindings>({
     defaultHook: (result, c) => {
       if (!result.success) {
-        return c.json(
-          {
-            code: ERROR_CODES.VALIDATION_ERROR,
-            message: formatValidationErrorMessage(result.error.issues),
-            requestId: c.get("requestId"),
-            details: result.error.issues,
-          },
-          400,
-        );
+        const input = "data" in result ? result.data : undefined;
+        const requestId = c.get("requestId");
+        return jsonLocalizedError(c, 400, (locale) => ({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          ...formatValidationIssues(result.error.issues, locale, input),
+          messageKey: "errors.invalidInput",
+          requestId,
+        }));
       }
       return undefined;
     },

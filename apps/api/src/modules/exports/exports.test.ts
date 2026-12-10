@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 
 import type { Database } from "@workspace/db";
 import { type AuthzSnapshot, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -29,10 +30,12 @@ describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStora
       bizType: EXPORT_BIZ_TYPES.USERS,
       permission: PERMISSIONS.SYSTEM_USER_EXPORT,
       filterSchema: z.object({ keyword: z.string().optional() }),
-      sheetName: "用户列表",
       dictCodes: [],
-      columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
-      buildFileName: () => "test.xlsx",
+      presentation: () => ({
+        sheetName: "用户列表",
+        columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
+        buildFileName: () => "test.xlsx",
+      }),
       countRows: async () => 1,
       async *iterateBatches() {
         yield [{ name: "Alice" }];
@@ -41,7 +44,9 @@ describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStora
 
     registry.register(def);
     expect(registry.has(EXPORT_BIZ_TYPES.USERS)).toBe(true);
-    expect(registry.get(EXPORT_BIZ_TYPES.USERS)?.sheetName).toBe("用户列表");
+    expect(
+      registry.get(EXPORT_BIZ_TYPES.USERS)?.presentation(DEFAULT_REGIONAL_PREFERENCES).sheetName,
+    ).toBe("用户列表");
     expect(() => registry.register(def)).toThrow(/already registered/);
   });
 
@@ -184,10 +189,12 @@ describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStora
         bizType: EXPORT_BIZ_TYPES.USERS,
         permission: PERMISSIONS.SYSTEM_USER_EXPORT,
         filterSchema: z.object({ keyword: z.string().optional() }),
-        sheetName: "用户列表",
         dictCodes: [],
-        columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
-        buildFileName: () => "users_async.xlsx",
+        presentation: () => ({
+          sheetName: "用户列表",
+          columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
+          buildFileName: () => "users_async.xlsx",
+        }),
         countRows: async (filters) => (filters.keyword === "big" ? 12 : 2),
         async *iterateBatches() {
           yield [{ name: "Alice" }, { name: "Bob" }];
@@ -214,6 +221,7 @@ describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStora
       EXPORT_BIZ_TYPES.USERS,
       { keyword: "small" },
       fakeActor,
+      DEFAULT_REGIONAL_PREFERENCES,
     );
     expect(syncResult.mode).toBe("sync");
     if (syncResult.mode === "sync") {
@@ -230,8 +238,13 @@ describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStora
       EXPORT_BIZ_TYPES.USERS,
       { keyword: "big" },
       fakeActor,
+      DEFAULT_REGIONAL_PREFERENCES,
     );
     expect(asyncResult.mode).toBe("async");
-    expect(enqueueSpy).toHaveBeenCalledWith({ exportJobId: 77, bizType: EXPORT_BIZ_TYPES.USERS });
+    expect(enqueueSpy).toHaveBeenCalledWith({
+      exportJobId: 77,
+      bizType: EXPORT_BIZ_TYPES.USERS,
+      ...DEFAULT_REGIONAL_PREFERENCES,
+    });
   });
 });

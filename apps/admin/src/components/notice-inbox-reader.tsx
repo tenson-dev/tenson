@@ -1,3 +1,5 @@
+import { useTranslations } from "use-intl";
+
 import { $api } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
 import { INVALIDATE_SCOPES } from "../lib/query-keys";
@@ -7,6 +9,7 @@ import { NoticePreviewDialog } from "./system/notice-modals";
  * Shared action hook for marking a published Notice as read and refreshing all Notice queries.
  */
 export function useMarkNoticeRead() {
+  const t = useTranslations("notice");
   const action = useApiAction();
 
   const markRead = async (noticeId: number) => {
@@ -16,8 +19,8 @@ export function useMarkNoticeRead() {
           params: { path: { id: noticeId } },
         }),
       {
-        fallbackError: "标记已读失败",
-        successMessage: "已标记为已读",
+        fallbackError: t("readFailed"),
+        successMessage: t("markedRead"),
         invalidateKeys: INVALIDATE_SCOPES.notices,
       },
     );

@@ -13,6 +13,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 {{/if}}
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -27,11 +28,12 @@ import {
   {{pascalSingular}}FormDialog,
   type {{pascalSingular}}Item,
 } from "../../../components/{{group}}/{{kebabSingular}}-form-dialog";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission, {{#if enableDataScope}}useAuthz, {{/if}}useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 {{#if needsFormatDateTime}}
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 {{/if}}
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
@@ -75,10 +77,17 @@ const {{camelPlural}}TableSearch = defineTableSearch({
 export const Route = createFileRoute("/_dashboard/{{group}}/{{kebabPlural}}")({
   validateSearch: {{camelPlural}}TableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.{{permissionConstBase}}_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("{{camelPlural}}.manage") }],
+  }),
   component: {{pascalPlural}}Page,
 });
 
 function {{pascalPlural}}Page() {
+  const t = useTranslations("{{camelPlural}}");
+  {{#if needsFormatDateTime}}
+  const formatDateTime = useAdminDateTime();
+  {{/if}}
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   {{#if enableDataScope}}
@@ -110,16 +119,16 @@ function {{pascalPlural}}Page() {
     {
       accessorKey: "{{name}}",
       {{#if sortable}}
-      header: ({ column }) => <DataTableColumnHeader column={column} title="{{label}}" />,
-      meta: { label: "{{label}}" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("fields.{{name}}")} />,
+      meta: { label: t("fields.{{name}}") },
       {{else}}
-      header: "{{label}}",
+      header: t("fields.{{name}}"),
       enableSorting: false,
       {{/if}}
       {{#if (eq kind "boolean")}}
       cell: ({ row }) => (
         <DictBadge variant={row.original.{{name}} ? "success" : "secondary"}>
-          {row.original.{{name}} ? "是" : "否"}
+          {row.original.{{name}} ? t("yes") : t("no")}
         </DictBadge>
       ),
       {{else if (eq kind "enum")}}
@@ -147,22 +156,22 @@ function {{pascalPlural}}Page() {
     {{#if hasDeptId}}
     {
       accessorKey: "deptName",
-      header: "所属部门",
+      header: t("department"),
       enableSorting: false,
-      cell: ({ row }) => <span className="text-xs">{row.original.deptName ?? "未分配"}</span>,
+      cell: ({ row }) => <span className="text-xs">{row.original.deptName ?? t("unassigned")}</span>,
     },
     {{/if}}
     {{#if hasUpdatedAt}}
     {
       accessorKey: "updatedAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="最近更新" />,
-      meta: { label: "最近更新" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("updatedAt")} />,
+      meta: { label: t("updatedAt") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.updatedAt)}</div>
           {{#if hasCreatedBy}}
           {row.original.createdByName ? (
-            <div className="text-[11px]">创建人：{row.original.createdByName}</div>
+            <div className="text-[11px]">{t("createdBy", { name: row.original.createdByName })}</div>
           ) : null}
           {{/if}}
         </div>
@@ -171,14 +180,14 @@ function {{pascalPlural}}Page() {
     {{else if hasCreatedAt}}
     {
       accessorKey: "createdAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
-      meta: { label: "创建时间" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("createdAt")} />,
+      meta: { label: t("createdAt") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.createdAt)}</div>
           {{#if hasCreatedBy}}
           {row.original.createdByName ? (
-            <div className="text-[11px]">创建人：{row.original.createdByName}</div>
+            <div className="text-[11px]">{t("createdBy", { name: row.original.createdByName })}</div>
           ) : null}
           {{/if}}
         </div>
@@ -186,12 +195,12 @@ function {{pascalPlural}}Page() {
     },
     {{/if}}
     createActionsColumn<{{pascalSingular}}Item>({
-      header: "操作",
+      header: t("actions"),
       maxInline: 1,
       actions: [
         {
           id: "edit",
-          label: "编辑",
+          label: t("edit"),
           hidden: !canUpdate,
           onSelect: (targetRow) => {
             setEditingItem(targetRow.original);
@@ -201,7 +210,7 @@ function {{pascalPlural}}Page() {
         { type: "separator" },
         {
           id: "delete",
-          label: "删除",
+          label: t("remove"),
           hidden: !canDelete,
           destructive: true,
           onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
@@ -214,7 +223,7 @@ function {{pascalPlural}}Page() {
     <ServerDataTable
       columns={columns}
       data={listQuery.data?.items}
-      errorMessage="加载{{label}}列表失败，请稍后重试。"
+      errorMessage={t("queryFailed")}
       {{#if hasFilterableField}}
       filters={
         <>
@@ -229,18 +238,18 @@ function {{pascalPlural}}Page() {
             ]}
             selectionMode="single"
             showCounts={false}
-            title="{{label}}"
+            title={t("fields.{{name}}")}
           />
           {{else if (eq kind "boolean")}}
           <DataTableFacetedFilter
             columnId="{{name}}"
             options={[
-              { label: "是", value: "true" },
-              { label: "否", value: "false" },
+              { label: t("yes"), value: "true" },
+              { label: t("no"), value: "false" },
             ]}
             selectionMode="single"
             showCounts={false}
-            title="{{label}}"
+            title={t("fields.{{name}}")}
           />
           {{/if}}
           {{/each}}
@@ -252,8 +261,8 @@ function {{pascalPlural}}Page() {
       loading={listQuery.isPending}
       onRetry={() => void listQuery.refetch()}
       {{#if hasSearchableField}}
-      searchAriaLabel="搜索{{label}}"
-      searchPlaceholder="搜索{{label}}…"
+      searchAriaLabel={t("search")}
+      searchPlaceholder={t("searchPlaceholder")}
       {{/if}}
       tableState={tableState}
       total={listQuery.data?.total}
@@ -275,12 +284,11 @@ function {{pascalPlural}}Page() {
             size="sm"
             type="button"
           >
-            新增{{label}}
+            {t("create")}
           </Button>
         </Can>
       }
-      description="{{#if enableDataScope}}受五级 Data Scope 隔离保护的{{label}}管理视图。{{else}}标准{{label}}管理视图。{{/if}}"
-      title="{{label}}"
+      title={t("manage")}
     >
       {{#if enableDataScope}}
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
@@ -307,9 +315,9 @@ function {{pascalPlural}}Page() {
       />
 
       <ConfirmActionDialog
-        confirmText="确认删除"
+        confirmText={t("confirmDelete")}
         controller={deleteConfirm}
-        description={(target) => `确认删除{{label}}「#${String(target.id)}」吗？删除后将无法恢复。`}
+        description={(target) => t("deleteDescription", { id: String(target.id) })}
         onConfirm={(target, run) =>
           run(
             (api) =>
@@ -317,13 +325,13 @@ function {{pascalPlural}}Page() {
                 params: { path: { id: target.id } },
               }),
             {
-              fallbackError: "删除{{label}}失败",
-              successMessage: "已删除{{label}}",
+              fallbackError: t("deleteFailed"),
+              successMessage: t("deleted"),
               invalidateKeys: INVALIDATE_SCOPES.{{camelPlural}},
             },
           )
         }
-        title="删除{{label}}"
+        title={t("remove")}
       />
     </AdminPage>
   );

@@ -191,7 +191,7 @@ export function createOnlineMonitorService(
       currentSessionId: string,
     ): Promise<{ revoked: true; sessionId: string; userId: string }> {
       if (input.sessionId === currentSessionId) {
-        throw DomainError.badRequest("不能强退当前正在使用的会话");
+        throw DomainError.badRequest("errors.revokeCurrentSession");
       }
 
       let targetUsername: string | null = null;
@@ -199,7 +199,6 @@ export function createOnlineMonitorService(
         headers: input.headers,
         sessionId: input.sessionId,
         reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-        message: "您的当前会话已被管理员强制下线，请重新登录",
         async authorize(summary) {
           const targetUser = await verifyTargetUserGovernable(db, summary.userId, actor);
           targetUsername = targetUser.username;
@@ -229,7 +228,7 @@ export function createOnlineMonitorService(
       currentSessionId: string,
     ): Promise<{ revoked: true; userId: string; revokedCount: number }> {
       if (input.userId === actor.userId) {
-        throw DomainError.badRequest("不能强退当前登录的自己");
+        throw DomainError.badRequest("errors.revokeSelf");
       }
 
       const targetUser = await verifyTargetUserGovernable(db, input.userId, actor);
@@ -243,7 +242,7 @@ export function createOnlineMonitorService(
         activeOwnSessions.some((sess) => sess.id === currentSessionId) ||
         callerImpersonatedByTarget
       ) {
-        throw DomainError.badRequest("不能强退包含当前正在使用会话的用户");
+        throw DomainError.badRequest("errors.revokeUserWithCurrentSession");
       }
 
       await assertCanGovernImpersonators(
@@ -256,8 +255,6 @@ export function createOnlineMonitorService(
         headers: input.headers,
         userId: input.userId,
         reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        message: "管理员已强制下线您的全部活跃会话，请重新登录",
-        impersonationMessage: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
       });
 
       const revokedCount = activeOwnSessions.length + revocation.revokedImpersonationCount;

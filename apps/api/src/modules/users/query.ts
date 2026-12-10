@@ -9,16 +9,19 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import type { StoredRegionalPreferences } from "@workspace/shared/i18n";
 import {
   and,
   asc,
   count,
   desc,
   eq,
+  gte,
   gt,
   ilike,
   inArray,
   isNull,
+  lte,
   lt,
   or,
   sql,
@@ -34,6 +37,8 @@ export interface UserFilterInput {
   phone?: string;
   deptId?: number;
   status?: "active" | "disabled";
+  startAt?: string;
+  endAt?: string;
   sortBy: "createdAt" | "name" | "username";
   sortOrder: "asc" | "desc";
 }
@@ -139,13 +144,15 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     id: string,
     source: DbSelectable = db,
     options: { lockForUpdate?: boolean; actor?: AuthzSnapshot } = {},
-  ): Promise<(RawUserRecord & { readonly inScope: boolean }) | null> {
+  ): Promise<(RawUserRecord & StoredRegionalPreferences & { readonly inScope: boolean }) | null> {
     const scopeFilter = options.actor
       ? buildDataScopeFilter(USER_DATA_SCOPE_COLS, options.actor)
       : undefined;
     const baseQuery = source
       .select({
         ...userListFields,
+        locale: schema.user.locale,
+        timezone: schema.user.timezone,
         deptPath: schema.sysDepartments.path,
         inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
       })
@@ -214,6 +221,13 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       if (activeCond) {
         conditions.push(activeCond);
       }
+    }
+
+    if (input.startAt) {
+      conditions.push(gte(schema.user.createdAt, new Date(input.startAt)));
+    }
+    if (input.endAt) {
+      conditions.push(lte(schema.user.createdAt, new Date(input.endAt)));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

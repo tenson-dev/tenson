@@ -1,5 +1,11 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+{{#if needsFormValidation}}
+import { validationMessage } from "@workspace/shared";
+{{/if}}
+{{#if hasDatetimeField}}
+import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
+{{/if}}
 {{#if hasBooleanField}}
 import { Checkbox } from "@workspace/ui/components/checkbox";
 {{/if}}
@@ -9,7 +15,9 @@ import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
 {{#if enableDataScope}}
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 {{/if}}
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+{{#if (or hasFormFieldErrors hasEnumField)}}
+import { Field, FieldLabel{{#if enableDataScope}}, FieldTitle{{/if}} } from "@workspace/ui/components/field";
+{{/if}}
 {{#if hasStringField}}
 import { Input } from "@workspace/ui/components/input";
 {{/if}}
@@ -28,13 +36,17 @@ import {
 {{#if hasTextField}}
 import { Textarea } from "@workspace/ui/components/textarea";
 {{/if}}
-{{#if hasDatetimeField}}
-import { format, isValid, parseISO } from "date-fns";
-{{/if}}
+import { useTranslations{{#if hasDatetimeField}}, useTimeZone{{/if}} } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+{{#if hasDatetimeField}}
+import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
+{{/if}}
+{{#if hasFormFieldErrors}}
+import { isFieldInvalid } from "../../lib/form";
+import { FormFieldError } from "../form-field-error";
+{{/if}}
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 {{#if hasNumberField}}
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
@@ -54,21 +66,6 @@ const {{upperSnakeName}}_SELECT_ITEMS: Array<{
 ];
 {{/each}}
 
-{{#if hasDatetimeField}}
-function toDateTimeInputValue(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const parsed = parseISO(iso);
-  return isValid(parsed) ? format(parsed, "yyyy-MM-dd'T'HH:mm:ss") : "";
-}
-
-function toIsoDateTimeOrNull(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parsed = new Date(trimmed);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
-{{/if}}
-
 const {{camelSingular}}FormSchema = z.object({
   {{#if enableDataScope}}
   deptId: z
@@ -76,7 +73,7 @@ const {{camelSingular}}FormSchema = z.object({
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "请选择归属部门"),
+    .refine((value) => value !== null, validationMessage("validation.scaffoldFieldRequired")),
   {{/if}}
   {{#each fields}}
   {{#if (eq kind "boolean")}}
@@ -86,7 +83,7 @@ const {{camelSingular}}FormSchema = z.object({
   {{name}}: z
     .number()
     .nullable()
-    .refine((value) => value !== null, "请输入{{label}}"),
+    .refine((value) => value !== null, validationMessage("validation.scaffoldFieldRequired")),
   {{else}}
   {{name}}: z.number().nullable(),
   {{/if}}
@@ -98,14 +95,14 @@ const {{camelSingular}}FormSchema = z.object({
   {{/if}}
   {{else if (eq kind "datetime")}}
   {{#if required}}
-  {{name}}: z.string().trim().min(1, "请选择{{label}}"),
+  {{name}}: z.string().trim().min(1, validationMessage("validation.scaffoldFieldRequired")),
   {{else}}
   {{name}}: z.string(),
   {{/if}}
   {{else if (eq kind "text")}}
-  {{name}}: z.string().trim(){{#if required}}.min(1, "请输入{{label}}"){{/if}}.max(2000, "{{label}}不能超过 2000 个字符"),
+  {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(2000, validationMessage("validation.scaffoldLongTextMax")),
   {{else}}
-  {{name}}: z.string().trim(){{#if required}}.min(1, "请输入{{label}}"){{/if}}.max(200, "{{label}}不能超过 200 个字符"),
+  {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(200, validationMessage("validation.scaffoldShortTextMax")),
   {{/if}}
   {{/each}}
 });
@@ -135,6 +132,11 @@ function {{pascalSingular}}FormDialogBody({
   onOpenChange,
 }: {{pascalSingular}}FormDialogProps) {
   const action = useApiAction();
+  const t = useTranslations("{{camelPlural}}");
+  {{#if hasDatetimeField}}
+  const timezone = useTimeZone() ?? DEFAULT_TIMEZONE;
+  const formatDateTime = useAdminDateTime();
+  {{/if}}
 
   const form = useForm({
     defaultValues: {
@@ -152,8 +154,6 @@ function {{pascalSingular}}FormDialogBody({
       {{else}}
       {{name}}: (editing?.{{name}} ?? "") as NonNullable<{{../pascalSingular}}Item["{{name}}"]> | "",
       {{/if}}
-      {{else if (eq kind "datetime")}}
-      {{name}}: toDateTimeInputValue(editing?.{{name}}),
       {{else}}
       {{name}}: editing?.{{name}} ?? "",
       {{/if}}
@@ -184,9 +184,9 @@ function {{pascalSingular}}FormDialogBody({
         {{/if}}
         {{else if (eq kind "datetime")}}
         {{#if required}}
-        {{name}}: toIsoDateTimeOrNull(value.{{name}}) ?? new Date().toISOString(),
+        {{name}}: value.{{name}},
         {{else}}
-        {{name}}: toIsoDateTimeOrNull(value.{{name}}),
+        {{name}}: value.{{name}} || null,
         {{/if}}
         {{else}}
         {{#if required}}
@@ -206,8 +206,8 @@ function {{pascalSingular}}FormDialogBody({
               body: payload,
             }),
           {
-            fallbackError: "更新{{label}}失败",
-            successMessage: "{{label}}已更新",
+            fallbackError: t("updateFailed"),
+            successMessage: t("updated"),
             invalidateKeys: INVALIDATE_SCOPES.{{camelPlural}},
             onSuccess: () => onOpenChange(false),
           },
@@ -221,8 +221,8 @@ function {{pascalSingular}}FormDialogBody({
             body: payload,
           }),
         {
-          fallbackError: "新增{{label}}失败",
-          successMessage: "{{label}}创建成功",
+          fallbackError: t("createFailed"),
+          successMessage: t("created"),
           invalidateKeys: INVALIDATE_SCOPES.{{camelPlural}},
           onSuccess: () => onOpenChange(false),
         },
@@ -232,13 +232,12 @@ function {{pascalSingular}}FormDialogBody({
 
   return (
     <FormDialog
-      description={editing ? "修改{{label}}信息并保存。" : "填写{{label}}基础信息并提交创建。"}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel="保存"
-      title={editing ? "编辑{{label}}" : "新增{{label}}"}
+      submitLabel={t("save")}
+      title={editing ? t("edit") : t("create")}
     >
       {{#if enableDataScope}}
       <form.Field name="deptId">
@@ -246,7 +245,7 @@ function {{pascalSingular}}FormDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs">归属部门 *</FieldLabel>
+              <FieldTitle className="text-xs" required>{t("department")}</FieldTitle>
               <DeptTreeSelect
                 mode="single"
                 nodes={deptTreeOptions}
@@ -254,7 +253,7 @@ function {{pascalSingular}}FormDialogBody({
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
               ) : null}
             </Field>
           );
@@ -267,7 +266,7 @@ function {{pascalSingular}}FormDialogBody({
       <form.Field name="{{name}}">
         {(field) => (
           <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <p className="text-xs font-medium">{{label}}</p>
+            <p className="text-xs font-medium">{t("fields.{{name}}")}</p>
             <label
               className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
               htmlFor="{{../kebabSingular}}-{{name}}"
@@ -277,7 +276,7 @@ function {{pascalSingular}}FormDialogBody({
                 id="{{../kebabSingular}}-{{name}}"
                 onCheckedChange={(checked) => field.handleChange(checked === true)}
               />
-              启用
+              {t("enable")}
             </label>
           </div>
         )}
@@ -288,8 +287,8 @@ function {{pascalSingular}}FormDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}">
-                {{label}}{{#if required}} *{{/if}}
+              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
+                {t("fields.{{name}}")}
               </FieldLabel>
               <NumberInput
                 aria-invalid={invalid || undefined}
@@ -301,7 +300,7 @@ function {{pascalSingular}}FormDialogBody({
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
               ) : null}
             </Field>
           );
@@ -311,8 +310,8 @@ function {{pascalSingular}}FormDialogBody({
       <form.Field name="{{name}}">
         {(field) => (
           <Field className="gap-1.5">
-            <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}">
-              {{label}}{{#if required}} *{{/if}}
+            <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
+              {t("fields.{{name}}")}
             </FieldLabel>
             <Select
               items={ {{upperSnakeName}}_SELECT_ITEMS }
@@ -324,7 +323,7 @@ function {{pascalSingular}}FormDialogBody({
               value={field.state.value ? field.state.value : null}
             >
               <SelectTrigger className="w-full text-xs" id="{{../kebabSingular}}-{{name}}" size="sm">
-                <SelectValue placeholder="请选择{{label}}" />
+                <SelectValue placeholder={t("choose")} />
               </SelectTrigger>
               <SelectContent>
                 { {{upperSnakeName}}_SELECT_ITEMS.map((item) => (
@@ -343,18 +342,19 @@ function {{pascalSingular}}FormDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}">
-                {{label}}{{#if required}} *{{/if}}
+              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
+                {t("fields.{{name}}")}
               </FieldLabel>
               <DateTimePicker
                 aria-invalid={invalid || undefined}
                 id="{{../kebabSingular}}-{{name}}"
-                onValueChange={(next) => field.handleChange(next)}
+                // Keep the stored instant when two offsets share the same local time during a DST transition.
+                onValueChange={(next) => field.handleChange(parseDateTimeInput(next, timezone) ?? "")}
                 showSeconds
-                value={field.state.value}
+                value={field.state.value ? formatDateTime(field.state.value, DATE_TIME_INPUT_PATTERN) : ""}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
               ) : null}
             </Field>
           );
@@ -366,8 +366,8 @@ function {{pascalSingular}}FormDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}">
-                {{label}}{{#if required}} *{{/if}}
+              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
+                {t("fields.{{name}}")}
               </FieldLabel>
               <Textarea
                 aria-invalid={invalid || undefined}
@@ -377,11 +377,11 @@ function {{pascalSingular}}FormDialogBody({
                 name={field.name}
                 onBlur={field.handleBlur}
                 onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="请输入{{label}}"
+                placeholder={t("enter")}
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
               ) : null}
             </Field>
           );
@@ -393,8 +393,8 @@ function {{pascalSingular}}FormDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}">
-                {{label}}{{#if required}} *{{/if}}
+              <FieldLabel className="text-xs" htmlFor="{{../kebabSingular}}-{{name}}"{{#if required}} required{{/if}}>
+                {t("fields.{{name}}")}
               </FieldLabel>
               <Input
                 aria-invalid={invalid || undefined}
@@ -404,11 +404,11 @@ function {{pascalSingular}}FormDialogBody({
                 name={field.name}
                 onBlur={field.handleBlur}
                 onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="请输入{{label}}"
+                placeholder={t("enter")}
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError className="text-xs" errors={field.state.meta.errors} value={field.state.value} />
               ) : null}
             </Field>
           );

@@ -15,6 +15,7 @@ import {
 import { Button } from "@workspace/ui/components/button";
 import { ButtonGroup } from "@workspace/ui/components/button-group";
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -28,9 +29,10 @@ import {
   EditDepartmentDialog,
   MoveDepartmentDialog,
 } from "../../../components/system/department-modals";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 type DepartmentTreeNode = TreeNode<DepartmentItem>;
@@ -41,10 +43,15 @@ export const Route = createFileRoute("/_dashboard/system/departments")({
     return raw.length > 0 ? { keyword: raw } : {};
   },
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_DEPT_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("system.departments.title") }],
+  }),
   component: DepartmentsPage,
 });
 
 function DepartmentsPage() {
+  const tSystem = useTranslations("system");
+  const formatDateTime = useAdminDateTime();
   const search = Route.useSearch();
   const keyword = search.keyword ?? "";
   const navigate = useNavigate({ from: Route.fullPath });
@@ -85,7 +92,7 @@ function DepartmentsPage() {
   const columns: DataTableColumnDefList<DepartmentTreeNode> = [
     {
       accessorKey: "name",
-      header: "部门名称",
+      header: tSystem("departments.name"),
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => {
@@ -99,7 +106,11 @@ function DepartmentsPage() {
             {canExpand ? (
               <Button
                 aria-expanded={isExpanded}
-                aria-label={isExpanded ? "折叠子部门" : "展开子部门"}
+                aria-label={
+                  isExpanded
+                    ? tSystem("departments.collapseChildren")
+                    : tSystem("departments.expandChildren")
+                }
                 onClick={(event) => {
                   event.stopPropagation();
                   row.toggleExpanded();
@@ -125,7 +136,7 @@ function DepartmentsPage() {
             <span className="font-medium text-foreground">{dept.name}</span>
             {isRoot ? (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                根部门
+                {tSystem("departments.root")}
               </span>
             ) : null}
           </div>
@@ -134,7 +145,7 @@ function DepartmentsPage() {
     },
     {
       accessorKey: "path",
-      header: "组织路径",
+      header: tSystem("departments.organizationPath"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">{row.original.path}</span>
@@ -142,7 +153,7 @@ function DepartmentsPage() {
     },
     {
       accessorKey: "sortOrder",
-      header: "排序",
+      header: tSystem("common.sort"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">{row.original.sortOrder}</span>
@@ -150,13 +161,13 @@ function DepartmentsPage() {
     },
     {
       accessorKey: "status",
-      header: "状态",
+      header: tSystem("common.status"),
       enableSorting: false,
       cell: ({ row }) => <DictTag code={DICT_CODES.COMMON_STATUS} value={row.original.status} />,
     },
     {
       accessorKey: "updatedAt",
-      header: "更新时间",
+      header: tSystem("common.updatedAt"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
@@ -165,7 +176,7 @@ function DepartmentsPage() {
       ),
     },
     createActionsColumn<DepartmentTreeNode>({
-      header: "操作",
+      header: tSystem("common.actions"),
       maxInline: 2,
       actions: (targetRow) => {
         const dept = targetRow.original;
@@ -173,26 +184,26 @@ function DepartmentsPage() {
         return [
           {
             id: "create-child",
-            label: "新增子部门",
+            label: tSystem("departments.addChild"),
             hidden: !canCreateDept,
             onSelect: () => openCreateModal(dept.id),
           },
           {
             id: "edit",
-            label: "编辑",
+            label: tSystem("common.edit"),
             hidden: !canUpdateDept,
             onSelect: () => setEditTarget(dept),
           },
           {
             id: "move",
-            label: "调整上级",
+            label: tSystem("departments.changeParent"),
             hidden: !canUpdateDept || isRoot,
             onSelect: () => setMoveTarget(dept),
           },
           { type: "separator" },
           {
             id: "delete",
-            label: "删除",
+            label: tSystem("common.delete"),
             hidden: !canDeleteDept || isRoot,
             destructive: true,
             onSelect: () => deleteConfirm.request(dept),
@@ -207,16 +218,16 @@ function DepartmentsPage() {
       actions={
         <Can permission={PERMISSIONS.SYSTEM_DEPT_CREATE}>
           <Button onClick={() => openCreateModal(null)} size="sm">
-            新增部门
+            {tSystem("departments.create")}
           </Button>
         </Can>
       }
-      description="无限级组织架构树，支持防循环原子移动与权限快照联动刷新。"
-      title="部门管理"
+      description={tSystem("departments.description")}
+      title={tSystem("departments.title")}
     >
       {departmentsQuery.isError ? (
         <QueryErrorAlert
-          message="加载部门树失败，请稍后重试。"
+          message={tSystem("departments.loadFailed")}
           onRetry={() => void departmentsQuery.refetch()}
         />
       ) : null}
@@ -235,18 +246,18 @@ function DepartmentsPage() {
       >
         <DataTableToolbar>
           <DataTableSearchInput
-            aria-label="搜索部门名称"
+            aria-label={tSystem("departments.searchName")}
             onValueChange={updateKeyword}
-            placeholder="搜索部门名称…"
+            placeholder={tSystem("departments.searchPlaceholder")}
             value={keyword}
           />
           <div className="flex items-center gap-2">
-            <ButtonGroup aria-label="组织树展开与折叠">
+            <ButtonGroup aria-label={tSystem("departments.treeControls")}>
               <Button onClick={() => setExpanded(true)} size="sm" type="button" variant="outline">
-                全部展开
+                {tSystem("departments.expandAll")}
               </Button>
               <Button onClick={() => setExpanded({})} size="sm" type="button" variant="outline">
-                全部折叠
+                {tSystem("departments.collapseAll")}
               </Button>
             </ButtonGroup>
             <DataTableViewOptions />
@@ -273,11 +284,9 @@ function DepartmentsPage() {
       />
 
       <ConfirmActionDialog
-        confirmText="确认删除"
+        confirmText={tSystem("common.deleteConfirm")}
         controller={deleteConfirm}
-        description={(target) =>
-          `确认删除部门「${target.name}」吗？若该部门下存在子部门或关联用户，操作将被拒绝。`
-        }
+        description={(target) => tSystem("departments.deleteDescription", { name: target.name })}
         onConfirm={(target, run) =>
           run(
             (api) =>
@@ -285,13 +294,13 @@ function DepartmentsPage() {
                 params: { path: { id: target.id } },
               }),
             {
-              fallbackError: "删除部门失败",
-              successMessage: `已删除部门「${target.name}」`,
+              fallbackError: tSystem("departments.deleteFailed"),
+              successMessage: tSystem("departments.deleted", { name: target.name }),
               invalidateKeys: INVALIDATE_SCOPES.departments,
             },
           )
         }
-        title="删除部门"
+        title={tSystem("departments.delete")}
       />
     </AdminPage>
   );

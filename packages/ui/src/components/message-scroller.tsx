@@ -1,3 +1,5 @@
+"use client";
+
 import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -9,6 +11,8 @@ import {
 import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
+
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
 function MessageScrollerProvider(
   props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>,
@@ -86,9 +90,13 @@ function MessageScrollerButton({
   render,
   variant = "secondary",
   size = "icon-sm",
+  locale,
+  labels,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  Pick<React.ComponentProps<typeof Button>, "variant" | "size"> &
+  UiLabelProps<"messageScroll">) {
+  const text = useUiLabels("messageScroll", { locale, labels });
   return (
     <MessageScrollerPrimitive.Button
       data-slot="message-scroller-button"
@@ -106,9 +114,7 @@ function MessageScrollerButton({
       {children ?? (
         <>
           <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={2} />
-          <span className="sr-only">
-            {direction === "end" ? "Scroll to end" : "Scroll to start"}
-          </span>
+          <span className="sr-only">{direction === "end" ? text.end : text.start}</span>
         </>
       )}
     </MessageScrollerPrimitive.Button>

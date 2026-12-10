@@ -1,10 +1,10 @@
 import { type CronExpression, CronExpressionParser } from "cron-parser";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 
 export type CronValidationResult =
   | { valid: true; normalized: string }
-  | { valid: false; message: string };
+  | { valid: false; messageKey: ErrorMessageKey };
 
 const MAX_PREVIEW_COUNT = 20;
 export const DEFAULT_JOB_TIMEZONE = "UTC" as const;
@@ -15,7 +15,7 @@ export function normalizeCronExpression(raw: string): string {
 
 type CronParseAttempt =
   | { valid: true; normalized: string; parsed: CronExpression }
-  | { valid: false; message: string };
+  | { valid: false; messageKey: ErrorMessageKey };
 
 function parseCronOnce(
   raw: string,
@@ -23,14 +23,14 @@ function parseCronOnce(
 ): CronParseAttempt {
   const normalized = normalizeCronExpression(raw);
   if (!normalized) {
-    return { valid: false, message: "Cron 表达式不能为空" };
+    return { valid: false, messageKey: "errors.cronRequired" };
   }
 
   const fields = normalized.split(" ");
   if (fields.length !== 5 && fields.length !== 6) {
     return {
       valid: false,
-      message: "Cron 表达式必须为标准 5 段（分 时 日 月 周）或 6 段（含秒）格式",
+      messageKey: "errors.cronFields",
     };
   }
 
@@ -40,10 +40,10 @@ function parseCronOnce(
       tz: options?.tz ?? DEFAULT_JOB_TIMEZONE,
     });
     return { valid: true, normalized, parsed };
-  } catch (error) {
+  } catch {
     return {
       valid: false,
-      message: `无效的 Cron 表达式：${error instanceof Error ? error.message : String(error)}`,
+      messageKey: "errors.cronInvalid",
     };
   }
 }
@@ -63,7 +63,7 @@ export function validateCronExpression(raw: string): CronValidationResult {
 export function assertValidCronExpression(raw: string): string {
   const result = validateCronExpression(raw);
   if (!result.valid) {
-    throw DomainError.badRequest(result.message);
+    throw DomainError.badRequest(result.messageKey);
   }
   return result.normalized;
 }
@@ -75,14 +75,12 @@ export function computeNextRunAt(
 ): Date {
   const attempt = parseCronOnce(expression, { currentDate, tz });
   if (!attempt.valid) {
-    throw DomainError.badRequest(attempt.message);
+    throw DomainError.badRequest(attempt.messageKey);
   }
   try {
     return attempt.parsed.next().toDate();
-  } catch (error) {
-    throw DomainError.badRequest(
-      `无法计算下次触发时间：${error instanceof Error ? error.message : String(error)}`,
-    );
+  } catch {
+    throw DomainError.badRequest("errors.cronNextRunUnavailable");
   }
 }
 
@@ -93,8 +91,8 @@ export function previewNextRuns(
   tz = DEFAULT_JOB_TIMEZONE,
 ): string[] {
   const preview = previewCronExpression(expression, count, currentDate, tz);
-  if (!preview.valid) {
-    throw DomainError.badRequest(preview.error ?? "无效的 Cron 表达式");
+  if (preview.error) {
+    throw DomainError.badRequest(preview.error);
   }
   return preview.nextRuns;
 }
@@ -109,7 +107,7 @@ export function previewCronExpression(
   normalized: string | null;
   timezone: string;
   nextRuns: string[];
-  error: string | null;
+  error: ErrorMessageKey | null;
 } {
   const attempt = parseCronOnce(expression, { currentDate, tz });
   if (!attempt.valid) {
@@ -118,7 +116,7 @@ export function previewCronExpression(
       normalized: null,
       timezone: tz,
       nextRuns: [],
-      error: attempt.message,
+      error: attempt.messageKey,
     };
   }
   const safeCount = Math.min(MAX_PREVIEW_COUNT, Math.max(1, Math.floor(count)));
@@ -131,13 +129,13 @@ export function previewCronExpression(
       nextRuns,
       error: null,
     };
-  } catch (error) {
+  } catch {
     return {
       valid: false,
       normalized: null,
       timezone: tz,
       nextRuns: [],
-      error: `无法预览触发时间：${error instanceof Error ? error.message : String(error)}`,
+      error: "errors.cronPreviewUnavailable",
     };
   }
 }

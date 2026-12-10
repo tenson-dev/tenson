@@ -26,21 +26,26 @@ import {
 } from "@workspace/ui/components/segmented-control";
 import { TimeInput } from "@workspace/ui/components/time-input";
 import { type ReactNode, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 
 import { Can } from "../../components/can";
 import {
   ControlledFileUploader,
   type UploadedFileItem,
 } from "../../components/controlled-file-uploader";
+import { createAdminTranslator } from "../../i18n/messages";
 
 export const Route = createFileRoute("/_dashboard/components")({
-  head: () => ({ meta: [{ title: "组件展示 | TanStack Admin" }] }),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("showcase.title") }],
+  }),
   component: ComponentShowcase,
 });
 
 type ViewMode = "list" | "grid" | "board";
 
 function ComponentShowcase() {
+  const t = useTranslations("showcase");
   const [viewMode, setViewMode] = useState<ViewMode | null>("list");
   const [time, setTime] = useState<string | null>("09:30:15");
   const [dateTime, setDateTime] = useState("2026-12-06T14:30:15");
@@ -48,11 +53,11 @@ function ComponentShowcase() {
 
   return (
     <div className="mx-auto flex w-full flex-col gap-6 py-6 lg:py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">组件展示</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ComponentExample title="Segmented Control" value={viewMode}>
-          <FieldTitle id="showcase-view-label">视图模式</FieldTitle>
+        <ComponentExample title={t("segmented")} value={viewMode ? t(viewMode) : null}>
+          <FieldTitle id="showcase-view-label">{t("viewMode")}</FieldTitle>
           <SegmentedControl<ViewMode>
             aria-labelledby="showcase-view-label"
             className="w-fit"
@@ -60,14 +65,14 @@ function ComponentShowcase() {
             value={viewMode}
           >
             <SegmentedControlIndicator />
-            <SegmentedControlItem value="list">列表</SegmentedControlItem>
-            <SegmentedControlItem value="grid">网格</SegmentedControlItem>
-            <SegmentedControlItem value="board">看板</SegmentedControlItem>
+            <SegmentedControlItem value="list">{t("list")}</SegmentedControlItem>
+            <SegmentedControlItem value="grid">{t("grid")}</SegmentedControlItem>
+            <SegmentedControlItem value="board">{t("board")}</SegmentedControlItem>
           </SegmentedControl>
         </ComponentExample>
 
-        <ComponentExample title="Time Input" value={time}>
-          <FieldTitle id="showcase-time-label">开始时间</FieldTitle>
+        <ComponentExample title={t("timeInput")} value={time}>
+          <FieldTitle id="showcase-time-label">{t("startTime")}</FieldTitle>
           <TimeInput
             aria-labelledby="showcase-time-label"
             className="w-fit"
@@ -78,8 +83,8 @@ function ComponentShowcase() {
           />
         </ComponentExample>
 
-        <ComponentExample title="DateTimePicker" value={dateTime}>
-          <FieldLabel htmlFor="showcase-datetime">计划时间</FieldLabel>
+        <ComponentExample title={t("dateTimePicker")} value={dateTime}>
+          <FieldLabel htmlFor="showcase-datetime">{t("scheduledTime")}</FieldLabel>
           <DateTimePicker
             className="max-w-xs"
             id="showcase-datetime"
@@ -89,14 +94,14 @@ function ComponentShowcase() {
           />
         </ComponentExample>
 
-        <ComponentExample title="PhoneInput" value={phone}>
-          <FieldLabel htmlFor="showcase-phone">手机号</FieldLabel>
+        <ComponentExample title={t("phoneInput")} value={phone}>
+          <FieldLabel htmlFor="showcase-phone">{t("phone")}</FieldLabel>
           <PhoneInput
             className="max-w-xs"
             defaultCountry="CN"
             id="showcase-phone"
             onValueChange={setPhone}
-            placeholder="输入手机号"
+            placeholder={t("phonePlaceholder")}
             showFlags
             value={phone}
           />
@@ -110,16 +115,18 @@ function ComponentShowcase() {
 }
 
 function FileInputExample() {
+  const t = useTranslations("showcase");
+  const locale = useLocale();
   const [files, setFiles] = useState<File[]>([]);
 
   return (
-    <ComponentExample title="File Input" value={`${files.length} 个文件`}>
+    <ComponentExample title={t("fileInput")} value={t("fileCount", { count: files.length })}>
       <FileInput multiple onValueChange={setFiles} value={files}>
         <FileInputDropzone>
-          <p className="text-muted-foreground">拖放或粘贴文件</p>
-          <FileInputTrigger>选择文件</FileInputTrigger>
+          <p className="text-muted-foreground">{t("dropPaste")}</p>
+          <FileInputTrigger>{t("chooseFiles")}</FileInputTrigger>
         </FileInputDropzone>
-        <FileInputList aria-label="已选文件">
+        <FileInputList aria-label={t("selectedFiles")}>
           <FileInputItem>
             {({ file }) => (
               <>
@@ -127,9 +134,9 @@ function FileInputExample() {
                   {file.name}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {formatFileSize(file.size, "zh-CN")}
+                  {formatFileSize(file.size, locale)}
                 </span>
-                <FileInputItemRemove aria-label={`移除 ${file.name}`} />
+                <FileInputItemRemove aria-label={t("removeFile", { name: file.name })} />
               </>
             )}
           </FileInputItem>
@@ -140,19 +147,16 @@ function FileInputExample() {
 }
 
 function ControlledFileUploadExample() {
+  const t = useTranslations("showcase");
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileItem[]>([]);
 
   return (
     <ComponentExample
-      title="受控对象存储直传（S3 / RustFS）"
-      value={`${uploadedFiles.length} 个已落盘文件`}
+      title={t("uploadTitle")}
+      value={t("uploadedCount", { count: uploadedFiles.length })}
     >
       <Can
-        fallback={
-          <p className="text-xs text-muted-foreground">
-            当前用户缺少 <code>system:file:upload</code> 权限，无法演示预签名直传。
-          </p>
-        }
+        fallback={<p className="text-xs text-muted-foreground">{t("cannotUpload")}</p>}
         permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}
       >
         <ControlledFileUploader
@@ -177,6 +181,7 @@ function ComponentExample({
   value: string | null;
   children: ReactNode;
 }) {
+  const t = useTranslations("showcase");
   return (
     <Card className="min-w-0" size="sm">
       <CardHeader>
@@ -186,9 +191,12 @@ function ComponentExample({
       </CardHeader>
       <CardContent className="grid gap-2">{children}</CardContent>
       <CardFooter className="mt-auto justify-between gap-2 border-t text-xs text-muted-foreground">
-        <span className="shrink-0">当前值</span>
-        <output aria-label={`${title} 当前值`} className="font-mono break-all text-foreground">
-          {value || "未设置"}
+        <span className="shrink-0">{t("currentValue")}</span>
+        <output
+          aria-label={t("valueFor", { title })}
+          className="font-mono break-all text-foreground"
+        >
+          {value || t("notSet")}
         </output>
       </CardFooter>
     </Card>

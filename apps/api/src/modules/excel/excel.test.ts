@@ -54,6 +54,26 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
     });
   });
 
+  it.each([
+    ["zh-CN", "是", "否"],
+    ["en-US", "Yes", "No"],
+    ["ja-JP", "はい", "いいえ"],
+  ] as const)("writes boolean values in %s", async (locale, yes, no) => {
+    const buffer = await collectStreamToBuffer((stream) =>
+      streamExcelWorkbookToWritable({
+        sheetName: "Results",
+        columns: [{ key: "result", header: "Result", value: (value: boolean) => value }],
+        batches: [[true, false]],
+        stream,
+        preferences: { locale, timezone: "UTC" },
+      }),
+    );
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    expect(workbook.worksheets[0]?.getCell("A2").value).toBe(yes);
+    expect(workbook.worksheets[0]?.getCell("A3").value).toBe(no);
+  });
+
   it("streams multi-level headers, Dictionary labels, masked phones, and formula neutralization into valid xlsx", async () => {
     interface SampleUserRow {
       username: string;
@@ -137,7 +157,7 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
     expect(sheet?.getRow(3).getCell(2).value).toBe("爱丽丝");
     expect(sheet?.getRow(3).getCell(3).value).toBe("138****5678");
     expect(sheet?.getRow(3).getCell(4).value).toBe("正常");
-    expect(sheet?.getRow(3).getCell(5).value).toBe("2026-12-07 10:30:00");
+    expect(sheet?.getRow(3).getCell(5).value).toBe("2026/12/07 10:30:00");
 
     // Row 4: Bob (formula neutralized + empty phone + disabled status)
     expect(sheet?.getRow(4).getCell(2).value).toBe('\'=HYPERLINK("http://evil.example")');

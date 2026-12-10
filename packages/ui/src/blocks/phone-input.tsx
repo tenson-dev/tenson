@@ -39,18 +39,20 @@ import en from "react-phone-number-input/locale/en";
 import ja from "react-phone-number-input/locale/ja";
 import zh from "react-phone-number-input/locale/zh";
 
+import { uiLanguage, useUiLocale } from "../lib/locale";
+
 const messages = {
-  "zh-CN": {
+  zh: {
     labels: { ...zh, country: "国家/地区区号" },
     search: "搜索国家、地区或区号",
     empty: "未找到国家或地区",
   },
-  "en-US": {
+  en: {
     labels: { ...en, country: "Country calling code" },
     search: "Search countries, regions, or calling codes",
     empty: "No matching countries or regions",
   },
-  "ja-JP": {
+  ja: {
     labels: { ...ja, country: "国・地域の国番号" },
     search: "国・地域または国番号を検索",
     empty: "一致する国・地域がありません",
@@ -64,7 +66,7 @@ export type PhoneInputProps = Omit<
   "defaultValue" | "onChange" | "type" | "value"
 > & {
   defaultCountry: Country;
-  locale?: keyof typeof messages;
+  locale?: string;
   showFlags?: boolean;
   value: string | null;
   onValueChange: (value: string | null) => void;
@@ -308,7 +310,7 @@ export function PhoneInput({
   className,
   disabled,
   form,
-  locale = "zh-CN",
+  locale,
   name,
   onPaste,
   onValueChange,
@@ -316,7 +318,8 @@ export function PhoneInput({
   value,
   ...props
 }: PhoneInputProps) {
-  const { labels, search, empty } = messages[locale];
+  const currentLocale = useUiLocale(locale);
+  const { labels, search, empty } = messages[uiLanguage(currentLocale)];
 
   return (
     <>
@@ -332,7 +335,7 @@ export function PhoneInput({
         inputComponent={InputGroupInput}
         international={false}
         labels={labels}
-        locales={locale}
+        locales={currentLocale}
         onChange={(next) => onValueChange(next ?? null)}
         onPaste={(event) => {
           onPaste?.(event);

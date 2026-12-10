@@ -1,4 +1,6 @@
+import { schema, seedRbacCore } from "@workspace/db";
 import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dictTypeCacheKey } from "./modules/dictionaries/service";
@@ -202,5 +204,251 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
     ).toBe(403);
     expect((await plainSession.json("/api/dictionaries/1/items/1", "DELETE")).status).toBe(403);
     expect((await plainSession.json("/api/dictionaries/refresh-cache", "POST")).status).toBe(403);
+  });
+
+  it("localizes the authenticated lookup from one Redis cache and records edits and deletions together with their Entity Translations", async () => {
+    const code = "localized_workflow";
+    const path = "/api/dictionaries/by-code/" + code;
+    const createDict = await admin.json("/api/dictionaries", "POST", {
+      code,
+      name: "流程类型",
+      translations: { "en-US": "  Workflow type ", "ja-JP": "処理タイプ" },
+    });
+    expect(createDict.status).toBe(201);
+    const dictionary = (await createDict.json()) as { id: number };
+    expect(dictionary).toMatchObject({
+      name: "流程类型",
+      translations: { "en-US": "Workflow type", "ja-JP": "処理タイプ" },
+    });
+
+    const dictionaryPath = "/api/dictionaries/" + dictionary.id;
+    const invalid = await admin.json(dictionaryPath, "PATCH", {
+      translations: { "zh-CN": "无效的翻译" },
+    });
+    expect(invalid.status).toBe(400);
+
+    const itemsPath = dictionaryPath + "/items";
+    const createItem = await admin.json(itemsPath, "POST", {
+      label: "待审批",
+      value: "awaiting",
+      translations: { "en-US": "Awaiting approval", "ja-JP": "承認待ち" },
+    });
+    expect(createItem.status).toBe(201);
+    const item = (await createItem.json()) as { id: number };
+    const itemPath = itemsPath + "/" + item.id;
+    const entityId = String(item.id);
+    const itemTranslation = and(
+      eq(schema.sysTranslations.entityType, "dict_item"),
+      eq(schema.sysTranslations.entityId, entityId),
+    );
+
+    const english = await admin.request(path, { headers: { "Accept-Language": "en-US" } });
+    expect(english.status).toBe(200);
+    const cached = await harness.redis.get(dictTypeCacheKey(code));
+    expect(cached).not.toBeNull();
+    const labels = { "zh-CN": "待审批", "en-US": "Awaiting approval", "ja-JP": "承認待ち" };
+    expect(await english.json()).toMatchObject({
+      items: [{ value: "awaiting", label: "Awaiting approval", labels }],
+    });
+
+    const japanese = await admin.request(path, { headers: { "Accept-Language": "ja-JP" } });
+    expect(await japanese.json()).toMatchObject({
+      items: [{ value: "awaiting", label: "承認待ち", labels }],
+    });
+    expect(await harness.redis.get(dictTypeCacheKey(code))).toBe(cached);
+
+    const cleared = await admin.json(itemPath, "PATCH", {
+      translations: { "en-US": "  \t " },
+    });
+    expect(cleared.status).toBe(200);
+    expect(await cleared.json()).toMatchObject({
+      label: "待审批",
+      translations: { "ja-JP": "承認待ち" },
+    });
+    expect(await harness.redis.get(dictTypeCacheKey(code))).toBeNull();
+    const rows = await harness.db.select().from(schema.sysTranslations).where(itemTranslation);
+    expect(rows.map((row) => [row.locale, row.translations])).toEqual([
+      ["ja-JP", { label: "承認待ち" }],
+    ]);
+    const englishAfterClear = await admin.request(path, {
+      headers: { "Accept-Language": "en-US" },
+    });
+    expect(await englishAfterClear.json()).toMatchObject({
+      items: [{ value: "awaiting", label: "待审批", labels: { ...labels, "en-US": "待审批" } }],
+    });
+
+    const [audit] = await harness.db
+      .select({ payload: schema.sysAuditLogs.payload })
+      .from(schema.sysAuditLogs)
+      .where(and(eq(schema.sysAuditLogs.path, itemPath), eq(schema.sysAuditLogs.method, "PATCH")))
+      .orderBy(desc(schema.sysAuditLogs.id))
+      .limit(1);
+    expect(audit?.payload?.before).toMatchObject({
+      translations: { "en-US": "Awaiting approval", "ja-JP": "承認待ち" },
+    });
+    expect(audit?.payload?.after).toMatchObject({ translations: { "ja-JP": "承認待ち" } });
+
+    const typeTranslation = and(
+      eq(schema.sysTranslations.entityType, "dict_type"),
+      eq(schema.sysTranslations.entityId, String(dictionary.id)),
+    );
+    expect((await admin.json(dictionaryPath, "DELETE")).status).toBe(409);
+    expect(
+      await harness.db.select().from(schema.sysTranslations).where(typeTranslation),
+    ).toHaveLength(2);
+
+    expect((await admin.json(itemPath, "DELETE")).status).toBe(200);
+    expect(await harness.db.select().from(schema.sysTranslations).where(itemTranslation)).toEqual(
+      [],
+    );
+    expect((await admin.json(dictionaryPath, "DELETE")).status).toBe(200);
+    expect(await harness.db.select().from(schema.sysTranslations).where(typeTranslation)).toEqual(
+      [],
+    );
+  });
+
+  it("searches across Locales and sorts effective Dictionary names before pagination", async () => {
+    const createTranslated = async (
+      code: string,
+      name: string,
+      translations: Record<string, string>,
+    ) => {
+      const response = await admin.json("/api/dictionaries", "POST", { code, name, translations });
+      expect(response.status).toBe(201);
+      return (await response.json()) as { id: number; code: string };
+    };
+
+    const first = await createTranslated("locale_order_first", "A 中文", {
+      "en-US": "Zebra",
+      "ja-JP": "A アルファ",
+    });
+    const second = await createTranslated("locale_order_second", "Z 中文", {
+      "en-US": "Alpha",
+      "ja-JP": "Z ゼータ",
+    });
+    const fallback = await createTranslated("locale_order_fallback", "Midpoint", {});
+
+    // A blank value already in storage must not sort ahead of effective translated names.
+    await harness.db.insert(schema.sysTranslations).values({
+      entityType: "dict_type",
+      entityId: String(fallback.id),
+      locale: "en-US",
+      translations: { name: " " },
+    });
+
+    await harness.db.execute(sql`
+      INSERT INTO sys_translations (entity_type, entity_id, locale, translations)
+      VALUES
+        ('dict_type', ${String(fallback.id)}, 'zh-CN', '{"name":"unsupported-default-name"}'),
+        ('dict_type', ${String(fallback.id)}, 'fr-FR', '{"name":"unsupported-foreign-name"}')
+    `);
+
+    const listCodes = async (locale: string, keyword: string, page = 1, pageSize = 10) => {
+      const query = new URLSearchParams({
+        keyword,
+        sortBy: "name",
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      const response = await admin.request("/api/dictionaries?" + query.toString(), {
+        headers: { "Accept-Language": locale },
+      });
+      expect(response.status).toBe(200);
+      const data = (await response.json()) as { total: number; items: Array<{ code: string }> };
+      return { total: data.total, codes: data.items.map((entry) => entry.code) };
+    };
+
+    expect(await listCodes("en-US", "locale_order", 2, 1)).toEqual({
+      total: 3,
+      codes: [fallback.code],
+    });
+    expect(await listCodes("en-US", "locale_order")).toEqual({
+      total: 3,
+      codes: [second.code, fallback.code, first.code],
+    });
+    for (const locale of ["zh-CN", "ja-JP"]) {
+      expect(await listCodes(locale, "locale_order")).toEqual({
+        total: 3,
+        codes: [first.code, fallback.code, second.code],
+      });
+    }
+    expect(await listCodes("ja-JP", "alpha")).toEqual({ total: 1, codes: [second.code] });
+    expect(await listCodes("zh-CN", "ゼータ")).toEqual({ total: 1, codes: [second.code] });
+    expect(await listCodes("en-US", "中文")).toEqual({
+      total: 2,
+      codes: [second.code, first.code],
+    });
+    expect(await listCodes("en-US", "locale%order")).toEqual({ total: 0, codes: [] });
+    expect(await listCodes("en-US", "unsupported-")).toEqual({ total: 0, codes: [] });
+  });
+
+  it("seeds both Entity Translation Locales for all built-in Dictionaries and Dictionary Items and only fills gaps on rerun", async () => {
+    const dictionaries = await harness.db
+      .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
+      .from(schema.sysDictTypes)
+      .where(inArray(schema.sysDictTypes.code, Object.values(DICT_CODES)));
+    expect(dictionaries).toHaveLength(5);
+
+    const items = await harness.db
+      .select({ id: schema.sysDictData.id, dictTypeId: schema.sysDictData.dictTypeId })
+      .from(schema.sysDictData)
+      .where(
+        inArray(
+          schema.sysDictData.dictTypeId,
+          dictionaries.map((dict) => dict.id),
+        ),
+      );
+    const translations = await harness.db.select().from(schema.sysTranslations);
+    for (const [entityType, field, entities] of [
+      ["dict_type", "name", dictionaries],
+      ["dict_item", "label", items],
+    ] as const) {
+      for (const { id } of entities) {
+        const records = translations.filter(
+          (row) => row.entityType === entityType && row.entityId === String(id),
+        );
+        expect(records.map((row) => row.locale).sort()).toEqual(["en-US", "ja-JP"]);
+        expect(
+          records.every(
+            (row) =>
+              typeof row.translations[field] === "string" && row.translations[field].length > 0,
+          ),
+        ).toBe(true);
+      }
+    }
+
+    const dictionary = dictionaries.find((entry) => entry.code === DICT_CODES.NOTICE_TYPE);
+    const item = items.find((entry) => entry.dictTypeId === dictionary?.id);
+    if (!dictionary || !item) throw new Error("Seeded Dictionary and Dictionary Item are required");
+    const name = and(
+      eq(schema.sysTranslations.entityType, "dict_type"),
+      eq(schema.sysTranslations.entityId, String(dictionary.id)),
+    );
+    const label = and(
+      eq(schema.sysTranslations.entityType, "dict_item"),
+      eq(schema.sysTranslations.entityId, String(item.id)),
+    );
+    await harness.db
+      .update(schema.sysTranslations)
+      .set({ translations: { name: "Operator-edited name" } })
+      .where(and(name, eq(schema.sysTranslations.locale, "en-US")));
+    await harness.db
+      .delete(schema.sysTranslations)
+      .where(and(label, eq(schema.sysTranslations.locale, "ja-JP")));
+
+    await seedRbacCore(harness.db);
+    expect(await harness.db.select().from(schema.sysTranslations).where(name)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          locale: "en-US",
+          translations: { name: "Operator-edited name" },
+        }),
+      ]),
+    );
+    expect(await harness.db.select().from(schema.sysTranslations).where(label)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ locale: "ja-JP", translations: { label: expect.any(String) } }),
+      ]),
+    );
   });
 });

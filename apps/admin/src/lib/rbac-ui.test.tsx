@@ -9,14 +9,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Can } from "../components/can";
+import { loadAdminMessages } from "../i18n/messages";
+import zh from "../i18n/messages/zh-CN";
 import { type AuthzMe, AuthzProvider, evaluatePermissionGuard, requirePermission } from "./authz";
 import {
-  ADMIN_MENU_TREE,
+  buildAdminMenuTree,
+  collectMenuSearchTerms,
   filterMenuTree,
   flattenAuthorizedMenus,
   MENU_LEAF_ICONS,
   MENU_LEAF_KEYWORDS,
 } from "./menu";
+
+const adminMenu = buildAdminMenuTree(zh);
 
 function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
   return {
@@ -36,8 +41,9 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
   it("derives ADMIN_MENU_TREE from PERMISSION_CATALOG with complete keyword and icon coverage", () => {
     const catalogMenus = PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.MENU);
     const superFlattened = flattenAuthorizedMenus(
-      ADMIN_MENU_TREE,
+      adminMenu,
       makeAuthz({ isSuperAdmin: true }),
+      zh.shell.quickNavigation,
     );
 
     expect(superFlattened[0]?.to).toBe("/");
@@ -65,21 +71,38 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     }
   });
 
+  it("indexes localized menu names and keywords for authorized pages", async () => {
+    const authz = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] });
+    const otherCatalogs = await Promise.all([
+      loadAdminMessages("en-US"),
+      loadAdminMessages("ja-JP"),
+    ]);
+    const commands = [zh, ...otherCatalogs].flatMap((messages) =>
+      flattenAuthorizedMenus(buildAdminMenuTree(messages), authz, messages.shell.quickNavigation),
+    );
+    const terms = collectMenuSearchTerms(commands);
+    expect([...(terms.get("system-users") ?? [])]).toEqual(
+      expect.arrayContaining(["用户管理", "Users", "ユーザー管理"]),
+    );
+    expect(terms.get("system-users")).toContain("パスワード再設定");
+    expect(terms.has("system-roles")).toBe(false);
+  });
+
   it("recursively filters sidebar menus and prunes empty parent directories", () => {
     // 1. User with no permissions sees only Dashboard and Components; empty directories are pruned
-    const noPermTree = filterMenuTree(ADMIN_MENU_TREE, makeAuthz());
+    const noPermTree = filterMenuTree(adminMenu, makeAuthz());
     expect(noPermTree.map((item) => item.id)).toEqual(["dashboard", "components"]);
 
     // 2. Single-permission user sees Dashboard, Components, and only the parent directory containing that leaf
     const userOnlyTree = filterMenuTree(
-      ADMIN_MENU_TREE,
+      adminMenu,
       makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] }),
     );
     expect(userOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "system"]);
     expect(userOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["system-users"]);
 
     const jobLogOnlyTree = filterMenuTree(
-      ADMIN_MENU_TREE,
+      adminMenu,
       makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LOG_LIST] }),
     );
     expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "components", "monitor"]);

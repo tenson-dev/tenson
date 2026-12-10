@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 
 export const departmentStatusSchema = z.enum(["active", "disabled"]);
 
@@ -33,7 +34,11 @@ export const departmentIdParamSchema = z.object({
 export const createDepartmentBodySchema = z
   .object({
     parentId: z.number().int().positive(),
-    name: z.string().trim().min(1, "部门名称不能为空").max(100),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.departmentNameRequired"))
+      .max(100, validationMessage("validation.departmentNameMax")),
     sortOrder: z.number().int().min(0).max(99999).default(0),
     status: departmentStatusSchema.default("active"),
   })
@@ -41,13 +46,18 @@ export const createDepartmentBodySchema = z
 
 export const updateDepartmentBodySchema = z
   .object({
-    name: z.string().trim().min(1, "部门名称不能为空").max(100).optional(),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.departmentNameRequired"))
+      .max(100)
+      .optional(),
     sortOrder: z.number().int().min(0).max(99999).optional(),
     status: departmentStatusSchema.optional(),
   })
   .refine(
     (data) => data.name !== undefined || data.sortOrder !== undefined || data.status !== undefined,
-    { message: "至少提供一项待修改字段" },
+    { message: validationMessage("validation.updateRequired") },
   )
   .openapi("UpdateDepartmentBody");
 

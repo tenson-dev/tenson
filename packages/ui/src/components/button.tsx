@@ -1,7 +1,10 @@
+"use client";
+
 import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
 import { mergePartClassName } from "../lib/merge-part-class-name";
 
 const buttonVariants = cva(
@@ -43,10 +46,16 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof ButtonPrimitive> & VariantProps<typeof buttonVariants>) {
+}: React.ComponentProps<typeof ButtonPrimitive> &
+  VariantProps<typeof buttonVariants> &
+  UiLabelProps<"state">) {
+  const text = useUiLabels("state", { locale, labels });
   return (
     <ButtonPrimitive
+      pendingAnnouncement={text.pending}
       className={mergePartClassName(buttonVariants({ variant, size }), className)}
       {...props}
     />

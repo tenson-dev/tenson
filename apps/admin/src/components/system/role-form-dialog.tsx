@@ -1,10 +1,13 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import {
   collectSubtreeValues,
   DATA_SCOPES,
+  DATA_SCOPE_VALUES,
   type DataScope,
   dataScopeSchema,
+  type PermissionCode,
   type TreeNode,
 } from "@workspace/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
@@ -23,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
@@ -34,29 +38,18 @@ export type RoleItem = ApiComponents["schemas"]["RoleItem"];
 export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
 export type PermissionTreeNode = TreeNode<PermissionCatalogItem>;
 
-export const DATA_SCOPE_LABELS: Record<DataScope, string> = {
-  ALL: "全部数据",
-  CUSTOM: "自定义部门",
-  DEPT: "仅本部门",
-  DEPT_AND_CHILD: "本部门及以下",
-  SELF: "仅本人",
-};
-
-const DATA_SCOPE_SELECT_ITEMS = (
-  Object.entries(DATA_SCOPE_LABELS) as Array<[DataScope, string]>
-).map(([value, label]) => ({
-  value,
-  label: `${label} (${value})`,
-}));
-
 const roleFormSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(2, "角色编码长度需在 2–64 个字符之间")
-    .max(64, "角色编码长度需在 2–64 个字符之间")
-    .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/, "须以字母开头，仅允许字母、数字、下划线和连字符"),
-  name: z.string().trim().min(1, "请输入角色名称").max(100, "角色名称不能超过 100 个字符"),
+    .min(2, validationMessage("validation.roleCodeRange"))
+    .max(64, validationMessage("validation.roleCodeRange"))
+    .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/, validationMessage("validation.roleCodeStart")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.roleNamePrompt"))
+    .max(100, validationMessage("validation.roleNameMax")),
   status: z.enum(["active", "disabled"]),
   dataScope: dataScopeSchema,
   permCodes: z.array(z.string()),
@@ -87,6 +80,10 @@ function RoleFormDialogBody({
   heldPermSet,
   onOpenChange,
 }: RoleFormDialogProps) {
+  const tSystem = useTranslations("system");
+  const tScope = useTranslations("dataScopes");
+  const tPermissions = useTranslations("permissions");
+  const dataScopeItems = DATA_SCOPE_VALUES.map((value) => ({ value, label: tScope(value) }));
   const action = useApiAction();
 
   const form = useForm({
@@ -118,8 +115,8 @@ function RoleFormDialogBody({
               },
             }),
           {
-            fallbackError: "更新角色失败",
-            successMessage: "角色权限与数据范围已更新，关联用户无需重新登录即可生效",
+            fallbackError: tSystem("roles.updateFailed"),
+            successMessage: tSystem("roles.updated"),
             invalidateKeys: INVALIDATE_SCOPES.roles,
             onSuccess: () => onOpenChange(false),
           },
@@ -140,8 +137,8 @@ function RoleFormDialogBody({
             },
           }),
         {
-          fallbackError: "新增角色失败",
-          successMessage: "角色创建成功",
+          fallbackError: tSystem("roles.createFailed"),
+          successMessage: tSystem("roles.created"),
           invalidateKeys: INVALIDATE_SCOPES.roles,
           onSuccess: () => onOpenChange(false),
         },
@@ -172,7 +169,7 @@ function RoleFormDialogBody({
               id={checkboxId}
               onCheckedChange={(next) => onToggle(node, next === true)}
             />
-            <span className="font-medium">{node.name}</span>
+            <span className="font-medium">{tPermissions(node.code as PermissionCode)}</span>
             <code className="text-[10px] text-muted-foreground">{node.code}</code>
           </label>
           {node.children.length > 0
@@ -185,24 +182,28 @@ function RoleFormDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-2xl"
-      description="非超级管理员仅可授予自身持有的权限码与数据范围。"
+      description={tSystem("roles.grantHelp")}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel="保存角色"
-      title={editingRole ? `编辑角色：${editingRole.name}` : "新增角色"}
+      submitLabel={tSystem("roles.save")}
+      title={
+        editingRole
+          ? tSystem("roles.editTitle", { name: editingRole.name })
+          : tSystem("roles.create")
+      }
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="code">
           {(field) => (
             <TextFormField
               field={field}
-              label="角色编码"
+              label={tSystem("roles.code")}
               required
               disabled={Boolean(editingRole)}
               id="role-code"
-              placeholder="例如：dept_manager"
+              placeholder={tSystem("roles.codeExample")}
             />
           )}
         </form.Field>
@@ -211,10 +212,10 @@ function RoleFormDialogBody({
           {(field) => (
             <TextFormField
               field={field}
-              label="角色名称"
+              label={tSystem("roles.name")}
               required
               id="role-name"
-              placeholder="例如：部门经理"
+              placeholder={tSystem("roles.nameExample")}
             />
           )}
         </form.Field>
@@ -224,9 +225,9 @@ function RoleFormDialogBody({
         <form.Field name="dataScope">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldLabel htmlFor="role-datascope">数据范围 (Data Scope)</FieldLabel>
+              <FieldLabel htmlFor="role-datascope">{tSystem("roles.scopeLabel")}</FieldLabel>
               <Select<DataScope>
-                items={DATA_SCOPE_SELECT_ITEMS}
+                items={dataScopeItems}
                 onValueChange={(next) => {
                   if (next) field.handleChange(next);
                 }}
@@ -236,7 +237,7 @@ function RoleFormDialogBody({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {DATA_SCOPE_SELECT_ITEMS.map((item) => (
+                  {dataScopeItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>
@@ -250,7 +251,7 @@ function RoleFormDialogBody({
         <form.Field name="status">
           {(field) => (
             <Field className="gap-1.5">
-              <FieldTitle id="role-status-label">状态</FieldTitle>
+              <FieldTitle id="role-status-label">{tSystem("common.status")}</FieldTitle>
               <SegmentedControl<"active" | "disabled">
                 aria-labelledby="role-status-label"
                 fullWidth
@@ -260,8 +261,12 @@ function RoleFormDialogBody({
                 value={field.state.value}
               >
                 <SegmentedControlIndicator />
-                <SegmentedControlItem value="active">启用</SegmentedControlItem>
-                <SegmentedControlItem value="disabled">停用</SegmentedControlItem>
+                <SegmentedControlItem value="active">
+                  {tSystem("common.enabled")}
+                </SegmentedControlItem>
+                <SegmentedControlItem value="disabled">
+                  {tSystem("common.disabled")}
+                </SegmentedControlItem>
               </SegmentedControl>
             </Field>
           )}
@@ -274,7 +279,7 @@ function RoleFormDialogBody({
             <form.Field name="customDeptIds">
               {(field) => (
                 <Field className="gap-1.5">
-                  <div className="text-sm font-medium">自定义数据范围部门（多选）</div>
+                  <div className="text-sm font-medium">{tSystem("roles.customDepartments")}</div>
                   <DeptTreeSelect
                     mode="multiple"
                     nodes={deptTreeOptions}
@@ -310,9 +315,9 @@ function RoleFormDialogBody({
           return (
             <Field className="gap-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">功能权限树</span>
+                <span className="text-sm font-medium">{tSystem("roles.permissions")}</span>
                 <span className="text-xs text-muted-foreground">
-                  已勾选 {field.state.value.length} 项
+                  {tSystem("roles.selectedPermissions", { count: field.state.value.length })}
                 </span>
               </div>
               <ScrollArea className="max-h-64 rounded-lg border bg-background">

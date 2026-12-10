@@ -2,7 +2,9 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { type ApiComponents, createApiClient } from "@workspace/api-client";
 import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
+import { isLocale, isTimeZone, readTimeZoneCookie } from "@workspace/shared/i18n";
 
+import { readPreferenceCookies } from "../i18n/preferences";
 import { apiFetchClient } from "./api";
 import { sanitizeRedirectTarget } from "./redirect";
 
@@ -62,6 +64,18 @@ function buildForwardedHeaders(cookie?: string): Record<string, string> {
   if (cookie) {
     headers.cookie = cookie;
   }
+  const { localeCookie, timezoneCookie } = readPreferenceCookies(cookie);
+  const browserLanguage = getRequestHeader("accept-language");
+  const explicitTimezone = getRequestHeader("x-timezone");
+  const timezone = isTimeZone(explicitTimezone)
+    ? explicitTimezone
+    : readTimeZoneCookie(timezoneCookie)?.timezone;
+
+  if (isLocale(localeCookie)) headers["accept-language"] = localeCookie;
+  // HTML navigation sends the browser's language, so the API can resolve the User's choice first.
+  if (browserLanguage) headers["x-browser-accept-language"] = browserLanguage;
+  if (timezone) headers["x-timezone"] = timezone;
+
   for (const name of ["x-forwarded-for", "x-real-ip", "user-agent", "x-request-id"] as const) {
     const value = getRequestHeader(name);
     if (value) {
@@ -233,7 +247,9 @@ const fetchCurrentAuthzHttp = createIsomorphicFn()
 const fetchAuthConfigHttp = createIsomorphicFn()
   .server(async (): Promise<AuthConfig> => {
     try {
-      const { data, response } = await createSsrApiClient().GET("/api/auth-config");
+      const { data, response } = await createSsrApiClient(getRequestHeader("cookie")).GET(
+        "/api/auth-config",
+      );
 
       if (!response.ok || !data) {
         return DEFAULT_AUTH_CONFIG;

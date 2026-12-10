@@ -9,46 +9,65 @@ import {
 import type { VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 
+import { useUiLocale } from "../lib/locale";
 import { mergePartClassName } from "../lib/merge-part-class-name";
 import { getSegmentClassName } from "../lib/segmented-input-styles";
-import { dateInputVariants } from "./date-input";
+import {
+  type DateSegmentLabels,
+  dateInputVariants,
+  renderDateSegmentWithLabel,
+} from "./date-input";
 
 export type TimeInputProps = ComponentProps<typeof UiTimeInput> &
-  VariantProps<typeof dateInputVariants>;
+  VariantProps<typeof dateInputVariants> & { labels?: DateSegmentLabels };
 
 export function TimeInput({
   children,
   className,
-  locale = "zh-CN",
+  labels,
+  locale,
   size,
   variant,
   ...props
 }: TimeInputProps) {
+  const currentLocale = useUiLocale(locale);
   return (
     <UiTimeInput
       className={mergePartClassName<TimeInputState>(
         dateInputVariants({ size, variant }),
         className,
       )}
-      locale={locale}
+      locale={currentLocale}
       {...props}
     >
       {children ??
         (({ segments }) =>
-          segments.map((segment) => <TimeInputSegment key={segment.key} segment={segment} />))}
+          segments.map((segment) => (
+            <TimeInputSegment key={segment.key} labels={labels} segment={segment} />
+          )))}
     </UiTimeInput>
   );
 }
 
-export type TimeInputSegmentProps = ComponentProps<typeof UiTimeInputSegment>;
+export type TimeInputSegmentProps = ComponentProps<typeof UiTimeInputSegment> & {
+  labels?: DateSegmentLabels;
+};
 
-export function TimeInputSegment({ className, segment, ...props }: TimeInputSegmentProps) {
+export function TimeInputSegment({
+  "aria-label": ariaLabel,
+  className,
+  labels,
+  render,
+  segment,
+  ...props
+}: TimeInputSegmentProps) {
   return (
     <UiTimeInputSegment
       className={mergePartClassName<TimeInputSegmentState>(
         getSegmentClassName(segment.editable),
         className,
       )}
+      render={renderDateSegmentWithLabel(segment, render, labels, ariaLabel)}
       segment={segment}
       {...props}
     />

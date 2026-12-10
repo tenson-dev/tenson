@@ -1,32 +1,44 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
+import { useTranslations } from "use-intl";
 
 import { ChangePasswordPanel } from "../../components/account/change-password";
 import { LoginDevicesPanel } from "../../components/account/login-devices";
+import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { AdminPage } from "../../components/server-data-table";
+import { createAdminTranslator } from "../../i18n/messages";
 
 export const Route = createFileRoute("/_dashboard/account")({
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("account.title") }],
+  }),
   component: AccountPage,
 });
 
 function AccountPage() {
+  const t = useTranslations("account");
+  const preferences = useTranslations("preferences");
   const { session } = Route.useRouteContext();
   const readOnly = session.impersonatedBy !== null;
 
   return (
-    <AdminPage title="个人中心">
+    <AdminPage title={t("title")}>
       {readOnly && (
         <Alert>
-          <AlertDescription>模拟登录期间只能查看个人资料与安全设置。</AlertDescription>
+          <AlertDescription>
+            <p>{preferences("impersonationNotice")}</p>
+            <p>{preferences("localOnlyNotice")}</p>
+          </AlertDescription>
         </Alert>
       )}
       <Tabs className="gap-5" defaultValue="profile">
-        <TabsList aria-label="个人中心设置" className="border-b" variant="line">
-          <TabsTrigger value="profile">基本资料</TabsTrigger>
-          <TabsTrigger value="password">修改密码</TabsTrigger>
-          <TabsTrigger value="devices">登录设备</TabsTrigger>
+        <TabsList aria-label={t("settings")} className="border-b" variant="line">
+          <TabsTrigger value="profile">{t("profile")}</TabsTrigger>
+          <TabsTrigger value="password">{t("password")}</TabsTrigger>
+          <TabsTrigger value="devices">{t("devices")}</TabsTrigger>
+          <TabsTrigger value="preferences">{preferences("title")}</TabsTrigger>
         </TabsList>
         <TabsContent value="profile">
           <ProfilePanel profile={session} readOnly={readOnly} />
@@ -36,6 +48,9 @@ function AccountPage() {
         </TabsContent>
         <TabsContent value="devices">
           <LoginDevicesPanel readOnly={readOnly} />
+        </TabsContent>
+        <TabsContent value="preferences">
+          <PreferencesPanel />
         </TabsContent>
       </Tabs>
     </AdminPage>

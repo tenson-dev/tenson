@@ -1,18 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  type MessageParams,
   type UserImportRowError,
   type UserImportSuccessResponse,
   type UserImportValidationFailureResponse,
   validateXlsxFileMeta,
+  type ValidationKey,
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
 
+import type { AdminMessages } from "../i18n/messages";
+import { getBrowserApiHeaders } from "../i18n/preferences";
 import { normalizeTransferErrorMessage, readResponseErrorMessage } from "./file-transfer";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 
 export type UserImportErrorItem = UserImportRowError;
+
+type UserImportMessage =
+  | ValidationKey
+  | "shell.networkError"
+  | `system.imports.${keyof AdminMessages["system"]["imports"]}`;
+type TranslateUserImport = (key: UserImportMessage, params?: MessageParams) => string;
 
 export type UserImportFailureState = Omit<
   UserImportValidationFailureResponse,
@@ -44,14 +55,13 @@ export type UserImportSubmitOutcome =
 
 export function isValidUserImportFile(
   file: Pick<File, "name" | "size"> & { readonly type?: string },
-): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
-  const result = validateXlsxFileMeta({
+) {
+  return validateXlsxFileMeta({
     fileName: file.name,
     mimeType: file.type,
     sizeBytes: file.size,
     maxSizeBytes: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   });
-  return result.ok ? { ok: true } : { ok: false, reason: result.reason };
 }
 
 /**
@@ -106,22 +116,23 @@ export function createUserImportController(ports: UserImportControllerPorts) {
       return true;
     },
 
-    async submit(): Promise<UserImportSubmitOutcome> {
+    async submit(translate: TranslateUserImport): Promise<UserImportSubmitOutcome> {
       if (submittingLock) {
         return { kind: "busy" };
       }
 
       const file = state.files[0];
       if (!file) {
-        const reason = "请先选择要导入的 .xlsx 文件";
+        const reason = translate("validation.xlsxSelect");
         ports.notifyError(reason);
         return { kind: "invalid", reason };
       }
 
       const validation = isValidUserImportFile(file);
       if (!validation.ok) {
-        ports.notifyError(validation.reason);
-        return { kind: "invalid", reason: validation.reason };
+        const reason = translate(validation.messageKey, validation.messageParams);
+        ports.notifyError(reason);
+        return { kind: "invalid", reason };
       }
 
       submittingLock = true;
@@ -138,6 +149,7 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         const response = await fetchFn("/api/users/import", {
           method: "POST",
           credentials: "include",
+          headers: getBrowserApiHeaders(),
           body: formData,
         });
 
@@ -146,12 +158,12 @@ export function createUserImportController(ports: UserImportControllerPorts) {
           try {
             payload = (await response.json()) as Partial<UserImportValidationFailureResponse>;
           } catch {
-            const message = "服务端返回了无法解析的校验结果，请重试";
+            const message = translate("system.imports.unreadableResult");
             ports.notifyError(message);
             return { kind: "error", message };
           }
           const nextFailure: UserImportFailureState = {
-            message: payload.message ?? "导入数据存在校验错误，未写入任何数据",
+            message: payload.message ?? translate("system.imports.validationFailure"),
             totalRows: payload.totalRows ?? 0,
             failedRowCount: payload.failedRowCount ?? 0,
             errorCount: payload.errorCount ?? payload.errors?.length ?? 0,
@@ -169,7 +181,10 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         }
 
         if (!response.ok) {
-          const message = await readResponseErrorMessage(response, "批量导入失败");
+          const message = await readResponseErrorMessage(
+            response,
+            translate("system.imports.failed"),
+          );
           ports.notifyError(message);
           return { kind: "error", message };
         }
@@ -190,7 +205,7 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         } catch {
           // Import already committed (HTTP 200); do not misreport success as failure or invite duplicate retries.
         }
-        ports.notifySuccess(`成功导入 ${importedCount} 名用户`);
+        ports.notifySuccess(translate("system.imports.success", { count: importedCount }));
         submittingLock = false;
         setState({
           files: [],
@@ -202,7 +217,11 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         }
         return { kind: "succeeded", importedCount, totalRows };
       } catch (error) {
-        const message = normalizeTransferErrorMessage(error, "批量导入失败，请稍后重试");
+        const message = normalizeTransferErrorMessage(
+          error,
+          translate("system.imports.retryFailed"),
+          translate("shell.networkError"),
+        );
         ports.notifyError(message);
         return { kind: "error", message };
       } finally {
@@ -222,6 +241,7 @@ export type UserImportController = ReturnType<typeof createUserImportController>
 
 export function useUserImportController(options: { readonly onCompleted?: () => void } = {}) {
   const queryClient = useQueryClient();
+  const translate = useTranslations();
   const mountedRef = useRef(true);
   const onCompletedRef = useRef(options.onCompleted);
   const controllerRef = useRef<UserImportController | null>(null);
@@ -270,7 +290,7 @@ export function useUserImportController(options: { readonly onCompleted?: () => 
 
   const canClose = useCallback(() => getController().canClose(), [getController]);
 
-  const submit = useCallback(() => getController().submit(), [getController]);
+  const submit = useCallback(() => getController().submit(translate), [getController, translate]);
 
   return {
     files: state.files,

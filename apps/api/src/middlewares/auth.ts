@@ -3,9 +3,9 @@ import { type AuthzSnapshot, ERROR_CODES } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import { HTTPException } from "hono/http-exception";
 
-import { DomainError } from "../lib/errors";
+import { DomainError, jsonHttpError } from "../lib/errors";
+import { applyRequestPreferences } from "../lib/i18n";
 import { setRequestLogActor } from "../lib/observability";
 import { appendSetCookies, type AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
@@ -26,7 +26,7 @@ export interface AuthMiddlewareOptions {
 export function requireAuthContext(c: Context<AppBindings>): CurrentSessionDto {
   const authCtx = c.get("auth");
   if (!authCtx) {
-    throw new HTTPException(401, { message: "Unauthorized" });
+    throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.unauthorized");
   }
   return authCtx;
 }
@@ -34,14 +34,14 @@ export function requireAuthContext(c: Context<AppBindings>): CurrentSessionDto {
 export function requireAuthzContext(c: Context<AppBindings>): AuthzSnapshot {
   const authz = c.get("authz");
   if (!authz) {
-    throw new HTTPException(401, { message: "Unauthorized" });
+    throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.unauthorized");
   }
   return authz;
 }
 
 export const blockImpersonation = createMiddleware<AppBindings>(async (c, next) => {
   if (requireAuthContext(c).impersonatedBy) {
-    throw DomainError.forbidden("模拟登录期间无法修改个人资料或安全设置");
+    throw DomainError.forbidden("errors.impersonationReadOnly");
   }
   await next();
 });
@@ -52,18 +52,12 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
     appendSetCookies(c, setCookies);
 
     if (!session) {
-      return c.json(
-        {
-          code: ERROR_CODES.UNAUTHORIZED,
-          message: "Unauthorized",
-          requestId: c.get("requestId"),
-        },
-        401,
-      );
+      return jsonHttpError(c, 401, ERROR_CODES.UNAUTHORIZED, "errors.unauthorized");
     }
 
-    const { authContext, banned } = session;
+    const { authContext, banned, preferences } = session;
     const { impersonatedBy, userId } = authContext;
+    applyRequestPreferences(c, { user: preferences, impersonating: Boolean(impersonatedBy) });
 
     // Defense-in-depth (ADR-0003): verify an impersonating operator has not been disabled.
     if (impersonatedBy) {
@@ -73,26 +67,12 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
         .where(eq(schema.user.id, impersonatedBy))
         .limit(1);
       if (!operatorRow || operatorRow.banned) {
-        return c.json(
-          {
-            code: ERROR_CODES.FORBIDDEN,
-            message: "Impersonating operator disabled",
-            requestId: c.get("requestId"),
-          },
-          403,
-        );
+        return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.operatorDisabled");
       }
     }
 
     if (banned && !(options.allowBannedWhenImpersonating && impersonatedBy)) {
-      return c.json(
-        {
-          code: ERROR_CODES.FORBIDDEN,
-          message: "User disabled",
-          requestId: c.get("requestId"),
-        },
-        403,
-      );
+      return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.userDisabled");
     }
 
     c.set("auth", authContext);

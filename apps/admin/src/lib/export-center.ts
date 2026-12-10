@@ -1,11 +1,7 @@
-import {
-  EXPORT_BIZ_TYPES,
-  EXPORT_JOB_STATUSES,
-  type ExportBizType,
-  type ExportJobStatus,
-} from "@workspace/shared";
+import { EXPORT_JOB_STATUSES, type ExportBizType, type ExportJobStatus } from "@workspace/shared";
 import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
 import { isValid, parseISO } from "date-fns";
+import type { useTranslations } from "use-intl";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -14,38 +10,31 @@ const DAY_MS = 24 * HOUR_MS;
 export const EXPORT_POLL_OPEN_INTERVAL_MS = 3_000;
 export const EXPORT_POLL_CLOSED_ACTIVE_INTERVAL_MS = 10_000;
 
-/**
- * Exhaustive display labels for every registered `ExportBizType` — compiler enforces updating
- * this map whenever a new export business type is added to `@workspace/shared`.
- */
-export const EXPORT_BIZ_TYPE_LABELS: Record<ExportBizType, string> = {
-  [EXPORT_BIZ_TYPES.USERS]: "用户列表",
-};
+type ExportTranslator = ReturnType<typeof useTranslations<"exports">>;
+
+const STATUS_VARIANTS = {
+  [EXPORT_JOB_STATUSES.PENDING]: "warning",
+  [EXPORT_JOB_STATUSES.PROCESSING]: "info",
+  [EXPORT_JOB_STATUSES.COMPLETED]: "success",
+  [EXPORT_JOB_STATUSES.FAILED]: "destructive",
+  [EXPORT_JOB_STATUSES.EXPIRED]: "secondary",
+} satisfies Record<ExportJobStatus, DictBadgeVariant>;
 
 export interface ExportStatusBadge {
   readonly label: string;
   readonly variant: DictBadgeVariant;
 }
 
-export function getExportStatusBadge(status: ExportJobStatus): ExportStatusBadge {
-  switch (status) {
-    case EXPORT_JOB_STATUSES.PENDING:
-      return { label: "排队中", variant: "warning" };
-    case EXPORT_JOB_STATUSES.PROCESSING:
-      return { label: "生成中", variant: "info" };
-    case EXPORT_JOB_STATUSES.COMPLETED:
-      return { label: "已完成", variant: "success" };
-    case EXPORT_JOB_STATUSES.FAILED:
-      return { label: "已失败", variant: "destructive" };
-    case EXPORT_JOB_STATUSES.EXPIRED:
-      return { label: "已过期", variant: "secondary" };
-    default:
-      return { label: status, variant: "secondary" };
-  }
+export function getExportStatusBadge(
+  status: ExportJobStatus,
+  t: ExportTranslator,
+): ExportStatusBadge {
+  return { label: t(status), variant: STATUS_VARIANTS[status] };
 }
 
 export function formatExportExpiryCountdown(
   expiresAt: string | null,
+  t: ExportTranslator,
   nowMs: number = Date.now(),
 ): string {
   if (!expiresAt) {
@@ -57,23 +46,25 @@ export function formatExportExpiryCountdown(
   }
   const remaining = expiresDate.getTime() - nowMs;
   if (remaining <= 0) {
-    return "已过期";
+    return t("expired");
   }
   if (remaining >= DAY_MS) {
     const days = Math.floor(remaining / DAY_MS);
     const hours = Math.floor((remaining % DAY_MS) / HOUR_MS);
-    return hours > 0 ? `剩余 ${days} 天 ${hours} 小时` : `剩余 ${days} 天`;
+    return hours > 0 ? t("remainingDaysHours", { days, hours }) : t("remainingDays", { days });
   }
   if (remaining >= HOUR_MS) {
     const hours = Math.floor(remaining / HOUR_MS);
     const minutes = Math.floor((remaining % HOUR_MS) / MINUTE_MS);
-    return minutes > 0 ? `剩余 ${hours} 小时 ${minutes} 分钟` : `剩余 ${hours} 小时`;
+    return minutes > 0
+      ? t("remainingHoursMinutes", { hours, minutes })
+      : t("remainingHours", { hours });
   }
   if (remaining >= MINUTE_MS) {
     const minutes = Math.floor(remaining / MINUTE_MS);
-    return `剩余 ${minutes} 分钟`;
+    return t("remainingMinutes", { minutes });
   }
-  return "即将过期";
+  return t("expiringSoon");
 }
 
 export function isExportJobDownloadable(
@@ -112,17 +103,19 @@ export function resolveExportJobViewState(
     readonly fileId: number | null;
     readonly expiresAt: string | null;
   },
+  t: ExportTranslator,
   nowMs: number = Date.now(),
 ): ExportJobViewState {
   const downloadable = isExportJobDownloadable(job, nowMs);
-  const countdown = formatExportExpiryCountdown(job.expiresAt, nowMs);
+  const countdown = formatExportExpiryCountdown(job.expiresAt, t, nowMs);
   const expiredAfterCompletion = job.status === EXPORT_JOB_STATUSES.COMPLETED && !downloadable;
-  const badge: ExportStatusBadge = expiredAfterCompletion
-    ? { label: "已过期", variant: "secondary" }
-    : getExportStatusBadge(job.status);
+  const badge = getExportStatusBadge(
+    expiredAfterCompletion ? EXPORT_JOB_STATUSES.EXPIRED : job.status,
+    t,
+  );
 
   return {
-    bizTypeLabel: EXPORT_BIZ_TYPE_LABELS[job.bizType],
+    bizTypeLabel: t(job.bizType),
     badge,
     countdown,
     downloadable,

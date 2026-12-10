@@ -7,10 +7,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
+import { type UiLabelProps, useUiLabels } from "@workspace/ui/lib/labels";
+import { useUiLocale } from "@workspace/ui/lib/locale";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
-export interface FormDialogProps {
+export interface FormDialogProps extends UiLabelProps<"form"> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
@@ -37,12 +39,16 @@ export function FormDialog({
   contentClassName,
   pending = false,
   submitLabel,
-  submitPendingLabel = "保存中...",
+  submitPendingLabel,
   submitDisabled = false,
-  cancelLabel = "取消",
+  cancelLabel,
+  labels,
+  locale,
   onSubmit,
   children,
 }: FormDialogProps) {
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("form", { locale: currentLocale, labels });
   return (
     <Dialog
       onOpenChange={(nextOpen) => {
@@ -52,6 +58,7 @@ export function FormDialog({
       open={open}
     >
       <DialogContent
+        locale={currentLocale}
         className={cn("flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-lg", contentClassName)}
       >
         <DialogHeader className="shrink-0 pr-8">
@@ -80,10 +87,10 @@ export function FormDialog({
               type="button"
               variant="outline"
             >
-              {cancelLabel}
+              {cancelLabel ?? text.cancel}
             </Button>
             <Button disabled={pending || submitDisabled} size="sm" type="submit">
-              {pending ? submitPendingLabel : submitLabel}
+              {pending ? (submitPendingLabel ?? text.saving) : submitLabel}
             </Button>
           </DialogFooter>
         </form>

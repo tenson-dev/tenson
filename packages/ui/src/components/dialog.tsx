@@ -7,8 +7,15 @@ import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog>) {
-  return <DialogPrimitive.Dialog {...props} />;
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
+function Dialog({
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Dialog> & UiLabelProps<"state">) {
+  const text = useUiLabels("state", { locale, labels });
+  return <DialogPrimitive.Dialog pendingAnnouncement={text.pending} {...props} />;
 }
 
 function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.DialogTrigger>) {
@@ -38,11 +45,15 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, "children"> & {
-  children?: React.ReactNode;
-  showCloseButton?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.DialogContent>, "children"> &
+  UiLabelProps<"overlay"> & {
+    children?: React.ReactNode;
+    showCloseButton?: boolean;
+  }) {
+  const text = useUiLabels("overlay", { locale, labels });
   return (
     <>
       <DialogOverlay />
@@ -56,6 +67,7 @@ function DialogContent({
         {children}
         {showCloseButton && (
           <DialogPrimitive.DialogClose
+            aria-label={text.close}
             render={
               <Button
                 variant="ghost"
@@ -65,7 +77,7 @@ function DialogContent({
             }
           >
             <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{text.close}</span>
           </DialogPrimitive.DialogClose>
         )}
       </DialogPrimitive.DialogContent>
@@ -82,11 +94,15 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 function DialogFooter({
   className,
   showCloseButton = false,
+  locale,
+  labels,
   children,
   ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean;
-}) {
+}: React.ComponentProps<"div"> &
+  UiLabelProps<"overlay"> & {
+    showCloseButton?: boolean;
+  }) {
+  const text = useUiLabels("overlay", { locale, labels });
   return (
     <div
       data-slot="dialog-footer"
@@ -96,7 +112,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.DialogClose render={<Button variant="outline" />}>
-          Close
+          {text.close}
         </DialogPrimitive.DialogClose>
       )}
     </div>

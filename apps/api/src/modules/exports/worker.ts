@@ -7,6 +7,7 @@ import {
   hasPermissions,
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
+import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -18,6 +19,7 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
 } from "../../lib/bullmq";
+import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
 import type { ConfigRuntimeReader } from "../configs/service";
@@ -47,6 +49,14 @@ export interface CreateExportJobsWorkerOptions {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+// Existing queued jobs had the original Chinese/Shanghai export preferences implicitly.
+function readQueuedPreferences({
+  locale = DEFAULT_REGIONAL_PREFERENCES.locale,
+  timezone = DEFAULT_REGIONAL_PREFERENCES.timezone,
+}: Partial<RegionalPreferences>): RegionalPreferences {
+  return { locale, timezone };
+}
+
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
@@ -69,6 +79,8 @@ export function createExportJobsWorker(
     queueName,
     async (bullJob) => {
       const { exportJobId } = bullJob.data;
+      const preferences = readQueuedPreferences(bullJob.data);
+      const t = createApiTranslator(preferences.locale);
       const [row] = await db
         .select()
         .from(schema.sysExportJobs)
@@ -95,7 +107,7 @@ export function createExportJobsWorker(
 
       const definition = registry.get(row.bizType);
       if (!definition) {
-        await markJobFailed(row.id, `不支持的导出业务类型：${String(row.bizType)}`);
+        await markJobFailed(row.id, t("excel.jobTypeUnsupported", { type: row.bizType }));
         return;
       }
 
@@ -108,7 +120,7 @@ export function createExportJobsWorker(
         .limit(1);
 
       if (!creator || creator.banned) {
-        await markJobFailed(row.id, "发起人账号不存在或已停用，导出任务已终止");
+        await markJobFailed(row.id, t("excel.jobUserUnavailable"));
         return;
       }
 
@@ -118,14 +130,14 @@ export function createExportJobsWorker(
         freshAuthz.deptId === null ||
         !hasPermissions(freshAuthz.permissions, freshAuthz.isSuperAdmin, definition.permission)
       ) {
-        await markJobFailed(row.id, "发起人导出权限已撤销或缺少部门归属，导出任务已终止");
+        await markJobFailed(row.id, t("excel.jobPermissionRevoked"));
         return;
       }
 
       try {
         const parsedFilters = definition.filterSchema.safeParse(row.queryParams ?? {});
         if (!parsedFilters.success) {
-          await markJobFailed(row.id, "导出筛选参数已失效，无法执行");
+          await markJobFailed(row.id, t("excel.jobFiltersInvalid"));
           return;
         }
 
@@ -136,11 +148,17 @@ export function createExportJobsWorker(
           max: 365,
         });
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
-        const dictTranslator = await loadExcelDictTranslatorFromDb(db, definition.dictCodes);
+        const presentation = definition.presentation(preferences);
+        const dictTranslator = await loadExcelDictTranslatorFromDb(
+          db,
+          definition.dictCodes,
+          preferences.locale,
+        );
 
         const { stream, completion } = createExcelPassThroughStream({
-          sheetName: definition.sheetName,
-          columns: definition.columns,
+          sheetName: presentation.sheetName,
+          columns: presentation.columns,
+          preferences,
           batches: definition.iterateBatches(parsedFilters.data, freshAuthz),
           dictTranslator,
         });
@@ -182,7 +200,6 @@ export function createExportJobsWorker(
           },
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
         const maxAttempts = bullJob.opts.attempts ?? 1;
         const isFinalFailure = bullJob.attemptsMade + 1 >= maxAttempts;
         logger.error(
@@ -213,7 +230,7 @@ export function createExportJobsWorker(
               maxAttempts,
             },
           });
-          await markJobFailed(row.id, `导出执行失败：${message}`).catch(() => undefined);
+          await markJobFailed(row.id, t("excel.jobFailed")).catch(() => undefined);
         }
         throw error;
       }

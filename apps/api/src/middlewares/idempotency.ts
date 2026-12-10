@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { ERROR_CODES } from "@workspace/shared";
+import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
+import { jsonHttpError } from "../lib/errors";
+import { getRequestPreferences } from "../lib/i18n";
 import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -50,7 +53,8 @@ const completedIdempotencyRecordSchema = z.object({
   bodyHash: z.string(),
   status: z.number(),
   contentType: z.string(),
-  body: z.string(),
+  contentLanguage: z.string().optional(),
+  body: z.union([z.string(), z.record(z.enum(SUPPORTED_LOCALES), z.string())]),
 });
 
 const idempotencyRecordSchema = z.discriminatedUnion("state", [
@@ -137,27 +141,18 @@ export function createIdempotencyMiddleware(
 
     const idempotencyKey = rawHeader.trim();
     if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "Idempotency-Key 请求头格式无效（须为 1-128 位可见 ASCII 字符）",
-          requestId: c.get("requestId"),
-        },
-        400,
-      );
+      return jsonHttpError(c, 400, ERROR_CODES.VALIDATION_ERROR, "errors.idempotencyKeyInvalid");
     }
 
     const rawLength = c.req.header("content-length");
     if (rawLength) {
       const parsedLength = Number.parseInt(rawLength, 10);
       if (Number.isFinite(parsedLength) && parsedLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
-        return c.json(
-          {
-            code: ERROR_CODES.VALIDATION_ERROR,
-            message: "带 Idempotency-Key 的请求体超过允许大小限制",
-            requestId: c.get("requestId"),
-          },
+        return jsonHttpError(
+          c,
           400,
+          ERROR_CODES.VALIDATION_ERROR,
+          "errors.idempotencyBodyTooLarge",
         );
       }
     }
@@ -166,25 +161,16 @@ export function createIdempotencyMiddleware(
     try {
       bodyBuffer = await c.req.raw.clone().arrayBuffer();
     } catch {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "无法读取幂等请求体内容",
-          requestId: c.get("requestId"),
-        },
+      return jsonHttpError(
+        c,
         400,
+        ERROR_CODES.VALIDATION_ERROR,
+        "errors.idempotencyBodyUnreadable",
       );
     }
 
     if (bodyBuffer.byteLength > MAX_IDEMPOTENCY_REQUEST_BYTES) {
-      return c.json(
-        {
-          code: ERROR_CODES.VALIDATION_ERROR,
-          message: "带 Idempotency-Key 的请求体超过允许大小限制",
-          requestId: c.get("requestId"),
-        },
-        400,
-      );
+      return jsonHttpError(c, 400, ERROR_CODES.VALIDATION_ERROR, "errors.idempotencyBodyTooLarge");
     }
 
     const bodyHash = hashBodyBytes(bodyBuffer);
@@ -217,13 +203,11 @@ export function createIdempotencyMiddleware(
         },
         "[idempotency] Failed to acquire Redis idempotency lock",
       );
-      return c.json(
-        {
-          code: ERROR_CODES.SERVICE_UNAVAILABLE,
-          message: "幂等防重服务暂不可用，请稍后重试",
-          requestId: c.get("requestId"),
-        },
+      return jsonHttpError(
+        c,
         503,
+        ERROR_CODES.SERVICE_UNAVAILABLE,
+        "errors.idempotencyUnavailable",
       );
     }
 
@@ -241,13 +225,11 @@ export function createIdempotencyMiddleware(
           },
           "[idempotency] Failed to inspect existing Redis idempotency record",
         );
-        return c.json(
-          {
-            code: ERROR_CODES.SERVICE_UNAVAILABLE,
-            message: "幂等防重服务暂不可用，请稍后重试",
-            requestId: c.get("requestId"),
-          },
+        return jsonHttpError(
+          c,
           503,
+          ERROR_CODES.SERVICE_UNAVAILABLE,
+          "errors.idempotencyUnavailable",
         );
       }
 
@@ -255,33 +237,23 @@ export function createIdempotencyMiddleware(
 
       if (!existing || existing.state === "pending") {
         c.header("Idempotency-In-Flight", "true");
-        return c.json(
-          {
-            code: ERROR_CODES.CONFLICT,
-            message: "相同请求正在处理中，请勿重复提交",
-            requestId: c.get("requestId"),
-          },
-          409,
-        );
+        return jsonHttpError(c, 409, ERROR_CODES.CONFLICT, "errors.idempotencyInFlight");
       }
 
       if (existing.bodyHash !== bodyHash) {
-        return c.json(
-          {
-            code: ERROR_CODES.CONFLICT,
-            message: "Idempotency-Key 已被用于不同的请求参数，请重新发起提交",
-            requestId: c.get("requestId"),
-          },
-          409,
-        );
+        return jsonHttpError(c, 409, ERROR_CODES.CONFLICT, "errors.idempotencyConflict");
       }
 
       c.header("Idempotency-Replayed", "true");
+      const { locale } = getRequestPreferences(c);
+      const isOriginalRepresentation = typeof existing.body === "string";
+      c.header("Content-Language", isOriginalRepresentation ? existing.contentLanguage : locale);
       if (existing.status === 204 || existing.status === 205 || existing.status === 304) {
         return new Response(null, { status: existing.status, headers: c.res.headers });
       }
       c.header("Content-Type", existing.contentType);
-      return c.body(existing.body, existing.status as ContentfulStatusCode);
+      const body = typeof existing.body === "string" ? existing.body : existing.body[locale];
+      return c.body(body, existing.status as ContentfulStatusCode);
     }
 
     try {
@@ -297,6 +269,7 @@ export function createIdempotencyMiddleware(
       return undefined;
     }
 
+    const renderLocalizedError = c.get("renderLocalizedError");
     const rawContentType = c.res.headers.get("content-type") ?? "";
     const normalizedContentType = rawContentType.toLowerCase().split(";")[0]?.trim() ?? "";
     const isNoBodyStatus = status === 204 || status === 205 || status === 304;
@@ -314,8 +287,20 @@ export function createIdempotencyMiddleware(
     }
 
     try {
-      const responseBody = isNoBodyStatus ? "" : await c.res.clone().text();
-      if (Buffer.byteLength(responseBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
+      // Localize while the request's validation context is still in memory. Redis only
+      // receives the public representations, and replay retains the original RequestId.
+      const responseBody = renderLocalizedError
+        ? ({
+            "zh-CN": JSON.stringify(renderLocalizedError("zh-CN")),
+            "en-US": JSON.stringify(renderLocalizedError("en-US")),
+            "ja-JP": JSON.stringify(renderLocalizedError("ja-JP")),
+          } satisfies Record<(typeof SUPPORTED_LOCALES)[number], string>)
+        : isNoBodyStatus
+          ? ""
+          : await c.res.clone().text();
+      const serializedBody =
+        typeof responseBody === "string" ? responseBody : JSON.stringify(responseBody);
+      if (Buffer.byteLength(serializedBody, "utf8") > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
         await releaseOwnedLock(redisKey, pendingJson);
         return undefined;
       }
@@ -325,6 +310,7 @@ export function createIdempotencyMiddleware(
         bodyHash,
         status,
         contentType,
+        contentLanguage: c.res.headers.get("content-language") ?? undefined,
         body: responseBody,
       };
       const completedJson = JSON.stringify(completedRecord);

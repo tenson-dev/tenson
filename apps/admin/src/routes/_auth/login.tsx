@@ -1,19 +1,23 @@
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { validationMessage } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
+import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { useMemo, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
+import { FormFieldError } from "../../components/form-field-error";
 import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
+import { createAdminTranslator } from "../../i18n/messages";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
 
 const BUILD_TIME_TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "").trim();
@@ -24,9 +28,11 @@ interface LoginSearch {
 
 function createLoginSchema(requireCaptcha: boolean) {
   return z.object({
-    username: z.string().trim().min(1, "请输入用户名"),
-    password: z.string().min(1, "请输入密码"),
-    captchaToken: requireCaptcha ? z.string().min(1, "请先完成人机安全验证") : z.string(),
+    username: z.string().trim().min(1, validationMessage("validation.usernameRequired")),
+    password: z.string().min(1, validationMessage("validation.passwordRequired")),
+    captchaToken: requireCaptcha
+      ? z.string().min(1, validationMessage("validation.captchaSecurityRequired"))
+      : z.string(),
   });
 }
 
@@ -38,19 +44,23 @@ export const Route = createFileRoute("/_auth/login")({
     const safe = sanitizeRedirectTarget(search.redirect, "/");
     return safe === "/" ? {} : { redirect: safe };
   },
-  beforeLoad: async ({ search }) => {
-    const bootstrap = await adminAuth.getBootstrap();
-    if (bootstrap) {
+  beforeLoad: ({ context, search }) => {
+    if (context.bootstrap) {
       throw redirect({ href: sanitizeRedirectTarget(search.redirect, "/") });
     }
   },
   loader: async () => {
     return adminAuth.getAuthConfig();
   },
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("auth.loginTitle") }],
+  }),
   component: LoginPage,
 });
 
 function LoginPage() {
+  const t = useTranslations("auth");
+  const locale = useLocale();
   const search = Route.useSearch();
   const authConfig = Route.useLoaderData();
   const router = useRouter();
@@ -69,7 +79,12 @@ function LoginPage() {
   );
 
   const [captchaResetNonce, setCaptchaResetNonce] = useState(0);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<{ locale: typeof locale; message: string } | null>(
+    null,
+  );
+  // The API localizes each sign-in response for its request. A response from the old Locale is
+  // no longer relevant to the translated form.
+  const errorMessage = lastError?.locale === locale ? lastError.message : null;
 
   const form = useForm({
     defaultValues: {
@@ -81,7 +96,7 @@ function LoginPage() {
       onSubmit: loginSchema,
     },
     onSubmit: async ({ value }) => {
-      setErrorMessage(null);
+      setLastError(null);
       await loginAction.run(
         (api) =>
           api.POST("/api/auth/sign-in", {
@@ -92,15 +107,15 @@ function LoginPage() {
             params: { header: { "x-captcha-response": value.captchaToken || undefined } },
           }),
         {
-          fallbackError: "登录失败，请稍后重试。",
-          networkError: "无法连接到认证服务，请确认后端服务运行正常。",
+          fallbackError: t("signInFailed"),
+          networkError: t("signInNetwork"),
           notifyError: (message) => {
-            setErrorMessage(message);
+            setLastError({ locale, message });
             if (turnstileSiteKey) {
               setCaptchaResetNonce((prev) => prev + 1);
             }
           },
-          successMessage: "登录成功",
+          successMessage: t("signedIn"),
           onSuccess: async () => {
             queryClient.clear();
             const target = sanitizeRedirectTarget(search.redirect, "/");
@@ -113,7 +128,7 @@ function LoginPage() {
 
   return (
     <>
-      <AuthPageHeading description="请使用管理员分配的用户名和密码登录系统" title="管理后台登录" />
+      <AuthPageHeading description={t("loginDescription")} title={t("loginTitle")} />
       <section className="rounded-xl border bg-card p-6 shadow-xs">
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
@@ -129,12 +144,12 @@ function LoginPage() {
                 {(field) => (
                   <TextFormField
                     field={field}
-                    label="用户名"
+                    label={t("username")}
                     autoComplete="username"
                     className="h-10"
                     disabled={isSubmitting}
                     id="login-username"
-                    placeholder="请输入用户名"
+                    placeholder={t("usernamePlaceholder")}
                     required
                     type="text"
                   />
@@ -148,13 +163,13 @@ function LoginPage() {
                     <Field className="gap-1.5" data-invalid={invalid || undefined}>
                       <div className="flex items-center justify-between">
                         <FieldLabel htmlFor="login-password" required>
-                          密码
+                          {t("password")}
                         </FieldLabel>
                         <Link
                           className="text-xs font-medium text-primary hover:underline"
                           to="/forgot-password"
                         >
-                          忘记密码？
+                          {t("forgotLink")}
                         </Link>
                       </div>
                       <PasswordInput
@@ -164,14 +179,15 @@ function LoginPage() {
                         inputId="login-password"
                         name={field.name}
                         onValueChange={(next) => field.handleChange(next)}
-                        placeholder="请输入密码"
+                        placeholder={t("passwordPlaceholder")}
                         size="lg"
                         value={field.state.value}
                       />
                       {invalid ? (
-                        <FieldError
+                        <FormFieldError
                           className="text-xs"
-                          errors={toFieldErrors(field.state.meta.errors)}
+                          errors={field.state.meta.errors}
+                          value={field.state.value}
                         />
                       ) : null}
                     </Field>
@@ -191,9 +207,10 @@ function LoginPage() {
                           siteKey={turnstileSiteKey}
                         />
                         {invalid ? (
-                          <FieldError
+                          <FormFieldError
                             className="text-xs"
-                            errors={toFieldErrors(field.state.meta.errors)}
+                            errors={field.state.meta.errors}
+                            value={field.state.value}
                           />
                         ) : null}
                       </Field>
@@ -212,12 +229,10 @@ function LoginPage() {
               ) : null}
 
               <Button className="w-full" disabled={isSubmitting} type="submit">
-                {isSubmitting ? "正在登录..." : "登录"}
+                {isSubmitting ? t("signingIn") : t("signIn")}
               </Button>
 
-              <p className="text-center text-xs text-muted-foreground">
-                本系统已关闭自助注册，如需开通用户权限请联系系统管理员。
-              </p>
+              <p className="text-center text-xs text-muted-foreground">{t("registrationClosed")}</p>
             </form>
           )}
         </form.Subscribe>

@@ -1,6 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures, loginViaUI } from "./helpers/fixtures";
+import {
+  createRunNamespace,
+  E2E_CONFIG,
+  E2E_ZH_CN,
+  E2EAdminFixtures,
+  loginViaUI,
+  openLoginPage,
+} from "./helpers/fixtures";
 
 const namespace = createRunNamespace();
 const mailpitUrl = process.env.E2E_MAILPIT_URL;
@@ -50,7 +57,9 @@ test.describe("个人中心与账号安全", () => {
 
     await page.getByRole("textbox", { name: "姓名", exact: true }).fill("新的显示姓名");
     await page.getByRole("button", { name: "保存资料" }).click();
-    await expect(page.getByText("个人资料已保存")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "通知" }).getByText("个人资料已保存"),
+    ).toBeVisible();
     await expect(page.getByRole("textbox", { name: "姓名", exact: true })).toHaveValue(
       "新的显示姓名",
     );
@@ -77,6 +86,7 @@ test.describe("个人中心与账号安全", () => {
     const { userBUsername: username, userBEmail: email, userPassword: password } = namespace;
     await fixtures.provisionUser({ username, email, password, name: "双设备用户" });
     const remoteContext = await browser.newContext({
+      ...E2E_ZH_CN,
       userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:138.0) Gecko/20100101 Firefox/138.0",
     });
     try {
@@ -131,7 +141,7 @@ test.describe("个人中心与账号安全", () => {
       password: namespace.userPassword,
       name: "找回密码用户",
     });
-    await page.goto("/login", { waitUntil: "networkidle" });
+    await openLoginPage(page);
     await page.getByRole("link", { name: "忘记密码？" }).click();
     await page.getByRole("textbox", { name: "邮箱" }).fill(email);
     await page.getByRole("button", { name: "发送重置邮件" }).click();
@@ -155,7 +165,7 @@ test.describe("个人中心与账号安全", () => {
 
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
-    await page.goto(link!, { waitUntil: "networkidle" });
+    await page.goto(link!, { waitUntil: "domcontentloaded" });
     await page.getByLabel(/^新密码/u).fill("Recovered123!");
     await page.getByLabel(/^确认新密码/u).fill("Recovered123!");
     await page.getByRole("button", { name: "重置密码" }).click();

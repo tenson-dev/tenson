@@ -8,20 +8,16 @@ export function isFieldInvalid(meta: Pick<FieldErrorMeta, "isTouched" | "isValid
   return meta.isTouched && !meta.isValid;
 }
 
-export function toFieldErrors(errors: readonly unknown[]): Array<{ message?: string }> {
-  const result: Array<{ message?: string }> = [];
-  for (const error of errors) {
-    if (typeof error === "string" && error.length > 0) {
-      result.push({ message: error });
-    } else if (
-      error &&
-      typeof error === "object" &&
-      "message" in error &&
-      typeof error.message === "string" &&
-      error.message.length > 0
-    ) {
-      result.push({ message: error.message });
-    }
-  }
-  return result;
+export function toFieldErrors(
+  errors: readonly unknown[],
+  locale: Locale,
+  translate: TranslateValidation,
+  fieldValue?: unknown,
+): Array<{ message: string }> {
+  return errors.flatMap((error) => {
+    const message = formatFieldValidation(error, locale, translate, fieldValue);
+    return message ? [{ message }] : [];
+  });
 }
+import { formatFieldValidation, type TranslateValidation } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";

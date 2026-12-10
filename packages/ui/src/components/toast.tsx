@@ -14,15 +14,23 @@ import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
 const toast = ToastPrimitive.toast;
 const createToaster = ToastPrimitive.createToaster;
 
 function ToastRegion({
   className,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof ToastPrimitive.ToastRegion>) {
+}: React.ComponentProps<typeof ToastPrimitive.ToastRegion> & UiLabelProps<"toast">) {
+  const text = useUiLabels("toast", { locale, labels });
+  const { pending } = useUiLabels("state", { locale });
   return (
     <ToastPrimitive.ToastRegion
+      pendingAnnouncement={pending}
+      aria-label={text.region}
       className={cn(
         "pointer-events-none fixed inset-x-4 top-auto bottom-4 z-50 m-0 mx-auto w-auto max-w-sm overflow-visible border-0 bg-transparent p-0 outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
         className,
@@ -104,11 +112,14 @@ function ToastClose({
   className,
   children,
   render = <Button variant="ghost" size="icon-sm" />,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof ToastPrimitive.ToastClose>) {
+}: React.ComponentProps<typeof ToastPrimitive.ToastClose> & UiLabelProps<"toast">) {
+  const text = useUiLabels("toast", { locale, labels });
   return (
     <ToastPrimitive.ToastClose
-      aria-label="Close toast"
+      aria-label={text.close}
       render={render}
       className={cn(
         "relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
@@ -174,14 +185,17 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
 function Toaster({
   children,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof ToastPrimitive.ToastRegion>, "children"> & {
-  children?: React.ReactNode;
-}) {
+}: Omit<React.ComponentProps<typeof ToastPrimitive.ToastRegion>, "children"> &
+  UiLabelProps<"toast"> & {
+    children?: React.ReactNode;
+  }) {
   return (
     <>
       {children}
-      <ToastRegion {...props}>
+      <ToastRegion labels={labels} locale={locale} {...props}>
         {(toastItem) => (
           <Toast>
             <ToastContent>
@@ -191,7 +205,7 @@ function Toaster({
                 <ToastDescription />
               </div>
               <ToastAction />
-              <ToastClose />
+              <ToastClose labels={labels} locale={locale} />
             </ToastContent>
           </Toast>
         )}

@@ -12,13 +12,19 @@ import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { toAuthzMeResponseDto } from "../authz/schema";
 import { sessionRevocationResponseSchema } from "../sessions/schema";
+import { createMePreferencesService } from "./preferences";
 import { createMeProfileService } from "./profile";
-import { meResponseSchema, updateMeProfileBodySchema } from "./schema";
+import {
+  meResponseSchema,
+  updateMePreferencesBodySchema,
+  updateMeProfileBodySchema,
+} from "./schema";
 import { createMeSessionsRoute } from "./sessions";
 
 export function createMeRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const profile = createMeProfileService(runtime.db, runtime.fieldCryptoKeyRing);
+  const preferences = createMePreferencesService(runtime.db);
 
   const getCurrentSessionRoute = createRoute({
     method: "get",
@@ -70,6 +76,29 @@ export function createMeRoute(runtime: ApiRuntime) {
 
   router.openapi(updateProfileRoute, async (c) => {
     await profile.update(requireAuthContext(c).userId, c.req.valid("json"));
+    return c.json(await getMe(c), 200);
+  });
+
+  const updatePreferencesRoute = createRoute({
+    method: "patch",
+    path: "/api/me/preferences",
+    tags: ["Auth"],
+    summary: "Update the current User's Locale and Time Zone",
+    middleware: runtime.protect({
+      blockImpersonation: true,
+      audit: { action: "me:preferences:update" },
+    }),
+    request: {
+      body: requiredJsonBody(updateMePreferencesBodySchema),
+    },
+    responses: {
+      200: jsonResponse("Updated preferences", meResponseSchema),
+      ...errorResponses(400, 401, 403, 404),
+    },
+  });
+
+  router.openapi(updatePreferencesRoute, async (c) => {
+    await preferences.update(requireAuthContext(c).userId, c.req.valid("json"));
     return c.json(await getMe(c), 200);
   });
 

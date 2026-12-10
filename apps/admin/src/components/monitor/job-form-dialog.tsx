@@ -1,4 +1,5 @@
 import { useForm, useSelector } from "@tanstack/react-form";
+import { validationMessage } from "@workspace/shared";
 import {
   CRON_PRESETS,
   isBuiltinLogCleanupJob,
@@ -10,7 +11,7 @@ import {
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
+import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import {
@@ -27,15 +28,17 @@ import {
 } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
-import { formatDateTime } from "../../lib/date";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { useAdminDateTime } from "../../lib/date";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
 import { FormDialog } from "../form-dialog";
+import { FormFieldError } from "../form-field-error";
 import { TextFormField } from "../text-form-field";
 import {
   buildJobFormInitialValues,
@@ -48,20 +51,23 @@ import {
 
 export type { JobHandlerDescriptor, ScheduledJobItem };
 
-const STATUS_OPTIONS: ReadonlyArray<{ value: ScheduledJobStatus; label: string }> = [
-  { value: SCHEDULED_JOB_STATUSES.ENABLED, label: "启用中" },
-  { value: SCHEDULED_JOB_STATUSES.PAUSED, label: "已暂停" },
-];
-
 const jobFormSchema = z.object({
-  name: z.string().trim().min(1, "请输入任务名称").max(100, "任务名称不能超过 100 个字符"),
-  jobGroup: z.string().trim().min(1, "请输入任务分组").max(50, "任务分组不能超过 50 个字符"),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.jobNamePrompt"))
+    .max(100, validationMessage("validation.jobNameMax")),
+  jobGroup: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.jobGroupRequired"))
+    .max(50, validationMessage("validation.jobGroupMax")),
   handlerKey: z.string(),
   cronExpression: z
     .string()
     .trim()
-    .min(1, "请输入 Cron 表达式")
-    .max(100, "Cron 表达式不能超过 100 个字符"),
+    .min(1, validationMessage("validation.cronRequired"))
+    .max(100, validationMessage("validation.cronMax")),
   payloadText: z.string().superRefine((raw, ctx) => {
     const parsed = parseJobPayloadInput(raw);
     if (!parsed.ok) {
@@ -71,7 +77,7 @@ const jobFormSchema = z.object({
   status: z.enum([SCHEDULED_JOB_STATUSES.ENABLED, SCHEDULED_JOB_STATUSES.PAUSED]),
   retryAttempts: z.number().nullable(),
   timeoutMs: z.number().nullable(),
-  remark: z.string().max(500, "备注不能超过 500 个字符"),
+  remark: z.string().max(500, validationMessage("validation.remarkMax")),
 });
 
 export interface JobFormDialogProps {
@@ -87,6 +93,14 @@ export function JobFormDialog(props: JobFormDialogProps) {
 }
 
 function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDialogProps) {
+  const t = useTranslations("operations");
+  const statusOptions: ReadonlyArray<{ value: ScheduledJobStatus; label: string }> = [
+    { value: SCHEDULED_JOB_STATUSES.ENABLED, label: t("enabled") },
+    { value: SCHEDULED_JOB_STATUSES.PAUSED, label: t("paused") },
+  ];
+  const formatDateTime = useAdminDateTime();
+  const cronPresets = useTranslations("cronPresets");
+  const locale = useLocale();
   const identityLocked = editing !== null && isBuiltinLogCleanupJob(editing);
   const initial = useMemo(
     () => buildJobFormInitialValues(editing, handlers),
@@ -139,8 +153,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
             }),
           {
             ...actionOptions,
-            fallbackError: "更新定时任务失败",
-            successMessage: "定时任务已更新并同步至任务调度器",
+            fallbackError: t("updateScheduledJobFailed"),
+            successMessage: t("scheduledJobUpdated"),
           },
         );
         return;
@@ -148,8 +162,8 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
 
       await action.run((api) => api.POST("/api/monitor/jobs", { body: built.body }), {
         ...actionOptions,
-        fallbackError: "创建定时任务失败",
-        successMessage: "定时任务创建成功并已同步调度",
+        fallbackError: t("createScheduledJobFailed"),
+        successMessage: t("scheduledJobCreated"),
       });
     },
   });
@@ -188,10 +202,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
     "get",
     "/api/monitor/jobs/cron-preview",
     {
+      headers: { "accept-language": locale },
       params: {
         query: {
           expression: debouncedCron,
-          count: 3,
+          count: 5,
         },
       },
     },
@@ -215,32 +230,28 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   return (
     <FormDialog
       contentClassName="sm:max-w-2xl"
-      description={
-        identityLocked
-          ? "内置清理任务的名称、分组和处理器固定。调度和清理参数可编辑。"
-          : "仅允许选择白名单注册的处理器；保存后无需重启服务即可实时生效。"
-      }
+      description={identityLocked ? t("builtinJobIdentity") : t("registeredJobHandlers")}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
       submitDisabled={!effectiveHandlerKey || (cronPreview !== undefined && !cronPreview.valid)}
-      submitLabel={editing ? "保存修改" : "创建任务"}
-      title={editing ? "编辑定时任务" : "新增定时任务"}
+      submitLabel={editing ? t("saveChanges") : t("createJob")}
+      title={editing ? t("editScheduledJob") : t("addScheduledJob")}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field name="name">
           {(field) => (
             <TextFormField
               field={field}
-              label="任务名称"
+              label={t("jobName")}
               labelClassName="text-xs"
               required={!identityLocked}
               className="text-xs"
               disabled={identityLocked}
               id="job-name"
               maxLength={100}
-              placeholder="例如 系统依赖健康巡检"
+              placeholder={t("jobNameExample")}
             />
           )}
         </form.Field>
@@ -249,7 +260,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           {(field) => (
             <TextFormField
               field={field}
-              label="任务分组"
+              label={t("jobGroup")}
               labelClassName="text-xs"
               required={!identityLocked}
               className="font-mono text-xs"
@@ -264,7 +275,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
 
       <Field className="gap-1.5">
         <FieldLabel className="text-xs" htmlFor="job-handler" required={!identityLocked}>
-          白名单处理器
+          {t("registeredHandler")}
         </FieldLabel>
         <Select
           disabled={identityLocked}
@@ -273,7 +284,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           value={effectiveHandlerKey}
         >
           <SelectTrigger className="w-full text-xs" id="job-handler" size="sm">
-            <SelectValue placeholder="请选择受信任的处理器" />
+            <SelectValue placeholder={t("selectJobHandler")} />
           </SelectTrigger>
           <SelectContent>
             {handlerSelectItems.map((item) => (
@@ -295,11 +306,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
             <Field className="gap-2" data-invalid={invalid || undefined}>
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel className="text-xs" htmlFor="job-cron" required>
-                  Cron 表达式（UTC）
+                  {t("cronExpressionUtc")}
                 </FieldLabel>
                 {trimmedCron && cronPreview ? (
                   <DictBadge variant={cronPreview.valid ? "success" : "destructive"}>
-                    {cronPreview.valid ? "表达式有效" : "表达式无效"}
+                    {cronPreview.valid ? t("cronValid") : t("cronInvalid")}
                   </DictBadge>
                 ) : null}
               </div>
@@ -316,7 +327,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
 
               <div className="flex flex-wrap gap-1.5">
@@ -325,11 +340,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                     key={preset.expression}
                     onClick={() => field.handleChange(preset.expression)}
                     size="xs"
-                    title={`${preset.description} (${preset.expression})`}
+                    title={`${cronPresets(`${preset.expression}.description`)} (${preset.expression})`}
                     type="button"
                     variant={trimmedCron === preset.expression ? "default" : "outline"}
                   >
-                    {preset.label}
+                    {cronPresets(`${preset.expression}.label`)}
                   </Button>
                 ))}
               </div>
@@ -338,8 +353,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 cronPreview.valid ? (
                   <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
                     <div className="font-medium text-foreground">
-                      最近 {cronPreview.nextRuns.length} 次预计触发时间（按 UTC
-                      解析，本地时区展示）：
+                      {t("cronPreviewRuns", { count: cronPreview.nextRuns.length })}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-mono">
                       {cronPreview.nextRuns.map((iso) => (
@@ -371,7 +385,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel className="text-xs" htmlFor="job-payload">
-                  JSON 参数载荷（可选）
+                  {t("jobPayloadJson")}
                 </FieldLabel>
                 {selectedHandler?.defaultPayload ? (
                   <Button
@@ -383,7 +397,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                     type="button"
                     variant="ghost"
                   >
-                    填入默认参数模板
+                    {t("insertDefaultPayload")}
                   </Button>
                 ) : null}
               </div>
@@ -401,7 +415,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 value={effectivePayloadText}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );
@@ -413,7 +431,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           {(field) => (
             <Field className="gap-1.5">
               <FieldTitle className="text-xs" id="job-status-label">
-                调度状态
+                {t("scheduleStatus")}
               </FieldTitle>
               <SegmentedControl<ScheduledJobStatus>
                 aria-labelledby="job-status-label"
@@ -425,7 +443,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 value={field.state.value}
               >
                 <SegmentedControlIndicator />
-                {STATUS_OPTIONS.map((item) => (
+                {statusOptions.map((item) => (
                   <SegmentedControlItem key={item.value} value={item.value}>
                     {item.label}
                   </SegmentedControlItem>
@@ -439,7 +457,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           {(field) => (
             <Field className="gap-1.5">
               <FieldLabel className="text-xs" htmlFor="job-retry-attempts">
-                最大重试次数 (1–{MAX_JOB_RETRY_ATTEMPTS})
+                {t("jobRetryLimit", { max: MAX_JOB_RETRY_ATTEMPTS })}
               </FieldLabel>
               <NumberInput
                 controls="stacked"
@@ -459,7 +477,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
           {(field) => (
             <Field className="gap-1.5">
               <FieldLabel className="text-xs" htmlFor="job-timeout-ms">
-                单次超时（毫秒，可选）
+                {t("jobTimeoutMs")}
               </FieldLabel>
               <NumberInput
                 controls="stacked"
@@ -468,7 +486,7 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
                 max={MAX_JOB_TIMEOUT_MS}
                 min={MIN_JOB_TIMEOUT_MS}
                 onValueChange={(next) => field.handleChange(next)}
-                placeholder="例如 60000"
+                placeholder={t("jobTimeoutExample")}
                 size="sm"
                 step={1000}
                 value={field.state.value}
@@ -482,13 +500,13 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
         {(field) => (
           <TextFormField
             field={field}
-            label="备注说明"
+            label={t("jobNotes")}
             labelClassName="text-xs"
             control={Textarea}
             className="min-h-16 p-2.5 text-xs"
             id="job-remark"
             maxLength={500}
-            placeholder="补充任务用途、值班注意事项等"
+            placeholder={t("jobNotesPlaceholder")}
           />
         )}
       </form.Field>

@@ -40,6 +40,7 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "../../components/segmented-control";
+import { uiLanguage, useUiLocale } from "../../lib/locale";
 import { reconcileDataTableColumnOrder } from "./column-order";
 import { useDataTable } from "./context";
 import { isDataTableToolColumn, type DataTableRow } from "./features";
@@ -65,9 +66,9 @@ DataTableToolbar.displayName = "DataTableToolbar";
 export interface DataTableSearchInputProps {
   value: string;
   onValueChange: (value: string) => void;
-  /** Language for standalone search controls. Defaults to Chinese. */
+  /** Locale for standalone search controls. Defaults to the page locale. */
   locale?: DataTableLocale;
-  labels?: Pick<DataTableLabels, "searchLabel" | "searchPlaceholder" | "clearSearch">;
+  labels?: Partial<Pick<DataTableLabels, "searchLabel" | "searchPlaceholder" | "clearSearch">>;
   /**
    * Placeholder text shown when empty.
    */
@@ -133,13 +134,15 @@ export const DataTableSearchInput = ({
   "aria-label": ariaLabel,
   className,
   debounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
-  locale = "zh",
-  labels = DATA_TABLE_LABELS[locale],
+  locale,
+  labels: labelOverrides,
   onValueChange,
   placeholder,
   size = "sm",
   value: externalValue,
 }: DataTableSearchInputProps) => {
+  const language = uiLanguage(useUiLocale(locale));
+  const labels = { ...DATA_TABLE_LABELS[language], ...labelOverrides };
   const [draft, setDraft] = useState<SearchDraftState>(() => ({
     base: externalValue,
     value: externalValue,

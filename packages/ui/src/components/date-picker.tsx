@@ -23,11 +23,10 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 import { mergePartClassName } from "../lib/merge-part-class-name";
 import { CalendarMonths } from "./calendar";
-
-const DEFAULT_TRIGGER_LABEL = "选择日期";
-const DEFAULT_CLEAR_LABEL = "清除日期";
 
 export const datePickerFieldVariants = cva(
   [
@@ -70,7 +69,8 @@ type UiDatePickerHintProps = ComponentProps<typeof UiDatePickerHint>;
 type UiDatePickerPresetProps = ComponentProps<typeof UiDatePickerPreset>;
 type DatePickerFieldVariantProps = VariantProps<typeof datePickerFieldVariants>;
 
-export interface DatePickerOwnProps {
+export interface DatePickerOwnProps extends UiLabelProps<"datePicker"> {
+  calendarLabels?: UiLabelProps<"calendar">["labels"];
   variant?: DatePickerFieldVariantProps["variant"];
   size?: DatePickerFieldVariantProps["size"];
   clearable?: boolean;
@@ -97,16 +97,18 @@ export type DatePickerProps = Omit<UiDatePickerProps, keyof DatePickerOwnProps> 
 export const DatePicker = ({
   align = "start",
   captionLayout = "label",
+  calendarLabels,
   children,
   className,
-  clearLabel = DEFAULT_CLEAR_LABEL,
+  clearLabel,
   clearable = false,
   contentClassName,
-  endInputAriaLabel = "结束日期",
-  endPlaceholder = "结束日期",
+  endInputAriaLabel,
+  endPlaceholder,
   fieldClassName,
   inputAriaLabel,
-  locale = "zh-CN",
+  labels,
+  locale,
   mode = "single",
   months,
   placeholder,
@@ -116,199 +118,263 @@ export const DatePicker = ({
   side = "bottom",
   sideOffset = 6,
   size = "md",
-  triggerLabel = DEFAULT_TRIGGER_LABEL,
+  triggerLabel,
   variant = "default",
   weekdayFormat,
   ...props
 }: DatePickerProps) => {
+  const currentLocale = useUiLocale(locale);
+  const text = useUiLabels("datePicker", { locale: currentLocale, labels });
   const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
   const resolvedMonths = months ?? (mode === "range" ? 2 : 1);
-  const resolvedPlaceholder = placeholder ?? (mode === "range" ? "开始日期" : "选择日期");
-  const resolvedInputAriaLabel = inputAriaLabel ?? (mode === "range" ? "开始日期" : "日期");
+  const resolvedPlaceholder = placeholder ?? (mode === "range" ? text.start : text.choose);
+  const resolvedInputAriaLabel = inputAriaLabel ?? (mode === "range" ? text.start : text.date);
 
   return (
-    <UiDatePicker
-      className={mergePartClassName<DatePickerState>("inline-flex flex-col gap-1", className)}
-      locale={locale}
-      mode={mode}
-      months={resolvedMonths}
-      weekdayFormat={weekdayFormat}
-      {...props}
-    >
-      {children ?? (
-        <>
-          <div
-            className={cn(datePickerFieldVariants({ size, variant }), fieldClassName)}
-            data-slot="date-picker-field"
-            ref={setAnchorEl}
-          >
-            <DatePickerInput
-              aria-label={resolvedInputAriaLabel}
-              className={mode === "range" ? "w-27" : "w-34 flex-1"}
-              placeholder={resolvedPlaceholder}
-            />
-            {mode === "range" ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="shrink-0 text-muted-foreground select-none"
-                  data-slot="date-picker-separator"
-                >
-                  {rangeSeparator}
-                </span>
-                <DatePickerInput
-                  aria-label={endInputAriaLabel}
-                  className="w-27"
-                  end
-                  placeholder={endPlaceholder}
-                />
-              </>
-            ) : null}
-            {clearable ? <DatePickerClear aria-label={clearLabel} /> : null}
-            <DatePickerTrigger aria-label={triggerLabel} />
-          </div>
-          {showHint ? <DatePickerHint /> : null}
-          <DatePickerContent
-            align={align}
-            anchor={anchorEl}
-            className={contentClassName}
-            side={side}
-            sideOffset={sideOffset}
-          >
-            <CalendarMonths
-              captionLayout={captionLayout}
-              locale={locale}
-              months={resolvedMonths}
-              weekdayFormat={weekdayFormat}
-            />
-            {presets && presets.length > 0 ? (
-              <div
-                className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-3"
-                data-slot="date-picker-presets"
-              >
-                {presets.map((preset) => (
-                  <DatePickerPreset
-                    key={
-                      Array.isArray(preset.value)
-                        ? `${preset.value[0]}..${preset.value[1]}`
-                        : (preset.value ?? "empty")
-                    }
-                    value={preset.value}
+    <UiLocaleProvider locale={currentLocale}>
+      <UiDatePicker
+        className={mergePartClassName<DatePickerState>("inline-flex flex-col gap-1", className)}
+        locale={currentLocale}
+        mode={mode}
+        months={resolvedMonths}
+        weekdayFormat={weekdayFormat}
+        {...props}
+      >
+        {children ?? (
+          <>
+            <div
+              className={cn(datePickerFieldVariants({ size, variant }), fieldClassName)}
+              data-slot="date-picker-field"
+              ref={setAnchorEl}
+            >
+              <DatePickerInput
+                aria-label={resolvedInputAriaLabel}
+                className={mode === "range" ? "w-27" : "w-34 flex-1"}
+                placeholder={resolvedPlaceholder}
+              />
+              {mode === "range" ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 text-muted-foreground select-none"
+                    data-slot="date-picker-separator"
                   >
-                    {preset.label}
-                  </DatePickerPreset>
-                ))}
-              </div>
+                    {rangeSeparator}
+                  </span>
+                  <DatePickerInput
+                    aria-label={endInputAriaLabel ?? text.end}
+                    className="w-27"
+                    end
+                    placeholder={endPlaceholder ?? text.end}
+                  />
+                </>
+              ) : null}
+              {clearable ? <DatePickerClear aria-label={clearLabel ?? text.clear} /> : null}
+              <DatePickerTrigger aria-label={triggerLabel ?? text.choose} />
+            </div>
+            {showHint ? (
+              <DatePickerHint>{({ example }) => text.hint(example)}</DatePickerHint>
             ) : null}
-          </DatePickerContent>
-        </>
-      )}
-    </UiDatePicker>
+            <DatePickerContent
+              aria-label={text.choose}
+              align={align}
+              anchor={anchorEl}
+              className={contentClassName}
+              side={side}
+              sideOffset={sideOffset}
+            >
+              <CalendarMonths
+                captionLayout={captionLayout}
+                labels={calendarLabels}
+                locale={currentLocale}
+                months={resolvedMonths}
+                weekdayFormat={weekdayFormat}
+              />
+              {presets && presets.length > 0 ? (
+                <div
+                  className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-3"
+                  data-slot="date-picker-presets"
+                >
+                  {presets.map((preset) => (
+                    <DatePickerPreset
+                      key={
+                        Array.isArray(preset.value)
+                          ? `${preset.value[0]}..${preset.value[1]}`
+                          : (preset.value ?? "empty")
+                      }
+                      value={preset.value}
+                    >
+                      {preset.label}
+                    </DatePickerPreset>
+                  ))}
+                </div>
+              ) : null}
+            </DatePickerContent>
+          </>
+        )}
+      </UiDatePicker>
+    </UiLocaleProvider>
   );
 };
 DatePicker.displayName = "DatePicker";
 
-export type DatePickerInputProps = UiDatePickerInputProps;
+export type DatePickerInputProps = UiDatePickerInputProps & UiLabelProps<"datePicker">;
 
-export const DatePickerInput = ({ className, ...props }: DatePickerInputProps) => (
-  <UiDatePickerInput
-    className={mergePartClassName<DatePickerInputState>(
-      "h-full min-w-0 bg-transparent tabular-nums outline-none placeholder:text-muted-foreground data-disabled:cursor-not-allowed",
-      className,
-    )}
-    {...props}
-  />
-);
+export const DatePickerInput = ({
+  className,
+  end,
+  locale,
+  labels,
+  ...props
+}: DatePickerInputProps) => {
+  const text = useUiLabels("datePicker", { locale, labels });
+  return (
+    <UiDatePickerInput
+      end={end}
+      aria-label={end ? text.end : text.date}
+      className={mergePartClassName<DatePickerInputState>(
+        "h-full min-w-0 bg-transparent tabular-nums outline-none placeholder:text-muted-foreground data-disabled:cursor-not-allowed",
+        className,
+      )}
+      {...props}
+    />
+  );
+};
 DatePickerInput.displayName = "DatePickerInput";
 
-export type DatePickerTriggerProps = UiDatePickerTriggerProps;
+export type DatePickerTriggerProps = UiDatePickerTriggerProps & UiLabelProps<"datePicker">;
 
-export const DatePickerTrigger = ({ children, className, ...props }: DatePickerTriggerProps) => (
-  <UiDatePickerTrigger
-    className={mergePartClassName<DatePickerTriggerState>(
-      [
-        "me-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground",
-        "transition-colors duration-150 ease-out motion-reduce:transition-none",
-        "hover:bg-muted hover:text-foreground",
-        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        "data-open:bg-muted data-open:text-foreground",
-        "data-disabled:pointer-events-none data-disabled:opacity-50",
-      ].join(" "),
-      className,
-    )}
-    {...props}
-  >
-    {children ?? (
-      <HugeiconsIcon
-        aria-hidden="true"
-        className="size-3.5"
-        icon={Calendar03Icon}
-        strokeWidth={2}
-      />
-    )}
-  </UiDatePickerTrigger>
-);
+export const DatePickerTrigger = ({
+  children,
+  className,
+  locale,
+  labels,
+  ...props
+}: DatePickerTriggerProps) => {
+  const text = useUiLabels("datePicker", { locale, labels });
+  return (
+    <UiDatePickerTrigger
+      aria-label={text.choose}
+      className={mergePartClassName<DatePickerTriggerState>(
+        [
+          "me-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground",
+          "transition-colors duration-150 ease-out motion-reduce:transition-none",
+          "hover:bg-muted hover:text-foreground",
+          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "data-open:bg-muted data-open:text-foreground",
+          "data-disabled:pointer-events-none data-disabled:opacity-50",
+        ].join(" "),
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <HugeiconsIcon
+          aria-hidden="true"
+          className="size-3.5"
+          icon={Calendar03Icon}
+          strokeWidth={2}
+        />
+      )}
+    </UiDatePickerTrigger>
+  );
+};
 DatePickerTrigger.displayName = "DatePickerTrigger";
 
-export type DatePickerClearProps = UiDatePickerClearProps;
+export type DatePickerClearProps = UiDatePickerClearProps & UiLabelProps<"datePicker">;
 
-export const DatePickerClear = ({ children, className, ...props }: DatePickerClearProps) => (
-  <UiDatePickerClear
-    className={mergePartClassName<DatePickerClearState>(
-      [
-        "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground",
-        "transition-colors duration-150 ease-out motion-reduce:transition-none",
-        "hover:bg-muted hover:text-foreground",
-        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        "data-empty:hidden",
-        "data-disabled:pointer-events-none data-disabled:opacity-50",
-      ].join(" "),
-      className,
-    )}
-    {...props}
-  >
-    {children ?? (
-      <HugeiconsIcon aria-hidden="true" className="size-3.5" icon={Cancel01Icon} strokeWidth={2} />
-    )}
-  </UiDatePickerClear>
-);
+export const DatePickerClear = ({
+  children,
+  className,
+  locale,
+  labels,
+  ...props
+}: DatePickerClearProps) => {
+  const text = useUiLabels("datePicker", { locale, labels });
+  return (
+    <UiDatePickerClear
+      aria-label={text.clear}
+      className={mergePartClassName<DatePickerClearState>(
+        [
+          "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground",
+          "transition-colors duration-150 ease-out motion-reduce:transition-none",
+          "hover:bg-muted hover:text-foreground",
+          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+          "data-empty:hidden",
+          "data-disabled:pointer-events-none data-disabled:opacity-50",
+        ].join(" "),
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <HugeiconsIcon
+          aria-hidden="true"
+          className="size-3.5"
+          icon={Cancel01Icon}
+          strokeWidth={2}
+        />
+      )}
+    </UiDatePickerClear>
+  );
+};
 DatePickerClear.displayName = "DatePickerClear";
 
-export type DatePickerContentProps = UiDatePickerContentProps;
+export type DatePickerContentProps = UiDatePickerContentProps & UiLabelProps<"datePicker">;
 
 export const DatePickerContent = ({
   align = "start",
   className,
+  locale,
+  labels,
   side = "bottom",
   sideOffset = 6,
   ...props
-}: DatePickerContentProps) => (
-  <UiDatePickerContent
-    align={align}
-    className={mergePartClassName<DatePickerContentState>(
-      [
-        "z-50 w-fit origin-(--transform-origin) rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-hidden duration-100 dark:ring-foreground/10",
-        "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-        "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-        "data-[presentation=sheet]:w-full data-[presentation=sheet]:rounded-t-xl data-[presentation=sheet]:rounded-b-none",
-      ].join(" "),
-      className,
-    )}
-    side={side}
-    sideOffset={sideOffset}
-    {...props}
-  />
-);
+}: DatePickerContentProps) => {
+  const text = useUiLabels("datePicker", { locale, labels });
+  return (
+    <UiDatePickerContent
+      aria-label={text.choose}
+      align={align}
+      className={mergePartClassName<DatePickerContentState>(
+        [
+          "z-50 w-fit origin-(--transform-origin) rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-hidden duration-100 dark:ring-foreground/10",
+          "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+          "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "data-[presentation=sheet]:w-full data-[presentation=sheet]:rounded-t-xl data-[presentation=sheet]:rounded-b-none",
+        ].join(" "),
+        className,
+      )}
+      side={side}
+      sideOffset={sideOffset}
+      {...props}
+    />
+  );
+};
 DatePickerContent.displayName = "DatePickerContent";
 
-export type DatePickerHintProps = UiDatePickerHintProps;
+export type DatePickerHintProps = UiDatePickerHintProps & UiLabelProps<"datePicker">;
 
-export const DatePickerHint = ({ className, ...props }: DatePickerHintProps) => (
-  <UiDatePickerHint
-    className={mergePartClassName<DatePickerHintState>("text-xs text-muted-foreground", className)}
-    {...props}
-  />
-);
+export const DatePickerHint = ({
+  children,
+  className,
+  locale,
+  labels,
+  ...props
+}: DatePickerHintProps) => {
+  const text = useUiLabels("datePicker", { locale, labels });
+  return (
+    <UiDatePickerHint
+      className={mergePartClassName<DatePickerHintState>(
+        "text-xs text-muted-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (({ example }) => text.hint(example))}
+    </UiDatePickerHint>
+  );
+};
 DatePickerHint.displayName = "DatePickerHint";
 
 export type DatePickerPresetProps = UiDatePickerPresetProps;

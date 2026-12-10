@@ -32,7 +32,7 @@ import type { ComponentPropsWithoutRef, Ref } from "react";
 import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 
 import { Button } from "../../components/button";
-import type { EditorMessage, RichTextEditorLocale } from "./messages";
+import type { EditorMessage, RichTextEditorLabels } from "./messages";
 import { editorLocales, editorMessages } from "./messages";
 import { useEditorSettings, useRichTextEditor } from "./root";
 import type { EditorCommand } from "./toolbar";
@@ -152,8 +152,8 @@ const slashItems: readonly SlashItem[] = [
   },
 ];
 
-const slashLabel = (item: SlashItem, locale: RichTextEditorLocale) => {
-  const label = editorMessages[locale][item.label];
+const slashLabel = (item: SlashItem, messages: RichTextEditorLabels) => {
+  const label = messages[item.label];
   return item.level ? `${label} ${item.level}` : label;
 };
 
@@ -162,7 +162,7 @@ const slashSearchTerms = new Map<string, readonly string[]>(
     item.id,
     [
       item.keywords.toLowerCase(),
-      ...editorLocales.map((language) => slashLabel(item, language).toLowerCase()),
+      ...editorLocales.map((language) => slashLabel(item, editorMessages[language]).toLowerCase()),
     ],
   ]),
 );
@@ -191,17 +191,16 @@ interface SlashListHandle {
 }
 
 interface SlashListProps extends SuggestionProps<SlashItem, SlashItem> {
-  locale: RichTextEditorLocale;
+  messages: RichTextEditorLabels;
   ref?: Ref<SlashListHandle>;
 }
 
-const SlashList = ({ command, editor, items, locale, query, ref }: SlashListProps) => {
+const SlashList = ({ command, editor, items, messages, query, ref }: SlashListProps) => {
   const listId = useId();
   const list = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState({ index: 0, query });
   const index = active.query === query ? Math.min(active.index, items.length - 1) : 0;
   const current = items[index];
-  const messages = editorMessages[locale];
 
   useImperativeHandle(
     ref,
@@ -284,7 +283,7 @@ const SlashList = ({ command, editor, items, locale, query, ref }: SlashListProp
               value={item.id}
             >
               <HugeiconsIcon aria-hidden className="size-4" icon={item.icon} strokeWidth={2} />
-              {slashLabel(item, locale)}
+              {slashLabel(item, messages)}
             </ListboxItem>
           ))}
         </Listbox>
@@ -299,17 +298,17 @@ const SlashList = ({ command, editor, items, locale, query, ref }: SlashListProp
 
 export const RichTextEditorSlashMenu = () => {
   const { editor } = useRichTextEditor();
-  const { hasImage, hasVideo, locale, openMediaDialog, rootRef } = useEditorSettings();
+  const { hasImage, hasVideo, messages, openMediaDialog, rootRef } = useEditorSettings();
   const editable = useTiptapState(({ editor: instance }) => instance.isEditable);
-  const optionsRef = useRef({ hasImage, hasVideo, locale, openMediaDialog });
+  const optionsRef = useRef({ hasImage, hasVideo, messages, openMediaDialog });
   const activeRenderer = useRef<ReactRenderer<SlashListHandle, SlashListProps> | undefined>(
     undefined,
   );
 
   useEffect(() => {
-    optionsRef.current = { hasImage, hasVideo, locale, openMediaDialog };
-    activeRenderer.current?.updateProps({ locale });
-  }, [hasImage, hasVideo, locale, openMediaDialog]);
+    optionsRef.current = { hasImage, hasVideo, messages, openMediaDialog };
+    activeRenderer.current?.updateProps({ messages });
+  }, [hasImage, hasVideo, messages, openMediaDialog]);
 
   useEffect(() => {
     const container = rootRef.current;
@@ -328,10 +327,13 @@ export const RichTextEditorSlashMenu = () => {
         editor.isEditable && state.doc.resolve(range.from).parent.type.name === "paragraph",
       items: ({ query }) => {
         const search = query.trim().toLowerCase();
-        const { hasImage: allowImage, hasVideo: allowVideo } = optionsRef.current;
+        const { hasImage: allowImage, hasVideo: allowVideo, messages: labels } = optionsRef.current;
         return slashItems.filter((item) => {
           const terms = slashSearchTerms.get(item.id) ?? [];
-          if (!terms.some((term) => term.includes(search))) {
+          if (
+            !terms.some((term) => term.includes(search)) &&
+            !slashLabel(item, labels).toLowerCase().includes(search)
+          ) {
             return false;
           }
           if ("command" in item) {
@@ -356,7 +358,7 @@ export const RichTextEditorSlashMenu = () => {
           onStart: (props) => {
             renderer = new ReactRenderer(SlashList, {
               editor,
-              props: { ...props, locale: optionsRef.current.locale },
+              props: { ...props, messages: optionsRef.current.messages },
             });
             activeRenderer.current = renderer;
             unmount = props.mount(renderer.element);
@@ -364,7 +366,7 @@ export const RichTextEditorSlashMenu = () => {
           onUpdate: (props) =>
             renderer?.updateProps({
               ...props,
-              locale: optionsRef.current.locale,
+              messages: optionsRef.current.messages,
             }),
           onKeyDown: ({ event, view }) => {
             // IME owns Enter and the arrow keys while a candidate is being composed.
@@ -397,7 +399,7 @@ export const RichTextEditorSlashMenu = () => {
 };
 
 export const RichTextEditorBubbleMenu = ({ className }: { className?: string }) => {
-  const { locale } = useEditorSettings();
+  const { messages } = useEditorSettings();
   const { editor } = useRichTextEditor();
   const editable = useTiptapState(({ editor: instance }) => instance.isEditable);
   if (!editable) {
@@ -407,7 +409,7 @@ export const RichTextEditorBubbleMenu = ({ className }: { className?: string }) 
   return (
     <BubbleMenu editor={editor} options={BUBBLE_MENU_OPTIONS} shouldShow={shouldShowBubbleMenu}>
       <Toolbar
-        aria-label={editorMessages[locale].selection}
+        aria-label={messages.selection}
         className={cn(
           "flex items-center gap-0.5 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md",
           className,
@@ -423,8 +425,8 @@ export const RichTextEditorBubbleMenu = ({ className }: { className?: string }) 
 };
 
 export const RichTextEditorDragHandle = ({ className }: { className?: string }) => {
-  const { locale } = useEditorSettings();
-  const label = editorMessages[locale].dragBlock;
+  const { messages } = useEditorSettings();
+  const label = messages.dragBlock;
   const { editor } = useRichTextEditor();
   const editable = useTiptapState(({ editor: instance }) => instance.isEditable);
   if (!editable) {

@@ -4,7 +4,7 @@ import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
 import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 
-import { DomainError } from "../lib/errors";
+import { DomainError, jsonHttpError } from "../lib/errors";
 import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -105,14 +105,7 @@ export function createRateLimitFactory(
           c.header("RateLimit-Remaining", "0");
           c.header("RateLimit-Reset", String(resetSeconds));
           c.header("Retry-After", String(resetSeconds));
-          return c.json(
-            {
-              code: ERROR_CODES.RATE_LIMITED,
-              message: "请求过于频繁，请稍后再试",
-              requestId: c.get("requestId"),
-            },
-            429,
-          );
+          return jsonHttpError(c, 429, ERROR_CODES.RATE_LIMITED, "errors.rateLimited");
         }
 
         // Sign-in and reset email issuance both require a successful rate-limit check.
@@ -129,11 +122,10 @@ export function createRateLimitFactory(
             : "[rate-limit] Redis evaluation failed; failing open",
         );
         if (failClosed) {
-          const operation = tier === "login" ? "登录" : "密码找回";
           throw new DomainError(
             503,
             ERROR_CODES.SERVICE_UNAVAILABLE,
-            `${operation}服务暂不可用，请稍后重试。`,
+            tier === "login" ? "errors.signInUnavailable" : "errors.passwordRecoveryUnavailable",
           );
         }
       }

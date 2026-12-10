@@ -7,6 +7,7 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import { Button } from "@workspace/ui/components/button";
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -15,15 +16,15 @@ import { useDepartmentTree } from "../../../components/department-filter-sidebar
 import { DictTag } from "../../../components/dict-tag";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
-  DATA_SCOPE_LABELS,
   type PermissionCatalogItem,
   RoleFormDialog,
   type RoleItem,
 } from "../../../components/system/role-form-dialog";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
@@ -44,10 +45,16 @@ const rolesTableSearch = defineTableSearch({
 export const Route = createFileRoute("/_dashboard/system/roles")({
   validateSearch: rolesTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_ROLE_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("system.roles.title") }],
+  }),
   component: RolesPage,
 });
 
 function RolesPage() {
+  const tSystem = useTranslations("system");
+  const tScope = useTranslations("dataScopes");
+  const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
@@ -75,14 +82,16 @@ function RolesPage() {
   const columns: DataTableColumnDefList<RoleItem> = [
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="角色名称" />,
-      meta: { label: "角色名称" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("roles.name")} />
+      ),
+      meta: { label: tSystem("roles.name") },
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           <span className="font-medium">{row.original.name}</span>
           {row.original.code === SUPER_ADMIN_ROLE_CODE ? (
             <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-              内置超管
+              {tSystem("roles.superAdmin")}
             </span>
           ) : null}
         </div>
@@ -90,36 +99,38 @@ function RolesPage() {
     },
     {
       accessorKey: "code",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="角色编码" />,
-      meta: { label: "角色编码" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("roles.code")} />
+      ),
+      meta: { label: tSystem("roles.code") },
       cell: ({ row }) => <code className="text-xs text-muted-foreground">{row.original.code}</code>,
     },
     {
       accessorKey: "dataScope",
-      header: "数据范围",
+      header: tSystem("roles.scope"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 text-xs">
-          {DATA_SCOPE_LABELS[row.original.dataScope]}
+          {tScope(row.original.dataScope)}
           {row.original.dataScope === "CUSTOM" ? ` (${row.original.customDeptIds.length})` : ""}
         </span>
       ),
     },
     {
       id: "permissionCount",
-      header: "权限数",
+      header: tSystem("roles.permissionCount"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {row.original.code === SUPER_ADMIN_ROLE_CODE
-            ? "全部权限"
-            : `${row.original.permissionCodes.length} 项`}
+            ? tSystem("roles.allPermissions")
+            : tSystem("roles.permissionTotal", { count: row.original.permissionCodes.length })}
         </span>
       ),
     },
     {
       accessorKey: "userCount",
-      header: "关联用户",
+      header: tSystem("roles.assignedUsers"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">{row.original.userCount}</span>
@@ -127,14 +138,16 @@ function RolesPage() {
     },
     {
       accessorKey: "status",
-      header: "状态",
+      header: tSystem("common.status"),
       enableSorting: false,
       cell: ({ row }) => <DictTag code={DICT_CODES.COMMON_STATUS} value={row.original.status} />,
     },
     {
       accessorKey: "createdAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
-      meta: { label: "创建时间" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("common.createdAt")} />
+      ),
+      meta: { label: tSystem("common.createdAt") },
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -142,12 +155,12 @@ function RolesPage() {
       ),
     },
     createActionsColumn<RoleItem>({
-      header: "操作",
+      header: tSystem("common.actions"),
       size: 160,
       maxInline: 1,
       emptyContent: (row) =>
         row.original.code === SUPER_ADMIN_ROLE_CODE ? (
-          <span className="text-xs text-muted-foreground">受保护</span>
+          <span className="text-xs text-muted-foreground">{tSystem("common.protected")}</span>
         ) : null,
       actions: (row) => {
         if (row.original.code === SUPER_ADMIN_ROLE_CODE) {
@@ -156,7 +169,7 @@ function RolesPage() {
         return [
           {
             id: "edit",
-            label: "编辑权限",
+            label: tSystem("roles.editPermissions"),
             hidden: !canUpdateRole,
             onSelect: (targetRow) => {
               setEditingRole(targetRow.original);
@@ -166,7 +179,7 @@ function RolesPage() {
           { type: "separator" },
           {
             id: "delete",
-            label: "删除",
+            label: tSystem("common.delete"),
             hidden: !canDeleteRole,
             destructive: true,
             onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
@@ -187,30 +200,30 @@ function RolesPage() {
             }}
             size="sm"
           >
-            新增角色
+            {tSystem("roles.create")}
           </Button>
         </Can>
       }
-      description="动态配置功能权限与五级数据范围（Data Scope），变更后无需重新登录即刻生效。"
-      title="角色管理"
+      description={tSystem("roles.description")}
+      title={tSystem("roles.title")}
     >
       <ServerDataTable
         columns={columns}
         data={rolesQuery.data?.items}
-        errorMessage="加载角色列表失败，请稍后重试。"
+        errorMessage={tSystem("roles.loadFailed")}
         filters={
           <DataTableDictionaryFilter
             code={DICT_CODES.COMMON_STATUS}
             columnId="status"
-            title="状态"
+            title={tSystem("common.status")}
           />
         }
         getRowId={(row) => String(row.id)}
         isError={rolesQuery.isError}
         loading={rolesQuery.isPending}
         onRetry={() => void rolesQuery.refetch()}
-        searchAriaLabel="搜索角色名称或编码"
-        searchPlaceholder="搜索角色名称或编码…"
+        searchAriaLabel={tSystem("roles.search")}
+        searchPlaceholder={tSystem("roles.searchPlaceholder")}
         tableState={tableState}
         total={rolesQuery.data?.total}
       />
@@ -226,11 +239,9 @@ function RolesPage() {
       />
 
       <ConfirmActionDialog
-        confirmText="确认删除"
+        confirmText={tSystem("common.deleteConfirm")}
         controller={deleteConfirm}
-        description={(target) =>
-          `确认删除角色「${target.name}」吗？若该角色仍绑定了用户，操作将被拒绝。`
-        }
+        description={(target) => tSystem("roles.deleteDescription", { name: target.name })}
         onConfirm={(target, run) =>
           run(
             (api) =>
@@ -238,13 +249,13 @@ function RolesPage() {
                 params: { path: { id: target.id } },
               }),
             {
-              fallbackError: "删除角色失败",
-              successMessage: `已删除角色「${target.name}」`,
+              fallbackError: tSystem("roles.deleteFailed"),
+              successMessage: tSystem("roles.deleted", { name: target.name }),
               invalidateKeys: INVALIDATE_SCOPES.roles,
             },
           )
         }
-        title="删除角色"
+        title={tSystem("roles.delete")}
       />
     </AdminPage>
   );

@@ -1,4 +1,5 @@
 import type { ExportBizType } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import type { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 
@@ -9,7 +10,7 @@ import {
   type QueueRegistry,
 } from "../../lib/bullmq";
 
-export interface ExportJobQueuePayload {
+export interface ExportJobQueuePayload extends RegionalPreferences {
   readonly exportJobId: number;
   readonly bizType: ExportBizType;
 }

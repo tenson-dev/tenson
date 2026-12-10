@@ -1,10 +1,13 @@
 import type { Database } from "@workspace/db";
 import { BUILTIN_LOG_CLEANUP_JOB, type JobTriggerType } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
+import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import type { ConfigRuntimeReader } from "../configs/service";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
@@ -37,20 +40,19 @@ export interface JobHandlerExecutionResult {
   readonly summary: string;
 }
 
-export interface JobHandlerDefinition<
+type JobHandlerMetadata = Pick<JobHandlerDescriptor, "name" | "description" | "payloadHint">;
+
+export type JobHandlerDefinition<
   TPayload extends Record<string, unknown> = Record<string, unknown>,
-> {
+> = {
   readonly handlerKey: string;
-  readonly name: string;
-  readonly description: string;
   readonly payloadSchema: z.ZodType<TPayload>;
   readonly defaultPayload: TPayload | null;
-  readonly payloadHint: string;
   readonly execute: (
     payload: TPayload,
     ctx: JobHandlerContext,
   ) => Promise<JobHandlerExecutionResult | void>;
-}
+} & (JobHandlerMetadata | { readonly metadataKey: keyof typeof operations.jobHandlers });
 
 export interface JobHandlerDescriptor {
   readonly handlerKey: string;
@@ -66,7 +68,7 @@ export interface JobHandlerRegistry {
   ) => void;
   has: (handlerKey: string) => boolean;
   get: (handlerKey: string) => JobHandlerDefinition | undefined;
-  listDescriptors: () => JobHandlerDescriptor[];
+  listDescriptors: (locale: Locale) => JobHandlerDescriptor[];
   validatePayload: (handlerKey: string, rawPayload: unknown) => Record<string, unknown> | null;
 }
 
@@ -114,20 +116,32 @@ export function createJobHandlerRegistry(
       return handlers.get(handlerKey);
     },
 
-    listDescriptors(): JobHandlerDescriptor[] {
-      return Array.from(handlers.values()).map((handler) => ({
-        handlerKey: handler.handlerKey,
-        name: handler.name,
-        description: handler.description,
-        defaultPayload: handler.defaultPayload ? { ...handler.defaultPayload } : null,
-        payloadHint: handler.payloadHint,
-      }));
+    listDescriptors(locale: Locale): JobHandlerDescriptor[] {
+      const t = createApiTranslator(locale);
+      return Array.from(handlers.values(), (handler) => {
+        const metadata =
+          "metadataKey" in handler
+            ? {
+                name: t(`jobHandlers.${handler.metadataKey}.name`),
+                description: t(`jobHandlers.${handler.metadataKey}.description`),
+                payloadHint: t(`jobHandlers.${handler.metadataKey}.payloadHint`),
+              }
+            : handler;
+
+        return {
+          handlerKey: handler.handlerKey,
+          name: metadata.name,
+          description: metadata.description,
+          defaultPayload: handler.defaultPayload ? { ...handler.defaultPayload } : null,
+          payloadHint: metadata.payloadHint,
+        };
+      });
     },
 
     validatePayload(handlerKey: string, rawPayload: unknown): Record<string, unknown> | null {
       const handler = handlers.get(handlerKey);
       if (!handler) {
-        throw DomainError.badRequest(`未注册的处理器标识：${handlerKey}`);
+        throw DomainError.badRequest("errors.unknownJobHandler", { handler: handlerKey });
       }
 
       if (
@@ -135,13 +149,13 @@ export function createJobHandlerRegistry(
         rawPayload !== undefined &&
         (typeof rawPayload !== "object" || Array.isArray(rawPayload))
       ) {
-        throw DomainError.badRequest("任务参数载荷必须为 JSON 对象或留空");
+        throw DomainError.badRequest("errors.jobPayloadObject");
       }
 
       const candidate = rawPayload === null || rawPayload === undefined ? {} : rawPayload;
       const parsed = handler.payloadSchema.safeParse(candidate);
       if (!parsed.success) {
-        throw DomainError.badRequest(`任务参数校验失败：${z.prettifyError(parsed.error)}`);
+        throw DomainError.badRequest("errors.jobPayloadInvalid");
       }
 
       return parsed.data;
@@ -167,11 +181,9 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
   return createJobHandlerRegistry([
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
-      name: "系统健康巡检",
-      description: "检查 PostgreSQL 与 Redis 连通性并输出巡检摘要，适合周期性探活与调度验证",
+      metadataKey: "systemHealthCheck",
       payloadSchema: healthCheckPayloadSchema,
       defaultPayload: { includeDatabase: true, includeRedis: true },
-      payloadHint: '{"includeDatabase": true, "includeRedis": true}',
       async execute(payload, ctx) {
         const checks: string[] = [];
         if (payload.includeDatabase) {
@@ -193,12 +205,9 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
     }),
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS,
-      name: "清理过期导出与临时文件",
-      description:
-        "按系统参数（sys.export.retentionDays，或显式 retentionDays 覆盖）清理已过期的异步 Export Job 产物、导入错误报告及超期未确认上传文件",
+      metadataKey: "cleanupExpiredExports",
       payloadSchema: cleanupExpiredExportsPayloadSchema,
       defaultPayload: { dryRun: false },
-      payloadHint: '{"dryRun": false}（可选 "retentionDays": 7 覆盖系统参数）',
       async execute(payload, ctx) {
         const result = await executeExpiredExportsCleanup({
           db: ctx.db,
@@ -212,12 +221,9 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
     }),
     defineJobHandler({
       handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_LOGS,
-      name: BUILTIN_LOG_CLEANUP_JOB.name,
-      description: "按留存天数分批清理过期的操作审计日志、登录日志和终态任务日志",
+      metadataKey: "cleanupExpiredLogs",
       payloadSchema: cleanupExpiredLogsPayloadSchema,
       defaultPayload: { dryRun: false },
-      payloadHint:
-        '{"dryRun": true} 试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable。',
       execute(payload, { db, configReader, signal, registerTimeoutSummary }) {
         return executeExpiredLogsCleanup({
           db,

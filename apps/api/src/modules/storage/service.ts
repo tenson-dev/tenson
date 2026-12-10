@@ -20,7 +20,7 @@ import {
 } from "@workspace/shared";
 import { and, eq, inArray, isNotNull, lte, ne, or } from "drizzle-orm";
 
-import { DomainError } from "../../lib/errors";
+import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { generateObjectKey, type ObjectStorageClient } from "./s3";
 import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
@@ -89,7 +89,7 @@ function isOwnerOnlyBizType(bizType: FileBizType): boolean {
 
 export interface ControlledDownloadOptions {
   readonly expectedBizType?: FileBizType;
-  readonly notFoundMessage?: string;
+  readonly notFoundMessageKey?: ErrorMessageKey;
   /** Set `true` when an outer domain caller records its own richer Audit Log diff. */
   readonly skipAudit?: boolean;
 }
@@ -129,11 +129,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       });
 
       if (!validation.ok) {
-        throw DomainError.badRequest(validation.reason);
+        throw DomainError.badRequest(validation.messageKey, validation.messageParams);
       }
 
       if (actor.deptId === null) {
-        throw DomainError.forbidden("当前用户未绑定所属部门，无法发起文件上传");
+        throw DomainError.forbidden("errors.uploadDepartmentRequired");
       }
 
       const objectKey = generateObjectKey({
@@ -189,11 +189,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .limit(1);
 
       if (!existing) {
-        throw DomainError.notFound("文件记录不存在");
+        throw DomainError.notFound("errors.fileRecordNotFound");
       }
 
       if (existing.createdBy !== actor.userId && !actor.isSuperAdmin) {
-        throw DomainError.forbidden("无权确认他人发起的文件上传");
+        throw DomainError.forbidden("errors.confirmOwnUpload");
       }
 
       if (existing.status === FILE_STATUSES.READY) {
@@ -201,24 +201,25 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       }
 
       if (existing.status === FILE_STATUSES.CLEANED) {
-        throw DomainError.conflict("文件记录已被清理，无法确认落盘");
+        throw DomainError.conflict("errors.uploadRecordRemoved");
       }
 
       const head = await storage.headObject(existing.objectKey);
       if (!head.exists) {
-        throw DomainError.badRequest("对象存储中未找到已上传的文件，请先完成直传后再确认");
+        throw DomainError.badRequest("errors.uploadedFileMissing");
       }
 
       if (head.sizeBytes <= 0 || head.sizeBytes > maxUploadSizeBytes) {
         await storage.deleteObject(existing.objectKey).catch(() => undefined);
-        throw DomainError.badRequest("上传文件实际大小超出允许范围，已拒绝落盘");
+        throw DomainError.badRequest("errors.uploadedFileSizeLimit");
       }
 
       if (head.sizeBytes !== existing.sizeBytes) {
         await storage.deleteObject(existing.objectKey).catch(() => undefined);
-        throw DomainError.badRequest(
-          `上传文件实际字节大小（${head.sizeBytes}）与预签名声明（${existing.sizeBytes}）不一致`,
-        );
+        throw DomainError.badRequest("errors.uploadedFileSizeMismatch", {
+          actual: head.sizeBytes,
+          expected: existing.sizeBytes,
+        });
       }
 
       let beforeSnapshot: ReturnType<typeof toFileAuditSnapshot> | null = null;
@@ -231,13 +232,13 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("文件记录不存在");
+          throw DomainError.notFound("errors.fileRecordNotFound");
         }
         if (locked.status === FILE_STATUSES.READY) {
           return locked;
         }
         if (locked.status === FILE_STATUSES.CLEANED) {
-          throw DomainError.conflict("文件记录已被清理，无法确认落盘");
+          throw DomainError.conflict("errors.uploadRecordRemoved");
         }
 
         beforeSnapshot = toFileAuditSnapshot(locked);
@@ -253,7 +254,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("文件记录不存在");
+          throw DomainError.notFound("errors.fileRecordNotFound");
         }
         return saved;
       });
@@ -281,12 +282,14 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         (downloadOptions.expectedBizType !== undefined &&
           row.bizType !== downloadOptions.expectedBizType)
       ) {
-        throw DomainError.notFound(downloadOptions.notFoundMessage ?? "文件记录不存在");
+        throw DomainError.notFound(
+          downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound",
+        );
       }
 
       if (isOwnerOnlyBizType(row.bizType)) {
         if (row.createdBy !== actor.userId) {
-          throw DomainError.forbidden("仅文件发起人可下载该导出或错误报告文件");
+          throw DomainError.forbidden("errors.downloadOwnerOnly");
         }
       } else {
         const scopeFilter = buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor);
@@ -298,20 +301,20 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             .limit(1);
 
           if (!scopedMatch) {
-            throw DomainError.forbidden("当前数据范围无权下载该文件");
+            throw DomainError.forbidden("errors.fileOutsideDataScope");
           }
         }
       }
 
       if (row.status === FILE_STATUSES.PENDING) {
-        throw DomainError.conflict("文件尚未完成上传确认，暂不可下载");
+        throw DomainError.conflict("errors.fileUploadUnconfirmed");
       }
 
       if (
         row.status === FILE_STATUSES.CLEANED ||
         (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
       ) {
-        throw DomainError.notFound("文件已过期或已被清理");
+        throw DomainError.notFound("errors.fileExpired");
       }
 
       const downloadUrl = await storage.createPresignedDownloadUrl({

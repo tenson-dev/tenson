@@ -8,6 +8,7 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import { Button } from "@workspace/ui/components/button";
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -17,6 +18,7 @@ import {
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
+import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { UserImportDialog } from "../../../components/system/user-import-dialog";
 import {
@@ -27,14 +29,16 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
 import { useBinaryDownload } from "../../../lib/file-transfer";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
+  isoDateFilter,
   enumFilter,
   positiveIntFilter,
   stringFilter,
@@ -53,6 +57,8 @@ const usersTableSearch = defineTableSearch({
     phone: stringFilter,
     deptId: positiveIntFilter,
     status: userStatusFilter,
+    startAt: isoDateFilter,
+    endAt: isoDateFilter,
   },
 });
 
@@ -64,10 +70,15 @@ type UserConfirmAction =
 export const Route = createFileRoute("/_dashboard/system/users")({
   validateSearch: usersTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_USER_LIST),
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("system.users.title") }],
+  }),
   component: UsersPage,
 });
 
 function UsersPage() {
+  const tSystem = useTranslations("system");
+  const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
@@ -121,11 +132,13 @@ function UsersPage() {
         phone: query.phone,
         deptId: query.deptId,
         status: query.status,
+        startAt: query.startAt,
+        endAt: query.endAt,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder,
       },
-      fallbackFileName: "用户列表.xlsx",
-      errorPrefix: "导出用户失败",
+      fallbackFileName: tSystem("users.exportFileName"),
+      errorPrefix: tSystem("users.exportFailed"),
       supportAsyncExport: true,
     });
   };
@@ -133,15 +146,17 @@ function UsersPage() {
   const columns: DataTableColumnDefList<UserItem> = [
     {
       accessorKey: "username",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="用户名" />,
-      meta: { label: "用户名" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("users.username")} />
+      ),
+      meta: { label: tSystem("users.username") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 font-medium">
             <span>{row.original.username ?? "-"}</span>
             {row.original.isSuperAdmin ? (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                超管
+                {tSystem("users.superAdmin")}
               </span>
             ) : null}
           </div>
@@ -151,12 +166,14 @@ function UsersPage() {
     },
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="姓名" />,
-      meta: { label: "姓名" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("users.displayName")} />
+      ),
+      meta: { label: tSystem("users.displayName") },
     },
     {
       accessorKey: "phoneMasked",
-      header: "手机号",
+      header: tSystem("users.phone"),
       enableSorting: false,
       cell: ({ row }) => {
         const masked = row.original.phoneMasked;
@@ -173,7 +190,7 @@ function UsersPage() {
                 type="button"
                 variant="ghost"
               >
-                查看
+                {tSystem("common.view")}
               </Button>
             </Can>
           </div>
@@ -182,13 +199,15 @@ function UsersPage() {
     },
     {
       accessorKey: "deptName",
-      header: "所属部门",
+      header: tSystem("users.department"),
       enableSorting: false,
-      cell: ({ row }) => <span className="text-xs">{row.original.deptName ?? "未分配"}</span>,
+      cell: ({ row }) => (
+        <span className="text-xs">{row.original.deptName ?? tSystem("users.unassigned")}</span>
+      ),
     },
     {
       id: "roles",
-      header: "角色",
+      header: tSystem("users.roles"),
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex flex-wrap gap-1">
@@ -202,7 +221,7 @@ function UsersPage() {
               </span>
             ))
           ) : (
-            <span className="text-xs text-muted-foreground">无角色</span>
+            <span className="text-xs text-muted-foreground">{tSystem("users.noRoles")}</span>
           )}
         </div>
       ),
@@ -210,7 +229,7 @@ function UsersPage() {
     {
       accessorKey: "banned",
       id: "status",
-      header: "状态",
+      header: tSystem("common.status"),
       enableSorting: false,
       cell: ({ row }) => (
         <DictTag
@@ -221,8 +240,10 @@ function UsersPage() {
     },
     {
       accessorKey: "createdAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
-      meta: { label: "创建时间" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={tSystem("common.createdAt")} />
+      ),
+      meta: { label: tSystem("common.createdAt") },
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -230,13 +251,15 @@ function UsersPage() {
       ),
     },
     createActionsColumn<UserItem>({
-      header: "操作",
+      header: tSystem("common.actions"),
       size: 160,
       maxInline: 1,
       emptyContent: (row) => {
         const user = row.original;
         const canMutate = !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
-        return !canMutate ? <span className="text-xs text-muted-foreground">受保护</span> : null;
+        return !canMutate ? (
+          <span className="text-xs text-muted-foreground">{tSystem("common.protected")}</span>
+        ) : null;
       },
       actions: (row) => {
         const user = row.original;
@@ -248,13 +271,13 @@ function UsersPage() {
         return [
           {
             id: "edit",
-            label: "编辑",
+            label: tSystem("common.edit"),
             hidden: !canUpdateUser,
             onSelect: (targetRow) => setEditTarget(targetRow.original),
           },
           {
             id: "toggle-status",
-            label: user.banned ? "启用" : "停用",
+            label: user.banned ? tSystem("common.enableAction") : tSystem("common.disableAction"),
             hidden: !canUpdateUser || isSelf,
             destructive: !user.banned,
             onSelect: (targetRow) =>
@@ -262,13 +285,13 @@ function UsersPage() {
           },
           {
             id: "reset-password",
-            label: "重置密码",
+            label: tSystem("users.resetPassword"),
             hidden: !canResetPassword,
             onSelect: (targetRow) => setResetTarget(targetRow.original),
           },
           {
             id: "impersonate",
-            label: "模拟登录",
+            label: tSystem("users.impersonate"),
             hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
             onSelect: (targetRow) =>
               userConfirm.request({ kind: "impersonate", user: targetRow.original }),
@@ -276,7 +299,7 @@ function UsersPage() {
           { type: "separator" },
           {
             id: "delete",
-            label: "删除",
+            label: tSystem("common.delete"),
             hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
             destructive: true,
             onSelect: (targetRow) =>
@@ -293,7 +316,7 @@ function UsersPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Can permission={PERMISSIONS.SYSTEM_USER_IMPORT}>
             <Button onClick={() => setImportOpen(true)} size="sm" type="button" variant="outline">
-              导入用户
+              {tSystem("users.import")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
@@ -306,18 +329,18 @@ function UsersPage() {
               type="button"
               variant="outline"
             >
-              {exportDownload.pending ? "导出中..." : "导出 Excel"}
+              {exportDownload.pending ? tSystem("users.exporting") : tSystem("users.exportExcel")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
             <Button onClick={openCreateModal} size="sm" type="button">
-              新增用户
+              {tSystem("users.create")}
             </Button>
           </Can>
         </div>
       }
-      description="读写全链路强制受五级 Data Scope 隔离保护；选中左侧部门自动包含其全部子部门，筛选条件持久化在 URL 中。"
-      title="用户管理"
+      description={tSystem("users.description")}
+      title={tSystem("users.title")}
     >
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         <DepartmentFilterSidebar
@@ -329,20 +352,27 @@ function UsersPage() {
         <ServerDataTable
           columns={columns}
           data={usersQuery.data?.items}
-          errorMessage="加载用户列表失败，请稍后重试。"
+          errorMessage={tSystem("users.loadFailed")}
           filters={
-            <DataTableDictionaryFilter
-              code={DICT_CODES.USER_STATUS}
-              columnId="status"
-              title="状态"
-            />
+            <>
+              <DataTableDictionaryFilter
+                code={DICT_CODES.USER_STATUS}
+                columnId="status"
+                title={tSystem("common.status")}
+              />
+              <LogDateRangeFilter
+                startAt={search.startAt}
+                endAt={search.endAt}
+                onChange={(patch) => updateSearch({ ...patch, page: 1 })}
+              />
+            </>
           }
           getRowId={(row) => row.id}
           isError={usersQuery.isError}
           loading={usersQuery.isPending}
           onRetry={() => void usersQuery.refetch()}
-          searchAriaLabel="搜索用户名、姓名、邮箱或完整手机号"
-          searchPlaceholder="搜索用户名、姓名、邮箱或完整手机号…"
+          searchAriaLabel={tSystem("users.search")}
+          searchPlaceholder={tSystem("users.searchPlaceholder")}
           tableState={tableState}
           total={usersQuery.data?.total}
         />
@@ -372,22 +402,22 @@ function UsersPage() {
       <ConfirmActionDialog
         confirmText={(action) =>
           action.kind === "delete"
-            ? "确认删除"
+            ? tSystem("common.deleteConfirm")
             : action.kind === "impersonate"
-              ? "开始模拟登录"
+              ? tSystem("users.impersonateStart")
               : action.user.banned
-                ? "确认启用"
-                : "确认停用"
+                ? tSystem("users.enableConfirm")
+                : tSystem("users.disableConfirm")
         }
         controller={userConfirm}
         description={(action) =>
           action.kind === "delete"
-            ? `确认永久删除用户「${action.user.name}」吗？该用户的全部活跃会话将被立即吊销。`
+            ? tSystem("users.deleteDescription", { name: action.user.name })
             : action.kind === "impersonate"
-              ? `确认以「${action.user.name}」身份进入模拟登录模式吗？`
+              ? tSystem("users.impersonateDescription", { name: action.user.name })
               : action.user.banned
-                ? `确认重新启用用户「${action.user.name}」吗？`
-                : `确认停用用户「${action.user.name}」并立即强制下线吗？`
+                ? tSystem("users.enableDescription", { name: action.user.name })
+                : tSystem("users.disableDescription", { name: action.user.name })
         }
         onConfirm={(action, run) => {
           if (action.kind === "status") {
@@ -399,14 +429,13 @@ function UsersPage() {
                   params: { path: { id: target.id } },
                   body: {
                     banned: nextBanned,
-                    ...(nextBanned ? { banReason: "管理员停用" } : {}),
                   },
                 }),
               {
-                fallbackError: "状态更新失败",
+                fallbackError: tSystem("users.statusFailed"),
                 successMessage: nextBanned
-                  ? `已停用用户「${target.name}」并吊销其所有活跃会话`
-                  : `已启用用户「${target.name}」`,
+                  ? tSystem("users.statusDisabled", { name: target.name })
+                  : tSystem("users.statusEnabled", { name: target.name }),
                 invalidateKeys: INVALIDATE_SCOPES.users,
               },
             );
@@ -420,8 +449,8 @@ function UsersPage() {
                   params: { path: { id: target.id } },
                 }),
               {
-                fallbackError: "模拟登录失败",
-                successMessage: `已切换为「${target.name}」模拟会话`,
+                fallbackError: tSystem("users.impersonateFailed"),
+                successMessage: tSystem("users.impersonated", { name: target.name }),
                 onSuccess: async () => {
                   queryClient.clear();
                   await router.invalidate();
@@ -438,20 +467,20 @@ function UsersPage() {
                 params: { path: { id: target.id } },
               }),
             {
-              fallbackError: "删除用户失败",
-              successMessage: `已删除用户「${target.name}」`,
+              fallbackError: tSystem("users.deleteFailed"),
+              successMessage: tSystem("users.deleted", { name: target.name }),
               invalidateKeys: INVALIDATE_SCOPES.users,
             },
           );
         }}
         title={(action) =>
           action.kind === "delete"
-            ? "删除用户"
+            ? tSystem("users.delete")
             : action.kind === "impersonate"
-              ? "模拟登录"
+              ? tSystem("users.impersonate")
               : action.user.banned
-                ? "启用用户"
-                : "停用用户"
+                ? tSystem("users.enable")
+                : tSystem("users.disable")
         }
         variant={(action) =>
           action.kind === "delete" || (action.kind === "status" && !action.user.banned)

@@ -552,6 +552,82 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the current User's Locale and Time Zone */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateMePreferencesBody"];
+                };
+            };
+            responses: {
+                /** @description Updated preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MeResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/me/password": {
         parameters: {
             query?: never;
@@ -3266,6 +3342,8 @@ export interface paths {
                     phone?: string;
                     deptId?: number;
                     status?: "active" | "disabled";
+                    startAt?: string;
+                    endAt?: string;
                     sortBy?: "createdAt" | "name" | "username";
                     sortOrder?: "asc" | "desc";
                     page?: number;
@@ -5953,6 +6031,10 @@ export interface components {
             /** @enum {string} */
             code: "BAD_REQUEST" | "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
             message: string;
+            messageKey?: string;
+            messageParams?: {
+                [key: string]: string | number;
+            };
             requestId?: string;
             details?: unknown;
         };
@@ -5970,6 +6052,9 @@ export interface components {
             roleNames: string[];
             phoneMasked: string | null;
             hasPhone: boolean;
+            /** @enum {string|null} */
+            locale: "zh-CN" | "en-US" | "ja-JP" | null;
+            timezone: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -6001,6 +6086,11 @@ export interface components {
         UpdateMeProfileBody: {
             name?: string;
             phone?: string | null;
+        };
+        UpdateMePreferencesBody: {
+            /** @enum {string|null} */
+            locale?: "zh-CN" | "en-US" | "ja-JP" | null;
+            timezone?: string | null;
         };
         OwnSessionRevocationResponse: {
             revokedCount: number;
@@ -6063,6 +6153,11 @@ export interface components {
         };
         DictPublicItem: {
             label: string;
+            labels: {
+                "zh-CN": string;
+                "en-US": string;
+                "ja-JP": string;
+            };
             value: string;
             /** @enum {string} */
             tagVariant: "default" | "secondary" | "success" | "warning" | "destructive" | "info";
@@ -6082,12 +6177,17 @@ export interface components {
             id: number;
             code: string;
             name: string;
+            translations: components["schemas"]["DictionaryTranslations"];
             /** @enum {string} */
             status: "active" | "disabled";
             remark: string | null;
             itemCount: number;
             createdAt: string;
             updatedAt: string;
+        };
+        DictionaryTranslations: {
+            "en-US"?: string;
+            "ja-JP"?: string;
         };
         CreateDictTypeRequest: {
             code: string;
@@ -6097,12 +6197,14 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         UpdateDictTypeRequest: {
             name?: string;
             /** @enum {string} */
             status?: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         DeleteDictEntityResponse: {
@@ -6117,6 +6219,7 @@ export interface components {
             id: number;
             dictTypeId: number;
             label: string;
+            translations: components["schemas"]["DictionaryTranslations"];
             value: string;
             /** @enum {string} */
             tagVariant: "default" | "secondary" | "success" | "warning" | "destructive" | "info";
@@ -6145,6 +6248,7 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         UpdateDictItemRequest: {
@@ -6156,6 +6260,7 @@ export interface components {
             isDefault?: boolean;
             /** @enum {string} */
             status?: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         SystemConfigValueResponse: {
@@ -6683,6 +6788,7 @@ export interface components {
             name: string;
             jobGroup: string;
             handlerKey: string;
+            builtinKey: string | null;
             handlerName: string | null;
             cronExpression: string;
             payload: {

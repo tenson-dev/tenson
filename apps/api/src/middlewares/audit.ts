@@ -7,6 +7,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { resolveHttpError } from "../lib/errors";
+import { getRequestPreferences } from "../lib/i18n";
 import { logger } from "../lib/observability";
 import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
 
@@ -215,7 +216,9 @@ export function createAuditMiddlewareFactory(
       } finally {
         const durationMs = Math.max(0, Date.now() - startedAt);
         const statusCode =
-          caughtError !== undefined ? resolveHttpError(caughtError).status : (c.res?.status ?? 200);
+          caughtError !== undefined
+            ? resolveHttpError(caughtError, getRequestPreferences(c).locale).status
+            : (c.res?.status ?? 200);
         const actor = actorBefore ?? c.get("auth");
         const diff = diffBox.current;
         const ip = normalizePgInet(resolveRequestClientIp(c));

@@ -19,28 +19,34 @@ pnpm gen:module
 ```bash
 pnpm gen:module -- \
   --name projects \
-  --label 项目管理 \
+  --label 项目 \
+  --labelEn Project \
+  --labelJa プロジェクト \
   --group system \
   --permissionPrefix system:project \
   --enableDataScope true \
-  --fields "name:string:required:searchable:label=项目名称,code:string:required:unique:label=项目编码,remark:text:label=备注"
+  --fields "name:string:required:searchable,code:string:required:unique,remark:text" \
+  --fieldLabels '{"name":{"zh-CN":"项目名称","en-US":"Project name","ja-JP":"プロジェクト名"},"code":{"zh-CN":"项目编码","en-US":"Project code","ja-JP":"プロジェクトコード"}}'
 ```
+
+模块名称需提供三语。`system`、`log`、`monitor` 和 `biz` 使用内置分组译文，自定义分组同时提供 `--groupLabel`、`--groupLabelEn` 和 `--groupLabelJa`。通过 `--fieldLabels` 为业务字段指定三语显示名，若在字段声明中使用 `label=`，也需提供对应的三语显示名。
 
 ## 两种字段输入模式
 
-1. **交互/参数定义字段**：直接声明业务字段名、类型与中文标签，脚手架一并生成 `@workspace/db` Drizzle Schema 基础表定义与索引。
+1. **交互/参数定义字段**：直接声明业务字段名、类型与三语显示名，脚手架一并生成 `@workspace/db` Drizzle Schema 基础表定义与索引。
 2. **复用已有 Drizzle 表定义**：指定 `packages/db/src/schema/` 中已有的表文件，解析器自动推导 DTO Schema、表格展示列与弹窗表单字段，无需重复手工录入。
 
 ## 自动生成的垂直切片产物
 
-生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 `ADR-0001`–`ADR-0005` 全部红线：
+生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 [架构决策](/docs/architecture#架构决策记录adr-0001-至-adr-0010)：
 
-- **共享权限目录（`@workspace/shared`）**：幂等写入标准 `list` / `create` / `update` / `delete` **Permission** 常量与权限树节点。
+- **共享权限目录（`@workspace/shared`）**：幂等写入标准 `list` / `create` / `update` / `delete` **Permission** 常量、权限树节点与三语权限、审计模块词条。
 - **后端垂直切片（`apps/api/src/modules/<module>/`）**：
-  - `schema.ts`：基于 `@hono/zod-openapi` 定义查询、创建、更新与分页响应 DTO。
-  - `service.ts`：模糊搜索统一使用 `toContainsLikePattern`；所有写操作调用 `recordAuditDiff` 写入 **Audit Log**；启用 **Data Scope** 时自动接入 fail-closed 的 `buildDataScopeFilter` 行级隔离。
+  - `schema.ts`：基于 `@hono/zod-openapi` 定义查询、创建、更新与分页响应 DTO，复用静态 `validationMessage` 校验键。
+  - `service.ts`：模糊搜索统一使用 `toContainsLikePattern`；所有写操作调用 `recordAuditDiff` 写入 **Audit Log**；启用 **Data Scope** 时自动接入 fail-closed 的 `buildDataScopeFilter` 行级隔离。异常使用结构化 `DomainError`。
   - `route.ts`：统一经 `runtime.protect(...)` 挂载认证、**Permission** 校验、限流与审计中间件。
 - **管理端页面（`apps/admin`）**：
+  - 生成和注册三语页面、表单、菜单和快捷搜索词条，组件通过 `useTranslations` 读取。时间展示与录入使用当前 **Time Zone**。
   - 路由 `beforeLoad` 自动挂载 `requirePermission(...)`，筛选参数走 `defineTableSearch`。
   - 列表页面统一使用 `<AdminPage>` + `<ServerDataTable>` + `<Can>` + `createActionsColumn` + `<ConfirmActionDialog>`。
   - 新增/编辑弹窗统一使用 `<FormDialog>` + `@tanstack/react-form` + Zod + `@workspace/ui` 原语，写操作统一走 `useApiAction`，生成代码零原生 `<input>` / `<select>` / `<table>`。
@@ -59,4 +65,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-仓库内置 `pnpm test:scaffold-e2e` 自动化回归测试，每次 CI 均真实生成一个示例模块并跑完 `openapi:sync`、`oxlint --type-aware` 与 `typecheck`，确保模板永不腐化。
+仓库内置 `pnpm test:scaffold-e2e` 自动化回归测试，每次 CI 均真实生成一个示例模块并跑完 `openapi:sync`、`i18n:check`、`oxlint --type-aware` 与 `typecheck`。

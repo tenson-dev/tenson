@@ -3,11 +3,20 @@ import { Readable } from "node:stream";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   DEFAULT_MAX_IMPORT_ROWS,
+  type MessageParams,
   validateXlsxFileMeta,
 } from "@workspace/shared";
+import {
+  DEFAULT_LOCALE,
+  DEFAULT_REGIONAL_PREFERENCES,
+  type Locale,
+  type RegionalPreferences,
+} from "@workspace/shared/i18n";
 import ExcelJS from "exceljs";
 import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync } from "fflate";
 
+import { type ErrorMessageKey, localizeError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 import { createExcelPassThroughStream, type ExcelColumnDef } from "./engine";
 
@@ -34,6 +43,7 @@ export type ExcelImportErrorCode =
   | "INVALID_FILE"
   | "FILE_TOO_LARGE"
   | "MISSING_HEADERS"
+  | "INVALID_HEADERS"
   | "EMPTY_WORKBOOK"
   | "ROW_LIMIT_EXCEEDED"
   | "ZIP_BOMB_LIMIT"
@@ -42,8 +52,12 @@ export type ExcelImportErrorCode =
 export class ExcelImportError extends Error {
   readonly code: ExcelImportErrorCode;
 
-  constructor(code: ExcelImportErrorCode, message: string) {
-    super(message);
+  constructor(
+    code: ExcelImportErrorCode,
+    readonly messageKey: ErrorMessageKey,
+    readonly messageParams?: MessageParams,
+  ) {
+    super(localizeError(DEFAULT_LOCALE, messageKey, messageParams));
     this.name = "ExcelImportError";
     this.code = code;
   }
@@ -65,13 +79,16 @@ export interface ExcelImportColumnSpec {
 export interface ParsedExcelRow {
   /** 1-based Excel row index (row 1 is header, data starts at row 2). */
   readonly rowNumber: number;
-  /** Trimmed cell text keyed by normalized header name. */
+  /** Trimmed cell text keyed by the resolved field or normalized header. */
   readonly cells: Readonly<Record<string, string>>;
 }
 
 export interface StreamReadExcelOptions {
   readonly buffer: Buffer;
   readonly requiredHeaders: readonly string[];
+  readonly headerAliases?: ReadonlyMap<string, string>;
+  readonly headerLabels?: ReadonlyMap<string, string>;
+  readonly locale?: Locale;
   readonly maxRows?: number;
   readonly maxCellChars?: number;
   readonly maxTotalChars?: number;
@@ -89,9 +106,9 @@ export interface StreamReadExcelResult {
  */
 export function normalizeExcelHeader(raw: string): string {
   return raw
+    .normalize("NFKC")
     .trim()
-    .replace(/\s*[（(]必填[)）]\s*$/u, "")
-    .replace(/\s*\*\s*$/, "")
+    .replace(/(?:\s*\((?:必填|必須|required)\)|\s*\*)+\s*$/iu, "")
     .trim();
 }
 
@@ -151,7 +168,7 @@ export function validateXlsxUploadBuffer(input: {
     maxSizeBytes,
   });
   if (!metaCheck.ok) {
-    throw new ExcelImportError(metaCheck.code, metaCheck.reason);
+    throw new ExcelImportError(metaCheck.code, metaCheck.messageKey, metaCheck.messageParams);
   }
 
   const hasZipMagic =
@@ -161,7 +178,7 @@ export function validateXlsxUploadBuffer(input: {
     input.buffer[2] === 0x03 &&
     input.buffer[3] === 0x04;
   if (!hasZipMagic) {
-    throw new ExcelImportError("INVALID_FILE", "文件内容不是有效的 .xlsx（OOXML）压缩包");
+    throw new ExcelImportError("INVALID_FILE", "errors.excelInvalidArchive");
   }
 }
 
@@ -175,10 +192,7 @@ interface ZipInspectionResult {
 
 function createZipBombSizeError(maxUncompressedBytes: number): ExcelImportError {
   const maxMb = Math.max(1, Math.round(maxUncompressedBytes / (1024 * 1024)));
-  return new ExcelImportError(
-    "ZIP_BOMB_LIMIT",
-    `工作簿解压后体积超过安全上限（${maxMb} MB），疑似 Zip Bomb，已中止解析`,
-  );
+  return new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelExpandedSizeExceeded", { maxMb });
 }
 
 /**
@@ -196,7 +210,7 @@ export function inspectZipArchiveSafety(
   const maxZipEntries = options.maxZipEntries ?? DEFAULT_MAX_IMPORT_ZIP_ENTRIES;
 
   if (buffer.byteLength < 22) {
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包结构不完整");
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelArchiveIncomplete");
   }
 
   let declaredUncompressedBytes = 0;
@@ -211,14 +225,13 @@ export function inspectZipArchiveSafety(
       filter(entry) {
         entryCount += 1;
         if (entryCount > maxZipEntries) {
-          throw new ExcelImportError(
-            "ZIP_BOMB_LIMIT",
-            `压缩包内文件数量超过安全上限（${maxZipEntries}），已拒绝解析`,
-          );
+          throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelArchiveEntriesExceeded", {
+            maxEntries: maxZipEntries,
+          });
         }
 
         if (!Number.isSafeInteger(entry.originalSize) || entry.originalSize < 0) {
-          throw new ExcelImportError("ZIP_BOMB_LIMIT", "检测到超大 ZIP64 条目，已拒绝解析");
+          throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelZip64Limit");
         }
 
         declaredUncompressedBytes += entry.originalSize;
@@ -243,7 +256,7 @@ export function inspectZipArchiveSafety(
     if (error instanceof ExcelImportError) {
       throw error;
     }
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "无法读取 Excel（ZIP）中央目录索引");
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelZipDirectoryUnreadable");
   }
 
   // Phase 2: Stream-inflate incrementally to enforce real output byte limits even when ZIP headers lie.
@@ -252,15 +265,14 @@ export function inspectZipArchiveSafety(
   const unzipper = new Unzip((file) => {
     streamedEntryCount += 1;
     if (streamedEntryCount > maxZipEntries) {
-      throw new ExcelImportError(
-        "ZIP_BOMB_LIMIT",
-        `压缩包内文件数量超过安全上限（${maxZipEntries}），已拒绝解析`,
-      );
+      throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelArchiveEntriesExceeded", {
+        maxEntries: maxZipEntries,
+      });
     }
 
     file.ondata = (err, chunk) => {
       if (err) {
-        throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包解压失败，文件可能已损坏");
+        throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelUnzipFailed");
       }
       if (chunk) {
         actualUncompressedBytes += chunk.byteLength;
@@ -283,7 +295,7 @@ export function inspectZipArchiveSafety(
     if (error instanceof ExcelImportError) {
       throw error;
     }
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "Excel 压缩包结构损坏，无法安全解压");
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelArchiveDamaged");
   }
 
   const hasOutOfOrderWorkbookEntries =
@@ -326,34 +338,47 @@ export async function readExcelRowsStream(
       for (let col = 1; col < rawValues.length; col += 1) {
         const text = extractExcelCellText(rawValues[col]);
         if (text.length > maxCellChars) {
-          throw new ExcelImportError(
-            "ZIP_BOMB_LIMIT",
-            `第 ${rowNumber} 行单元格内容超过 ${maxCellChars} 字符限制，已中止解析`,
-          );
+          throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelCellTextLimit", {
+            row: rowNumber,
+            maxChars: maxCellChars,
+          });
         }
         totalChars += text.length;
         if (totalChars > maxTotalChars) {
-          throw new ExcelImportError(
-            "ZIP_BOMB_LIMIT",
-            "工作簿解压后的文本总量超出安全上限，已中止解析",
-          );
+          throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelTextLimit");
         }
         cellsList.push(text);
       }
     }
 
     if (rowNumber === 1) {
-      headers = cellsList.map(normalizeExcelHeader);
-      const headerSet = new Set(headers.filter(Boolean));
-      const missing = options.requiredHeaders.filter((req) => !headerSet.has(req));
+      headers = cellsList.map((cell) => {
+        const header = normalizeExcelHeader(cell);
+        return options.headerAliases?.get(header.toLowerCase()) ?? header;
+      });
+      const headerSet = new Set<string>();
+      for (const header of headers) {
+        if (!header) continue;
+        if (headerSet.has(header)) {
+          throw new ExcelImportError("INVALID_HEADERS", "errors.excelHeadersDuplicate", {
+            column: options.headerLabels?.get(header) ?? header,
+          });
+        }
+        headerSet.add(header);
+      }
+      const missing = options.requiredHeaders
+        .filter((req) => !headerSet.has(req))
+        .map((req) => options.headerLabels?.get(req) ?? req);
       if (missing.length > 0) {
-        throw new ExcelImportError("MISSING_HEADERS", `导入模板缺少必需列：${missing.join("、")}`);
+        throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersMissing", {
+          columns: missing.join(options.locale === "en-US" ? ", " : "、"),
+        });
       }
       return;
     }
 
     if (headers.length === 0) {
-      throw new ExcelImportError("MISSING_HEADERS", "导入文件首行表头不能为空");
+      throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersRequired");
     }
 
     if (cellsList.every((val) => val.length === 0)) {
@@ -361,10 +386,7 @@ export async function readExcelRowsStream(
     }
 
     if (rows.length >= maxRows) {
-      throw new ExcelImportError(
-        "ROW_LIMIT_EXCEEDED",
-        `单次导入数据量超过上限（最多 ${maxRows} 行），请拆分文件后重试`,
-      );
+      throw new ExcelImportError("ROW_LIMIT_EXCEEDED", "errors.excelRowsExceeded", { maxRows });
     }
 
     const record: Record<string, string> = {};
@@ -417,10 +439,7 @@ export async function readExcelRowsStream(
       if (error instanceof ExcelImportError) {
         throw error;
       }
-      throw new ExcelImportError(
-        "MALFORMED_WORKBOOK",
-        "无法解析 Excel 文件，请确认文件未损坏且为标准 .xlsx 格式",
-      );
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
     }
 
     if (abortError) {
@@ -434,10 +453,7 @@ export async function readExcelRowsStream(
     try {
       await workbook.xlsx.load(options.buffer as unknown as ArrayBuffer);
     } catch {
-      throw new ExcelImportError(
-        "MALFORMED_WORKBOOK",
-        "无法解析 Excel 文件，请确认文件未损坏且为标准 .xlsx 格式",
-      );
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
     }
 
     const firstSheet = workbook.worksheets[0];
@@ -450,11 +466,11 @@ export async function readExcelRowsStream(
   }
 
   if (!foundWorksheet || headers.length === 0) {
-    throw new ExcelImportError("EMPTY_WORKBOOK", "Excel 工作簿中未检测到有效表头");
+    throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoHeaders");
   }
 
   if (rows.length === 0) {
-    throw new ExcelImportError("EMPTY_WORKBOOK", "Excel 文件中未包含任何待导入的数据行");
+    throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoData");
   }
 
   return { headers, rows };
@@ -470,7 +486,10 @@ export async function buildExcelImportTemplateBuffer(options: {
   readonly columns: readonly ExcelImportColumnSpec[];
   readonly dictTranslator?: ExcelDictTranslator;
   readonly extraNotes?: readonly { readonly title: string; readonly detail: string }[];
+  readonly locale?: Locale;
 }): Promise<Buffer> {
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const t = createApiTranslator(locale);
   const dictTranslator = options.dictTranslator ?? createExcelDictTranslator({});
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
@@ -511,15 +530,15 @@ export async function buildExcelImportTemplateBuffer(options: {
     cell.border = THIN_BORDER;
   });
 
-  const guideSheet = workbook.addWorksheet("填写说明", {
+  const guideSheet = workbook.addWorksheet(t("excel.instructionsSheet"), {
     views: [{ state: "frozen", ySplit: 1 }],
   });
   guideSheet.columns = [
-    { header: "列名", key: "header", width: 18 },
-    { header: "是否必填", key: "required", width: 12 },
-    { header: "字段说明", key: "description", width: 42 },
-    { header: "字典 / 可选值参考", key: "allowedValues", width: 34 },
-    { header: "填写示例", key: "example", width: 24 },
+    { header: t("excel.column"), key: "header", width: 18 },
+    { header: t("excel.required"), key: "required", width: 12 },
+    { header: t("excel.description"), key: "description", width: 42 },
+    { header: t("excel.allowedValues"), key: "allowedValues", width: 34 },
+    { header: t("excel.example"), key: "example", width: 24 },
   ];
 
   const guideHeader = guideSheet.getRow(1);
@@ -532,19 +551,19 @@ export async function buildExcelImportTemplateBuffer(options: {
   });
 
   for (const col of options.columns) {
-    const allowedLabels = col.dictCode ? dictTranslator.getAllowedLabels(col.dictCode) : [];
+    const acceptedValues = col.dictCode ? dictTranslator.getTemplateValues(col.dictCode) : [];
     const hintParts: string[] = [];
-    if (allowedLabels.length > 0) {
-      hintParts.push(`可选字典值：${allowedLabels.join(" / ")}`);
+    if (acceptedValues.length > 0) {
+      hintParts.push(t("excel.valuesHint", { values: acceptedValues.join(" · ") }));
     }
     if (col.extraHint) {
       hintParts.push(col.extraHint);
     }
     const row = guideSheet.addRow({
       header: col.header,
-      required: col.required ? "必填" : "选填",
+      required: t(col.required ? "excel.requiredValue" : "excel.optionalValue"),
       description: col.description,
-      allowedValues: hintParts.join("；") || "-",
+      allowedValues: hintParts.join(locale === "en-US" ? "; " : "；") || "-",
       example: col.example,
     });
     row.eachCell((cell) => {
@@ -593,11 +612,14 @@ export function createImportErrorReportStream(options: {
     readonly sanitizeValue?: (value: string) => string;
   }[];
   readonly failedRows: readonly FailedImportRowRecord[];
+  readonly preferences?: RegionalPreferences;
 }) {
+  const preferences = options.preferences ?? DEFAULT_REGIONAL_PREFERENCES;
+  const t = createApiTranslator(preferences.locale);
   const reportColumns: ExcelColumnDef<FailedImportRowRecord>[] = [
     {
       key: "rowNumber",
-      header: "原行号",
+      header: t("excel.originalRow"),
       width: 10,
       align: "center",
       value: (row) => row.rowNumber,
@@ -607,20 +629,21 @@ export function createImportErrorReportStream(options: {
       header: col.header,
       width: col.width ?? 18,
       value: (row) => {
-        const raw = row.cells[col.header] ?? "";
+        const raw = row.cells[col.key] ?? "";
         return col.sanitizeValue ? col.sanitizeValue(raw) : raw;
       },
     })),
     {
       key: "errorSummary",
-      header: "错误原因",
+      header: t("excel.errorReason"),
       width: 48,
       value: (row) => row.errorSummary,
     },
   ];
 
   return createExcelPassThroughStream({
-    sheetName: options.sheetName ?? "导入错误明细",
+    sheetName: options.sheetName ?? t("excel.errorReportSheet"),
+    preferences,
     columns: reportColumns,
     batches: [options.failedRows],
   });

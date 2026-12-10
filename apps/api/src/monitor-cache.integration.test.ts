@@ -106,6 +106,24 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       expect.arrayContaining(["auth", "authz", "dict", "config", "rateLimit", "idempotency"]),
     );
 
+    for (const [locale, label, description] of [
+      ["zh-CN", "认证会话", "键名与值均强制脱敏"],
+      ["en-US", "Authentication sessions", "Key names and values are masked"],
+      ["ja-JP", "認証セッション", "キー名と値はマスク"],
+    ] as const) {
+      const response = await viewer.request("/api/monitor/cache/overview", {
+        headers: { "accept-language": locale },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-language")).toBe(locale);
+      const body = (await response.json()) as { namespaces: Array<{ id: string }> };
+      expect(body.namespaces.find((namespace) => namespace.id === "auth")).toMatchObject({
+        prefix: "ba:",
+        label,
+        description: expect.stringContaining(description),
+      });
+    }
+
     // 4. Cursor-based SCAN traverses all 25 dict:type:batch_* keys without KEYS *
     const seenDictKeys = new Set<string>();
     let cursor = "0";
@@ -174,13 +192,14 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
     expect(idempBody.preview).not.toContain("top-secret");
 
     // Unmanaged foreign key and raw unencrypted ba: session keys must be rejected with 403 on inspect & delete
-    expect(
-      (
-        await admin.request(
-          `/api/monitor/cache/value?key=${encodeURIComponent("ba:raw-unencrypted-token")}`,
-        )
-      ).status,
-    ).toBe(403);
+    const rawAuthKeyRes = await admin.request(
+      `/api/monitor/cache/value?key=${encodeURIComponent("ba:raw-unencrypted-token")}`,
+      { headers: { "accept-language": "en-US" } },
+    );
+    expect(rawAuthKeyRes.status).toBe(403);
+    expect(await rawAuthKeyRes.json()).toMatchObject({
+      message: expect.stringContaining("system-issued handle"),
+    });
     expect(
       (
         await admin.request(

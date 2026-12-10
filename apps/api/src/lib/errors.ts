@@ -1,34 +1,55 @@
 import { AuthorizationGuardError } from "@workspace/db";
-import { ERROR_CODES, type ErrorCode } from "@workspace/shared";
+import {
+  ERROR_CODES,
+  type ErrorCode,
+  type MessageParams,
+  type ValidationKey,
+} from "@workspace/shared";
+import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
 import { APIError } from "better-auth/api";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
+import type errorMessages from "../i18n/messages/zh-CN/errors";
+import { createApiTranslator, getRequestPreferences } from "./i18n";
+import type { AppBindings } from "./openapi";
+
+export type ErrorMessageKey = `errors.${keyof typeof errorMessages}` | ValidationKey;
+
+export function localizeError(
+  locale: Locale,
+  key: ErrorMessageKey,
+  params?: MessageParams,
+): string {
+  return createApiTranslator(locale)(key, params);
+}
+
 export class DomainError extends Error {
-  readonly status: ContentfulStatusCode;
-  readonly code: ErrorCode;
-
-  constructor(status: ContentfulStatusCode, code: ErrorCode, message: string) {
-    super(message);
+  constructor(
+    readonly status: ContentfulStatusCode,
+    readonly code: ErrorCode,
+    readonly messageKey: ErrorMessageKey,
+    readonly messageParams?: MessageParams,
+  ) {
+    super(localizeError(DEFAULT_LOCALE, messageKey, messageParams));
     this.name = "DomainError";
-    this.status = status;
-    this.code = code;
   }
 
-  static badRequest(message: string) {
-    return new DomainError(400, ERROR_CODES.VALIDATION_ERROR, message);
+  static badRequest(key: ErrorMessageKey, params?: MessageParams) {
+    return new DomainError(400, ERROR_CODES.VALIDATION_ERROR, key, params);
   }
 
-  static forbidden(message: string) {
-    return new DomainError(403, ERROR_CODES.FORBIDDEN, message);
+  static forbidden(key: ErrorMessageKey, params?: MessageParams) {
+    return new DomainError(403, ERROR_CODES.FORBIDDEN, key, params);
   }
 
-  static notFound(message: string) {
-    return new DomainError(404, ERROR_CODES.NOT_FOUND, message);
+  static notFound(key: ErrorMessageKey, params?: MessageParams) {
+    return new DomainError(404, ERROR_CODES.NOT_FOUND, key, params);
   }
 
-  static conflict(message: string) {
-    return new DomainError(409, ERROR_CODES.CONFLICT, message);
+  static conflict(key: ErrorMessageKey, params?: MessageParams) {
+    return new DomainError(409, ERROR_CODES.CONFLICT, key, params);
   }
 }
 
@@ -36,6 +57,8 @@ export interface ResolvedHttpError {
   status: ContentfulStatusCode;
   code: ErrorCode;
   message: string;
+  messageKey: ErrorMessageKey;
+  messageParams?: MessageParams;
 }
 
 export function extractPgErrorCode(err: unknown): string | null {
@@ -54,25 +77,31 @@ export function extractPgErrorCode(err: unknown): string | null {
   return null;
 }
 
-function extractBetterAuthApiError(
-  err: unknown,
-): { status: ContentfulStatusCode; message: string } | null {
-  if (!(err instanceof APIError)) return null;
-  if (err.statusCode >= 400 && err.statusCode < 500) {
-    const body = err.body as { message?: unknown } | undefined;
-    const bodyMessage =
-      typeof body?.message === "string" && body.message.length > 0
-        ? body.message
-        : err.message.length > 0
-          ? err.message
-          : "Authentication request failed";
-    return {
-      status: err.statusCode as ContentfulStatusCode,
-      message: bodyMessage,
-    };
-  }
-  return null;
-}
+const authErrorKeys = new Map<string, ErrorMessageKey>([
+  ["INVALID_USERNAME_OR_PASSWORD", "errors.invalidCredentials"],
+  ["INVALID_EMAIL_OR_PASSWORD", "errors.invalidCredentials"],
+  ["INVALID_USERNAME", "errors.credentialsFormat"],
+  ["USERNAME_IS_TOO_SHORT", "errors.credentialsFormat"],
+  ["USERNAME_IS_TOO_LONG", "errors.credentialsFormat"],
+  ["BANNED_USER", "errors.userDisabled"],
+  ["INVALID_PASSWORD", "errors.currentPasswordInvalid"],
+  ["INVALID_TOKEN", "errors.resetTokenInvalid"],
+  ["PASSWORD_TOO_SHORT", "validation.passwordMin"],
+  ["PASSWORD_TOO_LONG", "validation.passwordMax"],
+  ["USER_NOT_FOUND", "errors.userNotFound"],
+]);
+
+const defaultErrorKeys = {
+  BAD_REQUEST: "errors.badRequest",
+  VALIDATION_ERROR: "errors.invalidInput",
+  UNAUTHORIZED: "errors.unauthorized",
+  FORBIDDEN: "errors.forbidden",
+  NOT_FOUND: "errors.notFound",
+  CONFLICT: "errors.conflict",
+  RATE_LIMITED: "errors.rateLimited",
+  INTERNAL_ERROR: "errors.internal",
+  SERVICE_UNAVAILABLE: "errors.unavailable",
+} as const satisfies Record<ErrorCode, ErrorMessageKey>;
 
 export function mapStatusToErrorCode(status: number): ErrorCode {
   switch (status) {
@@ -95,60 +124,69 @@ export function mapStatusToErrorCode(status: number): ErrorCode {
   }
 }
 
-/**
- * Single source of truth resolving any thrown error into its HTTP status, `ErrorCode`, and
- * public message — shared by `app.onError` and `auditLog` so logged status codes never drift
- * from responses sent to clients.
- */
-export function resolveHttpError(err: unknown): ResolvedHttpError {
+/** Resolves the public response and the status recorded in Audit Log from the same error. */
+export function resolveHttpError(err: unknown, locale: Locale): ResolvedHttpError {
+  const resolve = (
+    status: ContentfulStatusCode,
+    code: ErrorCode,
+    messageKey: ErrorMessageKey = defaultErrorKeys[code],
+    messageParams?: MessageParams,
+  ): ResolvedHttpError => ({
+    status,
+    code,
+    messageKey,
+    message: localizeError(locale, messageKey, messageParams),
+    messageParams,
+  });
+
   if (err instanceof DomainError) {
-    return { status: err.status, code: err.code, message: err.message };
+    return resolve(err.status, err.code, err.messageKey, err.messageParams);
   }
 
   if (err instanceof AuthorizationGuardError) {
-    const status: ContentfulStatusCode =
-      err.code === "FORBIDDEN" ? 403 : err.code === "CONFLICT" ? 409 : 400;
-    return { status, code: err.code, message: err.message };
+    const status = err.code === "FORBIDDEN" ? 403 : err.code === "CONFLICT" ? 409 : 400;
+    return resolve(status, err.code, err.messageKey as ErrorMessageKey, err.messageParams);
   }
 
   if (err instanceof HTTPException) {
-    const status: ContentfulStatusCode =
-      err.status >= 400 ? (err.status as ContentfulStatusCode) : 500;
-    return {
-      status,
-      code: mapStatusToErrorCode(status),
-      message: err.message || "Request failed",
-    };
+    const status = err.status >= 400 ? (err.status as ContentfulStatusCode) : 500;
+    return resolve(status, mapStatusToErrorCode(status));
   }
 
-  const betterAuthError = extractBetterAuthApiError(err);
-  if (betterAuthError) {
-    return {
-      status: betterAuthError.status,
-      code: mapStatusToErrorCode(betterAuthError.status),
-      message: betterAuthError.message,
-    };
+  if (err instanceof APIError && err.statusCode >= 400 && err.statusCode < 500) {
+    const status = err.statusCode as ContentfulStatusCode;
+    const key = authErrorKeys.get(err.body?.code ?? "") ?? "errors.authenticationFailed";
+    return resolve(status, mapStatusToErrorCode(status), key);
   }
 
   const pgCode = extractPgErrorCode(err);
-  if (pgCode === "23505") {
-    return {
-      status: 409,
-      code: ERROR_CODES.CONFLICT,
-      message: "资源已存在或违反唯一性约束",
-    };
-  }
-  if (pgCode === "23503") {
-    return {
-      status: 409,
-      code: ERROR_CODES.CONFLICT,
-      message: "存在关联数据约束，操作无法完成",
-    };
-  }
+  if (pgCode === "23505") return resolve(409, ERROR_CODES.CONFLICT, "errors.duplicateResource");
+  if (pgCode === "23503") return resolve(409, ERROR_CODES.CONFLICT, "errors.relatedResource");
+  return resolve(500, ERROR_CODES.INTERNAL_ERROR);
+}
 
-  return {
-    status: 500,
-    code: ERROR_CODES.INTERNAL_ERROR,
-    message: "Internal server error",
-  };
+export function jsonLocalizedError<Body extends object, Status extends ContentfulStatusCode>(
+  c: Context<AppBindings>,
+  status: Status,
+  render: (locale: Locale) => Body,
+) {
+  if (status >= 400 && status < 500) c.set("renderLocalizedError", render);
+  return c.json(render(getRequestPreferences(c).locale), status);
+}
+
+export function jsonHttpError<Status extends ContentfulStatusCode>(
+  c: Context<AppBindings>,
+  status: Status,
+  code: ErrorCode,
+  messageKey: ErrorMessageKey = defaultErrorKeys[code],
+  messageParams?: MessageParams,
+) {
+  const requestId = c.get("requestId");
+  return jsonLocalizedError(c, status, (locale) => ({
+    code,
+    message: localizeError(locale, messageKey, messageParams),
+    messageKey,
+    messageParams,
+    requestId,
+  }));
 }

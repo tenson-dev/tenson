@@ -23,6 +23,21 @@
       "types": "./src/schemas/index.ts",
       "production": "./dist/schemas/index.js",
       "default": "./src/schemas/index.ts"
+    },
+    "./i18n": {
+      "types": "./src/i18n/index.ts",
+      "production": "./dist/i18n/index.js",
+      "default": "./src/i18n/index.ts"
+    },
+    "./i18n/messages": {
+      "types": "./src/i18n/messages/index.ts",
+      "production": "./dist/i18n/messages/index.js",
+      "default": "./src/i18n/messages/index.ts"
+    },
+    "./i18n/messages/*": {
+      "types": "./src/i18n/messages/*.ts",
+      "production": "./dist/i18n/messages/*.js",
+      "default": "./src/i18n/messages/*.ts"
     }
   },
   "scripts": {

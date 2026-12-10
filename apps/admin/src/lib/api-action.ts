@@ -3,6 +3,8 @@ import { createApiClient } from "@workspace/api-client";
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { loadBrowserTranslator } from "../i18n/browser-messages";
+import { getBrowserApiHeaders } from "../i18n/preferences";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
@@ -45,7 +47,6 @@ export interface IdempotencyKeyTracker {
   }) => void;
 }
 
-const DEFAULT_NETWORK_ERROR = "无法连接服务端，请检查网络后重试";
 const GENERIC_VALIDATION_MESSAGE = "Request validation failed";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -155,6 +156,7 @@ export function createIdempotentApiClient(
 ): ApiFetchClient {
   const { fetchClient } = createApiClient({
     fetch: baseFetch,
+    getHeaders: getBrowserApiHeaders,
     ...(options?.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
   });
 
@@ -195,7 +197,7 @@ export async function executeApiAction<TData = unknown>(
     result = await run(client);
   } catch {
     idempotencyTracker.onOutcome({ ok: false, networkError: true });
-    notifyError(options.networkError ?? DEFAULT_NETWORK_ERROR);
+    notifyError(options.networkError ?? (await loadBrowserTranslator())("shell.networkError"));
     return { ok: false };
   }
 

@@ -12,9 +12,9 @@ import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 import { mergePartClassName } from "../lib/merge-part-class-name";
-
-const DEFAULT_TOGGLE_LABEL = "显示密码";
 
 export const passwordInputVariants = cva(
   [
@@ -63,7 +63,7 @@ type UiPasswordInputControlProps = ComponentProps<typeof UiPasswordInputControl>
 type UiPasswordInputToggleProps = ComponentProps<typeof UiPasswordInputToggle>;
 type PasswordInputVariantProps = VariantProps<typeof passwordInputVariants>;
 
-export interface PasswordInputOwnProps {
+export interface PasswordInputOwnProps extends UiLabelProps<"password"> {
   /**
    * Visual style variant of the password input.
    * @default "default"
@@ -91,7 +91,6 @@ export interface PasswordInputOwnProps {
   showToggle?: boolean;
   /**
    * Accessible name for the built-in visibility toggle button (`aria-pressed` communicates the current visible state).
-   * @default "显示密码"
    */
   toggleLabel?: string;
   /**
@@ -181,10 +180,13 @@ export const PasswordInput = ({
   prefix,
   showToggle = true,
   size,
-  toggleLabel = DEFAULT_TOGGLE_LABEL,
+  toggleLabel,
+  locale,
+  labels,
   variant,
   ...props
 }: PasswordInputProps) => {
+  const currentLocale = useUiLocale(locale);
   const prefixNode =
     prefix !== undefined && prefix !== null ? (
       <span
@@ -196,39 +198,41 @@ export const PasswordInput = ({
     ) : null;
 
   return (
-    <UiPasswordInput
-      aria-invalid={ariaInvalid}
-      className={mergePartClassName<PasswordInputState>(
-        passwordInputVariants({ size, variant }),
-        className,
-      )}
-      {...props}
-    >
-      {children ?? (
-        <>
-          {prefixNode}
-          <PasswordInputControl
-            aria-invalid={ariaInvalid}
-            id={inputId}
-            maxLength={maxLength}
-            minLength={minLength}
-            pattern={pattern}
-            placeholder={placeholder}
-            title={inputTitle}
-          />
-          {showToggle ? (
-            <PasswordInputToggle
-              aria-label={toggleLabel}
-              render={
-                inputId
-                  ? (toggleProps) => <button {...toggleProps} aria-controls={inputId} />
-                  : undefined
-              }
+    <UiLocaleProvider locale={currentLocale}>
+      <UiPasswordInput
+        aria-invalid={ariaInvalid}
+        className={mergePartClassName<PasswordInputState>(
+          passwordInputVariants({ size, variant }),
+          className,
+        )}
+        {...props}
+      >
+        {children ?? (
+          <>
+            {prefixNode}
+            <PasswordInputControl
+              aria-invalid={ariaInvalid}
+              id={inputId}
+              maxLength={maxLength}
+              minLength={minLength}
+              pattern={pattern}
+              placeholder={placeholder}
+              title={inputTitle}
             />
-          ) : null}
-        </>
-      )}
-    </UiPasswordInput>
+            {showToggle ? (
+              <PasswordInputToggle
+                aria-label={toggleLabel ?? labels?.toggle}
+                render={
+                  inputId
+                    ? (toggleProps) => <button {...toggleProps} aria-controls={inputId} />
+                    : undefined
+                }
+              />
+            ) : null}
+          </>
+        )}
+      </UiPasswordInput>
+    </UiLocaleProvider>
   );
 };
 PasswordInput.displayName = "PasswordInput";
@@ -246,37 +250,44 @@ export const PasswordInputControl = ({ className, ...props }: PasswordInputContr
 );
 PasswordInputControl.displayName = "PasswordInputControl";
 
-export type PasswordInputToggleProps = UiPasswordInputToggleProps;
+export type PasswordInputToggleProps = UiPasswordInputToggleProps & UiLabelProps<"password">;
 
 export const PasswordInputToggle = ({
   children,
   className,
+  locale,
+  labels,
+  "aria-label": ariaLabel,
   ...props
-}: PasswordInputToggleProps) => (
-  <UiPasswordInputToggle
-    className={mergePartClassName<PasswordInputState>(
-      [
-        "font-sans rounded-md text-muted-foreground hover:text-foreground me-1 inline-flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent bg-transparent px-2 text-xs font-medium no-underline select-none",
-        "ease-out transition-colors duration-150 motion-reduce:transition-none",
-        "not-data-disabled:not-disabled:hover:bg-muted not-data-disabled:not-disabled:active:bg-accent",
-        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-2 focus-visible:outline-transparent",
-        "data-disabled:cursor-not-allowed data-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50",
-      ].join(" "),
-      className,
-    )}
-    {...props}
-  >
-    {children ??
-      (({ visible }) => (
-        <HugeiconsIcon
-          aria-hidden="true"
-          className="size-4"
-          icon={visible ? ViewOffIcon : ViewIcon}
-          strokeWidth={2}
-        />
-      ))}
-  </UiPasswordInputToggle>
-);
+}: PasswordInputToggleProps) => {
+  const text = useUiLabels("password", { locale, labels });
+  return (
+    <UiPasswordInputToggle
+      aria-label={ariaLabel ?? text.toggle}
+      className={mergePartClassName<PasswordInputState>(
+        [
+          "font-sans rounded-md text-muted-foreground hover:text-foreground me-1 inline-flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent bg-transparent px-2 text-xs font-medium no-underline select-none",
+          "ease-out transition-colors duration-150 motion-reduce:transition-none",
+          "not-data-disabled:not-disabled:hover:bg-muted not-data-disabled:not-disabled:active:bg-accent",
+          "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-2 focus-visible:outline-transparent",
+          "data-disabled:cursor-not-allowed data-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50",
+        ].join(" "),
+        className,
+      )}
+      {...props}
+    >
+      {children ??
+        (({ visible }) => (
+          <HugeiconsIcon
+            aria-hidden="true"
+            className="size-4"
+            icon={visible ? ViewOffIcon : ViewIcon}
+            strokeWidth={2}
+          />
+        ))}
+    </UiPasswordInputToggle>
+  );
+};
 PasswordInputToggle.displayName = "PasswordInputToggle";
 
 export { createPasswordInputController } from "@ui-sdk/react/password-input";

@@ -10,6 +10,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import {
   AuditDiffSheet,
@@ -17,9 +18,11 @@ import {
 } from "../../../components/logs/audit-diff-sheet";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
+import { useAdminFormat } from "../../../lib/format";
 import {
   booleanStringFilter,
   defineTableSearch,
@@ -31,16 +34,7 @@ import {
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
 
 const statusCodeFilter = intRangeFilter(100, 599);
-const AUDIT_STATUS_CODES = [
-  { label: "200 成功", value: "200" },
-  { label: "201 创建成功", value: "201" },
-  { label: "400 参数错误", value: "400" },
-  { label: "403 拒绝访问", value: "403" },
-  { label: "404 不存在", value: "404" },
-  { label: "409 冲突", value: "409" },
-  { label: "429 限流", value: "429" },
-  { label: "500 服务异常", value: "500" },
-] as const;
+const AUDIT_STATUS_CODES = ["200", "201", "400", "403", "404", "409", "429", "500"] as const;
 
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
@@ -59,9 +53,16 @@ export const Route = createFileRoute("/_dashboard/logs/audit")({
   validateSearch: auditTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.LOG_AUDIT_LIST),
   component: AuditLogsPage,
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("operations.auditLogs") }],
+  }),
 });
 
 function AuditLogsPage() {
+  const t = useTranslations("operations");
+  const moduleLabel = useTranslations("auditModules");
+  const formatDateTime = useAdminDateTime();
+  const { formatNumber } = useAdminFormat();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, query, tableState, updateSearch } = auditTableSearch.createControls(
@@ -81,8 +82,8 @@ function AuditLogsPage() {
   const columns: DataTableColumnDefList<AuditLogItem> = [
     {
       accessorKey: "createdAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="操作时间" />,
-      meta: { label: "操作时间" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("time")} />,
+      meta: { label: t("time") },
       cell: ({ row }) => (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
@@ -91,7 +92,7 @@ function AuditLogsPage() {
     },
     {
       id: "actor",
-      header: "操作人",
+      header: t("actor"),
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
@@ -99,7 +100,7 @@ function AuditLogsPage() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium">
-                {item.userName ?? item.username ?? item.userId ?? "系统"}
+                {item.userName ?? item.username ?? item.userId ?? t("system")}
               </span>
               {item.username ? (
                 <span className="text-[11px] text-muted-foreground">@{item.username}</span>
@@ -107,8 +108,10 @@ function AuditLogsPage() {
             </div>
             {item.impersonatedBy ? (
               <DictBadge variant="warning">
-                模拟操作者：
-                {item.impersonatedByName ?? item.impersonatedByUsername ?? item.impersonatedBy}
+                {t("impersonatedBy", {
+                  name:
+                    item.impersonatedByName ?? item.impersonatedByUsername ?? item.impersonatedBy,
+                })}
               </DictBadge>
             ) : null}
           </div>
@@ -117,20 +120,20 @@ function AuditLogsPage() {
     },
     {
       accessorKey: "action",
-      header: "动作编码",
+      header: t("actionCode"),
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
             {row.original.action}
           </code>
-          {row.original.hasDiff ? <DictBadge variant="info">含 Diff</DictBadge> : null}
+          {row.original.hasDiff ? <DictBadge variant="info">{t("hasChanges")}</DictBadge> : null}
         </div>
       ),
     },
     {
       id: "request",
-      header: "请求接口",
+      header: t("endpoint"),
       enableSorting: false,
       cell: ({ row }) => (
         <div
@@ -144,8 +147,8 @@ function AuditLogsPage() {
     },
     {
       accessorKey: "statusCode",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="状态码" />,
-      meta: { label: "状态码" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("statusCode")} />,
+      meta: { label: t("statusCode") },
       cell: ({ row }) => (
         <DictBadge variant={getHttpStatusBadgeVariant(row.original.statusCode)}>
           {row.original.statusCode}
@@ -154,29 +157,29 @@ function AuditLogsPage() {
     },
     {
       accessorKey: "durationMs",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="耗时" />,
-      meta: { label: "耗时" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("duration")} />,
+      meta: { label: t("duration") },
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
-          {row.original.durationMs} ms
+          {formatNumber(row.original.durationMs, { style: "unit", unit: "millisecond" })}
         </span>
       ),
     },
     {
       accessorKey: "ip",
-      header: "来源 IP",
+      header: t("sourceIp"),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">{row.original.ip ?? "-"}</span>
       ),
     },
     createActionsColumn<AuditLogItem>({
-      header: "操作",
+      header: t("actions"),
       maxInline: 1,
       actions: [
         {
           id: "detail",
-          label: "查看详情",
+          label: t("viewDetails"),
           onSelect: (targetRow) => {
             setSelectedLogId(targetRow.original.id);
             setSheetOpen(true);
@@ -187,29 +190,32 @@ function AuditLogsPage() {
   ];
 
   return (
-    <AdminPage
-      description="只读审计系统所有写操作与敏感查看记录，支持追溯模拟登录（Impersonation）操作人归属与核心实体 Before / After Diff。"
-      title="操作审计日志"
-    >
+    <AdminPage description={t("auditDescription")} title={t("auditLogs")}>
       <ServerDataTable
         columns={columns}
         data={auditQuery.data?.items}
-        errorMessage="加载操作审计日志失败，请稍后重试。"
+        errorMessage={t("auditLogsLoadFailed")}
         filters={
           <>
             <DataTableFacetedFilter
               columnId="action"
-              options={AUDIT_ACTION_MODULES}
+              options={AUDIT_ACTION_MODULES.map(({ value }) => ({
+                value,
+                label: moduleLabel(value),
+              }))}
               selectionMode="single"
               showCounts={false}
-              title="操作模块"
+              title={t("module")}
             />
             <DataTableFacetedFilter
               columnId="statusCode"
-              options={AUDIT_STATUS_CODES}
+              options={AUDIT_STATUS_CODES.map((value) => ({
+                value,
+                label: t(`httpStatus${value}`),
+              }))}
               selectionMode="single"
               showCounts={false}
-              title="状态码"
+              title={t("statusCode")}
             />
             <label
               className="inline-flex h-8 items-center gap-2 text-xs"
@@ -222,7 +228,7 @@ function AuditLogsPage() {
                   updateSearch({ page: 1, impersonatedOnly: checked === true ? "true" : undefined })
                 }
               />
-              仅看模拟登录
+              {t("impersonationOnly")}
             </label>
             <LogDateRangeFilter
               endAt={search.endAt}
@@ -235,8 +241,8 @@ function AuditLogsPage() {
         isError={auditQuery.isError}
         loading={auditQuery.isPending}
         onRetry={() => void auditQuery.refetch()}
-        searchAriaLabel="搜索操作人、动作编码、路径或 IP"
-        searchPlaceholder="搜索操作人、动作、路径或 IP…"
+        searchAriaLabel={t("auditSearchLabel")}
+        searchPlaceholder={t("auditSearchPlaceholder")}
         tableState={tableState}
         total={auditQuery.data?.total}
       />

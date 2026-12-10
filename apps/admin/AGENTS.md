@@ -10,6 +10,13 @@
 - **原语优先**：生产 `apps/admin/src` 中的表单与表格统一使用 `@workspace/ui` 原语（原生表单/表格标签已在 `oxlint.config.ts` 中由 `react/forbid-elements` 硬禁）；组件选型、圆角阶梯、必填 `*` 标识、`ScrollArea`、日期范围、表格操作列与无障碍约定以 `packages/ui/AGENTS.md`「消费端使用规范」为准。
 - **业务文案去技术实现化**：面向业务操作者的表单标签、说明、提示与弹窗文案不暴露底层加密算法（如 `AES-256-GCM`）、存储引擎/扩展（如 `PostgreSQL`、`ltree`、`Redis`）、队列/推送协议（如 `BullMQ`、`SSE`）或内部缓存 Key（如 `dict:type:*`）；仅在本身面向运维的监控页面（如缓存监控、健康检查状态）或行业标准输入格式（如 `Cron 表达式`）中保留对应技术名词。
 
+## 国际化与时间展示
+
+- 可见业务文案使用 `useTranslations`，路由 `head()` 使用 `createAdminTranslator`。按模块在 `src/i18n/messages/<Locale>/` 维护三语词条与各自的 `index.ts`，共享词条只导入对应语种的入口。
+- 表单规则用 `validationMessage` 声明结构化问题，由 `FormFieldError` 按当前语种展示。使用 `DictTag`、`DictSelect` 与 `DataTableDictionaryFilter` 根据当前 **Locale** 投影字典译文。
+- 用 `useAdminDateTime`、`useAdminFormat` 展示日期、数字、时长和文件大小。日期筛选复用 `LogDateRangeFilter`，按有效 **Time Zone** 换算自然日的 UTC 起止点。
+- 由 `AdminPreferencesProvider` 处理词条热切换、Cookie 及账户偏好。普通 **Session** 通过 `PATCH /api/me/preferences` 局部更新，**Impersonation** 中只更新操作者的 Cookie。SSR 与客户端首帧使用相同的地区偏好。
+
 ## 共享抽象复用清单（先复用再新建）
 
 - **单栈生态选型（禁止同类库并存）**：表单统一使用 `@tanstack/react-form` + `zod`（搭配 `src/lib/form.ts`）；轻提示统一使用 `@workspace/ui/components/toast`（`oxlint` 已硬禁 `sonner`）；日期格式化统一使用 `date-fns`；图表统一使用 `@workspace/ui/blocks/chart`（ECharts，`oxlint` 已硬禁 `recharts`）；SSE 订阅使用 `@microsoft/fetch-event-source`；Turnstile 使用 `@marsidev/react-turnstile`；路由激活态使用 TanStack Router `activeProps`；全局快捷键使用 `@ui-sdk/react/shortcuts`。

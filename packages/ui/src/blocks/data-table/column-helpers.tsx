@@ -25,6 +25,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../../components/dropdown-menu";
+import { uiLanguage, useUiLocale } from "../../lib/locale";
 import { useDataTable, useOptionalDataTable } from "./context";
 import {
   isDataTableToolColumn,
@@ -691,6 +692,7 @@ export interface DataTableRowActionsProps<
    * Accessible label for the overflow menu trigger button (defaults to `labels.rowActions`).
    */
   triggerLabel?: string;
+  locale?: string;
   /**
    * Horizontal alignment of the overflow menu relative to its trigger.
    * @default "end"
@@ -798,12 +800,14 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
   align = "end",
   className,
   emptyContent,
+  locale,
   maxInline = 0,
   row,
   triggerLabel,
 }: DataTableRowActionsProps<TData, TRow>) => {
   const dataTable = useOptionalDataTable<TData>();
-  const labels = dataTable?.labels ?? DATA_TABLE_LABELS.zh;
+  const language = uiLanguage(useUiLocale(locale));
+  const labels = dataTable?.labels ?? DATA_TABLE_LABELS[language];
   const { inlineItems, menuEntries } = partitionRowActions(actions, row, Math.max(0, maxInline));
 
   if (inlineItems.length === 0 && menuEntries.length === 0) {

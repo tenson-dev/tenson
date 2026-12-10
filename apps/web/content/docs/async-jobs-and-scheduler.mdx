@@ -32,6 +32,8 @@ status: new
 
 ## 后台管理界面（`/monitor/jobs` 与 `/monitor/job-logs`）
 
+Cron 输入旁标明 UTC 调度基准，下次执行时间、未来五次执行预览及 **Job Log** 时间戳按当前 **User** 的 **Time Zone** 显示。
+
 - **定时任务（`/monitor/jobs`）**：严格基于 `@workspace/ui` 原语构建，支持按关键字、分组、调度状态与白名单处理器筛选分页查看参数载荷与下次触发时间；提供新增/编辑弹窗（白名单处理器下拉、常用 Cron 表达式预设与防抖触发预览、JSON 参数模板填充、重试与超时配置）、一键暂停/恢复、手工「立即执行一次」（`POST /api/monitor/jobs/{id}/run`）与「查看日志」联动跳转。
 - **任务日志（`/monitor/job-logs`）**：基于 `sys_job_logs`（按 `(job_id, started_at)` 建立索引，状态复用既有 `sys_job_status` **Dictionary**）提供按任务、字典状态、触发方式（定时/手动）与日期区间筛选检索，并支持在详情抽屉查看完整输出摘要与脱敏错误堆栈。
 
@@ -44,7 +46,7 @@ status: new
 
 - **统一邮件通知端口（`apps/api/src/lib/mail.ts`）**：支持通过 `MAIL_PROVIDER` 环境变量在 `none`（默认降级日志）、`resend`（Resend）与 `smtp`（Nodemailer SMTP）间无缝切换，并透传超时控制 `AbortSignal` 至 Resend 请求及 SMTP 传输层，防止外部通道悬挂阻塞告警流程。
 - **零阻断优雅降级**：当 `MAIL_PROVIDER=none`、缺少必要凭据（`MAIL_FROM` / `RESEND_API_KEY` / `SMTP_HOST`）或未配置 `JOB_ALERT_EMAIL_TO` 时，自动降级为结构化告警日志输出，绝不阻断服务启动或任务消费。
-- **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警（中间重试静默）；告警正文自动经 `@workspace/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
+- **重试耗尽单次告警（`apps/api/src/modules/jobs/alerts.ts`）**：仅当 **Scheduled Job** 耗尽全部 `retry_attempts` 并进入最终失败态时触发单次告警（中间重试静默）；告警邮件按部署的 `APP_DEFAULT_LOCALE` 与 `APP_DEFAULT_TIMEZONE` 渲染，正文经 `@workspace/shared` 的 `redactSensitiveText` 脱敏并截断，且邮件发送异常被安全隔离，不影响 Worker 与 `sys_job_logs` 落盘。
 
 ## Super Admin 专属 `@bull-board/hono` 队列看板
 

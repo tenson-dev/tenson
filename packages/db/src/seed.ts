@@ -5,11 +5,13 @@ import {
   DICT_TAG_VARIANTS,
   type DictTagVariant,
   EXPORT_RETENTION_CONFIG_KEY,
+  LOG_CLEANUP_BUILTIN_KEY,
   LOG_RETENTION_CONFIGS,
   PERMISSION_CATALOG,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
+import { ENTITY_TRANSLATION_LOCALES, type EntityTranslationLocale } from "@workspace/shared/i18n";
 import { eq, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
@@ -19,6 +21,7 @@ import { sysDepartments, type DepartmentRow } from "./schema/departments";
 import { sysDictData, sysDictTypes } from "./schema/dictionaries";
 import { sysJobs } from "./schema/jobs";
 import { sysPermissions, sysRoles, type RoleRow } from "./schema/rbac";
+import { sysTranslations } from "./schema/translations";
 
 export interface SeedRbacCoreResult {
   rootDepartment: DepartmentRow;
@@ -29,12 +32,30 @@ export interface SeedRbacCoreResult {
   seededJobCount: number;
 }
 
+type SeedTranslations = Record<EntityTranslationLocale, string>;
+
+function toSeedTranslations(
+  entityType: "dict_type" | "dict_item",
+  id: number,
+  field: "name" | "label",
+  translations: SeedTranslations,
+): (typeof sysTranslations.$inferInsert)[] {
+  return ENTITY_TRANSLATION_LOCALES.map((locale) => ({
+    entityType,
+    entityId: String(id),
+    locale,
+    translations: { [field]: translations[locale] },
+  }));
+}
+
 interface DefaultDictionarySeed {
   code: string;
   name: string;
+  translations: SeedTranslations;
   remark: string;
   items: ReadonlyArray<{
     label: string;
+    translations: SeedTranslations;
     value: string;
     tagVariant: DictTagVariant;
     sortOrder: number;
@@ -46,25 +67,12 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
   {
     code: DICT_CODES.COMMON_STATUS,
     name: "通用状态",
+    translations: { "en-US": "General status", "ja-JP": "共通ステータス" },
     remark: "用于部门、角色、字典等资源的通用启停状态",
     items: [
       {
         label: "启用",
-        value: "active",
-        tagVariant: DICT_TAG_VARIANTS.SUCCESS,
-        sortOrder: 10,
-        isDefault: true,
-      },
-      { label: "停用", value: "disabled", tagVariant: DICT_TAG_VARIANTS.WARNING, sortOrder: 20 },
-    ],
-  },
-  {
-    code: DICT_CODES.USER_STATUS,
-    name: "用户状态",
-    remark: "用于后台用户启用与封禁停用状态展示",
-    items: [
-      {
-        label: "正常",
+        translations: { "en-US": "Enabled", "ja-JP": "有効" },
         value: "active",
         tagVariant: DICT_TAG_VARIANTS.SUCCESS,
         sortOrder: 10,
@@ -72,6 +80,30 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
       },
       {
         label: "停用",
+        translations: { "en-US": "Disabled", "ja-JP": "無効" },
+        value: "disabled",
+        tagVariant: DICT_TAG_VARIANTS.WARNING,
+        sortOrder: 20,
+      },
+    ],
+  },
+  {
+    code: DICT_CODES.USER_STATUS,
+    name: "用户状态",
+    translations: { "en-US": "User status", "ja-JP": "ユーザーステータス" },
+    remark: "用于后台用户启用与封禁停用状态展示",
+    items: [
+      {
+        label: "正常",
+        translations: { "en-US": "Active", "ja-JP": "有効" },
+        value: "active",
+        tagVariant: DICT_TAG_VARIANTS.SUCCESS,
+        sortOrder: 10,
+        isDefault: true,
+      },
+      {
+        label: "停用",
+        translations: { "en-US": "Disabled", "ja-JP": "無効" },
         value: "disabled",
         tagVariant: DICT_TAG_VARIANTS.DESTRUCTIVE,
         sortOrder: 20,
@@ -81,10 +113,12 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
   {
     code: DICT_CODES.NOTICE_TYPE,
     name: "公告类型",
+    translations: { "en-US": "Notice type", "ja-JP": "お知らせの種類" },
     remark: "区分日常工作通知与正式系统公告",
     items: [
       {
         label: "通知",
+        translations: { "en-US": "Notification", "ja-JP": "通知" },
         value: "notice",
         tagVariant: DICT_TAG_VARIANTS.INFO,
         sortOrder: 10,
@@ -92,6 +126,7 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
       },
       {
         label: "公告",
+        translations: { "en-US": "Announcement", "ja-JP": "お知らせ" },
         value: "announcement",
         tagVariant: DICT_TAG_VARIANTS.WARNING,
         sortOrder: 20,
@@ -101,18 +136,33 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
   {
     code: DICT_CODES.JOB_STATUS,
     name: "任务状态",
+    translations: { "en-US": "Job status", "ja-JP": "ジョブステータス" },
     remark: "用于定时任务与异步导出任务的执行状态",
     items: [
       {
         label: "等待中",
+        translations: { "en-US": "Pending", "ja-JP": "待機中" },
         value: "pending",
         tagVariant: DICT_TAG_VARIANTS.SECONDARY,
         sortOrder: 10,
       },
-      { label: "执行中", value: "running", tagVariant: DICT_TAG_VARIANTS.INFO, sortOrder: 20 },
-      { label: "成功", value: "success", tagVariant: DICT_TAG_VARIANTS.SUCCESS, sortOrder: 30 },
+      {
+        label: "执行中",
+        translations: { "en-US": "Running", "ja-JP": "実行中" },
+        value: "running",
+        tagVariant: DICT_TAG_VARIANTS.INFO,
+        sortOrder: 20,
+      },
+      {
+        label: "成功",
+        translations: { "en-US": "Succeeded", "ja-JP": "成功" },
+        value: "success",
+        tagVariant: DICT_TAG_VARIANTS.SUCCESS,
+        sortOrder: 30,
+      },
       {
         label: "失败",
+        translations: { "en-US": "Failed", "ja-JP": "失敗" },
         value: "failed",
         tagVariant: DICT_TAG_VARIANTS.DESTRUCTIVE,
         sortOrder: 40,
@@ -122,11 +172,19 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
   {
     code: DICT_CODES.LOGIN_STATUS,
     name: "登录结果",
+    translations: { "en-US": "Sign-in result", "ja-JP": "ログイン結果" },
     remark: "用于登录日志成功与失败结果标识",
     items: [
-      { label: "成功", value: "success", tagVariant: DICT_TAG_VARIANTS.SUCCESS, sortOrder: 10 },
+      {
+        label: "成功",
+        translations: { "en-US": "Succeeded", "ja-JP": "成功" },
+        value: "success",
+        tagVariant: DICT_TAG_VARIANTS.SUCCESS,
+        sortOrder: 10,
+      },
       {
         label: "失败",
+        translations: { "en-US": "Failed", "ja-JP": "失敗" },
         value: "failure",
         tagVariant: DICT_TAG_VARIANTS.DESTRUCTIVE,
         sortOrder: 20,
@@ -195,6 +253,7 @@ const DEFAULT_SCHEDULED_JOBS = [
   },
   {
     ...BUILTIN_LOG_CLEANUP_JOB,
+    builtinKey: LOG_CLEANUP_BUILTIN_KEY,
     cronExpression: "0 4 * * *",
     payload: { dryRun: false },
     status: SCHEDULED_JOB_STATUSES.ENABLED,
@@ -336,6 +395,32 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
             target: [sysDictData.dictTypeId, sysDictData.value],
           });
       }
+
+      // Existing Dictionary writes lock this row before editing or removing its Dictionary Items.
+      const [dictType] = await tx
+        .select({ id: sysDictTypes.id })
+        .from(sysDictTypes)
+        .where(eq(sysDictTypes.code, dict.code))
+        .for("update");
+      if (!dictType) continue;
+
+      const existingItems = await tx
+        .select({ id: sysDictData.id, value: sysDictData.value })
+        .from(sysDictData)
+        .where(eq(sysDictData.dictTypeId, dictType.id));
+      const seedItems = new Map(dict.items.map((item) => [item.value, item.translations]));
+      const translations = toSeedTranslations("dict_type", dictType.id, "name", dict.translations);
+      for (const item of existingItems) {
+        const labels = seedItems.get(item.value);
+        if (labels) translations.push(...toSeedTranslations("dict_item", item.id, "label", labels));
+      }
+
+      await tx
+        .insert(sysTranslations)
+        .values(translations)
+        .onConflictDoNothing({
+          target: [sysTranslations.entityType, sysTranslations.entityId, sysTranslations.locale],
+        });
     }
 
     // 5. Ensure built-in System Configs exist (preserve admin edits via onConflictDoNothing)
@@ -360,6 +445,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
           name: job.name,
           jobGroup: job.jobGroup,
           handlerKey: job.handlerKey,
+          builtinKey: "builtinKey" in job ? job.builtinKey : null,
           cronExpression: job.cronExpression,
           payload: job.payload,
           status: job.status,
@@ -368,7 +454,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
           remark: job.remark,
         })),
       )
-      .onConflictDoNothing({ target: [sysJobs.jobGroup, sysJobs.name] });
+      .onConflictDoNothing();
 
     return {
       rootDepartment,

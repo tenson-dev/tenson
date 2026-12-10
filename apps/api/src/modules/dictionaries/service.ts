@@ -1,5 +1,6 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import type { DictTagVariant } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -9,27 +10,39 @@ import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
+  applyTranslations,
+  deleteByEntity,
+  effectiveEntityTranslation,
+  getTranslationLabels,
+  listEntityTranslations,
+  matchesEntityTranslation,
+  upsertEntityTranslations,
+} from "../translations/service";
+import {
   type DictDataItemDto,
   type DictPublicItemDto,
   dictPublicItemSchema,
+  type DictTranslations,
   type DictTypeItemDto,
 } from "./schema";
 
-function toDictTypeAuditSnapshot(row: schema.DictTypeRow) {
+function toDictTypeAuditSnapshot(row: schema.DictTypeRow, translations: DictTranslations) {
   return {
     id: row.id,
     code: row.code,
     name: row.name,
+    translations,
     status: row.status,
     remark: row.remark,
   };
 }
 
-function toDictItemAuditSnapshot(row: schema.DictItemRow) {
+function toDictItemAuditSnapshot(row: schema.DictItemRow, translations: DictTranslations) {
   return {
     id: row.id,
     dictTypeId: row.dictTypeId,
     label: row.label,
+    translations,
     value: row.value,
     tagVariant: row.tagVariant,
     sortOrder: row.sortOrder,
@@ -43,30 +56,36 @@ export const DICT_CACHE_PREFIX = REDIS_KEY_PREFIXES.dict;
 const DICT_CACHE_TTL_SECONDS = 3600;
 const DICT_DISABLED_CACHE_TTL_SECONDS = 300;
 const DICT_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
-const dictPublicItemArraySchema = z.array(dictPublicItemSchema);
+type CachedDictItem = Omit<DictPublicItemDto, "label">;
+const cachedDictItemsSchema = z.array(dictPublicItemSchema.omit({ label: true }));
 
 export function dictTypeCacheKey(code: string): string {
   return `${DICT_CACHE_PREFIX}${code.trim().toLowerCase()}`;
 }
 
-function toDictItemDto(row: schema.DictItemRow): DictDataItemDto {
+function toDictTypeDto(
+  row: schema.DictTypeRow,
+  translations: DictTranslations,
+  itemCount: number,
+): DictTypeItemDto {
   return {
-    id: row.id,
-    dictTypeId: row.dictTypeId,
-    label: row.label,
-    value: row.value,
-    tagVariant: row.tagVariant,
-    sortOrder: row.sortOrder,
-    isDefault: row.isDefault,
-    status: row.status,
-    remark: row.remark,
+    ...toDictTypeAuditSnapshot(row, translations),
+    itemCount,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-function isValidPublicItemArray(value: unknown): value is DictPublicItemDto[] {
-  return dictPublicItemArraySchema.safeParse(value).success;
+function toDictItemDto(row: schema.DictItemRow, translations: DictTranslations): DictDataItemDto {
+  return {
+    ...toDictItemAuditSnapshot(row, translations),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function isValidCachedDictItems(value: unknown): value is CachedDictItem[] {
+  return cachedDictItemsSchema.safeParse(value).success;
 }
 
 export interface ListDictTypesInput {
@@ -82,12 +101,14 @@ export interface CreateDictTypeInput {
   code: string;
   name: string;
   status: "active" | "disabled";
+  translations?: DictTranslations;
   remark?: string | null;
 }
 
 export interface UpdateDictTypeInput {
   name?: string;
   status?: "active" | "disabled";
+  translations?: DictTranslations;
   remark?: string | null;
 }
 
@@ -98,6 +119,7 @@ export interface CreateDictItemInput {
   sortOrder: number;
   isDefault: boolean;
   status: "active" | "disabled";
+  translations?: DictTranslations;
   remark?: string | null;
 }
 
@@ -108,16 +130,17 @@ export interface UpdateDictItemInput {
   sortOrder?: number;
   isDefault?: boolean;
   status?: "active" | "disabled";
+  translations?: DictTranslations;
   remark?: string | null;
 }
 
 export function createDictionaryService(db: Database, redis: Redis) {
-  const dictCache = createRedisJsonCache<DictPublicItemDto[]>({
+  const dictCache = createRedisJsonCache<CachedDictItem[]>({
     redis,
     prefix: DICT_CACHE_PREFIX,
     defaultTtlSeconds: DICT_CACHE_TTL_SECONDS,
     normalizeId: (code) => code.trim().toLowerCase(),
-    isValid: isValidPublicItemArray,
+    isValid: isValidCachedDictItems,
     label: "dictionaries",
   });
 
@@ -128,35 +151,32 @@ export function createDictionaryService(db: Database, redis: Redis) {
   async function hydrateDictTypes(rows: schema.DictTypeRow[]): Promise<DictTypeItemDto[]> {
     if (rows.length === 0) return [];
     const typeIds = rows.map((row) => row.id);
-    const counts = await db
-      .select({
-        dictTypeId: schema.sysDictData.dictTypeId,
-        itemCount: count(schema.sysDictData.id),
-      })
-      .from(schema.sysDictData)
-      .where(inArray(schema.sysDictData.dictTypeId, typeIds))
-      .groupBy(schema.sysDictData.dictTypeId);
+    const [counts, translations] = await Promise.all([
+      db
+        .select({
+          dictTypeId: schema.sysDictData.dictTypeId,
+          itemCount: count(schema.sysDictData.id),
+        })
+        .from(schema.sysDictData)
+        .where(inArray(schema.sysDictData.dictTypeId, typeIds))
+        .groupBy(schema.sysDictData.dictTypeId),
+      listEntityTranslations(db, "dict_type", typeIds),
+    ]);
 
-    const countByType = new Map<number, number>();
-    for (const row of counts) {
-      countByType.set(row.dictTypeId, Number(row.itemCount));
-    }
-
-    return rows.map((row) => ({
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      status: row.status,
-      remark: row.remark,
-      itemCount: countByType.get(row.id) ?? 0,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    }));
+    const countByType = new Map(counts.map((row) => [row.dictTypeId, row.itemCount]));
+    return rows.map((row) =>
+      toDictTypeDto(
+        row,
+        getTranslationLabels(translations.get(String(row.id)), "name"),
+        countByType.get(row.id) ?? 0,
+      ),
+    );
   }
 
   return {
     async getActiveItemsByCode(
       rawCode: string,
+      locale: Locale,
     ): Promise<{ code: string; items: DictPublicItemDto[] }> {
       const code = rawCode.trim().toLowerCase();
       if (!DICT_CODE_PATTERN.test(code)) {
@@ -181,6 +201,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
 
         const rows = await db
           .select({
+            id: schema.sysDictData.id,
             label: schema.sysDictData.label,
             value: schema.sysDictData.value,
             tagVariant: schema.sysDictData.tagVariant,
@@ -196,18 +217,34 @@ export function createDictionaryService(db: Database, redis: Redis) {
           )
           .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
 
-        return { value: rows };
+        const translations = await listEntityTranslations(
+          db,
+          "dict_item",
+          rows.map((row) => row.id),
+        );
+        return {
+          value: rows.map(({ id, label, ...item }) => ({
+            ...item,
+            labels: applyTranslations(label, translations.get(String(id)), "label"),
+          })),
+        };
       });
 
-      return { code, items };
+      // The cache is shared by all Locales and stores the full labels map.
+      return { code, items: items.map((item) => ({ ...item, label: item.labels[locale] })) };
     },
 
-    async listTypes(input: ListDictTypesInput) {
+    async listTypes(input: ListDictTypesInput, locale: Locale) {
+      const { sysDictTypes } = schema;
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {
         const pattern = toContainsLikePattern(input.keyword);
         conditions.push(
-          or(ilike(schema.sysDictTypes.name, pattern), ilike(schema.sysDictTypes.code, pattern)),
+          or(
+            ilike(sysDictTypes.name, pattern),
+            ilike(sysDictTypes.code, pattern),
+            matchesEntityTranslation(db, "dict_type", sysDictTypes.id, "name", input.keyword),
+          ),
         );
       }
       if (input.status) {
@@ -215,14 +252,23 @@ export function createDictionaryService(db: Database, redis: Redis) {
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const sortColumns = {
+        createdAt: sysDictTypes.createdAt,
+        name: sysDictTypes.name,
+        code: sysDictTypes.code,
+        id: sysDictTypes.id,
+      };
       const sortColumn =
-        input.sortBy === "createdAt"
-          ? schema.sysDictTypes.createdAt
-          : input.sortBy === "name"
-            ? schema.sysDictTypes.name
-            : input.sortBy === "code"
-              ? schema.sysDictTypes.code
-              : schema.sysDictTypes.id;
+        input.sortBy === "name"
+          ? effectiveEntityTranslation(
+              db,
+              "dict_type",
+              sysDictTypes.id,
+              "name",
+              locale,
+              sysDictTypes.name,
+            )
+          : sortColumns[input.sortBy];
       const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
 
       const [totalResult, rows] = await Promise.all([
@@ -253,40 +299,42 @@ export function createDictionaryService(db: Database, redis: Redis) {
         .limit(1);
 
       if (existing) {
-        throw DomainError.conflict(`字典编码「${normalizedCode}」已存在`);
+        throw DomainError.conflict("errors.dictionaryCodeExists", { code: normalizedCode });
       }
 
-      const [created] = await db
-        .insert(schema.sysDictTypes)
-        .values({
-          code: normalizedCode,
-          name: input.name.trim(),
-          status: input.status,
-          remark: input.remark?.trim() || null,
-        })
-        .returning();
+      const { created, translations } = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(schema.sysDictTypes)
+          .values({
+            code: normalizedCode,
+            name: input.name.trim(),
+            status: input.status,
+            remark: input.remark?.trim() || null,
+          })
+          .returning();
 
-      if (!created) {
-        throw new Error("Failed to insert dictionary type");
-      }
+        if (!created) {
+          throw new Error("Failed to insert dictionary type");
+        }
 
-      recordAuditDiff({ before: null, after: toDictTypeAuditSnapshot(created) });
+        const { after } = await upsertEntityTranslations(
+          tx,
+          "dict_type",
+          created.id,
+          input.translations,
+          "name",
+        );
+        return { created, translations: after };
+      });
+
+      recordAuditDiff({ before: null, after: toDictTypeAuditSnapshot(created, translations) });
       await invalidateCode(created.code);
-      return {
-        id: created.id,
-        code: created.code,
-        name: created.name,
-        status: created.status,
-        remark: created.remark,
-        itemCount: 0,
-        createdAt: created.createdAt.toISOString(),
-        updatedAt: created.updatedAt.toISOString(),
-      };
+      return toDictTypeDto(created, translations, 0);
     },
 
     async updateType(id: number, input: UpdateDictTypeInput): Promise<DictTypeItemDto> {
       let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
-      const updated = await db.transaction(async (tx) => {
+      const { saved, translations, itemCount } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
           .from(schema.sysDictTypes)
@@ -295,10 +343,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
-
-        beforeSnapshot = toDictTypeAuditSnapshot(locked);
 
         const [saved] = await tx
           .update(schema.sysDictTypes)
@@ -312,15 +358,29 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
-        return saved;
+        const translations = await upsertEntityTranslations(
+          tx,
+          "dict_type",
+          locked.id,
+          input.translations,
+          "name",
+        );
+        beforeSnapshot = toDictTypeAuditSnapshot(locked, translations.before);
+        const [counts] = await tx
+          .select({ itemCount: count() })
+          .from(schema.sysDictData)
+          .where(eq(schema.sysDictData.dictTypeId, saved.id));
+        return { saved, translations: translations.after, itemCount: counts?.itemCount ?? 0 };
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: toDictTypeAuditSnapshot(updated) });
-      await invalidateCode(updated.code);
-      const hydrated = await hydrateDictTypes([updated]);
-      return hydrated[0]!;
+      recordAuditDiff({
+        before: beforeSnapshot,
+        after: toDictTypeAuditSnapshot(saved, translations),
+      });
+      await invalidateCode(saved.code);
+      return toDictTypeDto(saved, translations, itemCount);
     },
 
     async removeType(id: number): Promise<{ deleted: true; id: number }> {
@@ -334,7 +394,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const [child] = await tx
@@ -344,10 +404,15 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (child) {
-          throw DomainError.conflict("该字典下仍存在字典项，请先删除全部字典项后再删除");
+          throw DomainError.conflict("errors.dictionaryNotEmpty");
         }
 
-        beforeSnapshot = toDictTypeAuditSnapshot(locked);
+        const translations = await listEntityTranslations(tx, "dict_type", [locked.id]);
+        beforeSnapshot = toDictTypeAuditSnapshot(
+          locked,
+          getTranslationLabels(translations.get(String(locked.id)), "name"),
+        );
+        await deleteByEntity(tx, "dict_type", locked.id);
         await tx.delete(schema.sysDictTypes).where(eq(schema.sysDictTypes.id, locked.id));
         return locked.code;
       });
@@ -371,7 +436,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         .limit(1);
 
       if (!dictType) {
-        throw DomainError.notFound("字典不存在");
+        throw DomainError.notFound("errors.dictionaryNotFound");
       }
 
       const rows = await db
@@ -380,7 +445,14 @@ export function createDictionaryService(db: Database, redis: Redis) {
         .where(eq(schema.sysDictData.dictTypeId, dictTypeId))
         .orderBy(asc(schema.sysDictData.sortOrder), asc(schema.sysDictData.id));
 
-      return rows.map(toDictItemDto);
+      const translations = await listEntityTranslations(
+        db,
+        "dict_item",
+        rows.map((row) => row.id),
+      );
+      return rows.map((row) =>
+        toDictItemDto(row, getTranslationLabels(translations.get(String(row.id)), "label")),
+      );
     },
 
     async createItem(dictTypeId: number, input: CreateDictItemInput): Promise<DictDataItemDto> {
@@ -393,7 +465,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!parent) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const normalizedValue = input.value.trim();
@@ -409,7 +481,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (duplicate) {
-          throw DomainError.conflict(`字典值「${normalizedValue}」在当前字典下已存在`);
+          throw DomainError.conflict("errors.dictionaryValueExists", { value: normalizedValue });
         }
 
         if (input.isDefault) {
@@ -442,16 +514,23 @@ export function createDictionaryService(db: Database, redis: Redis) {
           throw new Error("Failed to insert dictionary item");
         }
 
-        return { code: parent.code, item: inserted };
+        const { after } = await upsertEntityTranslations(
+          tx,
+          "dict_item",
+          inserted.id,
+          input.translations,
+          "label",
+        );
+        return { code: parent.code, item: inserted, translations: after };
       });
 
       recordAuditDiff({
         before: null,
-        after: toDictItemAuditSnapshot(result.item),
+        after: toDictItemAuditSnapshot(result.item, result.translations),
         meta: { dictCode: result.code },
       });
       await invalidateCode(result.code);
-      return toDictItemDto(result.item);
+      return toDictItemDto(result.item, result.translations);
     },
 
     async updateItem(
@@ -469,7 +548,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!parent) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const [lockedItem] = await tx
@@ -482,10 +561,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!lockedItem) {
-          throw DomainError.notFound("字典项不存在");
+          throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
-
-        beforeSnapshot = toDictItemAuditSnapshot(lockedItem);
 
         const normalizedValue = input.value !== undefined ? input.value.trim() : undefined;
         if (normalizedValue !== undefined && normalizedValue !== lockedItem.value) {
@@ -500,7 +577,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
             )
             .limit(1);
           if (duplicate && duplicate.id !== lockedItem.id) {
-            throw DomainError.conflict(`字典值「${normalizedValue}」在当前字典下已存在`);
+            throw DomainError.conflict("errors.dictionaryValueExists", { value: normalizedValue });
           }
         }
 
@@ -533,19 +610,27 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("字典项不存在");
+          throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
-        return { code: parent.code, item: saved };
+        const translations = await upsertEntityTranslations(
+          tx,
+          "dict_item",
+          lockedItem.id,
+          input.translations,
+          "label",
+        );
+        beforeSnapshot = toDictItemAuditSnapshot(lockedItem, translations.before);
+        return { code: parent.code, item: saved, translations: translations.after };
       });
 
       recordAuditDiff({
         before: beforeSnapshot,
-        after: toDictItemAuditSnapshot(result.item),
+        after: toDictItemAuditSnapshot(result.item, result.translations),
         meta: { dictCode: result.code },
       });
       await invalidateCode(result.code);
-      return toDictItemDto(result.item);
+      return toDictItemDto(result.item, result.translations);
     },
 
     async removeItem(dictTypeId: number, itemId: number): Promise<{ deleted: true; id: number }> {
@@ -559,7 +644,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!parent) {
-          throw DomainError.notFound("字典不存在");
+          throw DomainError.notFound("errors.dictionaryNotFound");
         }
 
         const deleted = await tx
@@ -570,10 +655,15 @@ export function createDictionaryService(db: Database, redis: Redis) {
           .returning();
 
         if (deleted.length === 0 || !deleted[0]) {
-          throw DomainError.notFound("字典项不存在");
+          throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
-        beforeSnapshot = toDictItemAuditSnapshot(deleted[0]);
+        const translations = await listEntityTranslations(tx, "dict_item", [itemId]);
+        beforeSnapshot = toDictItemAuditSnapshot(
+          deleted[0],
+          getTranslationLabels(translations.get(String(itemId)), "label"),
+        );
+        await deleteByEntity(tx, "dict_item", itemId);
         return parent.code;
       });
 

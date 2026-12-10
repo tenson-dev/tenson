@@ -1,10 +1,12 @@
 import { type Database, schema } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { APIError } from "better-auth/api";
 import { and, eq, gt, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import { passwordResetPreferences } from "./engine";
 import type { AuthInstance } from "./engine";
 import { toCurrentSessionDto } from "./schema";
 
@@ -19,12 +21,12 @@ interface LoginAttempt {
 function toSignInError(error: APIError): DomainError | undefined {
   switch (error.statusCode) {
     case 401:
-      return new DomainError(401, ERROR_CODES.UNAUTHORIZED, "用户名或密码错误，请核对后重试。");
+      return new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.invalidCredentials");
     case 403:
-      return DomainError.forbidden("该用户已被停用，请联系系统管理员。");
+      return DomainError.forbidden("errors.userDisabled");
     case 400:
     case 422:
-      return new DomainError(400, ERROR_CODES.BAD_REQUEST, "用户名或密码格式无效。");
+      return new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
     default:
       return undefined;
   }
@@ -82,6 +84,8 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
             email: schema.user.email,
             deptId: schema.user.deptId,
             banned: schema.user.banned,
+            locale: schema.user.locale,
+            timezone: schema.user.timezone,
           },
         })
         .from(schema.session)
@@ -92,7 +96,11 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
       if (!record) return { session: null, setCookies: [] };
 
       return {
-        session: { authContext: toCurrentSessionDto(record), banned: record.user.banned },
+        session: {
+          authContext: toCurrentSessionDto(record),
+          banned: record.user.banned,
+          preferences: { locale: record.user.locale, timezone: record.user.timezone },
+        },
         setCookies,
       };
     },
@@ -144,13 +152,16 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
         query: { disableRefresh: true },
       });
       if (remainingSession) {
-        throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "退出登录失败，请稍后重试。");
+        throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.signOutFailed");
       }
       return { setCookies: result.headers?.getSetCookie() ?? [] };
     },
 
-    async requestPasswordReset(email: string) {
-      await auth.api.requestPasswordReset({ body: { email } });
+    async requestPasswordReset(email: string, preferences: RegionalPreferences) {
+      // Better Auth's mail callback runs during this call, including when delivery is deferred.
+      await passwordResetPreferences.run(preferences, () =>
+        auth.api.requestPasswordReset({ body: { email } }),
+      );
       // An accepted request stays anonymous regardless of whether a credential was issued.
       recordAuditDiff({ meta: { accepted: true } });
     },
@@ -163,7 +174,7 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
           error instanceof APIError &&
           (error.body?.code === "INVALID_TOKEN" || error.body?.code === "USER_NOT_FOUND")
         ) {
-          throw DomainError.badRequest("重置链接已失效，请重新申请");
+          throw DomainError.badRequest("errors.resetTokenInvalid");
         }
         throw error;
       }

@@ -12,17 +12,41 @@ import {
 import { cn } from "cn";
 import * as React from "react";
 
-const Combobox = ComboboxPrimitive.Combobox;
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { useListLabels } from "../lib/list-labels";
+import { UiLocaleProvider, useUiLocale } from "../lib/locale";
+
+function Combobox<T = string, Multiple extends boolean | undefined = false>({
+  locale,
+  labels,
+  announcement,
+  ...props
+}: ComboboxPrimitive.ComboboxProps<T, Multiple> & UiLabelProps<"list">) {
+  const currentLocale = useUiLocale(locale);
+  const text = useListLabels({ locale: currentLocale, labels });
+  return (
+    <UiLocaleProvider locale={currentLocale}>
+      <ComboboxPrimitive.Combobox<T, Multiple>
+        {...(props as ComboboxPrimitive.ComboboxProps<T, Multiple>)}
+        announcement={announcement ?? text.announcement}
+      />
+    </UiLocaleProvider>
+  );
+}
 
 function ComboboxValue({
   children,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxValue>, "children"> & {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children?: React.ReactNode | ((value: any) => React.ReactNode);
-}) {
+}: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxValue>, "children"> &
+  UiLabelProps<"list"> & {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    children?: React.ReactNode | ((value: any) => React.ReactNode);
+  }) {
+  const text = useListLabels({ locale, labels });
   return (
-    <ComboboxPrimitive.ComboboxValue {...props}>
+    <ComboboxPrimitive.ComboboxValue getMoreLabel={text.more} {...props}>
       {typeof children === "function" ? (state) => children(state.value) : children}
     </ComboboxPrimitive.ComboboxValue>
   );
@@ -31,12 +55,17 @@ function ComboboxValue({
 function ComboboxTrigger({
   className,
   children,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxTrigger>, "children"> & {
-  children?: React.ReactNode;
-}) {
+}: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxTrigger>, "children"> &
+  UiLabelProps<"combobox"> & {
+    children?: React.ReactNode;
+  }) {
+  const text = useUiLabels("combobox", { locale, labels });
   return (
     <ComboboxPrimitive.ComboboxTrigger
+      aria-label={text.show}
       className={cn("[&_svg:not([class*='size-'])]:size-4", className)}
       {...props}
     >
@@ -52,10 +81,14 @@ function ComboboxTrigger({
 
 function ComboboxClear({
   className,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxClear>) {
+}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxClear> & UiLabelProps<"combobox">) {
+  const text = useUiLabels("combobox", { locale, labels });
   return (
     <ComboboxPrimitive.ComboboxClear
+      aria-label={text.clear}
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
       className={cn(className)}
       {...props}
@@ -71,12 +104,16 @@ function ComboboxInput({
   disabled = false,
   showTrigger = true,
   showClear = false,
+  locale,
+  labels,
   ...props
-}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxInput> & {
-  children?: React.ReactNode;
-  showTrigger?: boolean;
-  showClear?: boolean;
-}) {
+}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxInput> &
+  UiLabelProps<"combobox"> & {
+    children?: React.ReactNode;
+    showTrigger?: boolean;
+    showClear?: boolean;
+  }) {
+  const text = useUiLabels("combobox", { locale, labels });
   return (
     <InputGroup className={cn("w-auto", className)}>
       <ComboboxPrimitive.ComboboxInput
@@ -92,6 +129,7 @@ function ComboboxInput({
       <InputGroupAddon align="inline-end">
         {showTrigger && (
           <ComboboxPrimitive.ComboboxTrigger
+            aria-label={text.show}
             render={<InputGroupButton size="icon-xs" variant="ghost" />}
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent [&_svg:not([class*='size-'])]:size-4"
             disabled={disabled}
@@ -103,7 +141,7 @@ function ComboboxInput({
             />
           </ComboboxPrimitive.ComboboxTrigger>
         )}
-        {showClear && <ComboboxClear disabled={disabled} />}
+        {showClear && <ComboboxClear disabled={disabled} locale={locale} labels={labels} />}
       </InputGroupAddon>
       {children}
     </InputGroup>
@@ -123,6 +161,7 @@ function ComboboxContent({
     | React.ComponentProps<typeof ComboboxPrimitive.ComboboxContent>["anchor"]
     | React.RefObject<HTMLElement | null>;
 }) {
+  // UI SDK registers the popup height without inheritance, so the list needs an inheritable alias.
   return (
     <ComboboxPrimitive.ComboboxContent
       side={side}
@@ -137,7 +176,7 @@ function ComboboxContent({
       data-chips={!!anchor}
       className={cn(
         // An interrupted entrance should fade out from its current opacity.
-        "group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 transition-[opacity,scale,translate] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:data-starting-style:-translate-y-2 data-[side=left]:data-starting-style:translate-x-2 data-[side=right]:data-starting-style:-translate-x-2 data-[side=top]:data-starting-style:translate-y-2 *:data-[slot=input-group]:m-1.5 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/50 *:data-[slot=input-group]:shadow-none dark:ring-foreground/10",
+        "group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 transition-[opacity,scale,translate] duration-100 [--combobox-list-available-height:var(--available-height)] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:data-starting-style:-translate-y-2 data-[side=left]:data-starting-style:translate-x-2 data-[side=right]:data-starting-style:-translate-x-2 data-[side=top]:data-starting-style:translate-y-2 *:data-[slot=input-group]:m-1.5 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/50 *:data-[slot=input-group]:shadow-none dark:ring-foreground/10",
         className,
       )}
       {...props}
@@ -156,7 +195,7 @@ function ComboboxList({
   return (
     <ComboboxPrimitive.ComboboxList
       className={cn(
-        "no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] scroll-py-1.5 overflow-y-auto overscroll-contain p-1.5 data-empty:p-0",
+        "no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--combobox-list-available-height)---spacing(9)))] scroll-py-1.5 overflow-y-auto overscroll-contain p-1.5 data-empty:p-0",
         className,
       )}
       {...props}
@@ -256,12 +295,16 @@ function ComboboxChip({
   className,
   children,
   showRemove = true,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxChip>, "children"> & {
-  children?: React.ReactNode;
-} & {
-  showRemove?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxChip>, "children"> &
+  UiLabelProps<"combobox"> & {
+    children?: React.ReactNode;
+  } & {
+    showRemove?: boolean;
+  }) {
+  const text = useUiLabels("combobox", { locale, labels });
   return (
     <ComboboxPrimitive.ComboboxChip
       className={cn(
@@ -275,7 +318,7 @@ function ComboboxChip({
         <ComboboxPrimitive.ComboboxChipRemove
           render={<Button variant="ghost" size="icon-xs" />}
           className="-ml-1 opacity-50 hover:opacity-100"
-          aria-label="Remove"
+          aria-label={text.remove}
         >
           <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="pointer-events-none" />
         </ComboboxPrimitive.ComboboxChipRemove>

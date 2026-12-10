@@ -74,8 +74,31 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     expect(handlerKeys).toContain(BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK);
     expect(handlerKeys).toContain(BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS);
 
+    for (const [locale, name, payloadHint] of [
+      ["zh-CN", "清理过期导出与临时文件", "进行试运行"],
+      ["en-US", "Clean up expired exports and temporary files", "preview the cleanup"],
+      ["ja-JP", "期限切れエクスポートと一時ファイルをクリーンアップ", "試行できます"],
+    ] as const) {
+      const response = await viewer.request("/api/monitor/jobs/handlers", {
+        headers: { "accept-language": locale },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-language")).toBe(locale);
+      const body = (await response.json()) as { items: Array<{ handlerKey: string }> };
+      expect(
+        body.items.find(
+          (item) => item.handlerKey === BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS,
+        ),
+      ).toMatchObject({
+        name,
+        description: expect.stringContaining("sys.export.retentionDays"),
+        payloadHint: expect.stringContaining(payloadHint),
+        defaultPayload: { dryRun: false },
+      });
+    }
+
     const previewRes = await viewer.request(
-      `/api/monitor/jobs/cron-preview?expression=${encodeURIComponent("*/15 * * * *")}&count=3`,
+      `/api/monitor/jobs/cron-preview?expression=${encodeURIComponent("*/15 * * * *")}&count=5`,
     );
     expect(previewRes.status).toBe(200);
     const previewBody = (await previewRes.json()) as {
@@ -83,7 +106,8 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
       nextRuns: string[];
     };
     expect(previewBody.valid).toBe(true);
-    expect(previewBody.nextRuns).toHaveLength(3);
+    expect(previewBody.nextRuns).toHaveLength(5);
+    expect(previewBody).toMatchObject({ timezone: "UTC" });
 
     // 3. Reject unregistered handlerKey, invalid Cron expression, and invalid payload with 400
     const badHandlerRes = await admin.json("/api/monitor/jobs", "POST", {
@@ -144,6 +168,7 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     // Verify ILIKE wildcard escaping on list search
     const literalPercentRes = await viewer.request(
       `/api/monitor/jobs?keyword=${encodeURIComponent("100%")}`,
+      { headers: { "accept-language": "ja-JP" } },
     );
     expect(literalPercentRes.status).toBe(200);
     const literalPercentBody = (await literalPercentRes.json()) as {
@@ -151,7 +176,11 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
       total: number;
     };
     expect(literalPercentBody.total).toBe(1);
-    expect(literalPercentBody.items[0]?.id).toBe(created.id);
+    expect(literalPercentBody.items[0]).toMatchObject({
+      id: created.id,
+      name: created.name,
+      handlerName: "システムヘルスチェック",
+    });
 
     const wildcardOnlyRes = await viewer.request(
       `/api/monitor/jobs?keyword=${encodeURIComponent("%")}`,

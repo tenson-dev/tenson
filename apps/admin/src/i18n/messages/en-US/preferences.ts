@@ -1,0 +1,16 @@
+export default {
+  appTitle: "TanStack Admin",
+  notFound: "The page you requested does not exist.",
+  language: "Language",
+  timezone: "Time zone",
+  title: "Preferences",
+  impersonationNotice: "During impersonation, profile and security settings are read-only.",
+  localOnlyNotice: "Preference changes apply to this browser.",
+  automaticTimezone: "{timezone} (automatic)",
+  restoreAutomaticTimezone: "Restore automatic",
+  save: "Save preferences",
+  saving: "Saving…",
+  saved: "Preferences saved",
+  saveError: "Could not save your account preferences. Please try again.",
+  loadError: "Could not load the language. Please try again.",
+};

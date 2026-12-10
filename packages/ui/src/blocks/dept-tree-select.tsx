@@ -4,6 +4,7 @@ import * as React from "react";
 import { Checkbox } from "../components/checkbox";
 import { Input } from "../components/input";
 import { ScrollArea } from "../components/scroll-area";
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
 
 export interface DeptTreeNode {
   id: number;
@@ -28,7 +29,7 @@ function filterTreeByKeyword(nodes: readonly DeptTreeNode[], keyword: string): D
   return results;
 }
 
-interface SingleDeptTreeSelectProps {
+interface SingleDeptTreeSelectProps extends UiLabelProps<"departmentTree"> {
   mode?: "single";
   nodes: readonly DeptTreeNode[];
   value: number | null;
@@ -40,7 +41,7 @@ interface SingleDeptTreeSelectProps {
   className?: string;
 }
 
-interface MultiDeptTreeSelectProps {
+interface MultiDeptTreeSelectProps extends UiLabelProps<"departmentTree"> {
   mode: "multiple";
   nodes: readonly DeptTreeNode[];
   value: number[];
@@ -54,13 +55,9 @@ interface MultiDeptTreeSelectProps {
 export type DeptTreeSelectProps = SingleDeptTreeSelectProps | MultiDeptTreeSelectProps;
 
 export function DeptTreeSelect(props: DeptTreeSelectProps) {
-  const {
-    nodes,
-    disabledIds,
-    searchable = true,
-    placeholder = "搜索部门名称...",
-    className,
-  } = props;
+  const { nodes, disabledIds, searchable = true, placeholder, locale, labels, className } = props;
+  const text = useUiLabels("departmentTree", { locale, labels });
+  const searchPlaceholder = placeholder ?? text.search;
   const instanceId = React.useId();
   const [keyword, setKeyword] = React.useState("");
   const [collapsedIds, setCollapsedIds] = React.useState<Set<number>>(() => new Set());
@@ -117,7 +114,8 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
           >
             {hasChildren ? (
               <button
-                aria-label={isCollapsed ? "展开子部门" : "折叠子部门"}
+                aria-label={isCollapsed ? text.expand : text.collapse}
+                aria-expanded={!isCollapsed}
                 className="flex size-4 items-center justify-center rounded text-xs text-muted-foreground hover:bg-muted-foreground/15"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -149,7 +147,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                   <span className="truncate">{node.name}</span>
                   {node.status === "disabled" ? (
                     <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                      停用
+                      {text.disabled}
                     </span>
                   ) : null}
                 </label>
@@ -164,7 +162,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                 <span className="truncate">{node.name}</span>
                 {node.status === "disabled" ? (
                   <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                    停用
+                    {text.disabled}
                   </span>
                 ) : null}
               </button>
@@ -179,10 +177,10 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
     <div className={cn("rounded-lg border bg-background p-2", className)}>
       {searchable ? (
         <Input
-          aria-label={placeholder}
+          aria-label={searchPlaceholder}
           className="mb-2 h-8 rounded-md px-2.5 text-xs md:text-xs"
           onChange={(event) => setKeyword(event.target.value)}
-          placeholder={placeholder}
+          placeholder={searchPlaceholder}
           type="search"
           value={keyword}
         />
@@ -201,16 +199,14 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
               onClick={() => props.onChange(null)}
               type="button"
             >
-              全部部门
+              {text.all}
             </button>
           ) : null}
 
           {filteredNodes.length > 0 ? (
             renderNodes(filteredNodes, 0)
           ) : (
-            <div className="px-2 py-4 text-center text-xs text-muted-foreground">
-              未找到匹配部门
-            </div>
+            <div className="px-2 py-4 text-center text-xs text-muted-foreground">{text.empty}</div>
           )}
         </div>
       </ScrollArea>

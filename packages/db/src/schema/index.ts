@@ -44,3 +44,4 @@ export {
   type PermissionRow,
   type RoleRow,
 } from "./rbac";
+export { sysTranslations } from "./translations";

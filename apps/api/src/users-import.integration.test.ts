@@ -1,6 +1,6 @@
 import { schema } from "@workspace/db";
-import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
-import { desc, eq } from "drizzle-orm";
+import { DATA_SCOPES, DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import { and, desc, eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -207,7 +207,8 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(tplParsed.sheetNames).toEqual(["用户导入数据", "填写说明"]);
     expect(tplParsed.firstSheetRows[0]).toEqual([...IMPORT_HEADERS]);
     expect(tplParsed.firstSheetRows.length).toBeGreaterThanOrEqual(2);
-    expect(tplParsed.secondSheetText).toContain("正常 / 停用");
+    expect(tplParsed.secondSheetText).toContain("active / 正常 / Active / 有効");
+    expect(tplParsed.secondSheetText).toContain("disabled / 停用 / Disabled / 無効");
     expect(tplParsed.secondSheetText).toContain(deptA.name);
     expect(tplParsed.secondSheetText).not.toContain(deptB.name);
 
@@ -413,5 +414,195 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(serializedAudit).not.toContain("AlicePass123!");
     expect(serializedAudit).not.toContain("BobPass123!");
     expect(serializedAudit).not.toContain("13866667777");
+  });
+  it("writes localized templates and error reports and accepts mixed-Locale headers and Dictionary labels", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    for (const [locale, dataSheet, guide, firstHeader, fileName, statusLabel] of [
+      ["en-US", "User import data", "Instructions", "Username", "User import template", "Active"],
+      [
+        "ja-JP",
+        "ユーザーインポート",
+        "入力ガイド",
+        "ユーザー名",
+        "ユーザーインポート用テンプレート",
+        "有効",
+      ],
+    ] as const) {
+      const response = await admin.request("/api/users/import/template", {
+        headers: { "Accept-Language": locale },
+      });
+      expect(response.status).toBe(200);
+      expect(decodeURIComponent(response.headers.get("content-disposition") ?? "")).toContain(
+        fileName,
+      );
+      const workbook = await parseXlsxBuffer(Buffer.from(await response.arrayBuffer()));
+      expect(workbook.sheetNames).toEqual([dataSheet, guide]);
+      expect(workbook.firstSheetRows[0]?.[0]).toBe(firstHeader);
+      expect(workbook.secondSheetText).toContain(statusLabel);
+      expect(workbook.firstSheetRows[1]?.at(-1)).toBe("active");
+    }
+
+    const dept = String(harness.seeded!.rootDepartment.id);
+    const headers = [
+      "Username (Required)",
+      "氏名（必須）",
+      "email",
+      "Initial password*",
+      "所属部门（必填）",
+      "Status",
+    ];
+    const workbook = await createXlsxBuffer(headers, [
+      [
+        "mixed_locale_en",
+        "Mixed language",
+        "mixed_locale_en@example.com",
+        "Import321!",
+        dept,
+        "Active",
+      ],
+      [
+        "mixed_locale_ja",
+        "混合ロケール",
+        "mixed_locale_ja@example.com",
+        "Import321!",
+        dept,
+        "無効",
+      ],
+    ]);
+    const valid = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { "Accept-Language": "ja-JP" },
+      body: buildMultipartUpload("mixed.xlsx", workbook),
+    });
+    expect(valid.status, await valid.clone().text()).toBe(200);
+    expect(await valid.json()).toMatchObject({ importedCount: 2 });
+    const [user] = await harness.db
+      .select({ banned: schema.user.banned })
+      .from(schema.user)
+      .where(eq(schema.user.username, "mixed_locale_ja"));
+    expect(user?.banned).toBe(true);
+
+    const invalidWorkbook = await createXlsxBuffer(headers, [
+      [
+        "mixed_locale_invalid",
+        "Invalid status",
+        "mixed_bad@example.com",
+        "Import321!",
+        dept,
+        "invalid",
+      ],
+    ]);
+    const boundary = "i18n-import-validation-fixture";
+    const retryBody = new Uint8Array(
+      Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="invalid.xlsx"\r\nContent-Type: ${XLSX_MIME_TYPE}\r\n\r\n`,
+        ),
+        invalidWorkbook,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+    );
+    const retryHeaders = {
+      "Content-Type": `multipart/form-data; boundary=${boundary}`,
+      "Idempotency-Key": "localized-import-validation-fixture",
+    };
+    const invalid = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { ...retryHeaders, "Accept-Language": "en-US", "X-Timezone": "America/New_York" },
+      body: retryBody,
+    });
+    expect(invalid.status).toBe(422);
+    expect(invalid.headers.get("content-language")).toBe("en-US");
+    const result = (await invalid.json()) as {
+      message: string;
+      errorReportFileId: number;
+      errorReportFileName: string;
+      errors: unknown[];
+    };
+    expect(result.message).toBe("Parsed 1 row. 1 row has validation errors. No data was imported.");
+    const replay = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { ...retryHeaders, "Accept-Language": "ja-JP" },
+      body: retryBody,
+    });
+    expect(replay.status).toBe(422);
+    expect(replay.headers.get("idempotency-replayed")).toBe("true");
+    expect(replay.headers.get("content-language")).toBe("en-US");
+    expect(await replay.json()).toEqual(result);
+
+    const invalidJapanese = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { "Accept-Language": "ja-JP" },
+      body: buildMultipartUpload("invalid.xlsx", invalidWorkbook),
+    });
+    expect(invalidJapanese.status).toBe(422);
+    expect(invalidJapanese.headers.get("content-language")).toBe("ja-JP");
+    expect(await invalidJapanese.json()).toMatchObject({
+      message: "1 行を読み込みました。1 行に入力エラーがあるため、データは取り込まれませんでした。",
+      totalRows: 1,
+      failedRowCount: 1,
+      importedCount: 0,
+    });
+    expect(result.errorReportFileName).toContain("User import error report");
+    expect(result.errors).toEqual([
+      expect.objectContaining({
+        field: "status",
+        fieldLabel: "Status",
+        message: expect.stringContaining("Invalid user status"),
+      }),
+    ]);
+    const download = await admin.request(
+      "/api/users/import/error-reports/" + result.errorReportFileId + "/download-url",
+    );
+    const { downloadUrl } = (await download.json()) as { downloadUrl: string };
+    const file = await fetch(downloadUrl);
+    const report = await parseXlsxBuffer(Buffer.from(await file.arrayBuffer()));
+    expect(report.sheetNames).toEqual(["Import errors"]);
+    expect(report.firstSheetRows[0]?.[0]).toBe("Original row");
+    expect(report.firstSheetRows[0]?.at(-1)).toBe("Error details");
+    expect(report.firstSheetRows[1]?.at(-1)).toContain("Invalid user status");
+    expect(JSON.stringify(report)).not.toContain("Import321!");
+  });
+  it("imports the template example as active when its translated status label equals another code", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const [activeStatus] = await harness.db
+      .select({ id: schema.sysDictData.id, typeId: schema.sysDictTypes.id })
+      .from(schema.sysDictTypes)
+      .innerJoin(schema.sysDictData, eq(schema.sysDictData.dictTypeId, schema.sysDictTypes.id))
+      .where(
+        and(
+          eq(schema.sysDictTypes.code, DICT_CODES.USER_STATUS),
+          eq(schema.sysDictData.value, "active"),
+        ),
+      );
+    expect(activeStatus).toBeDefined();
+    const update = await admin.json(
+      `/api/dictionaries/${activeStatus!.typeId}/items/${activeStatus!.id}`,
+      "PATCH",
+      { translations: { "en-US": "disabled" } },
+    );
+    expect(update.status).toBe(200);
+
+    const headers = { "Accept-Language": "en-US" };
+    const response = await admin.request("/api/users/import/template", { headers });
+    expect(response.status).toBe(200);
+    const template = Buffer.from(await response.arrayBuffer());
+    const workbook = await parseXlsxBuffer(template);
+    expect(workbook.firstSheetRows[1]?.at(-1)).toBe("active");
+    expect(workbook.secondSheetText).toContain("the code takes precedence");
+    expect(workbook.secondSheetText).toContain("active / 正常 / disabled / 有効");
+
+    const imported = await admin.request("/api/users/import", {
+      method: "POST",
+      headers,
+      body: buildMultipartUpload("template.xlsx", template),
+    });
+    expect(imported.status, await imported.clone().text()).toBe(200);
+    expect(await imported.json()).toMatchObject({ importedCount: 1 });
+    const [user] = await harness.db
+      .select({ banned: schema.user.banned })
+      .from(schema.user)
+      .where(eq(schema.user.username, workbook.firstSheetRows[1]![0]!));
+    expect(user?.banned).toBe(false);
   });
 });

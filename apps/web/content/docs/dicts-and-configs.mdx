@@ -19,6 +19,12 @@ status: updated
   - 只读查询 `GET /api/dictionaries/by-code/{code}` 对任意已登录 **User** 开放，按 `dict:type:{code}` 缓存启用字典项（TTL 3600s；停用字典短缓存 300s；非法或不存在的 `code` 不写入 Redis，防止低权限缓存穿透）。
   - 任意字典或字典项写变更在数据库事务 **commit 之后** 精准删除对应 `dict:type:{code}` 键；手动刷新接口 `POST /api/dictionaries/refresh-cache`（需 `system:dict:refresh`）通过渐进式 `SCAN` + 分批 `UNLINK` 清理，严禁 `KEYS *`。
 
+### 字典名称与标签翻译
+
+在 **Dictionary** 和 **Dictionary Item** 的编辑弹窗录入英文和日文译文。默认简体中文名称和标签仍由主表保存。其他语种的 **Entity Translation** 统一存入 `sys_translations`，按实体类型、实体 ID 与 **Locale** 唯一；译文缺失时返回主表原文。实体写入、译文更新与删除在同一事务内完成。
+
+按编码查询返回当前请求语种的 `label` 与所有已存语种的 `labels`。Redis 按字典编码缓存原文与译文，管理端从同一份数据选择标签，切换语种即时更新。字典名称搜索同时匹配编码、原文和译文，名称排序使用当前语种的有效名称。
+
 ### 前端字典复用组件
 
 `apps/admin` 封装了基于 TanStack Query 的 `useDict(code)`、`<DictTag/>` 与 `<DictSelect/>`，部门、角色与用户管理页的列表状态、工具栏筛选及编辑表单均由字典驱动：
@@ -32,7 +38,6 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 
 // 列表筛选或表单下拉（保留未知当前值回退选项，防止筛选卡死）
 <DictSelect
-  allLabel="全部状态"
   code={DICT_CODES.COMMON_STATUS}
   includeAll
   onChange={setStatus}

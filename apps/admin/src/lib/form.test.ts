@@ -11,14 +11,11 @@ describe("TanStack Form field error helpers", () => {
 
   it("normalizes both Standard Schema issue objects and string errors", () => {
     expect(
-      toFieldErrors([
-        { message: "请输入用户名" },
-        "密码至少 8 位",
-        "",
-        null,
-        undefined,
-        { code: "custom" },
-      ]),
+      toFieldErrors(
+        [{ message: "请输入用户名" }, "密码至少 8 位", "", null, undefined, { code: "custom" }],
+        "zh-CN",
+        (key) => key,
+      ),
     ).toEqual([{ message: "请输入用户名" }, { message: "密码至少 8 位" }]);
   });
 });

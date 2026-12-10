@@ -1,14 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
+import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "../i18n/messages/zh-CN";
 import { AuthzProvider } from "../lib/authz";
 import {
   ControlledFileUploader,
   type DirectUploadTransport,
   uploadControlledFile,
 } from "./controlled-file-uploader";
+
+const translateValidation = createTranslator({ locale: "zh-CN", messages });
 
 describe("ControlledFileUploader and three-step presigned upload orchestration", () => {
   it("renders SSR markup cleanly using @workspace/ui FileInput primitives", () => {
@@ -27,7 +32,9 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
             dataScopes: [],
           }}
         >
-          <ControlledFileUploader />
+          <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
+            <ControlledFileUploader />
+          </IntlProvider>
         </AuthzProvider>
       </QueryClientProvider>,
     );
@@ -43,6 +50,7 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
 
     await expect(
       uploadControlledFile({
+        translateValidation,
         file: badFile,
         api: { POST: postSpy } as never,
         transport: { putObject: putSpy },
@@ -97,6 +105,7 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
     };
 
     const confirmed = await uploadControlledFile({
+      translateValidation,
       file,
       api: mockApi as never,
       transport,
@@ -133,6 +142,7 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
 
     await expect(
       uploadControlledFile({
+        translateValidation,
         file,
         api: mockApi as never,
         transport,

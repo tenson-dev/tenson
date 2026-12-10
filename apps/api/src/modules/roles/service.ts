@@ -97,7 +97,9 @@ export function createRoleService(db: Database, authzService: AuthzService) {
     if (rows.length !== uniqueCodes.length) {
       const found = new Set(rows.map((r) => r.code));
       const missing = uniqueCodes.filter((c) => !found.has(c));
-      throw DomainError.badRequest(`存在无效权限码：${missing.join(", ")}`);
+      throw DomainError.badRequest("errors.permissionCodesInvalid", {
+        permissions: missing.join(", "),
+      });
     }
 
     return rows.map((r) => r.id);
@@ -115,7 +117,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       .where(inArray(schema.sysDepartments.id, uniqueIds));
 
     if (rows.length !== uniqueIds.length) {
-      throw DomainError.badRequest("自定义数据范围包含不存在的部门");
+      throw DomainError.badRequest("errors.customScopeDepartmentsMissing");
     }
     return uniqueIds;
   }
@@ -188,7 +190,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
         .where(eq(schema.sysRoles.id, id))
         .limit(1);
       if (!row) {
-        throw DomainError.notFound("角色不存在");
+        throw DomainError.notFound("errors.roleNotFound");
       }
       const hydrated = await hydrateRoles([row]);
       return hydrated[0]!;
@@ -216,7 +218,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           .where(eq(schema.sysRoles.code, normalizedCode))
           .limit(1);
         if (existingCode) {
-          throw DomainError.conflict(`角色编码「${normalizedCode}」已存在`);
+          throw DomainError.conflict("errors.roleCodeExists", { code: normalizedCode });
         }
 
         const permissionIds = await resolvePermissionIds(tx, uniquePermCodes);
@@ -275,7 +277,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           .limit(1);
 
         if (!lockedRole) {
-          throw DomainError.notFound("角色不存在");
+          throw DomainError.notFound("errors.roleNotFound");
         }
 
         assertNotSuperAdminRole(lockedRole.code);
@@ -394,7 +396,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           .limit(1);
 
         if (!lockedRole) {
-          throw DomainError.notFound("角色不存在");
+          throw DomainError.notFound("errors.roleNotFound");
         }
 
         assertNotSuperAdminRole(lockedRole.code);
@@ -412,7 +414,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           .limit(1);
 
         if (boundUser) {
-          throw DomainError.conflict("该角色已分配给用户，请先解除用户角色绑定后再删除");
+          throw DomainError.conflict("errors.roleAssigned");
         }
 
         beforeSnapshot = {

@@ -1,6 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
+import { localizeError } from "../../lib/errors";
+import { getRequestPreferences } from "../../lib/i18n";
 import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
@@ -181,37 +183,41 @@ export function createJobsRoute(runtime: ApiRuntime) {
   });
 
   router.openapi(listHandlersRoute, (c) => {
-    return c.json(service.listHandlers(), 200);
+    return c.json(service.listHandlers(getRequestPreferences(c).locale), 200);
   });
 
   router.openapi(previewCronRoute, (c) => {
     const query = c.req.valid("query");
-    return c.json(service.previewCron(query.expression, query.count), 200);
+    const preview = service.previewCron(query.expression, query.count);
+    const error = preview.error
+      ? localizeError(getRequestPreferences(c).locale, preview.error)
+      : null;
+    return c.json({ ...preview, error }, 200);
   });
 
   router.openapi(listJobsRoute, async (c) => {
     const query = c.req.valid("query");
-    return c.json(await service.listJobs(query), 200);
+    return c.json(await service.listJobs(query, getRequestPreferences(c).locale), 200);
   });
 
   router.openapi(createJobRoute, async (c) => {
     const auth = requireAuthContext(c);
     const body = c.req.valid("json");
-    const created = await service.createJob(body, auth.userId);
+    const created = await service.createJob(body, auth.userId, getRequestPreferences(c).locale);
     return c.json(created, 201);
   });
 
   router.openapi(updateJobRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    const updated = await service.updateJob(id, body);
+    const updated = await service.updateJob(id, body, getRequestPreferences(c).locale);
     return c.json(updated, 200);
   });
 
   router.openapi(toggleJobStatusRoute, async (c) => {
     const { id } = c.req.valid("param");
     const { status } = c.req.valid("json");
-    const updated = await service.setJobStatus(id, status);
+    const updated = await service.setJobStatus(id, status, getRequestPreferences(c).locale);
     return c.json(updated, 200);
   });
 

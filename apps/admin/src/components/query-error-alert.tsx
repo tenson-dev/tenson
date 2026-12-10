@@ -1,5 +1,6 @@
 import { Button } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/utils";
+import { useTranslations } from "use-intl";
 
 export interface QueryErrorAlertProps {
   message: string;
@@ -8,12 +9,8 @@ export interface QueryErrorAlertProps {
   className?: string;
 }
 
-export function QueryErrorAlert({
-  message,
-  onRetry,
-  retryLabel = "重试",
-  className,
-}: QueryErrorAlertProps) {
+export function QueryErrorAlert({ message, onRetry, retryLabel, className }: QueryErrorAlertProps) {
+  const t = useTranslations("shell");
   return (
     <div
       className={cn(
@@ -25,7 +22,7 @@ export function QueryErrorAlert({
       <span>{message}</span>
       {onRetry ? (
         <Button onClick={onRetry} size="xs" type="button" variant="outline">
-          {retryLabel}
+          {retryLabel ?? t("retry")}
         </Button>
       ) : null}
     </div>

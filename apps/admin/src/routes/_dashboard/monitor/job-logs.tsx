@@ -31,15 +31,18 @@ import {
 } from "@workspace/ui/components/sheet";
 import { toast } from "@workspace/ui/components/toast";
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
+import { useAdminFormat } from "../../../lib/format";
 import {
   defineTableSearch,
   enumFilter,
@@ -50,16 +53,6 @@ import {
 
 type JobLogItem = ApiComponents["schemas"]["JobLogItem"];
 const ALL_JOBS_SENTINEL = "__all__";
-
-const TRIGGER_TYPE_LABELS: Record<JobTriggerType, string> = {
-  [JOB_TRIGGER_TYPES.SCHEDULED]: "定时调度",
-  [JOB_TRIGGER_TYPES.MANUAL]: "手动触发",
-};
-
-const TRIGGER_TYPE_OPTIONS = JOB_TRIGGER_TYPE_VALUES.map((value) => ({
-  label: TRIGGER_TYPE_LABELS[value],
-  value,
-}));
 
 const jobLogsTableSearch = defineTableSearch({
   sortBy: [] as const,
@@ -79,15 +72,35 @@ export const Route = createFileRoute("/_dashboard/monitor/job-logs")({
   validateSearch: jobLogsTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LOG_LIST),
   component: JobLogsPage,
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("operations.jobLogs") }],
+  }),
 });
 
-function formatDurationMs(durationMs: number | null): string {
-  if (durationMs === null) return "执行中";
-  if (durationMs < 1_000) return `${durationMs} ms`;
-  return `${(durationMs / 1_000).toFixed(2)} s`;
-}
-
 function JobLogsPage() {
+  const t = useTranslations("operations");
+  const triggerTypeLabels: Record<JobTriggerType, string> = {
+    [JOB_TRIGGER_TYPES.SCHEDULED]: t("scheduled"),
+    [JOB_TRIGGER_TYPES.MANUAL]: t("manual"),
+  };
+  const triggerTypeOptions = JOB_TRIGGER_TYPE_VALUES.map((value) => ({
+    value,
+    label: triggerTypeLabels[value],
+  }));
+  const formatDateTime = useAdminDateTime();
+  const { formatNumber } = useAdminFormat();
+  const formatDurationMs = (durationMs: number | null) => {
+    if (durationMs === null) return t("running");
+    if (durationMs < 1_000) {
+      return formatNumber(durationMs, { style: "unit", unit: "millisecond" });
+    }
+    return formatNumber(durationMs / 1_000, {
+      style: "unit",
+      unit: "second",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
@@ -114,7 +127,7 @@ function JobLogsPage() {
 
   const jobSelectItems = useMemo(() => {
     const options: Array<{ value: string; label: string }> = [
-      { value: ALL_JOBS_SENTINEL, label: "全部定时任务" },
+      { value: ALL_JOBS_SENTINEL, label: t("allScheduledJobs") },
     ];
     const seen = new Set<number>();
     for (const job of jobsDirectoryQuery.data?.items ?? []) {
@@ -127,11 +140,11 @@ function JobLogsPage() {
     if (search.jobId !== undefined && !seen.has(search.jobId)) {
       options.push({
         value: String(search.jobId),
-        label: `任务 #${search.jobId}`,
+        label: t("jobId", { id: search.jobId }),
       });
     }
     return options;
-  }, [jobsDirectoryQuery.data?.items, search.jobId]);
+  }, [jobsDirectoryQuery.data?.items, search.jobId, t]);
 
   const logsQuery = $api.useQuery("get", "/api/monitor/job-logs", {
     params: { query },
@@ -153,23 +166,23 @@ function JobLogsPage() {
   const handleCopyStack = async (stack: string) => {
     try {
       await navigator.clipboard.writeText(stack);
-      toast.success("已复制错误堆栈至剪贴板");
+      toast.success(t("errorStackCopiedToClipboard"));
     } catch {
-      toast.error("复制失败，请手动选中复制");
+      toast.error(t("stackCopyFailed"));
     }
   };
 
   const columns: DataTableColumnDefList<JobLogItem> = [
     {
       accessorKey: "jobName",
-      header: "定时任务",
+      header: t("scheduledJobs"),
       enableSorting: false,
-      meta: { label: "定时任务" },
+      meta: { label: t("scheduledJobs") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5">
             <span className="font-medium">
-              {row.original.jobName ?? `任务 #${row.original.jobId}`}
+              {row.original.jobName ?? t("jobId", { id: row.original.jobId })}
             </span>
             {row.original.jobGroup ? (
               <DictBadge variant="secondary">{row.original.jobGroup}</DictBadge>
@@ -183,43 +196,45 @@ function JobLogsPage() {
     },
     {
       accessorKey: "triggerType",
-      header: "触发方式",
+      header: t("trigger"),
       enableSorting: false,
-      meta: { label: "触发方式" },
+      meta: { label: t("trigger") },
       cell: ({ row }) => (
         <DictBadge
           variant={row.original.triggerType === JOB_TRIGGER_TYPES.MANUAL ? "info" : "secondary"}
         >
-          {TRIGGER_TYPE_LABELS[row.original.triggerType]}
+          {triggerTypeLabels[row.original.triggerType]}
         </DictBadge>
       ),
     },
     {
       accessorKey: "status",
-      header: "执行状态",
+      header: t("runStatus"),
       enableSorting: false,
-      meta: { label: "执行状态" },
+      meta: { label: t("runStatus") },
       cell: ({ row }) => <DictTag code={DICT_CODES.JOB_STATUS} value={row.original.status} />,
     },
     {
       accessorKey: "startedAt",
-      header: "开始时间",
+      header: t("startedAt"),
       enableSorting: false,
-      meta: { label: "开始时间" },
+      meta: { label: t("startedAt") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.startedAt)}</div>
           {row.original.finishedAt ? (
-            <div className="text-[11px]">结束：{formatDateTime(row.original.finishedAt)}</div>
+            <div className="text-[11px]">
+              {t("jobFinishedAt", { time: formatDateTime(row.original.finishedAt) })}
+            </div>
           ) : null}
         </div>
       ),
     },
     {
       accessorKey: "durationMs",
-      header: "耗时",
+      header: t("duration"),
       enableSorting: false,
-      meta: { label: "耗时" },
+      meta: { label: t("duration") },
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
           {formatDurationMs(row.original.durationMs)}
@@ -228,9 +243,9 @@ function JobLogsPage() {
     },
     {
       accessorKey: "resultSummary",
-      header: "执行摘要",
+      header: t("runSummary"),
       enableSorting: false,
-      meta: { label: "执行摘要" },
+      meta: { label: t("runSummary") },
       cell: ({ row }) => (
         <div
           className="max-w-xs truncate text-xs text-muted-foreground"
@@ -241,12 +256,12 @@ function JobLogsPage() {
       ),
     },
     createActionsColumn<JobLogItem>({
-      header: "操作",
+      header: t("actions"),
       maxInline: 1,
       actions: [
         {
           id: "detail",
-          label: "查看详情",
+          label: t("viewDetails"),
           onSelect: (targetRow) => {
             setDetailLogId(targetRow.original.id);
             setSheetOpen(true);
@@ -267,7 +282,7 @@ function JobLogsPage() {
               type="button"
               variant="outline"
             >
-              清除任务 #{search.jobId} 筛选
+              {t("clearJobFilter", { id: search.jobId })}
             </Button>
           ) : null}
           <Button
@@ -276,18 +291,18 @@ function JobLogsPage() {
             type="button"
             variant="outline"
           >
-            刷新日志
+            {t("refreshLogs")}
           </Button>
         </>
       }
-      description="记录全部定时调度与手工触发的执行耗时、输出摘要与脱敏错误堆栈，便于快速定位失败原因。"
-      title="任务日志"
+      description={t("jobLogsDescription")}
+      title={t("jobLogs")}
     >
       <ServerDataTable
         columns={columns}
         data={logsQuery.data?.items}
         enableSorting={false}
-        errorMessage="加载任务执行日志失败，请稍后重试。"
+        errorMessage={t("jobLogsLoadFailed")}
         filters={
           <>
             {canListJobs ? (
@@ -305,8 +320,12 @@ function JobLogsPage() {
                 }}
                 value={search.jobId !== undefined ? String(search.jobId) : ALL_JOBS_SENTINEL}
               >
-                <SelectTrigger aria-label="按定时任务筛选" className="w-48 text-xs" size="sm">
-                  <SelectValue placeholder="全部定时任务" />
+                <SelectTrigger
+                  aria-label={t("filterByScheduledJob")}
+                  className="w-48 text-xs"
+                  size="sm"
+                >
+                  <SelectValue placeholder={t("allScheduledJobs")} />
                 </SelectTrigger>
                 <SelectContent>
                   {jobSelectItems.map((item) => (
@@ -320,14 +339,14 @@ function JobLogsPage() {
             <DataTableDictionaryFilter
               code={DICT_CODES.JOB_STATUS}
               columnId="status"
-              title="执行状态"
+              title={t("runStatus")}
             />
             <DataTableFacetedFilter
               columnId="triggerType"
-              options={TRIGGER_TYPE_OPTIONS}
+              options={triggerTypeOptions}
               selectionMode="single"
               showCounts={false}
-              title="触发方式"
+              title={t("trigger")}
             />
             <LogDateRangeFilter
               endAt={search.startedTo}
@@ -346,8 +365,8 @@ function JobLogsPage() {
         isError={logsQuery.isError}
         loading={logsQuery.isPending}
         onRetry={() => void logsQuery.refetch()}
-        searchAriaLabel="搜索任务名称、处理器或执行摘要"
-        searchPlaceholder="搜索任务名称、处理器或执行摘要…"
+        searchAriaLabel={t("jobLogsSearchLabel")}
+        searchPlaceholder={t("jobLogsSearchPlaceholder")}
         tableState={tableState}
         total={logsQuery.data?.total}
       />
@@ -355,56 +374,61 @@ function JobLogsPage() {
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
-            <SheetTitle>执行日志详情{detail ? ` #${detail.id}` : ""}</SheetTitle>
-            <SheetDescription>
-              查看该次执行的状态、耗时、输出摘要及脱敏后的完整错误堆栈。
-            </SheetDescription>
+            <SheetTitle>
+              {t("jobLogDetails")}
+              {detail ? ` #${detail.id}` : ""}
+            </SheetTitle>
+            <SheetDescription>{t("jobLogDetailDescription")}</SheetDescription>
           </SheetHeader>
 
           <div className="mt-4 space-y-4 px-1">
             {detailQuery.isPending ? (
-              <p className="text-xs text-muted-foreground">正在加载执行详情...</p>
+              <p className="text-xs text-muted-foreground">{t("loadingDetails")}</p>
             ) : detailQuery.isError ? (
               <QueryErrorAlert
-                message="加载日志详情失败，请重试。"
+                message={t("jobLogDetailLoadFailed")}
                 onRetry={() => void detailQuery.refetch()}
               />
             ) : detail ? (
               <>
                 <div className="grid gap-3 rounded-xl border bg-muted/20 p-4 text-xs sm:grid-cols-2">
                   <div>
-                    <span className="text-muted-foreground">所属任务：</span>
-                    <span className="font-medium">{detail.jobName ?? `任务 #${detail.jobId}`}</span>
+                    <span className="text-muted-foreground">{t("jobLogJob")}</span>
+                    <span className="font-medium">
+                      {detail.jobName ?? t("jobId", { id: detail.jobId })}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">处理器：</span>
+                    <span className="text-muted-foreground">{t("jobLogHandler")}</span>
                     <code className="font-mono">{detail.handlerKey}</code>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-muted-foreground">执行状态：</span>
+                    <span className="text-muted-foreground">{t("jobLogStatus")}</span>
                     <DictTag code={DICT_CODES.JOB_STATUS} value={detail.status} />
                   </div>
                   <div>
-                    <span className="text-muted-foreground">触发方式：</span>
-                    <span>{TRIGGER_TYPE_LABELS[detail.triggerType]}</span>
+                    <span className="text-muted-foreground">{t("jobLogTrigger")}</span>
+                    <span>{triggerTypeLabels[detail.triggerType]}</span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">开始时间：</span>
+                    <span className="text-muted-foreground">{t("jobLogStartedAt")}</span>
                     <span className="font-mono">{formatDateTime(detail.startedAt)}</span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">结束时间 / 耗时：</span>
+                    <span className="text-muted-foreground">{t("jobLogFinished")}</span>
                     <span className="font-mono">
-                      {detail.finishedAt ? formatDateTime(detail.finishedAt) : "执行中"}（
-                      {formatDurationMs(detail.durationMs)}）
+                      {t("jobFinishedAtWithDuration", {
+                        time: detail.finishedAt ? formatDateTime(detail.finishedAt) : t("running"),
+                        duration: formatDurationMs(detail.durationMs),
+                      })}
                     </span>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-xs font-medium">输出摘要</div>
+                  <div className="text-xs font-medium">{t("outputSummary")}</div>
                   <pre className="max-h-48 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap">
-                    {detail.resultSummary ?? "（无输出摘要）"}
+                    {detail.resultSummary ?? t("noOutputSummary")}
                   </pre>
                 </div>
 
@@ -412,7 +436,7 @@ function JobLogsPage() {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-destructive">
-                        错误堆栈（已脱敏）
+                        {t("errorStackRedacted")}
                       </span>
                       <Button
                         onClick={() => void handleCopyStack(detail.errorStack ?? "")}
@@ -420,7 +444,7 @@ function JobLogsPage() {
                         type="button"
                         variant="outline"
                       >
-                        复制堆栈
+                        {t("copyStack")}
                       </Button>
                     </div>
                     <pre className="max-h-96 overflow-auto rounded-lg border border-destructive/30 bg-destructive/5 p-3 font-mono text-xs break-all whitespace-pre-wrap text-destructive">

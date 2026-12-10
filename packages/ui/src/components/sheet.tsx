@@ -1,3 +1,5 @@
+"use client";
+
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as SheetPrimitive from "@ui-sdk/react/dialog";
@@ -5,8 +7,15 @@ import { Button } from "@workspace/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Dialog>) {
-  return <SheetPrimitive.Dialog {...props} />;
+import { type UiLabelProps, useUiLabels } from "../lib/labels";
+
+function Sheet({
+  locale,
+  labels,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Dialog> & UiLabelProps<"state">) {
+  const text = useUiLabels("state", { locale, labels });
+  return <SheetPrimitive.Dialog pendingAnnouncement={text.pending} {...props} />;
 }
 
 function SheetTrigger({ ...props }: React.ComponentProps<typeof SheetPrimitive.DialogTrigger>) {
@@ -37,13 +46,17 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  locale,
+  labels,
   ...props
-}: Omit<React.ComponentProps<typeof SheetPrimitive.DialogContent>, "children"> & {
-  children?: React.ReactNode;
-} & {
-  side?: "top" | "right" | "bottom" | "left";
-  showCloseButton?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof SheetPrimitive.DialogContent>, "children"> &
+  UiLabelProps<"overlay"> & {
+    children?: React.ReactNode;
+  } & {
+    side?: "top" | "right" | "bottom" | "left";
+    showCloseButton?: boolean;
+  }) {
+  const text = useUiLabels("overlay", { locale, labels });
   return (
     <>
       <SheetOverlay />
@@ -58,6 +71,7 @@ function SheetContent({
         {children}
         {showCloseButton && (
           <SheetPrimitive.DialogClose
+            aria-label={text.close}
             render={
               <Button
                 variant="ghost"
@@ -67,7 +81,7 @@ function SheetContent({
             }
           >
             <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{text.close}</span>
           </SheetPrimitive.DialogClose>
         )}
       </SheetPrimitive.DialogContent>

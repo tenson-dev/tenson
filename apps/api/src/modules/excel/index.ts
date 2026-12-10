@@ -11,8 +11,6 @@ export {
   DEFAULT_SYNC_EXPORT_MAX_ROWS,
   type ExcelCellRawValue,
   type ExcelColumnDef,
-  formatExcelCellValue,
-  formatExportDateTime,
   maskPhoneCell,
   streamExcelWorkbookToWritable,
   type StreamExcelWorkbookOptions,

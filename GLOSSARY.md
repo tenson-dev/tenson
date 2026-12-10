@@ -85,3 +85,17 @@ _Avoid_: Task log, execution history, run log
 **Export Job**:
 An asynchronous background transfer that streams large tabular datasets into managed file storage and notifies the requesting **User** upon completion.
 _Avoid_: Download task, report job
+
+### Localization & Preferences
+
+**Locale**:
+A standardized language and regional identifier (such as Simplified Chinese, US English, or Japanese) that governs display text, formatting conventions, and localized API output for a **User** or request, remaining isolated to the acting operator during **Impersonation**.
+_Avoid_: Lang, language, i18n code
+
+**Time Zone**:
+A regional time-zone preference for a **User** or request (explicitly chosen or following the client device) that governs timestamp presentation, calendar-day filter boundaries, and **Export Job** formatting while staying isolated to the acting operator during **Impersonation** and independent of **Scheduled Job** schedules.
+_Avoid_: TZ, UTC offset, local time
+
+**Entity Translation**:
+A per-**Locale** localized field override attached to a registered database record (such as a **Dictionary** or **Dictionary Item**), falling back to the record's default-locale text when absent.
+_Avoid_: I18n field, localized column, message catalog

@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
+import { validationMessage } from "@workspace/shared";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
@@ -11,24 +12,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldTitle,
-} from "@workspace/ui/components/field";
+import { Field, FieldDescription, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DepartmentFormField } from "../department-form-field";
 import { FormDialog } from "../form-dialog";
+import { FormFieldError } from "../form-field-error";
 import { QueryErrorAlert } from "../query-error-alert";
 import { TextFormField } from "../text-form-field";
 
@@ -85,38 +82,52 @@ const createUserSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3, "登录用户名至少 3 个字符")
-    .max(30, "登录用户名最多 30 个字符")
-    .regex(/^[a-zA-Z0-9_.-]+$/, "登录用户名仅允许字母、数字、下划线、点或连字符"),
-  name: z.string().trim().min(1, "请输入姓名").max(100, "姓名不能超过 100 个字符"),
-  email: z.string().trim().pipe(z.email("请输入有效的邮箱地址")),
-  phone: z.string().trim().max(32, "手机号长度不能超过 32 个字符"),
-  password: z.string().min(8, "初始密码至少 8 位"),
+    .min(3, validationMessage("validation.loginUsernameMin"))
+    .max(30, validationMessage("validation.loginUsernameMax"))
+    .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.namePrompt"))
+    .max(100, validationMessage("validation.displayNameMax")),
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email(validationMessage("validation.emailPrompt"))),
+  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
+  password: z.string().min(8, validationMessage("validation.passwordInitialMin")),
   deptId: z
     .number()
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "新增用户必须选择归属部门"),
+    .refine((value) => value !== null, validationMessage("validation.userDepartmentRequired")),
   roleIds: z.array(z.number()),
 });
 
 const editUserSchema = z.object({
-  name: z.string().trim().min(1, "请输入姓名").max(100, "姓名不能超过 100 个字符"),
-  email: z.string().trim().pipe(z.email("请输入有效的邮箱地址")),
-  phone: z.string().trim().max(32, "手机号长度不能超过 32 个字符"),
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.namePrompt"))
+    .max(100, validationMessage("validation.displayNameMax")),
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email(validationMessage("validation.emailPrompt"))),
+  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
   clearPhone: z.boolean(),
   deptId: z
     .number()
     .int()
     .positive()
     .nullable()
-    .refine((value) => value !== null, "归属部门不能为空"),
+    .refine((value) => value !== null, validationMessage("validation.departmentUnset")),
   roleIds: z.array(z.number()),
 });
 
 const resetPasswordSchema = z.object({
-  newPassword: z.string().min(8, "新密码至少 8 位"),
+  newPassword: z.string().min(8, validationMessage("validation.passwordNewMin")),
 });
 
 export interface CreateUserDialogProps {
@@ -139,6 +150,7 @@ function CreateUserDialogBody({
   assignableRoles,
   onOpenChange,
 }: CreateUserDialogProps) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const form = useForm({
@@ -171,8 +183,8 @@ function CreateUserDialogBody({
             },
           }),
         {
-          fallbackError: "创建用户失败",
-          successMessage: "用户创建成功",
+          fallbackError: tSystem("users.createFailed"),
+          successMessage: tSystem("users.created"),
           invalidateKeys: INVALIDATE_SCOPES.users,
           onSuccess: () => onOpenChange(false),
         },
@@ -183,27 +195,27 @@ function CreateUserDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-xl"
-      description="新用户必须归属于唯一部门，且仅允许分配当前操作者权限范围内的角色。"
+      description={tSystem("users.createDescription")}
       onOpenChange={onOpenChange}
       onSubmit={() => form.handleSubmit()}
       open={open}
       pending={action.pending}
-      submitLabel="确认新增"
-      submitPendingLabel="创建中..."
-      title="新增用户"
+      submitLabel={tSystem("common.submitNew")}
+      submitPendingLabel={tSystem("common.creating")}
+      title={tSystem("users.create")}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="username">
           {(field) => (
             <TextFormField
               field={field}
-              label="登录用户名"
+              label={tSystem("users.loginUsername")}
               required
               id="user-create-username"
-              placeholder="例如 zhangsan"
+              placeholder={tSystem("users.usernameExample")}
             >
               <FieldDescription className="text-xs">
-                用于登录，3-30 位字母、数字或 ._-，创建后不可修改
+                {tSystem("users.usernameHelp")}
               </FieldDescription>
             </TextFormField>
           )}
@@ -213,12 +225,12 @@ function CreateUserDialogBody({
           {(field) => (
             <TextFormField
               field={field}
-              label="姓名"
+              label={tSystem("users.displayName")}
               required
               id="user-create-name"
-              placeholder="例如 张三"
+              placeholder={tSystem("users.nameExample")}
             >
-              <FieldDescription className="text-xs">系统内展示名称</FieldDescription>
+              <FieldDescription className="text-xs">{tSystem("users.nameHelp")}</FieldDescription>
             </TextFormField>
           )}
         </form.Field>
@@ -229,10 +241,10 @@ function CreateUserDialogBody({
           {(field) => (
             <TextFormField
               field={field}
-              label="邮箱"
+              label={tSystem("users.email")}
               required
               id="user-create-email"
-              placeholder="例如 zhangsan@example.com"
+              placeholder={tSystem("users.emailExample")}
               type="email"
             />
           )}
@@ -244,7 +256,7 @@ function CreateUserDialogBody({
             return (
               <Field className="gap-1.5" data-invalid={invalid || undefined}>
                 <FieldLabel htmlFor="user-create-password" required>
-                  初始密码（至少 8 位）
+                  {tSystem("users.initialPassword")}
                 </FieldLabel>
                 <PasswordInput
                   aria-invalid={invalid || undefined}
@@ -255,7 +267,11 @@ function CreateUserDialogBody({
                   value={field.state.value}
                 />
                 {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                  <FormFieldError
+                    className="text-xs"
+                    errors={field.state.meta.errors}
+                    value={field.state.value}
+                  />
                 ) : null}
               </Field>
             );
@@ -268,7 +284,7 @@ function CreateUserDialogBody({
           const invalid = isFieldInvalid(field.state.meta);
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="user-create-phone">手机号（可选）</FieldLabel>
+              <FieldLabel htmlFor="user-create-phone">{tSystem("users.optionalPhone")}</FieldLabel>
               <PhoneInput
                 aria-invalid={invalid || undefined}
                 defaultCountry="CN"
@@ -276,12 +292,16 @@ function CreateUserDialogBody({
                 name={field.name}
                 onBlur={field.handleBlur}
                 onValueChange={(next) => field.handleChange(next ?? "")}
-                placeholder="输入手机号"
+                placeholder={tSystem("users.phonePlaceholder")}
                 showFlags
                 value={field.state.value || null}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );
@@ -289,7 +309,13 @@ function CreateUserDialogBody({
       </form.Field>
 
       <form.Field name="deptId">
-        {(field) => <DepartmentFormField field={field} label="归属部门" nodes={deptTreeOptions} />}
+        {(field) => (
+          <DepartmentFormField
+            field={field}
+            label={tSystem("users.assignedDepartment")}
+            nodes={deptTreeOptions}
+          />
+        )}
       </form.Field>
 
       <form.Field name="roleIds">
@@ -297,7 +323,7 @@ function CreateUserDialogBody({
           <UserRoleField
             field={field}
             idPrefix="user-create-role"
-            label="分配角色（可多选）"
+            label={tSystem("users.rolesMulti")}
             roles={assignableRoles}
           />
         )}
@@ -337,6 +363,7 @@ function EditUserDialogBody({
   assignableRoles: readonly AssignableRole[];
   onClose: () => void;
 }) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const form = useForm({
@@ -371,8 +398,8 @@ function EditUserDialogBody({
             },
           }),
         {
-          fallbackError: "更新用户失败",
-          successMessage: "用户信息已更新，权限快照已同步刷新",
+          fallbackError: tSystem("users.updateFailed"),
+          successMessage: tSystem("users.updated"),
           invalidateKeys: INVALIDATE_SCOPES.users,
           onSuccess: onClose,
         },
@@ -383,25 +410,27 @@ function EditUserDialogBody({
   return (
     <FormDialog
       contentClassName="sm:max-w-xl"
-      description={target.username ? `登录用户名：${target.username}（创建后不可修改）` : undefined}
+      description={
+        target.username ? tSystem("users.lockedUsername", { username: target.username }) : undefined
+      }
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
       onSubmit={() => form.handleSubmit()}
       open
       pending={action.pending}
-      submitLabel="保存修改"
-      title={`编辑用户：${target.name}`}
+      submitLabel={tSystem("common.saveChanges")}
+      title={tSystem("users.editTitle", { name: target.name })}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="name">
           {(field) => (
             <TextFormField
               field={field}
-              label="姓名"
+              label={tSystem("users.displayName")}
               required
               id="user-edit-name"
-              placeholder="例如 张三"
+              placeholder={tSystem("users.nameExample")}
             />
           )}
         </form.Field>
@@ -410,10 +439,10 @@ function EditUserDialogBody({
           {(field) => (
             <TextFormField
               field={field}
-              label="邮箱"
+              label={tSystem("users.email")}
               required
               id="user-edit-email"
-              placeholder="例如 zhangsan@example.com"
+              placeholder={tSystem("users.emailExample")}
               type="email"
             />
           )}
@@ -428,7 +457,9 @@ function EditUserDialogBody({
               return (
                 <Field className="gap-1.5" data-invalid={invalid || undefined}>
                   <div className="flex items-center justify-between gap-2">
-                    <FieldLabel htmlFor="user-edit-phone">手机号（可选，留空保持不变）</FieldLabel>
+                    <FieldLabel htmlFor="user-edit-phone">
+                      {tSystem("users.retainPhone")}
+                    </FieldLabel>
                     {target.phoneMasked ? (
                       <form.Field name="clearPhone">
                         {(clearField) => (
@@ -445,7 +476,7 @@ function EditUserDialogBody({
                                 if (next) field.handleChange("");
                               }}
                             />
-                            <span>清空手机号</span>
+                            <span>{tSystem("users.clearPhone")}</span>
                           </label>
                         )}
                       </form.Field>
@@ -461,16 +492,17 @@ function EditUserDialogBody({
                     onValueChange={(next) => field.handleChange(next ?? "")}
                     placeholder={
                       target.phoneMasked
-                        ? `当前 ${target.phoneMasked}，输入新手机号以覆盖`
-                        : "输入手机号"
+                        ? tSystem("users.replacePhone", { number: target.phoneMasked })
+                        : tSystem("users.phonePlaceholder")
                     }
                     showFlags
                     value={field.state.value || null}
                   />
                   {invalid ? (
-                    <FieldError
+                    <FormFieldError
                       className="text-xs"
-                      errors={toFieldErrors(field.state.meta.errors)}
+                      errors={field.state.meta.errors}
+                      value={field.state.value}
                     />
                   ) : null}
                 </Field>
@@ -484,7 +516,7 @@ function EditUserDialogBody({
         {(field) => (
           <DepartmentFormField
             field={field}
-            label="归属部门（调岗将即时刷新权限快照）"
+            label={tSystem("users.updateDepartment")}
             nodes={deptTreeOptions}
           />
         )}
@@ -495,7 +527,7 @@ function EditUserDialogBody({
           <UserRoleField
             field={field}
             idPrefix="user-edit-role"
-            label="分配角色"
+            label={tSystem("users.assignRoles")}
             roles={assignableRoles}
           />
         )}
@@ -517,6 +549,7 @@ export function ResetPasswordDialog(props: ResetPasswordDialogProps) {
 }
 
 function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClose: () => void }) {
+  const tSystem = useTranslations("system");
   const action = useApiAction();
 
   const form = useForm({
@@ -534,8 +567,8 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
             body: { newPassword: value.newPassword },
           }),
         {
-          fallbackError: "重置密码失败",
-          successMessage: `已重置用户「${target.name}」的登录密码`,
+          fallbackError: tSystem("users.resetFailed"),
+          successMessage: tSystem("users.passwordReset", { name: target.name }),
           onSuccess: onClose,
         },
       );
@@ -551,9 +584,9 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
       onSubmit={() => form.handleSubmit()}
       open
       pending={action.pending}
-      submitLabel="确认重置"
-      submitPendingLabel="提交中..."
-      title={`重置密码：${target.name}`}
+      submitLabel={tSystem("users.resetConfirm")}
+      submitPendingLabel={tSystem("common.submitting")}
+      title={tSystem("users.resetTitle", { name: target.name })}
     >
       <form.Field name="newPassword">
         {(field) => {
@@ -561,7 +594,7 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
           return (
             <Field className="gap-1.5" data-invalid={invalid || undefined}>
               <FieldLabel htmlFor="user-reset-password" required>
-                新密码（至少 8 位）
+                {tSystem("users.newPassword")}
               </FieldLabel>
               <PasswordInput
                 aria-invalid={invalid || undefined}
@@ -572,7 +605,11 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
                 value={field.state.value}
               />
               {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
               ) : null}
             </Field>
           );
@@ -589,6 +626,7 @@ export function RevealPhoneDialog({
   target: UserItem | null;
   onClose: () => void;
 }) {
+  const tSystem = useTranslations("system");
   const revealQuery = $api.useQuery(
     "get",
     "/api/users/{id}/phone",
@@ -609,9 +647,9 @@ export function RevealPhoneDialog({
     if (!revealedPhone) return;
     try {
       await navigator.clipboard.writeText(revealedPhone);
-      toast.success("已复制手机号");
+      toast.success(tSystem("users.copiedPhone"));
     } catch {
-      toast.error("复制失败，请手动复制");
+      toast.error(tSystem("users.copyFailed"));
     }
   };
 
@@ -624,10 +662,10 @@ export function RevealPhoneDialog({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{`查看明文手机号：${target?.name ?? ""}`}</DialogTitle>
-          <DialogDescription>
-            此次敏感字段明文查看已自动写入操作审计日志（system:user:view-phone）。
-          </DialogDescription>
+          <DialogTitle>
+            {tSystem("users.revealPhoneTitle", { name: target?.name ?? "" })}
+          </DialogTitle>
+          <DialogDescription>{tSystem("users.revealPhoneAudit")}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -635,17 +673,17 @@ export function RevealPhoneDialog({
             <Skeleton className="h-12 w-full rounded-lg" />
           ) : revealQuery.isError ? (
             <QueryErrorAlert
-              message="解密查看手机号失败，请检查权限或稍后重试。"
+              message={tSystem("users.revealPhoneFailed")}
               onRetry={() => void revealQuery.refetch()}
             />
           ) : (
             <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
               <span className="font-mono text-base font-semibold tracking-wide">
-                {revealedPhone ?? "未设置手机号"}
+                {revealedPhone ?? tSystem("users.phoneNotSet")}
               </span>
               {revealedPhone ? (
                 <Button onClick={() => void handleCopy()} size="xs" type="button" variant="outline">
-                  复制
+                  {tSystem("common.copy")}
                 </Button>
               ) : null}
             </div>
@@ -653,7 +691,7 @@ export function RevealPhoneDialog({
 
           <div className="flex justify-end">
             <Button onClick={onClose} size="sm" type="button" variant="outline">
-              关闭
+              {tSystem("common.close")}
             </Button>
           </div>
         </div>

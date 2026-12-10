@@ -11,6 +11,7 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
 } from "@workspace/ui/blocks/data-table";
+import { useUiLocale } from "@workspace/ui/lib/locale";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
@@ -147,6 +148,7 @@ function ServerDataTableView<TData extends object>({
   pageSizeOptions,
   className,
 }: ServerDataTableProps<TData> & { storageKey: string | null }) {
+  const locale = useUiLocale();
   const rows = (data ?? EMPTY_ROWS) as TData[];
   const { preferences, resetPreferences, state, updatePreferences } = useTableViewPreferences(
     storageKey,
@@ -159,6 +161,7 @@ function ServerDataTableView<TData extends object>({
       {isError ? <QueryErrorAlert message={errorMessage} onRetry={onRetry} /> : null}
 
       <DataTable
+        locale={locale}
         columnOrder={preferences.columnOrder}
         columnSizing={preferences.columnSizing}
         columnVisibility={preferences.columnVisibility}

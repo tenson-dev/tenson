@@ -1,4 +1,7 @@
+import type { Locale } from "@workspace/shared/i18n";
 import ts from "typescript";
+
+import { buildModuleLabels, type LocalizedLabels } from "./localization";
 
 export interface WiringContext {
   readonly kebabSingular: string;
@@ -7,9 +10,9 @@ export interface WiringContext {
   readonly camelPlural: string;
   readonly pascalSingular: string;
   readonly pascalPlural: string;
-  readonly label: string;
+  readonly labels: LocalizedLabels;
   readonly group: string;
-  readonly groupLabel: string;
+  readonly groupLabels: LocalizedLabels;
   readonly groupUpper: string;
   readonly permissionPrefix: string;
   readonly permissionConstBase: string;
@@ -95,6 +98,7 @@ export function wireSchemaIndex(source: string, ctx: WiringContext): string {
 
 export function wirePermissionsFile(source: string, ctx: WiringContext): string {
   let next = source;
+  const labels = buildModuleLabels("zh-CN", ctx.labels);
 
   // 1. Wire PERMISSIONS constants via AST object literal
   {
@@ -182,7 +186,7 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
         blocks.push(`  {
     code: PERMISSIONS.${ctx.permissionConstBase}_LIST,
     parentCode: PERMISSIONS.${ctx.groupUpper},
-    name: "${ctx.label}",
+    name: ${JSON.stringify(ctx.labels["zh-CN"])},
     type: PERMISSION_TYPES.MENU,
     routeKey: "${ctx.routePath}",
     icon: "layers",
@@ -190,9 +194,9 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
   },`);
       }
       const actionSpecs: Array<[string, string, number]> = [
-        ["CREATE", `新增${ctx.label}`, 10],
-        ["UPDATE", `编辑${ctx.label}`, 20],
-        ["DELETE", `删除${ctx.label}`, 30],
+        ["CREATE", labels.create, 10],
+        ["UPDATE", labels.edit, 20],
+        ["DELETE", labels.remove, 30],
       ];
       for (const [suffix, actionName, sortOrder] of actionSpecs) {
         const codeKey = `${ctx.permissionConstBase}_${suffix}`;
@@ -200,7 +204,7 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
           blocks.push(`  {
     code: PERMISSIONS.${codeKey},
     parentCode: PERMISSIONS.${ctx.permissionConstBase}_LIST,
-    name: "${actionName}",
+    name: ${JSON.stringify(actionName)},
     type: PERMISSION_TYPES.ACTION,
     routeKey: null,
     icon: null,
@@ -218,7 +222,7 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
       const dirBlock = `  {
     code: PERMISSIONS.${ctx.groupUpper},
     parentCode: null,
-    name: "${ctx.groupLabel}",
+    name: ${JSON.stringify(ctx.groupLabels["zh-CN"])},
     type: PERMISSION_TYPES.DIR,
     routeKey: "/${ctx.group}",
     icon: "folder",
@@ -268,13 +272,117 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
         next = insertBeforeClosingToken(
           next,
           auditInit.getEnd() - 1,
-          `  { label: "${ctx.label}", value: "${auditPrefix}" },`,
+          `  { label: ${JSON.stringify(ctx.labels["zh-CN"])}, value: ${JSON.stringify(auditPrefix)} },`,
         );
       }
     }
   }
 
   return next;
+}
+
+function findMessagesExport(sourceFile: ts.SourceFile) {
+  const declaration = sourceFile.statements.find(ts.isExportAssignment);
+  const messages = declaration && unwrapExpression(declaration.expression);
+  if (!declaration || !messages || !ts.isObjectLiteralExpression(messages)) {
+    throw new Error("Expected a default export with a messages object");
+  }
+  return { declaration, messages };
+}
+
+export function wireAdminMessagesIndex(source: string, ctx: WiringContext): string {
+  const sourceFile = parseTsSource(source);
+  const { declaration, messages } = findMessagesExport(sourceFile);
+  const module = `./${ctx.kebabPlural}`;
+  const registered = messages.properties.some(
+    (property) => property.name && getPropertyKeyText(property.name) === ctx.camelPlural,
+  );
+
+  const imported = sourceFile.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === module &&
+      statement.importClause?.name?.text === ctx.camelPlural,
+  );
+  if (registered && !imported) {
+    throw new Error(`The Admin messages namespace "${ctx.camelPlural}" already exists`);
+  }
+  if (registered) return source;
+
+  const next = insertBeforeClosingToken(source, messages.getEnd() - 1, `  ${ctx.camelPlural},`);
+  if (imported) return next;
+  const position = declaration.getStart(sourceFile);
+  return `${next.slice(0, position)}import ${ctx.camelPlural} from "${module}";
+
+${next.slice(position)}`;
+}
+
+function searchKeywordKey(ctx: WiringContext): string {
+  return `kw${ctx.pascalPlural}`;
+}
+
+export function wireAdminSearchMessages(source: string, ctx: WiringContext): string {
+  const { messages } = findMessagesExport(parseTsSource(source));
+  const key = searchKeywordKey(ctx);
+  if (findObjectLiteralProperty(messages, key)) return source;
+  return insertBeforeClosingToken(
+    source,
+    messages.getEnd() - 1,
+    `  ${key}: ${JSON.stringify([ctx.kebabPlural, ctx.camelPlural].join(", "))},`,
+  );
+}
+
+export function wireSharedMessages(
+  source: string,
+  ctx: WiringContext,
+  locale: Exclude<Locale, "zh-CN">,
+): string {
+  const sourceFile = parseTsSource(source);
+  const { messages } = findMessagesExport(sourceFile);
+  const permissionValue = findObjectLiteralProperty(messages, "permissions")?.initializer;
+  const auditValue = findObjectLiteralProperty(messages, "auditModules")?.initializer;
+  const permissions = permissionValue && unwrapExpression(permissionValue);
+  const audit = auditValue && unwrapExpression(auditValue);
+  if (
+    !permissions ||
+    !ts.isObjectLiteralExpression(permissions) ||
+    !audit ||
+    !ts.isObjectLiteralExpression(audit)
+  ) {
+    throw new Error("Expected permissions and auditModules objects in shared messages");
+  }
+
+  const label = ctx.labels[locale];
+  const actions = buildModuleLabels(locale, ctx.labels);
+  const entries: Array<[string, string]> = [
+    [ctx.groupUpper, ctx.groupLabels[locale]],
+    [`${ctx.permissionConstBase}_LIST`, label],
+    [`${ctx.permissionConstBase}_CREATE`, actions.create],
+    [`${ctx.permissionConstBase}_UPDATE`, actions.edit],
+    [`${ctx.permissionConstBase}_DELETE`, actions.remove],
+  ];
+  const existing = new Set(
+    permissions.properties.flatMap((property) =>
+      property.name && ts.isComputedPropertyName(property.name)
+        ? [property.name.expression.getText(sourceFile)]
+        : [],
+    ),
+  );
+  const additions = entries
+    .filter(([key]) => !existing.has(`PERMISSIONS.${key}`))
+    .map(([key, value]) => `    [PERMISSIONS.${key}]: ${JSON.stringify(value)},`);
+  const auditPrefix = `${ctx.permissionPrefix}:`;
+  const next = findObjectLiteralProperty(audit, auditPrefix)
+    ? source
+    : insertBeforeClosingToken(
+        source,
+        audit.getEnd() - 1,
+        `    ${JSON.stringify(auditPrefix)}: ${JSON.stringify(label)},`,
+      );
+  return additions.length
+    ? insertBeforeClosingToken(next, permissions.getEnd() - 1, additions.join("\n"))
+    : next;
 }
 
 export function wireApiAppFile(source: string, ctx: WiringContext): string {
@@ -359,7 +467,7 @@ export function wireAdminMenuFile(source: string, ctx: WiringContext): string {
       next = insertBeforeClosingToken(
         next,
         kwInit.getEnd() - 1,
-        `  "${ctx.routePath}": ["${ctx.label}", "${ctx.kebabPlural}", "${ctx.camelPlural}"],`,
+        `  "${ctx.routePath}": "${searchKeywordKey(ctx)}",`,
       );
     }
   }

@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import {
   CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPE_VALUES,
@@ -19,9 +20,9 @@ export const fileIdParamSchema = z.object({
 
 export const presignUploadBodySchema = z
   .object({
-    fileName: z.string().trim().min(1, "文件名不能为空").max(255),
-    mimeType: z.string().trim().min(1, "MIME 类型不能为空").max(128),
-    sizeBytes: z.number().int().positive("文件大小必须大于 0"),
+    fileName: z.string().trim().min(1, validationMessage("validation.fileNameRequired")).max(255),
+    mimeType: z.string().trim().min(1, validationMessage("validation.mimeRequired")).max(128),
+    sizeBytes: z.number().int().positive(validationMessage("validation.fileNonempty")),
     bizType: z.enum(CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES).default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
   })
   .openapi("PresignUploadRequest");

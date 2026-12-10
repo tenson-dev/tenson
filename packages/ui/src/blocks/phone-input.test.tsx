@@ -3,6 +3,8 @@ import { FieldLabel } from "@workspace/ui/components/field";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
+import { UiLocaleProvider } from "../lib/locale";
+
 it("renders a saved international phone number with a separately labeled country calling code", () => {
   const html = renderToStaticMarkup(
     <>
@@ -33,4 +35,17 @@ it("displays a decorative flag when enabled", () => {
 
   expect(html).toMatch(/<svg[^>]*aria-hidden="true"[^>]*data-slot="phone-input-country-flag"/);
   expect(html).toContain('aria-label="国家/地区区号 中国 +86"');
+});
+
+it.each([
+  ["en-US", "Country calling code China +86"],
+  ["ja-JP", "国・地域の国番号 中華人民共和国 +86"],
+])("inherits the country calling code label in %s", (locale, label) => {
+  const html = renderToStaticMarkup(
+    <UiLocaleProvider locale={locale}>
+      <PhoneInput defaultCountry="CN" onValueChange={() => {}} value={null} />
+    </UiLocaleProvider>,
+  );
+
+  expect(html).toContain(`aria-label="${label}"`);
 });

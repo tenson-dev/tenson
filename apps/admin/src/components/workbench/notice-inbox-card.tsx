@@ -2,9 +2,10 @@ import { DICT_CODES } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
-import { formatDateTime } from "../../lib/date";
+import { useAdminDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
 import { QueryErrorAlert } from "../query-error-alert";
@@ -12,6 +13,8 @@ import { QueryErrorAlert } from "../query-error-alert";
 const INBOX_PAGE_SIZE = 6;
 
 export function NoticeInboxCard() {
+  const formatDateTime = useAdminDateTime();
+  const t = useTranslations("notice");
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
@@ -38,9 +41,9 @@ export function NoticeInboxCard() {
     <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-base font-medium">通知公告中心</h2>
+          <h2 className="text-base font-medium">{t("inbox")}</h2>
           <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
-            {unreadCount > 0 ? `${unreadCount} 条未读` : "全部已读"}
+            {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
           </DictBadge>
         </div>
 
@@ -54,7 +57,7 @@ export function NoticeInboxCard() {
             type="button"
             variant={unreadOnly ? "ghost" : "secondary"}
           >
-            全部公告
+            {t("all")}
           </Button>
           <Button
             onClick={() => {
@@ -65,22 +68,22 @@ export function NoticeInboxCard() {
             type="button"
             variant={unreadOnly ? "secondary" : "ghost"}
           >
-            仅看未读
+            {t("unreadOnly")}
           </Button>
         </div>
       </div>
 
       {inboxQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">正在加载最新通知公告...</p>
+        <p className="text-sm text-muted-foreground">{t("loading")}</p>
       ) : inboxQuery.isError ? (
         <QueryErrorAlert
           className="px-3 py-2.5 text-sm"
-          message="加载通知公告失败"
+          message={t("loadFailed")}
           onRetry={() => void inboxQuery.refetch()}
         />
       ) : items.length === 0 ? (
         <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-          {unreadOnly ? "暂无未读通知公告" : "暂无已发布的通知公告"}
+          {unreadOnly ? t("noUnread") : t("empty")}
         </p>
       ) : (
         <div className="space-y-3">
@@ -101,7 +104,7 @@ export function NoticeInboxCard() {
                   <div className="flex flex-wrap items-center gap-2">
                     {!item.isRead ? (
                       <span
-                        aria-label="未读"
+                        aria-label={t("unread")}
                         className="inline-block size-2 shrink-0 rounded-full bg-amber-500"
                       />
                     ) : null}
@@ -120,7 +123,7 @@ export function NoticeInboxCard() {
                     <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground">
-                    {item.createdByName ?? "系统"}
+                    {item.createdByName ?? t("system")}
                     {item.publishedAt ? ` · ${formatDateTime(item.publishedAt)}` : ""}
                   </p>
                 </button>
@@ -134,10 +137,10 @@ export function NoticeInboxCard() {
                       type="button"
                       variant="outline"
                     >
-                      标记已读
+                      {t("markRead")}
                     </Button>
                   ) : (
-                    <span className="px-1.5 text-[11px] text-muted-foreground">已读</span>
+                    <span className="px-1.5 text-[11px] text-muted-foreground">{t("read")}</span>
                   )}
                 </div>
               </li>
@@ -146,9 +149,7 @@ export function NoticeInboxCard() {
 
           {totalPages > 1 ? (
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>
-                共 {total} 条公告 · 第 {page} / {totalPages} 页
-              </span>
+              <span>{t("pagination", { count: total, page, totalPages })}</span>
               <div className="flex items-center gap-1.5">
                 <Button
                   disabled={page <= 1 || inboxQuery.isFetching}
@@ -157,7 +158,7 @@ export function NoticeInboxCard() {
                   type="button"
                   variant="outline"
                 >
-                  上一页
+                  {t("previous")}
                 </Button>
                 <Button
                   disabled={page >= totalPages || inboxQuery.isFetching}
@@ -166,7 +167,7 @@ export function NoticeInboxCard() {
                   type="button"
                   variant="outline"
                 >
-                  下一页
+                  {t("next")}
                 </Button>
               </div>
             </div>

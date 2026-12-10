@@ -1,6 +1,8 @@
 import { reorderMessage, type ReorderMessage } from "@ui-sdk/core";
 
-export type DataTableLocale = "en" | "zh" | "ja";
+import type { UiLanguage } from "../../lib/locale";
+
+export type DataTableLocale = string;
 
 export interface DataTableLabels {
   /** Placeholder text for `DataTableSearch`. */
@@ -85,7 +87,7 @@ export interface DataTableLabels {
   rowActions: string;
 }
 
-export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
+export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
   en: {
     actionsColumn: "Actions",
     clearFilters: "Clear filters",

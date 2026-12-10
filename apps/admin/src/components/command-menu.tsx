@@ -2,6 +2,7 @@ import { Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
+import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { Button } from "@workspace/ui/components/button";
 import {
   Command,
@@ -14,18 +15,61 @@ import {
   CommandShortcut,
 } from "@workspace/ui/components/command";
 import { Kbd } from "@workspace/ui/components/kbd";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 
+import { type AdminMessages, loadAdminMessages } from "../i18n/messages";
 import { useAuthz } from "../lib/authz";
-import { ADMIN_MENU_TREE, type AdminRoutePath, flattenAuthorizedMenus } from "../lib/menu";
+import {
+  type AdminMenuItem,
+  type AdminRoutePath,
+  buildAdminMenuTree,
+  collectMenuSearchTerms,
+  flattenAuthorizedMenus,
+} from "../lib/menu";
+import { captureAdminException } from "../lib/sentry";
 
-export function CommandMenu() {
+export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }) {
+  const t = useTranslations("shell");
   const authz = useAuthz();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [searchCatalogs, setSearchCatalogs] = useState<AdminMessages[]>([]);
   const shortcutHint = useShortcutHint("mod+k");
 
-  const items = useMemo(() => flattenAuthorizedMenus(ADMIN_MENU_TREE, authz), [authz]);
+  const rootGroup = t("quickNavigation");
+  const items = useMemo(
+    () => flattenAuthorizedMenus(menuTree, authz, rootGroup),
+    [authz, menuTree, rootGroup],
+  );
+  const searchTerms = useMemo(
+    () =>
+      collectMenuSearchTerms([
+        ...items,
+        ...searchCatalogs.flatMap((messages) =>
+          flattenAuthorizedMenus(
+            buildAdminMenuTree(messages),
+            authz,
+            messages.shell.quickNavigation,
+          ),
+        ),
+      ]),
+    [authz, items, searchCatalogs],
+  );
+
+  useEffect(() => {
+    // The search spans all Locales, so load other catalogs only when the palette is opened.
+    if (!open || searchCatalogs.length > 0) return;
+    let active = true;
+    void Promise.all(SUPPORTED_LOCALES.map(loadAdminMessages))
+      .then((catalogs) => {
+        if (active) setSearchCatalogs(catalogs);
+      })
+      .catch((error: unknown) => captureAdminException(error, { scope: "command-menu:i18n" }));
+    return () => {
+      active = false;
+    };
+  }, [open, searchCatalogs.length]);
 
   const grouped = useMemo(
     () => Array.from(Map.groupBy(items, (item) => item.group).entries()),
@@ -46,7 +90,7 @@ export function CommandMenu() {
     <>
       <Button
         aria-keyshortcuts={shortcutHint.ariaKeyshortcuts}
-        aria-label="快捷搜索菜单"
+        aria-label={t("commandButton")}
         className="size-8 shrink-0 gap-2 bg-muted/40 px-0 text-xs text-muted-foreground md:w-auto md:px-2.5"
         onClick={() => setOpen(true)}
         size="sm"
@@ -59,27 +103,27 @@ export function CommandMenu() {
           icon={Search01Icon}
           strokeWidth={2}
         />
-        <span className="hidden md:inline">快捷搜索菜单...</span>
+        <span className="hidden md:inline">{t("commandButtonHint")}</span>
         <Kbd className="hidden border bg-background px-1.5 text-[10px] md:inline-flex">
           {shortcutHint.text}
         </Kbd>
       </Button>
 
       <CommandDialog
-        description="搜索并跳转至当前有权访问的后台页面"
+        description={t("commandDescription")}
         onOpenChange={setOpen}
         open={open}
-        title="全局菜单快捷搜索"
+        title={t("commandTitle")}
       >
         <Command>
-          <CommandInput placeholder="输入菜单名称或关键词（如：用户、角色、部门）..." />
+          <CommandInput placeholder={t("commandPlaceholder")} />
           <CommandList>
             {grouped.map(([groupName, groupItems]) => (
-              <CommandGroup heading={groupName} key={groupName}>
+              <CommandGroup heading={groupName} key={groupItems[0]?.id}>
                 {groupItems.map((item) => (
                   <CommandItem
                     key={item.id}
-                    keywords={[item.to, ...item.keywords]}
+                    keywords={[item.to, ...(searchTerms.get(item.id) ?? [])]}
                     label={item.label}
                     onSelect={() => handleSelect(item.to)}
                     value={item.id}
@@ -101,7 +145,7 @@ export function CommandMenu() {
               </CommandGroup>
             ))}
           </CommandList>
-          <CommandEmpty>未找到匹配的有权菜单</CommandEmpty>
+          <CommandEmpty>{t("commandEmpty")}</CommandEmpty>
         </Command>
       </CommandDialog>
     </>

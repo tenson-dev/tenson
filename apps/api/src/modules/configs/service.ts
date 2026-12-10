@@ -53,7 +53,7 @@ function parseStrictInt(raw: string, min: number, max: number): number | null {
 function validateConfigValue(key: string, value: string): void {
   const { min, max } = LOG_RETENTION_DAYS_RANGE;
   if (LOG_RETENTION_CONFIG_KEYS.has(key) && parseStrictInt(value, min, max) === null) {
-    throw DomainError.badRequest(`系统参数「${key}」必须是 ${min} 到 ${max} 之间的整数`);
+    throw DomainError.badRequest("errors.configIntegerRange", { key, min, max });
   }
 }
 
@@ -249,7 +249,7 @@ export function createConfigService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!row) {
-          throw DomainError.notFound(`系统参数「${normalizedKey}」不存在`);
+          throw DomainError.notFound("errors.configKeyNotFound", { key: normalizedKey });
         }
 
         return { value: row };
@@ -334,7 +334,7 @@ export function createConfigService(db: Database, redis: Redis) {
         .limit(1);
 
       if (existing) {
-        throw DomainError.conflict(`系统参数键「${normalizedKey}」已存在`);
+        throw DomainError.conflict("errors.configKeyExists", { key: normalizedKey });
       }
 
       const [created] = await db
@@ -372,7 +372,7 @@ export function createConfigService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("系统参数不存在");
+          throw DomainError.notFound("errors.configNotFound");
         }
 
         const nextKey = input.configKey !== undefined ? input.configKey.trim() : undefined;
@@ -387,10 +387,10 @@ export function createConfigService(db: Database, redis: Redis) {
 
         if (locked.isBuiltin) {
           if (nextKey !== undefined && nextKey !== locked.configKey) {
-            throw DomainError.conflict("内置系统参数禁止修改参数键");
+            throw DomainError.conflict("errors.builtinConfigKeyLocked");
           }
           if (input.isBuiltin === false) {
-            throw DomainError.conflict("内置系统参数禁止取消内置标识");
+            throw DomainError.conflict("errors.builtinConfigFlagLocked");
           }
         }
 
@@ -402,7 +402,7 @@ export function createConfigService(db: Database, redis: Redis) {
             .limit(1);
 
           if (duplicate && duplicate.id !== locked.id) {
-            throw DomainError.conflict(`系统参数键「${nextKey}」已存在`);
+            throw DomainError.conflict("errors.configKeyExists", { key: nextKey });
           }
         }
 
@@ -423,7 +423,7 @@ export function createConfigService(db: Database, redis: Redis) {
           .returning();
 
         if (!saved) {
-          throw DomainError.notFound("系统参数不存在");
+          throw DomainError.notFound("errors.configNotFound");
         }
 
         return { previous: locked, saved };
@@ -447,11 +447,11 @@ export function createConfigService(db: Database, redis: Redis) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("系统参数不存在");
+          throw DomainError.notFound("errors.configNotFound");
         }
 
         if (locked.isBuiltin) {
-          throw DomainError.conflict("内置系统参数受保护，禁止删除");
+          throw DomainError.conflict("errors.builtinConfigProtected");
         }
 
         await tx.delete(schema.sysConfigs).where(eq(schema.sysConfigs.id, locked.id));

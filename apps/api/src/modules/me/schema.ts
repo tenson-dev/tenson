@@ -1,5 +1,7 @@
 import { z } from "@hono/zod-openapi";
+import { validationMessage } from "@workspace/shared";
 import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
+import { isTimeZone, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 
 import { authzMeResponseSchema } from "../authz/schema";
 import { currentSessionResponseSchema } from "../sessions/schema";
@@ -13,6 +15,8 @@ export const meResponseSchema = currentSessionResponseSchema
     roleNames: z.array(z.string()),
     phoneMasked: z.string().nullable(),
     hasPhone: z.boolean(),
+    locale: z.enum(SUPPORTED_LOCALES).nullable(),
+    timezone: z.string().nullable(),
     createdAt: z.iso.datetime(),
   })
   .openapi("MeResponse");
@@ -23,6 +27,20 @@ export const updateMeProfileBodySchema = z
     phone: optionalPhoneInputSchema.nullable().optional(),
   })
   .refine(({ name, phone }) => name !== undefined || phone !== undefined, {
-    message: "至少提供一项待修改字段",
+    message: validationMessage("validation.updateRequired"),
   })
   .openapi("UpdateMeProfileBody");
+
+export const updateMePreferencesBodySchema = z
+  .strictObject({
+    locale: z.enum(SUPPORTED_LOCALES).nullable().optional(),
+    timezone: z
+      .string()
+      .refine(isTimeZone, validationMessage("validation.invalidTimeZone"))
+      .nullable()
+      .optional(),
+  })
+  .refine(({ locale, timezone }) => locale !== undefined || timezone !== undefined, {
+    message: validationMessage("validation.preferencesRequired"),
+  })
+  .openapi("UpdateMePreferencesBody");

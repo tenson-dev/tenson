@@ -9,6 +9,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useMemo, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -19,11 +20,13 @@ import {
 } from "../../../components/monitor/job-form-dialog";
 import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
-import { formatDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/date";
+import { useAdminFormat } from "../../../lib/format";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
@@ -49,9 +52,16 @@ export const Route = createFileRoute("/_dashboard/monitor/jobs")({
   validateSearch: jobsTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LIST),
   component: ScheduledJobsPage,
+  head: ({ match }) => ({
+    meta: [{ title: createAdminTranslator(match.context.regional)("operations.scheduledJobs") }],
+  }),
 });
 
 function ScheduledJobsPage() {
+  const t = useTranslations("operations");
+  const locale = useLocale();
+  const formatDateTime = useAdminDateTime();
+  const { formatNumber } = useAdminFormat();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdateJob = useHasPermission(PERMISSIONS.MONITOR_JOB_UPDATE);
@@ -63,8 +73,11 @@ function ScheduledJobsPage() {
     void navigate({ search: update });
   });
 
-  const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers");
+  const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers", {
+    headers: { "accept-language": locale },
+  });
   const jobsQuery = $api.useQuery("get", "/api/monitor/jobs", {
+    headers: { "accept-language": locale },
     params: { query },
   });
 
@@ -108,11 +121,11 @@ function ScheduledJobsPage() {
           body: { status: nextStatus },
         }),
       {
-        fallbackError: "切换定时任务状态失败",
+        fallbackError: t("jobStatusChangeFailed"),
         successMessage:
           nextStatus === SCHEDULED_JOB_STATUSES.ENABLED
-            ? `已恢复定时任务「${job.name}」并同步至任务调度器`
-            : `已暂停定时任务「${job.name}」并从任务调度器移除`,
+            ? t("scheduledJobResumed", { name: job.name })
+            : t("scheduledJobPaused", { name: job.name }),
         invalidateKeys: INVALIDATE_SCOPES.jobs,
       },
     );
@@ -121,8 +134,8 @@ function ScheduledJobsPage() {
   const columns: DataTableColumnDefList<ScheduledJobItem> = [
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="任务名称" />,
-      meta: { label: "任务名称" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("jobName")} />,
+      meta: { label: t("jobName") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="font-medium">{row.original.name}</div>
@@ -139,19 +152,21 @@ function ScheduledJobsPage() {
     },
     {
       accessorKey: "jobGroup",
-      header: "分组",
+      header: t("group"),
       enableSorting: false,
-      meta: { label: "分组" },
+      meta: { label: t("group") },
       cell: ({ row }) => <DictBadge variant="secondary">{row.original.jobGroup}</DictBadge>,
     },
     {
       accessorKey: "handlerKey",
-      header: "白名单处理器",
+      header: t("registeredHandler"),
       enableSorting: false,
-      meta: { label: "白名单处理器" },
+      meta: { label: t("registeredHandler") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
-          <div className="text-xs font-medium">{row.original.handlerName ?? "未注册处理器"}</div>
+          <div className="text-xs font-medium">
+            {row.original.handlerName ?? t("unregisteredHandler")}
+          </div>
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
             {row.original.handlerKey}
           </code>
@@ -160,9 +175,9 @@ function ScheduledJobsPage() {
     },
     {
       accessorKey: "payload",
-      header: "参数载荷",
+      header: t("payload"),
       enableSorting: false,
-      meta: { label: "参数载荷" },
+      meta: { label: t("payload") },
       cell: ({ row }) => {
         if (!row.original.payload || Object.keys(row.original.payload).length === 0) {
           return <span className="text-xs text-muted-foreground">—</span>;
@@ -180,9 +195,9 @@ function ScheduledJobsPage() {
     },
     {
       accessorKey: "cronExpression",
-      header: "Cron 表达式 / 下次触发",
+      header: t("cronAndNextRun"),
       enableSorting: false,
-      meta: { label: "Cron 表达式" },
+      meta: { label: t("cronExpression") },
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
@@ -190,66 +205,70 @@ function ScheduledJobsPage() {
           </code>
           <div className="text-[11px] text-muted-foreground">
             {row.original.nextRunAt
-              ? `下次：${formatDateTime(row.original.nextRunAt)}`
-              : "已暂停调度"}
+              ? t("nextJobRun", { time: formatDateTime(row.original.nextRunAt) })
+              : t("schedulePaused")}
           </div>
         </div>
       ),
     },
     {
       accessorKey: "status",
-      header: "调度状态",
+      header: t("scheduleStatus"),
       enableSorting: false,
-      meta: { label: "调度状态" },
+      meta: { label: t("scheduleStatus") },
       cell: ({ row }) => (
         <DictBadge
           variant={row.original.status === SCHEDULED_JOB_STATUSES.ENABLED ? "success" : "warning"}
         >
-          {row.original.status === SCHEDULED_JOB_STATUSES.ENABLED ? "启用中" : "已暂停"}
+          {row.original.status === SCHEDULED_JOB_STATUSES.ENABLED ? t("enabled") : t("paused")}
         </DictBadge>
       ),
     },
     {
       accessorKey: "retryAttempts",
-      header: "重试 / 超时",
+      header: t("retriesTimeout"),
       enableSorting: false,
-      meta: { label: "重试 / 超时" },
+      meta: { label: t("retriesTimeout") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
-          <div>重试 {row.original.retryAttempts} 次</div>
+          <div>{t("jobRetryCount", { count: row.original.retryAttempts })}</div>
           <div className="text-[11px]">
-            {row.original.timeoutMs ? `${row.original.timeoutMs} ms` : "默认不限时"}
+            {row.original.timeoutMs
+              ? formatNumber(row.original.timeoutMs, { style: "unit", unit: "millisecond" })
+              : t("noTimeoutByDefault")}
           </div>
         </div>
       ),
     },
     {
       accessorKey: "updatedAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="最近更新" />,
-      meta: { label: "最近更新" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("lastUpdated")} />,
+      meta: { label: t("lastUpdated") },
       cell: ({ row }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
           <div>{formatDateTime(row.original.updatedAt)}</div>
           {row.original.createdByName ? (
-            <div className="text-[11px]">创建人：{row.original.createdByName}</div>
+            <div className="text-[11px]">
+              {t("jobCreatedBy", { name: row.original.createdByName })}
+            </div>
           ) : null}
         </div>
       ),
     },
     createActionsColumn<ScheduledJobItem>({
-      header: "操作",
+      header: t("actions"),
       maxInline: 2,
       actions: [
         {
           id: "run-now",
-          label: "立即执行",
+          label: t("runNow"),
           hidden: !canRunJob,
           disabled: jobConfirm.pending,
           onSelect: (targetRow) => jobConfirm.request({ kind: "run", job: targetRow.original }),
         },
         {
           id: "pause",
-          label: "暂停",
+          label: t("pause"),
           hidden: (targetRow) =>
             !canUpdateJob || targetRow.original.status !== SCHEDULED_JOB_STATUSES.ENABLED,
           disabled: statusAction.pending,
@@ -259,7 +278,7 @@ function ScheduledJobsPage() {
         },
         {
           id: "resume",
-          label: "恢复",
+          label: t("resume"),
           hidden: (targetRow) =>
             !canUpdateJob || targetRow.original.status !== SCHEDULED_JOB_STATUSES.PAUSED,
           disabled: statusAction.pending,
@@ -269,7 +288,7 @@ function ScheduledJobsPage() {
         },
         {
           id: "logs",
-          label: "查看日志",
+          label: t("viewLogs"),
           hidden: !canViewJobLogs,
           onSelect: (targetRow) => {
             void navigate({
@@ -280,7 +299,7 @@ function ScheduledJobsPage() {
         },
         {
           id: "edit",
-          label: "编辑",
+          label: t("edit"),
           hidden: !canUpdateJob,
           onSelect: (targetRow) => {
             setEditingJob(targetRow.original);
@@ -290,7 +309,7 @@ function ScheduledJobsPage() {
         { type: "separator" },
         {
           id: "delete",
-          label: "删除",
+          label: t("delete"),
           hidden: !canDeleteJob,
           destructive: true,
           onSelect: (targetRow) => jobConfirm.request({ kind: "delete", job: targetRow.original }),
@@ -313,29 +332,29 @@ function ScheduledJobsPage() {
               size="sm"
               type="button"
             >
-              新增定时任务
+              {t("addScheduledJob")}
             </Button>
           </Can>
         </>
       }
-      description="支持多副本防重调度；仅允许执行已注册的白名单处理器。"
-      title="定时任务"
+      description={t("scheduledJobsDescription")}
+      title={t("scheduledJobs")}
     >
       <ServerDataTable
         columns={columns}
         data={jobs}
-        errorMessage="加载定时任务列表失败，请稍后重试。"
+        errorMessage={t("scheduledJobsLoadFailed")}
         filters={
           <>
             <DataTableFacetedFilter
               columnId="status"
               options={[
-                { label: "启用中", value: SCHEDULED_JOB_STATUSES.ENABLED },
-                { label: "已暂停", value: SCHEDULED_JOB_STATUSES.PAUSED },
+                { label: t("enabled"), value: SCHEDULED_JOB_STATUSES.ENABLED },
+                { label: t("paused"), value: SCHEDULED_JOB_STATUSES.PAUSED },
               ]}
               selectionMode="single"
               showCounts={false}
-              title="调度状态"
+              title={t("scheduleStatus")}
             />
             {handlerFilterOptions.length > 0 ? (
               <DataTableFacetedFilter
@@ -343,7 +362,7 @@ function ScheduledJobsPage() {
                 options={handlerFilterOptions}
                 selectionMode="single"
                 showCounts={false}
-                title="处理器"
+                title={t("handler")}
               />
             ) : null}
             <DataTableFacetedFilter
@@ -351,7 +370,7 @@ function ScheduledJobsPage() {
               options={groupFilterOptions}
               selectionMode="single"
               showCounts={false}
-              title="分组"
+              title={t("group")}
             />
           </>
         }
@@ -359,8 +378,8 @@ function ScheduledJobsPage() {
         isError={jobsQuery.isError}
         loading={jobsQuery.isPending}
         onRetry={() => void jobsQuery.refetch()}
-        searchAriaLabel="搜索定时任务"
-        searchPlaceholder="搜索任务名称、分组、处理器或备注…"
+        searchAriaLabel={t("searchScheduledJobs")}
+        searchPlaceholder={t("scheduledJobsSearchPlaceholder")}
         tableState={tableState}
         total={jobsQuery.data?.total}
       />
@@ -373,12 +392,12 @@ function ScheduledJobsPage() {
       />
 
       <ConfirmActionDialog
-        confirmText={(action) => (action.kind === "run" ? "立即执行" : "确认删除")}
+        confirmText={(action) => (action.kind === "run" ? t("runNow") : t("confirmDeletion"))}
         controller={jobConfirm}
         description={(action) =>
           action.kind === "run"
-            ? `确定立即手动触发一次定时任务「${action.job.name}」(${action.job.handlerKey}) 吗？本次执行将标记为手动触发并写入任务日志。`
-            : `确定删除定时任务「${action.job.name}」吗？删除后将立即停止调度且不可恢复。`
+            ? t("confirmRunScheduledJob", { name: action.job.name, handler: action.job.handlerKey })
+            : t("confirmDeleteScheduledJob", { name: action.job.name })
         }
         onConfirm={(action, run) => {
           if (action.kind === "run") {
@@ -388,8 +407,8 @@ function ScheduledJobsPage() {
                   params: { path: { id: action.job.id } },
                 }),
               {
-                fallbackError: "立即执行定时任务失败",
-                successMessage: `已投递「${action.job.name}」立即执行一次，稍后可在任务日志中查看结果`,
+                fallbackError: t("scheduledJobRunFailed"),
+                successMessage: t("scheduledJobQueued", { name: action.job.name }),
                 invalidateKeys: INVALIDATE_SCOPES.jobLogs,
               },
             );
@@ -401,13 +420,15 @@ function ScheduledJobsPage() {
                 params: { path: { id: action.job.id } },
               }),
             {
-              fallbackError: "删除定时任务失败",
-              successMessage: `已删除定时任务「${action.job.name}」并清理对应调度器`,
+              fallbackError: t("scheduledJobDeleteFailed"),
+              successMessage: t("scheduledJobDeleted", { name: action.job.name }),
               invalidateKeys: INVALIDATE_SCOPES.jobs,
             },
           );
         }}
-        title={(action) => (action.kind === "run" ? "立即执行定时任务" : "删除定时任务")}
+        title={(action) =>
+          action.kind === "run" ? t("runScheduledJobNow") : t("deleteScheduledJob")
+        }
         variant={(action) => (action.kind === "delete" ? "destructive" : "default")}
       />
     </AdminPage>

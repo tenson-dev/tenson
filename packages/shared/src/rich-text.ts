@@ -58,8 +58,11 @@ const BLOCK_SEPARATOR_NODES = new Set([
 ]);
 
 export class RichTextValidationError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(
+    readonly messageKey: ValidationKey,
+    readonly messageParams?: MessageParams,
+  ) {
+    super(messageKey);
     this.name = "RichTextValidationError";
   }
 }
@@ -101,13 +104,13 @@ interface ValidationCounters {
 function sanitizeMarks(rawMarks: unknown): RichTextMark[] | undefined {
   if (rawMarks === undefined) return undefined;
   if (!Array.isArray(rawMarks)) {
-    throw new RichTextValidationError("富文本标记 marks 必须是数组");
+    throw new RichTextValidationError("validation.richMarksArray");
   }
 
   const sanitized: RichTextMark[] = [];
   for (const rawMark of rawMarks) {
     if (!isPlainRecord(rawMark) || typeof rawMark.type !== "string") {
-      throw new RichTextValidationError("富文本标记格式无效");
+      throw new RichTextValidationError("validation.richMarkInvalid");
     }
 
     if (SIMPLE_MARKS.has(rawMark.type)) {
@@ -119,7 +122,7 @@ function sanitizeMarks(rawMarks: unknown): RichTextMark[] | undefined {
       const attrs = isPlainRecord(rawMark.attrs) ? rawMark.attrs : null;
       const safeHref = normalizeSafeRichTextUrl(attrs?.href);
       if (!safeHref) {
-        throw new RichTextValidationError("链接地址仅支持 http://、https:// 或 mailto: 协议");
+        throw new RichTextValidationError("validation.richLinkProtocol");
       }
       const nextAttrs: Record<string, unknown> = {
         href: safeHref,
@@ -132,7 +135,7 @@ function sanitizeMarks(rawMarks: unknown): RichTextMark[] | undefined {
       continue;
     }
 
-    throw new RichTextValidationError(`不允许的富文本标记类型：${rawMark.type}`);
+    throw new RichTextValidationError("validation.richMarkUnsupported", { type: rawMark.type });
   }
 
   return sanitized.length > 0 ? sanitized : undefined;
@@ -140,26 +143,26 @@ function sanitizeMarks(rawMarks: unknown): RichTextMark[] | undefined {
 
 function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters): RichTextNode {
   if (depth > RICH_TEXT_LIMITS.MAX_DEPTH) {
-    throw new RichTextValidationError("富文本嵌套层级超出最大限制");
+    throw new RichTextValidationError("validation.richDepthLimit");
   }
   counters.nodeCount += 1;
   if (counters.nodeCount > RICH_TEXT_LIMITS.MAX_NODES) {
-    throw new RichTextValidationError("富文本节点总数超出最大限制");
+    throw new RichTextValidationError("validation.richNodeLimit");
   }
 
   if (!isPlainRecord(raw) || typeof raw.type !== "string") {
-    throw new RichTextValidationError("富文本节点格式无效");
+    throw new RichTextValidationError("validation.richNodeInvalid");
   }
 
   const { type } = raw;
 
   if (type === "text") {
     if (typeof raw.text !== "string") {
-      throw new RichTextValidationError("文本节点缺少合法的 text 字段");
+      throw new RichTextValidationError("validation.richTextNodeRequired");
     }
     counters.textChars += raw.text.length;
     if (counters.textChars > RICH_TEXT_LIMITS.MAX_TEXT_CHARS) {
-      throw new RichTextValidationError("富文本正文长度超出最大限制");
+      throw new RichTextValidationError("validation.richTextLimit");
     }
     const marks = sanitizeMarks(raw.marks);
     return {
@@ -176,7 +179,7 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
   const sanitizeChildren = (): RichTextNode[] | undefined => {
     if (raw.content === undefined) return undefined;
     if (!Array.isArray(raw.content)) {
-      throw new RichTextValidationError(`节点 ${type} 的 content 必须是数组`);
+      throw new RichTextValidationError("validation.richNodeContentArray", { type });
     }
     return raw.content.map((child) => sanitizeNode(child, depth + 1, counters));
   };
@@ -211,7 +214,7 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
       rawLevel < 1 ||
       rawLevel > 6
     ) {
-      throw new RichTextValidationError("标题级别必须为 1 到 6 的整数");
+      throw new RichTextValidationError("validation.richHeadingLevel");
     }
     const textAlign = sanitizeTextAlignment(attrs?.textAlign);
     const content = sanitizeChildren();
@@ -232,7 +235,7 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
         rawStart < 1 ||
         rawStart > 9999
       ) {
-        throw new RichTextValidationError("有序列表起始编号必须为 1 到 9999 的整数");
+        throw new RichTextValidationError("validation.richOrderedListStart");
       }
       if (rawStart !== 1) {
         nextAttrs.start = rawStart;
@@ -288,7 +291,7 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
     };
   }
 
-  throw new RichTextValidationError(`不允许的富文本节点类型：${type}`);
+  throw new RichTextValidationError("validation.richNodeUnsupported", { type });
 }
 
 /**
@@ -298,9 +301,7 @@ function sanitizeNode(raw: unknown, depth: number, counters: ValidationCounters)
  */
 export function validateAndSanitizeRichTextDoc(input: unknown): RichTextDoc {
   if (!isPlainRecord(input) || input.type !== "doc") {
-    throw new RichTextValidationError(
-      "富文本内容必须是有效的 Tiptap JSON 文档（根节点 type 须为 doc）",
-    );
+    throw new RichTextValidationError("validation.richDocumentInvalid");
   }
 
   const counters: ValidationCounters = { nodeCount: 1, textChars: 0 };
@@ -309,7 +310,7 @@ export function validateAndSanitizeRichTextDoc(input: unknown): RichTextDoc {
     return { type: "doc", content: [{ type: "paragraph" }] };
   }
   if (!Array.isArray(input.content)) {
-    throw new RichTextValidationError("富文本文档 content 必须是节点数组");
+    throw new RichTextValidationError("validation.richDocumentArray");
   }
 
   const sanitizedContent = input.content.map((child) => sanitizeNode(child, 1, counters));
@@ -356,3 +357,4 @@ export function extractRichTextPlainText(doc: RichTextDoc | null | undefined): s
 export function hasMeaningfulRichTextContent(doc: RichTextDoc | null | undefined): boolean {
   return extractRichTextPlainText(doc).length > 0;
 }
+import type { MessageParams, ValidationKey } from "./validation";

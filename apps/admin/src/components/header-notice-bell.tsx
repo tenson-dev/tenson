@@ -11,14 +11,17 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { $api } from "../lib/api";
-import { formatDateTime } from "../lib/date";
+import { useAdminDateTime } from "../lib/date";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export function HeaderNoticeBell() {
+  const formatDateTime = useAdminDateTime();
+  const t = useTranslations("notice");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -45,7 +48,7 @@ export function HeaderNoticeBell() {
   return (
     <>
       <Button
-        aria-label={unreadCount > 0 ? `通知公告（${unreadCount} 条未读）` : "通知公告"}
+        aria-label={unreadCount > 0 ? t("titleWithUnread", { count: unreadCount }) : t("title")}
         className="relative"
         onClick={() => setSheetOpen(true)}
         size="icon-sm"
@@ -67,12 +70,12 @@ export function HeaderNoticeBell() {
         <SheetContent className="w-full overflow-y-auto sm:max-w-md" side="right">
           <SheetHeader className="border-b border-border/70 pb-4">
             <div className="flex items-center gap-2">
-              <SheetTitle>通知公告</SheetTitle>
+              <SheetTitle>{t("title")}</SheetTitle>
               <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
-                {unreadCount > 0 ? `${unreadCount} 条未读` : "全部已读"}
+                {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
               </DictBadge>
             </div>
-            <SheetDescription>管理员发布新公告后将实时推送并自动点亮未读提醒。</SheetDescription>
+            <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
 
           <div className="space-y-2 p-4">
@@ -84,12 +87,12 @@ export function HeaderNoticeBell() {
             ) : inboxQuery.isError ? (
               <QueryErrorAlert
                 className="px-3 py-2.5 text-sm"
-                message="加载通知公告失败"
+                message={t("loadFailed")}
                 onRetry={() => void inboxQuery.refetch()}
               />
             ) : items.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                暂无已发布的通知公告
+                {t("empty")}
               </div>
             ) : (
               items.map((item) => (
@@ -106,7 +109,7 @@ export function HeaderNoticeBell() {
                     <div className="flex items-center gap-1.5">
                       {!item.isRead ? (
                         <span
-                          aria-label="未读"
+                          aria-label={t("unread")}
                           className="inline-block size-2 shrink-0 rounded-full bg-amber-500"
                         />
                       ) : null}

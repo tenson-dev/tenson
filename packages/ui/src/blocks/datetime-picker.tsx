@@ -17,16 +17,15 @@ import {
 } from "../components/input-group";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover";
 import { ScrollArea } from "../components/scroll-area";
+import { type UiLanguage, uiLanguage, useUiLocale } from "../lib/locale";
 
-const labels = {
-  "zh-CN": {
+const dateTimeLabels = {
+  zh: {
     open: "打开日期时间选择器",
     invalid: (format: string) => `请输入有效日期时间（${format}），并确认在允许范围内。`,
     hours: "小时",
     minutes: "分钟",
     seconds: "秒",
-    previous: "上个月",
-    next: "下个月",
     clear: "清空",
     now: "此刻",
   },
@@ -37,11 +36,23 @@ const labels = {
     hours: "Hours",
     minutes: "Minutes",
     seconds: "Seconds",
-    previous: "Previous month",
-    next: "Next month",
     clear: "Clear",
     now: "Now",
   },
+  ja: {
+    open: "日時選択を開く",
+    invalid: (format: string) => `有効範囲内の日時を ${format} 形式で入力してください。`,
+    hours: "時",
+    minutes: "分",
+    seconds: "秒",
+    clear: "クリア",
+    now: "現在",
+  },
+} satisfies Record<UiLanguage, Record<string, string | ((format: string) => string)>>;
+
+export type DateTimePickerLabels = (typeof dateTimeLabels)["en"] & {
+  previous: string;
+  next: string;
 };
 
 export type DateTimePickerProps = Pick<
@@ -58,7 +69,8 @@ export type DateTimePickerProps = Pick<
   | "aria-describedby"
   | "aria-invalid"
 > & {
-  locale?: keyof typeof labels;
+  locale?: string;
+  labels?: Partial<DateTimePickerLabels>;
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -154,7 +166,8 @@ function clampTime(time: string, bounds: TimeBounds) {
 }
 
 export function DateTimePicker({
-  locale = "zh-CN",
+  locale,
+  labels,
   value,
   defaultValue = "",
   onValueChange,
@@ -193,7 +206,8 @@ export function DateTimePicker({
   const bounds = getDayBounds(activeDate, minBound, maxBound);
   const [activeHour, activeMinute, activeSecond] = parsed?.time.split(":") ?? [];
   const placeholder = showSeconds ? "YYYY-MM-DD HH:mm:ss" : "YYYY-MM-DD HH:mm";
-  const text = labels[locale];
+  const currentLocale = useUiLocale(locale);
+  const text = { ...dateTimeLabels[uiLanguage(currentLocale)], ...labels };
   const invalid = entry.text !== "" && (!parsed || !isWithinBounds(parsed, minBound, maxBound));
   const error = invalid ? text.invalid(placeholder) : "";
   const interactionDisabled = disabled || readOnly;
@@ -325,9 +339,9 @@ export function DateTimePicker({
         <div className="flex flex-col sm:flex-row">
           <Calendar
             mode="single"
-            locale={locale}
-            previousLabel={text.previous}
-            nextLabel={text.next}
+            locale={currentLocale}
+            previousLabel={labels?.previous}
+            nextLabel={labels?.next}
             value={parsed?.date ?? null}
             defaultMonth={(parsed?.date ?? minBound?.date ?? maxBound?.date)?.slice(0, 7)}
             min={minBound?.date}
