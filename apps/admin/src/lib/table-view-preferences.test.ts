@@ -36,6 +36,7 @@ function createMemoryStorage(): Storage {
 const session = { userId: "user:1", impersonatedBy: null };
 const key = getTableViewPreferenceStorageKey("/system/users", session)!;
 const preferences = {
+  columnOrder: [],
   columnVisibility: { name: false },
   density: "compact",
 } satisfies TableViewPreferences;
@@ -99,11 +100,13 @@ describe("table view preference storage", () => {
   it.each([
     "{",
     "null",
-    '{"version":2,"density":"default","columnVisibility":{}}',
-    '{"version":1,"density":"small","columnVisibility":{}}',
-    '{"version":1,"density":"default","columnVisibility":{"name":0}}',
-    '{"version":1,"density":"default","columnVisibility":[]}',
-    '{"version":1,"density":"default","columnVisibility":{},"pageIndex":2}',
+    '{"version":2,"density":"default","columnVisibility":{},"columnOrder":[]}',
+    '{"version":1,"density":"small","columnVisibility":{},"columnOrder":[]}',
+    '{"version":1,"density":"default","columnVisibility":{"name":0},"columnOrder":[]}',
+    '{"version":1,"density":"default","columnVisibility":[],"columnOrder":[]}',
+    '{"version":1,"density":"default","columnVisibility":{},"columnOrder":{} }',
+    '{"version":1,"density":"default","columnVisibility":{},"columnOrder":[3]}',
+    '{"version":1,"density":"default","columnVisibility":{},"columnOrder":[],"pageIndex":2}',
   ])("ignores invalid cache data %s", (raw) => {
     const storage = createMemoryStorage();
     storage.setItem(key, raw);
@@ -170,5 +173,47 @@ describe("column visibility reconciliation", () => {
     expect(
       reconcileTableViewPreferences(preferences, describeTableViewColumns(singleDataColumn)),
     ).toEqual({ ...preferences, columnVisibility: {} });
+  });
+});
+
+describe("column order reconciliation", () => {
+  type Row = { name: string; code: string; email: string; phone: string };
+  const columns: DataTableColumnDefList<Row> = [
+    createSelectionColumn({ id: "choose" }),
+    { accessorKey: "name" },
+    { accessorKey: "code", enableHiding: false },
+    { accessorKey: "phone" },
+    { accessorKey: "email" },
+    createActionsColumn({ actions: [], id: "manage" }),
+  ];
+  const descriptors = describeTableViewColumns(columns);
+
+  it("persists column order, removes unknown IDs, and appends new columns before the tail tools", () => {
+    const storage = createMemoryStorage();
+    const stored = {
+      ...preferences,
+      columnOrder: ["manage", "email", "retired", "email", "name", "code", "choose"],
+    };
+    saveTableViewPreferences(key, stored, storage);
+
+    const restored = readTableViewPreferences(key, storage);
+    expect(restored).toEqual(stored);
+    expect(reconcileTableViewPreferences(restored!, descriptors).columnOrder).toEqual([
+      "choose",
+      "email",
+      "code",
+      "name",
+      "phone",
+      "manage",
+    ]);
+
+    clearTableViewPreferences(key, storage);
+    expect(readTableViewPreferences(key, storage)).toBeNull();
+  });
+
+  it("uses declaration order when no custom business column order remains", () => {
+    const stored = { ...preferences, columnOrder: ["manage", "retired", "choose"] };
+    expect(reconcileTableViewPreferences(stored, descriptors).columnOrder).toEqual([]);
+    expect(reconcileTableViewPreferences(preferences, descriptors).columnOrder).toEqual([]);
   });
 });

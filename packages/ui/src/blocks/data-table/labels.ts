@@ -1,3 +1,5 @@
+import { reorderMessage, type ReorderMessage } from "@ui-sdk/core";
+
 export type DataTableLocale = "en" | "zh" | "ja";
 
 export interface DataTableLabels {
@@ -17,6 +19,11 @@ export interface DataTableLabels {
   densityComfortable: string;
   lastVisibleColumn: string;
   customizedView: string;
+  dragColumn: (column: string) => string;
+  moveColumnUp: (column: string) => string;
+  moveColumnDown: (column: string) => string;
+  announceColumnReorder: (message: ReorderMessage) => string;
+  columnReorderHint: string;
   /** Reset action inside the view settings. */
   resetView: string;
   /** Default heading shown by `DataTableEmpty`. */
@@ -87,6 +94,12 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     collapseAllRows: "Collapse all rows",
     collapseRow: "Collapse row",
     customizedView: "Custom view applied",
+    announceColumnReorder: reorderMessage,
+    columnReorderHint:
+      "Press Space to pick up a column, arrow keys to move it, and Space to drop it. Press Escape to cancel.",
+    dragColumn: (column) => `Reorder ${column} column`,
+    moveColumnDown: (column) => `Move ${column} column down`,
+    moveColumnUp: (column) => `Move ${column} column up`,
     densityComfortable: "Comfortable",
     densityCompact: "Compact",
     densityDefault: "Default",
@@ -132,6 +145,13 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     collapseAllRows: "すべての行を折りたたむ",
     collapseRow: "行を折りたたむ",
     customizedView: "カスタム表示を適用中",
+    announceColumnReorder: ({ label, position, total, type }) =>
+      `「${label}」列を${{ grab: "選択しました", move: "移動中", drop: "移動しました", cancel: "元に戻しました" }[type]}。${total} 列中 ${position} 番目です。`,
+    columnReorderHint:
+      "スペースキーで列を選択し、矢印キーで移動して、スペースキーで確定します。Esc キーで取り消せます。",
+    dragColumn: (column) => `「${column}」列を並べ替え`,
+    moveColumnDown: (column) => `「${column}」列を下に移動`,
+    moveColumnUp: (column) => `「${column}」列を上に移動`,
     densityComfortable: "ゆったり",
     densityCompact: "コンパクト",
     densityDefault: "標準",
@@ -177,6 +197,12 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     collapseAllRows: "收起所有行",
     collapseRow: "收起行",
     customizedView: "已应用自定义视图",
+    announceColumnReorder: ({ label, position, total, type }) =>
+      `${{ grab: "已选中", move: "正在移动", drop: "已移动", cancel: "已还原" }[type]}「${label}」列，目前位于第 ${position} 列，共 ${total} 列。`,
+    columnReorderHint: "按空格键选中列，用方向键移动，再按空格键放下。按 Esc 取消。",
+    dragColumn: (column) => `拖动「${column}」列`,
+    moveColumnDown: (column) => `下移「${column}」列`,
+    moveColumnUp: (column) => `上移「${column}」列`,
     densityComfortable: "宽松",
     densityCompact: "紧凑",
     densityDefault: "默认",

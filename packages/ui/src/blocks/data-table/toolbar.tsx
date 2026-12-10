@@ -14,7 +14,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { Button } from "../../components/button";
-import { Checkbox } from "../../components/checkbox";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -41,10 +40,12 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "../../components/segmented-control";
+import { reconcileDataTableColumnOrder } from "./column-order";
 import { useDataTable } from "./context";
-import { getDataTableColumnLabel, isDataTableToolColumn, type DataTableRow } from "./features";
+import { isDataTableToolColumn, type DataTableRow } from "./features";
 import { DATA_TABLE_LABELS, type DataTableLabels, type DataTableLocale } from "./labels";
 import type { DataTableDensity } from "./types";
+import { DataTableViewColumnList } from "./view-column-list";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
 const SEARCH_HEIGHT_CLASSES = { sm: "h-8", md: "h-9", lg: "h-10" } as const;
@@ -461,11 +462,11 @@ export const DataTableViewOptions = ({
   const id = useId();
   const densityLabelId = id + "-density";
   const columnsLabelId = id + "-columns";
-  const lastColumnHintId = id + "-last-column";
   const title = label ?? labels.viewOptions;
-  const dataColumns = table
-    .getAllLeafColumns()
-    .filter((column) => !isDataTableToolColumn(column.id, column.columnDef.meta));
+  const leafColumns = table.getAllLeafColumns();
+  const dataColumns = leafColumns.filter(
+    (column) => !isDataTableToolColumn(column.id, column.columnDef.meta),
+  );
   const hideableColumns = dataColumns.filter((column) => column.getCanHide());
   const visibleDataColumnCount = dataColumns.filter((column) => column.getIsVisible()).length;
   const { columnPinning, columnVisibility } = table.state;
@@ -481,7 +482,27 @@ export const DataTableViewOptions = ({
       pinned.length !== defaults.length || pinned.some((columnId, i) => columnId !== defaults[i])
     );
   });
-  const isCustomized = density !== defaultDensity || hasCustomVisibility || hasCustomPinning;
+  const definedIds = new Set(
+    table
+      .getAllFlatColumns()
+      .filter((column) => column.columns.length === 0)
+      .map((column) => column.id),
+  );
+  const initialOrder = new Set(table.initialState.columnOrder.filter((id) => definedIds.has(id)));
+  const defaultOrder = [...initialOrder, ...[...definedIds].filter((id) => !initialOrder.has(id))];
+  const hasCustomOrder = leafColumns.some((column, index) => column.id !== defaultOrder[index]);
+  const isCustomized =
+    density !== defaultDensity || hasCustomVisibility || hasCustomPinning || hasCustomOrder;
+
+  const handleColumnOrderChange = (order: string[]) => {
+    const movable = new Set(order);
+    table.setColumnOrder(
+      reconcileDataTableColumnOrder(
+        leafColumns.map(({ id }) => ({ id, movable: movable.has(id) })),
+        order,
+      ),
+    );
+  };
 
   return (
     <Popover>
@@ -530,34 +551,13 @@ export const DataTableViewOptions = ({
         {hideableColumns.length > 0 ? (
           <div className="space-y-1">
             <FieldTitle id={columnsLabelId}>{labels.toggleColumns}</FieldTitle>
-            <p className="sr-only" id={lastColumnHintId}>
-              {labels.lastVisibleColumn}
-            </p>
             <ScrollArea className="max-h-56">
-              <ul aria-labelledby={columnsLabelId} className="space-y-0.5 p-1">
-                {hideableColumns.map((column) => {
-                  const checked = column.getIsVisible();
-                  const isLastVisible = checked && visibleDataColumnCount === 1;
-                  const checkboxId = id + "-column-" + encodeURIComponent(column.id);
-
-                  return (
-                    <li className="flex min-h-8 items-center gap-2 rounded-md px-2" key={column.id}>
-                      <Checkbox
-                        aria-describedby={isLastVisible ? lastColumnHintId : undefined}
-                        checked={checked}
-                        disabled={isLastVisible}
-                        id={checkboxId}
-                        onCheckedChange={(next) => {
-                          column.toggleVisibility(next === true);
-                        }}
-                      />
-                      <label className="min-w-0 flex-1 truncate" htmlFor={checkboxId}>
-                        {getDataTableColumnLabel(column, labels)}
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
+              <DataTableViewColumnList
+                columns={hideableColumns}
+                columnsLabelId={columnsLabelId}
+                onOrderChange={handleColumnOrderChange}
+                visibleDataColumnCount={visibleDataColumnCount}
+              />
             </ScrollArea>
           </div>
         ) : null}

@@ -1,4 +1,4 @@
-import { DataTable } from "@workspace/ui/blocks/data-table";
+import { DataTable, type DataTableColumnDefList } from "@workspace/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -123,5 +123,52 @@ describe("<DataTable/> view settings SSR contract", () => {
     expect(html).toContain('aria-description="已应用自定义视图"');
     expect(html).toContain("data-customized");
     expect(html).not.toContain("private@example.test");
+  });
+});
+
+describe("<DataTable/> column order SSR contract", () => {
+  const row = { displayName: "测试用户", email: "order@example.test" };
+  const columns = [
+    { id: "select", header: "选择列", cell: () => "选择按钮", enableHiding: false },
+    { accessorKey: "displayName", header: "姓名列" },
+    { accessorKey: "email", header: "邮箱列" },
+    { id: "actions", header: "操作列", cell: () => "操作按钮", enableHiding: false },
+  ] satisfies DataTableColumnDefList<typeof row>;
+  const columnOrder = ["select", "email", "displayName", "actions"];
+
+  it.each(["columnOrder", "defaultColumnOrder"] as const)(
+    "renders ordered header and body cells with %s",
+    (property) => {
+      const html = renderToStaticMarkup(
+        <DataTable
+          {...{ [property]: columnOrder }}
+          columns={columns}
+          data={[row]}
+          defaultColumnPinning={{ start: ["select"], end: ["actions"] }}
+          showViewOptions
+        />,
+      );
+
+      const [header, body] = html.split("</thead>");
+      expect(header).toMatch(/选择列.*邮箱列.*姓名列.*操作列/);
+      expect(body).toMatch(/选择按钮.*order@example\.test.*测试用户.*操作按钮/);
+      if (property === "columnOrder") {
+        expect(html).toContain("data-customized");
+      } else {
+        expect(html).not.toContain("data-customized");
+      }
+    },
+  );
+
+  it("does not mark an explicit definition-order state as customized", () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        columnOrder={["select", "displayName", "email", "actions"]}
+        columns={columns}
+        data={[row]}
+        showViewOptions
+      />,
+    );
+    expect(html).not.toContain("data-customized");
   });
 });

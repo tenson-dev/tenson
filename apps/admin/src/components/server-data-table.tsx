@@ -150,6 +150,7 @@ function ServerDataTableView<TData extends object>({
       {isError ? <QueryErrorAlert message={errorMessage} onRetry={onRetry} /> : null}
 
       <DataTable
+        columnOrder={preferences.columnOrder}
         columnVisibility={preferences.columnVisibility}
         columns={columns}
         data={rows}
@@ -164,6 +165,12 @@ function ServerDataTableView<TData extends object>({
         manualFiltering
         manualPagination
         manualSorting
+        onColumnOrderChange={(updater) => {
+          updatePreferences((current) => ({
+            ...current,
+            columnOrder: functionalUpdate(updater, current.columnOrder),
+          }));
+        }}
         onColumnVisibilityChange={(updater) => {
           updatePreferences((current) => ({
             ...current,

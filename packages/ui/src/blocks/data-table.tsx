@@ -3,6 +3,7 @@
 import { makeStateUpdater, useTable } from "@tanstack/react-table";
 import type {
   ColumnFiltersState,
+  ColumnOrderState,
   ColumnPinningState,
   ColumnSizingState,
   ColumnVisibilityState,
@@ -50,6 +51,7 @@ const UNPAGINATED_STATE: PaginationState = {
 
 const DEFAULT_EMPTY_SORTING: SortingState = [];
 const DEFAULT_EMPTY_FILTERS: ColumnFiltersState = [];
+const DEFAULT_EMPTY_ORDER: ColumnOrderState = [];
 const DEFAULT_EMPTY_VISIBILITY: ColumnVisibilityState = {};
 const DEFAULT_EMPTY_SELECTION: RowSelectionState = {};
 const DEFAULT_EMPTY_EXPANDED: ExpandedState = {};
@@ -58,6 +60,7 @@ const DEFAULT_EMPTY_SIZING: ColumnSizingState = {};
 
 type DataTableStateSliceKey =
   | "columnFilters"
+  | "columnOrder"
   | "columnPinning"
   | "columnSizing"
   | "columnVisibility"
@@ -169,6 +172,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     virtualized = false,
     // Omit table-engine props from DOM spread
     columnFilters: _columnFilters,
+    columnOrder: _columnOrder,
     columnPinning: _columnPinning,
     columnResizeMode: _columnResizeMode,
     columns: _columns,
@@ -176,6 +180,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     columnVisibility: _columnVisibility,
     data: _data,
     defaultColumnFilters: _defaultColumnFilters,
+    defaultColumnOrder: _defaultColumnOrder,
     defaultColumnPinning: _defaultColumnPinning,
     defaultColumnSizing: _defaultColumnSizing,
     defaultColumnVisibility: _defaultColumnVisibility,
@@ -203,6 +208,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     manualPagination: _manualPagination,
     manualSorting: _manualSorting,
     onColumnFiltersChange: _onColumnFiltersChange,
+    onColumnOrderChange: _onColumnOrderChange,
     onColumnPinningChange: _onColumnPinningChange,
     onColumnSizingChange: _onColumnSizingChange,
     onColumnVisibilityChange: _onColumnVisibilityChange,
@@ -239,6 +245,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
   );
   const resetView = useCallback(() => {
     table.resetColumnVisibility();
+    table.resetColumnOrder();
     table.resetColumnPinning();
     table.resetColumnSizing();
     setDensity(defaultDensity);
@@ -332,10 +339,12 @@ const useDataTableStates = <TData extends RowData>(
   const enablePagination = props.enablePagination ?? false;
   const {
     columnFilters,
+    columnOrder,
     columnPinning,
     columnSizing,
     columnVisibility,
     defaultColumnFilters,
+    defaultColumnOrder,
     defaultColumnPinning,
     defaultColumnSizing,
     defaultColumnVisibility,
@@ -347,6 +356,7 @@ const useDataTableStates = <TData extends RowData>(
     expanded,
     globalFilter,
     onColumnFiltersChange,
+    onColumnOrderChange,
     onColumnPinningChange,
     onColumnSizingChange,
     onColumnVisibilityChange,
@@ -363,6 +373,7 @@ const useDataTableStates = <TData extends RowData>(
   const initialState = useMemo(
     () => ({
       columnFilters: defaultColumnFilters ?? DEFAULT_EMPTY_FILTERS,
+      columnOrder: defaultColumnOrder ?? DEFAULT_EMPTY_ORDER,
       columnPinning: defaultColumnPinning ?? DEFAULT_EMPTY_PINNING,
       columnSizing: defaultColumnSizing ?? DEFAULT_EMPTY_SIZING,
       columnVisibility: defaultColumnVisibility ?? DEFAULT_EMPTY_VISIBILITY,
@@ -376,6 +387,7 @@ const useDataTableStates = <TData extends RowData>(
     }),
     [
       defaultColumnFilters,
+      defaultColumnOrder,
       defaultColumnPinning,
       defaultColumnSizing,
       defaultColumnVisibility,
@@ -396,6 +408,7 @@ const useDataTableStates = <TData extends RowData>(
     if (columnFilters !== undefined) controlled.columnFilters = columnFilters;
     if (globalFilter !== undefined) controlled.globalFilter = globalFilter;
     if (columnVisibility !== undefined) controlled.columnVisibility = columnVisibility;
+    if (columnOrder !== undefined) controlled.columnOrder = columnOrder;
     if (rowSelection !== undefined) controlled.rowSelection = rowSelection;
     if (pagination !== undefined) {
       controlled.pagination = pagination;
@@ -408,6 +421,7 @@ const useDataTableStates = <TData extends RowData>(
     return controlled;
   }, [
     columnFilters,
+    columnOrder,
     columnPinning,
     columnSizing,
     columnVisibility,
@@ -424,6 +438,7 @@ const useDataTableStates = <TData extends RowData>(
       Pick<
         TableOptions<DataTableFeatures, TData>,
         | "onColumnFiltersChange"
+        | "onColumnOrderChange"
         | "onColumnPinningChange"
         | "onColumnSizingChange"
         | "onColumnVisibilityChange"
@@ -458,6 +473,14 @@ const useDataTableStates = <TData extends RowData>(
       tableRef,
     );
     if (globalFilterHandler) resolved.onGlobalFilterChange = globalFilterHandler;
+
+    const columnOrderHandler = bindStateHandler(
+      "columnOrder",
+      columnOrder !== undefined,
+      onColumnOrderChange,
+      tableRef,
+    );
+    if (columnOrderHandler) resolved.onColumnOrderChange = columnOrderHandler;
 
     const columnVisibilityHandler = bindStateHandler(
       "columnVisibility",
@@ -510,6 +533,7 @@ const useDataTableStates = <TData extends RowData>(
     return resolved;
   }, [
     columnFilters,
+    columnOrder,
     columnPinning,
     columnSizing,
     columnVisibility,
@@ -517,6 +541,7 @@ const useDataTableStates = <TData extends RowData>(
     expanded,
     globalFilter,
     onColumnFiltersChange,
+    onColumnOrderChange,
     onColumnPinningChange,
     onColumnSizingChange,
     onColumnVisibilityChange,
@@ -644,6 +669,7 @@ export type {
   DataTableInstance,
   DataTableRow,
 } from "./data-table/features";
+export { reconcileDataTableColumnOrder } from "./data-table/column-order";
 export { DataTablePagination } from "./data-table/pagination";
 export type { DataTablePaginationProps } from "./data-table/pagination";
 export {
@@ -705,6 +731,7 @@ export {
 export type {
   ColumnDef,
   ColumnFiltersState,
+  ColumnOrderState,
   ColumnPinningPosition,
   ColumnPinningState,
   ColumnResizeMode,

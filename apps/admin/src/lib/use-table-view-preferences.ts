@@ -22,7 +22,7 @@ export function useTableViewPreferences<TData extends object>(
 ) {
   const descriptors = useMemo(() => describeTableViewColumns(columns), [columns]);
   const defaults = useMemo<TableViewPreferences>(
-    () => ({ density: defaultDensity, columnVisibility: {} }),
+    () => ({ density: defaultDensity, columnVisibility: {}, columnOrder: [] }),
     [defaultDensity],
   );
   const [state, setState] = useState<PreferenceState | null>(null);

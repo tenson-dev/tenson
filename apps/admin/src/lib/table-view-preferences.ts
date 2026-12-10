@@ -1,6 +1,7 @@
 import {
   type DataTableColumnDefList,
   isDataTableToolColumn,
+  reconcileDataTableColumnOrder,
 } from "@workspace/ui/blocks/data-table";
 import { z } from "zod";
 
@@ -12,6 +13,7 @@ const snapshotSchema = z.strictObject({
   version: z.literal(VERSION),
   density: z.enum(["compact", "default", "comfortable"]),
   columnVisibility: z.record(z.string(), z.boolean()),
+  columnOrder: z.array(z.string()),
 });
 
 export type TableViewPreferences = Omit<z.infer<typeof snapshotSchema>, "version">;
@@ -52,6 +54,11 @@ export function reconcileTableViewPreferences(
   columns: readonly TableViewPreferenceColumn[],
 ): TableViewPreferences {
   const dataColumns = columns.filter((column) => !column.toolColumn);
+  const columnOrder = reconcileDataTableColumnOrder(
+    columns.map(({ id, canHide, toolColumn }) => ({ id, movable: canHide && !toolColumn })),
+    preferences.columnOrder,
+  );
+  const hasCustomOrder = columnOrder.some((id, index) => columns[index]?.id !== id);
   const hiddenColumns = dataColumns.filter(
     ({ id, canHide }) =>
       canHide &&
@@ -61,6 +68,7 @@ export function reconcileTableViewPreferences(
 
   return {
     ...preferences,
+    columnOrder: hasCustomOrder ? columnOrder : [],
     columnVisibility:
       hiddenColumns.length === dataColumns.length
         ? {}

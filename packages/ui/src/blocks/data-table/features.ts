@@ -1,6 +1,7 @@
 import {
   columnFacetingFeature,
   columnFilteringFeature,
+  columnOrderingFeature,
   columnPinningFeature,
   columnResizingFeature,
   columnSizingFeature,
@@ -126,6 +127,7 @@ export const dataTableFeatures = tableFeatures({
   columnFacetingFeature,
   columnFilteringFeature,
   columnMeta: metaHelper<DataTableColumnMeta>(),
+  columnOrderingFeature,
   columnPinningFeature,
   columnResizingFeature,
   columnSizingFeature,
