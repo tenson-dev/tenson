@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { schema, seedRbacCore } from "@workspace/db";
 import { JOB_LOG_STATUSES, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { desc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -48,8 +49,10 @@ describe("Expired authentication records Scheduled Job", () => {
     expect(response.status).toBe(200);
   }
 
-  async function runCleanup() {
-    const response = await admin.json(`/api/monitor/jobs/${cleanupJob.id}/run`, "POST");
+  async function runCleanup(locale: Locale = "zh-CN") {
+    const response = await admin.json(`/api/monitor/jobs/${cleanupJob.id}/run`, "POST", undefined, {
+      "accept-language": locale,
+    });
     expect(response.status).toBe(202);
     const { bullJobId } = (await response.json()) as { bullJobId: string };
     const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
@@ -294,9 +297,9 @@ describe("Expired authentication records Scheduled Job", () => {
     try {
       await lock.query("BEGIN");
       await lock.query("SELECT pg_advisory_xact_lock(716)");
-      await harness.jobsModule.startWorker({ locale: "en-US" }).waitUntilReady();
+      await harness.jobsModule.startWorker().waitUntilReady();
 
-      const timedOut = await runCleanup();
+      const timedOut = await runCleanup("en-US");
       expect(timedOut.status).toBe(JOB_LOG_STATUSES.FAILED);
       expect(timedOut.resultSummary).toContain("Scheduled Job timed out");
       expect(timedOut.resultSummary).toContain("Progress confirmed before timeout");
