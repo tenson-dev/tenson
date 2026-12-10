@@ -29,17 +29,17 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 
 ## 核心边界约束
 
-1. **`apps/admin` 不接触基础设施**：禁止依赖或导入 `@workspace/db`、`@workspace/auth/server`、`pg` 或 `ioredis`；所有业务读写与鉴权必须经由 `apps/api` 完成。
-2. **`apps/web` 零后端耦合**：仅负责官网与静态技术文档，独立使用 `fumadocs-ui` + Tailwind CSS v4，不依赖 `@workspace/ui`，也不依赖 `apps/api`、PostgreSQL 或 Redis。
-3. **`@workspace/auth` 严格双入口拆分**：服务端能力仅经由 `@workspace/auth/server` 导出，前端仅允许导入 `@workspace/auth/client`，从打包边界杜绝服务端密钥或 ORM 泄漏到浏览器端。
+1. **后台工作台**通过同源代理和 `@workspace/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，数据库和认证引擎由 `apps/api` 管理。
+2. **Hono OpenAPI 认证边界**只公开显式注册的登录与登出路由。来源校验、限流、人机验证和错误响应在 Hono 层统一处理，Better Auth 由 `modules/sessions` 在进程内调用。
+3. **官网与文档站**独立构建，使用 `fumadocs-ui` 和 Tailwind CSS v4。文档中的 API 参考入口指向 `apps/api` 的 Scalar 页面。
 
 ## 架构决策记录（ADR-0001 ~ ADR-0007）
 
 | ADR          | 标题                                                | 核心结论                                                                                                                       |
 | ------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                     | `apps/api` 独立于 `apps/admin` 部署，前端不内置 DB / Better Auth 服务端；同源代理消除跨站 Cookie 复杂度                        |
+| **ADR-0001** | 独立 Hono API 与 Admin 前端边界                     | `apps/api` 独立部署。后台工作台通过同源代理访问 API。                                                                          |
 | **ADR-0002** | 静态 OpenAPI 契约生成优先于 Hono RPC / tRPC         | 使用 `@hono/zod-openapi` 导出 `openapi.json` 并生成静态 `.d.ts` 客户端，在大规模接口下保持 IDE/编译速度并强制显式响应 DTO      |
-| **ADR-0003** | 双平面认证（Better Auth）与自定义 RBAC / Data Scope | Better Auth 专注 AuthN、Session、封禁、限流与模拟登录；层级组织树、动态角色与五级 Data Scope 由自定义领域表与中间件承载        |
+| **ADR-0003** | 双平面认证（Better Auth）与自定义 RBAC / Data Scope | Hono OpenAPI 管理 HTTP 认证入口，Better Auth 管理凭证与 Session。业务 RBAC 和五级 Data Scope 由领域表与中间件承载。            |
 | **ADR-0004** | PostgreSQL `ltree` 组织树与应用层 Data Scope 过滤   | 以 `ltree` + GiST 索引替代递归 CTE，以类型安全的 `buildDataScopeFilter` 统一约束读/写操作，默认 Fail-Closed                    |
 | **ADR-0005** | 代码即权限目录与静态路由                            | `PERMISSION_CATALOG` 声明在 `@workspace/shared` 中，TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking                  |
 | **ADR-0006** | 单租户优先与独立多租户 SaaS 演进                    | 核心模块聚焦单租户洁净实现，所有查询经由集中式边界，为后续引入 `organization()` 与 PostgreSQL RLS 保留平滑演进路径             |

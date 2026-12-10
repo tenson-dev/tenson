@@ -25,7 +25,6 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { Field, FieldError, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { z } from "zod";
 
@@ -36,6 +35,7 @@ import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { DictSelect, DictTag } from "../dict-tag";
 import { FormDialog } from "../form-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
+import { TextFormField } from "../text-form-field";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 
@@ -126,29 +126,17 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
         <form.Field name="title">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel className="text-xs" htmlFor="notice-title" required>
-                  标题
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="notice-title"
-                  maxLength={200}
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如：系统本周六凌晨例行维护通知"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="标题"
+              labelClassName="text-xs"
+              required
+              id="notice-title"
+              maxLength={200}
+              placeholder="例如：系统本周六凌晨例行维护通知"
+            />
+          )}
         </form.Field>
 
         <form.Field name="noticeType">

@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../../lib/runtime";
 import { serverMonitorResponseSchema } from "./schema";
 import { createServerMonitorService, type CreateServerMonitorServiceOptions } from "./service";
@@ -20,10 +20,7 @@ export function createServerMonitorRoute(
     summary: "Read throttled host CPU, memory, disk, and Node.js runtime telemetry",
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_SERVER_VIEW }),
     responses: {
-      200: {
-        description: "Host and Node.js process telemetry snapshot",
-        content: { "application/json": { schema: serverMonitorResponseSchema } },
-      },
+      200: jsonResponse("Host and Node.js process telemetry snapshot", serverMonitorResponseSchema),
       ...errorResponses(401, 403),
     },
   });

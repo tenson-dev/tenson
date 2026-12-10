@@ -113,7 +113,7 @@ export class E2EAdminFixtures {
     if (this.authenticated) {
       return;
     }
-    const response = await this.apiContext.post("/api/auth/sign-in/username", {
+    const response = await this.apiContext.post("/api/auth/sign-in", {
       data: {
         username: E2E_CONFIG.adminUsername,
         password: E2E_CONFIG.adminPassword,

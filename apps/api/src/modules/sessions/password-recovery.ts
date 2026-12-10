@@ -1,10 +1,10 @@
-import { PASSWORD_RESET_TTL_SECONDS, type PasswordRecoveryOptions } from "@workspace/auth/server";
 import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@workspace/shared";
 
 import type { MailNotificationAdapter } from "../../lib/mail";
 import { logger } from "../../lib/observability";
 import { recordAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
+import { PASSWORD_RESET_TTL_SECONDS, type PasswordRecoveryOptions } from "./engine";
 
 export function createPasswordRecoveryOptions(options: {
   appUrl: string;

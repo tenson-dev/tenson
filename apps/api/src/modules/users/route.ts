@@ -10,16 +10,17 @@ import {
 import { bodyLimit } from "hono/body-limit";
 
 import { DomainError } from "../../lib/errors";
-import { createOpenAPIApp } from "../../lib/openapi";
+import {
+  appendSetCookies,
+  createOpenAPIApp,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
-import {
-  requireAuthContext,
-  requireAuthzContext,
-  toCurrentSessionDto,
-} from "../../middlewares/auth";
+import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { XLSX_MIME_TYPE } from "../excel";
-import { currentSessionResponseSchema } from "../sessions/schema";
+import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import { createUserImportService, USER_IMPORT_TEMPLATE_FILE_NAME } from "./import";
@@ -62,10 +63,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
     request: { query: userListQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Users",
-        content: { "application/json": { schema: userListResponseSchema } },
-      },
+      200: jsonResponse("Paginated Users", userListResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -78,10 +76,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
     request: { params: userIdParamSchema },
     responses: {
-      200: {
-        description: "User detail",
-        content: { "application/json": { schema: userItemSchema } },
-      },
+      200: jsonResponse("User detail", userItemSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -98,10 +93,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: { params: userIdParamSchema },
     responses: {
-      200: {
-        description: "Decrypted User phone",
-        content: { "application/json": { schema: userPhoneRevealResponseSchema } },
-      },
+      200: jsonResponse("Decrypted User phone", userPhoneRevealResponseSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -116,16 +108,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
       audit: "system:user:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createUserBodySchema } },
-      },
+      body: requiredJsonBody(createUserBodySchema),
     },
     responses: {
-      201: {
-        description: "Created User",
-        content: { "application/json": { schema: userItemSchema } },
-      },
+      201: jsonResponse("Created User", userItemSchema),
       ...errorResponses(400, 401, 403, 409),
     },
   });
@@ -142,16 +128,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: userIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateUserBodySchema } },
-      },
+      body: requiredJsonBody(updateUserBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated User",
-        content: { "application/json": { schema: userItemSchema } },
-      },
+      200: jsonResponse("Updated User", userItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -167,16 +147,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: userIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateUserStatusBodySchema } },
-      },
+      body: requiredJsonBody(updateUserStatusBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated User status",
-        content: { "application/json": { schema: userItemSchema } },
-      },
+      200: jsonResponse("Updated User status", userItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -193,16 +167,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: userIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: resetUserPasswordBodySchema } },
-      },
+      body: requiredJsonBody(resetUserPasswordBodySchema),
     },
     responses: {
-      200: {
-        description: "Password reset succeeded",
-        content: { "application/json": { schema: resetUserPasswordResponseSchema } },
-      },
+      200: jsonResponse("Password reset succeeded", resetUserPasswordResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -219,10 +187,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: { params: userIdParamSchema },
     responses: {
-      200: {
-        description: "Impersonation Session started",
-        content: { "application/json": { schema: currentSessionResponseSchema } },
-      },
+      200: jsonResponse("Impersonation Session started", currentSessionResponseSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -238,10 +203,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: { params: userIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted User",
-        content: { "application/json": { schema: deleteUserResponseSchema } },
-      },
+      200: jsonResponse("Deleted User", deleteUserResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -259,10 +221,10 @@ export function createUsersRoute(runtime: ApiRuntime) {
     }),
     request: { params: userImportErrorFileIdParamSchema },
     responses: {
-      200: {
-        description: "Controlled download URL for the import error report",
-        content: { "application/json": { schema: fileDownloadUrlResponseSchema } },
-      },
+      200: jsonResponse(
+        "Controlled download URL for the import error report",
+        fileDownloadUrlResponseSchema,
+      ),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -475,9 +437,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
         operatorUserId: authCtx.userId,
       },
     });
-    for (const cookie of impersonated.setCookies) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
+    appendSetCookies(c, impersonated.setCookies);
     return c.json(sessionDto, 200);
   });
 

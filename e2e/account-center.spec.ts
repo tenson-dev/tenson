@@ -169,7 +169,7 @@ test.describe("个人中心与账号安全", () => {
     });
     expect(
       (
-        await request.post("/api/auth/sign-in/username", {
+        await request.post("/api/auth/sign-in", {
           data: { username, password: namespace.userPassword },
         })
       ).ok(),

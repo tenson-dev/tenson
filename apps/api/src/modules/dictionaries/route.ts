@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import {
   createDictItemBodySchema,
@@ -35,10 +35,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect(),
     request: { params: dictCodeParamSchema },
     responses: {
-      200: {
-        description: "Active Dictionary Items for the given code",
-        content: { "application/json": { schema: dictPublicLookupResponseSchema } },
-      },
+      200: jsonResponse(
+        "Active Dictionary Items for the given code",
+        dictPublicLookupResponseSchema,
+      ),
       ...errorResponses(401, 403),
     },
   });
@@ -53,10 +53,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
       audit: "system:dict:refresh-cache",
     }),
     responses: {
-      200: {
-        description: "Cleared Redis Dictionary cache keys",
-        content: { "application/json": { schema: refreshCacheResponseSchema } },
-      },
+      200: jsonResponse("Cleared Redis Dictionary cache keys", refreshCacheResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -69,10 +66,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_DICT_LIST }),
     request: { query: listDictTypesQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Dictionaries",
-        content: { "application/json": { schema: listDictTypesResponseSchema } },
-      },
+      200: jsonResponse("Paginated Dictionaries", listDictTypesResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -87,16 +81,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
       audit: "system:dict:create",
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: createDictTypeBodySchema } },
-      },
+      body: requiredJsonBody(createDictTypeBodySchema),
     },
     responses: {
-      201: {
-        description: "Created Dictionary",
-        content: { "application/json": { schema: dictTypeItemSchema } },
-      },
+      201: jsonResponse("Created Dictionary", dictTypeItemSchema),
       ...errorResponses(400, 401, 403, 409),
     },
   });
@@ -112,16 +100,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: dictTypeIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateDictTypeBodySchema } },
-      },
+      body: requiredJsonBody(updateDictTypeBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Dictionary",
-        content: { "application/json": { schema: dictTypeItemSchema } },
-      },
+      200: jsonResponse("Updated Dictionary", dictTypeItemSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -137,10 +119,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     }),
     request: { params: dictTypeIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted Dictionary",
-        content: { "application/json": { schema: deleteDictEntityResponseSchema } },
-      },
+      200: jsonResponse("Deleted Dictionary", deleteDictEntityResponseSchema),
       ...errorResponses(401, 403, 404, 409),
     },
   });
@@ -153,10 +132,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_DICT_LIST }),
     request: { params: dictItemsTypeIdParamSchema },
     responses: {
-      200: {
-        description: "Dictionary Items",
-        content: { "application/json": { schema: listDictItemsResponseSchema } },
-      },
+      200: jsonResponse("Dictionary Items", listDictItemsResponseSchema),
       ...errorResponses(401, 403, 404),
     },
   });
@@ -172,16 +148,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: dictItemsTypeIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: createDictItemBodySchema } },
-      },
+      body: requiredJsonBody(createDictItemBodySchema),
     },
     responses: {
-      201: {
-        description: "Created Dictionary Item",
-        content: { "application/json": { schema: dictDataItemSchema } },
-      },
+      201: jsonResponse("Created Dictionary Item", dictDataItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -197,16 +167,10 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     }),
     request: {
       params: dictItemIdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateDictItemBodySchema } },
-      },
+      body: requiredJsonBody(updateDictItemBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated Dictionary Item",
-        content: { "application/json": { schema: dictDataItemSchema } },
-      },
+      200: jsonResponse("Updated Dictionary Item", dictDataItemSchema),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });
@@ -222,10 +186,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
     }),
     request: { params: dictItemIdParamSchema },
     responses: {
-      200: {
-        description: "Deleted Dictionary Item",
-        content: { "application/json": { schema: deleteDictEntityResponseSchema } },
-      },
+      200: jsonResponse("Deleted Dictionary Item", deleteDictEntityResponseSchema),
       ...errorResponses(401, 403, 404),
     },
   });

@@ -29,7 +29,7 @@ function ResetPasswordForm({ token }: { token: string }) {
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
-          api.POST("/api/auth-recovery/reset-password", {
+          api.POST("/api/auth/reset-password", {
             body: { token, newPassword: value.newPassword },
           }),
         {

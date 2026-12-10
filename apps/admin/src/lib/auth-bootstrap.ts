@@ -1,6 +1,6 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
-import type { ApiComponents } from "@workspace/api-client";
+import { type ApiComponents, createApiClient } from "@workspace/api-client";
 import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
 
 import { apiFetchClient } from "./api";
@@ -69,6 +69,14 @@ function buildForwardedHeaders(cookie?: string): Record<string, string> {
     }
   }
   return headers;
+}
+
+function createSsrApiClient(cookie?: string) {
+  return createApiClient({
+    baseUrl: resolveInternalApiBaseUrl(),
+    headers: buildForwardedHeaders(cookie),
+    signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
+  }).fetchClient;
 }
 
 export function buildLoginRedirectSearch(locationHref: string): { redirect?: string } {
@@ -150,11 +158,7 @@ const fetchCurrentBootstrapHttp = createIsomorphicFn()
     }
 
     try {
-      const response = await fetch(`${resolveInternalApiBaseUrl()}/api/me`, {
-        method: "GET",
-        headers: buildForwardedHeaders(cookie),
-        signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
-      });
+      const { data, response } = await createSsrApiClient(cookie).GET("/api/me");
 
       if (response.status === 401 || response.status === 403) {
         return null;
@@ -165,13 +169,12 @@ const fetchCurrentBootstrapHttp = createIsomorphicFn()
         return null;
       }
 
-      const payload: unknown = await response.json();
-      if (!isAdminBootstrap(payload)) {
+      if (!isAdminBootstrap(data)) {
         console.error("[admin:ssr] Malformed /api/me payload missing authz snapshot");
         return null;
       }
 
-      return payload;
+      return data;
     } catch (error) {
       console.error("[admin:ssr] Failed to fetch /api/me", error);
       return null;
@@ -197,21 +200,17 @@ const fetchCurrentAuthzHttp = createIsomorphicFn()
     }
 
     try {
-      const response = await fetch(`${resolveInternalApiBaseUrl()}/api/authz/me`, {
-        method: "GET",
-        headers: buildForwardedHeaders(cookie),
-        signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
-      });
+      const { data, response } = await createSsrApiClient(cookie).GET("/api/authz/me");
 
       if (response.status === 401 || response.status === 403) {
         return { status: "unauthenticated" };
       }
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
         return { status: "error" };
       }
 
-      return { status: "ok", data: (await response.json()) as AuthzMe };
+      return { status: "ok", data };
     } catch {
       return { status: "error" };
     }
@@ -234,17 +233,13 @@ const fetchCurrentAuthzHttp = createIsomorphicFn()
 const fetchAuthConfigHttp = createIsomorphicFn()
   .server(async (): Promise<AuthConfig> => {
     try {
-      const response = await fetch(`${resolveInternalApiBaseUrl()}/api/auth-config`, {
-        method: "GET",
-        headers: buildForwardedHeaders(),
-        signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
-      });
+      const { data, response } = await createSsrApiClient().GET("/api/auth-config");
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
         return DEFAULT_AUTH_CONFIG;
       }
 
-      return (await response.json()) as AuthConfig;
+      return data;
     } catch {
       return DEFAULT_AUTH_CONFIG;
     }

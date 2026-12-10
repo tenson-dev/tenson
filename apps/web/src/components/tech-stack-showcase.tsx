@@ -323,6 +323,7 @@ export function TechStackShowcase() {
           const isActive = item.id === activeId;
           return (
             <button
+              aria-label={item.name}
               key={item.id}
               type="button"
               onMouseEnter={() => setActiveId(item.id)}

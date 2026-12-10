@@ -4,7 +4,6 @@ import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
-import type { AuthInstance } from "@workspace/auth/server";
 import { AuthorizationGuardError, type Database, type DbPool } from "@workspace/db";
 import type { Redis } from "ioredis";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,6 +14,7 @@ import type { ConfigRuntimeReader } from "../modules/configs/service";
 import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
+import type { AuthInstance } from "../modules/sessions/engine";
 import { createQueueRegistry } from "./bullmq";
 import { DomainError } from "./errors";
 import {
@@ -74,25 +74,25 @@ function createSilentTestLogger() {
 function createStubApp(options?: { impersonatedBy?: string | null; userId?: string }) {
   const userId = options?.userId ?? "user-123";
   const impersonatedBy = options?.impersonatedBy ?? null;
+  const user = {
+    id: userId,
+    username: "tester",
+    name: "Test User",
+    email: "tester@example.com",
+    deptId: 1,
+    banned: false,
+  };
+  const session = { id: "sess-1", impersonatedBy };
 
   const mockAuth = {
-    handler: async () => new Response(null, { status: 404 }),
     api: {
       getSession: async () => ({
         headers: new Headers(),
         response: {
-          user: {
-            id: userId,
-            username: "tester",
-            name: "Test User",
-            email: "tester@example.com",
-            deptId: 1,
-            banned: false,
-          },
+          user,
           session: {
-            id: "sess-1",
+            ...session,
             token: "secret-session-token-never-leaked",
-            impersonatedBy,
           },
         },
       }),
@@ -102,6 +102,9 @@ function createStubApp(options?: { impersonatedBy?: string | null; userId?: stri
   const mockDb = {
     select: () => ({
       from: () => ({
+        innerJoin: () => ({
+          where: async () => [{ user, session }],
+        }),
         where: () => ({
           limit: async () => [{ banned: false }],
         }),

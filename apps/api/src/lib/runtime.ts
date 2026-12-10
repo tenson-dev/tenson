@@ -1,4 +1,3 @@
-import type { AuthInstance } from "@workspace/auth/server";
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { PermissionCheckMode, PermissionCode } from "@workspace/shared";
 import type { MiddlewareHandler } from "hono";
@@ -19,15 +18,16 @@ import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportDefinitionRegistry, ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import type { AuthInstance } from "../modules/sessions/engine";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
 } from "../modules/sessions/service";
 import type { FileStorageService, ObjectStorageClient } from "../modules/storage";
 import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
-import { apiErrorResponseSchema, type AppBindings } from "./openapi";
+import { apiErrorResponseSchema, type AppBindings, jsonResponse } from "./openapi";
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429;
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
 
 const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   400: "Validation or domain rule error",
@@ -35,13 +35,11 @@ const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   403: "Forbidden",
   404: "Resource not found",
   409: "Conflict",
-  429: "Too many requests",
+  429: "Rate limit exceeded",
+  503: "Service unavailable",
 };
 
-type ErrorResponseEntry = {
-  description: string;
-  content: { "application/json": { schema: typeof apiErrorResponseSchema } };
-};
+type ErrorResponseEntry = ReturnType<typeof jsonResponse<typeof apiErrorResponseSchema>>;
 
 /**
  * Generates typed OpenAPI error response entries for standard 4xx status codes so routes do not
@@ -52,10 +50,10 @@ export function errorResponses<const T extends readonly ApiErrorStatus[]>(
 ): Record<T[number], ErrorResponseEntry> {
   const entries = {} as Record<T[number], ErrorResponseEntry>;
   for (const status of statuses) {
-    entries[status as T[number]] = {
-      description: STANDARD_ERROR_DESCRIPTIONS[status],
-      content: { "application/json": { schema: apiErrorResponseSchema } },
-    };
+    entries[status as T[number]] = jsonResponse(
+      STANDARD_ERROR_DESCRIPTIONS[status],
+      apiErrorResponseSchema,
+    );
   }
   return entries;
 }
@@ -73,22 +71,24 @@ export interface RouteSecurityPolicy {
   rateTier?: RateLimitTier;
   /** Allow an active Impersonation Session to escape even if the target User is disabled. */
   allowImpersonationEscape?: boolean;
+  /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
 }
 
 export interface ApiRuntime extends BackgroundRuntime {
   db: Database;
   redis: Redis;
-  auth: AuthInstance;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
   publicSensitiveRateLimit: MiddlewareHandler<AppBindings>;
+  loginRateLimit: MiddlewareHandler<AppBindings>;
+  passwordRecoveryRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session auth -> optional Impersonation guard -> rate limit -> permissions -> Idempotency -> Audit Log`.
+   * `Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
@@ -110,17 +110,6 @@ export function createApiRuntime(deps: {
   configReader?: ConfigRuntimeReader;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
-  const authMiddleware = createAuthMiddleware({
-    auth: deps.auth,
-    db: deps.db,
-    authzService: deps.authzService,
-  });
-  const impersonationEscapeAuthMiddleware = createAuthMiddleware({
-    auth: deps.auth,
-    db: deps.db,
-    authzService: deps.authzService,
-    allowBannedWhenImpersonating: true,
-  });
   const rateLimitFactory = createRateLimitFactory({
     redis: deps.redis,
     config: deps.rateLimit,
@@ -155,6 +144,17 @@ export function createApiRuntime(deps: {
     deps.redis,
     background.eventHub,
   );
+  const authMiddleware = createAuthMiddleware({
+    sessionGovernance,
+    db: deps.db,
+    authzService: deps.authzService,
+  });
+  const impersonationEscapeAuthMiddleware = createAuthMiddleware({
+    sessionGovernance,
+    db: deps.db,
+    authzService: deps.authzService,
+    allowBannedWhenImpersonating: true,
+  });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });
@@ -170,20 +170,19 @@ export function createApiRuntime(deps: {
     ...background,
     db: deps.db,
     redis: deps.redis,
-    auth: deps.auth,
     authzService: deps.authzService,
     sessionGovernance,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
     publicSensitiveRateLimit: sensitiveRateLimitMiddleware,
+    loginRateLimit: rateLimitFactory("login"),
+    passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
       const middlewares: MiddlewareHandler<AppBindings>[] = [
         policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
       ];
 
-      if (policy.blockImpersonation) {
-        middlewares.push(blockImpersonation);
-      }
+      if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));
 
       if (policy.superAdminOnly) {

@@ -29,7 +29,6 @@ COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
 RUN pnpm --filter @workspace/shared build \
-  && pnpm --filter @workspace/auth build \
   && pnpm --filter admin build
 
 FROM base AS prod-deps
@@ -50,15 +49,12 @@ COPY --from=prod-deps --chown=appuser:nodejs /app/package.json ./package.json
 COPY --from=prod-deps --chown=appuser:nodejs /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=prod-deps --chown=appuser:nodejs /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=prod-deps --chown=appuser:nodejs /app/packages/auth/node_modules ./packages/auth/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/api-client/node_modules ./packages/api-client/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/packages/ui/node_modules ./packages/ui/node_modules
 COPY --from=prod-deps --chown=appuser:nodejs /app/apps/admin/node_modules ./apps/admin/node_modules
 
 COPY --from=builder --chown=appuser:nodejs /app/packages/shared/package.json ./packages/shared/package.json
 COPY --from=builder --chown=appuser:nodejs /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder --chown=appuser:nodejs /app/packages/auth/package.json ./packages/auth/package.json
-COPY --from=builder --chown=appuser:nodejs /app/packages/auth/dist ./packages/auth/dist
 COPY --from=builder --chown=appuser:nodejs /app/apps/admin/package.json ./apps/admin/package.json
 COPY --from=builder --chown=appuser:nodejs /app/apps/admin/server.mjs ./apps/admin/server.mjs
 COPY --from=builder --chown=appuser:nodejs /app/apps/admin/dist ./apps/admin/dist

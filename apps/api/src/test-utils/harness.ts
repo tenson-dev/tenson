@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { type AuthInstance, type CaptchaConfig, createAuth } from "@workspace/auth/server";
 import {
   createDbPool,
   createFieldCryptoKeyRing,
@@ -20,6 +19,7 @@ import { createBackingStores } from "../lib/bootstrap";
 import { createMailNotificationAdapter, type MailNotificationAdapter } from "../lib/mail";
 import { createRedisClient } from "../lib/redis";
 import { seedSystem, type SeedSystemResult } from "../lib/seed";
+import type { CaptchaConfig } from "../middlewares/captcha";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../modules/auth-config/route";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
@@ -27,6 +27,7 @@ import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events
 import type { ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
+import { type AuthInstance, createAuth } from "../modules/sessions/engine";
 import { createPasswordRecoveryOptions } from "../modules/sessions/password-recovery";
 import type { ObjectStorageClient } from "../modules/storage";
 import { openTestSseStream, type TestSseStream } from "./sse";
@@ -158,7 +159,8 @@ export interface ApiTestHarnessOptions {
   stubAuth?: boolean;
   /** Optional public CAPTCHA config forwarded to `createApp`. */
   captchaPublicConfig?: PublicCaptchaConfig;
-  captcha?: CaptchaConfig;
+  captcha?: CaptchaConfig | null;
+  trustedOrigins?: string[];
   mail?: MailNotificationAdapter;
   /** Optional field crypto key ring override forwarded to `createApp`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
@@ -393,6 +395,7 @@ export async function createApiTestHarness(
       await migrateDatabase(db);
     }
 
+    const trustedOrigins = options.trustedOrigins ?? [TEST_BASE_URL];
     const eventHub = createRealtimeEventHub({ redis });
     const auth: AuthInstance = shouldStubAuth
       ? ({} as AuthInstance)
@@ -401,7 +404,7 @@ export async function createApiTestHarness(
           redis,
           secret: TEST_SECRET,
           baseURL: TEST_BASE_URL,
-          captcha: options.captcha,
+          trustedOrigins,
           passwordRecovery: createPasswordRecoveryOptions({
             appUrl: TEST_BASE_URL,
             mail: options.mail ?? createMailNotificationAdapter({ provider: "none", from: "" }),
@@ -423,6 +426,8 @@ export async function createApiTestHarness(
       auth,
       eventHub,
       authzService,
+      trustedOrigins,
+      captcha: options.captcha,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       jobHandlerRegistry: options.jobHandlerRegistry,
@@ -441,7 +446,7 @@ export async function createApiTestHarness(
     const signIn: ApiTestHarness["signIn"] = async (username, password, signInOptions) => {
       ipCounter += 1;
       const ip = signInOptions?.ip ?? `198.51.100.${((ipCounter - 1) % 254) + 1}`;
-      const res = await app.request("/api/auth/sign-in/username", {
+      const res = await app.request("/api/auth/sign-in", {
         method: "POST",
         headers: {
           "content-type": "application/json",

@@ -1,9 +1,9 @@
-import { REDIS_AUTH_PREFIX } from "@workspace/auth/server";
 import { schema } from "@workspace/db";
 import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { REDIS_KEY_PREFIXES } from "./lib/redis-namespaces";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 
 describe("个人中心", () => {
@@ -54,7 +54,8 @@ describe("个人中心", () => {
     expect(result.status).toBe(200);
     const profile = await user.request("/api/me");
     expect(profile.status).toBe(200);
-    expect(await profile.json()).toMatchObject({
+    const details = await profile.json();
+    expect(details).toMatchObject({
       username: "profile_user",
       name: "新姓名",
       email: "profile_user@example.com",
@@ -62,12 +63,8 @@ describe("个人中心", () => {
       hasPhone: true,
       roleNames: [],
     });
-    const authSession = (await (await user.request("/api/auth/get-session")).json()) as {
-      user: { name: string };
-    };
-    expect(authSession).toMatchObject({ user: { name: "新姓名", username: "profile_user" } });
-    expect(authSession.user).not.toHaveProperty("phoneEncrypted");
-    expect(authSession.user).not.toHaveProperty("phoneHash");
+    expect(details).not.toHaveProperty("phoneEncrypted");
+    expect(details).not.toHaveProperty("phoneHash");
     const [raw] = await harness.db
       .select({ phoneEncrypted: schema.user.phoneEncrypted, phoneHash: schema.user.phoneHash })
       .from(schema.user)
@@ -100,10 +97,8 @@ describe("个人中心", () => {
     const sessions = (await response.json()) as { items: { id: string; isCurrent: boolean }[] };
     const currentDevice = sessions.items.find((item) => item.isCurrent);
     const otherMe = (await (await other.request("/api/me")).json()) as { sessionId: string };
-    const otherAuth = (await (await other.request("/api/auth/get-session")).json()) as {
-      session: { token: string };
-    };
-    const cacheKey = `${REDIS_AUTH_PREFIX}${otherAuth.session.token}`;
+    const otherAuth = await harness.auth.api.getSession({ headers: other.headers });
+    const cacheKey = `${REDIS_KEY_PREFIXES.auth}${otherAuth!.session.token}`;
     expect(await harness.redis.exists(cacheKey)).toBe(1);
     expect(sessions.items).toContainEqual(
       expect.objectContaining({ id: otherMe.sessionId, isCurrent: false }),
@@ -134,7 +129,6 @@ describe("个人中心", () => {
         .where(eq(schema.session.id, otherMe.sessionId));
       expect(deleted).toBeUndefined();
       expect(await harness.redis.exists(cacheKey)).toBe(0);
-      expect(await (await other.request("/api/auth/get-session")).json()).toBeNull();
       expect((await other.request("/api/me")).status).toBe(401);
       expect((await current.request("/api/me")).status).toBe(200);
     } finally {

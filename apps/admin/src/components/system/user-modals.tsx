@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
+import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
@@ -27,14 +27,58 @@ import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { DepartmentFormField } from "../department-form-field";
 import { FormDialog } from "../form-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
+import { TextFormField } from "../text-form-field";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleItem"];
 
-function toggleId(list: number[], id: number): number[] {
-  return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+function UserRoleField({
+  roles,
+  label,
+  idPrefix,
+  field,
+}: {
+  roles: readonly AssignableRole[];
+  label: string;
+  idPrefix: string;
+  field: {
+    state: { value: number[] };
+    handleChange: (update: (current: number[]) => number[]) => void;
+  };
+}) {
+  return (
+    <Field className="gap-1.5">
+      <FieldTitle>{label}</FieldTitle>
+      <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+        {roles.map(({ id, name }) => {
+          const checkboxId = `${idPrefix}-${id}`;
+          return (
+            <label
+              className="flex cursor-pointer items-center gap-1.5 text-xs"
+              htmlFor={checkboxId}
+              key={id}
+            >
+              <Checkbox
+                checked={field.state.value.includes(id)}
+                id={checkboxId}
+                onCheckedChange={() =>
+                  field.handleChange((current) =>
+                    current.includes(id)
+                      ? current.filter((roleId) => roleId !== id)
+                      : [...current, id],
+                  )
+                }
+              />
+              <span>{name}</span>
+            </label>
+          );
+        })}
+      </div>
+    </Field>
+  );
 }
 
 const createUserSchema = z.object({
@@ -150,85 +194,48 @@ function CreateUserDialogBody({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="username">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-username" required>
-                  登录用户名
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="user-create-username"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如 zhangsan"
-                  value={field.state.value}
-                />
-                <FieldDescription className="text-xs">
-                  用于登录，3-30 位字母、数字或 ._-，创建后不可修改
-                </FieldDescription>
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="登录用户名"
+              required
+              id="user-create-username"
+              placeholder="例如 zhangsan"
+            >
+              <FieldDescription className="text-xs">
+                用于登录，3-30 位字母、数字或 ._-，创建后不可修改
+              </FieldDescription>
+            </TextFormField>
+          )}
         </form.Field>
 
         <form.Field name="name">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-name" required>
-                  姓名
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="user-create-name"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如 张三"
-                  value={field.state.value}
-                />
-                <FieldDescription className="text-xs">系统内展示名称</FieldDescription>
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="姓名"
+              required
+              id="user-create-name"
+              placeholder="例如 张三"
+            >
+              <FieldDescription className="text-xs">系统内展示名称</FieldDescription>
+            </TextFormField>
+          )}
         </form.Field>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="email">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-create-email" required>
-                  邮箱
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="user-create-email"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如 zhangsan@example.com"
-                  type="email"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="邮箱"
+              required
+              id="user-create-email"
+              placeholder="例如 zhangsan@example.com"
+              type="email"
+            />
+          )}
         </form.Field>
 
         <form.Field name="password">
@@ -257,73 +264,29 @@ function CreateUserDialogBody({
       </div>
 
       <form.Field name="phone">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel htmlFor="user-create-phone">手机号（可选）</FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                id="user-create-phone"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="例如 13812348888"
-                type="tel"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="手机号（可选）"
+            id="user-create-phone"
+            placeholder="例如 13812348888"
+            type="tel"
+          />
+        )}
       </form.Field>
 
       <form.Field name="deptId">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldTitle required>归属部门</FieldTitle>
-              <DeptTreeSelect
-                mode="single"
-                nodes={deptTreeOptions}
-                onChange={(next) => field.handleChange(next)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => <DepartmentFormField field={field} label="归属部门" nodes={deptTreeOptions} />}
       </form.Field>
 
       <form.Field name="roleIds">
         {(field) => (
-          <Field className="gap-1.5">
-            <FieldTitle>分配角色（可多选）</FieldTitle>
-            <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-              {assignableRoles.map((role) => {
-                const checkboxId = `user-create-role-${role.id}`;
-                return (
-                  <label
-                    className="flex cursor-pointer items-center gap-1.5 text-xs"
-                    htmlFor={checkboxId}
-                    key={role.id}
-                  >
-                    <Checkbox
-                      checked={field.state.value.includes(role.id)}
-                      id={checkboxId}
-                      onCheckedChange={() => field.handleChange((prev) => toggleId(prev, role.id))}
-                    />
-                    <span>{role.name}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </Field>
+          <UserRoleField
+            field={field}
+            idPrefix="user-create-role"
+            label="分配角色（可多选）"
+            roles={assignableRoles}
+          />
         )}
       </form.Field>
     </FormDialog>
@@ -419,54 +382,28 @@ function EditUserDialogBody({
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <form.Field name="name">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-edit-name" required>
-                  姓名
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="user-edit-name"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如 张三"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="姓名"
+              required
+              id="user-edit-name"
+              placeholder="例如 张三"
+            />
+          )}
         </form.Field>
 
         <form.Field name="email">
-          {(field) => {
-            const invalid = isFieldInvalid(field.state.meta);
-            return (
-              <Field className="gap-1.5" data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="user-edit-email" required>
-                  邮箱
-                </FieldLabel>
-                <Input
-                  aria-invalid={invalid || undefined}
-                  id="user-edit-email"
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="例如 zhangsan@example.com"
-                  type="email"
-                  value={field.state.value}
-                />
-                {invalid ? (
-                  <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-                ) : null}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <TextFormField
+              field={field}
+              label="邮箱"
+              required
+              id="user-edit-email"
+              placeholder="例如 zhangsan@example.com"
+              type="email"
+            />
+          )}
         </form.Field>
       </div>
 
@@ -530,49 +467,23 @@ function EditUserDialogBody({
       </form.Subscribe>
 
       <form.Field name="deptId">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldTitle required>归属部门（调岗将即时刷新权限快照）</FieldTitle>
-              <DeptTreeSelect
-                mode="single"
-                nodes={deptTreeOptions}
-                onChange={(next) => field.handleChange(next)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <DepartmentFormField
+            field={field}
+            label="归属部门（调岗将即时刷新权限快照）"
+            nodes={deptTreeOptions}
+          />
+        )}
       </form.Field>
 
       <form.Field name="roleIds">
         {(field) => (
-          <Field className="gap-1.5">
-            <FieldTitle>分配角色</FieldTitle>
-            <div className="flex flex-wrap gap-2 rounded-lg border p-3">
-              {assignableRoles.map((role) => {
-                const checkboxId = `user-edit-role-${role.id}`;
-                return (
-                  <label
-                    className="flex cursor-pointer items-center gap-1.5 text-xs"
-                    htmlFor={checkboxId}
-                    key={role.id}
-                  >
-                    <Checkbox
-                      checked={field.state.value.includes(role.id)}
-                      id={checkboxId}
-                      onCheckedChange={() => field.handleChange((prev) => toggleId(prev, role.id))}
-                    />
-                    <span>{role.name}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </Field>
+          <UserRoleField
+            field={field}
+            idPrefix="user-edit-role"
+            label="分配角色"
+            roles={assignableRoles}
+          />
         )}
       </form.Field>
     </FormDialog>

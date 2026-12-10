@@ -14,9 +14,9 @@ import {
 import { Suspense, use } from "react";
 
 import { useMDXComponents } from "@/components/mdx";
+import { docs } from "@/lib/docs";
 import { baseOptions } from "@/lib/layout.shared";
 import { appName } from "@/lib/shared";
-import { docs, source } from "@/lib/source";
 
 export const Route = createFileRoute("/docs/$")({
   component: Page,
@@ -51,6 +51,8 @@ const loader = createServerFn({
   .validator((slugs: string[]) => slugs)
   .middleware([staticFunctionMiddleware])
   .handler(async ({ data: slugs }) => {
+    // Keep Lucide's full sidebar icon registry in the server bundle.
+    const { source } = await import("@/lib/source");
     const page = source.getPage(slugs);
     if (!page) throw notFound();
 

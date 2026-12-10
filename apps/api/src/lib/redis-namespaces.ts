@@ -1,4 +1,3 @@
-import { REDIS_AUTH_PREFIX } from "@workspace/auth/server";
 import { isSensitiveKey, REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 
 /**
@@ -9,7 +8,7 @@ import { isSensitiveKey, REDACTED_VALUE, redactSensitiveData } from "@workspace/
  * opaque-handle enforcement, and value redaction policy in one place.
  */
 export const REDIS_KEY_PREFIXES = {
-  auth: REDIS_AUTH_PREFIX,
+  auth: "ba:",
   authz: "authz:user:",
   dict: "dict:type:",
   config: "config:key:",
@@ -17,6 +16,9 @@ export const REDIS_KEY_PREFIXES = {
   idempotency: "idemp:",
   bull: "bull:",
 } as const;
+
+// Revocation markers are part of the read-only, opaque Better Auth namespace.
+export const AUTH_REVOKED_SESSION_PREFIX = `${REDIS_KEY_PREFIXES.auth}revoked-session:`;
 
 export const REDIS_NAMESPACE_IDS = [
   "auth",
@@ -221,7 +223,7 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
     id: "auth",
     label: "认证会话",
     prefix: REDIS_KEY_PREFIXES.auth,
-    description: "Better Auth 会话二级缓存与登录限流（敏感，键名与值均强制脱敏）",
+    description: "Better Auth Session 二级存储（敏感，键名与值均强制脱敏）",
     sensitive: true,
     readOnly: false,
     requireOpaqueHandle: true,

@@ -73,7 +73,8 @@ jobs:
         run: pnpm build
 
       - name: Run unit & Testcontainers integration tests (incl. SIGTERM graceful shutdown & migrate CLI)
-        run: pnpm test
+        # Cold MDX and generator compilation share the runner with Testcontainers.
+        run: pnpm test --concurrency=1
 
       - name: Verify Plop code generator end-to-end compile & lint
         run: pnpm test:scaffold-e2e
@@ -133,6 +134,7 @@ jobs:
 
       - name: Start backing infrastructure (PostgreSQL 17, Redis 7, RustFS)
         run: |
+          # Compose wait treats a normal bucket initializer exit as a startup failure.
           docker compose up -d --wait postgres redis rustfs
           docker compose run --rm --no-deps rustfs-init
 

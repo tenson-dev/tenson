@@ -1,4 +1,3 @@
-import { type CaptchaConfig, findInvalidTrustedProxyCidrs } from "@workspace/auth/server";
 import {
   createFieldCryptoKeyRing,
   type FieldCryptoKeyRing,
@@ -6,7 +5,9 @@ import {
 } from "@workspace/db";
 import { z } from "zod";
 
+import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
 import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observability";
+import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
 

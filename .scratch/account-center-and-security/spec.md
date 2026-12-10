@@ -65,7 +65,7 @@
   - 接口挂载敏感级限流（`sensitive`）与 **Audit Log**，所有密码字段在请求日志、Sentry 与审计记录中彻底脱敏。
 - **忘记密码与邮件重置（复用既有 `MailNotificationAdapter`）**：
   - 在 Better Auth 服务端配置中启用密码重置能力，并将发信回调接入既有 `MailNotificationAdapter`（支持 Resend、SMTP 及未配置时的结构化日志降级），重置链接有效期设为合理短窗口（如 30 分钟）且单次消费即失效。
-  - 对外提供 `POST /api/auth/forgot-password`（或契约化 `/api/auth-recovery/forgot-password` 与 `/api/auth-recovery/reset-password`，保证纳入 OpenAPI 3.1 与统一错误模型）：
+  - Hono OpenAPI 对外提供 `POST /api/auth/forgot-password` 与 `POST /api/auth/reset-password`，沿用认证路由的可信来源校验与统一错误模型：
     - 申请重置接口强制执行严格限流（按客户端 IP 限流，并在启用 CAPTCHA 时校验验证码）；对不存在的邮箱或已禁用（`banned = true`）的 **User** 静默跳过发信，但对外始终返回一致的 `200` 成功响应与相近时序，防止账号枚举。
     - 提交重置接口校验一次性重置凭证与新密码强度，完成后通过既有会话治理服务立即吊销该 **User** 全部活跃 **Session**，并写入脱敏 **Audit Log**。
   - 邮件降级与安全约定：生产环境日志中严格脱敏重置链接/凭证，避免通过日志泄露重置权限；测试环境通过向 Harness 注入的 `MailNotificationAdapter` 捕获器直接获取发出邮件内容。

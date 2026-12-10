@@ -55,7 +55,11 @@ describe("邮件重置密码", () => {
     const oldSession = await harness.signIn("recovery_user", "Previous123!");
     const otherSession = await harness.signIn("recovery_user", "Previous123!");
     const anonymous = createTestSession(harness.app);
-    const path = "/api/auth-recovery/forgot-password";
+    const path = "/api/auth/forgot-password";
+    expect(
+      (await anonymous.json(path, "POST", { email }, { origin: "https://untrusted.example" }))
+        .status,
+    ).toBe(403);
     const missing = await anonymous.json(path, "POST", { email: "missing@example.com" });
     expect(missing.status).toBe(200);
     expect(messages).toHaveLength(0);
@@ -84,10 +88,20 @@ describe("邮件重置密码", () => {
     expect(token).toBeTruthy();
 
     const reset = () =>
-      anonymous.json("/api/auth-recovery/reset-password", "POST", {
+      anonymous.json("/api/auth/reset-password", "POST", {
         token,
         newPassword: "Recovered123!",
       });
+    expect(
+      (
+        await anonymous.json(
+          "/api/auth/reset-password",
+          "POST",
+          { token, newPassword: "Recovered123!" },
+          { origin: "https://untrusted.example" },
+        )
+      ).status,
+    ).toBe(403);
     const stream = await oldSession.openSseStream();
     try {
       const attempts = await Promise.all([reset(), reset()]);
@@ -95,7 +109,7 @@ describe("邮件重置密码", () => {
       await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
       expect((await oldSession.request("/api/me")).status).toBe(401);
       expect((await otherSession.request("/api/me")).status).toBe(401);
-      const oldPassword = await anonymous.json("/api/auth/sign-in/username", "POST", {
+      const oldPassword = await anonymous.json("/api/auth/sign-in", "POST", {
         username: "recovery_user",
         password: "Previous123!",
       });
@@ -133,10 +147,10 @@ describe("邮件重置密码", () => {
     expect(created.status).toBe(201);
     const { id: userId } = (await created.json()) as { id: string };
     const anonymous = createTestSession(harness.app);
-    const path = "/api/auth-recovery/forgot-password";
+    const path = "/api/auth/forgot-password";
     expect(
       (await anonymous.json("/api/auth/request-password-reset", "POST", { email })).status,
-    ).toBe(403);
+    ).toBe(404);
     const count = messages.length;
     const issued = await anonymous.json(path, "POST", { email });
     expect(issued.status).toBe(200);
@@ -150,7 +164,7 @@ describe("邮件重置密码", () => {
       .where(eq(schema.verification.value, userId));
     expect(
       (
-        await anonymous.json("/api/auth-recovery/reset-password", "POST", {
+        await anonymous.json("/api/auth/reset-password", "POST", {
           token,
           newPassword: "Rejected123!",
         })
@@ -182,7 +196,7 @@ describe("邮件重置密码", () => {
           secretKey: "test",
           siteVerifyURLOverride: `http://127.0.0.1:${port}`,
         },
-        rateLimit: { sensitive: { windowMs: 60_000, max: 2 } },
+        rateLimit: { passwordRecovery: { windowMs: 60_000, max: 2 } },
         mail: createMailNotificationAdapter(
           { provider: "none", from: "" },
           { logger: (entry) => log.push(entry) },
@@ -194,7 +208,7 @@ describe("邮件重置密码", () => {
           .from(schema.user)
           .where(eq(schema.user.id, protectedHarness.seeded!.superAdminUserId));
         const anonymous = createTestSession(protectedHarness.app);
-        const path = "/api/auth-recovery/forgot-password";
+        const path = "/api/auth/forgot-password";
         expect((await anonymous.json(path, "POST", { email: user!.email })).status).toBe(400);
         expect(log).toHaveLength(0);
         const headers = { "x-captcha-response": "test-captcha" };

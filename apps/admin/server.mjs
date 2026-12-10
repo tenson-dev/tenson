@@ -64,35 +64,20 @@ export function createAdminProdServer(options) {
     process.stderr.write(`${JSON.stringify(payload)}\n`);
   }
 
-  function resolveStaticFilePath(rawPathname) {
-    let decoded;
-    try {
-      decoded = decodeURIComponent(rawPathname);
-    } catch {
-      return null;
-    }
-    if (decoded.includes("\0")) return null;
-    if (decoded.toLowerCase().endsWith(".map")) return null;
-
-    const trimmed = decoded.replace(/^\/+/, "");
-    if (!trimmed) return null;
-
-    const candidate = resolve(resolvedClientDistDir, trimmed);
-    if (
-      candidate !== resolvedClientDistDir &&
-      !candidate.startsWith(`${resolvedClientDistDir}${sep}`)
-    ) {
-      return null;
-    }
-    return candidate;
-  }
-
-  async function tryServeStatic(req, res, pathname) {
+  async function tryServeStatic(req, res, pathname, decodedPathname) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       return false;
     }
-    const filePath = resolveStaticFilePath(pathname);
-    if (!filePath) return false;
+    const relativePath = decodedPathname.replace(/^\/+/, "");
+    if (!relativePath) return false;
+
+    const filePath = resolve(resolvedClientDistDir, relativePath);
+    if (
+      filePath !== resolvedClientDistDir &&
+      !filePath.startsWith(`${resolvedClientDistDir}${sep}`)
+    ) {
+      return false;
+    }
 
     let fileStat;
     try {
@@ -237,7 +222,7 @@ export function createAdminProdServer(options) {
     }
 
     try {
-      if (await tryServeStatic(req, res, parsedUrl.pathname)) {
+      if (await tryServeStatic(req, res, parsedUrl.pathname, decodedPathname)) {
         return;
       }
 

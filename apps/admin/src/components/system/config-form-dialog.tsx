@@ -1,15 +1,13 @@
 import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { FormDialog } from "../form-dialog";
+import { TextFormField } from "../text-form-field";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 
@@ -113,84 +111,48 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
       title={editing ? "编辑系统参数" : "新增系统参数"}
     >
       <form.Field name="configKey">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="cfg-key" required>
-                参数键 (configKey)
-              </FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
-                disabled={isLockedBuiltin}
-                id="cfg-key"
-                maxLength={100}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="例如 sys.export.retentionDays"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="参数键 (configKey)"
+            labelClassName="text-xs"
+            required
+            className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
+            disabled={isLockedBuiltin}
+            id="cfg-key"
+            maxLength={100}
+            placeholder="例如 sys.export.retentionDays"
+          />
+        )}
       </form.Field>
 
       <form.Field name="name">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="cfg-name" required>
-                参数名称
-              </FieldLabel>
-              <Input
-                aria-invalid={invalid || undefined}
-                className="text-xs"
-                id="cfg-name"
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="例如 导出文件保留天数"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="参数名称"
+            labelClassName="text-xs"
+            required
+            className="text-xs"
+            id="cfg-name"
+            placeholder="例如 导出文件保留天数"
+          />
+        )}
       </form.Field>
 
       <form.Field name="configValue">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="cfg-value">
-                参数值 (configValue)
-              </FieldLabel>
-              <Textarea
-                aria-invalid={invalid || undefined}
-                className="min-h-24 p-2.5 font-mono text-xs"
-                id="cfg-value"
-                maxLength={4000}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="输入参数配置值（文本、数字或 JSON 字符串，允许留空）"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="参数值 (configValue)"
+            labelClassName="text-xs"
+            control={Textarea}
+            className="min-h-24 p-2.5 font-mono text-xs"
+            id="cfg-value"
+            maxLength={4000}
+            placeholder="输入参数配置值（文本、数字或 JSON 字符串，允许留空）"
+          />
+        )}
       </form.Field>
 
       <form.Field name="isBuiltin">
@@ -221,30 +183,18 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
       </form.Field>
 
       <form.Field name="remark">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <FieldLabel className="text-xs" htmlFor="cfg-remark">
-                备注
-              </FieldLabel>
-              <Textarea
-                aria-invalid={invalid || undefined}
-                className="min-h-16 p-2.5 text-xs"
-                id="cfg-remark"
-                maxLength={500}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.value)}
-                placeholder="说明参数作用范围与默认值约束"
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FieldError className="text-xs" errors={toFieldErrors(field.state.meta.errors)} />
-              ) : null}
-            </Field>
-          );
-        }}
+        {(field) => (
+          <TextFormField
+            field={field}
+            label="备注"
+            labelClassName="text-xs"
+            control={Textarea}
+            className="min-h-16 p-2.5 text-xs"
+            id="cfg-remark"
+            maxLength={500}
+            placeholder="说明参数作用范围与默认值约束"
+          />
+        )}
       </form.Field>
     </FormDialog>
   );

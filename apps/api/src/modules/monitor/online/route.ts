@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../../middlewares/auth";
 import {
@@ -26,10 +26,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_ONLINE_LIST }),
     request: { query: onlineSessionListQuerySchema },
     responses: {
-      200: {
-        description: "Paginated active Sessions",
-        content: { "application/json": { schema: onlineSessionListResponseSchema } },
-      },
+      200: jsonResponse("Paginated active Sessions", onlineSessionListResponseSchema),
       ...errorResponses(401, 403),
     },
   });
@@ -46,10 +43,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     }),
     request: { params: sessionIdParamSchema },
     responses: {
-      200: {
-        description: "Session revoked",
-        content: { "application/json": { schema: revokeOnlineSessionResponseSchema } },
-      },
+      200: jsonResponse("Session revoked", revokeOnlineSessionResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -66,10 +60,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     }),
     request: { params: onlineUserIdParamSchema },
     responses: {
-      200: {
-        description: "User Sessions revoked",
-        content: { "application/json": { schema: revokeOnlineUserSessionsResponseSchema } },
-      },
+      200: jsonResponse("User Sessions revoked", revokeOnlineUserSessionsResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });

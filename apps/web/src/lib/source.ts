@@ -1,16 +1,11 @@
 import { llms, loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
-import { pageSchema } from "fumadocs-core/source/schema";
 import { slugsFromData, slugsPlugin } from "fumadocs-core/source/slugs";
 import { statusBadgesPlugin } from "fumadocs-core/source/status-badges";
-import { defineDocs } from "fumadocs-mdx/macro";
 import { createElement } from "react";
-import { z } from "zod";
 
+import { docs, type DocStatus } from "./docs";
 import { docsRoute } from "./shared";
-
-const docStatusSchema = z.enum(["new", "updated", "beta", "deprecated"]);
-type DocStatus = z.infer<typeof docStatusSchema>;
 
 const STATUS_BADGE_STYLES: Record<DocStatus, { label: string; className: string }> = {
   new: {
@@ -34,20 +29,6 @@ const STATUS_BADGE_STYLES: Record<DocStatus, { label: string; className: string 
       "ml-auto shrink-0 whitespace-nowrap rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-rose-700 dark:text-rose-300",
   },
 };
-
-export const docs = defineDocs({
-  dir: "content/docs",
-  docs: {
-    async: true,
-    schema: pageSchema.extend({
-      slug: z.string().optional(),
-      status: docStatusSchema.optional(),
-    }),
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
-  },
-});
 
 export const source = loader({
   source: docs.toFumadocsSource(),

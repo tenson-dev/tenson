@@ -1,10 +1,3 @@
-import {
-  APIError,
-  type AuthInstance,
-  invalidateRevokedSessionCache,
-  REDIS_AUTH_PREFIX,
-  withAuthTransaction,
-} from "@workspace/auth/server";
 import { type Database, type DbSelectable, schema } from "@workspace/db";
 import {
   ERROR_CODES,
@@ -12,14 +5,18 @@ import {
   SESSION_REVOKE_REASONS,
   type SessionRevokeReason,
 } from "@workspace/shared";
+import { APIError } from "better-auth/api";
 import Bowser from "bowser";
 import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { logger } from "../../lib/observability";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { recordAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
+import { createSessionAuthentication } from "./authentication";
+import { type AuthInstance, invalidateRevokedSessionCache, withAuthTransaction } from "./engine";
 
 export interface CreateManagedUserInput {
   email: string;
@@ -132,9 +129,8 @@ function isRecoverableImpersonationError(error: unknown): boolean {
 /**
  * Controlled server-side identity & Session governance adapter over Better Auth (ADR-0003).
  *
- * External HTTP access to `/api/auth/admin/*` is hard-blocked. RBAC business modules invoke these
- * methods in-process only after passing custom Permission and Data Scope checks. Owns the full
- * Session termination lifecycle: Better Auth revocation, Redis secondary storage purge, operator
+ * Hono business routes invoke these methods after their Permission and Data Scope checks.
+ * This service coordinates Better Auth revocation, Redis secondary storage purge, operator
  * Impersonation termination, and real-time `session.revoked` SSE fan-out.
  */
 export function createSessionGovernanceService(
@@ -271,6 +267,8 @@ export function createSessionGovernanceService(
   }
 
   return {
+    ...createSessionAuthentication(auth, db),
+
     async listOwnActiveSessions(actor: OwnSessionScope) {
       const rows = await db
         .select({
@@ -369,50 +367,6 @@ export function createSessionGovernanceService(
         SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
         "密码已修改，此设备已退出，请重新登录",
       );
-    },
-
-    async requestPasswordReset(input: {
-      email: string;
-      captchaResponse?: string;
-      clientIp: string | null;
-      signal: AbortSignal;
-    }) {
-      const { baseURL } = await auth.$context;
-      const headers = new Headers({ "Content-Type": "application/json" });
-      if (input.captchaResponse) headers.set("x-captcha-response", input.captchaResponse);
-      if (input.clientIp) headers.set("x-forwarded-for", input.clientIp);
-      // Dispatch through Better Auth's request handler so its CAPTCHA hook runs before token issuance.
-      const response = await auth.handler(
-        new Request(`${baseURL}/request-password-reset`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ email: input.email }),
-          signal: input.signal,
-        }),
-      );
-      if (response.status === 429) {
-        throw new DomainError(429, ERROR_CODES.RATE_LIMITED, "请求过于频繁，请稍后再试");
-      }
-      if (response.status === 400 || response.status === 403) {
-        throw DomainError.badRequest("请完成人机验证后重新申请");
-      }
-      if (!response.ok) throw new Error("Password reset request failed in Better Auth");
-      // An accepted request stays anonymous regardless of whether a credential was issued.
-      recordAuditDiff({ meta: { accepted: true } });
-    },
-
-    async resetPassword(input: { token: string; newPassword: string }) {
-      try {
-        await auth.api.resetPassword({ body: input });
-      } catch (error) {
-        if (
-          error instanceof APIError &&
-          (error.body?.code === "INVALID_TOKEN" || error.body?.code === "USER_NOT_FOUND")
-        ) {
-          throw DomainError.badRequest("重置链接已失效，请重新申请");
-        }
-        throw error;
-      }
     },
 
     async createUser(input: CreateManagedUserInput) {
@@ -598,12 +552,12 @@ export function createSessionGovernanceService(
     async purgeDeletedUserSessions(input: PurgeDeletedUserSessionsInput): Promise<void> {
       const { userId, __sessions: sessions } = input.snapshot;
       const now = new Date();
-      const redisKeys = new Set<string>([`${REDIS_AUTH_PREFIX}active-sessions-${userId}`]);
+      const redisKeys = new Set<string>([`${REDIS_KEY_PREFIXES.auth}active-sessions-${userId}`]);
       const impersonationSessionIds: string[] = [];
       const impersonationEntries: Array<{ id: string; token: string; userId: string }> = [];
 
       for (const sess of sessions) {
-        redisKeys.add(`${REDIS_AUTH_PREFIX}${sess.token}`);
+        redisKeys.add(`${REDIS_KEY_PREFIXES.auth}${sess.token}`);
         if (sess.impersonatedBy === userId && sess.userId !== userId) {
           impersonationEntries.push({ id: sess.id, token: sess.token, userId: sess.userId });
           if (sess.expiresAt > now) {
@@ -628,7 +582,7 @@ export function createSessionGovernanceService(
           if (result.status === "rejected") {
             const failed = impersonationEntries[index]!;
             fallbackDeleteIds.push(failed.id);
-            redisKeys.add(`${REDIS_AUTH_PREFIX}active-sessions-${failed.userId}`);
+            redisKeys.add(`${REDIS_KEY_PREFIXES.auth}active-sessions-${failed.userId}`);
             logger.error(
               {
                 scope: "[sessions]",

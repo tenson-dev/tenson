@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { ERROR_CODES } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
@@ -22,14 +22,10 @@ export function createExportsRoute(runtime: ApiRuntime) {
     middleware: runtime.protect({ rateTier: "general" }),
     request: { query: listExportJobsQuerySchema },
     responses: {
-      200: {
-        description: "Paginated Export Jobs owned by the current User",
-        content: {
-          "application/json": {
-            schema: listExportJobsResponseSchema,
-          },
-        },
-      },
+      200: jsonResponse(
+        "Paginated Export Jobs owned by the current User",
+        listExportJobsResponseSchema,
+      ),
       ...errorResponses(401),
     },
   });
@@ -45,14 +41,10 @@ export function createExportsRoute(runtime: ApiRuntime) {
     }),
     request: { params: exportJobIdParamSchema },
     responses: {
-      200: {
-        description: "Controlled short-lived download URL for the Export Job artifact",
-        content: {
-          "application/json": {
-            schema: exportDownloadUrlResponseSchema,
-          },
-        },
-      },
+      200: jsonResponse(
+        "Controlled short-lived download URL for the Export Job artifact",
+        exportDownloadUrlResponseSchema,
+      ),
       ...errorResponses(400, 401, 403, 404, 409),
     },
   });

@@ -28,7 +28,7 @@
 
 ### Authentication, Encryption & API Security
 
-- **Better Auth + Redis Sessions**: HttpOnly cookie sessions backed by Redis `secondaryStorage`, supporting account bans, CAPTCHA verification, and admin impersonation.
+- **Hono OpenAPI authentication with Redis Sessions**. Hono handles sign-in, sign-out, rate limiting, and CAPTCHA. Better Auth runs inside the API and manages HttpOnly Cookie Sessions with immediate revocation and Impersonation.
 - **Field-Level Encryption & Blind Indexes**: Sensitive fields (e.g. phone numbers) are encrypted with AES-256-GCM and paired with blind indexes for exact lookup and masked display.
 - **Dual-Layer Audit & API Defenses**: Automatic diff-based audit logging, tiered Redis rate limiting, and request idempotency guards.
 
@@ -50,7 +50,7 @@
 flowchart LR
   Browser["Browser"] -->|HTTPS / Same-Origin| Proxy["Caddy / Dev Proxy"]
   Proxy -->|"/"| Admin["apps/admin<br/>TanStack Start :3000"]
-  Proxy -->|"/api/*"| Api["apps/api<br/>Hono + Better Auth :3001"]
+  Proxy -->|"/api/*"| Api["apps/api<br/>Hono OpenAPI :3001"]
   Admin -. "openapi-fetch + React Query<br/>(packages/api-client)" .-> Proxy
   Api --> PG["PostgreSQL 17<br/>ltree / jsonb / Drizzle"]
   Api --> Redis["Redis 7<br/>Session / Cache / Rate Limit"]
@@ -62,19 +62,18 @@ flowchart LR
 
 ## Workspace Layout
 
-| Path                  | Port   | Description                                                                                                |
-| :-------------------- | :----- | :--------------------------------------------------------------------------------------------------------- |
-| `apps/admin`          | `3000` | TanStack Start enterprise admin console (proxies backend requests via same-origin `/api`)                  |
-| `apps/api`            | `3001` | Standalone Hono + `@hono/zod-openapi` REST API, Better Auth, and Scalar `/reference` docs                  |
-| `apps/web`            | `3002` | Fumadocs (TanStack Start + MDX) marketing & docs site with offline search and `/llms.txt`                  |
-| `packages/shared`     | —      | Shared Zod v4 schemas, error codes, `PERMISSION_CATALOG`, `DataScope`, masking, and Tiptap AST validation  |
-| `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers |
-| `packages/auth`       | —      | Better Auth server factory (`./server`) and browser client (`./client`)                                    |
-| `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                    |
-| `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                           |
-| `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                           |
-| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0007)                                                        |
-| `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                         |
+| Path                  | Port   | Description                                                                                                                  |
+| :-------------------- | :----- | :--------------------------------------------------------------------------------------------------------------------------- |
+| `apps/admin`          | `3000` | TanStack Start enterprise admin console (proxies backend requests via same-origin `/api`)                                    |
+| `apps/api`            | `3001` | Standalone Hono OpenAPI authentication and business API, with an internal Better Auth engine and Scalar docs at `/reference` |
+| `apps/web`            | `3002` | Fumadocs (TanStack Start + MDX) marketing & docs site with offline search and `/llms.txt`                                    |
+| `packages/shared`     | —      | Shared Zod v4 schemas, error codes, `PERMISSION_CATALOG`, `DataScope`, masking, and Tiptap AST validation                    |
+| `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers                   |
+| `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                      |
+| `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                             |
+| `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                             |
+| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0007)                                                                          |
+| `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                           |
 
 ## Quick Start
 

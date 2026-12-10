@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+const forbiddenAuthReference = /@workspace\/auth|better-auth/;
+
 function listFiles(dir: string, extensionPattern: RegExp): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -18,9 +20,11 @@ function listFiles(dir: string, extensionPattern: RegExp): string[] {
 }
 
 describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
-  it("never depends on database or redis packages", () => {
+  it("never depends on auth, database, or redis packages", () => {
     const pkgPath = resolve(import.meta.dirname, "../../package.json");
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+    const manifest = readFileSync(pkgPath, "utf8");
+    expect(manifest).not.toMatch(forbiddenAuthReference);
+    const pkg = JSON.parse(manifest) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
@@ -31,48 +35,49 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
 
     expect(allDeps["@workspace/db"]).toBeUndefined();
     expect(allDeps["drizzle-orm"]).toBeUndefined();
-    expect(allDeps["better-auth"]).toBeUndefined();
     expect(allDeps.pg).toBeUndefined();
     expect(allDeps.ioredis).toBeUndefined();
   });
 
-  it("never imports server-only auth, database, or redis modules in apps/admin/src", () => {
+  it("has absorbed the former auth workspace into apps/api", () => {
+    expect(existsSync(resolve(import.meta.dirname, "../../../../packages/auth"))).toBe(false);
+  });
+
+  it("keeps auth engine references and backend imports out of admin source", () => {
     const srcDir = resolve(import.meta.dirname, "..");
     const forbiddenImport =
-      /(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["'](?:@workspace\/auth\/server|@workspace\/db|drizzle-orm|pg|ioredis|better-auth\/adapters|better-auth(?:\/(?!client|react))?|(?:\.\.\/)+(?:api|packages\/db))(?:\/|["'])/;
+      /(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["'](?:@workspace\/db|drizzle-orm|pg|ioredis|(?:\.\.\/)+(?:api|packages\/(?:auth|db)))(?:\/|["'])/;
 
-    for (const filePath of listFiles(srcDir, /\.(ts|tsx|js|jsx|mjs|cjs)$/)) {
+    const sourceFiles = [
+      ...listFiles(srcDir, /\.(ts|tsx|js|jsx|mjs|cjs)$/),
+      resolve(srcDir, "../server.mjs"),
+    ];
+    for (const filePath of sourceFiles) {
       if (filePath.endsWith(".test.ts") || filePath.endsWith(".test.tsx")) {
         continue;
       }
       const source = readFileSync(filePath, "utf8");
+      expect(source, `Forbidden auth engine reference in ${filePath}`).not.toMatch(
+        forbiddenAuthReference,
+      );
       expect(source, `Forbidden server import detected in ${filePath}`).not.toMatch(
         forbiddenImport,
       );
     }
   });
 
-  it("enforces strict ./server and ./client split on @workspace/auth with no default export", () => {
-    const authPkgPath = resolve(import.meta.dirname, "../../../../packages/auth/package.json");
-    const authPkg = JSON.parse(readFileSync(authPkgPath, "utf8")) as {
-      exports?: Record<string, unknown>;
-    };
-
-    expect(authPkg.exports?.["."]).toBeUndefined();
-    expect(authPkg.exports?.["./server"]).toBeDefined();
-    expect(authPkg.exports?.["./client"]).toBeDefined();
-  });
-
-  it("verifies compiled apps/admin/dist contains zero server auth, database, or redis leaks when built", () => {
+  it("keeps auth, database, and redis packages out of admin build artifacts", () => {
     const distDir = resolve(import.meta.dirname, "../../dist");
     if (!existsSync(distDir)) {
       return;
     }
 
-    const forbiddenBundleToken =
-      /@workspace\/auth\/server|better-auth\/adapters|drizzle-orm|pg-pool|ioredis/;
-    for (const filePath of listFiles(distDir, /\.(js|mjs|cjs)$/)) {
+    const forbiddenBundleToken = /drizzle-orm|pg-pool|ioredis/;
+    for (const filePath of listFiles(distDir, /\.(js|mjs|cjs|css|html|json|map)$/)) {
       const content = readFileSync(filePath, "utf8");
+      expect(content, `Forbidden auth engine reference in bundle ${filePath}`).not.toMatch(
+        forbiddenAuthReference,
+      );
       expect(content, `Server-only code leaked into bundle ${filePath}`).not.toMatch(
         forbiddenBundleToken,
       );

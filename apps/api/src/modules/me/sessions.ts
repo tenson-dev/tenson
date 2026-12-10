@@ -1,15 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
-import { createOpenAPIApp } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import { ownActiveSessionSchema, sessionRevocationResponseSchema } from "../sessions/schema";
 
 const revokeSessionsResponses = {
-  200: {
-    description: "Number of other Sessions revoked",
-    content: { "application/json": { schema: sessionRevocationResponseSchema } },
-  },
+  200: jsonResponse("Number of other Sessions revoked", sessionRevocationResponseSchema),
   ...errorResponses(400, 401, 403, 404),
 };
 
@@ -24,12 +21,10 @@ export function createMeSessionsRoute(runtime: ApiRuntime) {
     summary: "List the current User's active Sessions",
     middleware: runtime.protect(),
     responses: {
-      200: {
-        description: "Active Sessions, excluding Impersonation",
-        content: {
-          "application/json": { schema: z.object({ items: z.array(ownActiveSessionSchema) }) },
-        },
-      },
+      200: jsonResponse(
+        "Active Sessions, excluding Impersonation",
+        z.object({ items: z.array(ownActiveSessionSchema) }),
+      ),
       ...errorResponses(401, 403),
     },
   });

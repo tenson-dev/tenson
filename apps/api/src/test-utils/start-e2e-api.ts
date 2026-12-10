@@ -4,4 +4,4 @@ bootstrapProcessObservability("tanstack-admin-api");
 const { startApiProcess } = await import("../lib/process-host");
 
 // Browser contexts share a loopback address. Rate limiting itself is covered at the API seam.
-await startApiProcess({ authRateLimit: { signInMax: 60 } });
+await startApiProcess({ rateLimit: { login: { windowMs: 60_000, max: 60 } } });

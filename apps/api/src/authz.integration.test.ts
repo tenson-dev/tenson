@@ -13,6 +13,7 @@ import { seedSystem } from "./lib/seed";
 import { createAuthMiddleware } from "./middlewares/auth";
 import { requirePermission } from "./middlewares/permission";
 import { authzSnapshotKey } from "./modules/authz/service";
+import { createSessionAuthentication } from "./modules/sessions/authentication";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization Snapshot (Testcontainers PG 17 + Redis 7)", () => {
@@ -22,7 +23,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     harness = await createApiTestHarness();
 
     const authMiddleware = createAuthMiddleware({
-      auth: harness.auth,
+      sessionGovernance: createSessionAuthentication(harness.auth, harness.db),
       db: harness.db,
       authzService: harness.authzService,
     });

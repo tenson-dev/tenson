@@ -10,5 +10,5 @@ We define API routes with `@hono/zod-openapi` (unified on Zod v4 across the work
 
 ## Consequences
 
-- Every business endpoint must explicitly declare both input and response Zod schemas; file uploads/downloads and Better Auth routes remain on native Hono routes where appropriate.
+- Business endpoints and the credential Session endpoints declare their inputs and responses in Zod OpenAPI. Streaming file transfers may use native Hono routes where appropriate.
 - CI must enforce a zero-drift check (`openapi:export` -> client `generate` -> clean `git diff`) so backend contract changes never drift from the generated frontend SDK.

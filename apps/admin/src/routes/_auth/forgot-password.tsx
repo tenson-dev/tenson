@@ -1,16 +1,16 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@workspace/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
+import { Field, FieldError } from "@workspace/ui/components/field";
 import { useState } from "react";
 import { z } from "zod";
 
 import { AuthPageHeading } from "../../components/auth-page-heading";
+import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
-import { isFieldInvalid, toFieldErrors } from "../../lib/form";
+import { toFieldErrors } from "../../lib/form";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   loader: () => adminAuth.getAuthConfig(),
@@ -34,9 +34,9 @@ function ForgotPasswordPage() {
     onSubmit: async ({ value }) => {
       const sent = await action.run(
         (api) =>
-          api.POST("/api/auth-recovery/forgot-password", {
+          api.POST("/api/auth/forgot-password", {
             body: { email: value.email.trim() },
-            headers: value.captchaToken ? { "x-captcha-response": value.captchaToken } : undefined,
+            params: { header: { "x-captcha-response": value.captchaToken || undefined } },
           }),
         { fallbackError: "无法提交重置申请，请稍后重试" },
       );
@@ -68,23 +68,16 @@ function ForgotPasswordPage() {
           >
             <form.Field name="email">
               {(field) => (
-                <Field data-invalid={isFieldInvalid(field.state.meta) || undefined}>
-                  <FieldLabel htmlFor="recovery-email" required>
-                    邮箱
-                  </FieldLabel>
-                  <Input
-                    aria-invalid={isFieldInvalid(field.state.meta) || undefined}
-                    autoComplete="email"
-                    className="h-10"
-                    disabled={action.pending}
-                    id="recovery-email"
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    type="email"
-                    value={field.state.value}
-                  />
-                  <FieldError errors={toFieldErrors(field.state.meta.errors)} />
-                </Field>
+                <TextFormField
+                  autoComplete="email"
+                  className="h-10"
+                  disabled={action.pending}
+                  field={field}
+                  id="recovery-email"
+                  label="邮箱"
+                  required
+                  type="email"
+                />
               )}
             </form.Field>
             {siteKey && (

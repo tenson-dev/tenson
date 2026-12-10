@@ -1,30 +1,39 @@
 ---
 title: 认证与会话治理
-description: Better Auth 双平面解耦、纯 HttpOnly Cookie 零窗口吊销、登录日志、限流与模拟登录（Impersonation）安全机制。
+description: Hono OpenAPI 认证入口、HttpOnly Cookie 零窗口吊销、登录日志、限流与模拟登录（Impersonation）。
 icon: KeyRound
 ---
 
-遵循 **ADR-0003**，TanStack Admin 将 **身份认证（AuthN）** 与 **业务授权（AuthZ）** 明确拆分到两个平面：Better Auth 负责会话与凭证治理，业务 RBAC 与行级 Data Scope 独立存放于自定义领域表与 Redis 权限快照中。
+遵循 **ADR-0003**，Hono OpenAPI 统一对外处理认证请求。Better Auth 在 `apps/api` 内管理凭证和 **Session**（AuthN），Hono 通过自定义 RBAC、五级 **Data Scope** 和 **Authorization Snapshot** 执行业务授权（AuthZ）。
 
-## 为什么采用纯 HttpOnly Session Cookie + Redis
+## 认证 API
 
-- **关闭 `cookieCache`（零吊销窗口）**。Better Auth 使用 Redis 保存会话缓存。服务端以 PostgreSQL 中的 **Session** 和 **User** 状态决定是否放行请求，并返回最新用户资料。
-- **不把权限塞进 Cookie**：Session 仅标识当前认证主体（及可选的 `impersonatedBy` 操作者），避免超过浏览器 4 KB Cookie 限制，并允许在不踢出用户的情况下热更新角色权限。
-- **单一启用/禁用状态源**：系统不维护平行的自定义用户状态列，统一以 `user.banned` 作为启用/禁用真相源，确保禁用操作与会话吊销天然一致。
+后台工作台通过同源代理和 `@workspace/api-client` 访问这些 OpenAPI 端点。完整请求和响应定义见 API 的 Scalar `/reference` 页面。
 
-## 单一鉴权入口：屏蔽 `/api/auth/admin/*`
+| 方法与路径                       | 行为                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | 读取公开的 CAPTCHA 提供商及站点公钥                                                                                 |
+| `POST /api/auth/sign-in`         | 校验 JSON 请求中的 `username` 与 `password`，成功返回用户身份并通过 `Set-Cookie` 签发 `HttpOnly` **Session** Cookie |
+| `POST /api/auth/sign-out`        | 吊销当前 **Session** 并通过 `Set-Cookie` 清除 Cookie。已有 **Session** 和已失效 **Session** 均可完成登出            |
+| `POST /api/auth/forgot-password` | 通过绑定邮箱申请重置密码，通过限流和 CAPTCHA 校验后统一响应                                                         |
+| `POST /api/auth/reset-password`  | 使用一次性凭证设置新密码并吊销既有 **Session**                                                                      |
+| `GET /api/me`                    | 读取当前用户资料、**Session** 与 **Authorization Snapshot**                                                         |
 
-尽管服务端启用了 Better Auth `admin()` 插件以复用封禁、会话管理与模拟登录原语，但外部客户端**禁止直接调用** `/api/auth/admin/*`：
+Better Auth 原生 Handler 仅在服务端使用。管理员停用用户、为其他用户重置密码、强退会话和发起模拟登录时，业务路由先检查 **Permission** 与 **Data Scope**，再由 `modules/sessions` 调用认证引擎。
 
-1. `apps/api` 在挂载 Better Auth Handler 之前注册了显式拦截中间件，对所有 `/api/auth/admin` 与 `/api/auth/admin/*` 请求直接返回 `403 FORBIDDEN`。
-2. 所有管理类操作（启用/禁用用户、重置密码、强制下线、发起模拟登录）均封装在受 `requirePermission(...)` 与 `Data Scope` 保护的业务路由中，服务端内部经由 `auth.api.*` 调用 Better Auth。
+## Session Cookie 与 Redis 即时吊销
 
-## 登录治理：限流、人机验证与登录日志
+- Better Auth 使用 Redis `secondaryStorage` 并关闭 `cookieCache`。受保护请求以 PostgreSQL 中的 **Session** 和 **User** 状态决定是否放行，用户停用或会话吊销在下一次请求生效。
+- **Authorization Snapshot** 存于独立的 Redis 键。调整角色权限或部门归属时更新授权结果，现有会话可继续使用。
+- **用户停用**以 `user.banned` 为准，并触发会话吊销。
 
-- **可信代理 IP 解析（`TRUSTED_PROXIES`）**：基于配置的 CIDR 白名单安全解析真实客户端 IP，防止攻击者伪造 `X-Forwarded-For` 绕过限流或污染审计记录。
-- **Redis 分布式限流**：对登录等敏感入口施加基于 Redis 的请求速率限制，避免暴力破解。
-- **人机验证（CAPTCHA）**：通过 `CAPTCHA_PROVIDER`（默认 `turnstile`，支持 `none` 与预留内网 `altcha`）按环境启用人机校验，并在公开接口 `/api/auth-config` 下发前端所需的站点公钥配置。
-- **登录日志（`sys_login_logs`）**：不可变记录每一次认证尝试（成功或失败），包含网络来源与客户端上下文，支撑安全审计与异常登录排查。
+## 登录来源、限流与审计
+
+- **可信来源校验**覆盖登录、登出和密码找回。Hono 校验浏览器的 `Origin` 和 Fetch Metadata，拒绝不受信任的跨站请求。
+- **登录限流**按客户端 IP 在 Redis 中计数，默认每分钟 10 次。配置 `TRUSTED_PROXIES` 后，Hono 根据可信代理 CIDR 解析请求来源。超限返回 `429 RATE_LIMITED` 和 `Retry-After`。计数不可用时，登录请求返回 `503 SERVICE_UNAVAILABLE`。
+- **人机验证**由 Hono 按 `CAPTCHA_PROVIDER` 配置执行。启用 Turnstile 时，客户端在 `x-captcha-response` 请求头传递令牌，令牌缺失或无效时返回 `400 BAD_REQUEST`。`CAPTCHA_PROVIDER=none` 关闭验证，预留的 `altcha` 会在启动校验时被拒绝。
+- **认证错误**使用统一 API 错误结构并带有 `requestId`。凭证错误返回 `401 UNAUTHORIZED`，用户停用或来源不受信任返回 `403 FORBIDDEN`。
+- **Login Log**（`sys_login_logs`）保留成功登录、凭证错误、用户停用及人机验证失败等记录，包含用户名、匹配的用户 ID、失败原因、客户端 IP 和 User-Agent。
 
 ## 模拟登录（Impersonation）安全闭环
 
@@ -32,11 +41,11 @@ icon: KeyRound
 
 - **禁止模拟 Super Admin**：任何操作者（包括 Super Admin 自身）均不得模拟 **Super Admin** 用户；非 Super Admin 亦不得修改或禁用 Super Admin 用户。
 - **越权范围校验**：被模拟目标用户必须处于当前操作者允许的 **Data Scope** 之内，且禁止在已处于模拟状态的会话中发起嵌套模拟。
-- **独立退出逃生通道**：退出模拟登录使用专用接口 `POST /api/sessions/stop-impersonating`（绑定 `impersonationEscapeGuard`），即使被模拟用户本身没有任何后台管理权限，操作者也能随时安全恢复原始 **Session**。
+- **独立退出逃生通道**：退出模拟登录使用专用接口 `POST /api/sessions/stop-impersonating`（声明 `allowImpersonationEscape`），即使被模拟用户本身没有任何后台管理权限，操作者也能随时安全恢复原始 **Session**。
 - **操作者上下文追踪**：模拟会话的 `session.impersonatedBy` 实时记录真实发起操作者并透传至当前会话接口与后台顶栏横幅，为后续审计日志模块（`sys_audit_logs`）提供完整的双主体溯源依据。
 
 ## 个人中心与安全设置
 
-已登录用户可从顶部用户菜单进入「个人中心」，更新姓名和手机号、修改密码，或从「登录设备」退出其他会话。手机号在页面上以脱敏形式显示。修改密码默认退出其他设备并保留当前设备。模拟登录期间仅可查看设置，自助写操作由 API 拒绝。
+已登录用户可从顶部用户菜单进入「个人中心」，更新姓名和手机号、修改密码，或从「登录设备」退出其他会话。手机号在页面上以脱敏形式显示。修改密码默认退出其他设备并保留当前设备。模拟登录期间只可查看设置。
 
-登录页的「忘记密码？」通过绑定邮箱申请重置。邮件发送使用现有 SMTP 或 Resend 配置，链接根据 `APP_URL` 生成，有效期为 30 分钟且只能使用一次。重置成功后，用户的既有会话立即失效。未配置邮件服务时，系统只记录不含链接和凭证的发送日志。
+登录页的「忘记密码？」通过绑定邮箱申请重置，默认每个 IP 每分钟可申请 5 次。重置邮件使用现有 SMTP 或 Resend 配置。链接根据 `APP_URL` 生成，有效期为 30 分钟且只能使用一次。重置成功后，用户的既有会话立即失效。未配置邮件服务时，发送日志会隐去链接和凭证。

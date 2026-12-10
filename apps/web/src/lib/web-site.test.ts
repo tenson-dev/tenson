@@ -52,6 +52,7 @@ describe("apps/web architecture boundaries (ADR-0001 / ADR-0007)", () => {
     for (const forbidden of [
       "@workspace/db",
       "@workspace/auth",
+      "better-auth",
       "@workspace/ui",
       "pg",
       "ioredis",
@@ -64,6 +65,7 @@ describe("apps/web architecture boundaries (ADR-0001 / ADR-0007)", () => {
     const forbiddenPatterns = [
       /(?:from|import\s*\()\s*["']@workspace\/db(?:\/[^"']*)?["']/,
       /(?:from|import\s*\()\s*["']@workspace\/auth(?:\/[^"']*)?["']/,
+      /(?:from|import\s*\()\s*["']better-auth(?:\/[^"']*)?["']/,
       /(?:from|import\s*\()\s*["']@workspace\/ui(?:\/[^"']*)?["']/,
       /(?:from|import\s*\()\s*["']pg["']/,
       /(?:from|import\s*\()\s*["']ioredis["']/,
@@ -124,7 +126,8 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     expect(zhCnTranslations["Page Not Found(404 not found page)"]).toBe("页面不存在");
   });
 
-  it("loads all MDX pages via source.getPages() with valid links and GLOSSARY.md terminology", async () => {
+  // The first pass compiles every MDX page through Vite on a cold CI worker.
+  it("validates each compiled MDX page and its links", { timeout: 30_000 }, async () => {
     const meta = JSON.parse(readFileSync(path.join(CONTENT_DOCS_DIR, "meta.json"), "utf8")) as {
       title: string;
       pages: string[];
@@ -254,6 +257,8 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     expect(homeHtml).toContain("搜索文档");
     expect(homeHtml).toContain(localAdminUrl);
     expect(homeHtml).toContain(localApiReferenceUrl);
+    expect(homeHtml).toContain("Hono OpenAPI 认证与业务入口");
+    expect(homeHtml).not.toContain("@workspace/auth");
 
     const docsHomeHtml = readFileSync(path.join(PUBLIC_OUTPUT_DIR, "docs/index.html"), "utf8");
     expect(docsHomeHtml).toContain("跳至正文");

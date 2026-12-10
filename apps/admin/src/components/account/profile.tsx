@@ -13,6 +13,7 @@ import type { DashboardSession } from "../../lib/auth-bootstrap";
 import { formatDateTime } from "../../lib/date";
 import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { TextFormField } from "../text-form-field";
 
 const profileSchema = z.object({
   name: nameFieldSchema,
@@ -78,22 +79,14 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
     >
       <form.Field name="name">
         {(field) => (
-          <Field data-invalid={isFieldInvalid(field.state.meta) || undefined}>
-            <FieldLabel htmlFor="profile-name" required>
-              姓名
-            </FieldLabel>
-            <Input
-              aria-invalid={isFieldInvalid(field.state.meta) || undefined}
-              autoComplete="name"
-              disabled={disabled}
-              id="profile-name"
-              name={field.name}
-              onBlur={field.handleBlur}
-              onChange={(event) => field.handleChange(event.target.value)}
-              value={field.state.value}
-            />
-            <FieldError errors={toFieldErrors(field.state.meta.errors)} />
-          </Field>
+          <TextFormField
+            autoComplete="name"
+            disabled={disabled}
+            field={field}
+            id="profile-name"
+            label="姓名"
+            required
+          />
         )}
       </form.Field>
       <form.Field name="phone">

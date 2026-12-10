@@ -1,15 +1,20 @@
-# Dual-plane AuthN (Better Auth) and AuthZ (custom RBAC + DataScope)
+# Dual-plane AuthN (Better Auth) and AuthZ (custom RBAC + Data Scope)
 
-We delegate authentication, session lifecycle, password storage, account banning, rate limiting, and impersonation to Better Auth (`@workspace/auth`, strictly split into `./server` and `./client` package exports), while keeping hierarchical **Departments**, runtime-editable **Roles**, **Permissions**, and five-level **Data Scope** in custom domain tables and Hono middleware. Better Auth's `admin()` plugin is built for static platform roles and cannot model an arbitrary-depth `ltree` organization tree or unioned row-level scopes, and storing permissions in session cookies hits the 4 KB limit and prevents instant server-side invalidation.
+Better Auth provides credential verification, password hashing, **Session** lifecycle, **User** suspension, and **Impersonation** primitives inside `apps/api/src/modules/sessions`. Hono enforces application **Permissions** and five-level **Data Scope** using custom domain tables, so **Departments** and **Roles** can change independently of a **Session**.
 
-## Considered Options
+## HTTP boundary
 
-- **Custom JWT + refresh token + `token_version` auth**: Full control, but duplicates session management, banning, rate limiting, CAPTCHA, and impersonation that Better Auth provides out of the box.
-- **Better Auth `admin()` / `organization()` dynamicAccessControl for all AuthZ**: Avoids custom RBAC tables, but cannot express hierarchical department subtrees or five-level `Data Scope` unions.
+The original `@workspace/auth` package exposed separate `./server` and `./client` entries and mounted Better Auth's native handler at `/api/auth/*`. Maintaining that mount relied on a denylist keeping pace with every Better Auth endpoint. The browser also needed a second client for two operations, with separate rate-limiting and error handling.
+
+Hono OpenAPI explicitly exposes sign-in, sign-out, and password recovery under `/api/auth`. The shared HTTP layer handles trusted origins, rate limiting, CAPTCHA, and errors. The Session governance service calls Better Auth in process and forwards `Set-Cookie` headers for sign-in and sign-out. The Admin uses one generated client, `@workspace/api-client`, and the public authentication routes share the static contract with the rest of the API.
+
+## Considered options
+
+- **Custom JWT + refresh token + `token_version` auth** would require implementing immediate **Session** revocation, credential storage, **User** suspension, and **Impersonation** primitives.
+- **Better Auth `admin()` / `organization()` dynamic access control** cannot express hierarchical **Department** subtrees or the union of five-level **Data Scope** rules.
 
 ## Consequences
 
-- **Primary key boundary**: Better Auth `user.id` remains `TEXT`, whereas `sys_departments.id` remains `BIGINT` to keep PostgreSQL `ltree` paths compact; all user foreign keys (`sys_user_roles.user_id`, `created_by`, `sys_audit_logs.user_id`) use `TEXT`.
-- **Single disable state**: Account enable/disable reuses Better Auth's native `user.banned` field rather than adding a parallel custom `status` column, guaranteeing immediate session revocation on disable.
-- **Single RBAC enforcement gate**: Admin actions (ban/unban, session revocation, impersonation) are exposed only through `apps/api` business routes guarded by custom `requirePermission(...)`, never directly via Better Auth's `/api/auth/admin/*` endpoints.
-- **Zero-window revocation**: Better Auth uses Redis `secondaryStorage` with `cookieCache` disabled so forced sign-out and bans take effect on the very next request; **Authorization Snapshots** live in separate Redis keys (`authz:user:{userId}`) invalidated on role/department mutations without logging users out.
+- **Primary keys**. Better Auth `user.id` stays `TEXT`. `sys_departments.id` uses `BIGINT` to keep PostgreSQL `ltree` paths compact. Foreign keys referencing a **User** use `TEXT`.
+- **User suspension**. `user.banned` is the authoritative suspension field. Protected Hono routes apply custom **Permission** and **Data Scope** checks to suspension, **Session** revocation, password resets, and **Impersonation**.
+- **Zero-window Session revocation**. Better Auth uses Redis `secondaryStorage` with `cookieCache` disabled. Admission checks the authoritative **Session** and **User** rows so revocations and suspensions take effect on the next protected request. **Authorization Snapshots** live in separate Redis keys (`authz:user:{userId}`) and are invalidated when **Role** or **Department** changes affect authorization.

@@ -2,7 +2,12 @@ import { createRoute } from "@hono/zod-openapi";
 import { changePasswordSchema } from "@workspace/shared";
 import type { Context } from "hono";
 
-import { type AppBindings, createOpenAPIApp } from "../../lib/openapi";
+import {
+  type AppBindings,
+  createOpenAPIApp,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { toAuthzMeResponseDto } from "../authz/schema";
@@ -22,14 +27,10 @@ export function createMeRoute(runtime: ApiRuntime) {
     summary: "Get current authenticated User, Session, and Authorization Snapshot",
     middleware: runtime.protect(),
     responses: {
-      200: {
-        description: "Authenticated User, Session, and effective Authorization Snapshot",
-        content: {
-          "application/json": {
-            schema: meResponseSchema,
-          },
-        },
-      },
+      200: jsonResponse(
+        "Authenticated User, Session, and effective Authorization Snapshot",
+        meResponseSchema,
+      ),
       ...errorResponses(401, 403),
     },
   });
@@ -59,16 +60,10 @@ export function createMeRoute(runtime: ApiRuntime) {
       audit: { action: "me:profile:update", failClosedRequestFields: ["phone"] },
     }),
     request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: updateMeProfileBodySchema } },
-      },
+      body: requiredJsonBody(updateMeProfileBodySchema),
     },
     responses: {
-      200: {
-        description: "Updated profile",
-        content: { "application/json": { schema: meResponseSchema } },
-      },
+      200: jsonResponse("Updated profile", meResponseSchema),
       ...errorResponses(400, 401, 403, 404),
     },
   });
@@ -92,13 +87,10 @@ export function createMeRoute(runtime: ApiRuntime) {
       },
     }),
     request: {
-      body: { required: true, content: { "application/json": { schema: changePasswordSchema } } },
+      body: requiredJsonBody(changePasswordSchema),
     },
     responses: {
-      200: {
-        description: "Password changed",
-        content: { "application/json": { schema: sessionRevocationResponseSchema } },
-      },
+      200: jsonResponse("Password changed", sessionRevocationResponseSchema),
       ...errorResponses(400, 401, 403, 429),
     },
   });
