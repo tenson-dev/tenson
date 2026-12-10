@@ -6,8 +6,7 @@ const BASE_API_ENV = {
   NODE_ENV: "development",
   DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
   REDIS_URL: "redis://:pass@localhost:6379/0",
-  BETTER_AUTH_SECRET: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
-  BETTER_AUTH_URL: "http://localhost:3000",
+  AUTH_SECRET: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
   FIELD_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111",
   S3_ENDPOINT: "http://localhost:9000",
   S3_REGION: "us-east-1",
@@ -36,6 +35,7 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.API_PORT).toBe(3001);
     expect(parsed.NODE_ENV).toBe("development");
     expect(parsed.S3_FORCE_PATH_STYLE).toBe(true);
+    expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
     expect(parsed.trustedProxies).toEqual(["10.0.0.1", "172.16.0.0/12"]);
     expect(parsed.captcha).toEqual({
       server: { provider: "cloudflare-turnstile", secretKey: "turnstile-secret" },
@@ -57,6 +57,49 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SENTRY_ENVIRONMENT).toBeUndefined();
     expect(parsed.SENTRY_RELEASE).toBeUndefined();
     expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+  });
+
+  it("normalizes HTTP origins and removes duplicates across APP_URL and TRUSTED_ORIGINS", () => {
+    const env = parseApiEnv({
+      ...BASE_API_ENV,
+      APP_URL: "https://admin.example.com:443/workbench",
+      TRUSTED_ORIGINS:
+        " https://ADMIN.example.com/ , http://127.0.0.1:3000, https://sso.example.com/ ",
+    });
+
+    expect(env.APP_URL).toBe("https://admin.example.com:443/workbench");
+    expect(env.trustedOrigins).toEqual([
+      "https://admin.example.com",
+      "http://127.0.0.1:3000",
+      "https://sso.example.com",
+    ]);
+  });
+
+  it("rejects invalid APP_URL and additional origins", () => {
+    expect(() => parseApiEnv({ ...BASE_API_ENV, APP_URL: "file:///tmp/admin" })).toThrow(/APP_URL/);
+    expect(() =>
+      parseApiEnv({ ...BASE_API_ENV, TRUSTED_ORIGINS: "https://admin.example.com,not-a-url" }),
+    ).toThrow(/TRUSTED_ORIGINS/);
+    expect(() =>
+      parseApiEnv({ ...BASE_API_ENV, TRUSTED_ORIGINS: "ftp://admin.example.com" }),
+    ).toThrow(/TRUSTED_ORIGINS/);
+  });
+
+  it("requires a strong AUTH_SECRET for API and Seed and rejects the production placeholder", () => {
+    for (const parse of [parseApiEnv, parseSeedEnv]) {
+      expect(() => parse({ ...BASE_API_ENV, AUTH_SECRET: undefined })).toThrow(/AUTH_SECRET/);
+      expect(() => parse({ ...BASE_API_ENV, AUTH_SECRET: "short-key" })).toThrow(/AUTH_SECRET/);
+      expect(() =>
+        parse({
+          ...BASE_API_ENV,
+          NODE_ENV: "production",
+          CAPTCHA_PROVIDER: "none",
+          BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
+          SEED_SUPER_ADMIN_PASSWORD: "TestAdmin123!",
+          AUTH_SECRET: "replace_with_at_least_32_chars_random_secret_dev_only",
+        }),
+      ).toThrow(/AUTH_SECRET.*placeholder/);
+    }
   });
 
   it("parses observability and SYNC_EXPORT_MAX_ROWS overrides for API and Worker", () => {
@@ -227,8 +270,7 @@ describe("Profile-scoped startup environment validation", () => {
     const devSeed = parseSeedEnv({
       DATABASE_URL: BASE_API_ENV.DATABASE_URL,
       REDIS_URL: BASE_API_ENV.REDIS_URL,
-      BETTER_AUTH_SECRET: BASE_API_ENV.BETTER_AUTH_SECRET,
-      BETTER_AUTH_URL: BASE_API_ENV.BETTER_AUTH_URL,
+      AUTH_SECRET: BASE_API_ENV.AUTH_SECRET,
     });
     expect(devSeed.superAdmin).toEqual({
       username: "admin",
@@ -242,8 +284,7 @@ describe("Profile-scoped startup environment validation", () => {
         NODE_ENV: "production",
         DATABASE_URL: BASE_API_ENV.DATABASE_URL,
         REDIS_URL: BASE_API_ENV.REDIS_URL,
-        BETTER_AUTH_SECRET: BASE_API_ENV.BETTER_AUTH_SECRET,
-        BETTER_AUTH_URL: BASE_API_ENV.BETTER_AUTH_URL,
+        AUTH_SECRET: BASE_API_ENV.AUTH_SECRET,
       }),
     ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
 
@@ -251,8 +292,7 @@ describe("Profile-scoped startup environment validation", () => {
       parseSeedEnv({
         DATABASE_URL: BASE_API_ENV.DATABASE_URL,
         REDIS_URL: BASE_API_ENV.REDIS_URL,
-        BETTER_AUTH_SECRET: BASE_API_ENV.BETTER_AUTH_SECRET,
-        BETTER_AUTH_URL: BASE_API_ENV.BETTER_AUTH_URL,
+        AUTH_SECRET: BASE_API_ENV.AUTH_SECRET,
         SEED_SUPER_ADMIN_EMAIL: "not-an-email",
       }),
     ).toThrow(/SEED_SUPER_ADMIN_EMAIL/);

@@ -151,6 +151,32 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
     expect(serialized).toContain(REDACTED_VALUE);
   });
 
+  it("redacts Session Cookies and AUTH_SECRET in structured logs and error messages", () => {
+    const sink = createMemoryLogStream();
+    const log = createLogger({ level: "info", destination: sink.stream });
+    log.error(
+      {
+        AUTH_SECRET: "auth-secret-fixture",
+        req: { headers: { cookie: "sid=dev-cookie-fixture", "x-request-id": "req-auth" } },
+        res: { headers: { "set-cookie": ["__Host-sid=secure-cookie-fixture; Secure; HttpOnly"] } },
+        err: new Error(
+          "Session validation failed for sid=inline-cookie-fixture __Host-sid=inline-host-fixture",
+        ),
+      },
+      "Session validation failed",
+    );
+
+    const [record] = sink.readRecords();
+    expect(record).toMatchObject({
+      AUTH_SECRET: REDACTED_VALUE,
+      req: { headers: { cookie: REDACTED_VALUE, "x-request-id": "req-auth" } },
+      res: { headers: { "set-cookie": REDACTED_VALUE } },
+    });
+    const serialized = JSON.stringify(record);
+    expect(serialized).not.toContain("-fixture");
+    expect(serialized).toContain(`sid=${REDACTED_VALUE} __Host-sid=${REDACTED_VALUE}`);
+  });
+
   it("injects traceId/spanId into logs and tags slow PostgreSQL spans through initTelemetry", async () => {
     const exporter = new InMemorySpanExporter();
     const handle = initTelemetry({

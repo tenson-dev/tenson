@@ -13,8 +13,8 @@ async function main() {
   const auth = createAuth({
     db: stores.db,
     redis: stores.redis,
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
+    secret: env.AUTH_SECRET,
+    baseURL: env.APP_URL,
   });
 
   try {
