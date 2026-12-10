@@ -15,7 +15,7 @@ export default {
   phonePlaceholder: "输入手机号",
   phoneExisting: "已填写手机号",
   keepPhone: "{phone}，留空保留现有号码。",
-  phoneDescription: "选填，支持带 + 区号的号码。",
+  phoneDescription: "选填，选择国家或地区区号后输入手机号。",
   saving: "保存中…",
   saveProfile: "保存资料",
   identity: "身份信息",

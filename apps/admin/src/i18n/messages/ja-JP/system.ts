@@ -143,7 +143,7 @@ export default {
     emailExample: "例：taro.yamada@example.com",
     initialPassword: "初期パスワード（8 文字以上）",
     optionalPhone: "電話番号（任意）",
-    phoneExample: "例：09012345678",
+    phonePlaceholder: "電話番号を入力",
     assignedDepartment: "所属部門",
     rolesMulti: "割り当てるロール",
     updateFailed: "ユーザーを更新できませんでした。",

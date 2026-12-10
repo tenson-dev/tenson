@@ -2,6 +2,7 @@ import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
+import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
@@ -12,7 +13,6 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { Field, FieldDescription, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toast } from "@workspace/ui/components/toast";
@@ -280,15 +280,32 @@ function CreateUserDialogBody({
       </div>
 
       <form.Field name="phone">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("users.optionalPhone")}
-            id="user-create-phone"
-            placeholder={tSystem("users.phoneExample")}
-            type="tel"
-          />
-        )}
+        {(field) => {
+          const invalid = isFieldInvalid(field.state.meta);
+          return (
+            <Field className="gap-1.5" data-invalid={invalid || undefined}>
+              <FieldLabel htmlFor="user-create-phone">{tSystem("users.optionalPhone")}</FieldLabel>
+              <PhoneInput
+                aria-invalid={invalid || undefined}
+                defaultCountry="CN"
+                id="user-create-phone"
+                name={field.name}
+                onBlur={field.handleBlur}
+                onValueChange={(next) => field.handleChange(next ?? "")}
+                placeholder={tSystem("users.phonePlaceholder")}
+                showFlags
+                value={field.state.value || null}
+              />
+              {invalid ? (
+                <FormFieldError
+                  className="text-xs"
+                  errors={field.state.meta.errors}
+                  value={field.state.value}
+                />
+              ) : null}
+            </Field>
+          );
+        }}
       </form.Field>
 
       <form.Field name="deptId">
@@ -465,20 +482,21 @@ function EditUserDialogBody({
                       </form.Field>
                     ) : null}
                   </div>
-                  <Input
+                  <PhoneInput
                     aria-invalid={invalid || undefined}
+                    defaultCountry="CN"
                     disabled={clearPhone}
                     id="user-edit-phone"
                     name={field.name}
                     onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
+                    onValueChange={(next) => field.handleChange(next ?? "")}
                     placeholder={
                       target.phoneMasked
                         ? tSystem("users.replacePhone", { number: target.phoneMasked })
-                        : tSystem("users.phoneExample")
+                        : tSystem("users.phonePlaceholder")
                     }
-                    type="tel"
-                    value={field.state.value}
+                    showFlags
+                    value={field.state.value || null}
                   />
                   {invalid ? (
                     <FormFieldError

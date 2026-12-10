@@ -15,7 +15,7 @@ export default {
   phonePlaceholder: "携帯電話番号を入力",
   phoneExisting: "携帯電話番号が登録されています",
   keepPhone: "{phone}。現在の番号を保持するには空欄にしてください。",
-  phoneDescription: "任意です。+ に続けて国番号を入力できます。",
+  phoneDescription: "任意です。国・地域の国番号を選択してから、電話番号を入力してください。",
   saving: "保存中…",
   saveProfile: "プロフィールを保存",
   identity: "ユーザー情報",

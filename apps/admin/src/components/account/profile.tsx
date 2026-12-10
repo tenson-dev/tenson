@@ -1,10 +1,10 @@
 import { useForm } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
+import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
-import { Input } from "@workspace/ui/components/input";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -109,18 +109,19 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
                 </Button>
               )}
             </div>
-            <Input
+            <PhoneInput
               aria-describedby="profile-phone-description"
               aria-invalid={isFieldInvalid(field.state.meta) || undefined}
               autoComplete="tel"
+              defaultCountry="CN"
               disabled={disabled}
               id="profile-phone"
               name={field.name}
               onBlur={field.handleBlur}
-              onChange={(event) => field.handleChange(event.target.value)}
+              onValueChange={(next) => field.handleChange(next ?? "")}
               placeholder={profile.hasPhone ? t("newPhonePlaceholder") : t("phonePlaceholder")}
-              type="tel"
-              value={field.state.value}
+              showFlags
+              value={field.state.value || null}
             />
             <FieldDescription id="profile-phone-description">
               {profile.hasPhone

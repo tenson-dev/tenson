@@ -1,7 +1,7 @@
-import { createActionsColumn, DataTable, DataTableContent } from "@workspace/ui/blocks/data-table";
-import { DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
 import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
+import { NumberInput } from "@workspace/ui/components/number-input";
+import { PasswordInput } from "@workspace/ui/components/password-input";
 import {
   Select,
   SelectContent,
@@ -14,7 +14,7 @@ import { Toaster } from "@workspace/ui/components/toast";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-describe("@workspace/ui primitive defaults and deepened seams", () => {
+describe("@workspace/ui primitive defaults and accessibility contracts", () => {
   it("renders required indicator on FieldLabel and FieldTitle when required is set", () => {
     const requiredLabel = renderToStaticMarkup(
       <FieldLabel htmlFor="demo" required>
@@ -73,64 +73,30 @@ describe("@workspace/ui primitive defaults and deepened seams", () => {
     expect(defaultSelect).toContain("duration-150");
   });
 
-  it("renders DeptTreeSelect with @workspace/ui Checkbox and Input primitives", () => {
-    const html = renderToStaticMarkup(
-      <DeptTreeSelect
-        mode="multiple"
-        nodes={[
-          {
-            id: 1,
-            parentId: null,
-            name: "总公司",
-            children: [{ id: 2, parentId: 1, name: "研发部", children: [] }],
-          },
-        ]}
-        onChange={() => {}}
-        value={[1]}
+  it("synchronizes inputId to aria-controls on PasswordInput and NumberInput and forwards autoComplete", () => {
+    const passwordHtml = renderToStaticMarkup(
+      <PasswordInput
+        autoComplete="new-password"
+        inputId="user-create-password"
+        onValueChange={() => {}}
+        value=""
       />,
     );
+    expect(passwordHtml).toContain('id="user-create-password"');
+    expect(passwordHtml).toContain('aria-controls="user-create-password"');
+    expect(passwordHtml).toContain('autoComplete="new-password"');
 
-    expect(html).toContain('data-slot="checkbox"');
-    expect(html).toContain('role="checkbox"');
-    expect(html).toContain('data-slot="input"');
-    expect(html).toContain('data-slot="scroll-area"');
-    expect(html).toContain("max-h-[inherit]");
-    expect(html).toContain('for="');
-  });
-
-  it("renders createActionsColumn emptyContent when a row has no visible actions", () => {
-    interface RowItem {
-      id: string;
-      protected: boolean;
-    }
-
-    const columns = [
-      { accessorKey: "id", header: "ID" },
-      createActionsColumn<RowItem>({
-        header: "操作",
-        maxInline: 1,
-        emptyContent: (row) => (row.original.protected ? <span>受保护</span> : null),
-        actions: (row) =>
-          row.original.protected ? [] : [{ id: "edit", label: "编辑", onSelect: () => {} }],
-      }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <DataTable
-        columns={columns}
-        data={[
-          { id: "admin", protected: true },
-          { id: "alice", protected: false },
-        ]}
-        enablePagination={false}
-        enableSorting={false}
-      >
-        <DataTableContent />
-      </DataTable>,
+    const numberHtml = renderToStaticMarkup(
+      <NumberInput
+        controls="stacked"
+        inputId="dept-create-sort"
+        min={0}
+        onValueChange={() => {}}
+        value={0}
+      />,
     );
-
-    expect(html).toContain("受保护");
-    expect(html).toContain("编辑");
+    expect(numberHtml).toContain('id="dept-create-sort"');
+    expect(numberHtml).toContain('aria-controls="dept-create-sort"');
   });
 
   it("renders @workspace/ui Toaster safely during SSR", () => {

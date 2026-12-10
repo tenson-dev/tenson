@@ -137,7 +137,7 @@ export default {
     emailExample: "例如 zhangsan@example.com",
     initialPassword: "初始密码（至少 8 位）",
     optionalPhone: "手机号（可选）",
-    phoneExample: "例如 13812348888",
+    phonePlaceholder: "输入手机号",
     assignedDepartment: "归属部门",
     rolesMulti: "分配角色（可多选）",
     updateFailed: "更新用户失败",

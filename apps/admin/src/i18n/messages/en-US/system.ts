@@ -146,7 +146,7 @@ export default {
     emailExample: "E.g. alex.smith@example.com",
     initialPassword: "Initial password (at least 8 characters)",
     optionalPhone: "Phone number (optional)",
-    phoneExample: "E.g. +12025550123",
+    phonePlaceholder: "Enter phone number",
     assignedDepartment: "Department",
     rolesMulti: "Assign roles",
     updateFailed: "Could not update the user.",

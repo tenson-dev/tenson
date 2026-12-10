@@ -15,7 +15,7 @@ export default {
   phonePlaceholder: "Enter mobile number",
   phoneExisting: "Mobile number saved",
   keepPhone: "{phone}. Leave blank to keep the current number.",
-  phoneDescription: "Optional. You can include a country code with +.",
+  phoneDescription: "Optional. Select a country or region code, then enter the phone number.",
   saving: "Saving…",
   saveProfile: "Save profile",
   identity: "Identity",

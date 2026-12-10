@@ -5,8 +5,6 @@ import {
   RichTextViewer,
   SafeImage,
 } from "@workspace/ui/blocks/rich-text-editor";
-import { NumberInput } from "@workspace/ui/components/number-input";
-import { PasswordInput } from "@workspace/ui/components/password-input";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -18,7 +16,7 @@ const SAMPLE_DOC: RichTextDoc = {
   ],
 };
 
-describe("Spec 04-04 — Shared @workspace/ui Tiptap 3 JSON RichTextEditor & RichTextViewer SSR safety", () => {
+describe("Shared @workspace/ui Tiptap 3 JSON RichTextEditor & RichTextViewer SSR safety", () => {
   it("renders RichTextEditor cleanly under SSR without crashing (immediatelyRender: false)", () => {
     const html = renderToStaticMarkup(
       <RichTextEditor onChange={() => {}} placeholder="请输入公告正文..." value={SAMPLE_DOC} />,
@@ -99,31 +97,5 @@ describe("Spec 04-04 — Shared @workspace/ui Tiptap 3 JSON RichTextEditor & Ric
     });
     expect(enabledParseRules[0]!.getAttrs!(fakeEl("https://evil.example.com/a.png"))).toBe(false);
     expect(enabledParseRules[0]!.getAttrs!(fakeEl("data:image/svg+xml,<svg/>"))).toBe(false);
-  });
-
-  it("synchronizes inputId to aria-controls on PasswordInput and NumberInput and forwards autoComplete", () => {
-    const passwordHtml = renderToStaticMarkup(
-      <PasswordInput
-        autoComplete="new-password"
-        inputId="user-create-password"
-        onValueChange={() => {}}
-        value=""
-      />,
-    );
-    expect(passwordHtml).toContain('id="user-create-password"');
-    expect(passwordHtml).toContain('aria-controls="user-create-password"');
-    expect(passwordHtml).toContain('autoComplete="new-password"');
-
-    const numberHtml = renderToStaticMarkup(
-      <NumberInput
-        controls="stacked"
-        inputId="dept-create-sort"
-        min={0}
-        onValueChange={() => {}}
-        value={0}
-      />,
-    );
-    expect(numberHtml).toContain('id="dept-create-sort"');
-    expect(numberHtml).toContain('aria-controls="dept-create-sort"');
   });
 });
