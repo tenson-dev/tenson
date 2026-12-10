@@ -1,4 +1,7 @@
 export default {
+  recordOutsideDataScope: "目标记录超出您的数据范围",
+  recordDepartmentRequired: "请先分配所属部门，再创建记录",
+  recordValueExists: "值「{value}」已存在",
   excelHeadersDuplicate: "工作簿中的列「{column}」重复",
   superAdminRequired: "仅超级管理员可执行该操作",
   assignSuperAdmin: "非超级管理员不能分配 super_admin 角色",

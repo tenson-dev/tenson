@@ -1,4 +1,7 @@
 export default {
+  recordOutsideDataScope: "The record is outside your data scope.",
+  recordDepartmentRequired: "You must belong to a department before creating records.",
+  recordValueExists: "The value {value} already exists.",
   excelHeadersDuplicate: "The column “{column}” is repeated",
   superAdminRequired: "Only a Super Admin can perform this action.",
   assignSuperAdmin: "Only a Super Admin can assign the Super Admin role.",

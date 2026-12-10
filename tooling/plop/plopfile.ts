@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { DEFAULT_FIELDS_DSL } from "./field-parser";
+import { KNOWN_GROUP_LABELS } from "./localization";
 import { buildModuleNaming, toKebabCase } from "./naming";
-import { KNOWN_GROUP_LABELS, type ModuleScaffoldInput, scaffoldModule } from "./scaffolder";
+import { type ModuleScaffoldInput, scaffoldModule } from "./scaffolder";
 import { listSchemaFiles, parseDrizzleSchemaFile } from "./schema-parser";
 
 export interface PlopPromptConfig {
@@ -54,14 +55,19 @@ const CLI_STRING_OPTIONS = [
   "dest",
   "name",
   "label",
+  "labelEn",
+  "labelJa",
   "group",
   "groupLabel",
+  "groupLabelEn",
+  "groupLabelJa",
   "permissionPrefix",
   "enableDataScope",
   "schemaSource",
   "sourceSchemaFile",
   "sourceTableExport",
   "fields",
+  "fieldLabels",
   "wireIntegrationPoints",
   "runRouteGen",
 ] as const;
@@ -102,6 +108,9 @@ export function registerModuleGenerator(
 ) {
   const cliArgs = parseCliArgs(options.argv ?? process.argv.slice(2));
   const isCliBypass = Boolean(cliArgs.name || cliArgs.sourceSchemaFile);
+  const needsGroupLabels = (answers: Record<string, unknown>) =>
+    !Object.hasOwn(KNOWN_GROUP_LABELS, toKebabCase(asString(answers.group, "biz")));
+  const requiredLabel = (value: string) => value.trim().length > 0 || "Display label is required";
   const repoRootForPrompts = options.destBasePath ?? plop.getPlopfilePath();
 
   const resolveTargetRoot = (answers: Record<string, unknown>): string => {
@@ -181,8 +190,20 @@ export function registerModuleGenerator(
           {
             type: "input",
             name: "label",
-            message: "Module display label (e.g. 项目管理):",
-            validate: (value) => (value.trim().length > 0 ? true : "Display label is required"),
+            message: "Module label (zh-CN, e.g. 项目):",
+            validate: requiredLabel,
+          },
+          {
+            type: "input",
+            name: "labelEn",
+            message: "Module label (en-US):",
+            validate: requiredLabel,
+          },
+          {
+            type: "input",
+            name: "labelJa",
+            message: "Module label (ja-JP):",
+            validate: requiredLabel,
           },
           {
             type: "input",
@@ -193,9 +214,23 @@ export function registerModuleGenerator(
           {
             type: "input",
             name: "groupLabel",
-            message: "Display label for new menu group:",
-            default: (answers: Record<string, unknown>) => `${asString(answers.group, "biz")}管理`,
-            when: (answers) => !Object.hasOwn(KNOWN_GROUP_LABELS, asString(answers.group)),
+            message: "Menu group label (zh-CN):",
+            when: needsGroupLabels,
+            validate: requiredLabel,
+          },
+          {
+            type: "input",
+            name: "groupLabelEn",
+            message: "Menu group label (en-US):",
+            validate: requiredLabel,
+            when: needsGroupLabels,
+          },
+          {
+            type: "input",
+            name: "groupLabelJa",
+            message: "Menu group label (ja-JP):",
+            validate: requiredLabel,
+            when: needsGroupLabels,
           },
           {
             type: "input",
@@ -213,6 +248,12 @@ export function registerModuleGenerator(
             message: `Fields DSL (e.g. ${DEFAULT_FIELDS_DSL}):`,
             default: DEFAULT_FIELDS_DSL,
             when: (answers) => answers.schemaSource !== "existing",
+          },
+          {
+            type: "input",
+            name: "fieldLabels",
+            message: "Optional field label JSON with zh-CN, en-US, and ja-JP keys:",
+            default: "{}",
           },
           {
             type: "confirm",

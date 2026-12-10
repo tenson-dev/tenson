@@ -1,4 +1,7 @@
 export default {
+  scaffoldFieldRequired: "この項目を入力してください。",
+  scaffoldShortTextMax: "200 文字以内で入力してください。",
+  scaffoldLongTextMax: "2000 文字以内で入力してください。",
   preferencesRequired: "設定を 1 項目以上指定してください。",
   invalidTimeZone: "有効な IANA タイムゾーンを選択してください。",
   updateRequired: "更新する項目を 1 つ以上指定してください。",

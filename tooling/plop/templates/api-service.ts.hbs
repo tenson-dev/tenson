@@ -368,10 +368,10 @@ export function create{{pascalSingular}}Service(db: Database) {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("{{label}}不存在");
+        throw DomainError.notFound("errors.notFound");
       }
       if (!row.inScope) {
-        throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+        throw DomainError.forbidden("errors.recordOutsideDataScope");
       }
 
       return to{{pascalSingular}}Dto(row);
@@ -383,7 +383,7 @@ export function create{{pascalSingular}}Service(db: Database) {
         .limit(1);
 
       if (!row) {
-        throw DomainError.notFound("{{label}}不存在");
+        throw DomainError.notFound("errors.notFound");
       }
 
       return hydrateRow(row);
@@ -397,7 +397,7 @@ export function create{{pascalSingular}}Service(db: Database) {
       {{#if enableDataScope}}
       const targetDeptId = input.deptId ?? actor.deptId;
       if (targetDeptId === null) {
-        throw DomainError.badRequest("当前用户未分配部门，无法创建{{label}}");
+        throw DomainError.badRequest("errors.recordDepartmentRequired");
       }
 
       const [dept] = await db
@@ -406,12 +406,12 @@ export function create{{pascalSingular}}Service(db: Database) {
         .where(eq(schema.sysDepartments.id, targetDeptId))
         .limit(1);
       if (!dept) {
-        throw DomainError.badRequest("归属部门不存在");
+        throw DomainError.badRequest("errors.departmentNotFound");
       }
 
       const allowed = await isDeptInDataScope(db, actor, targetDeptId, { allowOwnDeptForSelf: true });
       if (!allowed) {
-        throw DomainError.forbidden("目标部门超出您的数据范围");
+        throw DomainError.forbidden("errors.departmentOutsideDataScope");
       }
       {{/if}}
 
@@ -425,7 +425,7 @@ export function create{{pascalSingular}}Service(db: Database) {
         .limit(1);
       if (existing{{pascalName}}) {
         const conflictValue = normalized{{pascalName}};
-        throw DomainError.conflict(`{{label}}「${conflictValue}」已存在`);
+        throw DomainError.conflict("errors.recordValueExists", { value: conflictValue });
       }
       {{else}}
       const normalized{{pascalName}} = input.{{name}}?.trim() || null;
@@ -437,7 +437,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           .limit(1);
         if (existing{{pascalName}}) {
           const conflictValue = normalized{{pascalName}};
-          throw DomainError.conflict(`{{label}}「${conflictValue}」已存在`);
+          throw DomainError.conflict("errors.recordValueExists", { value: conflictValue });
         }
       }
       {{/if}}
@@ -515,10 +515,10 @@ export function create{{pascalSingular}}Service(db: Database) {
           .limit(1);
 
         if (!lockedRow) {
-          throw DomainError.notFound("{{label}}不存在");
+          throw DomainError.notFound("errors.notFound");
         }
         if (!lockedRow.inScope) {
-          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+          throw DomainError.forbidden("errors.recordOutsideDataScope");
         }
         const locked = lockedRow.row;
 
@@ -529,13 +529,13 @@ export function create{{pascalSingular}}Service(db: Database) {
             .where(eq(schema.sysDepartments.id, input.deptId))
             .limit(1);
           if (!dept) {
-            throw DomainError.badRequest("归属部门不存在");
+            throw DomainError.badRequest("errors.departmentNotFound");
           }
           const allowed = await isDeptInDataScope(tx, actor, input.deptId, {
             allowOwnDeptForSelf: true,
           });
           if (!allowed) {
-            throw DomainError.forbidden("目标部门超出您的数据范围");
+            throw DomainError.forbidden("errors.departmentOutsideDataScope");
           }
         }
         {{else}}
@@ -547,7 +547,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           .limit(1);
 
         if (!locked) {
-          throw DomainError.notFound("{{label}}不存在");
+          throw DomainError.notFound("errors.notFound");
         }
         {{/if}}
 
@@ -562,7 +562,7 @@ export function create{{pascalSingular}}Service(db: Database) {
               .limit(1);
             if (duplicate && duplicate.id !== locked.id) {
               const conflictValue = next{{pascalName}};
-              throw DomainError.conflict(`{{label}}「${conflictValue}」已存在`);
+              throw DomainError.conflict("errors.recordValueExists", { value: conflictValue });
             }
           }
         }
@@ -606,9 +606,9 @@ export function create{{pascalSingular}}Service(db: Database) {
 
         if (!saved) {
           {{#if enableDataScope}}
-          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+          throw DomainError.forbidden("errors.recordOutsideDataScope");
           {{else}}
-          throw DomainError.notFound("{{label}}不存在");
+          throw DomainError.notFound("errors.notFound");
           {{/if}}
         }
 
@@ -640,10 +640,10 @@ export function create{{pascalSingular}}Service(db: Database) {
           .limit(1);
 
         if (!lockedRow) {
-          throw DomainError.notFound("{{label}}不存在");
+          throw DomainError.notFound("errors.notFound");
         }
         if (!lockedRow.inScope) {
-          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+          throw DomainError.forbidden("errors.recordOutsideDataScope");
         }
 
         const [deleted] = await tx
@@ -658,7 +658,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           .returning();
 
         if (!deleted) {
-          throw DomainError.forbidden("目标{{label}}超出您的数据范围");
+          throw DomainError.forbidden("errors.recordOutsideDataScope");
         }
         return deleted;
       });
@@ -669,7 +669,7 @@ export function create{{pascalSingular}}Service(db: Database) {
         .returning();
 
       if (!removed) {
-        throw DomainError.notFound("{{label}}不存在");
+        throw DomainError.notFound("errors.notFound");
       }
       {{/if}}
 

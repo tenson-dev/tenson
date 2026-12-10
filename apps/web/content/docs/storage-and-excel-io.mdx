@@ -26,7 +26,7 @@ status: new
 后端导出引擎（`apps/api/src/modules/excel/`）采用 ExcelJS `WorkbookWriter` 逐行流式输出，避免将大表全量对象常驻内存：
 
 - **声明式列映射与多级表头**：通过 `ExcelColumnDef<TRow>` 声明列宽、对齐、分组多级表头、`dictCode` 字典翻译与脱敏回调（如 `maskPhoneCell`），并自动对 `=` / `+` / `-` / `@` / Tab / CR 开头（含前导空白或控制字符）的内容进行 Excel 公式注入中和。
-- **双向 Dictionary 翻译器**：导出时自动将系统编码（如 `active` / `disabled`）翻译为当前有效的 **Dictionary Item** 中文标签（`正常` / `停用`）；导入时反向映射回系统编码并在非法值时提示全部可选标签。
+- **双向 Dictionary 翻译器**：导出按有效 **Locale** 生成字典标签、文件名、工作表名、表头与布尔文本，时间按有效 **Time Zone** 格式化。导入识别中英日三语表头、字典标签及原始编码。
 - **5,000 行智能分流（`GET /api/users/export`）**：
   - 匹配行数 `<= 5,000`：后端按游标分批查询（`(createdAt, id)` / `(name, id)` Keyset Pagination）并经 `PassThrough` 直接流式响应 `200` `.xlsx` 文件；
   - 匹配行数 `> 5,000`：写入 `pending` 态 `sys_export_jobs`、投递至 BullMQ `export-jobs` 队列并立即返回 `202 Accepted` 与任务元信息。
@@ -34,6 +34,7 @@ status: new
 ## 异步 Export Job、权限二次校验与实时中心
 
 - **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
+- **入队偏好**：异步 **Export Job** 记录发起请求的 **Locale** 与 **Time Zone**，Worker 据此生成工作簿。
 - **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人用户状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
 - **SSE 完成推送与「我的导出记录」中心**：导出文件经流式分片上传写入私有桶并登记 `sys_files`（过期时间读取 **System Config** `sys.export.retentionDays`，默认 7 天）后，通过 Spec 06 `eventHub.publishToUser` 向目标 **User** 推送 `export.completed` 事件（下载入口为后端受控端点 `/api/exports/:id/download`，避免在 Redis Pub/Sub 中暴露原始预签名链接）。Admin 顶部栏提供「我的导出记录」抽屉（`GET /api/exports` 强制 `created_by = currentUser.id`），实时展示状态、行数、过期倒计时与受控下载入口。
 
@@ -41,7 +42,7 @@ status: new
 
 「用户管理」页面集成「导入用户」弹窗（受 `system:user:import` **Permission** 控制），完整链路包含：
 
-1. **双工作表标准模板（`GET /api/users/import/template`）**：生成包含「用户导入数据」（规范列头 + 示例行）与「填写说明」（实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。
+1. **双工作表标准模板（`GET /api/users/import/template`）**：生成包含「用户导入数据」（规范列头 + 示例行）与「填写说明」（实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。模板与错误报告均采用发起请求的 **Locale**。
 2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，基于 `fflate` 在解压前检查中央目录条目数与总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
 3. **五阶段流水线与防 N+1 原子校验**：`users/import.ts` 拆分为解析、上下文预加载、行校验、失败报告生成与批量落库五个高内聚阶段——单轮并发预加载字典/部门/角色/重名与角色绑定，并通过 `roleGovernableCache` 缓存消除数千行循环查库。若任意一行出错则**零数据写入**，生成脱敏密码列的 `.xlsx` 失败报告存入私有桶，仅允许发起人经 `GET /api/users/import/error-reports/{fileId}/download-url` 受控下载。
 4. **事务落库**：全量校验通过后，在单一事务内分批写入 `user`、Better Auth 兼容的 scrypt 凭据 `account`（支持直接登录）、AES-GCM 加密手机号与盲索引及 `sys_user_roles`，并记录不含明文密码与未脱敏手机号的 **Audit Log**。

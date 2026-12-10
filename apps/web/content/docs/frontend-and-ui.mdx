@@ -16,9 +16,17 @@ status: new
 | 表单校验   | `@tanstack/react-form` + `zod`                                | 全量业务弹窗与登录表单统一通过 `src/lib/form.ts` 接入 Zod v4 校验与失焦提示 |
 | 通知轻提示 | `@workspace/ui/components/toast`                              | 基于 `@ui-sdk/react/toast` 实现，`oxlint` 硬禁重新引入 `sonner`             |
 | 图表渲染   | `@workspace/ui/blocks/chart`                                  | 按需注册 ECharts 组件与 `CanvasRenderer`，`oxlint` 硬禁重新引入 `recharts`  |
-| 日期处理   | `date-fns`                                                    | 格式化、时区边界转换与倒计时统一复用 `date-fns`                             |
+| 日期处理   | `date-fns` 与 `@date-fns/tz`                                  | 使用有效 **Time Zone** 进行时间格式化与自然日换算                           |
+| 国际化     | `use-intl`                                                    | SSR 和客户端使用相同的 **Locale**、**Time Zone** 与词条                     |
 | SSE & 人机 | `@microsoft/fetch-event-source` / `@marsidev/react-turnstile` | 标准断连重连与 Turnstile 集成，不手写脆弱原生流/脚本加载器                  |
 | 快捷键导航 | `@ui-sdk/react/shortcuts` / `activeProps`                     | 统一快捷键监听与 TanStack Router 激活态样式                                 |
+
+## 管理端文案与格式化
+
+- 管理端业务词条按模块放入 `apps/admin/src/i18n/messages/<Locale>/`，分别在对应语种的 `index.ts` 注册。组件通过 `useTranslations(namespace)` 读取词条，路由 `head()` 使用 `createAdminTranslator`。共享词条从当前语种的 `@workspace/shared/i18n/messages/<Locale>` 加载。
+- 为表单规则声明 `validationMessage`，由 `FormFieldError` 以当前语种渲染字段问题。新增或修改 ICU 词条时同步三个词条目录并运行 `pnpm i18n:check`。
+- 使用 `useAdminDateTime` 与 `useAdminFormat` 展示时间戳、时长、数字和文件大小。日期范围筛选使用 `LogDateRangeFilter`，在用户的 **Time Zone** 计算起止自然日后提交 UTC ISO 时间戳，覆盖夏令时切换日。
+- `@workspace/ui` 的原语默认继承 `<html lang>`，提供三语内置标签。需要改变术语时由调用方传入已翻译的 `labels`。
 
 ## `@workspace/ui` 原语架构亮点
 

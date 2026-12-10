@@ -1,4 +1,7 @@
 export default {
+  scaffoldFieldRequired: "请填写此项",
+  scaffoldShortTextMax: "内容不能超过 200 个字符",
+  scaffoldLongTextMax: "内容不能超过 2000 个字符",
   preferencesRequired: "至少提供一项偏好设置",
   invalidTimeZone: "请选择有效的 IANA 时区",
   updateRequired: "至少提供一项待修改字段",

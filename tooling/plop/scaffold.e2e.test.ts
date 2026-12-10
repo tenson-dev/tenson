@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
@@ -10,6 +11,12 @@ const BIN_PATH = resolve(import.meta.dirname, "bin.mjs");
 const WIRED_FILES = [
   "packages/db/src/schema/index.ts",
   "packages/shared/src/permissions.ts",
+  "packages/shared/src/i18n/messages/en-US.ts",
+  "packages/shared/src/i18n/messages/ja-JP.ts",
+  ...SUPPORTED_LOCALES.flatMap((locale) => [
+    `apps/admin/src/i18n/messages/${locale}/index.ts`,
+    `apps/admin/src/i18n/messages/${locale}/shell.ts`,
+  ]),
   "apps/api/src/app.ts",
   "apps/admin/src/lib/menu.ts",
   "apps/admin/src/lib/query-keys.ts",
@@ -56,7 +63,16 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
       "apps/api/src/modules/scaffold-files",
       "apps/admin/src/routes/_dashboard/system/scaffold-files.tsx",
       "apps/admin/src/components/system/scaffold-file-form-dialog.tsx",
+      ...SUPPORTED_LOCALES.flatMap((locale) => [
+        `apps/admin/src/i18n/messages/${locale}/scaffold-orders.ts`,
+        `apps/admin/src/i18n/messages/${locale}/scaffold-files.ts`,
+      ]),
     ];
+    for (const path of createdPaths) {
+      if (existsSync(resolve(REPO_ROOT, path))) {
+        throw new Error(`Scaffold fixture path already exists: ${path}`);
+      }
+    }
 
     try {
       // 1. New Data-Scope module in new group ("biz") + idempotent re-run
@@ -66,10 +82,18 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
         "scaffoldOrders",
         "--label",
         "示例订单",
+        "--labelEn",
+        "Example order",
+        "--labelJa",
+        "サンプル注文",
         "--group",
         "biz",
         "--groupLabel",
         "业务模块",
+        "--groupLabelEn",
+        "Business modules",
+        "--groupLabelJa",
+        "業務モジュール",
         "--enableDataScope",
         "true",
         "--schemaSource",
@@ -87,6 +111,23 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
         "utf8",
       );
       expect(permAfterRepeat.match(/BIZ_SCAFFOLD_ORDER_LIST:/g)?.length).toBe(1);
+      for (const locale of ["en-US", "ja-JP"]) {
+        const catalog = readFileSync(
+          resolve(REPO_ROOT, `packages/shared/src/i18n/messages/${locale}.ts`),
+          "utf8",
+        );
+        for (const action of ["LIST", "CREATE", "UPDATE", "DELETE"]) {
+          expect(catalog.split(`[PERMISSIONS.BIZ_SCAFFOLD_ORDER_${action}]`)).toHaveLength(2);
+        }
+        expect(catalog.split('"biz:scaffold-order:"')).toHaveLength(2);
+      }
+      for (const locale of SUPPORTED_LOCALES) {
+        const catalog = readFileSync(
+          resolve(REPO_ROOT, `apps/admin/src/i18n/messages/${locale}/index.ts`),
+          "utf8",
+        );
+        expect(catalog.split('from "./scaffold-orders"')).toHaveLength(2);
+      }
 
       // 2. Existing-table derivation from packages/db/src/schema/files.ts (auto-detects Data Scope)
       runCmd("node", [
@@ -95,6 +136,10 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
         "scaffoldFiles",
         "--label",
         "示例文件",
+        "--labelEn",
+        "Example file",
+        "--labelJa",
+        "サンプルファイル",
         "--group",
         "system",
         "--schemaSource",
@@ -117,6 +162,7 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
       // 3. Route tree generation + OpenAPI sync + type-aware lint + full workspace typecheck + RBAC/boundary tests
       runCmd("pnpm", ["--filter", "admin", "generate-routes"]);
       runCmd("pnpm", ["openapi:sync"]);
+      runCmd("pnpm", ["i18n:check"]);
       runCmd("pnpm", ["lint"]);
       runCmd("pnpm", ["typecheck"]);
       runCmd("pnpm", ["--filter", "@workspace/shared", "test"]);

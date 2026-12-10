@@ -1,4 +1,7 @@
 export default {
+  recordOutsideDataScope: "対象のレコードはデータ範囲外です。",
+  recordDepartmentRequired: "レコードを作成するには部門への所属が必要です。",
+  recordValueExists: "値「{value}」はすでに存在します。",
   excelHeadersDuplicate: "列「{column}」が重複しています",
   superAdminRequired: "この操作を行えるのはスーパー管理者だけです。",
   assignSuperAdmin: "スーパー管理者ロールを割り当てられるのはスーパー管理者だけです。",

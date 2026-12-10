@@ -10,6 +10,7 @@
 - **五级 Data Scope 默认拒绝（fail-closed）**：任何新增业务表接入行级数据隔离时，复用 `buildDataScopeFilter` / `withDataScope`（`src/data-scope.ts`）；无有效角色规则时默认拒绝全部记录，禁止手写旁路条件。
 - **组织树 `ltree` 并发与防环安全**：所有 **Department** 节点新增、移动或删除操作必须在事务内获取 `DEPT_TREE_ADVISORY_LOCK_KEY` 事务级咨询锁（`pg_advisory_xact_lock`），并在移动前校验 `targetParent.path <@ dept.path` 防止成环。
 - **敏感字段搜索与加密**：手机号等密文字段使用 `createEncryptedSearchableField`（`src/searchable-field.ts`）统一完成校验、规范化、AES-256-GCM 加密与 HMAC 盲索引，禁止在业务层手拼加解密逻辑。
+- **偏好与译文**：`user.locale` 与 `user.timezone` 保持可空，`null` 表示未固定对应的账户偏好。动态 **Entity Translation** 统一存储在 `sys_translations`，实体类型、实体 ID 与 **Locale** 组成唯一键，主表保留 `zh-CN` 原文。实体和译文由 API 领域事务共同写入、删除。
 - **模糊查询安全**：对外导出的 `escapeLikePattern` / `toContainsLikePattern`（`src/like.ts`）须同时转义 `\`、`%`、`_`。
 
 ## 完成标准

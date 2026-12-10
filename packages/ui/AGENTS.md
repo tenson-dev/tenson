@@ -2,6 +2,8 @@
 
 ## 消费端使用规范（使用 `@workspace/ui` 时必读）
 
+- **组件文案**：原语从 `<html lang>` 继承 **Locale**，内置 `zh-CN`、`en-US` 和 `ja-JP` 标签，并允许调用方传入 `locale` 或 `labels`。组件库只维护通用控件词条。业务翻译与 **Time Zone** 格式化由消费端处理。
+
 - **四档圆角阶梯**：以 `globals.css` 的 `--radius: 0.5rem` 为基准，消费端直接使用组件默认圆角，不覆写 `rounded-lg`，不使用 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`——微元素/内嵌项 `rounded-sm` / `rounded-md`（`Checkbox`、菜单项、小标签）、交互控件 `rounded-lg`（`Button`、`ButtonGroup`、`Input`、`SelectTrigger`、`Textarea` 等）、容器/浮层 `rounded-xl`（`Card`、`Dialog`、`Popover`、`DropdownMenuContent`、`SelectContent`、`DataTable` 容器）、圆形/药丸 `rounded-full`（`Avatar`、`Switch`、`Badge`/`DictBadge`）。
 - **表单必填标识**：可能为空且未填会校验失败的必填项统一使用 `<FieldLabel required>`（绑定单个表单控件 `htmlFor`）或 `<FieldTitle required>`（复合控件标题，配合 `aria-labelledby`），在标签右侧渲染 `aria-hidden` 红色 `*` 并附带 `data-required="true"`，不在标签文本手写 `*` 或 `（必选）`；自带默认值且交互上无法置空的控件（如 `SegmentedControl`、`Switch`、无空态 `Select`）不标 `*`。
 - **`Select` 与 `SegmentedControl` 选型**：静态固定、短标签（2–4 字）、2–4 项且始终有明确默认值的单选（如视图切换、对等二态枚举）优先使用 `SegmentedControl`（搭配 `<FieldTitle id=...>` + `aria-labelledby`，`onValueChange` 判空 `if (next)`；默认 `w-fit` + `h-9`，表单内撑满传 `fullWidth`，紧凑行传 `size="sm"` 对齐 `h-8`）；选项 ≥ 5 项、文案较长、来自动态数据源或需支持「全部 / 未选」占位时使用 `Select`（传入可变数组 `items: Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正常解析且避免只读元组触发 `TS4104`）。布尔开关用 `Switch`，切换下方内容面板用 `Tabs`。

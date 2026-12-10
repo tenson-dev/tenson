@@ -1,4 +1,7 @@
 import { z } from "@hono/zod-openapi";
+{{#if (or hasStringField hasTextField idIsText)}}
+import { validationMessage } from "@workspace/shared";
+{{/if}}
 
 {{#each enumFields}}
 export const {{../camelSingular}}{{pascalName}}Values = [{{{joinQuoted enumValues}}}] as const;
@@ -81,9 +84,9 @@ export const create{{pascalSingular}}BodySchema = z
     {{else if (eq kind "datetime")}}
     {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "text")}}
-    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(2000){{#unless required}}.nullable().optional(){{/unless}},
+    {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(2000, validationMessage("validation.scaffoldLongTextMax")){{#unless required}}.nullable().optional(){{/unless}},
     {{else}}
-    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(200){{#unless required}}.nullable().optional(){{/unless}},
+    {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(200, validationMessage("validation.scaffoldShortTextMax")){{#unless required}}.nullable().optional(){{/unless}},
     {{/if}}
     {{/each}}
   })
@@ -104,16 +107,16 @@ export const update{{pascalSingular}}BodySchema = z
     {{else if (eq kind "datetime")}}
     {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable(){{/unless}}.optional(),
     {{else if (eq kind "text")}}
-    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(2000){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(2000, validationMessage("validation.scaffoldLongTextMax")){{#unless required}}.nullable(){{/unless}}.optional(),
     {{else}}
-    {{name}}: z.string().trim(){{#if required}}.min(1){{/if}}.max(200){{#unless required}}.nullable(){{/unless}}.optional(),
+    {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(200, validationMessage("validation.scaffoldShortTextMax")){{#unless required}}.nullable(){{/unless}}.optional(),
     {{/if}}
     {{/each}}
   })
   .openapi("Update{{pascalSingular}}Request");
 
 export const {{camelSingular}}IdParamSchema = z.object({
-  id: {{#if idIsText}}z.string().trim().min(1){{else}}z.coerce.number().int().positive(){{/if}},
+  id: {{#if idIsText}}z.string().trim().min(1, validationMessage("validation.scaffoldFieldRequired")){{else}}z.coerce.number().int().positive(){{/if}},
 });
 
 export const delete{{pascalSingular}}ResponseSchema = z
