@@ -18,7 +18,7 @@
 - **事务克制与防 N+1**：单条原子 SQL（如单条 `INSERT/DELETE ... RETURNING`）不包多余 `db.transaction`；批量校验优先 `inArray` 批量 SQL 或批次内缓存（如 `filterDeptIdsInDataScope`、`users/import.ts` 的 `roleGovernableCache`），避免循环逐条查库。
 - **外部 I/O、流式与导入导出安全**：S3 `deleteObjects` 必须校验 `output.Errors`（仅忽略 `NoSuchKey`）防止失败对象被误标 `CLEANED`；流式直传后置落库失败须补偿删除孤儿对象；Excel 导出统一按 OWASP 前缀（含 `=`、`+`、`-`、`@`、`\t`、`\r` 及前导空白/控制符）中和公式注入；SSE 写入前后显式检查 `stream.aborted || stream.closed` 并清理；外部 HTTP/邮件调用透传 `AbortSignal`。
 - **幂等中间件边界**：`Idempotency-Key` 指纹须纳入 query string，跳过 `204`/`205`/`304` 无响应体与二进制响应缓存并及时释放锁。
-- **Audit Diff 闭环**：所有写操作（增/改/删/发布/撤回/刷新缓存/强退会话）在 Service 内调用 `AsyncLocalStorage` 驱动的 `recordAuditDiff(diff)`（`src/middlewares/audit.ts`），不再在 Route 与 Service 间透传 `onAuditDiff` 回调。写库并提交后，有 Redis 失效或 SSE 等后置副作用的治理操作通过 `recordCommittedAuditDiff` 同步写入审计记录，再执行副作用；敏感键值经脱敏后记录；富文本实体（如 **Notice**）仅记录轻量摘要（`id`、`title`、`status`、`excerpt` 等），避免完整 AST 写入审计表造成膨胀。
+- **Audit Diff 闭环**：Service 用 `src/middlewares/audit.ts` 的 `recordAuditDiff` 或 `recordCommittedAuditDiff` 向当前请求的审计上下文登记结构化差异。有 Redis 失效或 SSE 等后置副作用的治理操作在数据库事务提交后先调用 `recordCommittedAuditDiff`，再执行副作用。提前落盘的审计状态反映已提交的数据库操作，后续 HTTP 500 由请求日志记录。审计写库失败会记录结构化错误，业务响应继续返回。敏感键值经脱敏后记录。富文本实体（如 **Notice**）仅记录轻量摘要，包括 `id`、`title`、`status` 和 `excerpt`。
 - **环境加载统一**：服务入口与 CLI 脚本统一使用 `src/env.ts` 的按角色环境解析器（`loadAndParseApiEnv()`、`loadAndParseWorkerEnv()`、`loadAndParseSeedEnv()`）。
 
 ## 请求级国际化与地区偏好

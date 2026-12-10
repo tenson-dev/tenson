@@ -95,7 +95,11 @@ export function createInMemoryObjectStorageClient(options?: {
       store.delete(key);
     },
 
-    async deleteObjects(keys: readonly string[], signal?: AbortSignal) {
+    async deleteObjects(
+      keys: readonly string[],
+      signal?: AbortSignal,
+      onProgress?: (deletedCount: number) => void,
+    ) {
       signal?.throwIfAborted();
       let deleted = 0;
       for (const key of keys) {
@@ -103,6 +107,7 @@ export function createInMemoryObjectStorageClient(options?: {
           deleted += 1;
         }
       }
+      onProgress?.(deleted);
       return deleted;
     },
 

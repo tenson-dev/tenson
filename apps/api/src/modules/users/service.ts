@@ -6,6 +6,8 @@ import {
   type FieldCryptoKeyRing,
   isDeptInDataScope,
   schema,
+  USER_DATA_SCOPE_COLS,
+  withDataScope,
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
 import { eq, inArray, or } from "drizzle-orm";
@@ -279,9 +281,9 @@ export function createUserService(
                 phoneHash: sealedPhone?.hash,
                 updatedAt: new Date(),
               })
-              .where(eq(schema.sysUsers.id, target.id))
+              .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.sysUsers.id, target.id)))
               .returning();
-            if (!updated) throw DomainError.notFound("errors.userNotFound");
+            if (!updated) throw DomainError.forbidden("errors.userOutsideDataScope");
             user = { ...target, ...updated, deptName: department.name };
           }
 
@@ -314,9 +316,9 @@ export function createUserService(
           const [saved] = await tx
             .update(schema.sysUsers)
             .set({ banned: input.banned, banReason, updatedAt: new Date() })
-            .where(eq(schema.sysUsers.id, target.id))
+            .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.sysUsers.id, target.id)))
             .returning();
-          if (!saved) throw DomainError.notFound("errors.userNotFound");
+          if (!saved) throw DomainError.forbidden("errors.userOutsideDataScope");
           const revoked = input.banned
             ? await sessionGovernance.revokeSessionsForUser(tx, target.id)
             : [];
@@ -386,7 +388,17 @@ export function createUserService(
             lock: true,
           });
           const revoked = await sessionGovernance.revokeSessionsForUser(tx, governableTarget.id);
-          await tx.delete(schema.sysUsers).where(eq(schema.sysUsers.id, governableTarget.id));
+          const [deleted] = await tx
+            .delete(schema.sysUsers)
+            .where(
+              withDataScope(
+                USER_DATA_SCOPE_COLS,
+                actor,
+                eq(schema.sysUsers.id, governableTarget.id),
+              ),
+            )
+            .returning({ id: schema.sysUsers.id });
+          if (!deleted) throw DomainError.forbidden("errors.userOutsideDataScope");
           invalidate.user(governableTarget.id);
           return { target: toUserDto(governableTarget, governableTarget.roles), revoked };
         },

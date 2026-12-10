@@ -4,7 +4,12 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { authzSnapshotKey } from "./modules/authz/service";
-import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  type TestSession,
+  waitForCondition,
+} from "./test-utils/harness";
 
 interface DeptResponse {
   id: number;
@@ -106,10 +111,49 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(eastVisibleBefore).toContain(feUser.id);
     expect(westVisibleBefore).not.toContain(feUser.id);
 
-    // Move EastDev (carrying EastFe) under West
-    const moveRes = await admin.json(`/api/departments/${eastDev.id}/move`, "POST", {
-      targetParentId: west.id,
+    const arrivingUser = await harness.createUser({
+      email: "arriving-fe@example.com",
+      password: "Password123!",
+      name: "Arriving FE",
+      username: "arriving_fe",
+      deptId: west.id,
     });
+    expect((await authzService.getSnapshot(arrivingUser.id)).deptPath).toBe(west.path);
+    expect(await redis.get(authzSnapshotKey(arrivingUser.id))).toBeTruthy();
+
+    // An uncommitted transfer holds the descendant's foreign-key lock until it commits.
+    const transfer = await harness.pool.connect();
+    const moveRes = await (async () => {
+      await transfer.query("BEGIN");
+      try {
+        const {
+          rows: [backend],
+        } = await transfer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+        await transfer.query("UPDATE sys_users SET dept_id = $1 WHERE id = $2", [
+          eastFe.id,
+          arrivingUser.id,
+        ]);
+        const moving = admin.json(`/api/departments/${eastDev.id}/move`, "POST", {
+          targetParentId: west.id,
+        });
+        await waitForCondition(async () => {
+          const {
+            rows: [lock],
+          } = await harness.pool.query<{ waiting: boolean }>(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))) AS waiting",
+            [backend!.pid],
+          );
+          return lock?.waiting === true;
+        });
+        await transfer.query("COMMIT");
+        return await moving;
+      } catch (error) {
+        await transfer.query("ROLLBACK");
+        throw error;
+      } finally {
+        transfer.release();
+      }
+    })();
     expect(moveRes.status).toBe(200);
     const movedEastDev = (await moveRes.json()) as DeptResponse;
     expect(movedEastDev.parentId).toBe(west.id);
@@ -125,6 +169,8 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
 
     // FE user's Redis snapshot was invalidated (must be null until re-fetched) while Session stays alive
     expect(await redis.get(authzSnapshotKey(feUser.id))).toBeNull();
+    expect(await redis.get(authzSnapshotKey(arrivingUser.id))).toBeNull();
+    expect((await authzService.getSnapshot(arrivingUser.id)).deptPath).toBe(expectedNewFePath);
     const afterAuthzRes = await feSession.request("/api/authz/me");
     expect(afterAuthzRes.status).toBe(200);
     expect(((await afterAuthzRes.json()) as { deptPath: string }).deptPath).toBe(expectedNewFePath);

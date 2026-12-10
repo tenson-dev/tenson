@@ -440,8 +440,14 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
 
       const uniqueObjectKeys = Array.from(new Set(expiredFiles.map((file) => file.objectKey)));
       if (uniqueObjectKeys.length > 0) {
-        progress.deletedObjectCount = await storage.deleteObjects(uniqueObjectKeys, input.signal);
-        input.onProgress?.(progress);
+        progress.deletedObjectCount = await storage.deleteObjects(
+          uniqueObjectKeys,
+          input.signal,
+          (deletedCount) => {
+            progress.deletedObjectCount = deletedCount;
+            input.onProgress?.(progress);
+          },
+        );
       }
 
       // Finish the DB transition once object deletion succeeds, even if the deadline just elapsed.

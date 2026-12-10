@@ -9,7 +9,7 @@ import {
   PERMISSION_CATALOG,
   PERMISSIONS,
 } from "@workspace/shared";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { seedSystem } from "./lib/seed";
@@ -168,11 +168,6 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
       .select()
       .from(schema.sysPermissions)
       .where(eq(schema.sysPermissions.code, PERMISSIONS.SYSTEM_USER_LIST));
-    const [userUpdatePerm] = await harness.db
-      .select()
-      .from(schema.sysPermissions)
-      .where(eq(schema.sysPermissions.code, PERMISSIONS.SYSTEM_USER_UPDATE));
-
     await harness.db.insert(schema.sysRolePermissions).values({
       roleId: operatorRole!.id,
       permissionId: userListPerm!.id,
@@ -198,31 +193,20 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(deniedAll.status).toBe(403);
     expect(errorResponseSchema.parse(await deniedAll.json()).code).toBe(ERROR_CODES.FORBIDDEN);
 
-    // Grant system:user:update to the role and invalidate snapshot by role
-    await harness.db.insert(schema.sysRolePermissions).values({
-      roleId: operatorRole!.id,
-      permissionId: userUpdatePerm!.id,
+    const adminSession = await harness.signIn(seeded.superAdminUsername, "Aa123456!");
+    const rolePath = `/api/roles/${operatorRole!.id}`;
+    const grant = await adminSession.json(rolePath, "PATCH", {
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_UPDATE],
     });
-    const deletedByRole = await harness.authzService.invalidateByRole(operatorRole!.id);
-    expect(deletedByRole).toBe(1);
+    expect(grant.status).toBe(200);
 
-    // Same existing Session cookie IMMEDIATELY passes ALL without re-login!
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(200);
     expect((await viewerSession.request("/api/me")).status).toBe(200);
 
-    // Revoke system:user:list and invalidate by Department subtree -> immediately returns 403 while Session stays alive
-    await harness.db
-      .delete(schema.sysRolePermissions)
-      .where(
-        and(
-          eq(schema.sysRolePermissions.roleId, operatorRole!.id),
-          eq(schema.sysRolePermissions.permissionId, userListPerm!.id),
-        ),
-      );
-    const deletedBySubtree = await harness.authzService.invalidateByDeptSubtree(
-      seeded.rootDepartment.path,
-    );
-    expect(deletedBySubtree).toBeGreaterThanOrEqual(1);
+    const revoke = await adminSession.json(rolePath, "PATCH", {
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_UPDATE],
+    });
+    expect(revoke.status).toBe(200);
 
     expect((await viewerSession.request("/api/test/perm-any")).status).toBe(403);
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(403);

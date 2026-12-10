@@ -74,7 +74,11 @@ export interface ObjectStorageClient {
   }) => Promise<void>;
   uploadStream: (request: UploadStreamRequest) => Promise<void>;
   deleteObject: (key: string) => Promise<void>;
-  deleteObjects: (keys: readonly string[], signal?: AbortSignal) => Promise<number>;
+  deleteObjects: (
+    keys: readonly string[],
+    signal?: AbortSignal,
+    onProgress?: (deletedCount: number) => void,
+  ) => Promise<number>;
   close: () => void;
 }
 
@@ -256,7 +260,11 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
       }
     },
 
-    async deleteObjects(keys: readonly string[], signal?: AbortSignal): Promise<number> {
+    async deleteObjects(
+      keys: readonly string[],
+      signal?: AbortSignal,
+      onProgress?: (deletedCount: number) => void,
+    ): Promise<number> {
       if (keys.length === 0) {
         return 0;
       }
@@ -284,6 +292,7 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
           throw new Error(`S3 DeleteObjects failed for ${realErrors.length} object(s): ${sample}`);
         }
         deleted += output.Deleted?.length ?? 0;
+        onProgress?.(deleted);
       }
       return deleted;
     },

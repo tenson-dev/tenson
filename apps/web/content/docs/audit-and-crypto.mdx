@@ -14,12 +14,12 @@ status: updated
 ### 数据模型与非中断保障
 
 - **审计表 `sys_audit_logs`**：采用 `BIGINT GENERATED ALWAYS AS IDENTITY` 主键，记录 `user_id`（操作者 **User**）、`impersonated_by`（可选 **Impersonation** 真实操作者，建局部索引）、`session_id`、`action`、`method`、`path`、`duration_ms`、`status_code`、`payload JSONB`、`ip INET`（写库前经 `node:net` `isIP` 严格校验）与 `created_at`。
-- **非中断主业务**：路由级 `runtime.audit(action)` 中间件在业务响应生成后将审计记录写入 PostgreSQL；若审计写库发生异常，仅输出高优先级结构化错误日志（`[audit-log] Failed to persist audit record`），绝不阻断或回滚已提交的主业务响应。
-- **全量写路由覆盖**：`users`（含 `impersonate` 与明文手机号查看 `view-phone`）、`sessions`（`stop-impersonating`）、`roles`、`departments`、`configs`、`dictionaries`、`notices` 与 `jobs` 的全部写路由均显式挂载 `runtime.audit(...)`。
+- **非中断主业务**：路由的审计中间件通常在业务响应生成后把记录写入 PostgreSQL。带有 Redis 失效或 SSE 通知的治理操作在数据库事务提交后通过 `recordCommittedAuditDiff` 持久化记录，再执行这些副作用。此时审计状态反映已提交的数据库操作，后续副作用导致的 HTTP 500 由请求日志记录。审计写库失败时，中间件记录结构化错误（`[audit-log] Failed to persist audit record`），业务响应继续返回。
+- **全量写路由覆盖**：`users`（含 `impersonate` 与明文手机号查看 `view-phone`）、`sessions`（`stop-impersonating`）、`roles`、`departments`、`configs`、`dictionaries`、`notices` 与 `jobs` 的全部写路由均在路由策略中显式声明 `audit` 动作。
 
 ### 核心实体 Diff 与递归敏感脱敏
 
-- **上下文透传快照对比**：**User**、**Role**、**Department**、**Dictionary**、**System Config**、**Notice**、**Scheduled Job** 与监控运维写服务在事务提交前后采集变更快照，通过 `AsyncLocalStorage` 驱动的 `recordAuditDiff` 注入当前请求上下文（无需层层透传回调）；前端列表 Diff 抽屉基于标准 `microdiff` 直观展示字段级新增、修改与移除差异。
+- **上下文透传快照对比**：**User**、**Role**、**Department**、**Dictionary**、**System Config**、**Notice**、**Scheduled Job** 与监控运维写服务采集变更前后的快照。`recordAuditDiff` 与 `recordCommittedAuditDiff` 都通过 `AsyncLocalStorage` 将结构化差异交给当前请求的审计中间件。前端列表 Diff 抽屉基于 `microdiff` 展示字段级新增、修改与移除差异。
 - **全链路递归脱敏（`@workspace/shared`）**：`redactSensitiveData` 会在落盘前递归遮蔽嵌套对象与数组中的敏感键（`password`、`newPassword`、`secret`、`token`、`apiKey`、`privateKey`、`authorization`、`cookie`、`credential`、`phone`、`mobile`、`phoneEncrypted`、`phoneHash` 等，兼容连字符、下划线与点号分隔如 `aws.api.key`，内部通过 `Object.hasOwn` 做原型链安全查表），同时显式保留已脱敏的 `phoneMasked`。
 - **Fail-Closed 配置值保护**：针对 `PATCH /api/configs/{id}` 这类请求体可能不含 `configKey` 的场景，服务层在读取配置行后立即上报敏感标识，且审计中间件对缺失 `configKey` 的 `configValue` 默认 fail-closed 遮蔽，即使请求因参数错误（`400`）或内置冲突（`409`）失败也不会泄漏明文密钥。
 - **模拟登录（Impersonation）零抵赖归属**：当管理员处于 **Impersonation** 会话期间执行任意写操作时，**Audit Log** 自动同时记录 `user_id`（被模拟用户）与 `impersonated_by`（真实管理员），并在操作审计日志列表与 Diff 抽屉高亮标识。

@@ -272,7 +272,7 @@ async function buildUserAuthzSnapshot(
 /**
  * Resolves all User IDs whose Department resides inside the `ltree` subtree rooted at `deptPath`.
  */
-export async function findUserIdsInDeptSubtree(
+async function findUserIdsInDeptSubtree(
   db: DbSelectable,
   deptPath: string,
 ): Promise<Array<{ userId: string }>> {
@@ -432,19 +432,6 @@ export function createAuthzService(db: Database, redis: Redis) {
     },
 
     invalidateUsers,
-
-    async invalidateByRole(roleId: number): Promise<number> {
-      const rows = await db
-        .select({ userId: schema.sysUserRoles.userId })
-        .from(schema.sysUserRoles)
-        .where(eq(schema.sysUserRoles.roleId, roleId));
-      return invalidateUsers(rows.map((row) => row.userId));
-    },
-
-    async invalidateByDeptSubtree(deptPath: string): Promise<number> {
-      const rows = await findUserIdsInDeptSubtree(db, deptPath);
-      return invalidateUsers(rows.map((row) => row.userId));
-    },
 
     /** Captures affected Users while bindings still exist and flushes only after commit. */
     async withTransaction<T>(

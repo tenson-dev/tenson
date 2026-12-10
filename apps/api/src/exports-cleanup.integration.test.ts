@@ -372,8 +372,9 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     const storageAborted = Promise.withResolvers<void>();
     const deletion = vi
       .spyOn(rustfs.storage, "deleteObjects")
-      .mockImplementation(async (_keys, signal) => {
+      .mockImplementation(async (_keys, signal, onProgress) => {
         expect(signal).toBeDefined();
+        onProgress?.(1);
         return new Promise<never>((_resolve, reject) => {
           signal?.addEventListener(
             "abort",
@@ -410,7 +411,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         .limit(1);
       expect(log?.resultSummary).toContain("Scheduled Job timed out");
       expect(log?.resultSummary).toContain(
-        "Confirmed before timeout: scanned 0 Export Jobs and 1 files",
+        "Confirmed before timeout: scanned 0 Export Jobs and 1 files, deleted 1 objects",
       );
       const [saved] = await harness.db
         .select({ status: schema.sysFiles.status })

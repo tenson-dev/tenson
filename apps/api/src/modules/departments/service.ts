@@ -244,6 +244,13 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.conflict("errors.departmentMoveToSelfOrDescendant");
           }
 
+          // Block transfer FK checks until the new paths commit so the snapshot covers existing members.
+          await tx
+            .select({ id: schema.sysDepartments.id })
+            .from(schema.sysDepartments)
+            .where(sql`${schema.sysDepartments.path} <@ ${dept.path}::ltree`)
+            .orderBy(asc(schema.sysDepartments.id))
+            .for("update");
           await invalidate.deptSubtree(dept.path);
 
           // Single-statement atomic subtree path splice
