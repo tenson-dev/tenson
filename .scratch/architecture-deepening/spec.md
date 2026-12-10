@@ -1,6 +1,6 @@
 # Spec: 全栈架构深化与模块接缝收口（Architecture Deepening）
 
-Status: ready-for-agent
+Status: resolved
 Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0009, ADR-0010, ADR-0011
 
 ## Problem Statement
@@ -187,3 +187,12 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 - 每张工单完成后必须通过受影响工作区测试、`pnpm check`（含 `oxlint --type-aware`、类型检查与 `pnpm i18n:check`）以及在涉及后端路由或契约时通过 `pnpm openapi:check`。
 - 当工单调整模块归属或边界规则（如 `packages/db` 移除反提权守卫、`packages/ui` 调整 `DataTable` 视图状态接口、`apps/api` 调整事务与会话规范、`apps/admin` 切换统一绑定表单原语）时，需同步更新对应工作区的 `AGENTS.md` 规范指针，保持代码与规范一致。
 - 全部 9 张工单均按垂直切片拆解，其中工单 `01`、`02`、`04`、`05`、`06`、`08`、`09` 无前置阻塞可并行推进；工单 `03` 依赖 `01` 与 `02`；工单 `07` 依赖 `01`、`02` 与 `03`。
+
+## 验收记录
+
+- 工单 01–09 已完成，后台实际检出的 18 处表单均已迁移。
+- `pnpm check` 通过，覆盖格式、类型感知 lint、类型检查和三语 ICU 校验。
+- `pnpm test --concurrency=2 -- --maxWorkers=2` 通过，共 107 个测试文件、500 项测试。
+- 独立 PostgreSQL、Redis、RustFS 和 Mailpit 测试环境中的 Chromium 端到端套件通过，共 20 项。脚手架端到端测试通过。
+- `pnpm openapi:sync` 与 `pnpm openapi:check` 通过。静态 OpenAPI JSON 与实现前逐字节一致，生成客户端零漂移。
+- 提前落盘的治理审计记录反映数据库提交结果。后续 Redis 或 SSE 操作导致的 HTTP 错误由请求日志记录。
