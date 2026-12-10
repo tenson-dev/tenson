@@ -4,17 +4,23 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import { DomainError } from "../../lib/errors";
-import { type AppBindings, createOpenAPIApp, resolveRequestClientIp } from "../../lib/openapi";
+import {
+  appendSetCookies,
+  type AppBindings,
+  createOpenAPIApp,
+  resolveRequestClientIp,
+} from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
 import { createTrustedOriginMiddleware } from "../../middlewares/trusted-origin";
+import { usernameFieldSchema } from "../users/schema";
 import { currentSessionResponseSchema } from "./schema";
 
-const signInBodySchema = z
-  .strictObject({
-    username: z.string().trim().min(1),
-    password: z.string().min(1),
-  })
+const loginUsernameSchema = z.object({ username: usernameFieldSchema });
+
+const signInBodySchema = loginUsernameSchema
+  .extend({ password: z.string().min(1) })
+  .strict()
   .openapi("SignInRequest");
 
 const signInResponseSchema = currentSessionResponseSchema
@@ -61,9 +67,8 @@ export function createCredentialAuthRoute(
   const router = createOpenAPIApp();
   const checkOrigin = createTrustedOriginMiddleware(options.trustedOrigins ?? []);
   const verifyCaptcha = createCaptchaMiddleware(options.captcha, async (c, reason) => {
-    // The OpenAPI body validator runs after route middleware. Log CAPTCHA rejection only when
-    // the actual request body has a valid sign-in shape.
-    const body = signInBodySchema.safeParse(await c.req.json<unknown>().catch(() => null));
+    // CAPTCHA runs before credential validation. The Login Log only needs a valid username.
+    const body = loginUsernameSchema.safeParse(await c.req.json<unknown>().catch(() => null));
     if (body.success) {
       await runtime.sessionGovernance.recordSignInFailure(
         getLoginAttempt(c, body.data.username),
@@ -95,7 +100,7 @@ export function createCredentialAuthRoute(
         content: { "application/json": { schema: signInResponseSchema } },
         headers: sessionCookieHeaders,
       },
-      ...errorResponses(400, 401, 403),
+      ...errorResponses(400, 401, 403, 503),
       429: rateLimitResponse,
     },
   });
@@ -133,9 +138,7 @@ export function createCredentialAuthRoute(
         ...getLoginAttempt(c, username),
         password,
       });
-      for (const cookie of setCookies) {
-        c.header("Set-Cookie", cookie, { append: true });
-      }
+      appendSetCookies(c, setCookies);
       c.header("Cache-Control", "no-store");
       return c.json({ userId: user.id, username: user.username ?? null, name: user.name }, 200);
     },
@@ -148,9 +151,7 @@ export function createCredentialAuthRoute(
 
   router.openapi(signOutRoute, async (c) => {
     const { setCookies } = await runtime.sessionGovernance.signOut(c.req.raw.headers);
-    for (const cookie of setCookies) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
+    appendSetCookies(c, setCookies);
     c.header("Cache-Control", "no-store");
     return c.json({ signedOut: true as const }, 200);
   });

@@ -5,13 +5,12 @@ import { Button } from "@workspace/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
-import { toast } from "@workspace/ui/components/toast";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { apiFetchClient } from "../../lib/api";
-import { formatApiErrorMessage } from "../../lib/api-action";
+import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 import { isFieldInvalid, toFieldErrors } from "../../lib/form";
 import { sanitizeRedirectTarget } from "../../lib/redirect";
@@ -55,6 +54,8 @@ function LoginPage() {
   const authConfig = Route.useLoaderData();
   const router = useRouter();
   const queryClient = useQueryClient();
+  // Sign-in issues a new Session and does not use mutation idempotency keys.
+  const loginAction = useApiAction(apiFetchClient);
 
   const turnstileSiteKey =
     authConfig.captcha.provider === "cloudflare-turnstile"
@@ -80,33 +81,32 @@ function LoginPage() {
     },
     onSubmit: async ({ value }) => {
       setErrorMessage(null);
-      try {
-        const { error, response } = await apiFetchClient.POST("/api/auth/sign-in", {
-          body: {
-            username: value.username.trim(),
-            password: value.password,
+      await loginAction.run(
+        (api) =>
+          api.POST("/api/auth/sign-in", {
+            body: {
+              username: value.username.trim(),
+              password: value.password,
+            },
+            params: { header: { "x-captcha-response": value.captchaToken || undefined } },
+          }),
+        {
+          fallbackError: "登录失败，请稍后重试。",
+          networkError: "无法连接到认证服务，请确认后端服务运行正常。",
+          notifyError: (message) => {
+            setErrorMessage(message);
+            if (turnstileSiteKey) {
+              setCaptchaResetNonce((prev) => prev + 1);
+            }
           },
-          params: { header: { "x-captcha-response": value.captchaToken || undefined } },
-        });
-
-        if (!response.ok) {
-          setErrorMessage(formatApiErrorMessage(error, "登录失败，请稍后重试。"));
-          if (turnstileSiteKey) {
-            setCaptchaResetNonce((prev) => prev + 1);
-          }
-          return;
-        }
-
-        queryClient.clear();
-        toast.success("登录成功");
-        const target = sanitizeRedirectTarget(search.redirect, "/");
-        await router.navigate({ href: target, replace: true });
-      } catch {
-        setErrorMessage("无法连接到认证服务，请确认后端服务运行正常。");
-        if (turnstileSiteKey) {
-          setCaptchaResetNonce((prev) => prev + 1);
-        }
-      }
+          successMessage: "登录成功",
+          onSuccess: async () => {
+            queryClient.clear();
+            const target = sanitizeRedirectTarget(search.redirect, "/");
+            await router.navigate({ href: target, replace: true });
+          },
+        },
+      );
     },
   });
 

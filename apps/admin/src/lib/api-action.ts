@@ -16,6 +16,7 @@ export interface ApiFetchResult<TData = unknown> {
 export interface ApiActionOptions<TData = unknown> {
   fallbackError: string;
   networkError?: string;
+  notifyError?: ApiActionPorts["notifyError"];
   successMessage?: string | ((data: TData | undefined) => string);
   invalidateKeys?: readonly AppQueryKey[];
   /**
@@ -187,13 +188,14 @@ export async function executeApiAction<TData = unknown>(
   scopedClient?: ApiFetchClient,
 ): Promise<{ ok: true; data: TData | undefined } | { ok: false }> {
   const client = scopedClient ?? createIdempotentApiClient(idempotencyTracker, ports.fetch);
+  const notifyError = options.notifyError ?? ports.notifyError;
 
   let result: ApiFetchResult<TData>;
   try {
     result = await run(client);
   } catch {
     idempotencyTracker.onOutcome({ ok: false, networkError: true });
-    ports.notifyError(options.networkError ?? DEFAULT_NETWORK_ERROR);
+    notifyError(options.networkError ?? DEFAULT_NETWORK_ERROR);
     return { ok: false };
   }
 
@@ -202,7 +204,7 @@ export async function executeApiAction<TData = unknown>(
       result.response.status === 409 &&
       result.response.headers?.get("Idempotency-In-Flight") === "true";
     idempotencyTracker.onOutcome({ ok: false, status: result.response.status, inFlight });
-    ports.notifyError(formatApiErrorMessage(result.error, options.fallbackError));
+    notifyError(formatApiErrorMessage(result.error, options.fallbackError));
     return { ok: false };
   }
 
@@ -237,7 +239,7 @@ export async function executeApiAction<TData = unknown>(
   return { ok: true, data: result.data };
 }
 
-export function useApiAction() {
+export function useApiAction(scopedClient?: ApiFetchClient) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
@@ -262,7 +264,7 @@ export function useApiAction() {
       if (pendingRef.current) {
         return false;
       }
-      if (!executorRef.current) {
+      if (!scopedClient && !executorRef.current) {
         const tracker = createIdempotencyKeyTracker();
         executorRef.current = {
           tracker,
@@ -284,8 +286,8 @@ export function useApiAction() {
             },
             isMounted: () => mountedRef.current,
           },
-          executorRef.current.tracker,
-          executorRef.current.client,
+          executorRef.current?.tracker,
+          scopedClient ?? executorRef.current?.client,
         );
         return outcome.ok;
       } finally {
@@ -295,7 +297,7 @@ export function useApiAction() {
         }
       }
     },
-    [queryClient],
+    [queryClient, scopedClient],
   );
 
   return { pending, run };

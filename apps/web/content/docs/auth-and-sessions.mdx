@@ -28,7 +28,7 @@ Better Auth 的原生路径（例如 `/api/auth/admin/*`）返回 `404 NOT_FOUND
 ## 登录来源、限流与审计
 
 - **可信来源校验**覆盖登录和登出。Hono 校验浏览器的 `Origin` 和 Fetch Metadata，拒绝不受信任的跨站请求。
-- **登录限流**按客户端 IP 在 Redis 中计数，默认每分钟 10 次。配置 `TRUSTED_PROXIES` 后，Hono 根据可信代理 CIDR 解析请求来源。超限返回 `429 RATE_LIMITED` 和 `Retry-After`。
+- **登录限流**按客户端 IP 在 Redis 中计数，默认每分钟 10 次。配置 `TRUSTED_PROXIES` 后，Hono 根据可信代理 CIDR 解析请求来源。超限返回 `429 RATE_LIMITED` 和 `Retry-After`。计数不可用时，登录请求返回 `503 SERVICE_UNAVAILABLE`。
 - **人机验证**由 Hono 按 `CAPTCHA_PROVIDER` 配置执行。启用 Turnstile 时，客户端在 `x-captcha-response` 请求头传递令牌，令牌缺失或无效时返回 `400 BAD_REQUEST`。`CAPTCHA_PROVIDER=none` 关闭验证，预留的 `altcha` 会在启动校验时被拒绝。
 - **认证错误**使用统一 API 错误结构并带有 `requestId`。凭证错误返回 `401 UNAUTHORIZED`，用户停用或来源不受信任返回 `403 FORBIDDEN`。
 - **Login Log**（`sys_login_logs`）保留成功登录、凭证错误、用户停用及人机验证失败等记录，包含用户名、匹配的用户 ID、失败原因、客户端 IP 和 User-Agent。

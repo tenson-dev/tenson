@@ -4,6 +4,7 @@ import { createMiddleware } from "hono/factory";
 import type { Redis } from "ioredis";
 import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 
+import { DomainError } from "../lib/errors";
 import { logger } from "../lib/observability";
 import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
 import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
@@ -110,7 +111,8 @@ export function createRateLimitFactory(
           );
         }
 
-        // Fail open on transient Redis error while logging high-priority alert so API remains available.
+        // Credential verification requires a successful rate-limit check.
+        const failClosed = tier === "login";
         logger.error(
           {
             scope: "[rate-limit]",
@@ -118,10 +120,17 @@ export function createRateLimitFactory(
             actorKey,
             err: error,
           },
-          "[rate-limit] Redis evaluation failed; failing open",
+          failClosed
+            ? "[rate-limit] Redis evaluation failed and sign-in was rejected"
+            : "[rate-limit] Redis evaluation failed; failing open",
         );
-        await next();
-        return undefined;
+        if (failClosed) {
+          throw new DomainError(
+            503,
+            ERROR_CODES.SERVICE_UNAVAILABLE,
+            "登录服务暂不可用，请稍后重试。",
+          );
+        }
       }
 
       await next();

@@ -6,7 +6,7 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
 import { setRequestLogActor } from "../lib/observability";
-import type { AppBindings } from "../lib/openapi";
+import { appendSetCookies, type AppBindings } from "../lib/openapi";
 import type { AuthzService } from "../modules/authz/service";
 import type { CurrentSessionDto } from "../modules/sessions/schema";
 import type { SessionGovernanceService } from "../modules/sessions/service";
@@ -41,9 +41,7 @@ export function requireAuthzContext(c: Context<AppBindings>): AuthzSnapshot {
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
   return createMiddleware<AppBindings>(async (c, next) => {
     const { session, setCookies } = await options.sessionGovernance.readSession(c.req.raw.headers);
-    for (const cookie of setCookies) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
+    appendSetCookies(c, setCookies);
 
     if (!session) {
       return c.json(

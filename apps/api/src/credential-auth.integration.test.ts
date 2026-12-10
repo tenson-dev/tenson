@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { ERROR_CODES, type ErrorCode, errorResponseSchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { REDIS_KEY_PREFIXES } from "./lib/redis-namespaces";
 import {
   type ApiTestHarness,
   createApiTestHarness,
@@ -168,7 +169,7 @@ describe("OpenAPI credential authentication", () => {
     expect((await app.request("/api/me", { headers: { cookie } })).status).toBe(200);
   });
 
-  it("rejects invalid JSON and extra credential fields", async () => {
+  it("rejects invalid JSON, invalid usernames and extra credential fields", async () => {
     const { app } = harness;
     for (const [index, input] of [
       { contentType: "application/json", body: "{" },
@@ -183,6 +184,14 @@ describe("OpenAPI credential authentication", () => {
       {
         contentType: "application/json",
         body: JSON.stringify({ username: " ", password: PASSWORD }),
+      },
+      {
+        contentType: "application/json",
+        body: JSON.stringify({ username: USERNAME.repeat(5), password: PASSWORD }),
+      },
+      {
+        contentType: "application/json",
+        body: JSON.stringify({ username: "login\u0000user", password: PASSWORD }),
       },
       {
         contentType: "text/plain",
@@ -264,6 +273,20 @@ describe("OpenAPI credential authentication", () => {
     expect((await signIn(app, { "x-forwarded-for": "203.0.113.51" })).status).toBe(200);
   });
 
+  it("rejects sign-in when its Redis rate-limit counter cannot be incremented", async () => {
+    const { app, pool, redis } = harness;
+    const username = "limitcounteruser";
+    const loginUserId = await createLoginUser(harness, username);
+    const ip = "203.0.113.52";
+    await redis.set(`${REDIS_KEY_PREFIXES.rateLimit}login:ip:${ip}`, "not-an-integer", "EX", 60);
+
+    const response = await signIn(app, { "x-forwarded-for": ip }, { username, password: PASSWORD });
+    await expectError(response, 503, ERROR_CODES.SERVICE_UNAVAILABLE);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    const sessions = await pool.query('SELECT id FROM "session" WHERE user_id = $1', [loginUserId]);
+    expect(sessions.rows).toEqual([]);
+  });
+
   it("verifies Turnstile before authenticating and records rejected challenges", async () => {
     const requests: URLSearchParams[] = [];
     const verifier = createServer((req, res) => {
@@ -305,6 +328,9 @@ describe("OpenAPI credential authentication", () => {
         await expectError(response, 400, ERROR_CODES.BAD_REQUEST);
         expect(response.headers.getSetCookie()).toEqual([]);
       }
+      const incomplete = await signIn(app, headers, { username: USERNAME, password: "" });
+      await expectError(incomplete, 400, ERROR_CODES.BAD_REQUEST);
+      expect(incomplete.headers.getSetCookie()).toEqual([]);
       expect((await pool.query('SELECT id FROM "session"')).rows).toEqual([]);
 
       const passed = await signIn(app, { ...headers, "x-captcha-response": "valid" });
@@ -320,16 +346,19 @@ describe("OpenAPI credential authentication", () => {
         "SELECT username, user_id, status, fail_reason, ip, user_agent FROM sys_login_logs WHERE status = 'failure' ORDER BY id",
       );
       expect(rows).toEqual(
-        ["CAPTCHA_REQUIRED", "CAPTCHA_VERIFICATION_FAILED", "CAPTCHA_VERIFICATION_FAILED"].map(
-          (reason) => ({
-            username: USERNAME,
-            user_id: captchaUserId,
-            status: "failure",
-            fail_reason: reason,
-            ip: "203.0.113.60",
-            user_agent: "LoginTest/Turnstile",
-          }),
-        ),
+        [
+          "CAPTCHA_REQUIRED",
+          "CAPTCHA_VERIFICATION_FAILED",
+          "CAPTCHA_VERIFICATION_FAILED",
+          "CAPTCHA_REQUIRED",
+        ].map((reason) => ({
+          username: USERNAME,
+          user_id: captchaUserId,
+          status: "failure",
+          fail_reason: reason,
+          ip: "203.0.113.60",
+          user_agent: "LoginTest/Turnstile",
+        })),
       );
     } finally {
       verifier.closeAllConnections();

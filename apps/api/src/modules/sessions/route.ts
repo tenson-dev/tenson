@@ -1,7 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 
 import { DomainError } from "../../lib/errors";
-import { createOpenAPIApp } from "../../lib/openapi";
+import { appendSetCookies, createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext } from "../../middlewares/auth";
@@ -52,9 +52,7 @@ export function createSessionsRoute(runtime: ApiRuntime) {
       },
     });
 
-    for (const cookie of restored.setCookies) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
+    appendSetCookies(c, restored.setCookies);
 
     return c.json(toCurrentSessionDto(restored), 200);
   });

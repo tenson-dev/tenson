@@ -62,6 +62,13 @@ export function resolveActorScopeKey(c: Context<AppBindings>): string {
   return `ip:${resolveRequestClientIp(c) ?? "unknown"}`;
 }
 
+export function appendSetCookies(c: Context<AppBindings>, cookies: readonly string[]) {
+  // Cookie attributes can contain commas, so forward each Set-Cookie value as a separate field.
+  for (const cookie of cookies) {
+    c.header("Set-Cookie", cookie, { append: true });
+  }
+}
+
 export const OPENAPI_DOCUMENT_CONFIG = {
   openapi: "3.1.0",
   info: {

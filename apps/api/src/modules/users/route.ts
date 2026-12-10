@@ -10,7 +10,7 @@ import {
 import { bodyLimit } from "hono/body-limit";
 
 import { DomainError } from "../../lib/errors";
-import { createOpenAPIApp } from "../../lib/openapi";
+import { appendSetCookies, createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
@@ -471,9 +471,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
         operatorUserId: authCtx.userId,
       },
     });
-    for (const cookie of impersonated.setCookies) {
-      c.header("Set-Cookie", cookie, { append: true });
-    }
+    appendSetCookies(c, impersonated.setCookies);
     return c.json(sessionDto, 200);
   });
 

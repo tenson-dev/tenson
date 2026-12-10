@@ -129,10 +129,10 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     const port = await allocateFreePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const apiDir = resolve(import.meta.dirname, "..");
-    const tsxBin = resolve(apiDir, "../../node_modules/tsx/dist/cli.mjs");
     const childEntry = resolve(apiDir, "src/test-utils/shutdown-child.ts");
 
-    const child = spawn(process.execPath, [tsxBin, childEntry], {
+    // Keep the API in the process receiving SIGTERM and any test cleanup signal.
+    const child = spawn(process.execPath, ["--import", "tsx", childEntry], {
       cwd: apiDir,
       env: buildChildEnv(harness, port),
       stdio: ["ignore", "pipe", "pipe"],
@@ -267,10 +267,9 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     const port = await allocateFreePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const apiDir = resolve(import.meta.dirname, "..");
-    const tsxBin = resolve(apiDir, "../../node_modules/tsx/dist/cli.mjs");
     const realEntry = resolve(apiDir, "src/index.ts");
 
-    const child = spawn(process.execPath, [tsxBin, realEntry], {
+    const child = spawn(process.execPath, ["--import", "tsx", realEntry], {
       cwd: apiDir,
       env: buildChildEnv(harness, port),
       stdio: ["ignore", "pipe", "pipe"],
