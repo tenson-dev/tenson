@@ -397,26 +397,28 @@ export function createUserService(
         throw DomainError.badRequest("errors.disableSelf");
       }
 
-      const { target, revoked } = await authzService.withTransaction(async (tx, invalidate) => {
-        const target = await assertTargetUserGovernable(input.id, actor, {
-          source: tx,
-          lockForUpdate: true,
-        });
-
-        let revoked: Awaited<ReturnType<SessionGovernanceService["banUser"]>> = [];
-        if (input.banned) {
-          revoked = await sessionGovernance.banUser(tx, {
-            userId: target.id,
-            banReason: input.banReason,
+      const { target, updated, revoked } = await authzService.withTransaction(
+        async (tx, invalidate) => {
+          const target = await assertTargetUserGovernable(input.id, actor, {
+            source: tx,
+            lockForUpdate: true,
           });
-        } else {
-          await sessionGovernance.unbanUser(tx, target.id);
-        }
-        invalidate.user(target.id);
-        return { target, revoked };
-      });
 
-      const updated = await this.getById(target.id, actor);
+          let revoked: Awaited<ReturnType<SessionGovernanceService["banUser"]>> = [];
+          if (input.banned) {
+            revoked = await sessionGovernance.banUser(tx, {
+              userId: target.id,
+              banReason: input.banReason,
+            });
+          } else {
+            await sessionGovernance.unbanUser(tx, target.id);
+          }
+          const updated = await assertTargetUserInScope(target.id, actor, tx);
+          invalidate.user(target.id);
+          return { target, updated, revoked };
+        },
+      );
+
       recordAuditDiff({ before: target, after: updated });
       await sessionGovernance.publishSessionRevocations(revoked, {
         reason: SESSION_REVOKE_REASONS.USER_BANNED,
