@@ -127,7 +127,6 @@ export function createMeRoute(runtime: ApiRuntime) {
   router.openapi(changePasswordRoute, async (c) => {
     const result = await runtime.sessionGovernance.changeOwnPassword(
       requireAuthContext(c),
-      c.req.raw.headers,
       c.req.valid("json"),
     );
     return c.json(result, 200);

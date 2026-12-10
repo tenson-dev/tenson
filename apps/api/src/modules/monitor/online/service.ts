@@ -6,7 +6,7 @@ import {
   toContainsLikePattern,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
-import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
+import type { AuthzSnapshot } from "@workspace/shared";
 import {
   and,
   asc,
@@ -186,7 +186,7 @@ export function createOnlineMonitorService(
     },
 
     async revokeSession(
-      input: { sessionId: string; headers: Headers },
+      input: { sessionId: string },
       actor: AuthzSnapshot,
       currentSessionId: string,
     ): Promise<{ revoked: true; sessionId: string; userId: string }> {
@@ -196,13 +196,11 @@ export function createOnlineMonitorService(
 
       let targetUsername: string | null = null;
       const targetSession = await sessionGovernance.revokeActiveSessionById({
-        headers: input.headers,
         sessionId: input.sessionId,
-        reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
-        async authorize(summary) {
-          const targetUser = await verifyTargetUserGovernable(db, summary.userId, actor);
+        async authorize(tx, summary) {
+          const targetUser = await verifyTargetUserGovernable(tx, summary.userId, actor);
           targetUsername = targetUser.username;
-          await assertCanGovernImpersonators(db, actor, [summary.impersonatedBy]);
+          await assertCanGovernImpersonators(tx, actor, [summary.impersonatedBy]);
         },
       });
 
@@ -223,7 +221,7 @@ export function createOnlineMonitorService(
     },
 
     async revokeUserSessions(
-      input: { userId: string; headers: Headers },
+      input: { userId: string },
       actor: AuthzSnapshot,
       currentSessionId: string,
     ): Promise<{ revoked: true; userId: string; revokedCount: number }> {
@@ -231,37 +229,28 @@ export function createOnlineMonitorService(
         throw DomainError.badRequest("errors.revokeSelf");
       }
 
-      const targetUser = await verifyTargetUserGovernable(db, input.userId, actor);
-
-      const [activeOwnSessions, callerImpersonatedByTarget] = await Promise.all([
-        sessionGovernance.listActiveSessionSummariesByUser(input.userId),
-        sessionGovernance.isSessionImpersonatedBy(currentSessionId, input.userId),
-      ]);
-
-      if (
-        activeOwnSessions.some((sess) => sess.id === currentSessionId) ||
-        callerImpersonatedByTarget
-      ) {
-        throw DomainError.badRequest("errors.revokeUserWithCurrentSession");
-      }
-
-      await assertCanGovernImpersonators(
-        db,
-        actor,
-        activeOwnSessions.map((sess) => sess.impersonatedBy),
-      );
-
-      const revocation = await sessionGovernance.revokeUserSessions({
-        headers: input.headers,
+      let targetUsername: string | null = null;
+      const { revokedCount } = await sessionGovernance.revokeUserSessions({
         userId: input.userId,
-        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        async authorize(tx, related) {
+          const targetUser = await verifyTargetUserGovernable(tx, input.userId, actor);
+          targetUsername = targetUser.username;
+          if (related.some(({ id }) => id === currentSessionId)) {
+            throw DomainError.badRequest("errors.revokeUserWithCurrentSession");
+          }
+          await assertCanGovernImpersonators(
+            tx,
+            actor,
+            related
+              .filter(({ userId }) => userId === input.userId)
+              .map(({ impersonatedBy }) => impersonatedBy),
+          );
+        },
       });
-
-      const revokedCount = activeOwnSessions.length + revocation.revokedImpersonationCount;
       recordAuditDiff({
         meta: {
           targetUserId: input.userId,
-          targetUsername: targetUser.username,
+          targetUsername,
           revokedCount,
         },
       });

@@ -18,13 +18,13 @@ import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportDefinitionRegistry, ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import type { AuthInstance } from "../modules/sessions/engine";
 import {
   createSessionGovernanceService,
   type SessionGovernanceService,
 } from "../modules/sessions/service";
 import type { FileStorageService, ObjectStorageClient } from "../modules/storage";
 import { type BackgroundRuntime, createBackgroundRuntime } from "./background-runtime";
+import type { MailNotificationAdapter } from "./mail";
 import { apiErrorResponseSchema, type AppBindings, jsonResponse } from "./openapi";
 
 export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
@@ -69,8 +69,6 @@ export interface RouteSecurityPolicy {
   audit?: string | ({ action: string } & AuditRouteOptions);
   /** Explicit rate-limit tier override (defaults to `"mutation"` on writes, `"general"` on reads). */
   rateTier?: RateLimitTier;
-  /** Allow an active Impersonation Session to escape even if the target User is disabled. */
-  allowImpersonationEscape?: boolean;
   /** Disallow changing the target User's personal or security settings during Impersonation. */
   blockImpersonation?: boolean;
 }
@@ -96,7 +94,9 @@ export interface ApiRuntime extends BackgroundRuntime {
 export function createApiRuntime(deps: {
   db: Database;
   redis: Redis;
-  auth: AuthInstance;
+  authSecret: string;
+  appUrl: string;
+  mail?: MailNotificationAdapter;
   authzService: AuthzService;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   eventHub?: RealtimeEventHub;
@@ -138,22 +138,16 @@ export function createApiRuntime(deps: {
     syncExportMaxRows: deps.syncExportMaxRows,
   });
 
-  const sessionGovernance = createSessionGovernanceService(
-    deps.auth,
-    deps.db,
-    deps.redis,
-    background.eventHub,
-  );
+  const sessionGovernance = createSessionGovernanceService({
+    db: deps.db,
+    authSecret: deps.authSecret,
+    appUrl: deps.appUrl,
+    mail: deps.mail,
+    eventHub: background.eventHub,
+  });
   const authMiddleware = createAuthMiddleware({
     sessionGovernance,
-    db: deps.db,
     authzService: deps.authzService,
-  });
-  const impersonationEscapeAuthMiddleware = createAuthMiddleware({
-    sessionGovernance,
-    db: deps.db,
-    authzService: deps.authzService,
-    allowBannedWhenImpersonating: true,
   });
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
@@ -178,9 +172,7 @@ export function createApiRuntime(deps: {
     loginRateLimit: rateLimitFactory("login"),
     passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
-      const middlewares: MiddlewareHandler<AppBindings>[] = [
-        policy.allowImpersonationEscape ? impersonationEscapeAuthMiddleware : authMiddleware,
-      ];
+      const middlewares: MiddlewareHandler<AppBindings>[] = [authMiddleware];
 
       if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));

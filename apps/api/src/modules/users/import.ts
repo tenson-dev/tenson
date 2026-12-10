@@ -38,7 +38,7 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { hashPassword } from "../sessions/authentication";
+import { hashPassword } from "../sessions/password";
 import type { FileStorageService } from "../storage";
 import type { FileDownloadUrlResponseDto } from "../storage/schema";
 import {
@@ -52,7 +52,7 @@ const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
-const PASSWORD_HASH_CONCURRENCY = 16;
+const PASSWORD_HASH_CONCURRENCY = 4;
 const USER_INSERT_CHUNK_SIZE = 200;
 const ROLE_INSERT_CHUNK_SIZE = 500;
 
@@ -712,25 +712,14 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           id: userId,
           name: item.name,
           email: item.email,
-          emailVerified: true,
           username: item.username,
-          displayUsername: item.username,
-          role: "user",
+          passwordHash: passwordHashes[idx]!,
           banned: item.banned,
           banReason: item.banned ? "批量导入初始停用" : null,
           deptId: item.deptId,
           phoneEncrypted: sealedPhone.encrypted,
           phoneHash: sealedPhone.hash,
           createdBy: actor.userId,
-          createdAt: now,
-          updatedAt: now,
-        },
-        accountRow: {
-          id: randomUUID(),
-          accountId: userId,
-          providerId: "credential",
-          userId,
-          password: passwordHashes[idx]!,
           createdAt: now,
           updatedAt: now,
         },
@@ -745,8 +734,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       await authzService.withTransaction(async (tx) => {
         for (let i = 0; i < preparedUsers.length; i += USER_INSERT_CHUNK_SIZE) {
           const chunk = preparedUsers.slice(i, i + USER_INSERT_CHUNK_SIZE);
-          await tx.insert(schema.user).values(chunk.map((item) => item.userRow));
-          await tx.insert(schema.account).values(chunk.map((item) => item.accountRow));
+          await tx.insert(schema.sysUsers).values(chunk.map((item) => item.userRow));
         }
 
         const allRoleRows = preparedUsers.flatMap((item) => item.roleBindings);
