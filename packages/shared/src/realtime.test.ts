@@ -51,6 +51,7 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
       REALTIME_EVENT_TYPES.SESSION_REVOKED,
       JSON.stringify({
         reason: SESSION_REVOKE_REASONS.USER_BANNED,
+        messageKey: "sessionRevocation.banned",
         message: "您的用户已被停用",
         userId: "user-1",
         revokedAt: "2026-12-06T08:01:00.000Z",

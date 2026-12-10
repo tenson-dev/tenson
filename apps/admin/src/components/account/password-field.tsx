@@ -55,10 +55,7 @@ export function PasswordField({
           aria-invalid={invalid || undefined}
           id={id}
         />
-        <PasswordInputToggle
-          aria-label="显示或隐藏密码"
-          render={(props) => <button {...props} aria-controls={id} />}
-        />
+        <PasswordInputToggle render={(props) => <button {...props} aria-controls={id} />} />
       </PasswordInput>
       {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       {invalid && <FormFieldError errors={meta.errors} value={value} id={errorId} />}

@@ -12,9 +12,4 @@ export default {
   saved: "Preferences saved",
   saveError: "Could not save your account preferences. Please try again.",
   loadError: "Could not load the language. Please try again.",
-  loginTitle: "Sign in to Admin",
-  loginDescription: "Use the username and password assigned by your administrator.",
-  forgotPasswordTitle: "Forgot password",
-  forgotPasswordDescription: "Enter your email address to get a password reset link.",
-  resetPasswordTitle: "Reset password",
 };

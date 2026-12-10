@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { streamSSE } from "hono/streaming";
 
+import { getRequestPreferences } from "../../lib/i18n";
 import { createOpenAPIApp } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
@@ -33,6 +34,7 @@ export function createEventsRoute(runtime: ApiRuntime, options?: { heartbeatMs?:
       runtime.eventHub.attachStream(stream, {
         userId: authCtx.userId,
         sessionId: authCtx.sessionId,
+        locale: getRequestPreferences(c).locale,
         signal: c.req.raw.signal,
         heartbeatMs: options?.heartbeatMs,
       }),

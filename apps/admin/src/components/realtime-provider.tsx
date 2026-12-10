@@ -1,6 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import type { SessionRevokedPayload } from "@workspace/shared";
+import {
+  type ExportCompletedPayload,
+  formatSessionRevocationMessage,
+  type NoticePublishedPayload,
+  type SessionRevokedPayload,
+} from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import {
   Dialog,
@@ -11,7 +16,8 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog";
 import { toast } from "@workspace/ui/components/toast";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { openControlledDownloadUrl } from "../lib/file-transfer";
 import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
@@ -30,6 +36,24 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [revoked, setRevoked] = useState<SessionRevokedPayload | null>(null);
+  const t = useTranslations();
+
+  // Keep the subscription open across Locale changes. Event handlers use the current catalog.
+  const onNoticePublished = useEffectEvent((payload: NoticePublishedPayload) => {
+    void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
+    toast.info(t("notice.publishedToast", { title: payload.title }));
+  });
+  const onExportCompleted = useEffectEvent((payload: ExportCompletedPayload) => {
+    void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
+    toast.success(t("exports.completedNotification", { fileName: payload.fileName }), {
+      action: {
+        label: t("transfer.download"),
+        onAction: () => {
+          openControlledDownloadUrl(payload.downloadUrl, t("transfer.popupBlocked"));
+        },
+      },
+    });
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -47,21 +71,8 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           void queryClient.cancelQueries();
           setRevoked(payload);
         },
-        onNoticePublished: (payload) => {
-          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
-          toast.info(`新公告发布：${payload.title}`);
-        },
-        onExportCompleted: (payload) => {
-          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
-          toast.success(`导出任务「${payload.fileName}」已完成`, {
-            action: {
-              label: "下载",
-              onAction: () => {
-                openControlledDownloadUrl(payload.downloadUrl);
-              },
-            },
-          });
-        },
+        onNoticePublished: (payload) => onNoticePublished(payload),
+        onExportCompleted: (payload) => onExportCompleted(payload),
       },
     });
 
@@ -80,9 +91,9 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
     <Dialog open={revoked !== null}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>当前会话已下线</DialogTitle>
+          <DialogTitle>{t("realtime.revokedTitle")}</DialogTitle>
           <DialogDescription>
-            {revoked?.message ?? "您的当前会话已被管理员强制下线，请重新登录。"}
+            {revoked ? formatSessionRevocationMessage(revoked, t) : null}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -92,7 +103,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
             }}
             type="button"
           >
-            前往登录页
+            {t("realtime.backToLogin")}
           </Button>
         </DialogFooter>
       </DialogContent>

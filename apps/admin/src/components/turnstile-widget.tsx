@@ -1,6 +1,7 @@
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { useEffect, useRef, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 
 import { useAdminColorScheme } from "../lib/color-scheme";
 
@@ -11,6 +12,8 @@ interface TurnstileWidgetProps {
 }
 
 export function TurnstileWidget({ siteKey, resetNonce, onTokenChange }: TurnstileWidgetProps) {
+  const t = useTranslations("auth");
+  const locale = useLocale();
   const { resolved } = usePreference(useAdminColorScheme());
   const turnstileRef = useRef<TurnstileInstance | undefined>(undefined);
   const onTokenChangeRef = useRef(onTokenChange);
@@ -27,22 +30,27 @@ export function TurnstileWidget({ siteKey, resetNonce, onTokenChange }: Turnstil
     }
   }, [resetNonce]);
 
+  useEffect(() => {
+    onTokenChangeRef.current("");
+  }, [locale]);
+
   if (!siteKey) {
     return null;
   }
 
   return (
     <div className="space-y-1.5">
-      <div className="text-xs font-medium text-muted-foreground">人机安全验证</div>
+      <div className="text-xs font-medium text-muted-foreground">{t("captcha")}</div>
       {loadFailed ? (
         <div
           className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
           role="alert"
         >
-          人机验证组件加载失败，请检查网络连接或刷新页面重试。
+          {t("captchaLoadFailed")}
         </div>
       ) : (
         <Turnstile
+          key={locale}
           className="min-h-16.25"
           onError={() => {
             onTokenChangeRef.current("");
@@ -55,6 +63,7 @@ export function TurnstileWidget({ siteKey, resetNonce, onTokenChange }: Turnstil
             onTokenChangeRef.current(token);
           }}
           options={{
+            language: locale === "zh-CN" ? locale : new Intl.Locale(locale).language,
             theme: resolved === "dark" ? "dark" : "light",
           }}
           ref={turnstileRef}

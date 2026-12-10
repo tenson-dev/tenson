@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_TRANSFER_NETWORK_ERROR } from "../../lib/file-transfer";
+import zh from "../../i18n/messages/zh-CN";
 import { createUserImportController } from "../../lib/user-import-controller";
 import { isValidUserImportFile, UserImportDialog } from "./user-import-dialog";
 
@@ -169,7 +169,7 @@ describe("UserImportDialog and UserImportController", () => {
     });
     networkController.selectFiles([makeXlsxFile()]);
     const netOutcome = await networkController.submit(translateValidation);
-    expect(netOutcome).toEqual({ kind: "error", message: DEFAULT_TRANSFER_NETWORK_ERROR });
+    expect(netOutcome).toEqual({ kind: "error", message: zh.shell.networkError });
   });
 
   it("suppresses post-resolution UI callbacks when unmounted mid-flight", async () => {

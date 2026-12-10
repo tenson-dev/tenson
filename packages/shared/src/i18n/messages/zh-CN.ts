@@ -18,5 +18,16 @@ export default {
     DEPT_AND_CHILD: "本部门及以下",
     SELF: "仅本人",
   } satisfies Record<DataScope, string>,
+  sessionRevocation: {
+    forced: "您的当前会话已被管理员强制下线，请重新登录",
+    forcedAll: "管理员已强制下线您的全部活跃会话，请重新登录",
+    ownDevice: "此设备已从账户安全页退出，请重新登录",
+    passwordChanged: "密码已修改，此设备已退出，请重新登录",
+    passwordReset: "密码已重置，请使用新密码重新登录",
+    banned: "您的用户已被管理员停用，当前会话已强制下线",
+    bannedWithReason: "您的用户已被管理员停用（{reason}），当前会话已强制下线",
+    deleted: "您的用户已被管理员删除，当前会话已强制下线",
+    operatorRevoked: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
+  },
   validation,
 };

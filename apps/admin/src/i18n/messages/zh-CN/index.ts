@@ -1,10 +1,28 @@
 import shared from "@workspace/shared/i18n/messages/zh-CN";
 
+import account from "./account";
+import auth from "./auth";
 import dictionaryTranslations from "./dictionary-translations";
+import exports from "./exports";
+import notice from "./notice";
 import preferences from "./preferences";
+import realtime from "./realtime";
+import shell from "./shell";
+import showcase from "./showcase";
+import transfer from "./transfer";
+import workbench from "./workbench";
 
 export default {
   ...shared,
+  account,
+  auth,
   dictionaryTranslations,
+  exports,
+  notice,
   preferences,
+  realtime,
+  shell,
+  showcase,
+  transfer,
+  workbench,
 };

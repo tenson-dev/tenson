@@ -1,12 +1,19 @@
 import { randomUUID } from "node:crypto";
 
-import { parseRealtimeEnvelope, REALTIME_EVENT_TYPES, type RealtimeEvent } from "@workspace/shared";
+import {
+  formatSessionRevocationMessage,
+  parseRealtimeEnvelope,
+  REALTIME_EVENT_TYPES,
+  type RealtimeEnvelope,
+} from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import type { SSEStreamingApi } from "hono/streaming";
 import type { Redis } from "ioredis";
 
+import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 
-type RealtimeEventListener = (event: RealtimeEvent) => void;
+type RealtimeEventListener = (event: RealtimeEnvelope) => void;
 
 const DEFAULT_SSE_HEARTBEAT_MS = 25_000;
 
@@ -35,6 +42,7 @@ export function buildRealtimeChannelNames(prefix = "sse:"): RealtimeChannelNames
 export interface AttachRealtimeStreamOptions {
   userId: string;
   sessionId: string;
+  locale: Locale;
   signal: AbortSignal;
   heartbeatMs?: number;
 }
@@ -47,9 +55,9 @@ export interface CreateRealtimeEventHubOptions {
 
 export interface RealtimeEventHub {
   readonly channels: RealtimeChannelNames;
-  publishBroadcast: (event: RealtimeEvent) => Promise<void>;
-  publishToUser: (userId: string, event: RealtimeEvent) => Promise<void>;
-  publishToSession: (sessionId: string, event: RealtimeEvent) => Promise<void>;
+  publishBroadcast: (event: RealtimeEnvelope) => Promise<void>;
+  publishToUser: (userId: string, event: RealtimeEnvelope) => Promise<void>;
+  publishToSession: (sessionId: string, event: RealtimeEnvelope) => Promise<void>;
   /**
    * Attaches a Hono SSE stream to the User's broadcast, user, and session channels, owning
    * serialized writes, keep-alive heartbeats, abort cleanup, and graceful shutdown drainage.
@@ -150,7 +158,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
     return subscriberInitPromise;
   }
 
-  async function publishToChannel(channel: string, event: RealtimeEvent): Promise<void> {
+  async function publishToChannel(channel: string, event: RealtimeEnvelope): Promise<void> {
     if (closed || typeof redis.publish !== "function") {
       return;
     }
@@ -331,12 +339,21 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
           });
       };
 
+      const translate = createApiTranslator(streamOptions.locale);
       const handleEvent: RealtimeEventListener = (event) => {
+        // A Redis event can reach multiple sessions. Use each connection's requested Locale.
+        const payload =
+          event.type === REALTIME_EVENT_TYPES.SESSION_REVOKED
+            ? {
+                ...event.payload,
+                message: formatSessionRevocationMessage(event.payload, translate),
+              }
+            : event.payload;
         enqueueWrite(async () => {
           await stream.writeSSE({
             id: randomUUID(),
             event: event.type,
-            data: JSON.stringify(event.payload),
+            data: JSON.stringify(payload),
           });
         });
       };

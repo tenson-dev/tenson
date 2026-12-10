@@ -11,6 +11,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { loadBrowserTranslator } from "../i18n/browser-messages";
 import { getBrowserApiHeaders } from "../i18n/preferences";
 import { apiFetchClient } from "./api";
 import {
@@ -19,9 +20,6 @@ import {
   createIdempotentApiClient,
 } from "./api-action";
 import { type AppQueryKey, INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
-
-export const DEFAULT_TRANSFER_NETWORK_ERROR = "无法连接服务端，请检查网络后重试";
-export const POPUP_BLOCKED_DOWNLOAD_MESSAGE = "浏览器拦截了下载窗口，请允许弹窗后重试";
 
 export type UploadedFileItem = ApiComponents["schemas"]["FileItem"];
 export type ControlledDownloadUrlPayload = {
@@ -79,12 +77,16 @@ export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
 }
 
 /**
- * Normalizes transport/API errors into localized Chinese messages, preventing raw browser
+ * Normalizes transport/API errors into localized messages, preventing raw browser
  * `TypeError("Failed to fetch")` strings from leaking into user-facing toasts.
  */
-export function normalizeTransferErrorMessage(error: unknown, fallback: string): string {
+export function normalizeTransferErrorMessage(
+  error: unknown,
+  fallback: string,
+  networkError: string,
+): string {
   if (error instanceof TypeError) {
-    return DEFAULT_TRANSFER_NETWORK_ERROR;
+    return networkError;
   }
   if (
     typeof error === "object" &&
@@ -102,7 +104,6 @@ export async function readResponseErrorMessage(
   response: Pick<Response, "status" | "json">,
   fallbackPrefix: string,
 ): Promise<string> {
-  const fallback = `${fallbackPrefix}（HTTP ${response.status}）`;
   try {
     const payload = (await response.json()) as { message?: unknown };
     if (typeof payload?.message === "string" && payload.message.trim().length > 0) {
@@ -111,7 +112,8 @@ export async function readResponseErrorMessage(
   } catch {
     // Ignore non-JSON or truncated error response bodies.
   }
-  return fallback;
+  const t = await loadBrowserTranslator();
+  return t("transfer.httpError", { message: fallbackPrefix, status: response.status });
 }
 
 export interface FileTransferPorts {
@@ -137,13 +139,14 @@ const defaultOpenWindow = (url: string, target: string, features: string) =>
  */
 export function openControlledDownloadUrl(
   url: string,
+  popupBlockedMessage: string,
   ports?: Pick<FileTransferPorts, "openWindow" | "notifyError">,
 ): boolean {
   const opener = ports?.openWindow ?? defaultOpenWindow;
   const notifyError = ports?.notifyError ?? ((msg: string) => toast.error(msg));
   const popup = opener(url, "_blank", "noopener,noreferrer");
   if (popup === null) {
-    notifyError(POPUP_BLOCKED_DOWNLOAD_MESSAGE);
+    notifyError(popupBlockedMessage);
     return false;
   }
   return true;
@@ -176,6 +179,7 @@ export async function executeBinaryDownload(
   options: ExecuteBinaryDownloadOptions,
   ports?: FileTransferPorts,
 ): Promise<BinaryDownloadOutcome> {
+  const t = await loadBrowserTranslator();
   const fetchFn =
     ports?.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
   const triggerBlob = ports?.triggerBlobDownload ?? triggerBrowserBlobDownload;
@@ -224,10 +228,10 @@ export async function executeBinaryDownload(
           // Export job already queued (HTTP 202); avoid misreporting failure on query refetch error.
         }
       }
-      const totalRowsText =
-        totalRows !== undefined ? `（约 ${totalRows.toLocaleString()} 条）` : "";
       notifyInfo(
-        `数据量较大${totalRowsText}，已转入后台异步导出。完成后将通过消息提醒，也可在右上角「我的导出记录」查看与下载`,
+        totalRows === undefined
+          ? t("exports.queued")
+          : t("exports.queuedWithCount", { count: totalRows }),
       );
       return { kind: "async", totalRows, fileName };
     }
@@ -239,11 +243,15 @@ export async function executeBinaryDownload(
     );
     triggerBlob(blob, fileName);
     notifySuccess(
-      options.successMessage ? options.successMessage(fileName) : `已开始下载「${fileName}」`,
+      options.successMessage?.(fileName) ?? t("transfer.downloadStarted", { fileName }),
     );
     return { kind: "downloaded", fileName };
   } catch (error) {
-    const message = normalizeTransferErrorMessage(error, `${options.errorPrefix}，请稍后重试`);
+    const message = normalizeTransferErrorMessage(
+      error,
+      t("transfer.tryAgain", { message: options.errorPrefix }),
+      t("shell.networkError"),
+    );
     notifyError(message);
     return { kind: "failed", message };
   }
@@ -262,18 +270,20 @@ export async function executeControlledDownload(
   options: { readonly fallbackError?: string } = {},
   ports?: Pick<FileTransferPorts, "openWindow" | "notifyError">,
 ): Promise<boolean> {
-  const fallbackError = options.fallbackError ?? "获取受控下载链接失败";
+  const t = await loadBrowserTranslator();
+  const fallbackError = options.fallbackError ?? t("transfer.downloadUrlFailed");
+  const networkError = t("shell.networkError");
   const notifyError = ports?.notifyError ?? ((msg: string) => toast.error(msg));
 
   try {
     const { data, error } = await requestUrl();
     if (error || !data?.downloadUrl) {
-      notifyError(normalizeTransferErrorMessage(error, fallbackError));
+      notifyError(normalizeTransferErrorMessage(error, fallbackError, networkError));
       return false;
     }
-    return openControlledDownloadUrl(data.downloadUrl, ports);
+    return openControlledDownloadUrl(data.downloadUrl, t("transfer.popupBlocked"), ports);
   } catch (error) {
-    notifyError(normalizeTransferErrorMessage(error, fallbackError));
+    notifyError(normalizeTransferErrorMessage(error, fallbackError, networkError));
     return false;
   }
 }
@@ -286,23 +296,38 @@ export interface DirectUploadTransport {
   }) => Promise<void>;
 }
 
-const defaultDirectUploadTransport: DirectUploadTransport = {
-  async putObject({ url, headers, file }) {
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "PUT",
-        headers,
-        body: file,
-      });
-    } catch (error) {
-      throw new Error(normalizeTransferErrorMessage(error, "对象存储直传失败"));
-    }
-    if (!response.ok) {
-      throw new Error(`对象存储直传失败（HTTP ${response.status}）`);
-    }
-  },
-};
+function defaultDirectUploadTransport(
+  t: Awaited<ReturnType<typeof loadBrowserTranslator>>,
+): DirectUploadTransport {
+  return {
+    async putObject({ url, headers, file }) {
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: "PUT",
+          headers,
+          body: file,
+        });
+      } catch (error) {
+        throw new Error(
+          normalizeTransferErrorMessage(
+            error,
+            t("transfer.uploadBytesFailed"),
+            t("shell.networkError"),
+          ),
+        );
+      }
+      if (!response.ok) {
+        throw new Error(
+          t("transfer.httpError", {
+            message: t("transfer.uploadBytesFailed"),
+            status: response.status,
+          }),
+        );
+      }
+    },
+  };
+}
 
 export interface UploadControlledFileOptions {
   readonly file: File;
@@ -328,7 +353,7 @@ export async function uploadControlledFile(
     bizType = FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
     maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
     api = createIdempotentApiClient(createIdempotencyKeyTracker()),
-    transport = defaultDirectUploadTransport,
+    transport,
   } = options;
 
   const metaCheck = validateUploadFileMeta({
@@ -341,6 +366,11 @@ export async function uploadControlledFile(
     throw new Error(translateValidation(metaCheck.messageKey, metaCheck.messageParams));
   }
 
+  const t = await loadBrowserTranslator();
+  const networkError = t("shell.networkError");
+  const uploadLinkError = t("transfer.uploadLinkFailed");
+  const uploadConfirmationError = t("transfer.uploadConfirmationFailed");
+
   let presignResult: Awaited<ReturnType<ApiFetchClient["POST"]>>;
   try {
     presignResult = await api.POST("/api/files/presign-upload", {
@@ -352,13 +382,15 @@ export async function uploadControlledFile(
       },
     });
   } catch (error) {
-    throw new Error(normalizeTransferErrorMessage(error, "申请上传预签名链接失败"));
+    throw new Error(normalizeTransferErrorMessage(error, uploadLinkError, networkError));
   }
   if (presignResult.error || !presignResult.data) {
-    throw new Error(normalizeTransferErrorMessage(presignResult.error, "申请上传预签名链接失败"));
+    throw new Error(
+      normalizeTransferErrorMessage(presignResult.error, uploadLinkError, networkError),
+    );
   }
 
-  await transport.putObject({
+  await (transport ?? defaultDirectUploadTransport(t)).putObject({
     url: presignResult.data.uploadUrl,
     headers: presignResult.data.headers,
     file,
@@ -370,10 +402,12 @@ export async function uploadControlledFile(
       params: { path: { id: presignResult.data.fileId } },
     });
   } catch (error) {
-    throw new Error(normalizeTransferErrorMessage(error, "文件落盘确认失败"));
+    throw new Error(normalizeTransferErrorMessage(error, uploadConfirmationError, networkError));
   }
   if (confirmResult.error || !confirmResult.data) {
-    throw new Error(normalizeTransferErrorMessage(confirmResult.error, "文件落盘确认失败"));
+    throw new Error(
+      normalizeTransferErrorMessage(confirmResult.error, uploadConfirmationError, networkError),
+    );
   }
 
   return confirmResult.data;
@@ -390,7 +424,14 @@ export async function requestControlledDownloadUrl(
     params: { path: { id: fileId } },
   });
   if (result.error || !result.data) {
-    throw new Error(normalizeTransferErrorMessage(result.error, "获取受控下载链接失败"));
+    const t = await loadBrowserTranslator();
+    throw new Error(
+      normalizeTransferErrorMessage(
+        result.error,
+        t("transfer.downloadUrlFailed"),
+        t("shell.networkError"),
+      ),
+    );
   }
   return result.data;
 }
@@ -418,6 +459,7 @@ export async function executeControlledUploadBatch(
     readonly notifyError?: (message: string) => void;
   },
 ): Promise<UploadBatchResult> {
+  const t = await loadBrowserTranslator();
   const notifySuccess = options.notifySuccess ?? ((msg: string) => toast.success(msg));
   const notifyError = options.notifyError ?? ((msg: string) => toast.error(msg));
   const uploaded: UploadedFileItem[] = [];
@@ -436,10 +478,14 @@ export async function executeControlledUploadBatch(
       });
       uploaded.push(confirmed);
       options.onFileUploaded?.(confirmed);
-      notifySuccess(`文件「${confirmed.originalName}」已上传并确认落盘`);
+      notifySuccess(t("transfer.uploadedWithName", { fileName: confirmed.originalName }));
     } catch (error) {
       remaining.push(file);
-      const msg = normalizeTransferErrorMessage(error, `上传「${file.name}」失败`);
+      const msg = normalizeTransferErrorMessage(
+        error,
+        t("transfer.uploadFailedWithName", { fileName: file.name }),
+        t("shell.networkError"),
+      );
       lastError = msg;
       notifyError(msg);
     }

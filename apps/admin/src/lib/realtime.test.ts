@@ -87,6 +87,7 @@ describe("Admin SSE realtime subscription dispatcher", () => {
 
     const payload = JSON.stringify({
       reason: SESSION_REVOKE_REASONS.SESSION_REVOKED,
+      messageKey: "sessionRevocation.forced",
       message: "管理员已强制下线当前会话",
       sessionId: "s-1",
       revokedAt: "2026-12-06T08:05:00.000Z",

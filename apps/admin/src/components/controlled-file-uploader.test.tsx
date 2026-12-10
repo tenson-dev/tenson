@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
-import messages from "@workspace/shared/i18n/messages/zh-CN";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "../i18n/messages/zh-CN";
 import { AuthzProvider } from "../lib/authz";
 import {
   ControlledFileUploader,
@@ -32,7 +32,7 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
             dataScopes: [],
           }}
         >
-          <IntlProvider locale="zh-CN" messages={messages}>
+          <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
             <ControlledFileUploader />
           </IntlProvider>
         </AuthzProvider>

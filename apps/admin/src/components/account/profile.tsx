@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/componen
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import type { ReactNode } from "react";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../lib/api-action";
@@ -31,6 +32,7 @@ function IdentityValue({ label, children }: { label: string; children: ReactNode
 }
 
 function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnly: boolean }) {
+  const t = useTranslations("account");
   const router = useRouter();
   const action = useApiAction();
   const form = useForm({
@@ -43,8 +45,8 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
             body: { name: value.name.trim(), phone: value.phone.trim() || undefined },
           }),
         {
-          fallbackError: "保存个人资料失败",
-          successMessage: "个人资料已保存",
+          fallbackError: t("saveFailed"),
+          successMessage: t("saved"),
           invalidateKeys: INVALIDATE_SCOPES.meProfile,
           onSuccess: (data) => {
             if (data) form.reset({ name: data.name, phone: "" });
@@ -60,8 +62,8 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
     const saved = await action.run(
       (api) => api.PATCH("/api/me/profile", { body: { phone: null } }),
       {
-        fallbackError: "清空手机号失败",
-        successMessage: "手机号已清空",
+        fallbackError: t("removePhoneFailed"),
+        successMessage: t("phoneRemoved"),
         invalidateKeys: INVALIDATE_SCOPES.meProfile,
         onSuccess: () => form.setFieldValue("phone", ""),
       },
@@ -85,7 +87,7 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
             disabled={disabled}
             field={field}
             id="profile-name"
-            label="姓名"
+            label={t("name")}
             required
           />
         )}
@@ -94,7 +96,7 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
         {(field) => (
           <Field data-invalid={isFieldInvalid(field.state.meta) || undefined}>
             <div className="flex items-center justify-between gap-2">
-              <FieldLabel htmlFor="profile-phone">手机号</FieldLabel>
+              <FieldLabel htmlFor="profile-phone">{t("phone")}</FieldLabel>
               {profile.hasPhone && (
                 <Button
                   disabled={disabled}
@@ -103,7 +105,7 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
                   type="button"
                   variant="ghost"
                 >
-                  清空手机号
+                  {t("removePhone")}
                 </Button>
               )}
             </div>
@@ -116,14 +118,14 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
               name={field.name}
               onBlur={field.handleBlur}
               onChange={(event) => field.handleChange(event.target.value)}
-              placeholder={profile.hasPhone ? "输入新手机号" : "输入手机号"}
+              placeholder={profile.hasPhone ? t("newPhonePlaceholder") : t("phonePlaceholder")}
               type="tel"
               value={field.state.value}
             />
             <FieldDescription id="profile-phone-description">
               {profile.hasPhone
-                ? `${profile.phoneMasked ?? "已填写手机号"}，留空保留现有号码。`
-                : "选填，支持带 + 区号的号码。"}
+                ? t("keepPhone", { phone: profile.phoneMasked ?? t("phoneExisting") })
+                : t("phoneDescription")}
             </FieldDescription>
             <FormFieldError errors={field.state.meta.errors} value={field.state.value} />
           </Field>
@@ -136,7 +138,7 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
       >
         {(unchanged) => (
           <Button disabled={disabled || unchanged} type="submit">
-            {action.pending ? "保存中…" : "保存资料"}
+            {action.pending ? t("saving") : t("saveProfile")}
           </Button>
         )}
       </form.Subscribe>
@@ -151,11 +153,13 @@ export function ProfilePanel({
   profile: DashboardSession;
   readOnly: boolean;
 }) {
+  const t = useTranslations("account");
+  const shell = useTranslations("shell");
   return (
     <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.7fr)]">
       <Card>
         <CardHeader>
-          <CardTitle>基本资料</CardTitle>
+          <CardTitle>{t("profile")}</CardTitle>
         </CardHeader>
         <CardContent>
           <ProfileForm profile={profile} readOnly={readOnly} />
@@ -163,15 +167,21 @@ export function ProfilePanel({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>身份信息</CardTitle>
+          <CardTitle>{t("identity")}</CardTitle>
         </CardHeader>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <IdentityValue label="登录用户名">{profile.username ?? "—"}</IdentityValue>
-            <IdentityValue label="邮箱">{profile.email}</IdentityValue>
-            <IdentityValue label="所属部门">{profile.departmentName ?? "未分配"}</IdentityValue>
-            <IdentityValue label="角色">{profile.roleNames.join("、") || "未分配"}</IdentityValue>
-            <IdentityValue label="创建时间">{formatDateTime(profile.createdAt)}</IdentityValue>
+            <IdentityValue label={t("loginUsername")}>{profile.username ?? "—"}</IdentityValue>
+            <IdentityValue label={t("email")}>{profile.email}</IdentityValue>
+            <IdentityValue label={t("department")}>
+              {profile.departmentName ?? t("unassigned")}
+            </IdentityValue>
+            <IdentityValue label={t("role")}>
+              {profile.roleNames.join(shell("roleSeparator")) || t("unassigned")}
+            </IdentityValue>
+            <IdentityValue label={t("createdAt")}>
+              {formatDateTime(profile.createdAt)}
+            </IdentityValue>
           </dl>
         </CardContent>
       </Card>

@@ -11,6 +11,7 @@ import {
   SheetTitle,
 } from "@workspace/ui/components/sheet";
 import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 
 import { $api, apiFetchClient } from "../lib/api";
 import { formatDateTime } from "../lib/date";
@@ -27,6 +28,8 @@ import { QueryErrorAlert } from "./query-error-alert";
 export { formatExportExpiryCountdown, getExportStatusBadge, isExportJobDownloadable };
 
 export function HeaderExportCenter() {
+  const t = useTranslations("exports");
+  const tTransfer = useTranslations("transfer");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const controlledDownload = useControlledDownload<number>();
@@ -81,9 +84,7 @@ export function HeaderExportCenter() {
   return (
     <>
       <Button
-        aria-label={
-          activeCount > 0 ? `我的导出记录（${activeCount} 个任务进行中）` : "我的导出记录"
-        }
+        aria-label={activeCount > 0 ? t("titleActive", { count: activeCount }) : t("title")}
         className="relative"
         onClick={() => handleSheetOpenChange(true)}
         size="icon-sm"
@@ -106,13 +107,13 @@ export function HeaderExportCenter() {
           <SheetHeader className="border-b border-border/70 pb-4">
             <div className="flex items-center justify-between gap-2 pr-6">
               <div className="flex items-center gap-2">
-                <SheetTitle>我的导出记录</SheetTitle>
+                <SheetTitle>{t("title")}</SheetTitle>
                 {activeCount > 0 ? (
-                  <DictBadge variant="info">{activeCount} 个进行中</DictBadge>
+                  <DictBadge variant="info">{t("activeCount", { count: activeCount })}</DictBadge>
                 ) : null}
               </div>
               <Button
-                aria-label="刷新导出记录"
+                aria-label={t("refresh")}
                 disabled={exportsQuery.isFetching}
                 onClick={() => {
                   void exportsQuery.refetch();
@@ -129,9 +130,7 @@ export function HeaderExportCenter() {
                 />
               </Button>
             </div>
-            <SheetDescription>
-              仅展示您本人发起的异步导出任务；文件到期后将自动清理，下载时实时签发短期受控链接。
-            </SheetDescription>
+            <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
 
           <div className="space-y-2.5 p-4">
@@ -143,17 +142,16 @@ export function HeaderExportCenter() {
             ) : exportsQuery.isError ? (
               <QueryErrorAlert
                 className="px-3 py-2.5 text-sm"
-                message="加载导出记录失败"
+                message={t("loadFailed")}
                 onRetry={() => void exportsQuery.refetch()}
               />
             ) : items.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                暂无异步导出记录。超过 {DEFAULT_SYNC_EXPORT_MAX_ROWS.toLocaleString()}{" "}
-                条数据的导出会自动进入后台队列并在此展示。
+                {t("empty", { count: DEFAULT_SYNC_EXPORT_MAX_ROWS })}
               </div>
             ) : (
               items.map((job) => {
-                const view = resolveExportJobViewState(job, nowMs);
+                const view = resolveExportJobViewState(job, t, nowMs);
 
                 return (
                   <div
@@ -170,7 +168,7 @@ export function HeaderExportCenter() {
                           {job.fileName}
                         </div>
                         <div className="text-[11px] text-muted-foreground">
-                          {view.bizTypeLabel} · 共 {job.totalRows.toLocaleString()} 行
+                          {t("rowCount", { type: view.bizTypeLabel, count: job.totalRows })}
                         </div>
                       </div>
                       <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
@@ -184,8 +182,10 @@ export function HeaderExportCenter() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted-foreground">
                       <div className="space-y-0.5">
-                        <div>创建于 {formatDateTime(job.createdAt)}</div>
-                        {job.expiresAt ? <div>有效期：{view.countdown}</div> : null}
+                        <div>{t("createdAt", { date: formatDateTime(job.createdAt) })}</div>
+                        {job.expiresAt ? (
+                          <div>{t("expiresIn", { countdown: view.countdown })}</div>
+                        ) : null}
                       </div>
 
                       {view.downloadable ? (
@@ -204,7 +204,9 @@ export function HeaderExportCenter() {
                             icon={Download04Icon}
                             strokeWidth={2}
                           />
-                          {controlledDownload.isDownloading(job.id) ? "签发中..." : "受控下载"}
+                          {controlledDownload.isDownloading(job.id)
+                            ? tTransfer("gettingDownloadLink")
+                            : tTransfer("controlledDownload")}
                         </Button>
                       ) : null}
                     </div>

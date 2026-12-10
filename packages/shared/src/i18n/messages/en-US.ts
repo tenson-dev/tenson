@@ -89,5 +89,16 @@ export default {
     DEPT_AND_CHILD: "Own department and subdepartments",
     SELF: "Own records only",
   } satisfies Record<DataScope, string>,
+  sessionRevocation: {
+    forced: "An administrator signed you out of this session. Please sign in again.",
+    forcedAll: "An administrator signed you out of all active sessions. Please sign in again.",
+    ownDevice: "This device was signed out from Account Security. Please sign in again.",
+    passwordChanged: "Your password changed, and this device was signed out. Please sign in again.",
+    passwordReset: "Your password was reset. Sign in with your new password.",
+    banned: "An administrator disabled your account and ended this session.",
+    bannedWithReason: "An administrator disabled your account ({reason}) and ended this session.",
+    deleted: "An administrator deleted your account and ended this session.",
+    operatorRevoked: "An administrator signed out the impersonating user and ended this session.",
+  },
   validation,
 };
