@@ -4,6 +4,7 @@ import {
   DICT_TAG_VARIANTS,
   type DictTagVariant,
   EXPORT_RETENTION_CONFIG_KEY,
+  LOG_RETENTION_CONFIGS,
   PERMISSION_CATALOG,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
@@ -154,6 +155,27 @@ const DEFAULT_SYSTEM_CONFIGS = [
     configValue: String(DEFAULT_EXPORT_RETENTION_DAYS),
     isBuiltin: true,
     remark: "异步导出任务产物在对象存储中的默认保留天数",
+  },
+  {
+    configKey: LOG_RETENTION_CONFIGS.audit.key,
+    name: "操作审计日志保留天数",
+    configValue: String(LOG_RETENTION_CONFIGS.audit.defaultDays),
+    isBuiltin: true,
+    remark: "0 表示永久保留",
+  },
+  {
+    configKey: LOG_RETENTION_CONFIGS.login.key,
+    name: "登录日志保留天数",
+    configValue: String(LOG_RETENTION_CONFIGS.login.defaultDays),
+    isBuiltin: true,
+    remark: "0 表示永久保留",
+  },
+  {
+    configKey: LOG_RETENTION_CONFIGS.job.key,
+    name: "任务日志保留天数",
+    configValue: String(LOG_RETENTION_CONFIGS.job.defaultDays),
+    isBuiltin: true,
+    remark: "0 表示永久保留",
   },
 ] as const;
 

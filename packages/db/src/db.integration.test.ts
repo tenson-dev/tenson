@@ -1,6 +1,7 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { and, eq, sql } from "drizzle-orm";
+import { LOG_RETENTION_CONFIGS } from "@workspace/shared";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { bigint, pgTable, text } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -105,7 +106,7 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     const firstSeed = await seedRbacCore(db);
     expect(firstSeed.seededDictionaryCount).toBe(5);
-    expect(firstSeed.seededConfigCount).toBe(3);
+    expect(firstSeed.seededConfigCount).toBe(6);
 
     const [commonStatusDict] = await db
       .select()
@@ -204,5 +205,39 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         userId: "notice_test_user",
       }),
     ).rejects.toThrow();
+  });
+
+  it("seeds the three built-in log retention System Configs and preserves changes on re-seed", async () => {
+    await migrateDatabase(db);
+    await seedRbacCore(db);
+
+    const { audit, login, job } = LOG_RETENTION_CONFIGS;
+    const retentionConfigs = () =>
+      db
+        .select({
+          configKey: schema.sysConfigs.configKey,
+          configValue: schema.sysConfigs.configValue,
+          isBuiltin: schema.sysConfigs.isBuiltin,
+        })
+        .from(schema.sysConfigs)
+        .where(inArray(schema.sysConfigs.configKey, [audit.key, login.key, job.key]))
+        .orderBy(schema.sysConfigs.configKey);
+
+    const expected = [
+      { configKey: audit.key, configValue: "180", isBuiltin: true },
+      { configKey: job.key, configValue: "30", isBuiltin: true },
+      { configKey: login.key, configValue: "90", isBuiltin: true },
+    ];
+    expect(await retentionConfigs()).toEqual(expected);
+
+    await db
+      .update(schema.sysConfigs)
+      .set({ configValue: "0" })
+      .where(eq(schema.sysConfigs.configKey, audit.key));
+    await seedRbacCore(db);
+    expect(await retentionConfigs()).toEqual([
+      { configKey: audit.key, configValue: "0", isBuiltin: true },
+      ...expected.slice(1),
+    ]);
   });
 });

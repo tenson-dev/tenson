@@ -1,7 +1,14 @@
-import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { schema } from "@workspace/db";
+import {
+  ERROR_CODES,
+  errorResponseSchema,
+  LOG_RETENTION_CONFIGS,
+  LOG_RETENTION_DAYS_RANGE,
+} from "@workspace/shared";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { configCacheKey } from "./modules/configs/service";
+import { configCacheKey, createConfigRuntimeReader } from "./modules/configs/service";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 
 describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache invalidation & guards (Testcontainers PG 17 + Redis 7)", () => {
@@ -154,6 +161,117 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     });
     expect(deleteCustomRes.status).toBe(200);
     expect(await harness.redis.get(configCacheKey("biz.order.timeoutMinutes"))).toBeNull();
+  });
+
+  it.each(Object.values(LOG_RETENTION_CONFIGS))(
+    "validates updates to $key, refreshes Redis, and records the Audit Log",
+    async ({ key, defaultDays }) => {
+      const [config] = await harness.db
+        .select()
+        .from(schema.sysConfigs)
+        .where(eq(schema.sysConfigs.configKey, key));
+      expect(config?.isBuiltin).toBe(true);
+      const path = `/api/configs/${config!.id}`;
+      const readPath = `/api/configs/by-key/${key}`;
+      const cacheKey = configCacheKey(key);
+      const reader = createConfigRuntimeReader({ db: harness.db, redis: harness.redis });
+      const readOptions = { key, ...LOG_RETENTION_DAYS_RANGE };
+
+      const original = await admin.request(readPath);
+      expect(original.status).toBe(200);
+      expect(await original.json()).toMatchObject({ configValue: String(defaultDays) });
+      expect(await harness.redis.get(cacheKey)).toBeTruthy();
+
+      for (const invalidValue of ["never", "-1", "30d", "30.5", " 30", "3651"]) {
+        const response = await admin.json(path, "PATCH", { configValue: invalidValue });
+        expect(response.status).toBe(400);
+        expect(errorResponseSchema.parse(await response.json()).code).toBe(
+          ERROR_CODES.VALIDATION_ERROR,
+        );
+      }
+      expect(await reader.getStrictInt(readOptions)).toEqual({
+        source: "config",
+        value: defaultDays,
+      });
+
+      for (const days of [3_650, 0]) {
+        const response = await admin.json(path, "PATCH", { configValue: String(days) });
+        expect(response.status).toBe(200);
+        expect(await harness.redis.get(cacheKey)).toBeNull();
+        expect(await reader.getStrictInt(readOptions)).toEqual({ source: "config", value: days });
+
+        const lookup = await admin.request(readPath);
+        expect(lookup.status).toBe(200);
+        expect(await lookup.json()).toMatchObject({ configValue: String(days) });
+        expect(await harness.redis.get(cacheKey)).toBeTruthy();
+      }
+
+      const audits = await harness.db
+        .select({ payload: schema.sysAuditLogs.payload })
+        .from(schema.sysAuditLogs)
+        .where(
+          and(
+            eq(schema.sysAuditLogs.action, "system:config:update"),
+            eq(schema.sysAuditLogs.path, path),
+            eq(schema.sysAuditLogs.statusCode, 200),
+          ),
+        );
+      expect(audits).toContainEqual({
+        payload: expect.objectContaining({
+          before: expect.objectContaining({ configKey: key, configValue: "3650" }),
+          after: expect.objectContaining({ configKey: key, configValue: "0" }),
+        }),
+      });
+    },
+  );
+
+  it("detects direct invalidation or deletion of a retention config with Redis still populated", async () => {
+    const { key } = LOG_RETENTION_CONFIGS.audit;
+    const cacheKey = configCacheKey(key);
+    const reader = createConfigRuntimeReader({ db: harness.db, redis: harness.redis });
+    const readOptions = { key, ...LOG_RETENTION_DAYS_RANGE };
+
+    expect((await admin.request(`/api/configs/by-key/${key}`)).status).toBe(200);
+    expect(await harness.redis.get(cacheKey)).toBeTruthy();
+
+    await harness.db
+      .update(schema.sysConfigs)
+      .set({ configValue: "30d" })
+      .where(eq(schema.sysConfigs.configKey, key));
+    expect(await reader.getStrictInt(readOptions)).toEqual({ source: "invalid" });
+
+    await harness.db.delete(schema.sysConfigs).where(eq(schema.sysConfigs.configKey, key));
+    expect(await harness.redis.get(cacheKey)).toBeTruthy();
+    expect(await reader.getStrictInt(readOptions)).toEqual({ source: "missing" });
+
+    const customConfig = { name: "操作审计日志保留天数", configValue: "30d" };
+    const invalidCreate = await admin.json("/api/configs", "POST", {
+      ...customConfig,
+      configKey: key,
+    });
+    expect(invalidCreate.status).toBe(400);
+    expect(errorResponseSchema.parse(await invalidCreate.json()).code).toBe(
+      ERROR_CODES.VALIDATION_ERROR,
+    );
+
+    const createCustom = await admin.json("/api/configs", "POST", {
+      ...customConfig,
+      configKey: "test.retentionDays",
+    });
+    expect(createCustom.status).toBe(201);
+    const { id } = (await createCustom.json()) as { id: number };
+    const invalidRename = await admin.json(`/api/configs/${id}`, "PATCH", { configKey: key });
+    expect(invalidRename.status).toBe(400);
+
+    const validCreate = await admin.json("/api/configs", "POST", {
+      configKey: key,
+      name: customConfig.name,
+      isBuiltin: true,
+      configValue: "180",
+    });
+    expect(validCreate.status).toBe(201);
+    expect(await harness.redis.get(cacheKey)).toBeNull();
+    expect(await reader.getStrictInt(readOptions)).toEqual({ source: "config", value: 180 });
   });
 
   it("enforces system:config:* permissions across read and write endpoints", async () => {

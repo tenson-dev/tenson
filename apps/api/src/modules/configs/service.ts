@@ -1,5 +1,10 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
-import { isSensitiveKey, REDACTED_VALUE } from "@workspace/shared";
+import {
+  isSensitiveKey,
+  LOG_RETENTION_CONFIGS,
+  LOG_RETENTION_DAYS_RANGE,
+  REDACTED_VALUE,
+} from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
@@ -33,6 +38,24 @@ function toConfigAuditSnapshot(row: {
 
 export const CONFIG_CACHE_PREFIX = REDIS_KEY_PREFIXES.config;
 const CONFIG_CACHE_TTL_SECONDS = 3600;
+const LOG_RETENTION_CONFIG_KEYS = new Set<string>(
+  Object.values(LOG_RETENTION_CONFIGS).map(({ key }) => key),
+);
+
+function parseStrictInt(raw: string, min: number, max: number): number | null {
+  if (!/^\d+$/.test(raw)) {
+    return null;
+  }
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
+}
+
+function validateConfigValue(key: string, value: string): void {
+  const { min, max } = LOG_RETENTION_DAYS_RANGE;
+  if (LOG_RETENTION_CONFIG_KEYS.has(key) && parseStrictInt(value, min, max) === null) {
+    throw DomainError.badRequest(`系统参数「${key}」必须是 ${min} 到 ${max} 之间的整数`);
+  }
+}
 
 export function configCacheKey(key: string): string {
   return `${CONFIG_CACHE_PREFIX}${key.trim()}`;
@@ -78,22 +101,27 @@ export interface ResolvedIntConfig {
   readonly source: ConfigValueSource;
 }
 
-export interface ResolveIntConfigOptions {
+interface ReadIntConfigOptions {
   readonly key: string;
-  readonly defaultValue: number;
   readonly min: number;
   readonly max: number;
+}
+
+export interface ResolveIntConfigOptions extends ReadIntConfigOptions {
+  readonly defaultValue: number;
   readonly override?: number;
 }
 
+type StrictIntConfig =
+  | { readonly source: "config"; readonly value: number }
+  | { readonly source: "missing" }
+  | { readonly source: "invalid" };
+
 export interface ConfigRuntimeReader {
   getInt: (options: ResolveIntConfigOptions) => Promise<ResolvedIntConfig>;
+  getStrictInt: (options: ReadIntConfigOptions) => Promise<StrictIntConfig>;
 }
 
-/**
- * Typed non-throwing runtime reader for System Config values backed by the shared
- * `config:key:*` Redis cache (invalidated immediately on System Config writes) with DB fallback.
- */
 export function createConfigRuntimeReader(deps: {
   readonly db: Database;
   readonly redis?: Redis;
@@ -153,6 +181,16 @@ export function createConfigRuntimeReader(deps: {
       }
 
       return { value: options.defaultValue, source: "default" };
+    },
+
+    async getStrictInt({ key, min, max }: ReadIntConfigOptions): Promise<StrictIntConfig> {
+      // Direct writes can bypass cache invalidation, so retention decisions use the current row.
+      const row = await queryConfigRow(key.trim());
+      if (!row) {
+        return { source: "missing" };
+      }
+      const value = parseStrictInt(row.configValue, min, max);
+      return value === null ? { source: "invalid" } : { source: "config", value };
     },
   };
 }
@@ -288,6 +326,7 @@ export function createConfigService(db: Database, redis: Redis) {
       actorUserId: string | null,
     ): Promise<SystemConfigItemDto> {
       const normalizedKey = input.configKey.trim();
+      validateConfigValue(normalizedKey, input.configValue);
       const [existing] = await db
         .select({ id: schema.sysConfigs.id })
         .from(schema.sysConfigs)
@@ -366,6 +405,8 @@ export function createConfigService(db: Database, redis: Redis) {
             throw DomainError.conflict(`系统参数键「${nextKey}」已存在`);
           }
         }
+
+        validateConfigValue(nextKey ?? locked.configKey, input.configValue ?? locked.configValue);
 
         const [saved] = await tx
           .update(schema.sysConfigs)
