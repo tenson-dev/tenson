@@ -1,4 +1,5 @@
 import {
+  BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
   DEFAULT_EXPORT_RETENTION_DAYS,
   DICT_CODES,
@@ -260,6 +261,16 @@ const DEFAULT_SCHEDULED_JOBS = [
     retryAttempts: 3,
     timeoutMs: 300_000,
     remark: "每日 04:00（UTC）按系统参数清理过期的操作审计日志、登录日志和终态任务日志",
+  },
+  {
+    ...BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
+    builtinKey: BUILTIN_AUTH_RECORDS_CLEANUP_JOB.handlerKey,
+    cronExpression: "0 2 * * *",
+    payload: { dryRun: false },
+    status: SCHEDULED_JOB_STATUSES.ENABLED,
+    retryAttempts: 3,
+    timeoutMs: 300_000,
+    remark: "每日 02:00（UTC）分批清理过期的会话和密码重置令牌",
   },
 ] as const;
 

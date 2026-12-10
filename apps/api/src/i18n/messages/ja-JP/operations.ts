@@ -51,5 +51,11 @@ export default {
       payloadHint:
         "dryRun を true にすると試行できます。auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable は省略できます。",
     },
+    cleanupExpiredAuthRecords: {
+      name: "期限切れ認証レコードのクリーンアップ",
+      description: "期限切れのセッションとパスワード再設定トークンをバッチで削除します。",
+      payloadHint:
+        "dryRun を true にすると削除対象の件数を確認できます。batchSize と maxDeletePerTable は省略できます。",
+    },
   },
 };

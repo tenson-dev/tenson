@@ -47,5 +47,10 @@ export default {
       payloadHint:
         "将 dryRun 设为 true 进行试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize 和 maxDeletePerTable。",
     },
+    cleanupExpiredAuthRecords: {
+      name: "清理过期认证记录",
+      description: "分批清理过期的会话和密码重置令牌。",
+      payloadHint: "将 dryRun 设为 true 预览待清理数量。可选 batchSize 和 maxDeletePerTable。",
+    },
   },
 };
