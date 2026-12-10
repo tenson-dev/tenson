@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   type Database,
   type DbSelectable,
@@ -19,6 +21,7 @@ import {
   loadRoleBindingsByRoleId,
   verifyTargetUserGovernable,
 } from "../authz/service";
+import { hashPassword } from "../sessions/password";
 import type { SessionGovernanceService } from "../sessions/service";
 import { createUserQueryRepo, type ListUsersInput, type UserFilterInput } from "./query";
 import type { UserItemDto } from "./schema";
@@ -48,24 +51,22 @@ export interface UpdateUserStatusInput {
   id: string;
   banned: boolean;
   banReason?: string;
-  headers: Headers;
 }
 
 export interface ResetPasswordInput {
   id: string;
   newPassword: string;
-  headers: Headers;
 }
 
 export interface ImpersonateUserRequest {
   targetId: string;
-  headers: Headers;
-  currentImpersonatedBy: string | null;
+  actorSession: { userId: string; sessionId: string; impersonatedBy: string | null };
+  ipAddress: string | null;
+  userAgent: string | null;
 }
 
 export interface DeleteUserRequest {
   targetId: string;
-  headers: Headers;
 }
 
 export function createUserService(
@@ -232,63 +233,60 @@ export function createUserService(
       const normalizedEmail = input.email.trim().toLowerCase();
       const sealedPhone = phoneField.seal(input.phone);
 
-      const dept = await ensureDepartmentExistsAndWritable(db, input.deptId, actor);
-      const validRoleIds = await validateAssignableRoles(db, input.roleIds, actor, {
-        targetDeptId: dept.id,
-        targetDeptPath: dept.path,
-        targetUserId: "__new__",
-      });
+      const passwordHash = await hashPassword(input.password);
+      const userId = randomUUID();
 
-      const [duplicate] = await db
-        .select({ id: schema.user.id, username: schema.user.username, email: schema.user.email })
-        .from(schema.user)
-        .where(
-          or(eq(schema.user.username, normalizedUsername), eq(schema.user.email, normalizedEmail)),
-        )
-        .limit(1);
-      if (duplicate) {
-        if (duplicate.username === normalizedUsername) {
-          throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
-        }
-        throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
-      }
+      await authzService.withTransaction(async (tx, invalidate) => {
+        const dept = await ensureDepartmentExistsAndWritable(tx, input.deptId, actor);
+        const validRoleIds = await validateAssignableRoles(tx, input.roleIds, actor, {
+          targetDeptId: dept.id,
+          targetDeptPath: dept.path,
+          targetUserId: "__new__",
+        });
 
-      const created = await sessionGovernance.createUser({
-        email: normalizedEmail,
-        password: input.password,
-        name: input.name.trim(),
-        username: normalizedUsername,
-        deptId: input.deptId,
-        createdBy: actor.userId,
-      });
-
-      try {
-        if (sealedPhone.encrypted !== null) {
-          await db
-            .update(schema.user)
-            .set({
-              phoneEncrypted: sealedPhone.encrypted,
-              phoneHash: sealedPhone.hash,
-              updatedAt: new Date(),
-            })
-            .where(eq(schema.user.id, created.user.id));
+        const [created] = await tx
+          .insert(schema.sysUsers)
+          .values({
+            id: userId,
+            username: normalizedUsername,
+            email: normalizedEmail,
+            name: input.name.trim(),
+            passwordHash,
+            deptId: dept.id,
+            createdBy: actor.userId,
+            phoneEncrypted: sealedPhone.encrypted,
+            phoneHash: sealedPhone.hash,
+          })
+          .onConflictDoNothing()
+          .returning({ id: schema.sysUsers.id });
+        if (!created) {
+          const conflicts = await tx
+            .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
+            .from(schema.sysUsers)
+            .where(
+              or(
+                eq(schema.sysUsers.username, normalizedUsername),
+                eq(schema.sysUsers.email, normalizedEmail),
+              ),
+            );
+          if (conflicts.some(({ username }) => username === normalizedUsername)) {
+            throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
+          }
+          if (conflicts.some(({ email }) => email === normalizedEmail)) {
+            throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
+          }
+          throw DomainError.conflict("errors.duplicateResource");
         }
 
         if (validRoleIds.length > 0) {
-          await db.insert(schema.sysUserRoles).values(
-            validRoleIds.map((roleId) => ({
-              userId: created.user.id,
-              roleId,
-            })),
-          );
+          await tx
+            .insert(schema.sysUserRoles)
+            .values(validRoleIds.map((roleId) => ({ userId, roleId })));
         }
-      } catch (error) {
-        // Compensate if post-createUser phone/role persistence fails so no partial User remains.
-        await db.delete(schema.user).where(eq(schema.user.id, created.user.id));
-        throw error;
-      }
+        invalidate.user(userId);
+      });
 
-      const createdDto = await this.getById(created.user.id, actor);
+      const createdDto = await this.getById(userId, actor);
       recordAuditDiff({ before: null, after: createdDto });
       return createdDto;
     },
@@ -399,24 +397,36 @@ export function createUserService(
         throw DomainError.badRequest("errors.disableSelf");
       }
 
-      const target = await assertTargetUserGovernable(input.id, actor);
+      const { target, revoked } = await authzService.withTransaction(async (tx, invalidate) => {
+        const target = await assertTargetUserGovernable(input.id, actor, {
+          source: tx,
+          lockForUpdate: true,
+        });
 
-      if (input.banned) {
-        await sessionGovernance.banUser({
-          headers: input.headers,
-          userId: target.id,
-          banReason: input.banReason,
-        });
-      } else {
-        await sessionGovernance.unbanUser({
-          headers: input.headers,
-          userId: target.id,
-        });
-      }
+        let revoked: Awaited<ReturnType<SessionGovernanceService["banUser"]>> = [];
+        if (input.banned) {
+          revoked = await sessionGovernance.banUser(tx, {
+            userId: target.id,
+            banReason: input.banReason,
+          });
+        } else {
+          await sessionGovernance.unbanUser(tx, target.id);
+        }
+        invalidate.user(target.id);
+        return { target, revoked };
+      });
 
       const updated = await this.getById(target.id, actor);
       recordAuditDiff({ before: target, after: updated });
-      await authzService.invalidateUser(target.id);
+      await sessionGovernance.publishSessionRevocations(revoked, {
+        reason: SESSION_REVOKE_REASONS.USER_BANNED,
+        copy: input.banReason
+          ? {
+              messageKey: "sessionRevocation.bannedWithReason",
+              messageParams: { reason: input.banReason },
+            }
+          : { messageKey: "sessionRevocation.banned" },
+      });
       return updated;
     },
 
@@ -424,38 +434,45 @@ export function createUserService(
       input: ResetPasswordInput,
       actor: AuthzSnapshot,
     ): Promise<{ success: true }> {
-      const target = await verifyTargetUserGovernable(db, input.id, actor);
-
-      await sessionGovernance.setUserPassword({
-        headers: input.headers,
-        userId: target.id,
-        newPassword: input.newPassword,
+      const passwordHash = await hashPassword(input.newPassword);
+      const { target, revoked } = await db.transaction(async (tx) => {
+        const { raw: target } = await assertTargetUserGovernableWithRaw(input.id, actor, {
+          source: tx,
+          lockForUpdate: true,
+        });
+        const revoked = await sessionGovernance.setUserPassword(tx, {
+          userId: target.id,
+          passwordHash,
+        });
+        return { target, revoked };
       });
 
       recordAuditDiff({
         before: { id: target.id, username: target.username },
         after: { id: target.id, username: target.username, passwordReset: true },
       });
+      await sessionGovernance.publishSessionRevocations(revoked, {
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        copy: { messageKey: "sessionRevocation.passwordReset" },
+      });
       return { success: true };
     },
 
     async impersonate(input: ImpersonateUserRequest, actor: AuthzSnapshot) {
-      if (input.currentImpersonatedBy !== null) {
+      if (input.actorSession.impersonatedBy !== null) {
         throw DomainError.forbidden("errors.alreadyImpersonating");
       }
       if (input.targetId === actor.userId) {
         throw DomainError.badRequest("errors.impersonateSelf");
       }
-      const target = await verifyTargetUserGovernable(db, input.targetId, actor, {
-        isImpersonation: true,
-      });
-      if (target.banned) {
-        throw DomainError.conflict("errors.impersonateDisabled");
-      }
-
       return sessionGovernance.impersonateUser({
-        headers: input.headers,
-        userId: target.id,
+        targetUserId: input.targetId,
+        actor: input.actorSession,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        async authorize(tx) {
+          await verifyTargetUserGovernable(tx, input.targetId, actor, { isImpersonation: true });
+        },
       });
     },
 
@@ -467,8 +484,7 @@ export function createUserService(
         throw DomainError.badRequest("errors.deleteSelf");
       }
 
-      // Lock, verify governance, capture Sessions, and delete User atomically BEFORE touching
-      // Redis secondary storage or SSE so any rollback never revokes a surviving User's Sessions.
+      // PostgreSQL cascades the deletion at commit. Capture the active Session IDs for SSE first.
       const { target, capturedSessions } = await authzService.withTransaction(
         async (tx, invalidate) => {
           const governableTarget = await assertTargetUserGovernable(input.targetId, actor, {
@@ -480,10 +496,6 @@ export function createUserService(
             tx,
             governableTarget.id,
           );
-
-          await tx
-            .delete(schema.sysUserRoles)
-            .where(eq(schema.sysUserRoles.userId, governableTarget.id));
 
           const deletedRows = await tx
             .delete(schema.user)
@@ -502,10 +514,9 @@ export function createUserService(
       );
 
       recordAuditDiff({ before: target, after: null });
-      await sessionGovernance.purgeDeletedUserSessions({
-        headers: input.headers,
-        snapshot: capturedSessions,
+      await sessionGovernance.publishSessionRevocations(capturedSessions, {
         reason: SESSION_REVOKE_REASONS.USER_DELETED,
+        copy: { messageKey: "sessionRevocation.deleted" },
       });
       return { deleted: true, id: target.id };
     },

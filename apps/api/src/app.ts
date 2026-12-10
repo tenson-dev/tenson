@@ -14,6 +14,7 @@ import { resolveFieldCryptoKeyRing } from "./env";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
 import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/i18n";
+import type { MailNotificationAdapter } from "./lib/mail";
 import { captureApiException } from "./lib/observability";
 import {
   type AppBindings,
@@ -53,7 +54,6 @@ import { createServerMonitorRoute } from "./modules/monitor/server/route";
 import { createNoticesRoute } from "./modules/notices/route";
 import { createRolesRoute } from "./modules/roles/route";
 import { createCredentialAuthRoute } from "./modules/sessions/auth-route";
-import type { AuthInstance } from "./modules/sessions/engine";
 import { createSessionsRoute } from "./modules/sessions/route";
 import {
   createStorageRoute,
@@ -67,7 +67,9 @@ export interface AppDeps {
   pool: DbPool;
   db?: Database;
   redis: Redis;
-  auth: AuthInstance;
+  authSecret: string;
+  appUrl: string;
+  mail?: MailNotificationAdapter;
   authzService?: AuthzService;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
@@ -147,7 +149,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const runtime = createApiRuntime({
     db,
     redis: deps.redis,
-    auth: deps.auth,
+    authSecret: deps.authSecret,
+    appUrl: deps.appUrl,
+    mail: deps.mail,
     authzService,
     fieldCryptoKeyRing,
     eventHub: deps.eventHub,

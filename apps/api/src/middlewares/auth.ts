@@ -1,6 +1,4 @@
-import { type Database, schema } from "@workspace/db";
 import { type AuthzSnapshot, ERROR_CODES } from "@workspace/shared";
-import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
@@ -14,13 +12,7 @@ import type { SessionGovernanceService } from "../modules/sessions/service";
 
 export interface AuthMiddlewareOptions {
   sessionGovernance: Pick<SessionGovernanceService, "readSession">;
-  db: Database;
   authzService?: AuthzService;
-  /**
-   * Allow an active Impersonation session to escape via stop-impersonating even if the target
-   * User is disabled. A disabled impersonating operator is ALWAYS rejected.
-   */
-  allowBannedWhenImpersonating?: boolean;
 }
 
 export function requireAuthContext(c: Context<AppBindings>): CurrentSessionDto {
@@ -49,29 +41,20 @@ export const blockImpersonation = createMiddleware<AppBindings>(async (c, next) 
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
   return createMiddleware<AppBindings>(async (c, next) => {
     const { session, setCookies } = await options.sessionGovernance.readSession(c.req.raw.headers);
-    appendSetCookies(c, setCookies);
 
     if (!session) {
       return jsonHttpError(c, 401, ERROR_CODES.UNAUTHORIZED, "errors.unauthorized");
     }
 
-    const { authContext, banned, preferences } = session;
+    const { authContext, banned, operatorBanned, preferences } = session;
     const { impersonatedBy, userId } = authContext;
     applyRequestPreferences(c, { user: preferences, impersonating: Boolean(impersonatedBy) });
 
-    // Defense-in-depth (ADR-0003): verify an impersonating operator has not been disabled.
-    if (impersonatedBy) {
-      const [operatorRow] = await options.db
-        .select({ banned: schema.user.banned })
-        .from(schema.user)
-        .where(eq(schema.user.id, impersonatedBy))
-        .limit(1);
-      if (!operatorRow || operatorRow.banned) {
-        return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.operatorDisabled");
-      }
+    if (operatorBanned) {
+      return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.operatorDisabled");
     }
 
-    if (banned && !(options.allowBannedWhenImpersonating && impersonatedBy)) {
+    if (banned) {
       return jsonHttpError(c, 403, ERROR_CODES.FORBIDDEN, "errors.userDisabled");
     }
 
@@ -84,6 +67,8 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
     }
 
     await next();
+    // A route that issues a replacement Session decides which credential the browser keeps.
+    if (!c.res.headers.has("Set-Cookie")) appendSetCookies(c, setCookies);
     return undefined;
   });
 }
