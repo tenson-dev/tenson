@@ -174,7 +174,7 @@ test.describe("个人中心与账号安全", () => {
     await loginViaUI(page, { username, password: "Recovered123!" });
   });
 
-  test("模拟登录时个人中心显示只读提示并禁用写操作", async ({ page, request }) => {
+  test("模拟登录时个人中心只读，结束模拟后恢复原操作者会话", async ({ page, request }) => {
     const username = `${namespace.prefix}_read`;
     const target = await fixtures.provisionUser({
       username,
@@ -193,7 +193,12 @@ test.describe("个人中心与账号安全", () => {
       username: E2E_CONFIG.adminUsername,
       password: E2E_CONFIG.adminPassword,
     });
-    expect((await page.request.post(`/api/users/${target.id}/impersonate`)).ok()).toBe(true);
+    const operator = await page.request.get("/api/me");
+    await expect(operator).toBeOK();
+    const { sessionId: operatorSessionId } = (await operator.json()) as { sessionId: string };
+    expect(operatorSessionId).toEqual(expect.any(String));
+
+    await expect(await page.request.post(`/api/users/${target.id}/impersonate`)).toBeOK();
 
     await page.goto("/account");
     const readOnly = page.getByText("模拟登录期间只能查看个人资料与安全设置。");
@@ -215,5 +220,18 @@ test.describe("个人中心与账号安全", () => {
     await expect(page.getByRole("button", { name: /退出设备/u })).toBeDisabled();
     await expect(page.getByRole("button", { name: "退出其他全部设备" })).toBeDisabled();
     await expect(readOnly).toBeVisible();
+
+    const stop = page.getByRole("button", { name: "结束模拟", exact: true });
+    await stop.click();
+    await expect(stop).toBeHidden();
+    await expect(readOnly).toBeHidden();
+
+    const restored = await page.request.get("/api/me");
+    await expect(restored).toBeOK();
+    expect(await restored.json()).toMatchObject({
+      username: E2E_CONFIG.adminUsername,
+      sessionId: operatorSessionId,
+      impersonatedBy: null,
+    });
   });
 });
