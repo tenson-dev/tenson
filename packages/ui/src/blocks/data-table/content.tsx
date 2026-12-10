@@ -3,7 +3,7 @@
 import type { RowData } from "@tanstack/react-table";
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
-import { Fragment, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import type { ComponentPropsWithoutRef, CSSProperties, MouseEvent, ReactNode } from "react";
 
 import { useDataTable } from "./context";
@@ -269,6 +269,11 @@ const DataTableVirtualizedBody = <TData extends RowData>({
     overscan,
     useFlushSync: false,
   });
+
+  useEffect(() => {
+    // Measurements from the previous density also cover rows that are currently off screen.
+    virtualizer.measure();
+  }, [estimateRowHeight, virtualizer]);
 
   const virtualItems = virtualizer.getVirtualItems();
 

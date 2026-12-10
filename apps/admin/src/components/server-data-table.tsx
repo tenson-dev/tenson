@@ -1,8 +1,11 @@
+import { useMatch, useRouter } from "@tanstack/react-router";
+import { functionalUpdate } from "@tanstack/react-table";
 import {
   type ColumnPinningState,
   DataTable,
   type DataTableColumnDefList,
   DataTableContent,
+  type DataTableDensity,
   DataTablePagination,
   DataTableSearch,
   DataTableToolbar,
@@ -11,7 +14,10 @@ import {
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
+import type { DashboardSession } from "../lib/auth-bootstrap";
 import type { TableSearchTableState } from "../lib/table-search";
+import { getTableViewPreferenceStorageKey } from "../lib/table-view-preferences";
+import { useTableViewPreferences } from "../lib/use-table-view-preferences";
 import { QueryErrorAlert } from "./query-error-alert";
 
 const EMPTY_ROWS: never[] = [];
@@ -53,6 +59,9 @@ export interface ServerDataTableProps<TData extends object> {
   tableState: TableSearchTableState;
   getRowId?: (row: TData) => string;
   defaultColumnPinning?: ColumnPinningState;
+  defaultDensity?: DataTableDensity;
+  preferenceKey?: string;
+  persistPreferences?: boolean;
   enableSorting?: boolean;
   /** Replaces the default search + filters + view options toolbar when full custom control is needed. */
   toolbar?: ReactNode;
@@ -71,7 +80,42 @@ export interface ServerDataTableProps<TData extends object> {
  * - Mandatory `<QueryErrorAlert>` rendering on query failure
  * - Strict `manualFiltering`, `manualPagination`, `manualSorting`, and `enableMultiSort={false}`
  */
-export function ServerDataTable<TData extends object>({
+export function ServerDataTable<TData extends object>(props: ServerDataTableProps<TData>) {
+  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
+  return router ? <RoutedServerDataTable {...props} /> : renderTableForScope(props, "/");
+}
+
+function RoutedServerDataTable<TData extends object>(props: ServerDataTableProps<TData>) {
+  const pathname = useMatch({
+    strict: false,
+    select: (match) => match.pathname,
+  });
+  const session = useMatch({
+    from: "/_dashboard",
+    select: (match) => match.context.session,
+    shouldThrow: false,
+  });
+  return renderTableForScope(props, pathname, session);
+}
+
+function renderTableForScope<TData extends object>(
+  props: ServerDataTableProps<TData>,
+  pathname: string,
+  session?: DashboardSession,
+) {
+  const tableKey = props.preferenceKey ?? pathname;
+  const storageKey = getTableViewPreferenceStorageKey(tableKey, session, props.persistPreferences);
+  // Discard the previous view before reading another User, table, or Impersonation scope.
+  const scopeKey = JSON.stringify([
+    storageKey,
+    tableKey,
+    session?.userId,
+    session?.impersonatedBy != null ? session.sessionId : null,
+  ]);
+  return <ServerDataTableView {...props} key={scopeKey} storageKey={storageKey} />;
+}
+
+function ServerDataTableView<TData extends object>({
   columns,
   data,
   total,
@@ -82,6 +126,8 @@ export function ServerDataTable<TData extends object>({
   tableState,
   getRowId,
   defaultColumnPinning,
+  defaultDensity = "default",
+  storageKey,
   enableSorting = true,
   toolbar,
   searchPlaceholder,
@@ -91,17 +137,25 @@ export function ServerDataTable<TData extends object>({
   showViewOptions = true,
   pageSizeOptions,
   className,
-}: ServerDataTableProps<TData>) {
+}: ServerDataTableProps<TData> & { storageKey: string | null }) {
   const rows = (data ?? EMPTY_ROWS) as TData[];
+  const { preferences, resetPreferences, updatePreferences } = useTableViewPreferences(
+    storageKey,
+    columns,
+    defaultDensity,
+  );
 
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
       {isError ? <QueryErrorAlert message={errorMessage} onRetry={onRetry} /> : null}
 
       <DataTable
+        columnVisibility={preferences.columnVisibility}
         columns={columns}
         data={rows}
         defaultColumnPinning={defaultColumnPinning}
+        defaultDensity={defaultDensity}
+        density={preferences.density}
         enableMultiSort={false}
         enablePagination
         enableSorting={enableSorting}
@@ -110,6 +164,16 @@ export function ServerDataTable<TData extends object>({
         manualFiltering
         manualPagination
         manualSorting
+        onColumnVisibilityChange={(updater) => {
+          updatePreferences((current) => ({
+            ...current,
+            columnVisibility: functionalUpdate(updater, current.columnVisibility),
+          }));
+        }}
+        onDensityChange={(density) => {
+          updatePreferences((current) => ({ ...current, density }));
+        }}
+        onResetView={resetPreferences}
         rowCount={total ?? 0}
         {...tableState}
       >

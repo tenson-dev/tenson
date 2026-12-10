@@ -16,7 +16,7 @@ import type {
   TableState,
 } from "@tanstack/react-table";
 import { cn } from "cn";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { DataTableContent } from "./data-table/content";
@@ -142,7 +142,8 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     bordered = false,
     children,
     className,
-    density = "default",
+    defaultDensity = "default",
+    density: controlledDensity,
     empty,
     enableColumnResizing = false,
     enablePagination = false,
@@ -152,6 +153,8 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     loading = false,
     locale = "zh",
     maxHeight,
+    onDensityChange,
+    onResetView,
     onRowClick,
     overscan = DEFAULT_OVERSCAN,
     pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
@@ -223,11 +226,31 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     [locale, labelOverrides],
   );
 
+  const [internalDensity, setInternalDensity] = useState(defaultDensity);
+  const density = controlledDensity ?? internalDensity;
+  const setDensity = useCallback(
+    (next: DataTableDensity) => {
+      if (controlledDensity === undefined) {
+        setInternalDensity(next);
+      }
+      onDensityChange?.(next);
+    },
+    [controlledDensity, onDensityChange],
+  );
+  const resetView = useCallback(() => {
+    table.resetColumnVisibility();
+    table.resetColumnPinning();
+    table.resetColumnSizing();
+    setDensity(defaultDensity);
+    onResetView?.();
+  }, [defaultDensity, onResetView, setDensity, table]);
+
   const resolvedEstimateRowHeight = estimateRowHeight ?? DENSITY_ROW_HEIGHT_MAP[density];
 
   const contextValue = useMemo(
     () => ({
       bordered,
+      defaultDensity,
       density,
       empty,
       enableColumnResizing,
@@ -241,6 +264,8 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
       overscan,
       pageSizeOptions,
       renderSubComponent,
+      resetView,
+      setDensity,
       stickyHeader,
       striped,
       table,
@@ -248,6 +273,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     }),
     [
       bordered,
+      defaultDensity,
       density,
       empty,
       enableColumnResizing,
@@ -261,6 +287,8 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
       overscan,
       pageSizeOptions,
       renderSubComponent,
+      resetView,
+      setDensity,
       stickyHeader,
       striped,
       table,
@@ -602,6 +630,7 @@ export {
   createDataTableColumnHelper,
   dataTableFeatures,
   filterFn_inArray,
+  isDataTableToolColumn,
 } from "./data-table/features";
 export type {
   DataTableCell,

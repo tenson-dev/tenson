@@ -54,6 +54,9 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
    * @default "default"
    */
   density?: DataTableDensity;
+  defaultDensity?: DataTableDensity;
+  onDensityChange?: (density: DataTableDensity) => void;
+  onResetView?: () => void;
   /**
    * Applies alternating subtle background striping to body rows.
    * @default false

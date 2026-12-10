@@ -1,3 +1,4 @@
+import { DataTable } from "@workspace/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -39,6 +40,7 @@ describe("<AdminPage/>, <ServerDataTable/>, and <FormDialog/> SSR contracts", ()
       <ServerDataTable
         columns={[{ accessorKey: "name", header: "名称" }]}
         data={[{ name: "演示项" }]}
+        defaultDensity="compact"
         errorMessage="加载测试数据失败"
         isError={false}
         loading={false}
@@ -51,6 +53,11 @@ describe("<AdminPage/>, <ServerDataTable/>, and <FormDialog/> SSR contracts", ()
 
     expect(loadedHtml).not.toContain('role="alert"');
     expect(loadedHtml).toContain("演示项");
+    expect(loadedHtml).toContain('data-slot="data-table"');
+    expect(loadedHtml).toContain('data-density="compact"');
+    expect(loadedHtml).toContain('aria-haspopup="dialog"');
+    expect(loadedHtml).toContain("视图设置");
+    expect(loadedHtml).not.toContain("data-customized");
   });
 
   it("renders <FormDialog> submit labels and disables buttons while pending", () => {
@@ -73,5 +80,48 @@ describe("<AdminPage/>, <ServerDataTable/>, and <FormDialog/> SSR contracts", ()
     expect(html).toContain("字段内容");
     expect(html).toContain("保存中...");
     expect(html).toContain("disabled");
+  });
+});
+
+describe("<DataTable/> view settings SSR contract", () => {
+  it.each([
+    ["zh", "视图设置"],
+    ["en", "View settings"],
+    ["ja", "表示設定"],
+  ] as const)(
+    "names the view settings trigger in %s even without hideable columns",
+    (locale, label) => {
+      const html = renderToStaticMarkup(
+        <DataTable
+          columns={[{ accessorKey: "name", enableHiding: false }]}
+          data={[{ name: "样例" }]}
+          locale={locale}
+          showViewOptions
+        />,
+      );
+
+      expect(html).toContain('data-density="default"');
+      expect(html).toContain('aria-haspopup="dialog"');
+      expect(html).toContain(label);
+      expect(html).not.toContain("data-customized");
+    },
+  );
+
+  it("renders controlled density and announces when the view differs from defaults", () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        columns={[{ accessorKey: "name" }, { accessorKey: "email" }]}
+        columnVisibility={{ email: false }}
+        data={[{ email: "private@example.test", name: "样例" }]}
+        defaultDensity="compact"
+        density="comfortable"
+        showViewOptions
+      />,
+    );
+
+    expect(html).toContain('data-density="comfortable"');
+    expect(html).toContain('aria-description="已应用自定义视图"');
+    expect(html).toContain("data-customized");
+    expect(html).not.toContain("private@example.test");
   });
 });

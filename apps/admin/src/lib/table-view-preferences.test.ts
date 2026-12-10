@@ -1,0 +1,174 @@
+import {
+  createActionsColumn,
+  createSelectionColumn,
+  type DataTableColumnDefList,
+} from "@workspace/ui/blocks/data-table";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  clearTableViewPreferences,
+  describeTableViewColumns,
+  getTableViewPreferenceStorageKey,
+  readTableViewPreferences,
+  reconcileTableViewPreferences,
+  saveTableViewPreferences,
+  type TableViewPreferences,
+} from "./table-view-preferences";
+
+function createMemoryStorage(): Storage {
+  const entries = new Map<string, string>();
+  return {
+    get length() {
+      return entries.size;
+    },
+    clear: () => entries.clear(),
+    getItem: (key) => entries.get(key) ?? null,
+    key: (index) => [...entries.keys()][index] ?? null,
+    removeItem: (key) => {
+      entries.delete(key);
+    },
+    setItem: (key, value) => {
+      entries.set(key, value);
+    },
+  };
+}
+
+const session = { userId: "user:1", impersonatedBy: null };
+const key = getTableViewPreferenceStorageKey("/system/users", session)!;
+const preferences = {
+  columnVisibility: { name: false },
+  density: "compact",
+} satisfies TableViewPreferences;
+
+describe("table view preference storage", () => {
+  it("remembers a view for the same User and table and clears it on reset", () => {
+    const storage = createMemoryStorage();
+    saveTableViewPreferences(key, preferences, storage);
+
+    expect(JSON.parse(storage.getItem(key)!)).toEqual({ version: 1, ...preferences });
+    expect(readTableViewPreferences(key, storage)).toEqual(preferences);
+    expect(
+      readTableViewPreferences(getTableViewPreferenceStorageKey("/audit", session), storage),
+    ).toBeNull();
+    expect(
+      readTableViewPreferences(
+        getTableViewPreferenceStorageKey("/system/users", { ...session, userId: "user:2" }),
+        storage,
+      ),
+    ).toBeNull();
+    expect(
+      readTableViewPreferences(getTableViewPreferenceStorageKey("/system/users"), storage),
+    ).toBeNull();
+
+    clearTableViewPreferences(key, storage);
+    expect(storage.length).toBe(0);
+  });
+
+  it("keeps anonymous storage independent of any User ID", () => {
+    expect(getTableViewPreferenceStorageKey("users")).not.toBe(
+      getTableViewPreferenceStorageKey("users", { ...session, userId: "anonymous" }),
+    );
+    expect(getTableViewPreferenceStorageKey("one:two", session)).not.toBe(
+      getTableViewPreferenceStorageKey("two", { ...session, userId: "user:1:one" }),
+    );
+  });
+
+  it("performs no storage calls during Impersonation or when explicitly disabled", () => {
+    const storage = createMemoryStorage();
+    saveTableViewPreferences(key, preferences, storage);
+    const get = vi.spyOn(storage, "getItem");
+    const save = vi.spyOn(storage, "setItem");
+    const clear = vi.spyOn(storage, "removeItem");
+    const memoryOnlyScopes = [
+      getTableViewPreferenceStorageKey("/system/users", { ...session, impersonatedBy: "actor" }),
+      getTableViewPreferenceStorageKey("/system/users", session, false),
+    ];
+
+    for (const transientKey of memoryOnlyScopes) {
+      expect(readTableViewPreferences(transientKey, storage)).toBeNull();
+      saveTableViewPreferences(transientKey, { ...preferences, density: "comfortable" }, storage);
+      clearTableViewPreferences(transientKey, storage);
+    }
+
+    expect(get).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+    expect(readTableViewPreferences(key, storage)).toEqual(preferences);
+  });
+
+  it.each([
+    "{",
+    "null",
+    '{"version":2,"density":"default","columnVisibility":{}}',
+    '{"version":1,"density":"small","columnVisibility":{}}',
+    '{"version":1,"density":"default","columnVisibility":{"name":0}}',
+    '{"version":1,"density":"default","columnVisibility":[]}',
+    '{"version":1,"density":"default","columnVisibility":{},"pageIndex":2}',
+  ])("ignores invalid cache data %s", (raw) => {
+    const storage = createMemoryStorage();
+    storage.setItem(key, raw);
+
+    expect(readTableViewPreferences(key, storage)).toBeNull();
+  });
+
+  it("treats storage API errors as a memory-only view", () => {
+    const blocked = () => {
+      throw new DOMException("Storage unavailable", "SecurityError");
+    };
+    const storage = { getItem: blocked, removeItem: blocked, setItem: blocked };
+    expect(readTableViewPreferences(key, storage)).toBeNull();
+    expect(() => saveTableViewPreferences(key, preferences, storage)).not.toThrow();
+    expect(() => clearTableViewPreferences(key, storage)).not.toThrow();
+
+    vi.stubGlobal("window", Object.defineProperty({}, "localStorage", { get: blocked }));
+    try {
+      expect(readTableViewPreferences(key)).toBeNull();
+      expect(() => saveTableViewPreferences(key, preferences)).not.toThrow();
+      expect(() => clearTableViewPreferences(key)).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("column visibility reconciliation", () => {
+  interface Row {
+    name: string;
+    profile: { email: string };
+  }
+
+  const columns: DataTableColumnDefList<Row> = [
+    createSelectionColumn({ id: "choose" }),
+    { accessorKey: "name", enableHiding: false },
+    { columns: [{ accessorKey: "profile.email" }], header: "Profile" },
+    createActionsColumn({ actions: [], enableHiding: true, id: "manage" }),
+  ];
+
+  it("drops unknown column IDs and protects tools and non-hideable columns", () => {
+    const stored = {
+      ...preferences,
+      columnVisibility: {
+        choose: false,
+        manage: false,
+        name: false,
+        outdated: false,
+        profile_email: false,
+      },
+    };
+    expect(reconcileTableViewPreferences(stored, describeTableViewColumns(columns))).toEqual({
+      ...preferences,
+      columnVisibility: { profile_email: false },
+    });
+  });
+
+  it("restores default visibility when only tools would remain visible", () => {
+    const singleDataColumn: DataTableColumnDefList<Row> = [
+      createSelectionColumn(),
+      { accessorKey: "name" },
+      createActionsColumn({ actions: [] }),
+    ];
+    expect(
+      reconcileTableViewPreferences(preferences, describeTableViewColumns(singleDataColumn)),
+    ).toEqual({ ...preferences, columnVisibility: {} });
+  });
+});

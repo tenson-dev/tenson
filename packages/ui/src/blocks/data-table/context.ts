@@ -11,6 +11,9 @@ import type { DataTableDensity } from "./types";
 export interface DataTableContextValue<TData extends RowData = RowData> {
   table: DataTableInstance<TData>;
   density: DataTableDensity;
+  defaultDensity: DataTableDensity;
+  setDensity: (density: DataTableDensity) => void;
+  resetView: () => void;
   striped: boolean;
   bordered: boolean;
   stickyHeader: boolean;
