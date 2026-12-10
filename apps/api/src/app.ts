@@ -30,7 +30,6 @@ import { createAuthConfigRoute, type PublicCaptchaConfig } from "./modules/auth-
 import { createAuthzRoute } from "./modules/authz/route";
 import { type AuthzService, createAuthzService } from "./modules/authz/service";
 import { createConfigsRoute } from "./modules/configs/route";
-import type { ConfigRuntimeReader } from "./modules/configs/service";
 import { createDepartmentsRoute } from "./modules/departments/route";
 import { createDictionariesRoute } from "./modules/dictionaries/route";
 import type { RealtimeEventHub } from "./modules/events/hub";
@@ -87,7 +86,6 @@ export interface AppDeps {
   defaultTimezone?: string;
   objectStorage?: ObjectStorageClient;
   fileStorage?: FileStorageService;
-  configReader?: ConfigRuntimeReader;
   logger?: Logger;
   isDraining?: () => boolean;
 }
@@ -162,7 +160,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     syncExportMaxRows: deps.syncExportMaxRows,
     objectStorage: deps.objectStorage,
     fileStorage: deps.fileStorage,
-    configReader: deps.configReader,
     rateLimit: deps.rateLimit,
   });
 
@@ -329,7 +326,7 @@ export function createOpenApiDocument() {
     syncExportMaxRows: DEFAULT_SYNC_EXPORT_MAX_ROWS,
     objectStorage: createUnconfiguredObjectStorageClient(),
     fileStorage: undefined as unknown as FileStorageService,
-    configReader: undefined as unknown as ConfigRuntimeReader,
+    configValues: undefined as unknown as ApiRuntime["configValues"],
     publicRateLimit: skipRateLimit,
     publicSensitiveRateLimit: skipRateLimit,
     loginRateLimit: skipRateLimit,

@@ -1,26 +1,21 @@
 import { type Database, schema } from "@workspace/db";
-import {
-  DEFAULT_EXPORT_RETENTION_DAYS,
-  EXPORT_JOB_STATUSES,
-  EXPORT_RETENTION_CONFIG_KEY,
-} from "@workspace/shared";
+import { EXPORT_JOB_STATUSES } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { and, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
 
-import {
-  type ConfigRuntimeReader,
-  type ConfigValueSource,
-  createConfigRuntimeReader,
-} from "../configs/service";
+import { createApiTranslator } from "../../lib/i18n";
+import type { ConfigRuntimeReader, ConfigValueSource } from "../configs/values";
 import type { FileStorageService } from "../storage";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-export type RetentionDaysSource = ConfigValueSource;
-
 export interface CleanupExpiredExportsInput {
   readonly db: Database;
   readonly fileStorage: FileStorageService;
-  readonly configReader?: ConfigRuntimeReader;
+  readonly configReader: ConfigRuntimeReader;
+  readonly locale: Locale;
+  readonly signal: AbortSignal;
+  readonly registerTimeoutSummary: (formatProgress: () => string) => void;
   readonly retentionDaysOverride?: number;
   readonly dryRun?: boolean;
   readonly now?: Date;
@@ -28,7 +23,7 @@ export interface CleanupExpiredExportsInput {
 
 export interface CleanupExpiredExportsResult {
   readonly retentionDays: number;
-  readonly retentionSource: RetentionDaysSource;
+  readonly retentionSource: ConfigValueSource;
   readonly dryRun: boolean;
   readonly scannedExportJobCount: number;
   readonly scannedFileCount: number;
@@ -52,14 +47,20 @@ export async function executeExpiredExportsCleanup(
 ): Promise<CleanupExpiredExportsResult> {
   const now = input.now ?? new Date();
   const dryRun = Boolean(input.dryRun);
-  const configReader = input.configReader ?? createConfigRuntimeReader({ db: input.db });
-  const { value: retentionDays, source: retentionSource } = await configReader.getInt({
-    key: EXPORT_RETENTION_CONFIG_KEY,
-    defaultValue: DEFAULT_EXPORT_RETENTION_DAYS,
-    min: 1,
-    max: 365,
-    override: input.retentionDaysOverride,
-  });
+  const t = createApiTranslator(input.locale);
+  const { signal } = input;
+  const counts = {
+    scannedExportJobCount: 0,
+    scannedFileCount: 0,
+    deletedObjectCount: 0,
+    updatedExportJobCount: 0,
+    updatedFileCount: 0,
+  };
+  input.registerTimeoutSummary(() => t("jobLogs.exportCleanup.timeoutProgress", counts));
+  signal.throwIfAborted();
+  const { value: retentionDays, source: retentionSource } =
+    await input.configReader.getExportRetention(input.retentionDaysOverride);
+  signal.throwIfAborted();
 
   const exportCutoff = new Date(now.getTime() - retentionDays * MS_PER_DAY);
 
@@ -80,6 +81,8 @@ export async function executeExpiredExportsCleanup(
       ),
     );
 
+  counts.scannedExportJobCount = expiredExportJobs.length;
+  signal.throwIfAborted();
   const expiredExportJobIds = expiredExportJobs.map((job) => job.id);
   const linkedFileIds = Array.from(
     new Set(
@@ -90,30 +93,19 @@ export async function executeExpiredExportsCleanup(
   );
 
   // 2. Delegate expired sys_files scanning, object deletion, and CLEANED transitions to fileStorage
-  const filePurge = await input.fileStorage.purgeExpiredFiles({
+  await input.fileStorage.purgeExpiredFiles({
     now,
     exportCutoff,
     linkedFileIds,
     dryRun,
+    signal,
+    onProgress: (progress) => {
+      Object.assign(counts, progress);
+    },
   });
+  signal.throwIfAborted();
 
-  if (dryRun) {
-    const summary = `[dryRun] 过期清理试运行完成（保留期 ${retentionDays} 天，来源=${retentionSource}）：扫描到过期导出任务 ${expiredExportJobIds.length} 条、待清理文件对象 ${filePurge.scannedFileCount} 个（未删除对象或修改状态）`;
-    return {
-      retentionDays,
-      retentionSource,
-      dryRun: true,
-      scannedExportJobCount: expiredExportJobIds.length,
-      scannedFileCount: filePurge.scannedFileCount,
-      deletedObjectCount: 0,
-      updatedExportJobCount: 0,
-      updatedFileCount: 0,
-      summary,
-    };
-  }
-
-  let updatedExportJobCount = 0;
-  if (expiredExportJobIds.length > 0) {
+  if (!dryRun && expiredExportJobIds.length > 0) {
     const updatedJobs = await input.db
       .update(schema.sysExportJobs)
       .set({ status: EXPORT_JOB_STATUSES.EXPIRED })
@@ -124,20 +116,14 @@ export async function executeExpiredExportsCleanup(
         ),
       )
       .returning({ id: schema.sysExportJobs.id });
-    updatedExportJobCount = updatedJobs.length;
+    counts.updatedExportJobCount = updatedJobs.length;
   }
 
-  const summary = `过期导出与临时文件清理完成（保留期 ${retentionDays} 天，来源=${retentionSource}，dryRun=false）：扫描导出任务 ${expiredExportJobIds.length} 条、扫描文件 ${filePurge.scannedFileCount} 个、删除存储对象 ${filePurge.deletedObjectCount} 个、标记任务过期 ${updatedExportJobCount} 条、标记文件已清理 ${filePurge.updatedFileCount} 条`;
-
-  return {
-    retentionDays,
-    retentionSource,
-    dryRun: false,
-    scannedExportJobCount: expiredExportJobIds.length,
-    scannedFileCount: filePurge.scannedFileCount,
-    deletedObjectCount: filePurge.deletedObjectCount,
-    updatedExportJobCount,
-    updatedFileCount: filePurge.updatedFileCount,
-    summary,
-  };
+  signal.throwIfAborted();
+  const summary = t(dryRun ? "jobLogs.exportCleanup.preview" : "jobLogs.exportCleanup.completed", {
+    ...counts,
+    days: retentionDays,
+    source: retentionSource,
+  });
+  return { retentionDays, retentionSource, dryRun, ...counts, summary };
 }

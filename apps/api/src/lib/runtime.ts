@@ -13,7 +13,6 @@ import {
   type RateLimitTier,
 } from "../middlewares/rate-limit";
 import type { AuthzService } from "../modules/authz/service";
-import type { ConfigRuntimeReader } from "../modules/configs/service";
 import type { RealtimeEventHub } from "../modules/events/hub";
 import type { ExportDefinitionRegistry, ExportsModule } from "../modules/exports";
 import type { JobsModule } from "../modules/jobs";
@@ -107,7 +106,6 @@ export function createApiRuntime(deps: {
   syncExportMaxRows?: number;
   objectStorage?: ObjectStorageClient;
   fileStorage?: FileStorageService;
-  configReader?: ConfigRuntimeReader;
   rateLimit?: ApiRateLimitConfig;
 }): ApiRuntime {
   const rateLimitFactory = createRateLimitFactory({
@@ -129,7 +127,6 @@ export function createApiRuntime(deps: {
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     objectStorage: deps.objectStorage,
     fileStorage: deps.fileStorage,
-    configReader: deps.configReader,
     eventHub: deps.eventHub,
     jobHandlerRegistry: deps.jobHandlerRegistry,
     exportRegistry: deps.exportRegistry,

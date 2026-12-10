@@ -1,5 +1,6 @@
 import {
   type Database,
+  DEPT_TREE_ADVISORY_LOCK_KEY,
   isDeptInDataScope,
   isSubtreeInDataScope,
   schema,
@@ -10,7 +11,11 @@ import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { type AuthzService, findUserIdsBoundToDeptCustomRoles } from "../authz/service";
+import {
+  type AuthzService,
+  type DatabaseTransaction,
+  findUserIdsBoundToDeptCustomRoles,
+} from "../authz/service";
 import type { DepartmentItemDto } from "./schema";
 
 function toDepartmentDto(row: schema.DepartmentRow): DepartmentItemDto {
@@ -50,6 +55,10 @@ export interface MoveDepartmentInput {
   targetParentId: number;
 }
 
+function lockDepartmentTree(tx: DatabaseTransaction) {
+  return tx.execute(sql`SELECT pg_advisory_xact_lock(${DEPT_TREE_ADVISORY_LOCK_KEY})`);
+}
+
 export function createDepartmentService(db: Database, authzService: AuthzService) {
   return {
     async list(input: ListDepartmentsInput = {}): Promise<DepartmentItemDto[]> {
@@ -71,55 +80,53 @@ export function createDepartmentService(db: Database, authzService: AuthzService
     },
 
     async create(input: CreateDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
-      const created = await authzService.withTransaction(
-        async (tx) => {
-          const [parent] = await tx
-            .select()
-            .from(schema.sysDepartments)
-            .where(eq(schema.sysDepartments.id, input.parentId))
-            .limit(1);
+      const created = await db.transaction(async (tx) => {
+        await lockDepartmentTree(tx);
+        const [parent] = await tx
+          .select()
+          .from(schema.sysDepartments)
+          .where(eq(schema.sysDepartments.id, input.parentId))
+          .limit(1);
 
-          if (!parent) {
-            throw DomainError.notFound("errors.parentDepartmentNotFound");
-          }
+        if (!parent) {
+          throw DomainError.notFound("errors.parentDepartmentNotFound");
+        }
 
-          if (!isSubtreeInDataScope(actor, parent.path)) {
-            throw DomainError.forbidden("errors.parentOutsideDataScope");
-          }
+        if (!isSubtreeInDataScope(actor, parent.path)) {
+          throw DomainError.forbidden("errors.parentOutsideDataScope");
+        }
 
-          if (parent.status === "disabled") {
-            throw DomainError.badRequest("errors.disabledDepartmentChild");
-          }
+        if (parent.status === "disabled") {
+          throw DomainError.badRequest("errors.disabledDepartmentChild");
+        }
 
-          const [inserted] = await tx
-            .insert(schema.sysDepartments)
-            .values({
-              parentId: parent.id,
-              name: input.name,
-              path: "0",
-              sortOrder: input.sortOrder,
-              status: input.status,
-            })
-            .returning();
+        const [inserted] = await tx
+          .insert(schema.sysDepartments)
+          .values({
+            parentId: parent.id,
+            name: input.name,
+            path: "0",
+            sortOrder: input.sortOrder,
+            status: input.status,
+          })
+          .returning();
 
-          if (!inserted) {
-            throw new Error("Failed to insert department");
-          }
+        if (!inserted) {
+          throw new Error("Failed to insert department");
+        }
 
-          const [updated] = await tx
-            .update(schema.sysDepartments)
-            .set({ path: `${parent.path}.${inserted.id}` })
-            .where(eq(schema.sysDepartments.id, inserted.id))
-            .returning();
+        const [updated] = await tx
+          .update(schema.sysDepartments)
+          .set({ path: `${parent.path}.${inserted.id}` })
+          .where(eq(schema.sysDepartments.id, inserted.id))
+          .returning();
 
-          if (!updated) {
-            throw new Error("Failed to set department ltree path");
-          }
+        if (!updated) {
+          throw new Error("Failed to set department ltree path");
+        }
 
-          return updated;
-        },
-        { lockDeptTree: true },
-      );
+        return updated;
+      });
 
       const dto = toDepartmentDto(created);
       recordAuditDiff({ before: null, after: dto });
@@ -127,9 +134,9 @@ export function createDepartmentService(db: Database, authzService: AuthzService
     },
 
     async update(input: UpdateDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {
-      let beforeSnapshot: DepartmentItemDto | null = null;
-      const updated = await authzService.withTransaction(
+      const { after } = await authzService.withTransaction(
         async (tx, invalidate) => {
+          await lockDepartmentTree(tx);
           const [existing] = await tx
             .select()
             .from(schema.sysDepartments)
@@ -149,7 +156,7 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.conflict("errors.disableRootDepartment");
           }
 
-          beforeSnapshot = toDepartmentDto(existing);
+          const before = toDepartmentDto(existing);
 
           const [saved] = await tx
             .update(schema.sysDepartments)
@@ -167,17 +174,14 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           }
 
           if (input.name !== undefined && input.name !== existing.name) {
-            invalidate.deptSubtree(saved.path);
+            await invalidate.deptSubtree(saved.path);
           }
 
-          return saved;
+          return { before, after: toDepartmentDto(saved) };
         },
-        { lockDeptTree: true },
+        { audit: (diff) => diff },
       );
-
-      const dto = toDepartmentDto(updated);
-      recordAuditDiff({ before: beforeSnapshot, after: dto });
-      return dto;
+      return after;
     },
 
     /**
@@ -191,10 +195,9 @@ export function createDepartmentService(db: Database, authzService: AuthzService
         throw DomainError.conflict("errors.departmentMoveToSelf");
       }
 
-      let beforeSnapshot: DepartmentItemDto | null = null;
-
-      const movedDept = await authzService.withTransaction(
+      const { after } = await authzService.withTransaction(
         async (tx, invalidate) => {
+          await lockDepartmentTree(tx);
           const lockIds = [input.id, input.targetParentId].sort((a, b) => a - b);
           const lockedRows = await tx
             .select()
@@ -227,10 +230,10 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.badRequest("errors.departmentMoveToDisabled");
           }
 
-          beforeSnapshot = toDepartmentDto(dept);
+          const before = toDepartmentDto(dept);
 
           if (dept.parentId === targetParent.id) {
-            return dept;
+            return { before, after: before };
           }
 
           // Cycle prevention: reject if targetParent is inside dept's subtree (targetParent.path <@ dept.path)
@@ -240,6 +243,8 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           if (cycleCheck.rows[0]?.is_descendant) {
             throw DomainError.conflict("errors.departmentMoveToSelfOrDescendant");
           }
+
+          await invalidate.deptSubtree(dept.path);
 
           // Single-statement atomic subtree path splice
           await tx.execute(
@@ -263,22 +268,17 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw new Error("Moved department not found after update");
           }
 
-          invalidate.deptSubtree(refreshed.path);
-          return refreshed;
+          return { before, after: toDepartmentDto(refreshed) };
         },
-        { lockDeptTree: true },
+        { audit: (diff) => diff },
       );
-
-      const dto = toDepartmentDto(movedDept);
-      recordAuditDiff({ before: beforeSnapshot, after: dto });
-      return dto;
+      return after;
     },
 
     async remove(id: number, actor: AuthzSnapshot): Promise<{ deleted: true; id: number }> {
-      let beforeSnapshot: DepartmentItemDto | null = null;
-
       await authzService.withTransaction(
         async (tx, invalidate) => {
+          await lockDepartmentTree(tx);
           const [dept] = await tx
             .select()
             .from(schema.sysDepartments)
@@ -318,18 +318,18 @@ export function createDepartmentService(db: Database, authzService: AuthzService
             throw DomainError.conflict("errors.departmentHasUsers");
           }
 
-          beforeSnapshot = toDepartmentDto(dept);
+          const before = toDepartmentDto(dept);
 
           // Capture Users holding CUSTOM Roles referencing this Department BEFORE ON DELETE CASCADE fires
           const customScopeUserIds = await findUserIdsBoundToDeptCustomRoles(tx, id);
 
           await tx.delete(schema.sysDepartments).where(eq(schema.sysDepartments.id, id));
           invalidate.users(customScopeUserIds);
+          return before;
         },
-        { lockDeptTree: true },
+        { audit: (before) => ({ before, after: null }) },
       );
 
-      recordAuditDiff({ before: beforeSnapshot, after: null });
       return { deleted: true, id };
     },
   };

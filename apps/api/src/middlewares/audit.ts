@@ -47,6 +47,7 @@ export interface AuditRouteOptions {
 
 interface AuditDiffBox {
   current: AuditDiffCapture | undefined;
+  persist?: (statusCode: number) => Promise<void>;
 }
 
 const auditDiffStorage = new AsyncLocalStorage<AuditDiffBox>();
@@ -95,6 +96,12 @@ export function recordAuditDiff(diff: AuditDiffCapture): void {
   const box = auditDiffStorage.getStore();
   if (!box) return;
   box.current = mergeAuditDiff(box.current, diff);
+}
+
+/** Persists the committed change before Redis invalidation or SSE can fail. */
+export async function recordCommittedAuditDiff(diff: AuditDiffCapture, statusCode = 200) {
+  recordAuditDiff(diff);
+  await auditDiffStorage.getStore()?.persist?.(statusCode);
 }
 
 /**
@@ -207,18 +214,11 @@ export function createAuditMiddlewareFactory(
       const rawRequestBody = await safelyCaptureRequestBody(c);
       const diffBox: AuditDiffBox = { current: undefined };
 
-      let caughtError: unknown;
-      try {
-        await auditDiffStorage.run(diffBox, () => next());
-      } catch (error) {
-        caughtError = error;
-        throw error;
-      } finally {
+      let persisted = false;
+      const persist = async (statusCode: number) => {
+        if (persisted) return;
+        persisted = true;
         const durationMs = Math.max(0, Date.now() - startedAt);
-        const statusCode =
-          caughtError !== undefined
-            ? resolveHttpError(caughtError, getRequestPreferences(c).locale).status
-            : (c.res?.status ?? 200);
         const actor = actorBefore ?? c.get("auth");
         const diff = diffBox.current;
         const ip = normalizePgInet(resolveRequestClientIp(c));
@@ -270,6 +270,21 @@ export function createAuditMiddlewareFactory(
             "[audit-log] Failed to persist audit record",
           );
         }
+      };
+      diffBox.persist = persist;
+
+      let caughtError: unknown;
+      try {
+        await auditDiffStorage.run(diffBox, () => next());
+      } catch (error) {
+        caughtError = error;
+        throw error;
+      } finally {
+        await persist(
+          caughtError !== undefined
+            ? resolveHttpError(caughtError, getRequestPreferences(c).locale).status
+            : (c.res?.status ?? 200),
+        );
       }
     });
 }

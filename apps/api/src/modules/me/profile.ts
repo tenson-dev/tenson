@@ -3,21 +3,16 @@ import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import { loadAssignedRoles, loadUserRecord } from "../authz/service";
 import { createUserQueryRepo } from "../users/query";
 
 export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCryptoKeyRing) {
-  const { findRawUserById, hydrateUsers, phoneField } = createUserQueryRepo(db, fieldCryptoKeyRing);
-
-  function requireUser<T>(user: T | null | undefined): T {
-    if (!user) throw DomainError.notFound("errors.userNotFound");
-    return user;
-  }
+  const { toUserDto, phoneField } = createUserQueryRepo(db, fieldCryptoKeyRing);
 
   return {
     async get(userId: string) {
-      const raw = requireUser(await findRawUserById(userId));
-      const [user] = await hydrateUsers([raw]);
-      const profile = requireUser(user);
+      const raw = await loadUserRecord(db, userId);
+      const profile = toUserDto(raw, await loadAssignedRoles(db, [userId]));
 
       return {
         username: profile.username,
@@ -37,7 +32,7 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
     async update(userId: string, input: { name?: string; phone?: string | null }) {
       const sealed = input.phone === undefined ? undefined : phoneField.seal(input.phone);
       const diff = await db.transaction(async (tx) => {
-        const before = requireUser(await findRawUserById(userId, tx, { lockForUpdate: true }));
+        const before = await loadUserRecord(tx, userId, { lock: true });
         const [after] = await tx
           .update(schema.sysUsers)
           .set({
@@ -56,7 +51,8 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
           name: user.name,
           phoneMasked: phoneField.maskFromCiphertext(user.phoneEncrypted, { userId }),
         });
-        return { before: snapshot(before), after: snapshot(requireUser(after)) };
+        if (!after) throw DomainError.notFound("errors.userNotFound");
+        return { before: snapshot(before), after: snapshot(after) };
       });
       recordAuditDiff(diff);
     },

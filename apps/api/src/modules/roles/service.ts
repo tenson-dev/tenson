@@ -1,10 +1,4 @@
-import {
-  assertNotSuperAdminRole,
-  type Database,
-  type DbSelectable,
-  schema,
-  toContainsLikePattern,
-} from "@workspace/db";
+import { type Database, type DbSelectable, schema, toContainsLikePattern } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 
@@ -44,6 +38,38 @@ export interface UpdateRoleInput {
   customDeptIds?: number[];
 }
 
+function toRoleDto(
+  role: schema.RoleRow,
+  permissionCodes: readonly string[],
+  customDeptIds: readonly number[],
+  userCount: number,
+): RoleItemDto {
+  return {
+    id: role.id,
+    code: role.code,
+    name: role.name,
+    dataScope: role.dataScope,
+    status: role.status,
+    permissionCodes: permissionCodes.toSorted(),
+    customDeptIds: customDeptIds.toSorted((a, b) => a - b),
+    userCount,
+    createdAt: role.createdAt.toISOString(),
+    updatedAt: role.updatedAt.toISOString(),
+  };
+}
+
+function roleAuditSnapshot({
+  id,
+  code,
+  name,
+  dataScope,
+  status,
+  permissionCodes,
+  customDeptIds,
+}: RoleItemDto) {
+  return { id, code, name, dataScope, status, permissionCodes, customDeptIds };
+}
+
 export function createRoleService(db: Database, authzService: AuthzService) {
   async function hydrateRoles(roleRows: schema.RoleRow[]): Promise<RoleItemDto[]> {
     if (roleRows.length === 0) return [];
@@ -68,18 +94,12 @@ export function createRoleService(db: Database, authzService: AuthzService) {
 
     return roleRows.map((role) => {
       const detail = bindingsByRole.get(role.id);
-      return {
-        id: role.id,
-        code: role.code,
-        name: role.name,
-        dataScope: role.dataScope,
-        status: role.status,
-        permissionCodes: (detail?.permissionCodes ?? []).toSorted(),
-        customDeptIds: (detail?.customDeptIds ?? []).toSorted((a, b) => a - b),
-        userCount: userCountByRole.get(role.id) ?? 0,
-        createdAt: role.createdAt.toISOString(),
-        updatedAt: role.updatedAt.toISOString(),
-      };
+      return toRoleDto(
+        role,
+        detail?.permissionCodes ?? [],
+        detail?.customDeptIds ?? [],
+        userCountByRole.get(role.id) ?? 0,
+      );
     });
   }
 
@@ -198,18 +218,18 @@ export function createRoleService(db: Database, authzService: AuthzService) {
 
     async create(input: CreateRoleInput, actor: AuthzSnapshot): Promise<RoleItemDto> {
       const normalizedCode = input.code.trim().toLowerCase();
-      assertNotSuperAdminRole(normalizedCode);
 
       const uniquePermCodes = Array.from(new Set(input.permissionCodes));
       const effectiveCustomDeptIds =
         input.dataScope === DATA_SCOPES.CUSTOM ? Array.from(new Set(input.customDeptIds)) : [];
 
-      const insertedRole = await authzService.withTransaction(async (tx) => {
+      const created = await db.transaction(async (tx) => {
         await assertRoleGovernableByActor(
           tx,
           actor,
           { code: normalizedCode, dataScope: input.dataScope },
           { permissionCodes: uniquePermCodes, customDeptIds: effectiveCustomDeptIds },
+          { changingRole: true },
         );
 
         const [existingCode] = await tx
@@ -256,138 +276,123 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           );
         }
 
-        return role;
+        return toRoleDto(role, uniquePermCodes, validDeptIds, 0);
       });
 
-      const hydrated = await hydrateRoles([insertedRole]);
-      const created = hydrated[0]!;
       recordAuditDiff({ before: null, after: created });
       return created;
     },
 
     async update(input: UpdateRoleInput, actor: AuthzSnapshot): Promise<RoleItemDto> {
-      let beforeSnapshot: Record<string, unknown> | null = null;
+      const { after } = await authzService.withTransaction(
+        async (tx, invalidate) => {
+          const [lockedRole] = await tx
+            .select()
+            .from(schema.sysRoles)
+            .where(eq(schema.sysRoles.id, input.id))
+            .for("update")
+            .limit(1);
 
-      await authzService.withTransaction(async (tx, invalidate) => {
-        const [lockedRole] = await tx
-          .select()
-          .from(schema.sysRoles)
-          .where(eq(schema.sysRoles.id, input.id))
-          .for("update")
-          .limit(1);
-
-        if (!lockedRole) {
-          throw DomainError.notFound("errors.roleNotFound");
-        }
-
-        assertNotSuperAdminRole(lockedRole.code);
-
-        const bindings = (await loadRoleBindingsByRoleId(tx, [lockedRole.id])).get(lockedRole.id);
-        const currentPermCodes = bindings?.permissionCodes ?? [];
-        const currentCustomDeptIds =
-          lockedRole.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
-
-        beforeSnapshot = {
-          id: lockedRole.id,
-          code: lockedRole.code,
-          name: lockedRole.name,
-          dataScope: lockedRole.dataScope,
-          status: lockedRole.status,
-          permissionCodes: currentPermCodes.toSorted(),
-          customDeptIds: currentCustomDeptIds.toSorted((a, b) => a - b),
-        };
-
-        // Non-Super-Admin cannot touch a Role that already holds permissions/scopes beyond their own
-        await assertRoleGovernableByActor(tx, actor, lockedRole, bindings);
-
-        const nextDataScope = input.dataScope ?? lockedRole.dataScope;
-        const nextPermCodes =
-          input.permissionCodes !== undefined
-            ? Array.from(new Set(input.permissionCodes))
-            : currentPermCodes;
-        const nextCustomDeptIds =
-          nextDataScope === DATA_SCOPES.CUSTOM
-            ? Array.from(new Set(input.customDeptIds ?? currentCustomDeptIds))
-            : [];
-
-        await assertRoleGovernableByActor(
-          tx,
-          actor,
-          { code: lockedRole.code, dataScope: nextDataScope },
-          { permissionCodes: nextPermCodes, customDeptIds: nextCustomDeptIds },
-        );
-
-        const permissionIds =
-          input.permissionCodes !== undefined
-            ? await resolvePermissionIds(tx, nextPermCodes)
-            : null;
-        const validDeptIds =
-          input.dataScope !== undefined || input.customDeptIds !== undefined
-            ? await validateCustomDepartmentIds(tx, nextCustomDeptIds)
-            : null;
-
-        await tx
-          .update(schema.sysRoles)
-          .set({
-            ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-            ...(input.dataScope !== undefined ? { dataScope: input.dataScope } : {}),
-            ...(input.status !== undefined ? { status: input.status } : {}),
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.sysRoles.id, lockedRole.id));
-
-        if (permissionIds !== null) {
-          await tx
-            .delete(schema.sysRolePermissions)
-            .where(eq(schema.sysRolePermissions.roleId, lockedRole.id));
-          if (permissionIds.length > 0) {
-            await tx.insert(schema.sysRolePermissions).values(
-              permissionIds.map((permissionId) => ({
-                roleId: lockedRole.id,
-                permissionId,
-              })),
-            );
+          if (!lockedRole) {
+            throw DomainError.notFound("errors.roleNotFound");
           }
-        }
 
-        if (validDeptIds !== null) {
-          await tx
-            .delete(schema.sysRoleDepartments)
-            .where(eq(schema.sysRoleDepartments.roleId, lockedRole.id));
-          if (validDeptIds.length > 0) {
-            await tx.insert(schema.sysRoleDepartments).values(
-              validDeptIds.map((deptId) => ({
-                roleId: lockedRole.id,
-                deptId,
-              })),
-            );
+          const bindings = (await loadRoleBindingsByRoleId(tx, [lockedRole.id])).get(lockedRole.id);
+          const currentPermCodes = bindings?.permissionCodes ?? [];
+          const currentCustomDeptIds =
+            lockedRole.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
+
+          const nextDataScope = input.dataScope ?? lockedRole.dataScope;
+          const nextPermCodes =
+            input.permissionCodes !== undefined
+              ? Array.from(new Set(input.permissionCodes))
+              : currentPermCodes;
+          const nextCustomDeptIds =
+            nextDataScope === DATA_SCOPES.CUSTOM
+              ? Array.from(new Set(input.customDeptIds ?? currentCustomDeptIds))
+              : [];
+
+          const changesAuthorization =
+            input.dataScope !== undefined ||
+            input.permissionCodes !== undefined ||
+            input.customDeptIds !== undefined;
+          await assertRoleGovernableByActor(tx, actor, lockedRole, bindings, {
+            changingRole: true,
+            proposed: changesAuthorization
+              ? {
+                  dataScope: nextDataScope,
+                  bindings: { permissionCodes: nextPermCodes, customDeptIds: nextCustomDeptIds },
+                }
+              : undefined,
+          });
+
+          const permissionIds =
+            input.permissionCodes !== undefined
+              ? await resolvePermissionIds(tx, nextPermCodes)
+              : null;
+          const validDeptIds =
+            input.dataScope !== undefined || input.customDeptIds !== undefined
+              ? await validateCustomDepartmentIds(tx, nextCustomDeptIds)
+              : null;
+
+          const [updated] = await tx
+            .update(schema.sysRoles)
+            .set({
+              ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+              ...(input.dataScope !== undefined ? { dataScope: input.dataScope } : {}),
+              ...(input.status !== undefined ? { status: input.status } : {}),
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.sysRoles.id, lockedRole.id))
+            .returning();
+
+          if (permissionIds !== null) {
+            await tx
+              .delete(schema.sysRolePermissions)
+              .where(eq(schema.sysRolePermissions.roleId, lockedRole.id));
+            if (permissionIds.length > 0) {
+              await tx.insert(schema.sysRolePermissions).values(
+                permissionIds.map((permissionId) => ({
+                  roleId: lockedRole.id,
+                  permissionId,
+                })),
+              );
+            }
           }
-        }
 
-        // Queue post-commit snapshot invalidation for all Users holding this Role without ending Sessions
-        invalidate.role(lockedRole.id);
-      });
+          if (validDeptIds !== null) {
+            await tx
+              .delete(schema.sysRoleDepartments)
+              .where(eq(schema.sysRoleDepartments.roleId, lockedRole.id));
+            if (validDeptIds.length > 0) {
+              await tx.insert(schema.sysRoleDepartments).values(
+                validDeptIds.map((deptId) => ({
+                  roleId: lockedRole.id,
+                  deptId,
+                })),
+              );
+            }
+          }
 
-      const updated = await this.getById(input.id);
-      recordAuditDiff({
-        before: beforeSnapshot,
-        after: {
-          id: updated.id,
-          code: updated.code,
-          name: updated.name,
-          dataScope: updated.dataScope,
-          status: updated.status,
-          permissionCodes: updated.permissionCodes,
-          customDeptIds: updated.customDeptIds,
+          if (!updated) throw DomainError.notFound("errors.roleNotFound");
+          const userCount = await invalidate.role(lockedRole.id);
+          return {
+            before: toRoleDto(lockedRole, currentPermCodes, currentCustomDeptIds, userCount),
+            after: toRoleDto(updated, nextPermCodes, nextCustomDeptIds, userCount),
+          };
         },
-      });
-      return updated;
+        {
+          audit: ({ before, after }) => ({
+            before: roleAuditSnapshot(before),
+            after: roleAuditSnapshot(after),
+          }),
+        },
+      );
+      return after;
     },
 
     async remove(id: number, actor: AuthzSnapshot): Promise<{ deleted: true; id: number }> {
-      let beforeSnapshot: Record<string, unknown> | null = null;
-
-      await authzService.withTransaction(async (tx) => {
+      const before = await db.transaction(async (tx) => {
         const [lockedRole] = await tx
           .select()
           .from(schema.sysRoles)
@@ -399,13 +404,11 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           throw DomainError.notFound("errors.roleNotFound");
         }
 
-        assertNotSuperAdminRole(lockedRole.code);
-
         const bindings = (await loadRoleBindingsByRoleId(tx, [lockedRole.id])).get(lockedRole.id);
         const currentPermCodes = bindings?.permissionCodes ?? [];
         const currentCustomDeptIds =
           lockedRole.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
-        await assertRoleGovernableByActor(tx, actor, lockedRole, bindings);
+        await assertRoleGovernableByActor(tx, actor, lockedRole, bindings, { changingRole: true });
 
         const [boundUser] = await tx
           .select({ userId: schema.sysUserRoles.userId })
@@ -417,20 +420,11 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           throw DomainError.conflict("errors.roleAssigned");
         }
 
-        beforeSnapshot = {
-          id: lockedRole.id,
-          code: lockedRole.code,
-          name: lockedRole.name,
-          dataScope: lockedRole.dataScope,
-          status: lockedRole.status,
-          permissionCodes: currentPermCodes.toSorted(),
-          customDeptIds: currentCustomDeptIds.toSorted((a, b) => a - b),
-        };
-
         await tx.delete(schema.sysRoles).where(eq(schema.sysRoles.id, lockedRole.id));
+        return roleAuditSnapshot(toRoleDto(lockedRole, currentPermCodes, currentCustomDeptIds, 0));
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: null });
+      recordAuditDiff({ before, after: null });
       return { deleted: true, id };
     },
   };

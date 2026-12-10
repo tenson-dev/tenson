@@ -27,6 +27,33 @@ export default {
   },
   jobLogs: {
     timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
+    exportCleanup: {
+      preview:
+        "[dryRun] 过期清理试运行完成（保留期 {days} 天，来源={source}）：扫描到过期导出任务 {scannedExportJobCount} 条、待清理文件对象 {scannedFileCount} 个（未删除对象或修改状态）",
+      completed:
+        "过期导出与临时文件清理完成（保留期 {days} 天，来源={source}，dryRun=false）：扫描导出任务 {scannedExportJobCount} 条、扫描文件 {scannedFileCount} 个、删除存储对象 {deletedObjectCount} 个、标记任务过期 {updatedExportJobCount} 条、标记文件已清理 {updatedFileCount} 条",
+      timeoutProgress:
+        "截至超时已确认：扫描导出任务 {scannedExportJobCount} 条、扫描文件 {scannedFileCount} 个、删除存储对象 {deletedObjectCount} 个、标记任务过期 {updatedExportJobCount} 条、标记文件已清理 {updatedFileCount} 条。已开始的操作可能在超时后完成。",
+    },
+    logCleanup: {
+      audit: "操作审计日志",
+      login: "登录日志",
+      job: "任务日志",
+      unknownRetention: "留存期未确定",
+      pending: "未处理",
+      processing: "处理中",
+      skipped: "已跳过",
+      processed: "已处理",
+      keepForever: "永久保留，已跳过",
+      invalidRetention: "配置 {key} 非法（来源=config）",
+      retention: "保留期 {days} 天（来源={source}）",
+      tableSummary: "{label}：{policy}，扫描 {scanned} 条，删除 {deleted} 条，{outcome}",
+      truncated: "已达到本轮单表删除上限（truncated: true）",
+      tableFailed: "处理失败：{error}",
+      timeoutProgress: "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",
+      failed: "日志留存清理失败",
+      completed: "日志留存清理完成",
+    },
     authCleanup: {
       completed: "过期认证记录清理完成",
       timeoutProgress: "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",

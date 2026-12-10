@@ -114,12 +114,20 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(deptBRes.status).toBe(201);
     const deptB = (await deptBRes.json()) as { id: number; name: string };
 
+    const childRes = await adminSession.json("/api/departments", "POST", {
+      parentId: deptA.id,
+      name: "导入研发子部",
+      sortOrder: 15,
+    });
+    expect(childRes.status).toBe(201);
+    const child = (await childRes.json()) as { id: number; name: string };
+
     // Create Roles:
-    // 1) `dept_importer`: DEPT scope, has USER_LIST + USER_IMPORT + USER_VIEW_PHONE
+    // 1) `dept_importer` can import into Dept A and its descendants.
     const importerRoleRes = await adminSession.json("/api/roles", "POST", {
       code: "dept_importer",
       name: "部门导入员",
-      dataScope: DATA_SCOPES.DEPT,
+      dataScope: DATA_SCOPES.DEPT_AND_CHILD,
       permissionCodes: [
         PERMISSIONS.SYSTEM_USER_LIST,
         PERMISSIONS.SYSTEM_USER_IMPORT,
@@ -210,6 +218,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(tplParsed.secondSheetText).toContain("active / 正常 / Active / 有効");
     expect(tplParsed.secondSheetText).toContain("disabled / 停用 / Disabled / 無効");
     expect(tplParsed.secondSheetText).toContain(deptA.name);
+    expect(tplParsed.secondSheetText).toContain(child.name);
     expect(tplParsed.secondSheetText).not.toContain(deptB.name);
 
     // 3. Submit workbook with 1 valid row + 6 distinct failure cases -> 422 atomic zero-write + error report

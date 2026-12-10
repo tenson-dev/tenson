@@ -2,7 +2,7 @@ import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
-import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
+import { type ConfigRuntimeReader, createConfigValues } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";
 import type { FileStorageService } from "../storage";
 import {
@@ -18,7 +18,6 @@ export {
   type CleanupExpiredExportsInput,
   type CleanupExpiredExportsResult,
   executeExpiredExportsCleanup,
-  type RetentionDaysSource,
 } from "./cleanup";
 export {
   type AnyExportDefinition,
@@ -33,11 +32,7 @@ export {
   type ExportJobItemDto,
   type ExportJobListResponseDto,
 } from "./schema";
-export {
-  type ExecuteExportResult,
-  resolveExportRetentionDays,
-  toExportJobItemDto,
-} from "./service";
+export { type ExecuteExportResult, toExportJobItemDto } from "./service";
 export { type ExportJobsWorkerHandle } from "./worker";
 
 export interface ExportsModule {
@@ -58,8 +53,7 @@ export function createExportsModule(deps: {
   readonly queueRegistry?: QueueRegistry;
   readonly syncExportMaxRows?: number;
 }): ExportsModule {
-  const configReader =
-    deps.configReader ?? createConfigRuntimeReader({ db: deps.db, redis: deps.redis });
+  const configReader = deps.configReader ?? createConfigValues(deps.db, deps.redis);
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
   });

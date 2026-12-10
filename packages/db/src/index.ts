@@ -20,23 +20,16 @@ export {
 } from "./crypto";
 export { ltree } from "./custom-types/ltree";
 export {
-  assertCanGovernTargetUser,
-  assertCanMutateTargetUser,
-  assertDataScopeWithinActorScope,
-  assertNotSuperAdminRole,
-  assertPermissionsWithinActorScope,
-  AuthorizationGuardError,
   buildDataScopeFilter,
   buildDeptSubtreeFilter,
   type DataScopeColumns,
   type DbSelectable,
   DEPT_TREE_ADVISORY_LOCK_KEY,
   FILE_DATA_SCOPE_COLS,
+  filterDeptIdsInDataScope,
   isDeptInDataScope,
-  isLtreeDescendantOrEqual,
   isSubtreeInDataScope,
   resolveDeptSubtreeFilter,
-  type TargetScopeAnchor,
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "./data-scope";

@@ -74,7 +74,7 @@ export interface ObjectStorageClient {
   }) => Promise<void>;
   uploadStream: (request: UploadStreamRequest) => Promise<void>;
   deleteObject: (key: string) => Promise<void>;
-  deleteObjects: (keys: readonly string[]) => Promise<number>;
+  deleteObjects: (keys: readonly string[], signal?: AbortSignal) => Promise<number>;
   close: () => void;
 }
 
@@ -256,13 +256,14 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
       }
     },
 
-    async deleteObjects(keys: readonly string[]): Promise<number> {
+    async deleteObjects(keys: readonly string[], signal?: AbortSignal): Promise<number> {
       if (keys.length === 0) {
         return 0;
       }
       let deleted = 0;
       const chunkSize = 1000;
       for (let i = 0; i < keys.length; i += chunkSize) {
+        signal?.throwIfAborted();
         const batch = keys.slice(i, i + chunkSize);
         const output = await client.send(
           new DeleteObjectsCommand({
@@ -272,6 +273,7 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
               Quiet: false,
             },
           }),
+          { abortSignal: signal },
         );
         const realErrors = (output.Errors ?? []).filter((err) => err.Code !== "NoSuchKey");
         if (realErrors.length > 0) {

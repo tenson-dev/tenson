@@ -3,22 +3,18 @@ import type { PassThrough } from "node:stream";
 import { type Database, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
-  DEFAULT_EXPORT_RETENTION_DAYS,
   DEFAULT_SYNC_EXPORT_MAX_ROWS,
   EXPORT_JOB_STATUSES,
-  EXPORT_RETENTION_CONFIG_KEY,
   type ExportBizType,
   type ExportJobStatus,
   FILE_BIZ_TYPES,
 } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
-import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { createConfigRuntimeReader } from "../configs/service";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
 import type { FileStorageService } from "../storage";
 import type { ExportJobsQueueHandle } from "./queue";
@@ -42,24 +38,6 @@ export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
     createdAt: row.createdAt.toISOString(),
     finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
   };
-}
-
-/**
- * Reads export retention days from System Config (`sys.export.retentionDays`), falling back to 7 days.
- */
-export async function resolveExportRetentionDays(
-  db: Database,
-  fallbackDays: number = DEFAULT_EXPORT_RETENTION_DAYS,
-  redis?: Redis,
-): Promise<number> {
-  const reader = createConfigRuntimeReader({ db, redis });
-  const resolved = await reader.getInt({
-    key: EXPORT_RETENTION_CONFIG_KEY,
-    defaultValue: fallbackDays,
-    min: 1,
-    max: 365,
-  });
-  return resolved.value;
 }
 
 export type ExecuteExportResult =

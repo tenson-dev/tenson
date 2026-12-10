@@ -6,7 +6,6 @@ import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { createConfigRuntimeReader } from "../configs/service";
 import { createInMemoryObjectStorageClient } from "../storage/memory";
 import { createExportDefinitionRegistry, defineExportDefinition } from "./registry";
 import { createExportJobsService } from "./service";
@@ -23,7 +22,7 @@ const fakeActor: AuthzSnapshot = {
   dataScopes: [],
 };
 
-describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStorageClient", () => {
+describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
   it("registers, looks up, and guards against duplicate ExportDefinitions", () => {
     const registry = createExportDefinitionRegistry();
     const def = defineExportDefinition({
@@ -73,91 +72,6 @@ describe("ExportDefinitionRegistry, ConfigRuntimeReader, and InMemoryObjectStora
     const deleted = await storage.deleteObjects(["exports/2026/a.xlsx", "exports/missing.xlsx"]);
     expect(deleted).toBe(1);
     expect((await storage.headObject("exports/2026/a.xlsx")).exists).toBe(false);
-  });
-
-  it("resolves integer System Config with override -> Redis cache -> DB -> bounded default precedence", async () => {
-    const dbSelectSpy = vi.fn();
-    const fakeDb = {
-      select: () => ({
-        from: () => ({
-          where: () => ({
-            limit: () => dbSelectSpy(),
-          }),
-        }),
-      }),
-    } as unknown as Database;
-
-    const redisStore = new Map<string, string>();
-    const fakeRedis = {
-      get: vi.fn(async (key: string) => redisStore.get(key) ?? null),
-      set: vi.fn(async (key: string, val: string) => {
-        redisStore.set(key, val);
-        return "OK";
-      }),
-    };
-
-    const reader = createConfigRuntimeReader({ db: fakeDb, redis: fakeRedis as never });
-
-    // 1. Explicit override wins immediately without touching Redis or DB
-    expect(
-      await reader.getInt({
-        key: "sys.export.retentionDays",
-        defaultValue: 7,
-        min: 1,
-        max: 365,
-        override: 14,
-      }),
-    ).toEqual({ value: 14, source: "payload" });
-    expect(dbSelectSpy).not.toHaveBeenCalled();
-
-    // 2. Cache miss -> DB hit -> cached in Redis
-    dbSelectSpy.mockResolvedValueOnce([
-      {
-        configKey: "sys.export.retentionDays",
-        name: "导出文件保留天数",
-        configValue: "30",
-        isBuiltin: true,
-      },
-    ]);
-    expect(
-      await reader.getInt({
-        key: "sys.export.retentionDays",
-        defaultValue: 7,
-        min: 1,
-        max: 365,
-      }),
-    ).toEqual({ value: 30, source: "config" });
-    expect(dbSelectSpy).toHaveBeenCalledTimes(1);
-
-    // 3. Second read served from Redis cache without hitting DB
-    expect(
-      await reader.getInt({
-        key: "sys.export.retentionDays",
-        defaultValue: 7,
-        min: 1,
-        max: 365,
-      }),
-    ).toEqual({ value: 30, source: "config" });
-    expect(dbSelectSpy).toHaveBeenCalledTimes(1);
-
-    // 4. Out-of-bounds value falls back to default
-    redisStore.set(
-      "config:key:sys.export.retentionDays",
-      JSON.stringify({
-        configKey: "sys.export.retentionDays",
-        name: "导出文件保留天数",
-        configValue: "9999",
-        isBuiltin: true,
-      }),
-    );
-    expect(
-      await reader.getInt({
-        key: "sys.export.retentionDays",
-        defaultValue: 7,
-        min: 1,
-        max: 365,
-      }),
-    ).toEqual({ value: 7, source: "default" });
   });
 
   it("branches sync vs async export through ExportDefinitionRegistry without DB/Users coupling", async () => {

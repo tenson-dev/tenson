@@ -1,8 +1,6 @@
 import { type Database, schema } from "@workspace/db";
 import {
-  DEFAULT_EXPORT_RETENTION_DAYS,
   EXPORT_JOB_STATUSES,
-  EXPORT_RETENTION_CONFIG_KEY,
   FILE_BIZ_TYPES,
   hasPermissions,
   REALTIME_EVENT_TYPES,
@@ -22,7 +20,7 @@ import {
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
-import type { ConfigRuntimeReader } from "../configs/service";
+import type { ConfigRuntimeReader } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";
 import {
   createExcelPassThroughStream,
@@ -141,12 +139,7 @@ export function createExportJobsWorker(
           return;
         }
 
-        const { value: retentionDays } = await configReader.getInt({
-          key: EXPORT_RETENTION_CONFIG_KEY,
-          defaultValue: DEFAULT_EXPORT_RETENTION_DAYS,
-          min: 1,
-          max: 365,
-        });
+        const { value: retentionDays } = await configReader.getExportRetention();
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
         const presentation = definition.presentation(preferences);
         const dictTranslator = await loadExcelDictTranslatorFromDb(

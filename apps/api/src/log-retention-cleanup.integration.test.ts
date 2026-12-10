@@ -9,6 +9,7 @@ import {
   PERMISSIONS,
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -92,8 +93,10 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     await worker.waitUntilReady();
   }
 
-  async function runCleanup() {
-    const response = await admin.json(`/api/monitor/jobs/${cleanupJob.id}/run`, "POST");
+  async function runCleanup(locale: Locale = "zh-CN") {
+    const response = await admin.json(`/api/monitor/jobs/${cleanupJob.id}/run`, "POST", undefined, {
+      "accept-language": locale,
+    });
     expect(response.status).toBe(202);
     const { bullJobId } = (await response.json()) as { bullJobId: string };
     const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
@@ -224,6 +227,15 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     const jobs = await findCleanupJobs();
     expect(jobs).toHaveLength(2);
     expect(jobs.find((job) => job.builtinKey === LOG_CLEANUP_BUILTIN_KEY)?.id).toBe(cleanupJob.id);
+  });
+
+  it("writes Job Log summaries in the Locale of the manual run", async () => {
+    await updateJob({ payload: { dryRun: true } });
+    await startWorker();
+    const preview = await runCleanup("ja-JP");
+    expect(preview.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+    expect(preview.resultSummary).toContain("ログのクリーンアップが完了しました");
+    expect(preview.resultSummary).toContain("監査ログ：保持期間 180 日");
   });
 
   it("previews eligible rows, then removes only expired logs and protects nonterminal Job Logs", async () => {

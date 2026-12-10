@@ -28,6 +28,34 @@ export default {
   },
   jobLogs: {
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
+    exportCleanup: {
+      preview:
+        "[dryRun] Export cleanup preview (retention: {days} days, source={source}). Found {scannedExportJobCount} expired Export Jobs and {scannedFileCount} files eligible for cleanup.",
+      completed:
+        "Expired Export Jobs and temporary files cleaned up (retention: {days} days, source={source}). Scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned.",
+      timeoutProgress:
+        "Confirmed before timeout: scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned. In-flight operations may still finish.",
+    },
+    logCleanup: {
+      audit: "Audit Logs",
+      login: "Login Logs",
+      job: "Job Logs",
+      unknownRetention: "Retention period undetermined",
+      pending: "Pending",
+      processing: "In progress",
+      skipped: "Skipped",
+      processed: "Completed",
+      keepForever: "Kept indefinitely",
+      invalidRetention: "Invalid System Config {key} (source=config)",
+      retention: "Retention: {days} days (source={source})",
+      tableSummary: "{label}: {policy}, scanned {scanned}, deleted {deleted}, {outcome}",
+      truncated: "Per-table deletion limit reached (truncated: true)",
+      tableFailed: "Failed: {error}",
+      timeoutProgress:
+        "Progress confirmed before timeout. In-flight database operations may still finish.",
+      failed: "Log retention cleanup failed",
+      completed: "Log retention cleanup completed",
+    },
     authCleanup: {
       completed: "Expired authentication records cleanup completed.",
       timeoutProgress:

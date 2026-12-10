@@ -229,7 +229,7 @@ export function createJobsRoute(runtime: ApiRuntime) {
 
   router.openapi(runJobNowRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const result = await service.triggerManualRun(id);
+    const result = await service.triggerManualRun(id, getRequestPreferences(c).locale);
     return c.json(result, 202);
   });
 

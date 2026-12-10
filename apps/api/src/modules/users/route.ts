@@ -52,7 +52,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
   );
   const importService = createUserImportService({
     db: runtime.db,
-    authzService: runtime.authzService,
     fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
     fileStorage: runtime.fileStorage,
   });

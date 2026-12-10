@@ -20,7 +20,7 @@ import { createConfigService } from "./service";
 
 export function createConfigsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = createConfigService(runtime.db, runtime.redis);
+  const service = createConfigService(runtime.db, runtime.configValues);
 
   const getConfigByKeyRoute = createRoute({
     method: "get",

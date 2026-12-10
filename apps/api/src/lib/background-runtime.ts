@@ -2,7 +2,7 @@ import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
-import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../modules/configs/service";
+import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
 import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "../modules/excel";
 import {
@@ -44,7 +44,7 @@ export interface StartedBackgroundWorkers {
 export interface BackgroundRuntime {
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
-  readonly configReader: ConfigRuntimeReader;
+  readonly configValues: ConfigValues;
   readonly eventHub: RealtimeEventHub;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
@@ -70,7 +70,6 @@ export interface CreateBackgroundRuntimeDeps {
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly objectStorage?: ObjectStorageClient;
   readonly fileStorage?: FileStorageService;
-  readonly configReader?: ConfigRuntimeReader;
   readonly eventHub?: RealtimeEventHub;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly exportRegistry?: ExportDefinitionRegistry;
@@ -85,8 +84,7 @@ export interface CreateBackgroundRuntimeDeps {
  */
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
-  const configReader =
-    deps.configReader ?? createConfigRuntimeReader({ db: deps.db, redis: deps.redis });
+  const configValues = createConfigValues(deps.db, deps.redis);
   const fileStorage =
     deps.fileStorage ?? createFileStorageService({ db: deps.db, storage: objectStorage });
   const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
@@ -109,7 +107,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       redis: deps.redis,
       objectStorage,
       fileStorage,
-      configReader,
+      configReader: configValues,
       queueRegistry,
       jobHandlerRegistry: deps.jobHandlerRegistry,
     });
@@ -122,7 +120,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       fileStorage,
       eventHub,
       registry: exportRegistry,
-      configReader,
+      configReader: configValues,
       queueRegistry: jobsModule.queueRegistry,
       syncExportMaxRows,
     });
@@ -132,7 +130,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   return {
     objectStorage,
     fileStorage,
-    configReader,
+    configValues,
     eventHub,
     jobsModule,
     exportsModule,

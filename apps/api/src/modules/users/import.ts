@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { type Database, type FieldCryptoKeyRing, isDeptInDataScope, schema } from "@workspace/db";
+import {
+  type Database,
+  type FieldCryptoKeyRing,
+  filterDeptIdsInDataScope,
+  schema,
+} from "@workspace/db";
 import { validationMessage } from "@workspace/shared";
 import {
   type AuthzSnapshot,
@@ -19,11 +24,7 @@ import { z } from "zod";
 import { DomainError, extractPgErrorCode, resolveHttpError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { recordAuditDiff } from "../../middlewares/audit";
-import {
-  assertRoleGovernableByActor,
-  type AuthzService,
-  loadRoleBindingsByRoleId,
-} from "../authz/service";
+import { assertRoleGovernableByActor, loadRoleBindingsByRoleId } from "../authz/service";
 import {
   buildExcelImportTemplateBuffer,
   buildTimestampedExcelFileName,
@@ -198,7 +199,6 @@ function extractRowRawInput(row: ParsedExcelRow) {
 
 export interface UserImportServiceDeps {
   readonly db: Database;
-  readonly authzService: AuthzService;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly fileStorage: FileStorageService;
 }
@@ -252,7 +252,7 @@ async function parseImportWorkbook(
 }
 
 export function createUserImportService(deps: UserImportServiceDeps) {
-  const { db, authzService, fieldCryptoKeyRing, fileStorage } = deps;
+  const { db, fieldCryptoKeyRing, fileStorage } = deps;
   const phoneField = createUserPhoneField(fieldCryptoKeyRing);
 
   async function preloadImportContext(rows: readonly ParsedExcelRow[], locale: Locale) {
@@ -349,7 +349,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
     const seenUsernameRow = new Map<string, number>();
     const seenEmailRow = new Map<string, number>();
-    const deptScopeCache = new Map<number, boolean>();
+    const allowedDepartments = await filterDeptIdsInDataScope(db, actor, [...deptById.keys()], {
+      allowOwnDeptForSelf: true,
+    });
     const roleGovernableCache = new Map<string, string | null>();
 
     const allErrors: UserImportRowError[] = [];
@@ -510,21 +512,14 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           data.dept,
           translate("excel.departmentDisabled", { name: dept.name, id: dept.id }),
         );
-      } else {
-        let allowed = deptScopeCache.get(dept.id);
-        if (allowed === undefined) {
-          allowed = await isDeptInDataScope(db, actor, dept.id, { allowOwnDeptForSelf: true });
-          deptScopeCache.set(dept.id, allowed);
-        }
-        if (!allowed) {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "dept",
-            data.dept,
-            translate("excel.departmentOutsideScope", { name: dept.name, id: dept.id }),
-          );
-        }
+      } else if (!allowedDepartments.has(dept.id)) {
+        rowHasError = true;
+        pushError(
+          row.rowNumber,
+          "dept",
+          data.dept,
+          translate("excel.departmentOutsideScope", { name: dept.name, id: dept.id }),
+        );
       }
 
       // Role resolution & anti-privilege-escalation guard
@@ -701,7 +696,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           username: item.username,
           password: item.password,
           banned: item.banned,
-          banReason: item.banned ? "批量导入初始停用" : null,
+          banReason: null,
           deptId: item.deptId,
           phoneEncrypted: sealedPhone.encrypted,
           phoneHash: sealedPhone.hash,
@@ -718,7 +713,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
     const userRows = await prepareUserInserts(preparedUsers.map((item) => item.userRow));
     try {
-      await authzService.withTransaction(async (tx) => {
+      await db.transaction(async (tx) => {
         for (let i = 0; i < userRows.length; i += USER_INSERT_CHUNK_SIZE) {
           await tx.insert(schema.sysUsers).values(userRows.slice(i, i + USER_INSERT_CHUNK_SIZE));
         }
@@ -778,14 +773,13 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           .orderBy(asc(schema.sysRoles.id)),
       ]);
 
-      const scopedDepts: Array<{ id: number; name: string }> = [];
-      for (const dept of allDepts) {
-        if (scopedDepts.length >= 8) break;
-        const allowed = await isDeptInDataScope(db, actor, dept.id, { allowOwnDeptForSelf: true });
-        if (allowed) {
-          scopedDepts.push({ id: dept.id, name: dept.name });
-        }
-      }
+      const allowedDepartments = await filterDeptIdsInDataScope(
+        db,
+        actor,
+        allDepts.map((dept) => dept.id),
+        { allowOwnDeptForSelf: true },
+      );
+      const scopedDepts = allDepts.filter((dept) => allowedDepartments.has(dept.id)).slice(0, 8);
 
       const visibleRoleExamples = allRoles
         .filter((role) => actor.isSuperAdmin || role.code !== SUPER_ADMIN_ROLE_CODE)

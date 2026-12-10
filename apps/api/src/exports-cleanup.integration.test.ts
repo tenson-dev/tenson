@@ -9,7 +9,7 @@ import {
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
 import { and, desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BUILTIN_JOB_HANDLER_KEYS } from "./modules/jobs/registry";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
@@ -341,4 +341,85 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       await Promise.allSettled([scheduledWorker.close(), exportWorker.close()]);
     }
   }, 120_000);
+  it("aborts object cleanup at the deadline and records confirmed progress in the request Locale", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const [job] = await harness.db
+      .select()
+      .from(schema.sysJobs)
+      .where(eq(schema.sysJobs.handlerKey, BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS));
+    const [file] = await harness.db
+      .insert(schema.sysFiles)
+      .values({
+        objectKey: "test/timeout-cleanup.xlsx",
+        originalName: "timeout-cleanup.xlsx",
+        mimeType: "application/octet-stream",
+        sizeBytes: 1,
+        bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
+        status: FILE_STATUSES.READY,
+        expiresAt: new Date(Date.now() - MS_PER_DAY),
+        deptId: harness.seeded!.rootDepartment.id,
+        createdBy: harness.seeded!.superAdminUserId,
+      })
+      .returning();
+
+    const set = await admin.json(`/api/monitor/jobs/${job!.id}`, "PATCH", {
+      status: SCHEDULED_JOB_STATUSES.PAUSED,
+      payload: { dryRun: false },
+      retryAttempts: 1,
+      timeoutMs: 1000,
+    });
+    expect(set.status).toBe(200);
+    const storageAborted = Promise.withResolvers<void>();
+    const deletion = vi
+      .spyOn(rustfs.storage, "deleteObjects")
+      .mockImplementation(async (_keys, signal) => {
+        expect(signal).toBeDefined();
+        return new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              storageAborted.resolve();
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        });
+      });
+
+    const worker = harness.jobsModule.startWorker();
+    try {
+      await worker.waitUntilReady();
+      const response = await admin.json(`/api/monitor/jobs/${job!.id}/run`, "POST", undefined, {
+        "accept-language": "en-US",
+      });
+      expect(response.status).toBe(202);
+      const { bullJobId } = (await response.json()) as { bullJobId: string };
+      const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
+      await waitForCondition(
+        async () => (await (await queue.getJob(bullJobId))?.getState()) === "failed",
+        5000,
+      );
+      expect(deletion).toHaveBeenCalled();
+      await storageAborted.promise;
+
+      const [log] = await harness.db
+        .select()
+        .from(schema.sysJobLogs)
+        .where(eq(schema.sysJobLogs.jobId, job!.id))
+        .orderBy(desc(schema.sysJobLogs.id))
+        .limit(1);
+      expect(log?.resultSummary).toContain("Scheduled Job timed out");
+      expect(log?.resultSummary).toContain(
+        "Confirmed before timeout: scanned 0 Export Jobs and 1 files",
+      );
+      const [saved] = await harness.db
+        .select({ status: schema.sysFiles.status })
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.id, file!.id));
+      expect(saved?.status).toBe(FILE_STATUSES.READY);
+    } finally {
+      deletion.mockRestore();
+      await worker.close();
+    }
+  });
 });

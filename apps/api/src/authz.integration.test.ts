@@ -1,6 +1,9 @@
 import { schema } from "@workspace/db";
 import {
   ALL_PERMISSION_CODES,
+  type AuthzSnapshot,
+  DATA_SCOPES,
+  SUPER_ADMIN_ROLE_CODE,
   ERROR_CODES,
   errorResponseSchema,
   PERMISSION_CATALOG,
@@ -11,7 +14,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { seedSystem } from "./lib/seed";
 import { requirePermission } from "./middlewares/permission";
-import { authzSnapshotKey } from "./modules/authz/service";
+import {
+  assertRoleGovernableByActor,
+  authzSnapshotKey,
+  verifyTargetUserGovernable,
+} from "./modules/authz/service";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization Snapshot (Testcontainers PG 17 + Redis 7)", () => {
@@ -238,5 +245,80 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
       invalidate.user(regularUser.id);
     });
     expect(await harness.redis.get(authzSnapshotKey(regularUser.id))).toBeNull();
+  });
+  it("enforces Permission, anchored Data Scope and Super Admin governance at the authorization interface", async () => {
+    const seeded = await seedSystem({ db: harness.db });
+    const root = seeded.rootDepartment;
+    const [child] = await harness.db
+      .insert(schema.sysDepartments)
+      .values({
+        name: "Governance scope",
+        path: `${root.path}.8000`,
+        parentId: root.id,
+      })
+      .returning();
+    const actor: AuthzSnapshot = {
+      userId: "dept-actor",
+      deptId: child!.id,
+      deptPath: child!.path,
+      deptName: child!.name,
+      isSuperAdmin: false,
+      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
+      roleIds: [],
+      roleCodes: [],
+      dataScopes: [
+        {
+          roleId: 98,
+          roleCode: "dept-actor",
+          dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+          customDeptIds: [],
+        },
+        {
+          roleId: 99,
+          roleCode: "root-custom",
+          dataScope: DATA_SCOPES.CUSTOM,
+          customDeptIds: [root.id],
+        },
+      ],
+    };
+    const admin = await harness.authzService.getSnapshot(seeded.superAdminUserId);
+    const custom = { code: "operator", dataScope: DATA_SCOPES.DEPT_AND_CHILD };
+    const bindings = { permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST], customDeptIds: [] };
+    await expect(
+      assertRoleGovernableByActor(harness.db, actor, custom, bindings, {
+        anchor: { targetDeptId: child!.id, targetDeptPath: child!.path },
+      }),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertRoleGovernableByActor(harness.db, actor, custom, bindings, {
+        anchor: { targetDeptId: root.id, targetDeptPath: root.path },
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.scopeOutsideDepartmentTree" });
+    await expect(
+      assertRoleGovernableByActor(harness.db, actor, custom, {
+        ...bindings,
+        permissionCodes: [PERMISSIONS.SYSTEM_ROLE_DELETE],
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.scopePermissions" });
+    await expect(
+      assertRoleGovernableByActor(
+        harness.db,
+        admin,
+        {
+          ...custom,
+          code: SUPER_ADMIN_ROLE_CODE,
+        },
+        bindings,
+        { changingRole: true },
+      ),
+    ).rejects.toMatchObject({ messageKey: "errors.superAdminRoleProtected" });
+    await expect(
+      verifyTargetUserGovernable(harness.db, seeded.superAdminUserId, actor),
+    ).rejects.toMatchObject({ messageKey: "errors.superAdminUserProtected" });
+    await expect(
+      verifyTargetUserGovernable(harness.db, seeded.superAdminUserId, admin, {
+        isImpersonation: true,
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.superAdminImpersonation" });
   });
 });

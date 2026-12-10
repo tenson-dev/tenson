@@ -1,4 +1,4 @@
-import { type Database, type DbSelectable, schema } from "@workspace/db";
+import { type Database, schema } from "@workspace/db";
 import {
   ERROR_CODES,
   REALTIME_EVENT_TYPES,
@@ -11,16 +11,18 @@ import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { MailNotificationAdapter } from "../../lib/mail";
-import { recordAuditDiff } from "../../middlewares/audit";
-import type { DatabaseTransaction } from "../authz/service";
+import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
+import { type DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
 import { createSessionAuthentication } from "./authentication";
-import { createSessionCookie } from "./cookie";
 import { verifyPassword, hashPassword } from "./password";
 import {
   activeSession,
   cookieMaxAge,
-  deleteUserSessions,
+  createSessionCookie,
+  deleteSessions,
+  generateToken,
+  hashToken,
   insertSession,
   regularSessionExpiry,
   regularSessionRenewalCutoff,
@@ -28,8 +30,9 @@ import {
   type RevocableSession,
   sessionsRelatedTo,
   sessionUser,
-} from "./records";
-import { generateToken, hashToken } from "./token";
+} from "./store";
+
+export { activeSession } from "./store";
 
 interface OwnSessionScope {
   userId: string;
@@ -93,23 +96,16 @@ function lockUsers(tx: DatabaseTransaction, userIds: string[]) {
     .for("update");
 }
 
-function ownSessionsToRevoke(
-  db: Pick<Database, "select" | "delete">,
-  actor: OwnSessionScope,
-  targetId?: string,
-) {
+function ownSessionsToRevoke(tx: DatabaseTransaction, actor: OwnSessionScope, targetId?: string) {
   const others = and(
     eq(sessions.userId, actor.userId),
     activeSession(),
     ne(sessions.id, actor.sessionId),
     targetId === undefined ? undefined : eq(sessions.id, targetId),
   );
-  const parentIds = db.select({ id: sessions.id }).from(sessions).where(others);
+  const parentIds = tx.select({ id: sessions.id }).from(sessions).where(others);
   // A foreign-key cascade deletes child rows but does not include them in RETURNING.
-  return db
-    .delete(sessions)
-    .where(or(others, inArray(sessions.impersonatorSessionId, parentIds)))
-    .returning(revocableSession);
+  return deleteSessions(tx, or(others, inArray(sessions.impersonatorSessionId, parentIds))!);
 }
 
 export function createSessionGovernanceService(options: {
@@ -195,7 +191,7 @@ export function createSessionGovernanceService(options: {
         return ownSessionsToRevoke(tx, actor, targetId);
       });
       if (targetId && rows.length === 0) throw DomainError.notFound("errors.sessionNotFound");
-      recordAuditDiff({ meta: { revokedSessionIds: rows.map(({ id }) => id) } });
+      await recordCommittedAuditDiff({ meta: { revokedSessionIds: rows.map(({ id }) => id) } });
       await publishSessionRevocations(rows, {
         reason: targetId
           ? SESSION_REVOKE_REASONS.SESSION_REVOKED
@@ -209,6 +205,15 @@ export function createSessionGovernanceService(options: {
       actor: OwnSessionScope,
       input: { currentPassword: string; newPassword: string; revokeOtherSessions: boolean },
     ) {
+      const [credential] = await db
+        .select({ passwordHash: users.passwordHash, banned: users.banned })
+        .from(users)
+        .where(eq(users.id, actor.userId));
+      if (!credential || credential.banned) throw expiredActorSession();
+      if (!(await verifyPassword(input.currentPassword, credential.passwordHash))) {
+        throw DomainError.badRequest("errors.currentPasswordInvalid");
+      }
+      const passwordHash = await hashPassword(input.newPassword);
       const revoked = await db.transaction(async (tx) => {
         const [user] = await tx
           .select({ passwordHash: users.passwordHash, banned: users.banned })
@@ -224,17 +229,17 @@ export function createSessionGovernanceService(options: {
           .for("update");
         if (!current) throw expiredActorSession();
 
-        if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+        // A password change or reset can win after Argon2id has verified the prior credential.
+        if (user.passwordHash !== credential.passwordHash) {
           throw DomainError.badRequest("errors.currentPasswordInvalid");
         }
-        const passwordHash = await hashPassword(input.newPassword);
         await tx
           .update(users)
           .set({ passwordHash, updatedAt: new Date() })
           .where(eq(users.id, actor.userId));
         return input.revokeOtherSessions ? ownSessionsToRevoke(tx, actor) : [];
       });
-      recordAuditDiff({
+      await recordCommittedAuditDiff({
         meta: {
           revokeOtherSessions: input.revokeOtherSessions,
           revokedSessionIds: revoked.map(({ id }) => id),
@@ -247,44 +252,56 @@ export function createSessionGovernanceService(options: {
       return ownRevocationResult(revoked, actor);
     },
 
-    async setUserPassword(tx: DatabaseTransaction, input: { userId: string; newPassword: string }) {
-      await tx
-        .update(users)
-        .set({ passwordHash: await hashPassword(input.newPassword), updatedAt: new Date() })
-        .where(eq(users.id, input.userId));
-      return deleteUserSessions(tx, input.userId);
+    async resetUserPassword(
+      userId: string,
+      newPassword: string,
+      authorize: (tx: DatabaseTransaction) => Promise<{ id: string; username: string | null }>,
+    ) {
+      const passwordHash = await hashPassword(newPassword);
+      const { target, revoked } = await db.transaction(async (tx) => {
+        const target = await authorize(tx);
+        await tx
+          .update(users)
+          .set({ passwordHash, updatedAt: new Date() })
+          .where(eq(users.id, userId));
+        return { target, revoked: await deleteSessions(tx, sessionsRelatedTo(userId)) };
+      });
+      await recordCommittedAuditDiff({
+        before: target,
+        after: { ...target, passwordReset: true },
+      });
+      await publishSessionRevocations(revoked, {
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        copy: { messageKey: "sessionRevocation.passwordReset" },
+      });
     },
 
-    async banUser(tx: DatabaseTransaction, input: { userId: string; banReason?: string }) {
-      await tx
-        .update(users)
-        .set({ banned: true, banReason: input.banReason || "管理员停用", updatedAt: new Date() })
-        .where(eq(users.id, input.userId));
-      return deleteUserSessions(tx, input.userId);
-    },
-
-    async unbanUser(tx: DatabaseTransaction, userId: string) {
-      await tx
-        .update(users)
-        .set({ banned: false, banReason: null, updatedAt: new Date() })
-        .where(eq(users.id, userId));
+    revokeSessionsForUser(tx: DatabaseTransaction, userId: string) {
+      return deleteSessions(tx, sessionsRelatedTo(userId));
     },
 
     async revokeActiveSessionById(input: RevokeActiveSessionByIdInput) {
       return db.transaction(async (tx) => {
+        const activeTarget = and(eq(sessions.id, input.sessionId), activeSession());
         const [target] = await tx
           .select({ ...revocableSession, ipAddress: sessions.ipAddress })
           .from(sessions)
-          .where(and(eq(sessions.id, input.sessionId), activeSession()))
-          .for("update");
+          .where(activeTarget);
         if (!target) throw DomainError.notFound("errors.sessionNotFound");
 
+        // Authorization locks the target User before this path takes any Session row locks.
         const targetUsername = await input.authorize(tx, target);
+        const [locked] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(activeTarget)
+          .for("update");
+        if (!locked) throw DomainError.notFound("errors.sessionNotFound");
 
-        const revoked = await tx
-          .delete(sessions)
-          .where(or(eq(sessions.id, target.id), eq(sessions.impersonatorSessionId, target.id)))
-          .returning(revocableSession);
+        const revoked = await deleteSessions(
+          tx,
+          or(eq(sessions.id, target.id), eq(sessions.impersonatorSessionId, target.id))!,
+        );
         return { target, targetUsername, revoked };
       });
     },
@@ -297,17 +314,9 @@ export function createSessionGovernanceService(options: {
           .from(sessions)
           .where(and(sessionsRelatedTo(input.userId), activeSession()));
         const targetUsername = await input.authorize(tx, related);
-        const revoked = await deleteUserSessions(tx, input.userId);
-        const activeIds = new Set(related.map(({ id }) => id));
-        return { targetUsername, revoked: revoked.filter(({ id }) => activeIds.has(id)) };
+        const revoked = await deleteSessions(tx, sessionsRelatedTo(input.userId));
+        return { targetUsername, revoked };
       });
-    },
-
-    captureSessionsForUserDeletion(source: DbSelectable, userId: string) {
-      return source
-        .select(revocableSession)
-        .from(sessions)
-        .where(and(sessionsRelatedTo(userId), activeSession()));
     },
 
     async impersonateUser(input: ImpersonateUserInput) {

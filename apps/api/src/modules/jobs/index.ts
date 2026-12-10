@@ -3,7 +3,7 @@ import type { Locale } from "@workspace/shared/i18n";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool } from "../../lib/bullmq";
-import type { ConfigRuntimeReader } from "../configs/service";
+import type { ConfigRuntimeReader } from "../configs/values";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
   createQueueRegistry,
