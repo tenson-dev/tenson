@@ -176,7 +176,8 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       id: "notice_test_user",
       name: "Notice Reader",
       email: "notice_reader@example.com",
-      emailVerified: true,
+      username: "notice_test_user",
+      passwordHash: "unused-test-password-hash",
     });
     const [notice] = await db
       .insert(schema.sysNotices)
