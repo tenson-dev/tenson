@@ -3,7 +3,7 @@
   <h1>TanStack Admin</h1>
   <p><strong>基于 TanStack Start、Hono 与 Drizzle 的企业级 RBAC 后台管理平台 Monorepo</strong></p>
   <p>
-    <img src="https://img.shields.io/badge/Node.js-%3E%3D22.14-339933?logo=node.js&logoColor=white" alt="Node.js >= 22.14" />
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
@@ -79,7 +79,7 @@ flowchart LR
 
 ### 环境要求
 
-- **Node.js** `>= 22.14.0`
+- **Node.js** `>= 24.10.0`
 - **pnpm** `11.25.0`（推荐通过 Corepack 管理）
 - **Docker**（用于启动 PostgreSQL 17、Redis 7 与 RustFS）
 

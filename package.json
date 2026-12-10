@@ -47,7 +47,7 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": ">=22.14.0"
+    "node": ">=24.10.0"
   },
   "packageManager": "pnpm@11.25.0"
 }

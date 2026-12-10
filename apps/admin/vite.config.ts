@@ -42,6 +42,7 @@ export default defineConfig(({ command, mode }) => {
       define: { "process.env.APP_DEFAULT_TIMEZONE": JSON.stringify(defaultTimezone) },
     }),
     resolve: { tsconfigPaths: true },
+    environments: { ssr: { build: { target: "node24" } } },
     build: {
       sourcemap: "hidden",
     },
