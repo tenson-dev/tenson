@@ -14,10 +14,11 @@ RUN turbo prune api --docker
 
 FROM base AS builder
 WORKDIR /app
-ARG SENTRY_RELEASE=""
 COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
+# The commit-specific release must only affect compilation, so the install layer is reusable.
+ARG SENTRY_RELEASE=""
 RUN pnpm --filter @workspace/shared build \
   && pnpm --filter @workspace/db build \
   && pnpm --filter api build \

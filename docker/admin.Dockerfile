@@ -14,6 +14,11 @@ RUN turbo prune admin --docker
 
 FROM base AS builder
 WORKDIR /app
+COPY --from=pruner /app/out/json/ .
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+COPY --from=pruner /app/out/full/ .
+
+# Vite build settings vary by release and do not affect installed dependencies.
 ARG VITE_TURNSTILE_SITE_KEY=""
 ARG VITE_SENTRY_DSN=""
 ARG VITE_SENTRY_ENVIRONMENT="production"
@@ -25,9 +30,6 @@ ENV VITE_SENTRY_ENVIRONMENT=$VITE_SENTRY_ENVIRONMENT
 ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 ENV VITE_SENTRY_TRACES_SAMPLE_RATE=$VITE_SENTRY_TRACES_SAMPLE_RATE
 
-COPY --from=pruner /app/out/json/ .
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-COPY --from=pruner /app/out/full/ .
 RUN pnpm --filter @workspace/shared build \
   && pnpm --filter admin build
 
