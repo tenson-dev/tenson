@@ -1,26 +1,15 @@
+import { createDb, createDbPool } from "@workspace/db";
+
 import { loadAndParseSeedEnv } from "../env";
-import { createBackingStores } from "../lib/bootstrap";
 import { seedSystem } from "../lib/seed";
-import { createAuth } from "../modules/sessions/engine";
 
 async function main() {
   const env = loadAndParseSeedEnv();
-  const stores = createBackingStores({
-    databaseUrl: env.DATABASE_URL,
-    redisUrl: env.REDIS_URL,
-  });
-
-  const auth = createAuth({
-    db: stores.db,
-    redis: stores.redis,
-    secret: env.AUTH_SECRET,
-    baseURL: env.APP_URL,
-  });
+  const pool = createDbPool(env.DATABASE_URL);
 
   try {
     const result = await seedSystem({
-      db: stores.db,
-      auth,
+      db: createDb(pool),
       superAdmin: env.superAdmin,
     });
 
@@ -30,7 +19,7 @@ async function main() {
         `superAdmin=${result.superAdminUsername} (${result.createdSuperAdmin ? "created" : "existing"})`,
     );
   } finally {
-    await stores.close();
+    await pool.end();
   }
 }
 

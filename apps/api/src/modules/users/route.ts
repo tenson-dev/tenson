@@ -16,6 +16,7 @@ import {
   createOpenAPIApp,
   jsonResponse,
   requiredJsonBody,
+  resolveRequestClientIp,
 } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -406,7 +407,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const updated = await service.updateStatus({ id, ...body, headers: c.req.raw.headers }, actor);
+    const updated = await service.updateStatus({ id, ...body }, actor);
     return c.json(updated, 200);
   });
 
@@ -414,10 +415,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const { id } = c.req.valid("param");
     const { newPassword } = c.req.valid("json");
     const actor = requireAuthzContext(c);
-    const result = await service.resetPassword(
-      { id, newPassword, headers: c.req.raw.headers },
-      actor,
-    );
+    const result = await service.resetPassword({ id, newPassword }, actor);
     return c.json(result, 200);
   });
 
@@ -428,8 +426,9 @@ export function createUsersRoute(runtime: ApiRuntime) {
     const impersonated = await service.impersonate(
       {
         targetId: id,
-        headers: c.req.raw.headers,
-        currentImpersonatedBy: authCtx.impersonatedBy,
+        actorSession: authCtx,
+        ipAddress: resolveRequestClientIp(c),
+        userAgent: c.req.header("user-agent") ?? null,
       },
       actor,
     );
@@ -448,7 +447,7 @@ export function createUsersRoute(runtime: ApiRuntime) {
   router.openapi(deleteUserRoute, async (c) => {
     const { id } = c.req.valid("param");
     const actor = requireAuthzContext(c);
-    const result = await service.remove({ targetId: id, headers: c.req.raw.headers }, actor);
+    const result = await service.remove({ targetId: id }, actor);
     return c.json(result, 200);
   });
 

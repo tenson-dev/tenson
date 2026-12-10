@@ -6,7 +6,6 @@ import {
   type ValidationKey,
 } from "@workspace/shared";
 import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
-import { APIError } from "better-auth/api";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -31,8 +30,9 @@ export class DomainError extends Error {
     readonly code: ErrorCode,
     readonly messageKey: ErrorMessageKey,
     readonly messageParams?: MessageParams,
+    options?: ErrorOptions,
   ) {
-    super(localizeError(DEFAULT_LOCALE, messageKey, messageParams));
+    super(localizeError(DEFAULT_LOCALE, messageKey, messageParams), options);
     this.name = "DomainError";
   }
 
@@ -76,20 +76,6 @@ export function extractPgErrorCode(err: unknown): string | null {
   }
   return null;
 }
-
-const authErrorKeys = new Map<string, ErrorMessageKey>([
-  ["INVALID_USERNAME_OR_PASSWORD", "errors.invalidCredentials"],
-  ["INVALID_EMAIL_OR_PASSWORD", "errors.invalidCredentials"],
-  ["INVALID_USERNAME", "errors.credentialsFormat"],
-  ["USERNAME_IS_TOO_SHORT", "errors.credentialsFormat"],
-  ["USERNAME_IS_TOO_LONG", "errors.credentialsFormat"],
-  ["BANNED_USER", "errors.userDisabled"],
-  ["INVALID_PASSWORD", "errors.currentPasswordInvalid"],
-  ["INVALID_TOKEN", "errors.resetTokenInvalid"],
-  ["PASSWORD_TOO_SHORT", "validation.passwordMin"],
-  ["PASSWORD_TOO_LONG", "validation.passwordMax"],
-  ["USER_NOT_FOUND", "errors.userNotFound"],
-]);
 
 const defaultErrorKeys = {
   BAD_REQUEST: "errors.badRequest",
@@ -151,12 +137,6 @@ export function resolveHttpError(err: unknown, locale: Locale): ResolvedHttpErro
   if (err instanceof HTTPException) {
     const status = err.status >= 400 ? (err.status as ContentfulStatusCode) : 500;
     return resolve(status, mapStatusToErrorCode(status));
-  }
-
-  if (err instanceof APIError && err.statusCode >= 400 && err.statusCode < 500) {
-    const status = err.statusCode as ContentfulStatusCode;
-    const key = authErrorKeys.get(err.body?.code ?? "") ?? "errors.authenticationFailed";
-    return resolve(status, mapStatusToErrorCode(status), key);
   }
 
   const pgCode = extractPgErrorCode(err);

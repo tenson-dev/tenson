@@ -51,11 +51,11 @@ function formatZodIssues(prefix: string, error: z.ZodError): Error {
   return new Error(`${prefix}:\n${z.prettifyError(error)}`);
 }
 
-const baseEnvFields = {
+const databaseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
-  REDIS_URL: z.url(),
 };
+const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 
 const preferencesEnvFields = {
   APP_DEFAULT_LOCALE: z.enum(SUPPORTED_LOCALES).default(DEFAULT_LOCALE),
@@ -364,12 +364,10 @@ function validateAuthSecret(
 
 export const seedEnvSchema = z
   .object({
-    ...baseEnvFields,
-    ...authCoreEnvFields,
+    ...databaseEnvFields,
     ...seedEnvFields,
   })
   .superRefine((data, ctx) => {
-    validateAuthSecret(data, ctx);
     if (data.NODE_ENV === "production" && data.SEED_SUPER_ADMIN_PASSWORD.trim().length === 0) {
       ctx.addIssue({
         code: "custom",

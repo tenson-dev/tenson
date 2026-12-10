@@ -16,7 +16,6 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     tags: ["Sessions"],
     summary: "Stop active Impersonation and restore original operator Session",
     middleware: runtime.protect({
-      allowImpersonationEscape: true,
       rateTier: "sensitive",
       audit: "system:session:stop-impersonating",
     }),
@@ -37,7 +36,9 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     }
 
     const restored = await runtime.sessionGovernance.stopImpersonating({
-      headers: c.req.raw.headers,
+      sessionId: authCtx.sessionId,
+      userId: authCtx.userId,
+      impersonatedBy: authCtx.impersonatedBy,
     });
 
     recordAuditDiff({
