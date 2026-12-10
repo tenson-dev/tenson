@@ -46,5 +46,11 @@ export default {
       payloadHint:
         "Set dryRun to true to preview the cleanup. Optional fields are auditRetentionDays, loginRetentionDays, jobRetentionDays, batchSize, and maxDeletePerTable.",
     },
+    cleanupExpiredAuthRecords: {
+      name: "Clean up expired authentication records",
+      description: "Deletes expired Sessions and password reset tokens in batches.",
+      payloadHint:
+        "Set dryRun to true to preview the cleanup. batchSize and maxDeletePerTable are optional.",
+    },
   },
 };

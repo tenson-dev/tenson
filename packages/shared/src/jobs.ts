@@ -38,6 +38,12 @@ export const JOB_LOG_STATUS_VALUES = [
 
 export type JobLogStatus = (typeof JOB_LOG_STATUS_VALUES)[number];
 
+export const BUILTIN_AUTH_RECORDS_CLEANUP_JOB = {
+  name: "清理过期认证记录",
+  jobGroup: "system",
+  handlerKey: "cleanup-expired-auth-records",
+} as const;
+
 export const DEFAULT_JOB_GROUP = "default" as const;
 export const DEFAULT_JOB_RETRY_ATTEMPTS = 3;
 export const MAX_JOB_RETRY_ATTEMPTS = 10;
