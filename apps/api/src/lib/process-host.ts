@@ -11,8 +11,6 @@ import {
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
 import { createRealtimeEventHub } from "../modules/events/hub";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
-import { createAuth } from "../modules/sessions/engine";
-import { createPasswordRecoveryOptions } from "../modules/sessions/password-recovery";
 import { createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
 import {
@@ -54,7 +52,7 @@ export interface RunningWorkerProcess {
 
 /**
  * Boots the full standalone Hono API process (env, structured logger, PostgreSQL/Redis stores,
- * Better Auth, S3 object storage, BullMQ Export/Scheduled workers, HTTP listener) and wires the
+ * native Session authentication, S3 object storage, BullMQ Export/Scheduled workers, HTTP listener) and wires the
  * canonical ordered graceful shutdown sequence (`503 draining` -> SSE drain -> HTTP close ->
  * worker drain -> Pub/Sub & storage close -> observability flush -> DB/Redis close -> watchdog).
  */
@@ -74,32 +72,19 @@ export async function startApiProcess(
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
-  const trustedOrigins = Array.from(new Set([env.APP_URL, env.BETTER_AUTH_URL]));
   const eventHub = createRealtimeEventHub({ redis: stores.redis });
-  const auth = createAuth({
-    db: stores.db,
-    redis: stores.redis,
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
-    trustedOrigins,
-    ...(env.trustedProxies ? { trustedProxies: env.trustedProxies } : {}),
-    passwordRecovery: createPasswordRecoveryOptions({
-      appUrl: env.APP_URL,
-      mail: createMailNotificationAdapterFromEnv(env),
-      eventHub,
-    }),
-  });
-
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
   const { app, runtime, markDraining, close } = createAppWithRuntime({
     pool: stores.pool,
     db: stores.db,
     redis: stores.redis,
-    auth,
+    authSecret: env.AUTH_SECRET,
+    appUrl: env.APP_URL,
+    mail: createMailNotificationAdapterFromEnv(env),
     eventHub,
     rateLimit: options.rateLimit,
-    trustedOrigins,
+    trustedOrigins: env.trustedOrigins,
     captcha: env.captcha.server,
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,

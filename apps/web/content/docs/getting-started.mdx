@@ -8,7 +8,7 @@ icon: Rocket
 
 ## 环境要求
 
-- **Node.js**：`>= 22.14.0`（支持原生 `process.loadEnvFile`）
+- **Node.js**：24 LTS，`>= 24.10.0`
 - **pnpm**：`11.25.0`（推荐通过 `corepack enable` 自动对齐 `packageManager`）
 - **Docker & Docker Compose**：用于本地启动 PostgreSQL 17、Redis 7、RustFS，以及运行 Testcontainers 集成测试
 
@@ -24,6 +24,7 @@ pnpm install
 默认 `.env.example` 已提供本地开箱即用的 PostgreSQL、Redis、RustFS 与开发密钥配置：
 
 - `APP_URL=http://localhost:3000`（本地由 Vite 同源代理 `/api` 至 `http://localhost:3001`）
+- `AUTH_SECRET` 用于派生会话和密码重置凭证摘要。
 - `ADMIN_PORT=3000`、`API_PORT=3001`
 - `CAPTCHA_PROVIDER=turnstile`（本地当 `TURNSTILE_SECRET_KEY` 留空时自动跳过人机校验，便于开发联调）
 
@@ -45,6 +46,8 @@ pnpm db:seed
    - **用户名**：`admin`（可通过 `SEED_SUPER_ADMIN_USERNAME` 覆盖）
    - **邮箱**：`admin@example.com`（可通过 `SEED_SUPER_ADMIN_EMAIL` 覆盖）
    - **密码**：`Admin123!`（生产环境执行种子脚本必须显式提供 `SEED_SUPER_ADMIN_PASSWORD`）
+
+升级已有本地数据库时，先阅读[旧库迁移与密码恢复](/docs/deployment#旧库迁移与密码恢复)。
 
 ## 3. 启动本地开发服务
 

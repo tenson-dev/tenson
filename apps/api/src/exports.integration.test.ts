@@ -12,6 +12,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { prepareUserInsert } from "./modules/sessions/credentials";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -146,18 +147,24 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       const phoneHash = computeBlindIndex("13812345678", harness.fieldCryptoKeyRing, "user.phone");
       const bulkPrefix = `bulk_${randomUUID().slice(0, 6)}`;
 
+      const { passwordHash } = await prepareUserInsert({
+        id: bulkPrefix,
+        username: bulkPrefix,
+        name: "Bulk fixture User",
+        email: `${bulkPrefix}@example.test`,
+        password: "UnusedBulkFixture123!",
+      });
       await harness.pool.query(
-        `INSERT INTO "user" (
-             id, name, email, email_verified, username, display_username,
+        `INSERT INTO sys_users (
+             id, name, email, username, password_hash,
              phone_encrypted, phone_hash, dept_id, banned, created_by, created_at, updated_at
            )
            SELECT
              $1 || '_' || g::text,
              '批量用户_' || g::text,
              $1 || '_' || g::text || '@bulk.example.com',
-             true,
              $1 || '_' || g::text,
-             $1 || '_' || g::text,
+             $6,
              CASE WHEN g % 2 = 0 THEN $2 ELSE NULL END,
              CASE WHEN g % 2 = 0 THEN $3 ELSE NULL END,
              $4,
@@ -166,19 +173,26 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
              NOW() - (g * INTERVAL '1 second'),
              NOW()
            FROM generate_series(1, 20000) AS g`,
-        [bulkPrefix, encryptedPhone, phoneHash, rootDeptId, harness.seeded!.superAdminUserId],
+        [
+          bulkPrefix,
+          encryptedPhone,
+          phoneHash,
+          rootDeptId,
+          harness.seeded!.superAdminUserId,
+          passwordHash,
+        ],
       );
 
       const expectedTotalRows = await harness.db
         .select({ count: sql<number>`count(*)::int` })
-        .from(schema.user);
+        .from(schema.sysUsers);
       const totalUserCount = expectedTotalRows[0]?.count ?? 0;
       expect(totalUserCount).toBeGreaterThanOrEqual(20_002);
 
       await harness.db
-        .update(schema.user)
+        .update(schema.sysUsers)
         .set({ createdAt: new Date("2030-01-01T02:03:04Z") })
-        .where(eq(schema.user.id, harness.seeded!.superAdminUserId));
+        .where(eq(schema.sysUsers.id, harness.seeded!.superAdminUserId));
 
       // Open authenticated SSE streams for both admin (initiator) and otherUser
       const adminSse = await adminSession.openSseStream();

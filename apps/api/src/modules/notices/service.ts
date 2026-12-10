@@ -95,11 +95,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         noticeType: schema.sysNotices.noticeType,
         content: schema.sysNotices.content,
         publishedAt: schema.sysNotices.publishedAt,
-        createdByName: schema.user.name,
+        createdByName: schema.sysUsers.name,
         readAt: schema.sysNoticeReads.readAt,
       })
       .from(schema.sysNotices)
-      .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
+      .leftJoin(schema.sysUsers, eq(schema.sysNotices.createdBy, schema.sysUsers.id))
       .leftJoin(schema.sysNoticeReads, noticeReadBy(userId));
   }
 
@@ -124,9 +124,9 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     const [authorRows, readCountRows] = await Promise.all([
       row.createdBy
         ? db
-            .select({ name: schema.user.name })
-            .from(schema.user)
-            .where(eq(schema.user.id, row.createdBy))
+            .select({ name: schema.sysUsers.name })
+            .from(schema.sysUsers)
+            .where(eq(schema.sysUsers.id, row.createdBy))
             .limit(1)
         : Promise.resolve([]),
       db
@@ -193,12 +193,12 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             status: schema.sysNotices.status,
             publishedAt: schema.sysNotices.publishedAt,
             createdBy: schema.sysNotices.createdBy,
-            createdByName: schema.user.name,
+            createdByName: schema.sysUsers.name,
             createdAt: schema.sysNotices.createdAt,
             updatedAt: schema.sysNotices.updatedAt,
           })
           .from(schema.sysNotices)
-          .leftJoin(schema.user, eq(schema.sysNotices.createdBy, schema.user.id))
+          .leftJoin(schema.sysUsers, eq(schema.sysNotices.createdBy, schema.sysUsers.id))
           .where(whereClause)
           .orderBy(orderExpr, desc(schema.sysNotices.id))
           .limit(input.pageSize)

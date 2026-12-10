@@ -89,11 +89,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     const { sessionId } = c.req.valid("param");
     const authCtx = requireAuthContext(c);
     const actor = requireAuthzContext(c);
-    const result = await service.revokeSession(
-      { sessionId, headers: c.req.raw.headers },
-      actor,
-      authCtx.sessionId,
-    );
+    const result = await service.revokeSession({ sessionId }, actor, authCtx.sessionId);
     return c.json(result, 200);
   });
 
@@ -101,11 +97,7 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
     const { userId } = c.req.valid("param");
     const authCtx = requireAuthContext(c);
     const actor = requireAuthzContext(c);
-    const result = await service.revokeUserSessions(
-      { userId, headers: c.req.raw.headers },
-      actor,
-      authCtx.sessionId,
-    );
+    const result = await service.revokeUserSessions({ userId }, actor, authCtx.sessionId);
     return c.json(result, 200);
   });
 

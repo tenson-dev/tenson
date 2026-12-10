@@ -87,6 +87,9 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       "EX",
       600,
     );
+    const retiredKey = "ba:retired-session-cache";
+    const retiredValue = "retired-test-value";
+    pipeline.set(retiredKey, retiredValue, "EX", 600);
     pipeline.set("unmanaged:foreign_key", "must-not-be-accessible", "EX", 600);
     await pipeline.exec();
 
@@ -100,16 +103,23 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       namespaces: Array<{ id: string; prefix: string }>;
     };
     expect(overview.redisVersion).toBeTruthy();
-    expect(overview.totalKeys).toBeGreaterThanOrEqual(28);
+    expect(overview.totalKeys).toBeGreaterThanOrEqual(29);
     expect(overview.usedMemoryBytes).toBeGreaterThan(0);
-    expect(overview.namespaces.map((n) => n.id)).toEqual(
-      expect.arrayContaining(["auth", "authz", "dict", "config", "rateLimit", "idempotency"]),
-    );
+    expect(overview.namespaces.map(({ id }) => id)).toEqual([
+      "authz",
+      "dict",
+      "config",
+      "rateLimit",
+      "idempotency",
+      "bull",
+    ]);
+    expect((await viewer.request("/api/monitor/cache/keys?namespace=auth")).status).toBe(400);
+    expect((await admin.json("/api/monitor/cache/namespace/auth", "DELETE")).status).toBe(400);
 
     for (const [locale, label, description] of [
-      ["zh-CN", "认证会话", "键名与值均强制脱敏"],
-      ["en-US", "Authentication sessions", "Key names and values are masked"],
-      ["ja-JP", "認証セッション", "キー名と値はマスク"],
+      ["zh-CN", "权限快照", "五级 Data Scope"],
+      ["en-US", "Authorization Snapshot", "Data Scope snapshots"],
+      ["ja-JP", "権限スナップショット", "データ範囲"],
     ] as const) {
       const response = await viewer.request("/api/monitor/cache/overview", {
         headers: { "accept-language": locale },
@@ -117,8 +127,8 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       expect(response.status).toBe(200);
       expect(response.headers.get("content-language")).toBe(locale);
       const body = (await response.json()) as { namespaces: Array<{ id: string }> };
-      expect(body.namespaces.find((namespace) => namespace.id === "auth")).toMatchObject({
-        prefix: "ba:",
+      expect(body.namespaces.find((namespace) => namespace.id === "authz")).toMatchObject({
+        prefix: "authz:user:",
         label,
         description: expect.stringContaining(description),
       });
@@ -149,27 +159,7 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
     } while (cursor !== "0");
     expect(seenDictKeys.size).toBeGreaterThanOrEqual(25);
 
-    // 5. Sensitive namespaces redact tokens, secrets, and config values; foreign keys are blocked (403)
-    const authKeysRes = await viewer.request("/api/monitor/cache/keys?namespace=auth&pageSize=20");
-    expect(authKeysRes.status).toBe(200);
-    const authKeysBody = (await authKeysRes.json()) as {
-      items: Array<{ key: string; displayKey: string }>;
-    };
-    expect(authKeysBody.items.length).toBeGreaterThan(0);
-    // Auth key handles must use opaque encrypted refs, never raw session tokens
-    expect(authKeysBody.items.every((item) => item.key.startsWith("ref:"))).toBe(true);
-
-    const firstAuthInspectRes = await viewer.request(
-      `/api/monitor/cache/value?key=${encodeURIComponent(authKeysBody.items[0]!.key)}`,
-    );
-    expect(firstAuthInspectRes.status).toBe(200);
-    const firstAuthInspect = (await firstAuthInspectRes.json()) as {
-      redacted: boolean;
-      preview: string;
-    };
-    expect(firstAuthInspect.redacted).toBe(true);
-    expect(firstAuthInspect.preview).toContain(REDACTED_VALUE);
-
+    // 5. Sensitive values are redacted and unmanaged keys are blocked.
     const sensitiveConfigRes = await viewer.request(
       `/api/monitor/cache/value?key=${encodeURIComponent("config:key:smtp.api_secret")}`,
     );
@@ -191,30 +181,11 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
     expect(idempBody.preview).not.toContain("13812348888");
     expect(idempBody.preview).not.toContain("top-secret");
 
-    // Unmanaged foreign key and raw unencrypted ba: session keys must be rejected with 403 on inspect & delete
-    const rawAuthKeyRes = await admin.request(
-      `/api/monitor/cache/value?key=${encodeURIComponent("ba:raw-unencrypted-token")}`,
-      { headers: { "accept-language": "en-US" } },
-    );
-    expect(rawAuthKeyRes.status).toBe(403);
-    expect(await rawAuthKeyRes.json()).toMatchObject({
-      message: expect.stringContaining("system-issued handle"),
-    });
-    expect(
-      (
-        await admin.request(
-          `/api/monitor/cache/value?key=${encodeURIComponent("unmanaged:foreign_key")}`,
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await admin.json(
-          `/api/monitor/cache/key?key=${encodeURIComponent("unmanaged:foreign_key")}`,
-          "DELETE",
-        )
-      ).status,
-    ).toBe(403);
+    for (const key of [retiredKey, "unmanaged:foreign_key"]) {
+      const query = `?key=${encodeURIComponent(key)}`;
+      expect((await admin.request(`/api/monitor/cache/value${query}`)).status).toBe(403);
+      expect((await admin.json(`/api/monitor/cache/key${query}`, "DELETE")).status).toBe(403);
+    }
 
     // 6. Single-key UNLINK & namespace clear via SCAN+UNLINK work and emit Audit Logs
     const delSingleRes = await admin.json(
@@ -238,8 +209,8 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
     expect(clearDictBody.namespace).toBe("dict");
     expect(clearDictBody.clearedKeys).toBeGreaterThanOrEqual(24);
     expect(await harness.redis.get("dict:type:batch_25")).toBeNull();
-    // Unmanaged key untouched
     expect(await harness.redis.get("unmanaged:foreign_key")).toBe("must-not-be-accessible");
+    expect(await harness.redis.get(retiredKey)).toBe(retiredValue);
 
     const auditRows = await harness.db
       .select()

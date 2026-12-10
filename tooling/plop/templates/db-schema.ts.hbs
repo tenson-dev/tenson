@@ -14,7 +14,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 {{#if enableDataScope}}
 import { sysDepartments } from "./departments";
 {{/if}}
@@ -44,9 +44,9 @@ export const {{tableExport}} = pgTable(
       .references(() => sysDepartments.id, { onDelete: "restrict" }),
     createdBy: text("created_by")
       .notNull()
-      .references(() => user.id, { onDelete: "restrict" }),
+      .references(() => sysUsers.id, { onDelete: "restrict" }),
     {{else}}
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
     {{/if}}
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

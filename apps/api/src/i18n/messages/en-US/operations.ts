@@ -21,13 +21,21 @@ export default {
       description:
         "Idempotency-Key locks and response snapshots for writes. Sensitive fields are masked.",
     },
-    auth: {
-      label: "Authentication sessions",
-      description: "Secondary authentication session storage. Key names and values are masked.",
-    },
     bull: {
       label: "Job scheduling queues",
       description: "Protected, read-only queue metadata for scheduled and background jobs.",
+    },
+  },
+  jobLogs: {
+    timedOut: "Scheduled Job timed out after {milliseconds} ms",
+    authCleanup: {
+      completed: "Expired authentication records cleanup completed.",
+      timeoutProgress:
+        "Progress confirmed before timeout. An in-flight database operation may still finish.",
+      sessions: "Sessions",
+      resetTokens: "Password reset tokens",
+      pending: "{label} pending cleanup: {count}",
+      deleted: "{label} deleted: {count}",
     },
   },
   jobHandlers: {
@@ -49,6 +57,12 @@ export default {
         "Deletes expired Audit Logs, Login Logs, and completed Job Logs in batches according to their retention periods.",
       payloadHint:
         "Set dryRun to true to preview the cleanup. Optional fields are auditRetentionDays, loginRetentionDays, jobRetentionDays, batchSize, and maxDeletePerTable.",
+    },
+    cleanupExpiredAuthRecords: {
+      name: "Clean up expired authentication records",
+      description: "Deletes expired Sessions and password reset tokens in batches.",
+      payloadHint:
+        "Set dryRun to true to preview the cleanup. batchSize and maxDeletePerTable are optional.",
     },
   },
 };

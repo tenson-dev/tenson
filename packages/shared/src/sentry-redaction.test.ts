@@ -12,8 +12,8 @@ describe("sentry-redaction", () => {
   it("strips credential headers and redacts sensitive substrings in safe headers", () => {
     const result = sanitizeSentryHeaders({
       Authorization: "Bearer super-secret-jwt",
-      Cookie: "session=abc123",
-      "Set-Cookie": "sid=xyz",
+      Cookie: "sid=dev-cookie",
+      "Set-Cookie": "__Host-sid=secure-cookie; Secure; HttpOnly",
       "X-API-Key": "key-123",
       "X-Custom-Token": "tok-456",
       "X-Request-Id": "req-001",
@@ -50,7 +50,8 @@ describe("sentry-redaction", () => {
 
   it("sanitizes headers, cookies, env, exception stack frames, extra, user, and breadcrumbs", () => {
     const event = sanitizeSentryEvent({
-      message: "Failed with password=topsecret",
+      message:
+        "Failed with password=topsecret sid=inline-dev-cookie __Host-sid=inline-secure-cookie",
       exception: {
         values: [
           {
@@ -69,16 +70,22 @@ describe("sentry-redaction", () => {
       },
       request: {
         headers: {
-          cookie: "better-auth.session_token=secret",
+          cookie: "sid=dev-request-cookie; __Host-sid=secure-request-cookie",
+          "set-cookie": "__Host-sid=secure-response-cookie; Secure; HttpOnly",
           "x-request-id": "req-1",
         },
-        cookies: { sid: "secret" },
+        cookies: { sid: "secret", "__Host-sid": "secure-secret" },
         url: "https://example.com/api/users?token=abc&page=1",
         query_string: "token=abc&page=1",
         data: { username: "alice", password: "pw", phone: "13800138000" },
-        env: { SENTRY_DSN: "https://dsn", NODE_ENV: "production" },
+        env: { SENTRY_DSN: "https://dsn", AUTH_SECRET: "auth-secret", NODE_ENV: "production" },
       },
-      extra: { refreshToken: "ref-123", count: 3 },
+      extra: {
+        refreshToken: "ref-123",
+        sid: "parsed-dev-cookie",
+        "__Host-sid": "parsed-secure-cookie",
+        count: 3,
+      },
       user: { id: "u1", phone: "13800138000" },
       breadcrumbs: [
         {
@@ -90,6 +97,7 @@ describe("sentry-redaction", () => {
 
     expect(event.message).toContain(REDACTED_VALUE);
     expect(event.message).not.toContain("topsecret");
+    expect(event.message).toContain(`sid=${REDACTED_VALUE} __Host-sid=${REDACTED_VALUE}`);
     expect(event.exception?.values?.[0]?.value).not.toContain("my-jwt-token");
     expect(event.exception?.values?.[0]?.stacktrace?.frames?.[0]?.pre_context?.[0]).toContain(
       REDACTED_VALUE,
@@ -105,9 +113,15 @@ describe("sentry-redaction", () => {
     });
     expect(event.request?.env).toEqual({
       SENTRY_DSN: REDACTED_VALUE,
+      AUTH_SECRET: REDACTED_VALUE,
       NODE_ENV: "production",
     });
-    expect(event.extra).toEqual({ refreshToken: REDACTED_VALUE, count: 3 });
+    expect(event.extra).toEqual({
+      refreshToken: REDACTED_VALUE,
+      sid: REDACTED_VALUE,
+      "__Host-sid": REDACTED_VALUE,
+      count: 3,
+    });
     expect(event.user).toEqual({ id: "u1", phone: REDACTED_VALUE });
     expect(event.breadcrumbs?.[0]?.message).not.toContain("secret-crumb");
     expect(event.breadcrumbs?.[0]?.data).toEqual({

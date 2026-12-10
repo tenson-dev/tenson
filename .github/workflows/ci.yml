@@ -24,10 +24,10 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
 
       - name: Install dependencies
@@ -65,10 +65,10 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
 
       - name: Install dependencies
@@ -99,8 +99,7 @@ jobs:
       DATABASE_URL: postgresql://admin:admin_dev_password@127.0.0.1:5432/tanstack_admin
       REDIS_URL: redis://:redis_dev_password@127.0.0.1:6379/0
       APP_URL: http://localhost:3000
-      BETTER_AUTH_URL: http://localhost:3000
-      BETTER_AUTH_SECRET: ci_e2e_secret_at_least_32_characters_long_0001
+      AUTH_SECRET: ci_e2e_secret_at_least_32_characters_long_0001
       FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       S3_ENDPOINT: http://127.0.0.1:9000
       S3_REGION: us-east-1
@@ -125,10 +124,10 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
 
       - name: Install dependencies
@@ -196,10 +195,10 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
 
       - name: Setup Docker Buildx
@@ -207,7 +206,7 @@ jobs:
 
       - name: Validate production Compose topology
         env:
-          BETTER_AUTH_SECRET: ci_prod_config_secret_at_least_32_characters_0001
+          AUTH_SECRET: ci_prod_config_secret_at_least_32_characters_0001
           FIELD_ENCRYPTION_KEY: 1111111111111111111111111111111111111111111111111111111111111111
           BLIND_INDEX_KEY: 2222222222222222222222222222222222222222222222222222222222222222
           S3_ACCESS_KEY: ci_access_key
@@ -275,10 +274,10 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
 
       - name: Upload API & Admin Sentry SourceMaps

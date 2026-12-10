@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@workspace/db";
 import { eq, or } from "drizzle-orm";
 
-import { createInitialSuperAdminUser } from "../modules/sessions/authentication";
-import type { AuthInstance } from "../modules/sessions/engine";
+import { prepareUserInsert } from "../modules/sessions/credentials";
 
 export interface SeedSuperAdminOptions {
   username?: string;
@@ -13,7 +14,6 @@ export interface SeedSuperAdminOptions {
 
 export interface SeedSystemOptions {
   db: Database;
-  auth: AuthInstance;
   superAdmin?: SeedSuperAdminOptions;
 }
 
@@ -36,43 +36,50 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
   const password = options.superAdmin?.password ?? "Admin123!";
   const name = (options.superAdmin?.name ?? "超级管理员").trim();
 
-  const existingUsers = await options.db
-    .select({ id: schema.user.id, deptId: schema.user.deptId })
-    .from(schema.user)
-    .where(or(eq(schema.user.username, username), eq(schema.user.email, email)))
-    .limit(1);
+  const { superAdminUserId, createdSuperAdmin } = await options.db.transaction(async (tx) => {
+    const users = schema.sysUsers;
+    const identity = or(eq(users.username, username), eq(users.email, email));
+    const findExisting = () =>
+      tx
+        .select({ id: users.id, deptId: users.deptId })
+        .from(users)
+        .where(identity)
+        .limit(1)
+        .for("update");
 
-  let superAdminUserId: string;
-  let createdSuperAdmin = false;
-
-  const existing = existingUsers[0];
-  if (existing) {
-    superAdminUserId = existing.id;
-    if (existing.deptId === null) {
-      await options.db
-        .update(schema.user)
-        .set({ deptId: core.rootDepartment.id })
-        .where(eq(schema.user.id, existing.id));
+    let [user] = await findExisting();
+    let createdSuperAdmin = false;
+    if (!user) {
+      [user] = await tx
+        .insert(users)
+        .values(
+          await prepareUserInsert({
+            id: randomUUID(),
+            email,
+            password,
+            name,
+            username,
+            deptId: core.rootDepartment.id,
+          }),
+        )
+        .onConflictDoNothing()
+        .returning({ id: users.id, deptId: users.deptId });
+      createdSuperAdmin = Boolean(user);
+      // Two Seed processes may both observe an empty table before the unique insert.
+      if (!user) [user] = await findExisting();
     }
-  } else {
-    const created = await createInitialSuperAdminUser(options.auth, {
-      email,
-      password,
-      name,
-      username,
-      deptId: core.rootDepartment.id,
-    });
-    superAdminUserId = created.user.id;
-    createdSuperAdmin = true;
-  }
 
-  await options.db
-    .insert(schema.sysUserRoles)
-    .values({
-      userId: superAdminUserId,
-      roleId: core.superAdminRole.id,
-    })
-    .onConflictDoNothing();
+    if (!user) throw new Error("Unable to seed the initial Super Admin User");
+    if (user.deptId === null) {
+      await tx.update(users).set({ deptId: core.rootDepartment.id }).where(eq(users.id, user.id));
+    }
+
+    await tx
+      .insert(schema.sysUserRoles)
+      .values({ userId: user.id, roleId: core.superAdminRole.id })
+      .onConflictDoNothing();
+    return { superAdminUserId: user.id, createdSuperAdmin };
+  });
 
   return {
     ...core,

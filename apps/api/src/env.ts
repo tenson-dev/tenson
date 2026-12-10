@@ -16,6 +16,7 @@ import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observabilit
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
+import { USER_PASSWORD_MAX_LENGTH, usernameFieldSchema } from "./modules/users/schema";
 
 export { loadWorkspaceEnvFile };
 
@@ -35,6 +36,15 @@ function createBooleanStringSchema(defaultValue: boolean) {
   );
 }
 
+function splitCommaSeparated(value: string): string[] {
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+const httpUrlSchema = z.url({ protocol: /^https?$/ });
+
 const booleanTrueDefaultSchema = createBooleanStringSchema(true);
 const booleanFalseDefaultSchema = createBooleanStringSchema(false);
 
@@ -42,11 +52,11 @@ function formatZodIssues(prefix: string, error: z.ZodError): Error {
   return new Error(`${prefix}:\n${z.prettifyError(error)}`);
 }
 
-const baseEnvFields = {
+const databaseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
-  REDIS_URL: z.url(),
 };
+const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 
 const preferencesEnvFields = {
   APP_DEFAULT_LOCALE: z.enum(SUPPORTED_LOCALES).default(DEFAULT_LOCALE),
@@ -75,12 +85,16 @@ const mailEnvFields = {
 };
 
 const authCoreEnvFields = {
-  BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
-  BETTER_AUTH_URL: z.url(),
+  AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters"),
+  APP_URL: httpUrlSchema.default("http://localhost:3000"),
 };
 
 const apiHttpEnvFields = {
-  APP_URL: z.url().default("http://localhost:3000"),
+  TRUSTED_ORIGINS: z
+    .string()
+    .default("")
+    .transform(splitCommaSeparated)
+    .pipe(z.array(httpUrlSchema)),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   CAPTCHA_PROVIDER: z.enum(["none", "turnstile", "altcha"]).default("turnstile"),
   TURNSTILE_SECRET_KEY: z.string().optional().default(""),
@@ -124,13 +138,13 @@ const storageEnvFields = {
 const seedEnvFields = {
   SEED_SUPER_ADMIN_USERNAME: z.preprocess(
     emptyStringToUndefined,
-    z.string().trim().min(1).default("admin"),
+    usernameFieldSchema.transform((username) => username.toLowerCase()).default("admin"),
   ),
   SEED_SUPER_ADMIN_EMAIL: z.preprocess(
     emptyStringToUndefined,
     z.email().default("admin@example.com"),
   ),
-  SEED_SUPER_ADMIN_PASSWORD: z.string().optional().default(""),
+  SEED_SUPER_ADMIN_PASSWORD: z.string().trim().max(USER_PASSWORD_MAX_LENGTH).default(""),
   SEED_SUPER_ADMIN_NAME: z.preprocess(
     emptyStringToUndefined,
     z.string().trim().min(1).default("超级管理员"),
@@ -336,28 +350,31 @@ export type MailEnv = Pick<
 export type MailAlertEnv = MailEnv &
   Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO" | "APP_DEFAULT_LOCALE" | "APP_DEFAULT_TIMEZONE">;
 
+function validateAuthSecret(
+  data: { NODE_ENV: "development" | "test" | "production"; AUTH_SECRET: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.NODE_ENV === "production" && data.AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["AUTH_SECRET"],
+      message: "AUTH_SECRET must not use the example placeholder in production",
+    });
+  }
+}
+
 export const seedEnvSchema = z
   .object({
-    ...baseEnvFields,
-    ...authCoreEnvFields,
+    ...databaseEnvFields,
     ...seedEnvFields,
   })
   .superRefine((data, ctx) => {
-    if (data.NODE_ENV === "production") {
-      if (data.BETTER_AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["BETTER_AUTH_SECRET"],
-          message: "BETTER_AUTH_SECRET must not use the example placeholder in production",
-        });
-      }
-      if (data.SEED_SUPER_ADMIN_PASSWORD.trim().length === 0) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["SEED_SUPER_ADMIN_PASSWORD"],
-          message: "SEED_SUPER_ADMIN_PASSWORD must be explicitly set when seeding in production",
-        });
-      }
+    if (data.NODE_ENV === "production" && data.SEED_SUPER_ADMIN_PASSWORD.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SEED_SUPER_ADMIN_PASSWORD"],
+        message: "SEED_SUPER_ADMIN_PASSWORD must be explicitly set when seeding in production",
+      });
     }
   });
 
@@ -382,9 +399,7 @@ export const envSchema = z
     ...mailEnvFields,
   })
   .superRefine((data, ctx) => {
-    const trustedProxies = data.TRUSTED_PROXIES.split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean);
+    const trustedProxies = splitCommaSeparated(data.TRUSTED_PROXIES);
     const invalidCidrs = findInvalidTrustedProxyCidrs(trustedProxies);
     if (invalidCidrs.length > 0) {
       ctx.addIssue({
@@ -405,13 +420,7 @@ export const envSchema = z
       ctx,
     );
 
-    if (data.NODE_ENV === "production" && data.BETTER_AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["BETTER_AUTH_SECRET"],
-        message: "BETTER_AUTH_SECRET must not use the example placeholder in production",
-      });
-    }
+    validateAuthSecret(data, ctx);
 
     if (data.CAPTCHA_PROVIDER === "altcha") {
       ctx.addIssue({
@@ -437,6 +446,7 @@ export const envSchema = z
   });
 
 export type ApiEnv = z.infer<typeof envSchema> & {
+  readonly trustedOrigins: string[];
   readonly trustedProxies: string[] | undefined;
   readonly captcha: {
     readonly server: CaptchaConfig | null;
@@ -487,12 +497,12 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     throw formatZodIssues("Invalid API environment configuration", result.error);
   }
   const data = result.data;
-  const trustedProxyEntries = data.TRUSTED_PROXIES.split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean);
+  const trustedProxyEntries = splitCommaSeparated(data.TRUSTED_PROXIES);
+  const trustedOrigins = [data.APP_URL, ...data.TRUSTED_ORIGINS].map((url) => new URL(url).origin);
 
   return {
     ...data,
+    trustedOrigins: Array.from(new Set(trustedOrigins)),
     trustedProxies: trustedProxyEntries.length > 0 ? trustedProxyEntries : undefined,
     captcha: resolveTurnstileCaptcha(data),
     fieldCryptoKeyRing: buildFieldCryptoKeyRingFromEnv(data),
@@ -545,7 +555,7 @@ export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {
     superAdmin: {
       username: data.SEED_SUPER_ADMIN_USERNAME,
       email: data.SEED_SUPER_ADMIN_EMAIL,
-      password: data.SEED_SUPER_ADMIN_PASSWORD.trim() || "Admin123!",
+      password: data.SEED_SUPER_ADMIN_PASSWORD || "Admin123!",
       name: data.SEED_SUPER_ADMIN_NAME,
     },
   };

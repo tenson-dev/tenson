@@ -1,6 +1,6 @@
 # Single-tenant edition first with isolated multi-tenant SaaS evolution
 
-We deliver the platform in two distinct editions—implementing all core modules (Specs 01–09) strictly as a single-tenant enterprise back-office first, and introducing the multi-tenant SaaS edition as a dedicated final evolution stage (Spec 10) adding Better Auth's `organization()` plugin, `organization_id` foreign keys, and PostgreSQL RLS as the tenant isolation floor. Keeping single-tenant free of runtime `if (isMultiTenant)` branches avoids schema bloat, dual cache-key logic, and transaction-scoped RLS overhead before multi-tenancy is needed.
+We deliver the platform in two distinct editions—implementing all core modules (Specs 01–09) strictly as a single-tenant enterprise back-office first, and introducing the multi-tenant SaaS edition as a dedicated final evolution stage (Spec 10) adding native **Tenant** scoping (`sys_tenants`, `tenant_id` foreign keys across domain tables and `sys_sessions`) and PostgreSQL RLS as the tenant isolation floor. Keeping single-tenant free of runtime `if (isMultiTenant)` branches avoids schema bloat, dual cache-key logic, and transaction-scoped RLS overhead before multi-tenancy is needed.
 
 ## Considered Options
 

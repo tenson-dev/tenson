@@ -57,7 +57,7 @@ export interface RawUserRecord {
   readonly deptId: number | null;
   readonly deptName: string | null;
   readonly deptPath?: string | null;
-  readonly banned: boolean | null;
+  readonly banned: boolean;
   readonly banReason: string | null;
   readonly createdBy: string | null;
   readonly createdAt: Date;
@@ -65,18 +65,18 @@ export interface RawUserRecord {
 }
 
 const userListFields = {
-  id: schema.user.id,
-  username: schema.user.username,
-  name: schema.user.name,
-  email: schema.user.email,
-  phoneEncrypted: schema.user.phoneEncrypted,
-  deptId: schema.user.deptId,
+  id: schema.sysUsers.id,
+  username: schema.sysUsers.username,
+  name: schema.sysUsers.name,
+  email: schema.sysUsers.email,
+  phoneEncrypted: schema.sysUsers.phoneEncrypted,
+  deptId: schema.sysUsers.deptId,
   deptName: schema.sysDepartments.name,
-  banned: schema.user.banned,
-  banReason: schema.user.banReason,
-  createdBy: schema.user.createdBy,
-  createdAt: schema.user.createdAt,
-  updatedAt: schema.user.updatedAt,
+  banned: schema.sysUsers.banned,
+  banReason: schema.sysUsers.banReason,
+  createdBy: schema.sysUsers.createdBy,
+  createdAt: schema.sysUsers.createdAt,
+  updatedAt: schema.sysUsers.updatedAt,
 };
 
 /**
@@ -90,8 +90,8 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
   function selectUsers() {
     return db
       .select(userListFields)
-      .from(schema.user)
-      .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id));
+      .from(schema.sysUsers)
+      .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id));
   }
 
   async function hydrateUsers(
@@ -128,7 +128,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
         phoneMasked: phoneField.maskFromCiphertext(row.phoneEncrypted, { userId: row.id }),
         deptId: row.deptId,
         deptName: row.deptName,
-        banned: Boolean(row.banned),
+        banned: row.banned,
         banReason: row.banReason,
         isSuperAdmin: assignedRoles.some((r) => r.code === SUPER_ADMIN_ROLE_CODE),
         roleIds: assignedRoles.map((r) => r.id).sort((a, b) => a - b),
@@ -151,18 +151,18 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     const baseQuery = source
       .select({
         ...userListFields,
-        locale: schema.user.locale,
-        timezone: schema.user.timezone,
+        locale: schema.sysUsers.locale,
+        timezone: schema.sysUsers.timezone,
         deptPath: schema.sysDepartments.path,
         inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
       })
-      .from(schema.user)
-      .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
-      .where(eq(schema.user.id, id))
+      .from(schema.sysUsers)
+      .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
+      .where(eq(schema.sysUsers.id, id))
       .limit(1);
 
     const rows = options.lockForUpdate
-      ? await baseQuery.for("update", { of: schema.user })
+      ? await baseQuery.for("update", { of: schema.sysUsers })
       : await baseQuery;
     const row = rows[0];
     if (!row) return null;
@@ -181,7 +181,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     }
 
     if (input.deptId !== undefined) {
-      const deptFilter = await resolveDeptSubtreeFilter(db, schema.user.deptId, input.deptId);
+      const deptFilter = await resolveDeptSubtreeFilter(db, schema.sysUsers.deptId, input.deptId);
       if (!deptFilter) {
         return { empty: true };
       }
@@ -193,20 +193,20 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       if (!phoneHash) {
         return { empty: true };
       }
-      conditions.push(eq(schema.user.phoneHash, phoneHash));
+      conditions.push(eq(schema.sysUsers.phoneHash, phoneHash));
     }
 
     if (input.keyword && input.keyword.trim().length > 0) {
       const trimmedKeyword = input.keyword.trim();
       const pattern = toContainsLikePattern(trimmedKeyword);
       const keywordBranches: SQL[] = [
-        ilike(schema.user.username, pattern),
-        ilike(schema.user.name, pattern),
-        ilike(schema.user.email, pattern),
+        ilike(schema.sysUsers.username, pattern),
+        ilike(schema.sysUsers.name, pattern),
+        ilike(schema.sysUsers.email, pattern),
       ];
       const keywordPhoneHash = phoneField.blindIndex(trimmedKeyword);
       if (keywordPhoneHash) {
-        keywordBranches.push(eq(schema.user.phoneHash, keywordPhoneHash));
+        keywordBranches.push(eq(schema.sysUsers.phoneHash, keywordPhoneHash));
       }
       const keywordCond = or(...keywordBranches);
       if (keywordCond) {
@@ -215,28 +215,28 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     }
 
     if (input.status === "disabled") {
-      conditions.push(eq(schema.user.banned, true));
+      conditions.push(eq(schema.sysUsers.banned, true));
     } else if (input.status === "active") {
-      const activeCond = or(eq(schema.user.banned, false), isNull(schema.user.banned));
+      const activeCond = or(eq(schema.sysUsers.banned, false), isNull(schema.sysUsers.banned));
       if (activeCond) {
         conditions.push(activeCond);
       }
     }
 
     if (input.startAt) {
-      conditions.push(gte(schema.user.createdAt, new Date(input.startAt)));
+      conditions.push(gte(schema.sysUsers.createdAt, new Date(input.startAt)));
     }
     if (input.endAt) {
-      conditions.push(lte(schema.user.createdAt, new Date(input.endAt)));
+      conditions.push(lte(schema.sysUsers.createdAt, new Date(input.endAt)));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
     const sortColumn =
       input.sortBy === "name"
-        ? schema.user.name
+        ? schema.sysUsers.name
         : input.sortBy === "username"
-          ? schema.user.username
-          : schema.user.createdAt;
+          ? schema.sysUsers.username
+          : schema.sysUsers.createdAt;
     const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
     return { empty: false, whereClause, orderExpr };
@@ -256,10 +256,10 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       const { whereClause, orderExpr } = resolved;
 
       const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.user).where(whereClause),
+        db.select({ total: count() }).from(schema.sysUsers).where(whereClause),
         selectUsers()
           .where(whereClause)
-          .orderBy(orderExpr, asc(schema.user.id))
+          .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
@@ -279,7 +279,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       }
       const [totalResult] = await db
         .select({ total: count() })
-        .from(schema.user)
+        .from(schema.sysUsers)
         .where(resolved.whereClause);
       return Number(totalResult?.total ?? 0);
     },
@@ -306,7 +306,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       const fetchBatch = async (batchWhere: SQL | undefined, batchOffset: number | null) => {
         const query = selectUsers()
           .where(batchWhere)
-          .orderBy(orderExpr, asc(schema.user.id))
+          .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(batchSize);
 
         return batchOffset === null ? query : query.offset(batchOffset);
@@ -319,20 +319,20 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
             input.sortBy === "name"
               ? or(
                   input.sortOrder === "asc"
-                    ? gt(schema.user.name, cursor.sortValue as string)
-                    : lt(schema.user.name, cursor.sortValue as string),
+                    ? gt(schema.sysUsers.name, cursor.sortValue as string)
+                    : lt(schema.sysUsers.name, cursor.sortValue as string),
                   and(
-                    eq(schema.user.name, cursor.sortValue as string),
-                    gt(schema.user.id, cursor.id),
+                    eq(schema.sysUsers.name, cursor.sortValue as string),
+                    gt(schema.sysUsers.id, cursor.id),
                   ),
                 )
               : or(
                   input.sortOrder === "asc"
-                    ? gt(schema.user.createdAt, cursor.sortValue as Date)
-                    : lt(schema.user.createdAt, cursor.sortValue as Date),
+                    ? gt(schema.sysUsers.createdAt, cursor.sortValue as Date)
+                    : lt(schema.sysUsers.createdAt, cursor.sortValue as Date),
                   and(
-                    eq(schema.user.createdAt, cursor.sortValue as Date),
-                    gt(schema.user.id, cursor.id),
+                    eq(schema.sysUsers.createdAt, cursor.sortValue as Date),
+                    gt(schema.sysUsers.id, cursor.id),
                   ),
                 );
           batchWhere = whereClause ? and(whereClause, cursorCond) : cursorCond;

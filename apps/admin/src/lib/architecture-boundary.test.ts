@@ -1,9 +1,23 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, relative, resolve, sep } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const forbiddenAuthReference = /@workspace\/auth|better-auth/;
+const forbiddenAuthReference = /\bbetter[- ]auth\b|@workspace\/auth\b/iu;
+const repoRoot = resolve(import.meta.dirname, "../../../..");
+const workspaceManifestPaths = globSync(["apps/*/package.json", "packages/*/package.json"], {
+  cwd: repoRoot,
+});
+
+function listWorkspaceSources(): string[] {
+  return workspaceManifestPaths.flatMap((manifest) => {
+    const workspace = dirname(resolve(repoRoot, manifest));
+    return globSync("**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,mdx}", {
+      cwd: workspace,
+      exclude: ["**/{node_modules,dist,coverage,.output,.source,.tanstack,.turbo}"],
+    }).map((file) => resolve(workspace, file));
+  });
+}
 
 function listFiles(dir: string, extensionPattern: RegExp): string[] {
   const results: string[] = [];
@@ -19,7 +33,55 @@ function listFiles(dir: string, extensionPattern: RegExp): string[] {
   return results;
 }
 
-describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
+describe("ADR-0011 authentication boundaries", () => {
+  it("keeps retired authentication packages out of all application and package workspaces", () => {
+    const manifests = workspaceManifestPaths.map((manifest) => resolve(repoRoot, manifest));
+    for (const file of [...manifests, ...listWorkspaceSources()]) {
+      expect(
+        readFileSync(file, "utf8"),
+        `Retired authentication dependency in ${relative(repoRoot, file)}`,
+      ).not.toMatch(forbiddenAuthReference);
+    }
+  });
+
+  it("keeps credential primitives and token hashes inside the API Sessions module", () => {
+    const authenticationTables =
+      /\b(?:sysSessions|sysPasswordResetTokens|sys_sessions|sys_password_reset_tokens)\b/u;
+    const tokenHashColumns = /\b(?:tokenHash|token_hash)\b/u;
+    const credentialPrimitiveImport =
+      /["'][^"'\n]*\bsessions\/(?:cookie|password|token)(?:\.[cm]?[jt]s)?["']/u;
+    const unprojectedCredentialRead =
+      /\bselect\s+\*\s+from\s+(?:(?:"public"|public)\.)?"?(?:sys_sessions|sys_password_reset_tokens)\b|\.select\(\s*\)\s*\.from\(\s*(?:schema\.)?(?:sysSessions|sysPasswordResetTokens)\b/iu;
+
+    for (const file of listWorkspaceSources()) {
+      const location = relative(repoRoot, file).split(sep).join("/");
+      // Test fixtures can inspect persisted hashes. The database package declares their columns.
+      if (
+        /\.(?:test|spec)\.[^.]+$/u.test(location) ||
+        location.startsWith("apps/api/src/test-utils/") ||
+        location.startsWith("apps/api/src/modules/sessions/") ||
+        location === "packages/db/src/schema/auth.ts"
+      ) {
+        continue;
+      }
+
+      const source = readFileSync(file, "utf8");
+      expect(source, `Credential primitive outside the Sessions module in ${location}`).not.toMatch(
+        credentialPrimitiveImport,
+      );
+      if (authenticationTables.test(source)) {
+        expect(source, `Credential hash outside the Sessions module in ${location}`).not.toMatch(
+          tokenHashColumns,
+        );
+        expect(source, `Unprojected authentication table read in ${location}`).not.toMatch(
+          unprojectedCredentialRead,
+        );
+      }
+    }
+  });
+});
+
+describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
   it("never depends on auth, database, or redis packages", () => {
     const pkgPath = resolve(import.meta.dirname, "../../package.json");
     const manifest = readFileSync(pkgPath, "utf8");
@@ -39,7 +101,7 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
     expect(allDeps.ioredis).toBeUndefined();
   });
 
-  it("has absorbed the former auth workspace into apps/api", () => {
+  it("keeps authentication in the API workspace", () => {
     expect(existsSync(resolve(import.meta.dirname, "../../../../packages/auth"))).toBe(false);
   });
 
@@ -114,16 +176,6 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
   });
 
   it("enforces monorepo catalog:, devDependencies, and DB driver dependency hygiene", () => {
-    const repoRoot = resolve(import.meta.dirname, "../../../..");
-    const workspaceManifestPaths = [
-      "package.json",
-      ...["apps", "packages"].flatMap((group) =>
-        readdirSync(resolve(repoRoot, group))
-          .map((dir) => `${group}/${dir}/package.json`)
-          .filter((relPath) => existsSync(resolve(repoRoot, relPath))),
-      ),
-    ];
-
     const devOnlyPackages = new Set([
       "tailwindcss",
       "shadcn",
@@ -137,7 +189,7 @@ describe("ADR-0001 & ADR-0003 architecture boundary for apps/admin", () => {
     const dbExclusivePackages = new Set(["pg", "drizzle-kit"]);
     const usageByPackage = new Map<string, Array<{ manifest: string; specifier: string }>>();
 
-    for (const relPath of workspaceManifestPaths) {
+    for (const relPath of ["package.json", ...workspaceManifestPaths]) {
       const pkg = JSON.parse(readFileSync(resolve(repoRoot, relPath), "utf8")) as {
         dependencies?: Record<string, string>;
         devDependencies?: Record<string, string>;

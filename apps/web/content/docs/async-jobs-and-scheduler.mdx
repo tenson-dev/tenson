@@ -19,6 +19,7 @@ status: new
 
 - 每个处理器声明唯一 `handlerKey`、中文名称、描述、参数 Zod v4 Schema、默认参数模板与异步执行函数。
 - 内置处理器
+  - `cleanup-expired-auth-records`（清理过期认证记录）分批清理 PostgreSQL 中过期的 **Session** 和密码重置凭证。种子默认启用，每日 02:00 UTC 执行。支持 `batchSize`（默认 1000）、`maxDeletePerTable` 和 `dryRun`。有效模拟会话引用的原会话会延后清理，结果和超时进度记录在 **Job Log**。
   - `system.health-check`（系统健康巡检）：校验 PostgreSQL 与 Redis 连通性并输出摘要。
   - `cleanup-expired-exports`（清理过期导出与临时文件）：按 **System Config** `sys.export.retentionDays`（或显式 `retentionDays` 参数）扫描并清理对象存储中已过期的 **Export Job** 产物、导入错误报告与超期未确认上传文件，支持 `dryRun: true` 试运行。
   - `cleanup-expired-logs`（清理过期日志）按[日志留存策略](/docs/audit-and-crypto#日志留存自动清理)清理过期的 **Audit Log**、**Login Log** 和终态 **Job Log**。内置任务默认启用，每日 04:00 UTC 执行。

@@ -39,7 +39,7 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
   });
 
   it("atomically moves a multi-level subtree, updates descendant ltree paths, invalidates subtree authz snapshots, and reflects new DEPT_AND_CHILD scope immediately", async () => {
-    const { auth, authzService, db, redis } = harness;
+    const { authzService, db, redis } = harness;
     const east = await createDept(rootDeptId, "华东区", 1);
     const west = await createDept(rootDeptId, "华西区", 2);
     const eastDev = await createDept(east.id, "华东研发部", 1);
@@ -48,29 +48,26 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(eastFe.path).toBe(`${rootDeptPath}.${east.id}.${eastDev.id}.${eastFe.id}`);
 
     // Create users inside East, West, EastDev, and EastFe
-    const feUser = await auth.api.createUser({
-      body: {
-        email: "fe@example.com",
-        password: "Password123!",
-        name: "FE User",
-        data: { username: "feuser", deptId: eastFe.id },
-      },
+    const feUser = await harness.createUser({
+      email: "fe@example.com",
+      password: "Password123!",
+      name: "FE User",
+      username: "feuser",
+      deptId: eastFe.id,
     });
-    const eastMgr = await auth.api.createUser({
-      body: {
-        email: "eastmgr@example.com",
-        password: "Password123!",
-        name: "East Manager",
-        data: { username: "eastmgr", deptId: east.id },
-      },
+    const eastMgr = await harness.createUser({
+      email: "eastmgr@example.com",
+      password: "Password123!",
+      name: "East Manager",
+      username: "eastmgr",
+      deptId: east.id,
     });
-    const westMgr = await auth.api.createUser({
-      body: {
-        email: "westmgr@example.com",
-        password: "Password123!",
-        name: "West Manager",
-        data: { username: "westmgr", deptId: west.id },
-      },
+    const westMgr = await harness.createUser({
+      email: "westmgr@example.com",
+      password: "Password123!",
+      name: "West Manager",
+      username: "westmgr",
+      deptId: west.id,
     });
 
     // Assign DEPT_AND_CHILD role to East Manager & West Manager
@@ -79,8 +76,8 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
       .values({ code: "region_lead", name: "区域负责人", dataScope: DATA_SCOPES.DEPT_AND_CHILD })
       .returning();
     await db.insert(schema.sysUserRoles).values([
-      { userId: eastMgr.user.id, roleId: subtreeRole!.id },
-      { userId: westMgr.user.id, roleId: subtreeRole!.id },
+      { userId: eastMgr.id, roleId: subtreeRole!.id },
+      { userId: westMgr.id, roleId: subtreeRole!.id },
     ]);
 
     // Warm FE user's Redis Authorization Snapshot by signing in and hitting /api/authz/me
@@ -88,26 +85,26 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
 
     const beforeAuthzRes = await feSession.request("/api/authz/me");
     expect(((await beforeAuthzRes.json()) as { deptPath: string }).deptPath).toBe(eastFe.path);
-    expect(await redis.get(authzSnapshotKey(feUser.user.id))).toBeTruthy();
+    expect(await redis.get(authzSnapshotKey(feUser.id))).toBeTruthy();
 
     // Before move: East Manager sees feUser, West Manager does NOT
-    const userCols = { deptId: schema.user.deptId, createdBy: schema.user.createdBy };
-    const eastSnapBefore = await authzService.getSnapshot(eastMgr.user.id);
-    const westSnapBefore = await authzService.getSnapshot(westMgr.user.id);
+    const userCols = { deptId: schema.sysUsers.deptId, createdBy: schema.sysUsers.createdBy };
+    const eastSnapBefore = await authzService.getSnapshot(eastMgr.id);
+    const westSnapBefore = await authzService.getSnapshot(westMgr.id);
     const eastVisibleBefore = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, eastSnapBefore))
     ).map((r) => r.id);
     const westVisibleBefore = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, westSnapBefore))
     ).map((r) => r.id);
-    expect(eastVisibleBefore).toContain(feUser.user.id);
-    expect(westVisibleBefore).not.toContain(feUser.user.id);
+    expect(eastVisibleBefore).toContain(feUser.id);
+    expect(westVisibleBefore).not.toContain(feUser.id);
 
     // Move EastDev (carrying EastFe) under West
     const moveRes = await admin.json(`/api/departments/${eastDev.id}/move`, "POST", {
@@ -127,7 +124,7 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(refreshedFe?.path).toBe(expectedNewFePath);
 
     // FE user's Redis snapshot was invalidated (must be null until re-fetched) while Session stays alive
-    expect(await redis.get(authzSnapshotKey(feUser.user.id))).toBeNull();
+    expect(await redis.get(authzSnapshotKey(feUser.id))).toBeNull();
     const afterAuthzRes = await feSession.request("/api/authz/me");
     expect(afterAuthzRes.status).toBe(200);
     expect(((await afterAuthzRes.json()) as { deptPath: string }).deptPath).toBe(expectedNewFePath);
@@ -135,18 +132,18 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     // Immediately after move: West Manager sees feUser, East Manager NO LONGER sees feUser!
     const eastVisibleAfter = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, eastSnapBefore))
     ).map((r) => r.id);
     const westVisibleAfter = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, westSnapBefore))
     ).map((r) => r.id);
-    expect(eastVisibleAfter).not.toContain(feUser.user.id);
-    expect(westVisibleAfter).toContain(feUser.user.id);
+    expect(eastVisibleAfter).not.toContain(feUser.id);
+    expect(westVisibleAfter).toContain(feUser.id);
   });
 
   it("rejects cycle moves (self, direct child, grandchild) and root moves without corrupting the tree", async () => {
@@ -191,29 +188,28 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(delParent.status).toBe(409);
 
     // Assign user to leaf -> delete blocked
-    const u = await harness.auth.api.createUser({
-      body: {
-        email: "leafuser@example.com",
-        password: "Password123!",
-        name: "Leaf User",
-        data: { username: "leafuser", deptId: leaf.id },
-      },
+    const u = await harness.createUser({
+      email: "leafuser@example.com",
+      password: "Password123!",
+      name: "Leaf User",
+      username: "leafuser",
+      deptId: leaf.id,
     });
     const delOccupiedLeaf = await admin.json(`/api/departments/${leaf.id}`, "DELETE");
     expect(delOccupiedLeaf.status).toBe(409);
 
     // Move user out of leaf -> deleting leaf and then parent succeeds
     await harness.db
-      .update(schema.user)
+      .update(schema.sysUsers)
       .set({ deptId: rootDeptId })
-      .where(eq(schema.user.id, u.user.id));
+      .where(eq(schema.sysUsers.id, u.id));
 
     expect((await admin.json(`/api/departments/${leaf.id}`, "DELETE")).status).toBe(200);
     expect((await admin.json(`/api/departments/${parent.id}`, "DELETE")).status).toBe(200);
   });
 
   it("enforces DataScope on Department mutations, blocks disabled-parent writes, and invalidates CUSTOM-Role snapshots on delete", async () => {
-    const { auth, authzService, db, redis } = harness;
+    const { authzService, db, redis } = harness;
     const scopeEast = await createDept(rootDeptId, "权限隔离华东");
     const scopeEastChild = await createDept(scopeEast.id, "华东子组");
     const scopeWest = await createDept(rootDeptId, "权限隔离华西");
@@ -243,17 +239,16 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
           .map((p) => ({ roleId: deptAdminRole!.id, permissionId: p.id })),
       );
 
-    const eastDeptOp = await auth.api.createUser({
-      body: {
-        email: "eastdeptop@example.com",
-        password: "Password123!",
-        name: "East Dept Operator",
-        data: { username: "eastdeptop", deptId: scopeEast.id },
-      },
+    const eastDeptOp = await harness.createUser({
+      email: "eastdeptop@example.com",
+      password: "Password123!",
+      name: "East Dept Operator",
+      username: "eastdeptop",
+      deptId: scopeEast.id,
     });
     await db
       .insert(schema.sysUserRoles)
-      .values({ userId: eastDeptOp.user.id, roleId: deptAdminRole!.id });
+      .values({ userId: eastDeptOp.id, roleId: deptAdminRole!.id });
 
     const eastOp = await harness.signIn("eastdeptop", "Password123!");
 
@@ -310,27 +305,24 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
       .insert(schema.sysRoleDepartments)
       .values({ roleId: customRole!.id, deptId: scopeWestChild.id });
 
-    const customUser = await auth.api.createUser({
-      body: {
-        email: "customholder@example.com",
-        password: "Password123!",
-        name: "Custom Holder",
-        data: { username: "customholder", deptId: rootDeptId },
-      },
+    const customUser = await harness.createUser({
+      email: "customholder@example.com",
+      password: "Password123!",
+      name: "Custom Holder",
+      username: "customholder",
+      deptId: rootDeptId,
     });
-    await db
-      .insert(schema.sysUserRoles)
-      .values({ userId: customUser.user.id, roleId: customRole!.id });
+    await db.insert(schema.sysUserRoles).values({ userId: customUser.id, roleId: customRole!.id });
 
-    const beforeSnap = await authzService.getSnapshot(customUser.user.id);
+    const beforeSnap = await authzService.getSnapshot(customUser.id);
     expect(beforeSnap.dataScopes[0]?.customDeptIds).toEqual([scopeWestChild.id]);
-    expect(await redis.get(authzSnapshotKey(customUser.user.id))).toBeTruthy();
+    expect(await redis.get(authzSnapshotKey(customUser.id))).toBeTruthy();
 
     expect((await admin.json(`/api/departments/${scopeWestChild.id}`, "DELETE")).status).toBe(200);
 
     // Redis snapshot was purged immediately and refreshed snapshot drops the deleted dept
-    expect(await redis.get(authzSnapshotKey(customUser.user.id))).toBeNull();
-    const afterSnap = await authzService.getSnapshot(customUser.user.id);
+    expect(await redis.get(authzSnapshotKey(customUser.id))).toBeNull();
+    const afterSnap = await authzService.getSnapshot(customUser.id);
     expect(afterSnap.dataScopes[0]?.customDeptIds).toEqual([]);
   });
 });

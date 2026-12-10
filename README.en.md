@@ -3,7 +3,7 @@
   <h1>TanStack Admin</h1>
   <p><strong>Enterprise-grade RBAC Admin Platform Monorepo built with TanStack Start, Hono &amp; Drizzle</strong></p>
   <p>
-    <img src="https://img.shields.io/badge/Node.js-%3E%3D22.14-339933?logo=node.js&logoColor=white" alt="Node.js >= 22.14" />
+    <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
@@ -28,7 +28,7 @@
 
 ### Authentication, Encryption & API Security
 
-- **Hono OpenAPI authentication with Redis Sessions**. Hono handles sign-in, sign-out, rate limiting, and CAPTCHA. Better Auth runs inside the API and manages HttpOnly Cookie Sessions with immediate revocation and Impersonation.
+- **Native Cookie Sessions and Argon2id**. Hono OpenAPI exposes sign-in, sign-out, and password recovery. PostgreSQL manages **Sessions** with immediate revocation and **Impersonation**.
 - **Field-Level Encryption & Blind Indexes**: Sensitive fields (e.g. phone numbers) are encrypted with AES-256-GCM and paired with blind indexes for exact lookup and masked display.
 - **Dual-Layer Audit & API Defenses**: Automatic diff-based audit logging, tiered Redis rate limiting, and request idempotency guards.
 
@@ -52,8 +52,8 @@ flowchart LR
   Proxy -->|"/"| Admin["apps/admin<br/>TanStack Start :3000"]
   Proxy -->|"/api/*"| Api["apps/api<br/>Hono OpenAPI :3001"]
   Admin -. "openapi-fetch + React Query<br/>(packages/api-client)" .-> Proxy
-  Api --> PG["PostgreSQL 17<br/>ltree / jsonb / Drizzle"]
-  Api --> Redis["Redis 7<br/>Session / Cache / Rate Limit"]
+  Api --> PG["PostgreSQL 17<br/>Session / ltree / Drizzle"]
+  Api --> Redis["Redis 7<br/>Authorization Snapshot / Cache / Rate Limit"]
   Api --> RustFS["RustFS (S3)<br/>Object Storage"]
 ```
 
@@ -62,24 +62,24 @@ flowchart LR
 
 ## Workspace Layout
 
-| Path                  | Port   | Description                                                                                                                  |
-| :-------------------- | :----- | :--------------------------------------------------------------------------------------------------------------------------- |
-| `apps/admin`          | `3000` | TanStack Start enterprise admin console (proxies backend requests via same-origin `/api`)                                    |
-| `apps/api`            | `3001` | Standalone Hono OpenAPI authentication and business API, with an internal Better Auth engine and Scalar docs at `/reference` |
-| `apps/web`            | `3002` | Fumadocs (TanStack Start + MDX) marketing & docs site with offline search and `/llms.txt`                                    |
-| `packages/shared`     | —      | Shared Zod v4 schemas, error codes, `PERMISSION_CATALOG`, `DataScope`, masking, and Tiptap AST validation                    |
-| `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers                   |
-| `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                      |
-| `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                             |
-| `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                             |
-| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0007)                                                                          |
-| `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                           |
+| Path                  | Port   | Description                                                                                                                |
+| :-------------------- | :----- | :------------------------------------------------------------------------------------------------------------------------- |
+| `apps/admin`          | `3000` | TanStack Start enterprise admin console (proxies backend requests via same-origin `/api`)                                  |
+| `apps/api`            | `3001` | Standalone Hono OpenAPI authentication and business API with native **Session** management and Scalar docs at `/reference` |
+| `apps/web`            | `3002` | Fumadocs (TanStack Start + MDX) marketing & docs site with offline search and `/llms.txt`                                  |
+| `packages/shared`     | —      | Shared Zod v4 schemas, error codes, `PERMISSION_CATALOG`, `DataScope`, masking, and Tiptap AST validation                  |
+| `packages/db`         | —      | Drizzle ORM schema, migrations, PostgreSQL `ltree`/`jsonb`, AES-256-GCM encryption, and Data Scope helpers                 |
+| `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                    |
+| `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                           |
+| `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                           |
+| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0011)                                                                        |
+| `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                         |
 
 ## Quick Start
 
 ### Prerequisites
 
-- **Node.js** `>= 22.14.0`
+- **Node.js** 24 LTS (`>= 24.10.0`)
 - **pnpm** `11.25.0` (Corepack recommended)
 - **Docker** (for PostgreSQL 17, Redis 7, and RustFS)
 
@@ -114,7 +114,13 @@ pnpm dev
 | RustFS Console               | http://localhost:9001           | Local S3-compatible object storage UI         |
 
 > [!NOTE]
-> Default seeded **Super Admin** credentials: username `admin`, password `Admin123!`.
+> On a fresh database, the default **Super Admin** has username `admin` and password `Admin123!`.
+
+## Upgrading an existing local database
+
+Migration `0017` preserves existing **Users**, **Role** bindings, and business data. Legacy passwords, **Sessions**, and password reset links expire at cutover. Fill in any missing login usernames before migrating.
+
+Before starting the upgraded API, set `AUTH_SECRET` to at least 32 characters in your existing `.env` and set `APP_URL` to the admin address used in the browser. The seed command preserves existing passwords. To regain administrator access through email recovery, enable local SMTP such as Mailpit and request a reset for the administrator's saved email address.
 
 ## Common Commands
 
@@ -165,7 +171,7 @@ pnpm prod:down      # Stop production stack
 ```
 
 > [!IMPORTANT]
-> Before deploying to production, configure strong secrets in `.env` or your deployment environment: `BETTER_AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and PostgreSQL/Redis credentials.
+> Before deploying to production, configure strong secrets in `.env` or your deployment environment: `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and PostgreSQL/Redis credentials.
 
 ## Documentation & ADRs
 
@@ -174,8 +180,8 @@ pnpm prod:down      # Stop production stack
 - **Architecture Decision Records (ADRs)**:
   - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md): Standalone API & Admin Same-Origin Boundary
   - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md): OpenAPI Static Codegen over RPC
-  - [ADR-0003](./docs/adr/0003-dual-plane-better-auth-and-custom-rbac.md): Dual-Plane Better Auth & Custom RBAC
   - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md): `ltree` Org Tree & Application-Layer Data Scope
   - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md): Code-Owned Permissions & Static Routes
   - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md): Single-Tenant First with Multi-Tenant Edition
   - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md): Fumadocs Web & Documentation Site
+  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md): Native Cookie Sessions and Argon2id

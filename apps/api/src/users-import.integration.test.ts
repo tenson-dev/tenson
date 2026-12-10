@@ -303,9 +303,9 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
 
     // Zero dirty writes: even Row 2 (`imp_valid_should_rollback`) must NOT exist in DB!
     const rollbackCheck = await harness.db
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(eq(schema.user.username, "imp_valid_should_rollback"));
+      .select({ id: schema.sysUsers.id })
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.username, "imp_valid_should_rollback"));
     expect(rollbackCheck).toHaveLength(0);
 
     // Another importer in the SAME dept cannot download someone else's error report (strict owner-only!)
@@ -367,8 +367,8 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     // Verify encrypted phone & blind index in DB + reveal endpoint returns exact plaintext
     const [aliceDb] = await harness.db
       .select()
-      .from(schema.user)
-      .where(eq(schema.user.username, "imp_ok_alice"));
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.username, "imp_ok_alice"));
     expect(aliceDb).toBeDefined();
     expect(aliceDb?.phoneEncrypted).toBeTruthy();
     expect(aliceDb?.phoneEncrypted).not.toContain("13866667777");
@@ -386,12 +386,12 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     // Verify disabled imported User has `banned === true`
     const [bobDb] = await harness.db
       .select()
-      .from(schema.user)
-      .where(eq(schema.user.username, "imp_ok_bob"));
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.username, "imp_ok_bob"));
     expect(bobDb?.banned).toBe(true);
     expect(bobDb?.deptId).toBe(deptA.id);
 
-    // Verify Better Auth credential compatibility: imported active user `imp_ok_alice` can actually sign in!
+    expect(aliceDb?.passwordHash).toMatch(/^\$argon2id\$/u);
     const aliceSession = await harness.signIn("imp_ok_alice", "AlicePass123!");
     const meRes = await aliceSession.request("/api/me");
     expect(meRes.status).toBe(200);
@@ -477,9 +477,9 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(valid.status, await valid.clone().text()).toBe(200);
     expect(await valid.json()).toMatchObject({ importedCount: 2 });
     const [user] = await harness.db
-      .select({ banned: schema.user.banned })
-      .from(schema.user)
-      .where(eq(schema.user.username, "mixed_locale_ja"));
+      .select({ banned: schema.sysUsers.banned })
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.username, "mixed_locale_ja"));
     expect(user?.banned).toBe(true);
 
     const invalidWorkbook = await createXlsxBuffer(headers, [
@@ -600,9 +600,9 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(imported.status, await imported.clone().text()).toBe(200);
     expect(await imported.json()).toMatchObject({ importedCount: 1 });
     const [user] = await harness.db
-      .select({ banned: schema.user.banned })
-      .from(schema.user)
-      .where(eq(schema.user.username, workbook.firstSheetRows[1]![0]!));
+      .select({ banned: schema.sysUsers.banned })
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.username, workbook.firstSheetRows[1]![0]!));
     expect(user?.banned).toBe(false);
   });
 });

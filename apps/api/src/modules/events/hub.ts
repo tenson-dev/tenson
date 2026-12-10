@@ -355,6 +355,9 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
             event: event.type,
             data: JSON.stringify(payload),
           });
+          if (event.type === REALTIME_EVENT_TYPES.SESSION_REVOKED) {
+            await cleanup();
+          }
         });
       };
 

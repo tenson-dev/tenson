@@ -48,8 +48,8 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
   let westOps: DeptFixture;
 
   const userCols = {
-    deptId: schema.user.deptId,
-    createdBy: schema.user.createdBy,
+    deptId: schema.sysUsers.deptId,
+    createdBy: schema.sysUsers.createdBy,
   };
 
   async function insertDept(
@@ -70,11 +70,12 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
   }
 
   async function insertUser(id: string, deptId: number | null, createdBy: string | null) {
-    await db.insert(schema.user).values({
+    await db.insert(schema.sysUsers).values({
       id,
       name: `User ${id}`,
       email: `${id}@example.com`,
       username: id,
+      passwordHash: "unused-test-password-hash",
       deptId,
       createdBy,
     });
@@ -82,7 +83,7 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
 
   async function queryVisibleUserIds(authz: AuthzSnapshot): Promise<string[]> {
     const filter = buildDataScopeFilter(userCols, authz);
-    const rows = await db.select({ id: schema.user.id }).from(schema.user).where(filter);
+    const rows = await db.select({ id: schema.sysUsers.id }).from(schema.sysUsers).where(filter);
     return rows.map((row) => row.id).sort();
   }
 
@@ -365,22 +366,25 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
 
     // Attempting to UPDATE an out-of-scope West user affects 0 rows
     const blockedUpdate = await db
-      .update(schema.user)
+      .update(schema.sysUsers)
       .set({ name: "Tampered West" })
-      .where(withDataScope(userCols, eastSubtreeMgr, eq(schema.user.id, "u_west")))
-      .returning({ id: schema.user.id });
+      .where(withDataScope(userCols, eastSubtreeMgr, eq(schema.sysUsers.id, "u_west")))
+      .returning({ id: schema.sysUsers.id });
     expect(blockedUpdate).toHaveLength(0);
 
     // Updating an in-scope descendant EastDevFe user succeeds
     const allowedUpdate = await db
-      .update(schema.user)
+      .update(schema.sysUsers)
       .set({ name: "Updated East FE" })
-      .where(withDataScope(userCols, eastSubtreeMgr, eq(schema.user.id, "u_east_fe")))
-      .returning({ id: schema.user.id, name: schema.user.name });
+      .where(withDataScope(userCols, eastSubtreeMgr, eq(schema.sysUsers.id, "u_east_fe")))
+      .returning({ id: schema.sysUsers.id, name: schema.sysUsers.name });
     expect(allowedUpdate).toEqual([{ id: "u_east_fe", name: "Updated East FE" }]);
 
     // Confirm u_west remained untouched
-    const [westRow] = await db.select().from(schema.user).where(eq(schema.user.id, "u_west"));
+    const [westRow] = await db
+      .select()
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.id, "u_west"));
     expect(westRow?.name).toBe("User u_west");
 
     // Target Department write-scope checks
@@ -390,9 +394,11 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
 
     // Verify withDataScope also composes with multiple predicates safely
     const combined = await db
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(and(withDataScope(userCols, eastSubtreeMgr, eq(schema.user.deptId, eastDevFe.id))));
+      .select({ id: schema.sysUsers.id })
+      .from(schema.sysUsers)
+      .where(
+        and(withDataScope(userCols, eastSubtreeMgr, eq(schema.sysUsers.deptId, eastDevFe.id))),
+      );
     expect(combined.map((r) => r.id)).toEqual(["u_east_fe"]);
   });
 

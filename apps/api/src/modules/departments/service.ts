@@ -309,9 +309,9 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           }
 
           const [assignedUser] = await tx
-            .select({ id: schema.user.id })
-            .from(schema.user)
-            .where(eq(schema.user.deptId, id))
+            .select({ id: schema.sysUsers.id })
+            .from(schema.sysUsers)
+            .where(eq(schema.sysUsers.deptId, id))
             .limit(1);
 
           if (assignedUser) {

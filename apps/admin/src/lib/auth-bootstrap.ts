@@ -1,5 +1,9 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { getRequestHeader } from "@tanstack/react-start/server";
+import {
+  getRequestHeader,
+  getResponseHeaders,
+  setResponseHeader,
+} from "@tanstack/react-start/server";
 import { type ApiComponents, createApiClient } from "@workspace/api-client";
 import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
 import { isLocale, isTimeZone, readTimeZoneCookie } from "@workspace/shared/i18n";
@@ -86,11 +90,22 @@ function buildForwardedHeaders(cookie?: string): Record<string, string> {
 }
 
 function createSsrApiClient(cookie?: string) {
-  return createApiClient({
+  const client = createApiClient({
     baseUrl: resolveInternalApiBaseUrl(),
     headers: buildForwardedHeaders(cookie),
     signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
   }).fetchClient;
+
+  client.use({
+    onResponse({ response }) {
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length > 0) {
+        // SSR can claim the daily Session renewal before the browser calls the API.
+        setResponseHeader("set-cookie", [...getResponseHeaders().getSetCookie(), ...cookies]);
+      }
+    },
+  });
+  return client;
 }
 
 export function buildLoginRedirectSearch(locationHref: string): { redirect?: string } {
@@ -162,7 +177,7 @@ export function createAdminAuthBootstrap(transport: AuthBootstrapTransport) {
 
 /**
  * Fetches authenticated User, Session, and effective Authorization Snapshot in 1 RTT via `GET /api/me`.
- * Never touches server-side auth, database, or Redis modules directly (ADR-0001 / ADR-0003).
+ * Never touches server-side auth, database, or Redis modules directly (ADR-0001 / ADR-0011).
  */
 const fetchCurrentBootstrapHttp = createIsomorphicFn()
   .server(async (): Promise<AdminBootstrap | null> => {

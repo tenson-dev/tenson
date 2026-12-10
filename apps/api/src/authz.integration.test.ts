@@ -10,10 +10,8 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { seedSystem } from "./lib/seed";
-import { createAuthMiddleware } from "./middlewares/auth";
 import { requirePermission } from "./middlewares/permission";
 import { authzSnapshotKey } from "./modules/authz/service";
-import { createSessionAuthentication } from "./modules/sessions/authentication";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization Snapshot (Testcontainers PG 17 + Redis 7)", () => {
@@ -22,20 +20,15 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
   beforeAll(async () => {
     harness = await createApiTestHarness();
 
-    const authMiddleware = createAuthMiddleware({
-      sessionGovernance: createSessionAuthentication(harness.auth, harness.db),
-      db: harness.db,
-      authzService: harness.authzService,
-    });
+    harness.app.use("/api/test/perm-all", ...harness.protect());
     harness.app.get(
       "/api/test/perm-all",
-      authMiddleware,
       requirePermission([PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_UPDATE], "ALL"),
       (c) => c.json({ ok: true }),
     );
+    harness.app.use("/api/test/perm-any", ...harness.protect());
     harness.app.get(
       "/api/test/perm-any",
-      authMiddleware,
       requirePermission([PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_ROLE_LIST], "ANY"),
       (c) => c.json({ ok: true }),
     );
@@ -46,7 +39,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
   });
 
   it("runs seedSystem idempotently without duplicating records or overwriting custom role bindings", async () => {
-    const first = await seedSystem({ db: harness.db, auth: harness.auth });
+    const first = await seedSystem({ db: harness.db });
     expect(first.createdSuperAdmin).toBe(true);
     expect(first.syncedPermissionCount).toBe(PERMISSION_CATALOG.length);
     expect(first.seededDictionaryCount).toBe(5);
@@ -71,7 +64,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     });
 
     // Re-running seed must be idempotent and preserve custom bindings & config values
-    const second = await seedSystem({ db: harness.db, auth: harness.auth });
+    const second = await seedSystem({ db: harness.db });
     expect(second.createdSuperAdmin).toBe(false);
     expect(second.rootDepartment.id).toBe(first.rootDepartment.id);
     expect(second.superAdminRole.id).toBe(first.superAdminRole.id);
@@ -140,7 +133,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
   });
 
   it("enforces ALL/ANY permission checks and applies precision snapshot invalidation immediately without dropping Session", async () => {
-    const seeded = await seedSystem({ db: harness.db, auth: harness.auth });
+    const seeded = await seedSystem({ db: harness.db });
 
     // Create child department under root
     const [childDept] = await harness.db
@@ -178,16 +171,15 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
       permissionId: userListPerm!.id,
     });
 
-    const regularUser = await harness.auth.api.createUser({
-      body: {
-        email: "viewer@example.com",
-        password: "Password123!",
-        name: "Viewer User",
-        data: { username: "viewer", deptId: childDept!.id },
-      },
+    const regularUser = await harness.createUser({
+      email: "viewer@example.com",
+      password: "Password123!",
+      name: "Viewer User",
+      username: "viewer",
+      deptId: childDept!.id,
     });
     await harness.db.insert(schema.sysUserRoles).values({
-      userId: regularUser.user.id,
+      userId: regularUser.id,
       roleId: operatorRole!.id,
     });
 
@@ -231,20 +223,20 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect((await viewerSession.request("/api/me")).status).toBe(200);
 
     // Rolled-back withTransaction must NOT purge Redis Authorization Snapshot, while committed tx does
-    await harness.authzService.getSnapshot(regularUser.user.id);
-    expect(await harness.redis.get(authzSnapshotKey(regularUser.user.id))).toBeTruthy();
+    await harness.authzService.getSnapshot(regularUser.id);
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.id))).toBeTruthy();
 
     await expect(
       harness.authzService.withTransaction(async (_tx, invalidate) => {
-        invalidate.user(regularUser.user.id);
+        invalidate.user(regularUser.id);
         throw new Error("Simulated rollback");
       }),
     ).rejects.toThrow("Simulated rollback");
-    expect(await harness.redis.get(authzSnapshotKey(regularUser.user.id))).toBeTruthy();
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.id))).toBeTruthy();
 
     await harness.authzService.withTransaction(async (_tx, invalidate) => {
-      invalidate.user(regularUser.user.id);
+      invalidate.user(regularUser.id);
     });
-    expect(await harness.redis.get(authzSnapshotKey(regularUser.user.id))).toBeNull();
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.id))).toBeNull();
   });
 });

@@ -8,15 +8,19 @@ import { recordAuditDiff } from "../../middlewares/audit";
 export function createMePreferencesService(db: Database) {
   return {
     async update(userId: string, preferences: Partial<StoredRegionalPreferences>) {
-      const fields = { locale: schema.user.locale, timezone: schema.user.timezone };
-      const byUserId = eq(schema.user.id, userId);
+      const fields = { locale: schema.sysUsers.locale, timezone: schema.sysUsers.timezone };
+      const byUserId = eq(schema.sysUsers.id, userId);
       const diff = await db.transaction(async (tx) => {
         // Serialize partial writes so the Audit Log reflects committed values across devices.
-        const [before] = await tx.select(fields).from(schema.user).where(byUserId).for("update");
+        const [before] = await tx
+          .select(fields)
+          .from(schema.sysUsers)
+          .where(byUserId)
+          .for("update");
         if (!before) throw DomainError.notFound("errors.userNotFound");
 
         const [after] = await tx
-          .update(schema.user)
+          .update(schema.sysUsers)
           .set({ ...preferences, updatedAt: new Date() })
           .where(byUserId)
           .returning(fields);

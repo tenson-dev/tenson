@@ -50,7 +50,7 @@ export default {
   cacheUptime: "稼働時間 {duration}",
   cacheValueLoadFailed:
     "キャッシュ値を読み込めませんでした。キーの有効期限が切れたか、削除された可能性があります。",
-  cacheValueRedacted: "セッショントークン、パスワード、機密性の高い設定値はマスクされています。",
+  cacheValueRedacted: "パスワードなどの機密性の高い値はマスクされています。",
   changesBeforeAndAfter: "変更差分（変更前・変更後）",
   clearJobFilter: "ジョブ #{id} の絞り込みを解除",
   clearNamespace: "名前空間をクリア",
@@ -58,8 +58,6 @@ export default {
   clientUserAgent: "クライアント User-Agent",
   collecting: "収集中…",
   collectingDiskPartitionInformation: "ディスクパーティション情報を取得しています…",
-  confirmClearAuthCache:
-    "{namespace}（{prefix}*）をクリアすると、オンラインユーザー全員の認証セッションキャッシュが無効になります。再ログインが必要になる場合があります。続行しますか？",
   confirmClearCacheNamespace:
     "SCAN と UNLINK を使って {namespace}（{prefix}*）のキャッシュキーをすべてクリアしますか？",
   confirmClearingNamespace: "名前空間のクリアを確認",

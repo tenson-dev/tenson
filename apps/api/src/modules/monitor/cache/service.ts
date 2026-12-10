@@ -78,9 +78,7 @@ export function createCacheMonitorService(redis: Redis, fieldCryptoKeyRing: Fiel
       throw DomainError.forbidden("errors.cacheKeyNotAllowed");
     }
     if (namespace.requireOpaqueHandle && !inputKey.startsWith(OPAQUE_KEY_REF_PREFIX)) {
-      throw DomainError.forbidden(
-        namespace.opaqueHandleErrorKey ?? "errors.cacheOpaqueHandleRequired",
-      );
+      throw DomainError.forbidden("errors.cacheOpaqueHandleRequired");
     }
 
     return {

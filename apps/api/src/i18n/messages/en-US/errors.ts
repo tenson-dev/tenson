@@ -10,8 +10,6 @@ export default {
   exportJobIdInvalid: "The export job ID is invalid.",
   importBodyTooLarge: "The Excel file exceeds the upload size limit.",
   cacheOpaqueHandleRequired: "A system-issued handle is required to access this cache key.",
-  sessionCacheOpaqueHandleRequired:
-    "A system-issued handle is required to access session cache keys.",
   badRequest: "The request is invalid.",
   invalidInput: "Some request parameters are invalid.",
   unauthorized: "Sign in to continue.",

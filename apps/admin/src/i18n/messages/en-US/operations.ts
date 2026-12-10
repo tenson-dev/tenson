@@ -52,7 +52,7 @@ export default {
   cacheUptime: "Uptime {duration}",
   cacheValueLoadFailed:
     "Could not load the cached value. The key may have expired or been removed.",
-  cacheValueRedacted: "Session tokens, passwords, and sensitive settings are masked.",
+  cacheValueRedacted: "Passwords and other sensitive values are masked.",
   changesBeforeAndAfter: "Changes (before and after)",
   clearJobFilter: "Clear filter for job #{id}",
   clearNamespace: "Clear namespace",
@@ -60,8 +60,6 @@ export default {
   clientUserAgent: "Client User-Agent",
   collecting: "Collecting…",
   collectingDiskPartitionInformation: "Collecting disk partition information…",
-  confirmClearAuthCache:
-    "Clearing {namespace} ({prefix}*) invalidates cached authentication sessions for all online users. They may need to sign in again. Continue?",
   confirmClearCacheNamespace:
     "Clear all cache keys in {namespace} ({prefix}*) using SCAN and UNLINK?",
   confirmClearingNamespace: "Confirm clearing namespace",

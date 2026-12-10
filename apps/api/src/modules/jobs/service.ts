@@ -121,9 +121,9 @@ export function createScheduledJobService(deps: {
     const creatorNameById = new Map<string, string>();
     if (creatorIds.length > 0) {
       const creators = await db
-        .select({ id: schema.user.id, name: schema.user.name })
-        .from(schema.user)
-        .where(inArray(schema.user.id, creatorIds));
+        .select({ id: schema.sysUsers.id, name: schema.sysUsers.name })
+        .from(schema.sysUsers)
+        .where(inArray(schema.sysUsers.id, creatorIds));
       for (const creator of creators) {
         creatorNameById.set(creator.id, creator.name);
       }

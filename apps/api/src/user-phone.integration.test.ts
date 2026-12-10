@@ -114,11 +114,11 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     // 1. Inspect raw PostgreSQL columns: zero plaintext phone, versioned AES-GCM ciphertext, 64-hex blind index
     const [rawUserA] = await harness.db
       .select({
-        phoneEncrypted: schema.user.phoneEncrypted,
-        phoneHash: schema.user.phoneHash,
+        phoneEncrypted: schema.sysUsers.phoneEncrypted,
+        phoneHash: schema.sysUsers.phoneHash,
       })
-      .from(schema.user)
-      .where(eq(schema.user.id, userA.id))
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.id, userA.id))
       .limit(1);
     expect(rawUserA?.phoneEncrypted).toMatch(/^v1:/);
     expect(rawUserA?.phoneEncrypted).not.toContain(phoneA);

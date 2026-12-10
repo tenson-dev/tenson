@@ -6,278 +6,172 @@ import {
   type SessionRevocationCopy,
   type SessionRevokeReason,
 } from "@workspace/shared";
-import { APIError } from "better-auth/api";
 import Bowser from "bowser";
-import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
-import type { Redis } from "ioredis";
+import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { logger } from "../../lib/observability";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import type { MailNotificationAdapter } from "../../lib/mail";
 import { recordAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
 import { createSessionAuthentication } from "./authentication";
-import { type AuthInstance, invalidateRevokedSessionCache, withAuthTransaction } from "./engine";
-
-export interface CreateManagedUserInput {
-  email: string;
-  password: string;
-  name: string;
-  username: string;
-  deptId: number;
-  createdBy: string;
-}
-
-export interface SetUserPasswordInput {
-  headers: Headers;
-  userId: string;
-  newPassword: string;
-}
-
-export interface BanUserInput {
-  headers: Headers;
-  userId: string;
-  banReason?: string;
-  banExpiresIn?: number;
-}
-
-export interface UnbanUserInput {
-  headers: Headers;
-  userId: string;
-}
-
-export interface ActiveSessionSummary {
-  id: string;
-  userId: string;
-  ipAddress: string | null;
-  impersonatedBy: string | null;
-}
-
-export interface RevokeActiveSessionByIdInput {
-  headers: Headers;
-  sessionId: string;
-  reason?: SessionRevokeReason;
-  /** Optional governance predicate evaluated after the single session lookup, before revocation. */
-  authorize?: (summary: ActiveSessionSummary) => Promise<void>;
-}
-
-export interface RevokeUserSessionsInput {
-  headers: Headers;
-  userId: string;
-  reason?: SessionRevokeReason;
-}
-
-export interface RevokeUserSessionsResult {
-  revokedImpersonationCount: number;
-}
+import { createSessionCookie } from "./cookie";
+import { verifyPassword, hashPassword } from "./password";
+import {
+  activeSession,
+  cookieMaxAge,
+  deleteUserSessions,
+  insertSession,
+  regularSessionExpiry,
+  regularSessionRenewalCutoff,
+  revocableSession,
+  type RevocableSession,
+  sessionsRelatedTo,
+  sessionUser,
+} from "./records";
+import { generateToken, hashToken } from "./token";
 
 interface OwnSessionScope {
   userId: string;
   sessionId: string;
 }
 
-interface CapturedSessionForPurge {
-  id: string;
-  token: string;
+interface ImpersonationScope extends OwnSessionScope {
+  impersonatedBy: string;
+}
+
+interface RevokeActiveSessionByIdInput {
+  sessionId: string;
+  authorize: (source: DatabaseTransaction, summary: ActiveSessionSummary) => Promise<string | null>;
+}
+
+interface ActiveSessionSummary extends RevocableSession {
+  ipAddress: string | null;
+}
+
+interface RevokeUserSessionsInput {
   userId: string;
-  impersonatedBy: string | null;
-  expiresAt: Date;
+  authorize: (
+    source: DatabaseTransaction,
+    sessions: readonly RevocableSession[],
+  ) => Promise<string | null>;
 }
 
-/** Opaque handle returned inside a User deletion transaction and consumed post-commit. */
-export interface DeletedUserSessionSnapshot {
-  readonly userId: string;
-  readonly capturedCount: number;
-  readonly __sessions: readonly CapturedSessionForPurge[];
+interface Revocation {
+  reason: SessionRevokeReason;
+  copy: SessionRevocationCopy;
+  operatorCopy?: { userId: string; copy: SessionRevocationCopy };
 }
 
-export interface PurgeDeletedUserSessionsInput {
-  headers: Headers;
-  snapshot: DeletedUserSessionSnapshot;
-  reason?: SessionRevokeReason;
+interface ImpersonateUserInput {
+  targetUserId: string;
+  actor: OwnSessionScope;
+  ipAddress: string | null;
+  userAgent: string | null;
+  authorize: (source: DatabaseTransaction) => Promise<void>;
 }
 
-export interface ImpersonateUserInput {
-  headers: Headers;
-  userId: string;
+const users = schema.sysUsers;
+const sessions = schema.sysSessions;
+
+function activePersonalSessions(userId: string) {
+  return and(eq(sessions.userId, userId), isNull(sessions.impersonatedBy), activeSession());
 }
 
-export interface StopImpersonatingInput {
-  headers: Headers;
+function expiredActorSession() {
+  return new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.sessionExpired");
 }
 
-function getSetCookies(headers: Headers | undefined): string[] {
-  if (!headers) return [];
-  return headers.getSetCookie();
+function lockUsers(tx: DatabaseTransaction, userIds: string[]) {
+  // Impersonation can affect either User. Acquire the same locks in a stable order
+  // before locking Sessions so that revocation cannot race with creating or restoring one.
+  return tx
+    .select({ ...sessionUser, banned: users.banned })
+    .from(users)
+    .where(inArray(users.id, userIds))
+    .orderBy(asc(users.id))
+    .for("update");
 }
 
-function isRecoverableImpersonationError(error: unknown): boolean {
-  if (!(error instanceof APIError)) return false;
-  if (error.statusCode < 500) {
-    return true;
-  }
-  return (
-    error.message.includes("Failed to find admin session") ||
-    error.message.includes("You are not impersonating anyone")
-  );
-}
-
-/**
- * Controlled server-side identity & Session governance adapter over Better Auth (ADR-0003).
- *
- * Hono business routes invoke these methods after their Permission and Data Scope checks.
- * This service coordinates Better Auth revocation, Redis secondary storage purge, operator
- * Impersonation termination, and real-time `session.revoked` SSE fan-out.
- */
-export function createSessionGovernanceService(
-  auth: AuthInstance,
-  db: Database,
-  redis: Redis,
-  eventHub: RealtimeEventHub,
+function ownSessionsToRevoke(
+  db: Pick<Database, "select" | "delete">,
+  actor: OwnSessionScope,
+  targetId?: string,
 ) {
-  function ownActiveSessions(userId: string) {
-    return and(eq(schema.session.userId, userId), gt(schema.session.expiresAt, new Date()));
-  }
+  const others = and(
+    eq(sessions.userId, actor.userId),
+    activeSession(),
+    ne(sessions.id, actor.sessionId),
+    targetId === undefined ? undefined : eq(sessions.id, targetId),
+  );
+  const parentIds = db.select({ id: sessions.id }).from(sessions).where(others);
+  // A foreign-key cascade deletes child rows but does not include them in RETURNING.
+  return db
+    .delete(sessions)
+    .where(or(others, inArray(sessions.impersonatorSessionId, parentIds)))
+    .returning(revocableSession);
+}
 
-  async function publishSessionRevocation(input: {
-    sessionId: string;
-    userId: string;
-    reason: SessionRevokeReason;
-    copy: SessionRevocationCopy;
-  }) {
-    const { copy, ...session } = input;
-    await eventHub.publishToSession(session.sessionId, {
-      type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-      payload: { ...session, ...copy, revokedAt: new Date().toISOString() },
-    });
-  }
+export function createSessionGovernanceService(options: {
+  db: Database;
+  eventHub: RealtimeEventHub;
+  authSecret: string;
+  appUrl: string;
+  mail?: MailNotificationAdapter;
+}) {
+  const { db, eventHub, authSecret, appUrl, mail } = options;
+  const cookie = createSessionCookie(appUrl);
 
-  function deleteOwnSessions(
-    source: Pick<Database, "delete">,
-    actor: OwnSessionScope,
-    targetId?: string,
+  async function publishSessionRevocations(
+    rows: readonly RevocableSession[],
+    revocation: Revocation,
   ) {
-    return source
-      .delete(schema.session)
-      .where(
-        and(
-          ownActiveSessions(actor.userId),
-          ne(schema.session.id, actor.sessionId),
-          targetId ? eq(schema.session.id, targetId) : undefined,
-        ),
-      )
-      .returning({ id: schema.session.id, token: schema.session.token });
-  }
-
-  async function finishOwnSessionRevocation(
-    actor: OwnSessionScope,
-    rows: Awaited<ReturnType<typeof deleteOwnSessions>>,
-    reason: SessionRevokeReason,
-    copy: SessionRevocationCopy,
-  ) {
-    await invalidateRevokedSessionCache(
-      redis,
-      rows.map(({ token }) => token),
-    ).catch((error) => {
-      // PostgreSQL already committed. A Redis outage cannot restore Session admission.
-      logger.error(
-        { userId: actor.userId, count: rows.length, errorName: error.name },
-        "Could not invalidate revoked Session cache",
-      );
-    });
-    await Promise.all(
-      rows.map(({ id }) =>
-        publishSessionRevocation({
-          sessionId: id,
-          userId: actor.userId,
-          reason,
-          copy,
-        }),
-      ),
-    );
-    return { revokedCount: rows.length };
-  }
-
-  /**
-   * Queries and revokes any active Impersonation Sessions initiated by `operatorUserId` in one
-   * pass so banning or kicking an operator terminates Sessions they are impersonating and returns
-   * the exact terminated Session IDs for SSE notification without a TOCTOU window (ADR-0003).
-   */
-  async function revokeImpersonationSessionsByOperator(
-    headers: Headers,
-    operatorUserId: string,
-  ): Promise<string[]> {
-    const now = new Date();
-    const rows = await db
-      .select({
-        id: schema.session.id,
-        token: schema.session.token,
-        expiresAt: schema.session.expiresAt,
-      })
-      .from(schema.session)
-      .where(eq(schema.session.impersonatedBy, operatorUserId));
-
-    await Promise.all(
-      rows.map((row) =>
-        auth.api.revokeUserSession({
-          headers,
-          body: { sessionToken: row.token },
-        }),
-      ),
-    );
-
-    return rows.filter((row) => row.expiresAt > now).map((row) => row.id);
-  }
-
-  async function publishUserRevocationFanOut(params: {
-    userId: string;
-    reason: SessionRevokeReason;
-    copy: SessionRevocationCopy;
-    impersonationCopy?: SessionRevocationCopy;
-    impersonationSessionIds: readonly string[];
-  }): Promise<void> {
     const revokedAt = new Date().toISOString();
-    const impersonationCopy = params.impersonationCopy ?? params.copy;
-    await Promise.all([
-      eventHub.publishToUser(params.userId, {
-        type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-        payload: {
-          reason: params.reason,
-          ...params.copy,
-          userId: params.userId,
-          revokedAt,
-        },
-      }),
-      ...params.impersonationSessionIds.map((sessionId) =>
-        eventHub.publishToSession(sessionId, {
+    await Promise.all(
+      rows.map(({ id, userId, impersonatedBy }) => {
+        const { reason, copy, operatorCopy } = revocation;
+        const message =
+          operatorCopy && impersonatedBy === operatorCopy.userId ? operatorCopy.copy : copy;
+        return eventHub.publishToSession(id, {
           type: REALTIME_EVENT_TYPES.SESSION_REVOKED,
-          payload: {
-            reason: params.reason,
-            ...impersonationCopy,
-            sessionId,
-            userId: params.userId,
-            revokedAt,
-          },
-        }),
-      ),
-    ]);
+          payload: { reason, ...message, sessionId: id, userId, revokedAt },
+        });
+      }),
+    );
+  }
+
+  function ownRevocationResult(rows: readonly RevocableSession[], actor: OwnSessionScope) {
+    return { revokedCount: rows.filter((row) => row.userId === actor.userId).length };
   }
 
   return {
-    ...createSessionAuthentication(auth, db),
+    ...createSessionAuthentication({
+      db,
+      authSecret,
+      appUrl,
+      cookie,
+      mail,
+      publishPasswordReset: (rows) =>
+        publishSessionRevocations(rows, {
+          reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+          copy: { messageKey: "sessionRevocation.passwordReset" },
+        }),
+    }),
+
+    publishSessionRevocations,
 
     async listOwnActiveSessions(actor: OwnSessionScope) {
       const rows = await db
         .select({
-          id: schema.session.id,
-          ipAddress: schema.session.ipAddress,
-          userAgent: schema.session.userAgent,
-          createdAt: schema.session.createdAt,
-          expiresAt: schema.session.expiresAt,
+          id: sessions.id,
+          ipAddress: sessions.ipAddress,
+          userAgent: sessions.userAgent,
+          createdAt: sessions.createdAt,
+          expiresAt: sessions.expiresAt,
         })
-        .from(schema.session)
-        .where(and(ownActiveSessions(actor.userId), isNull(schema.session.impersonatedBy)))
-        .orderBy(desc(schema.session.updatedAt), desc(schema.session.createdAt));
+        .from(sessions)
+        .where(activePersonalSessions(actor.userId))
+        .orderBy(desc(sessions.updatedAt), desc(sessions.createdAt));
 
       return rows.map(({ createdAt, expiresAt, ...row }) => {
         const device = row.userAgent ? Bowser.parse(row.userAgent) : null;
@@ -292,372 +186,240 @@ export function createSessionGovernanceService(
       });
     },
 
-    async revokeOwnSessions(actor: OwnSessionScope, options: { targetId?: string }) {
-      if (options.targetId === actor.sessionId) {
+    async revokeOwnSessions(actor: OwnSessionScope, { targetId }: { targetId?: string }) {
+      if (targetId === actor.sessionId)
         throw DomainError.badRequest("errors.signOutCurrentSession");
-      }
-      const rows = await deleteOwnSessions(db, actor, options.targetId);
-      if (options.targetId && rows.length === 0) {
-        throw DomainError.notFound("errors.sessionNotFound");
-      }
+
+      const rows = await db.transaction(async (tx) => {
+        await lockUsers(tx, [actor.userId]);
+        return ownSessionsToRevoke(tx, actor, targetId);
+      });
+      if (targetId && rows.length === 0) throw DomainError.notFound("errors.sessionNotFound");
       recordAuditDiff({ meta: { revokedSessionIds: rows.map(({ id }) => id) } });
-      return finishOwnSessionRevocation(
-        actor,
-        rows,
-        options.targetId
+      await publishSessionRevocations(rows, {
+        reason: targetId
           ? SESSION_REVOKE_REASONS.SESSION_REVOKED
           : SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        { messageKey: "sessionRevocation.ownDevice" },
-      );
+        copy: { messageKey: "sessionRevocation.ownDevice" },
+      });
+      return ownRevocationResult(rows, actor);
     },
 
     async changeOwnPassword(
       actor: OwnSessionScope,
-      headers: Headers,
       input: { currentPassword: string; newPassword: string; revokeOtherSessions: boolean },
     ) {
-      let revoked: Awaited<ReturnType<typeof deleteOwnSessions>>;
-      try {
-        revoked = await withAuthTransaction(auth, db, async (tx) => {
-          // Serialize password verification for the same User before Better Auth reads the hash.
-          await tx
-            .select({ id: schema.user.id })
-            .from(schema.user)
-            .where(eq(schema.user.id, actor.userId))
-            .for("update");
-          const [current] = await tx
-            .select({ id: schema.session.id })
-            .from(schema.session)
-            .where(and(ownActiveSessions(actor.userId), eq(schema.session.id, actor.sessionId)))
-            .for("update");
-          if (!current)
-            throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.sessionExpired");
+      const revoked = await db.transaction(async (tx) => {
+        const [user] = await tx
+          .select({ passwordHash: users.passwordHash, banned: users.banned })
+          .from(users)
+          .where(eq(users.id, actor.userId))
+          .for("update");
+        if (!user || user.banned) throw expiredActorSession();
 
-          // Better Auth's bulk switch also rotates the current Session. Preserve its SSE identity.
-          await auth.api.changePassword({
-            headers,
-            body: {
-              currentPassword: input.currentPassword,
-              newPassword: input.newPassword,
-              revokeOtherSessions: false,
-            },
-          });
-          return input.revokeOtherSessions ? deleteOwnSessions(tx, actor) : [];
-        });
-      } catch (error) {
-        if (error instanceof APIError && error.body?.code === "INVALID_PASSWORD") {
+        const [current] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(activePersonalSessions(actor.userId), eq(sessions.id, actor.sessionId)))
+          .for("update");
+        if (!current) throw expiredActorSession();
+
+        if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
           throw DomainError.badRequest("errors.currentPasswordInvalid");
         }
-        throw error;
-      }
+        const passwordHash = await hashPassword(input.newPassword);
+        await tx
+          .update(users)
+          .set({ passwordHash, updatedAt: new Date() })
+          .where(eq(users.id, actor.userId));
+        return input.revokeOtherSessions ? ownSessionsToRevoke(tx, actor) : [];
+      });
       recordAuditDiff({
         meta: {
           revokeOtherSessions: input.revokeOtherSessions,
           revokedSessionIds: revoked.map(({ id }) => id),
         },
       });
-      return finishOwnSessionRevocation(
-        actor,
-        revoked,
-        SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        { messageKey: "sessionRevocation.passwordChanged" },
-      );
+      await publishSessionRevocations(revoked, {
+        reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
+        copy: { messageKey: "sessionRevocation.passwordChanged" },
+      });
+      return ownRevocationResult(revoked, actor);
     },
 
-    async createUser(input: CreateManagedUserInput) {
-      return auth.api.createUser({
-        body: {
-          email: input.email,
-          password: input.password,
-          name: input.name,
-          role: "user",
-          data: {
-            username: input.username,
-            deptId: input.deptId,
-            createdBy: input.createdBy,
-          },
-        },
+    async setUserPassword(tx: DatabaseTransaction, input: { userId: string; newPassword: string }) {
+      await tx
+        .update(users)
+        .set({ passwordHash: await hashPassword(input.newPassword), updatedAt: new Date() })
+        .where(eq(users.id, input.userId));
+      return deleteUserSessions(tx, input.userId);
+    },
+
+    async banUser(tx: DatabaseTransaction, input: { userId: string; banReason?: string }) {
+      await tx
+        .update(users)
+        .set({ banned: true, banReason: input.banReason || "管理员停用", updatedAt: new Date() })
+        .where(eq(users.id, input.userId));
+      return deleteUserSessions(tx, input.userId);
+    },
+
+    async unbanUser(tx: DatabaseTransaction, userId: string) {
+      await tx
+        .update(users)
+        .set({ banned: false, banReason: null, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+    },
+
+    async revokeActiveSessionById(input: RevokeActiveSessionByIdInput) {
+      return db.transaction(async (tx) => {
+        const [target] = await tx
+          .select({ ...revocableSession, ipAddress: sessions.ipAddress })
+          .from(sessions)
+          .where(and(eq(sessions.id, input.sessionId), activeSession()))
+          .for("update");
+        if (!target) throw DomainError.notFound("errors.sessionNotFound");
+
+        const targetUsername = await input.authorize(tx, target);
+
+        const revoked = await tx
+          .delete(sessions)
+          .where(or(eq(sessions.id, target.id), eq(sessions.impersonatorSessionId, target.id)))
+          .returning(revocableSession);
+        return { target, targetUsername, revoked };
       });
     },
 
-    async setUserPassword(input: SetUserPasswordInput) {
-      return auth.api.setUserPassword({
-        headers: input.headers,
-        body: {
-          userId: input.userId,
-          newPassword: input.newPassword,
-        },
+    async revokeUserSessions(input: RevokeUserSessionsInput) {
+      return db.transaction(async (tx) => {
+        await lockUsers(tx, [input.userId]);
+        const related = await tx
+          .select(revocableSession)
+          .from(sessions)
+          .where(and(sessionsRelatedTo(input.userId), activeSession()));
+        const targetUsername = await input.authorize(tx, related);
+        const revoked = await deleteUserSessions(tx, input.userId);
+        const activeIds = new Set(related.map(({ id }) => id));
+        return { targetUsername, revoked: revoked.filter(({ id }) => activeIds.has(id)) };
       });
     },
 
-    async banUser(input: BanUserInput) {
-      const effectiveReason = input.banReason || "管理员停用";
-      const banned = await auth.api.banUser({
-        headers: input.headers,
-        body: {
-          userId: input.userId,
-          banReason: effectiveReason,
-          ...(input.banExpiresIn !== undefined ? { banExpiresIn: input.banExpiresIn } : {}),
-        },
-      });
-      const impersonationSessionIds = await revokeImpersonationSessionsByOperator(
-        input.headers,
-        input.userId,
-      );
-      await publishUserRevocationFanOut({
-        userId: input.userId,
-        reason: SESSION_REVOKE_REASONS.USER_BANNED,
-        copy: input.banReason
-          ? {
-              messageKey: "sessionRevocation.bannedWithReason",
-              messageParams: { reason: input.banReason },
-            }
-          : { messageKey: "sessionRevocation.banned" },
-        impersonationSessionIds,
-      });
-      return banned;
-    },
-
-    async unbanUser(input: UnbanUserInput) {
-      return auth.api.unbanUser({
-        headers: input.headers,
-        body: { userId: input.userId },
-      });
-    },
-
-    async listActiveSessionSummariesByUser(
-      userId: string,
-    ): Promise<Array<{ id: string; impersonatedBy: string | null }>> {
-      return db
-        .select({
-          id: schema.session.id,
-          impersonatedBy: schema.session.impersonatedBy,
-        })
-        .from(schema.session)
-        .where(ownActiveSessions(userId));
-    },
-
-    async isSessionImpersonatedBy(sessionId: string, operatorUserId: string): Promise<boolean> {
-      const rows = await db
-        .select({ id: schema.session.id })
-        .from(schema.session)
-        .where(
-          and(eq(schema.session.id, sessionId), eq(schema.session.impersonatedBy, operatorUserId)),
-        )
-        .limit(1);
-      return rows.length > 0;
-    },
-
-    async revokeActiveSessionById(
-      input: RevokeActiveSessionByIdInput,
-    ): Promise<ActiveSessionSummary> {
-      const [targetSession] = await db
-        .select({
-          id: schema.session.id,
-          token: schema.session.token,
-          userId: schema.session.userId,
-          ipAddress: schema.session.ipAddress,
-          impersonatedBy: schema.session.impersonatedBy,
-          expiresAt: schema.session.expiresAt,
-        })
-        .from(schema.session)
-        .where(eq(schema.session.id, input.sessionId))
-        .limit(1);
-
-      if (!targetSession || targetSession.expiresAt <= new Date()) {
-        throw DomainError.notFound("errors.sessionNotFound");
-      }
-
-      const summary: ActiveSessionSummary = {
-        id: targetSession.id,
-        userId: targetSession.userId,
-        ipAddress: targetSession.ipAddress,
-        impersonatedBy: targetSession.impersonatedBy,
-      };
-
-      if (input.authorize) {
-        await input.authorize(summary);
-      }
-
-      await auth.api.revokeUserSession({
-        headers: input.headers,
-        body: { sessionToken: targetSession.token },
-      });
-
-      await publishSessionRevocation({
-        reason: input.reason ?? SESSION_REVOKE_REASONS.SESSION_REVOKED,
-        copy: { messageKey: "sessionRevocation.forced" },
-        sessionId: targetSession.id,
-        userId: targetSession.userId,
-      });
-
-      return summary;
-    },
-
-    async revokeUserSessions(input: RevokeUserSessionsInput): Promise<RevokeUserSessionsResult> {
-      await auth.api.revokeUserSessions({
-        headers: input.headers,
-        body: { userId: input.userId },
-      });
-      const impersonationSessionIds = await revokeImpersonationSessionsByOperator(
-        input.headers,
-        input.userId,
-      );
-
-      await publishUserRevocationFanOut({
-        userId: input.userId,
-        reason: input.reason ?? SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
-        copy: { messageKey: "sessionRevocation.forcedAll" },
-        impersonationCopy: { messageKey: "sessionRevocation.operatorRevoked" },
-        impersonationSessionIds,
-      });
-
-      return {
-        revokedImpersonationCount: impersonationSessionIds.length,
-      };
-    },
-
-    /**
-     * Transaction-scoped helper capturing all Sessions owned by or impersonated by a User about to
-     * be deleted, keeping `schema.session.token` access encapsulated inside `modules/sessions`.
-     */
-    async captureSessionsForUserDeletion(
-      source: DbSelectable,
-      userId: string,
-    ): Promise<DeletedUserSessionSnapshot> {
-      const sessions = await source
-        .select({
-          id: schema.session.id,
-          token: schema.session.token,
-          userId: schema.session.userId,
-          impersonatedBy: schema.session.impersonatedBy,
-          expiresAt: schema.session.expiresAt,
-        })
-        .from(schema.session)
-        .where(or(eq(schema.session.userId, userId), eq(schema.session.impersonatedBy, userId)));
-
-      return {
-        userId,
-        capturedCount: sessions.length,
-        __sessions: sessions,
-      };
-    },
-
-    /**
-     * Post-commit purge for a User already deleted from PostgreSQL (`ON DELETE CASCADE` removes
-     * owned `session` rows atomically inside the DB transaction): clears remaining Better Auth
-     * Redis secondary-storage entries and Impersonation Sessions (with PG fallback if Better Auth
-     * revocation rejects), then broadcasts SSE `session.revoked`.
-     */
-    async purgeDeletedUserSessions(input: PurgeDeletedUserSessionsInput): Promise<void> {
-      const { userId, __sessions: sessions } = input.snapshot;
-      const now = new Date();
-      const redisKeys = new Set<string>([`${REDIS_KEY_PREFIXES.auth}active-sessions-${userId}`]);
-      const impersonationSessionIds: string[] = [];
-      const impersonationEntries: Array<{ id: string; token: string; userId: string }> = [];
-
-      for (const sess of sessions) {
-        redisKeys.add(`${REDIS_KEY_PREFIXES.auth}${sess.token}`);
-        if (sess.impersonatedBy === userId && sess.userId !== userId) {
-          impersonationEntries.push({ id: sess.id, token: sess.token, userId: sess.userId });
-          if (sess.expiresAt > now) {
-            impersonationSessionIds.push(sess.id);
-          }
-        }
-      }
-
-      // Revoke any Impersonation Sessions belonging to OTHER surviving Users in Better Auth + PG.
-      if (impersonationEntries.length > 0) {
-        const results = await Promise.allSettled(
-          impersonationEntries.map((entry) =>
-            auth.api.revokeUserSession({
-              headers: input.headers,
-              body: { sessionToken: entry.token },
-            }),
-          ),
-        );
-
-        const fallbackDeleteIds: string[] = [];
-        for (const [index, result] of results.entries()) {
-          if (result.status === "rejected") {
-            const failed = impersonationEntries[index]!;
-            fallbackDeleteIds.push(failed.id);
-            redisKeys.add(`${REDIS_KEY_PREFIXES.auth}active-sessions-${failed.userId}`);
-            logger.error(
-              {
-                scope: "[sessions]",
-                sessionId: failed.id,
-                targetUserId: failed.userId,
-                operatorUserId: userId,
-                err: result.reason,
-              },
-              "[sessions] Failed to revoke impersonation session via Better Auth during user deletion; falling back to direct DB cleanup",
-            );
-          }
-        }
-
-        if (fallbackDeleteIds.length > 0) {
-          await db
-            .delete(schema.session)
-            .where(inArray(schema.session.id, fallbackDeleteIds))
-            .catch((error) => {
-              logger.error(
-                {
-                  scope: "[sessions]",
-                  sessionIds: fallbackDeleteIds,
-                  operatorUserId: userId,
-                  err: error,
-                },
-                "[sessions] Fallback deletion of orphaned impersonation sessions failed",
-              );
-            });
-        }
-      }
-
-      if (redisKeys.size > 0) {
-        await redis.unlink(...Array.from(redisKeys)).catch(() => undefined);
-      }
-
-      await publishUserRevocationFanOut({
-        userId,
-        reason: input.reason ?? SESSION_REVOKE_REASONS.USER_DELETED,
-        copy: { messageKey: "sessionRevocation.deleted" },
-        impersonationSessionIds,
-      });
+    captureSessionsForUserDeletion(source: DbSelectable, userId: string) {
+      return source
+        .select(revocableSession)
+        .from(sessions)
+        .where(and(sessionsRelatedTo(userId), activeSession()));
     },
 
     async impersonateUser(input: ImpersonateUserInput) {
-      const result = await auth.api.impersonateUser({
-        headers: input.headers,
-        body: { userId: input.userId },
-        returnHeaders: true,
-      });
+      const { user, issued } = await db.transaction(async (tx) => {
+        const lockedUsers = await lockUsers(tx, [input.actor.userId, input.targetUserId]);
+        const operator = lockedUsers.find(({ id }) => id === input.actor.userId);
+        if (!operator || operator.banned) throw expiredActorSession();
+        const target = lockedUsers.find(({ id }) => id === input.targetUserId);
+        if (!target) throw DomainError.notFound("errors.userNotFound");
 
+        await input.authorize(tx);
+        if (target.banned) throw DomainError.conflict("errors.impersonateDisabled");
+
+        const [original] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(eq(sessions.id, input.actor.sessionId), activePersonalSessions(operator.id)))
+          .for("update");
+        if (!original) throw expiredActorSession();
+
+        const issued = await insertSession(tx, authSecret, {
+          userId: target.id,
+          ipAddress: input.ipAddress,
+          userAgent: input.userAgent,
+          impersonator: { userId: operator.id, sessionId: original.id },
+        });
+        return { user: target, issued };
+      });
+      recordAuditDiff({
+        meta: {
+          targetUserId: input.targetUserId,
+          targetUsername: user.username,
+          operatorUserId: input.actor.userId,
+        },
+      });
       return {
-        session: result.response.session,
-        user: result.response.user,
-        setCookies: getSetCookies(result.headers),
+        user,
+        session: { id: issued.id, impersonatedBy: issued.impersonatedBy },
+        setCookies: [cookie.set(issued.token, cookieMaxAge(issued.expiresAt))],
       };
     },
 
-    async stopImpersonating(input: StopImpersonatingInput) {
-      try {
-        const result = await auth.api.stopImpersonating({
-          headers: input.headers,
-          returnHeaders: true,
-        });
+    async stopImpersonating(actor: ImpersonationScope) {
+      const restored = await db.transaction(async (tx) => {
+        const lockedUsers = await lockUsers(tx, [actor.userId, actor.impersonatedBy]);
+        const operator = lockedUsers.find(({ id }) => id === actor.impersonatedBy);
+        const target = lockedUsers.find(({ id }) => id === actor.userId);
+        if (!operator || operator.banned || !target || target.banned) throw expiredActorSession();
 
+        const scope = and(
+          eq(sessions.id, actor.sessionId),
+          eq(sessions.userId, actor.userId),
+          eq(sessions.impersonatedBy, actor.impersonatedBy),
+          activeSession(),
+        );
+        const [candidate] = await tx
+          .select({ parentId: sessions.impersonatorSessionId })
+          .from(sessions)
+          .where(scope);
+        if (!candidate?.parentId) throw expiredActorSession();
+
+        // Lock the original before its child, matching the order used by FOR UPDATE and CASCADE
+        // when an operator Session is revoked concurrently.
+        const [original] = await tx
+          .select({
+            id: sessions.id,
+            createdAt: sessions.createdAt,
+            expiresAt: sessions.expiresAt,
+          })
+          .from(sessions)
+          .where(and(eq(sessions.id, candidate.parentId), activePersonalSessions(operator.id)))
+          .for("update");
+        const [current] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(scope, eq(sessions.impersonatorSessionId, candidate.parentId)))
+          .for("update");
+        if (!current) throw expiredActorSession();
+        if (!original) throw DomainError.badRequest("errors.restoreOperatorSession");
+
+        const now = new Date();
+        const token = generateToken();
+        const renewedExpiry = regularSessionExpiry(now, original.createdAt);
+        const expiresAt =
+          original.expiresAt <= regularSessionRenewalCutoff(now) &&
+          original.expiresAt < renewedExpiry
+            ? renewedExpiry
+            : original.expiresAt;
+        await tx
+          .update(sessions)
+          .set({ tokenHash: hashToken(authSecret, "session", token), updatedAt: now, expiresAt })
+          .where(eq(sessions.id, original.id));
+        await tx.delete(sessions).where(eq(sessions.id, current.id));
         return {
-          session: result.response.session,
-          user: result.response.user,
-          setCookies: getSetCookies(result.headers),
+          user: operator,
+          session: { id: original.id, impersonatedBy: null },
+          token,
+          expiresAt,
         };
-      } catch (error) {
-        if (isRecoverableImpersonationError(error)) {
-          throw DomainError.badRequest("errors.restoreOperatorSession");
-        }
-        throw error;
-      }
+      });
+      recordAuditDiff({
+        meta: {
+          restoredUserId: restored.user.id,
+          previousTargetUserId: actor.userId,
+          operatorUserId: actor.impersonatedBy,
+        },
+      });
+      return {
+        user: restored.user,
+        session: restored.session,
+        setCookies: [cookie.set(restored.token, cookieMaxAge(restored.expiresAt))],
+      };
     },
   };
 }

@@ -210,9 +210,9 @@ export function create{{pascalSingular}}Service(db: Database) {
     let createdByName: string | null = row.createdByName ?? null;
     if (createdByName === null && row.createdBy) {
       const [actor] = await db
-        .select({ name: schema.user.name })
-        .from(schema.user)
-        .where(eq(schema.user.id, row.createdBy))
+        .select({ name: schema.sysUsers.name })
+        .from(schema.sysUsers)
+        .where(eq(schema.sysUsers.id, row.createdBy))
         .limit(1);
       createdByName = actor?.name ?? null;
     }
@@ -293,7 +293,7 @@ export function create{{pascalSingular}}Service(db: Database) {
             {{/if}}
             {{#if hasCreatedBy}}
             createdBy: schema.{{tableExport}}.createdBy,
-            createdByName: schema.user.name,
+            createdByName: schema.sysUsers.name,
             {{/if}}
             {{#if hasCreatedAt}}
             createdAt: schema.{{tableExport}}.createdAt,
@@ -310,7 +310,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           )
           {{/if}}
           {{#if hasCreatedBy}}
-          .leftJoin(schema.user, eq(schema.{{tableExport}}.createdBy, schema.user.id))
+          .leftJoin(schema.sysUsers, eq(schema.{{tableExport}}.createdBy, schema.sysUsers.id))
           {{/if}}
           .where(whereClause)
           .orderBy(orderExpr, desc(schema.{{tableExport}}.id))
@@ -344,7 +344,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           {{/if}}
           {{#if hasCreatedBy}}
           createdBy: schema.{{tableExport}}.createdBy,
-          createdByName: schema.user.name,
+          createdByName: schema.sysUsers.name,
           {{/if}}
           {{#if hasCreatedAt}}
           createdAt: schema.{{tableExport}}.createdAt,
@@ -362,7 +362,7 @@ export function create{{pascalSingular}}Service(db: Database) {
         )
         {{/if}}
         {{#if hasCreatedBy}}
-        .leftJoin(schema.user, eq(schema.{{tableExport}}.createdBy, schema.user.id))
+        .leftJoin(schema.sysUsers, eq(schema.{{tableExport}}.createdBy, schema.sysUsers.id))
         {{/if}}
         .where(eq(schema.{{tableExport}}.id, id))
         .limit(1);

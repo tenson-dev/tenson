@@ -3,7 +3,6 @@ import { createRoute } from "@hono/zod-openapi";
 import { DomainError } from "../../lib/errors";
 import { appendSetCookies, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
-import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "./schema";
 
@@ -16,7 +15,6 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     tags: ["Sessions"],
     summary: "Stop active Impersonation and restore original operator Session",
     middleware: runtime.protect({
-      allowImpersonationEscape: true,
       rateTier: "sensitive",
       audit: "system:session:stop-impersonating",
     }),
@@ -37,15 +35,9 @@ export function createSessionsRoute(runtime: ApiRuntime) {
     }
 
     const restored = await runtime.sessionGovernance.stopImpersonating({
-      headers: c.req.raw.headers,
-    });
-
-    recordAuditDiff({
-      meta: {
-        restoredUserId: restored.user.id,
-        previousTargetUserId: authCtx.userId,
-        operatorUserId: authCtx.impersonatedBy,
-      },
+      sessionId: authCtx.sessionId,
+      userId: authCtx.userId,
+      impersonatedBy: authCtx.impersonatedBy,
     });
 
     appendSetCookies(c, restored.setCookies);

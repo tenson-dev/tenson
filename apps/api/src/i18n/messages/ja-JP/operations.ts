@@ -21,14 +21,22 @@ export default {
       description:
         "書き込み時の Idempotency-Key ロックと応答スナップショットです。機密性の高い項目はマスクされます。",
     },
-    auth: {
-      label: "認証セッション",
-      description: "認証セッションの二次ストレージです。キー名と値はマスクされます。",
-    },
     bull: {
       label: "ジョブスケジュールキュー",
       description:
         "スケジュールジョブとバックグラウンドジョブのキューメタデータです。読み取り専用で保護されています。",
+    },
+  },
+  jobLogs: {
+    timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
+    authCleanup: {
+      completed: "期限切れの認証レコードのクリーンアップが完了しました。",
+      timeoutProgress:
+        "タイムアウト前に確認できた進捗です。実行中のデータベース処理は完了する場合があります。",
+      sessions: "セッション",
+      resetTokens: "パスワードリセットトークン",
+      pending: "{label}：クリーンアップ待ち {count} 件",
+      deleted: "{label}：削除 {count} 件",
     },
   },
   jobHandlers: {
@@ -50,6 +58,12 @@ export default {
         "保持期間を過ぎた操作監査ログ、ログインログ、終了済みジョブログをバッチで削除します。",
       payloadHint:
         "dryRun を true にすると試行できます。auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable は省略できます。",
+    },
+    cleanupExpiredAuthRecords: {
+      name: "期限切れ認証レコードのクリーンアップ",
+      description: "期限切れのセッションとパスワード再設定トークンをバッチで削除します。",
+      payloadHint:
+        "dryRun を true にすると削除対象の件数を確認できます。batchSize と maxDeletePerTable は省略できます。",
     },
   },
 };

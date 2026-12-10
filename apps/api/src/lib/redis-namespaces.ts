@@ -1,16 +1,13 @@
 import { isSensitiveKey, REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
 
-import type { ErrorMessageKey } from "./errors";
-
 /**
- * Canonical Redis key prefixes shared across API services, security middlewares,
- * Better Auth secondary storage, and the Cache Monitor registry.
+ * Canonical Redis key prefixes shared across API services, security middleware,
+ * and the Cache Monitor registry.
  *
  * Adding a new Redis namespace here automatically governs its prefix, display masking,
  * opaque-handle enforcement, and value redaction policy in one place.
  */
 export const REDIS_KEY_PREFIXES = {
-  auth: "ba:",
   authz: "authz:user:",
   dict: "dict:type:",
   config: "config:key:",
@@ -19,11 +16,7 @@ export const REDIS_KEY_PREFIXES = {
   bull: "bull:",
 } as const;
 
-// Revocation markers are part of the read-only, opaque Better Auth namespace.
-export const AUTH_REVOKED_SESSION_PREFIX = `${REDIS_KEY_PREFIXES.auth}revoked-session:`;
-
 export const REDIS_NAMESPACE_IDS = [
-  "auth",
   "authz",
   "dict",
   "config",
@@ -47,7 +40,6 @@ export interface RedisNamespaceSpec {
   readonly readOnly: boolean;
   /** When true, raw Redis keys must never cross HTTP boundaries; callers must use encrypted `ref:` handles. */
   readonly requireOpaqueHandle: boolean;
-  readonly opaqueHandleErrorKey?: ErrorMessageKey;
   /** Formats a raw Redis key for safe UI / Audit Log display. */
   readonly formatDisplayKey: (rawKey: string) => string;
   /** Redacts a raw Redis value preview according to the namespace's security posture. */
@@ -73,37 +65,6 @@ function defaultRedactPreview(rawValue: string): RedactPreviewResult {
     return { preview: rendered, redacted: rendered.includes(REDACTED_VALUE) };
   }
   return { preview: rawValue, redacted: false };
-}
-
-function formatAuthDisplayKey(rawKey: string): string {
-  const prefix = REDIS_KEY_PREFIXES.auth;
-  const suffix = rawKey.slice(prefix.length);
-  if (suffix.startsWith("active-sessions-") || suffix.startsWith("rate-limit")) {
-    return rawKey;
-  }
-  if (suffix.length <= 8) {
-    return `${prefix}****`;
-  }
-  return `${prefix}${suffix.slice(0, 4)}****${suffix.slice(-4)}`;
-}
-
-function redactAuthPreview(rawValue: string): RedactPreviewResult {
-  const parsed = tryParseJson(rawValue);
-  if (!parsed.ok) {
-    return { preview: REDACTED_VALUE, redacted: true };
-  }
-  const val = parsed.value;
-  if (
-    val === null ||
-    typeof val !== "object" ||
-    (Array.isArray(val) && val.some((entry) => typeof entry !== "object" || entry === null))
-  ) {
-    return { preview: REDACTED_VALUE, redacted: true };
-  }
-  return {
-    preview: JSON.stringify(redactSensitiveData(val), null, 2),
-    redacted: true,
-  };
 }
 
 function redactIdempotencyPreview(rawValue: string): RedactPreviewResult {
@@ -208,16 +169,6 @@ export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [
     requireOpaqueHandle: false,
     formatDisplayKey: identityDisplayKey,
     redactPreview: redactIdempotencyPreview,
-  },
-  {
-    id: "auth",
-    prefix: REDIS_KEY_PREFIXES.auth,
-    sensitive: true,
-    readOnly: false,
-    requireOpaqueHandle: true,
-    opaqueHandleErrorKey: "errors.sessionCacheOpaqueHandleRequired",
-    formatDisplayKey: formatAuthDisplayKey,
-    redactPreview: redactAuthPreview,
   },
   {
     id: "bull",

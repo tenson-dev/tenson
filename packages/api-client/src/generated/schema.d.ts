@@ -114,7 +114,7 @@ export interface paths {
                 /** @description Authenticated User with a new Session Cookie */
                 200: {
                     headers: {
-                        /** @description One or more separate HttpOnly Session Cookie headers */
+                        /** @description One HttpOnly Session Cookie named sid for HTTP or __Host-sid for HTTPS */
                         "Set-Cookie"?: string;
                         [name: string]: unknown;
                     };
@@ -190,7 +190,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the current Session and clear its Cookies */
+        /** Revoke the current Session and clear its Cookie */
         post: {
             parameters: {
                 query?: never;
@@ -203,7 +203,7 @@ export interface paths {
                 /** @description Session revoked or already absent */
                 200: {
                     headers: {
-                        /** @description One or more separate HttpOnly Session Cookie headers */
+                        /** @description One HttpOnly Session Cookie named sid for HTTP or __Host-sid for HTTPS */
                         "Set-Cookie"?: string;
                         [name: string]: unknown;
                     };
@@ -3881,7 +3881,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset a User's password via Better Auth server API */
+        /** Reset a User's password and revoke their Sessions */
         post: {
             parameters: {
                 query?: never;
@@ -4592,7 +4592,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -4804,7 +4804,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
                 };
                 cookie?: never;
             };
@@ -6655,7 +6655,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            id: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             label: string;
             prefix: string;
             description: string;
@@ -6664,7 +6664,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -6674,7 +6674,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             type: string;
             ttlSeconds: number;
         };
@@ -6682,7 +6682,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -6694,11 +6694,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "auth" | "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "idempotency" | "bull";
             prefix: string;
             clearedKeys: number;
         };

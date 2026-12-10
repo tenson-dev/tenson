@@ -52,17 +52,17 @@ const TERMINAL_PRESETS: Record<
       {
         time: "00.11s",
         tag: "INFRA",
-        text: "postgres:17-alpine + ltree GiST index ready (:5432)",
+        text: "postgres:17-alpine · Session tables + ltree ready (:5432)",
       },
       {
         time: "00.24s",
         tag: "REDIS",
-        text: "secondaryStorage & pubsub event bus online (:6379)",
+        text: "Authorization Snapshot cache & Pub/Sub online (:6379)",
       },
       {
         time: "00.39s",
         tag: "API  ",
-        text: "Hono OpenAPI 3.1 + Better Auth listening on :3001",
+        text: "Hono OpenAPI 3.1 · native Argon2id listening on :3001",
       },
       {
         time: "00.54s",

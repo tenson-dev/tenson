@@ -1,5 +1,9 @@
 import type { Database } from "@workspace/db";
-import { BUILTIN_LOG_CLEANUP_JOB, type JobTriggerType } from "@workspace/shared";
+import {
+  BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
+  BUILTIN_LOG_CLEANUP_JOB,
+  type JobTriggerType,
+} from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -11,6 +15,10 @@ import { createApiTranslator } from "../../lib/i18n";
 import type { ConfigRuntimeReader } from "../configs/service";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
+import {
+  cleanupExpiredAuthRecordsPayloadSchema,
+  executeExpiredAuthRecordsCleanup,
+} from "../sessions/cleanup";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
@@ -19,6 +27,7 @@ export const BUILTIN_JOB_HANDLER_KEYS = {
   SYSTEM_HEALTH_CHECK: "system.health-check",
   CLEANUP_EXPIRED_EXPORTS: "cleanup-expired-exports",
   CLEANUP_EXPIRED_LOGS: BUILTIN_LOG_CLEANUP_JOB.handlerKey,
+  CLEANUP_EXPIRED_AUTH_RECORDS: BUILTIN_AUTH_RECORDS_CLEANUP_JOB.handlerKey,
 } as const;
 
 export interface JobHandlerContext {
@@ -27,6 +36,7 @@ export interface JobHandlerContext {
   readonly jobName: string;
   readonly triggerType: JobTriggerType;
   readonly attempt: number;
+  readonly locale: Locale;
   readonly db: Database;
   readonly redis: Redis;
   readonly objectStorage: ObjectStorageClient;
@@ -230,6 +240,21 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
           configReader,
           signal,
           payload,
+          registerTimeoutSummary,
+        });
+      },
+    }),
+    defineJobHandler({
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_AUTH_RECORDS,
+      metadataKey: "cleanupExpiredAuthRecords",
+      payloadSchema: cleanupExpiredAuthRecordsPayloadSchema,
+      defaultPayload: { dryRun: false },
+      execute(payload, { db, locale, signal, registerTimeoutSummary }) {
+        return executeExpiredAuthRecordsCleanup({
+          db,
+          locale,
+          payload,
+          signal,
           registerTimeoutSummary,
         });
       },

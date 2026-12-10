@@ -12,8 +12,6 @@ export default {
   importBodyTooLarge: "Excel ファイルがアップロードのサイズ上限を超えています。",
   cacheOpaqueHandleRequired:
     "このキャッシュキーにアクセスするにはシステムが発行したハンドルが必要です。",
-  sessionCacheOpaqueHandleRequired:
-    "セッションキャッシュキーにアクセスするにはシステムが発行したハンドルが必要です。",
   badRequest: "リクエストが無効です。",
   invalidInput: "リクエストの入力内容を確認してください。",
   unauthorized: "続行するにはログインしてください。",

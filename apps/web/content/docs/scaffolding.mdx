@@ -38,7 +38,7 @@ pnpm gen:module -- \
 
 ## 自动生成的垂直切片产物
 
-生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 [架构决策](/docs/architecture#架构决策记录adr-0001-至-adr-0010)：
+生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 [架构决策](/docs/architecture#架构决策记录)：
 
 - **共享权限目录（`@workspace/shared`）**：幂等写入标准 `list` / `create` / `update` / `delete` **Permission** 常量、权限树节点与三语权限、审计模块词条。
 - **后端垂直切片（`apps/api/src/modules/<module>/`）**：

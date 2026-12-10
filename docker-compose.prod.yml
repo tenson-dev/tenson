@@ -46,12 +46,12 @@ services:
       NODE_ENV: production
       API_PORT: "3001"
       APP_URL: ${APP_URL:-https://admin.example.com}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-zh-CN}
       APP_DEFAULT_TIMEZONE: ${APP_DEFAULT_TIMEZONE:-Asia/Shanghai}
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-change_me}@postgres:5432/${POSTGRES_DB:-tanstack_admin}}
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:-change_me}@redis:6379/0}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required in production}
-      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-https://admin.example.com}
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required in production}
       FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?FIELD_ENCRYPTION_KEY is required in production}
       FIELD_ENCRYPTION_KEY_VERSION: ${FIELD_ENCRYPTION_KEY_VERSION:-v1}
       FIELD_ENCRYPTION_LEGACY_KEYS: ${FIELD_ENCRYPTION_LEGACY_KEYS:-}

@@ -105,7 +105,7 @@ function resolveFromForwardedHeader(
   if (hops.length === 0) return null;
 
   if (matcher.hasEntries) {
-    // Walk right-to-left and fail closed on the first malformed hop (matches Better Auth getIPFromHeader).
+    // Walk from the nearest proxy to the first untrusted hop. A malformed hop ends the trusted chain.
     for (let i = hops.length - 1; i >= 0; i--) {
       const candidate = hops[i]!;
       if (!isIpValid(candidate)) return null;

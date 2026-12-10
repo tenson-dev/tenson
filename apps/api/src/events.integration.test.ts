@@ -56,13 +56,13 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
     expect(adminStream.response.headers.get("cache-control")).toContain("no-cache");
     expect(adminStream.response.headers.get("x-accel-buffering")).toBe("no");
 
-    const targetStream = await targetSession.openSseStream();
-    const englishStream = await openTestSseStream((path, init) =>
-      targetSession.request(path, { ...init, headers: { "accept-language": "en-US" } }),
-    );
-    const japaneseStream = await openTestSseStream((path, init) =>
-      targetSession.request(path, { ...init, headers: { "accept-language": "ja-JP" } }),
-    );
+    const openLocalizedStream = (locale: "en-US" | "ja-JP") =>
+      openTestSseStream((path, init) =>
+        targetSession.request(path, { ...init, headers: { "accept-language": locale } }),
+      );
+    let targetStream = await targetSession.openSseStream();
+    let englishStream = await openLocalizedStream("en-US");
+    let japaneseStream = await openLocalizedStream("ja-JP");
 
     const externalPublisher = createRedisClient(harness.redisUri);
 
@@ -132,6 +132,22 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       );
       expect(japaneseRevocation.payload.message).toBe(
         "管理者が現在のセッションを終了しました。もう一度ログインしてください。",
+      );
+
+      await Promise.all(
+        [targetStream, englishStream, japaneseStream].map((stream) =>
+          expect(stream.nextChunk()).rejects.toThrow("SSE stream ended unexpectedly"),
+        ),
+      );
+      await waitForCondition(() => harness.eventHub.getActiveConnectionCount() === 1);
+      // This independent publisher tested delivery only; PostgreSQL still admits the Session.
+      targetStream = await targetSession.openSseStream();
+      englishStream = await openLocalizedStream("en-US");
+      japaneseStream = await openLocalizedStream("ja-JP");
+      await Promise.all(
+        [targetStream, englishStream, japaneseStream].map((stream) =>
+          stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED),
+        ),
       );
 
       // 4. Business trigger: publishing a Notice broadcasts notice.published to connected SSE clients

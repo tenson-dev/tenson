@@ -50,10 +50,10 @@ const CAPABILITIES = [
   {
     index: "02",
     icon: KeyRound,
-    badge: "ADR-0003",
-    title: "Better Auth 双平面与零窗口吊销",
+    badge: "ADR-0011",
+    title: "原生 Cookie Session 与即时吊销",
     description:
-      "纯 HttpOnly Session Cookie + Redis secondaryStorage，关闭 cookieCache 确保禁用用户与踢出会话在下一请求立即生效。",
+      "Node.js 原生 Argon2id 校验密码。受保护请求使用 Cookie 凭证查询 PostgreSQL，会话撤销在下一请求立即生效。",
     params: { _splat: "auth-and-sessions" },
   },
   {
@@ -151,8 +151,8 @@ function HomePage() {
                 </h1>
 
                 <p className="text-fd-muted-foreground max-w-2xl text-sm leading-relaxed sm:text-base">
-                  TanStack Admin 采用独立 Hono API、OpenAPI 3.1 静态契约、Better Auth
-                  双平面会话治理、PostgreSQL{" "}
+                  TanStack Admin 采用独立 Hono API、OpenAPI 3.1 静态契约、原生 Cookie Session
+                  认证、PostgreSQL{" "}
                   <code className="rounded border border-[#84929F]/35 bg-[#EFF2F4] px-1.5 py-0.5 font-mono text-[13px] text-[#193B59] dark:bg-[#19232D] dark:text-[#369DAD]">
                     ltree
                   </code>{" "}

@@ -1,16 +1,30 @@
+import { randomUUID } from "node:crypto";
+
 import { type Database, schema } from "@workspace/db";
 import { ERROR_CODES } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
-import { APIError } from "better-auth/api";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
+import type { MailNotificationAdapter } from "../../lib/mail";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { passwordResetPreferences } from "./engine";
-import type { AuthInstance } from "./engine";
+import { USER_PASSWORD_MAX_LENGTH } from "../users/schema";
+import type { createSessionCookie } from "./cookie";
+import { hashPassword, verifyPassword } from "./password";
+import { PASSWORD_RESET_TTL_MS, sendPasswordResetEmail } from "./password-recovery";
+import {
+  activeSession,
+  cookieMaxAge,
+  deleteUserSessions,
+  insertSession,
+  regularSessionExpiry,
+  regularSessionRenewalCutoff,
+  type RevocableSession,
+  sessionUser,
+} from "./records";
 import { toCurrentSessionDto } from "./schema";
-
-export { hashPassword } from "better-auth/crypto";
+import { generateToken, hashToken } from "./token";
 
 interface LoginAttempt {
   username: string;
@@ -18,40 +32,33 @@ interface LoginAttempt {
   userAgent: string | null;
 }
 
-function toSignInError(error: APIError): DomainError | undefined {
-  switch (error.statusCode) {
-    case 401:
-      return new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.invalidCredentials");
-    case 403:
-      return DomainError.forbidden("errors.userDisabled");
-    case 400:
-    case 422:
-      return new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
-    default:
-      return undefined;
-  }
-}
+const users = schema.sysUsers;
+const sessions = schema.sysSessions;
+const resetTokens = schema.sysPasswordResetTokens;
+const operator = alias(users, "impersonating_operator");
+const impersonation = alias(sessions, "active_impersonation");
+const invalidCredentials = "INVALID_USERNAME_OR_PASSWORD";
+const bannedUser = "BANNED_USER";
+type CredentialFailure = typeof bannedUser | typeof invalidCredentials;
 
-export function createInitialSuperAdminUser(
-  auth: AuthInstance,
-  user: { email: string; password: string; name: string; username: string; deptId: number },
-) {
-  const { email, password, name, username, deptId } = user;
-  return auth.api.createUser({
-    body: { email, password, name, role: "admin", data: { username, deptId } },
-  });
-}
+export function createSessionAuthentication(options: {
+  db: Database;
+  authSecret: string;
+  appUrl: string;
+  cookie: ReturnType<typeof createSessionCookie>;
+  mail?: MailNotificationAdapter;
+  publishPasswordReset: (sessions: readonly RevocableSession[]) => Promise<void>;
+}) {
+  const { db, authSecret, appUrl, cookie, mail, publishPasswordReset } = options;
 
-export function createSessionAuthentication(auth: AuthInstance, db: Database) {
   async function recordSignInFailure(
     { username, ip, userAgent }: LoginAttempt,
     failReason: string,
   ) {
-    // Match the normalized username used by the credential primitive in the same insert.
     const userId = db
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(eq(schema.user.username, username.toLowerCase()));
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.username, username.trim().toLowerCase()));
     await db.insert(schema.sysLoginLogs).values({
       username,
       userId: sql`(${userId})`,
@@ -62,122 +69,239 @@ export function createSessionAuthentication(auth: AuthInstance, db: Database) {
     });
   }
 
+  async function rejectSignIn(input: LoginAttempt, reason: CredentialFailure): Promise<never> {
+    await recordSignInFailure(input, reason);
+    if (reason === bannedUser) throw DomainError.forbidden("errors.userDisabled");
+    throw new DomainError(401, ERROR_CODES.UNAUTHORIZED, "errors.invalidCredentials");
+  }
+
+  async function renewSession(session: { id: string; createdAt: Date }, tokenHash: string) {
+    const renewedAt = new Date();
+    const expiresAt = regularSessionExpiry(renewedAt, session.createdAt);
+    const scope = and(
+      eq(sessions.id, session.id),
+      eq(sessions.tokenHash, tokenHash),
+      activeSession(),
+      lte(sessions.expiresAt, regularSessionRenewalCutoff(renewedAt)),
+      lt(sessions.expiresAt, expiresAt),
+    );
+
+    const refreshed = await db.transaction(async (tx) => {
+      // Starting Impersonation locks the same parent. Check its children after obtaining
+      // that lock to skip renewal if Impersonation started while the handler was pending.
+      const [current] = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(scope)
+        .for("update");
+      if (!current) return undefined;
+
+      const activeImpersonation = tx
+        .select({ id: impersonation.id })
+        .from(impersonation)
+        .where(
+          and(
+            eq(impersonation.impersonatorSessionId, current.id),
+            gt(impersonation.expiresAt, sql`clock_timestamp()`),
+          ),
+        );
+      const [updated] = await tx
+        .update(sessions)
+        .set({ updatedAt: renewedAt, expiresAt })
+        .where(and(scope, notExists(activeImpersonation)))
+        .returning({ expiresAt: sessions.expiresAt });
+      return updated;
+    });
+    return refreshed?.expiresAt;
+  }
+
   return {
     recordSignInFailure,
 
     async readSession(headers: Headers) {
-      const { response, headers: responseHeaders } = await auth.api.getSession({
-        headers,
-        returnHeaders: true,
-      });
-      const setCookies = responseHeaders?.getSetCookie() ?? [];
-      if (!response) return { session: null, setCookies };
+      const token = cookie.read(headers);
+      if (!token) return { session: null, renew: undefined };
 
-      // A Session revoked in PostgreSQL must stay invalid during Redis invalidation.
+      const tokenHash = hashToken(authSecret, "session", token);
       const [record] = await db
         .select({
-          session: { id: schema.session.id, impersonatedBy: schema.session.impersonatedBy },
-          user: {
-            id: schema.user.id,
-            username: schema.user.username,
-            name: schema.user.name,
-            email: schema.user.email,
-            deptId: schema.user.deptId,
-            banned: schema.user.banned,
-            locale: schema.user.locale,
-            timezone: schema.user.timezone,
+          session: {
+            id: sessions.id,
+            impersonatedBy: sessions.impersonatedBy,
+            createdAt: sessions.createdAt,
+            expiresAt: sessions.expiresAt,
           },
+          user: {
+            ...sessionUser,
+            banned: users.banned,
+            locale: users.locale,
+            timezone: users.timezone,
+          },
+          operatorBanned: operator.banned,
         })
-        .from(schema.session)
-        .innerJoin(schema.user, eq(schema.user.id, schema.session.userId))
-        .where(
-          and(eq(schema.session.id, response.session.id), gt(schema.session.expiresAt, new Date())),
-        );
-      if (!record) return { session: null, setCookies: [] };
+        .from(sessions)
+        .innerJoin(users, eq(users.id, sessions.userId))
+        .leftJoin(operator, eq(operator.id, sessions.impersonatedBy))
+        .where(and(eq(sessions.tokenHash, tokenHash), activeSession()));
+      if (!record) return { session: null, renew: undefined };
 
+      const now = new Date();
+      const renewalDue =
+        !record.user.banned &&
+        record.session.impersonatedBy === null &&
+        record.session.expiresAt <= regularSessionRenewalCutoff(now) &&
+        record.session.expiresAt < regularSessionExpiry(now, record.session.createdAt);
+
+      const renew = renewalDue
+        ? async () => {
+            const expiresAt = await renewSession(record.session, tokenHash);
+            return expiresAt ? cookie.set(token, cookieMaxAge(expiresAt)) : undefined;
+          }
+        : undefined;
       return {
         session: {
           authContext: toCurrentSessionDto(record),
           banned: record.user.banned,
+          operatorBanned: record.session.impersonatedBy !== null && record.operatorBanned !== false,
           preferences: { locale: record.user.locale, timezone: record.user.timezone },
         },
-        setCookies,
+        renew,
       };
     },
 
     async signIn(input: LoginAttempt & { password: string }) {
       const { username, password, ip, userAgent } = input;
-      // Sessions and Login Logs must agree on the client IP resolved at the proxy boundary.
-      const headers = new Headers();
-      if (ip) headers.set("x-forwarded-for", ip);
-      if (userAgent) headers.set("user-agent", userAgent);
+      if (password.length > USER_PASSWORD_MAX_LENGTH) {
+        await recordSignInFailure(input, "PASSWORD_TOO_LONG");
+        throw new DomainError(400, ERROR_CODES.BAD_REQUEST, "errors.credentialsFormat");
+      }
+      const [credential] = await db
+        .select({ id: users.id, passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.username, username.trim().toLowerCase()));
+      if (!(await verifyPassword(password, credential?.passwordHash)) || !credential) {
+        return rejectSignIn(input, invalidCredentials);
+      }
 
-      const result = await auth.api
-        .signInUsername({ headers, body: { username, password }, returnHeaders: true })
-        .catch(async (error: unknown) => {
-          if (!(error instanceof APIError)) throw error;
-          const mapped = toSignInError(error);
-          if (!mapped) throw error;
-          const code = error.body?.code ?? mapped.code;
-          await recordSignInFailure(input, code);
-          throw mapped;
+      const result = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({
+            user: sessionUser,
+            passwordHash: users.passwordHash,
+            banned: users.banned,
+          })
+          .from(users)
+          .where(eq(users.id, credential.id))
+          .for("update");
+        // Verify against the same credential that existed before a concurrent change or reset.
+        if (!locked || locked.passwordHash !== credential.passwordHash) return invalidCredentials;
+        if (locked.banned) return bannedUser;
+
+        const issued = await insertSession(tx, authSecret, {
+          userId: locked.user.id,
+          ipAddress: ip,
+          userAgent,
         });
-
-      const { user, token } = result.response;
-      try {
-        await db.insert(schema.sysLoginLogs).values({
-          username: user.username ?? username,
-          userId: user.id,
+        await tx.insert(schema.sysLoginLogs).values({
+          username: locked.user.username,
+          userId: locked.user.id,
           ip,
           userAgent,
           status: "success",
-          failReason: null,
         });
-      } catch (error) {
-        // Remove the new Session if its Login Log could not be stored before issuing the Cookie.
-        const { internalAdapter } = await auth.$context;
-        await internalAdapter.deleteSession(token);
-        throw error;
-      }
-
-      return { user, setCookies: result.headers?.getSetCookie() ?? [] };
+        return { user: locked.user, issued };
+      });
+      if (typeof result === "string") return rejectSignIn(input, result);
+      return {
+        user: result.user,
+        setCookies: [cookie.set(result.issued.token, cookieMaxAge(result.issued.expiresAt))],
+      };
     },
 
     async signOut(headers: Headers) {
-      const result = await auth.api.signOut({ headers, returnHeaders: true });
-      // The sign-out primitive still clears cookies when deletion fails, so confirm revocation
-      // before acknowledging success to the client.
-      const remainingSession = await auth.api.getSession({
-        headers,
-        query: { disableRefresh: true },
-      });
-      if (remainingSession) {
-        throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.signOutFailed");
+      const token = cookie.read(headers);
+      if (token) {
+        try {
+          await db
+            .delete(sessions)
+            .where(
+              and(eq(sessions.tokenHash, hashToken(authSecret, "session", token)), activeSession()),
+            );
+        } catch (error) {
+          throw new DomainError(
+            503,
+            ERROR_CODES.SERVICE_UNAVAILABLE,
+            "errors.signOutFailed",
+            undefined,
+            { cause: error },
+          );
+        }
       }
-      return { setCookies: result.headers?.getSetCookie() ?? [] };
+      return { setCookies: [cookie.clear()] };
     },
 
     async requestPasswordReset(email: string, preferences: RegionalPreferences) {
-      // Better Auth's mail callback runs during this call, including when delivery is deferred.
-      await passwordResetPreferences.run(preferences, () =>
-        auth.api.requestPasswordReset({ body: { email } }),
-      );
-      // An accepted request stays anonymous regardless of whether a credential was issued.
+      const issued = await db.transaction(async (tx) => {
+        const [user] = await tx
+          .select({ id: users.id, email: users.email, banned: users.banned })
+          .from(users)
+          .where(eq(users.email, email.trim().toLowerCase()))
+          .for("update");
+        if (!user || user.banned) return null;
+
+        const token = generateToken();
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
+        await tx.delete(resetTokens).where(eq(resetTokens.userId, user.id));
+        await tx.insert(resetTokens).values({
+          id: randomUUID(),
+          userId: user.id,
+          tokenHash: hashToken(authSecret, "password-reset", token),
+          createdAt: now,
+          expiresAt,
+        });
+        return { userId: user.id, email: user.email, token, expiresAt };
+      });
       recordAuditDiff({ meta: { accepted: true } });
+      if (issued && mail) sendPasswordResetEmail({ appUrl, mail, preferences, ...issued });
     },
 
     async resetPassword(input: { token: string; newPassword: string }) {
-      try {
-        await auth.api.resetPassword({ body: input });
-      } catch (error) {
-        if (
-          error instanceof APIError &&
-          (error.body?.code === "INVALID_TOKEN" || error.body?.code === "USER_NOT_FOUND")
-        ) {
-          throw DomainError.badRequest("errors.resetTokenInvalid");
-        }
-        throw error;
-      }
+      const tokenHash = hashToken(authSecret, "password-reset", input.token);
+      const matchingToken = and(
+        eq(resetTokens.tokenHash, tokenHash),
+        gt(resetTokens.expiresAt, sql`clock_timestamp()`),
+      );
+      const [candidate] = await db
+        .select({ userId: resetTokens.userId })
+        .from(resetTokens)
+        .where(matchingToken);
+      if (!candidate) throw DomainError.badRequest("errors.resetTokenInvalid");
+
+      const passwordHash = await hashPassword(input.newPassword);
+      const revoked = await db.transaction(async (tx) => {
+        // Both issuance and consumption lock User before touching the reset token rows.
+        const [user] = await tx
+          .select({ banned: users.banned })
+          .from(users)
+          .where(eq(users.id, candidate.userId))
+          .for("update");
+        if (!user || user.banned) throw DomainError.badRequest("errors.resetTokenInvalid");
+
+        const [used] = await tx
+          .delete(resetTokens)
+          .where(and(matchingToken, eq(resetTokens.userId, candidate.userId)))
+          .returning({ userId: resetTokens.userId });
+        if (!used) throw DomainError.badRequest("errors.resetTokenInvalid");
+
+        await tx
+          .update(users)
+          .set({ passwordHash, updatedAt: new Date() })
+          .where(eq(users.id, used.userId));
+        return deleteUserSessions(tx, used.userId);
+      });
+      recordAuditDiff({ verifiedUserId: candidate.userId, meta: { allSessionsRevoked: true } });
+      await publishPasswordReset(revoked);
     },
   };
 }

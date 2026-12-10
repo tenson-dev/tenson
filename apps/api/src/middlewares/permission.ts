@@ -10,7 +10,7 @@ import { jsonHttpError } from "../lib/errors";
 import type { AppBindings } from "../lib/openapi";
 
 /**
- * Layer-2 declarative Permission middleware (ADR-0003 / ADR-0005).
+ * Layer-2 declarative Permission middleware (ADR-0005 / ADR-0011).
  * Must run after `createAuthMiddleware`. Super Admin bypasses permission checks;
  * missing required permissions return unified `403 FORBIDDEN`.
  */

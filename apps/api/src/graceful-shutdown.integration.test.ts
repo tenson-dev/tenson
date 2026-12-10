@@ -42,8 +42,7 @@ function buildChildEnv(
     LOG_LEVEL: "info",
     API_PORT: String(port),
     APP_URL: `http://127.0.0.1:${port}`,
-    BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
-    BETTER_AUTH_SECRET: "test_secret_at_least_32_characters_long_001",
+    AUTH_SECRET: "test_secret_at_least_32_characters_long_001",
     DATABASE_URL: harness.databaseUrl,
     REDIS_URL: harness.redisUri,
     FIELD_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -79,12 +78,13 @@ async function signInOverHttp(
   baseUrl: string,
   username: string,
   password: string,
+  origin = baseUrl,
 ): Promise<string> {
   const response = await fetch(`${baseUrl}/api/auth/sign-in`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      origin: baseUrl,
+      origin,
     },
     body: JSON.stringify({ username, password }),
   });
@@ -268,10 +268,11 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
     const baseUrl = `http://127.0.0.1:${port}`;
     const apiDir = resolve(import.meta.dirname, "..");
     const realEntry = resolve(apiDir, "src/index.ts");
+    const additionalOrigin = "https://admin.example.com";
 
     const child = spawn(process.execPath, ["--import", "tsx", realEntry], {
       cwd: apiDir,
-      env: buildChildEnv(harness, port),
+      env: buildChildEnv(harness, port, { TRUSTED_ORIGINS: `${additionalOrigin}/` }),
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -295,7 +296,7 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
         }
       }, 25_000);
 
-      const cookie = await signInOverHttp(baseUrl, "admin", "Admin123!");
+      const cookie = await signInOverHttp(baseUrl, "admin", "Admin123!", additionalOrigin);
       const sseRes = await fetch(`${baseUrl}/api/events/stream`, {
         headers: { cookie },
         signal: sseAbort.signal,

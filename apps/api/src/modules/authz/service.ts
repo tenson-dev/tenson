@@ -51,12 +51,14 @@ export interface AuthzInvalidationQueue {
   deptSubtree: (deptPath: string) => void;
 }
 
-export interface AuthzTransactionOptions {
+export interface AuthzTransactionOptions<T = unknown> {
   /**
    * Acquires the PostgreSQL transaction-scoped advisory lock (`DEPT_TREE_ADVISORY_LOCK_KEY`)
    * before running the callback so Department `ltree` mutations never interleave.
    */
   lockDeptTree?: boolean;
+  /** Captures committed changes before Authorization Snapshot invalidation. */
+  afterCommit?: (result: T) => void;
 }
 
 export function authzSnapshotKey(userId: string): string {
@@ -132,14 +134,14 @@ export async function loadUserAuthzSnapshot(
 ): Promise<AuthzSnapshot> {
   const userRows = await db
     .select({
-      userId: schema.user.id,
-      deptId: schema.user.deptId,
+      userId: schema.sysUsers.id,
+      deptId: schema.sysUsers.deptId,
       deptPath: schema.sysDepartments.path,
       deptName: schema.sysDepartments.name,
     })
-    .from(schema.user)
-    .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
-    .where(eq(schema.user.id, userId))
+    .from(schema.sysUsers)
+    .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
+    .where(eq(schema.sysUsers.id, userId))
     .limit(1);
 
   const userRow = userRows[0];
@@ -241,9 +243,9 @@ export async function findUserIdsInDeptSubtree(
   deptPath: string,
 ): Promise<Array<{ userId: string }>> {
   return db
-    .select({ userId: schema.user.id })
-    .from(schema.user)
-    .innerJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+    .select({ userId: schema.sysUsers.id })
+    .from(schema.sysUsers)
+    .innerJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
     .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`);
 }
 
@@ -302,9 +304,9 @@ export async function assertUserInDataScope(
   if (!scopeFilter) return;
 
   const visible = await db
-    .select({ id: schema.user.id })
-    .from(schema.user)
-    .where(and(eq(schema.user.id, targetUserId), scopeFilter))
+    .select({ id: schema.sysUsers.id })
+    .from(schema.sysUsers)
+    .where(and(eq(schema.sysUsers.id, targetUserId), scopeFilter))
     .limit(1);
 
   if (visible.length === 0) {
@@ -344,13 +346,13 @@ export async function verifyTargetUserGovernable(
   if (!targetUser) {
     const [row] = await db
       .select({
-        id: schema.user.id,
-        username: schema.user.username,
-        name: schema.user.name,
-        banned: schema.user.banned,
+        id: schema.sysUsers.id,
+        username: schema.sysUsers.username,
+        name: schema.sysUsers.name,
+        banned: schema.sysUsers.banned,
       })
-      .from(schema.user)
-      .where(eq(schema.user.id, targetUserId))
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.id, targetUserId))
       .limit(1);
 
     if (!row) {
@@ -436,8 +438,8 @@ export async function assertRoleGovernableByActor(
 
 /**
  * Manages per-User Authorization Snapshots in Redis (`authz:user:{userId}`) and transactional
- * governance boundaries, strictly decoupled from Better Auth Sessions so Role/Department/Permission
- * mutations invalidate authorization immediately post-commit without ending Sessions (ADR-0003).
+ * governance boundaries. Role, Department, and Permission changes invalidate the
+ * Authorization Snapshot after commit because active Sessions do not carry authorization state.
  */
 export function createAuthzService(db: Database, redis: Redis) {
   const snapshotCache = createRedisJsonCache<AuthzSnapshot>({
@@ -485,7 +487,7 @@ export function createAuthzService(db: Database, redis: Redis) {
      */
     async withTransaction<T>(
       fn: (tx: DatabaseTransaction, invalidate: AuthzInvalidationQueue) => Promise<T>,
-      options: AuthzTransactionOptions = {},
+      options: AuthzTransactionOptions<T> = {},
     ): Promise<T> {
       const queuedUserIds = new Set<string>();
       const queuedRoleIds = new Set<number>();
@@ -514,6 +516,7 @@ export function createAuthzService(db: Database, redis: Redis) {
         }
         return fn(tx, collector);
       });
+      options.afterCommit?.(result);
 
       const pendingQueries: Array<Promise<Array<{ userId: string }>>> = [];
 
