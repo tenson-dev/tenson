@@ -16,7 +16,7 @@ function AccountPage() {
   const readOnly = session.impersonatedBy !== null;
 
   return (
-    <AdminPage className="max-w-5xl" title="个人中心">
+    <AdminPage title="个人中心">
       {readOnly && (
         <Alert>
           <AlertDescription>模拟登录期间只能查看个人资料与安全设置。</AlertDescription>

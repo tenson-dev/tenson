@@ -103,11 +103,16 @@ test.describe("个人中心与账号安全", () => {
 
       await signInWithRealtime(remote, username, "Rotated123!");
       await page.getByRole("tab", { name: "登录设备" }).click();
-      const current = page.getByRole("listitem").filter({ hasText: "当前设备" });
-      await expect(current).toBeVisible();
+      const current = page.getByRole("list", { name: "活跃设备" }).getByRole("listitem").first();
+      await expect(current).toContainText("当前设备");
       await expect(current.getByRole("button", { name: /退出设备/u })).toHaveCount(0);
-      await page.getByRole("button", { name: /退出设备 Firefox/u }).click();
+      const exitDevice = page.getByRole("button", { name: /退出设备 Firefox/u });
+      await exitDevice.click();
       const confirm = page.getByRole("alertdialog", { name: "退出此设备？" });
+      await expect(confirm.getByText(/Firefox.*登录，IP/u)).toBeVisible();
+      await confirm.getByRole("button", { name: "取消" }).click();
+      await expect(confirm).toBeHidden();
+      await exitDevice.click();
       await confirm.getByRole("button", { name: "确认退出" }).click();
       await seeRevokedAndReturnToLogin(remote);
       await expect(page.getByRole("button", { name: "退出其他全部设备" })).toBeDisabled();

@@ -49,13 +49,14 @@ describe("账号安全表单", () => {
       <LoginDeviceList
         disabled
         items={[
-          { ...session, id: "current", isCurrent: true, browser: "Chrome" },
           { ...session, id: "other", isCurrent: false, browser: "Firefox" },
+          { ...session, id: "current", isCurrent: true, browser: "Chrome" },
         ]}
         requestExit={() => undefined}
       />,
     );
     expect(html).toContain("当前设备");
+    expect(html.indexOf("当前设备")).toBeLessThan(html.indexOf("Firefox"));
     expect(html).not.toContain("退出设备 Chrome");
     expect(html.match(/<button[^>]+>/u)?.[0]).toContain('disabled=""');
     expect(html).toContain("退出设备 Firefox");

@@ -121,8 +121,8 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
             />
             <FieldDescription id="profile-phone-description">
               {profile.hasPhone
-                ? `已绑定 ${profile.phoneMasked ?? "手机号"}，留空保留现有号码。`
-                : "未绑定手机号"}
+                ? `${profile.phoneMasked ?? "已填写手机号"}，留空保留现有号码。`
+                : "选填，支持带 + 区号的号码。"}
             </FieldDescription>
             <FieldError errors={toFieldErrors(field.state.meta.errors)} />
           </Field>
@@ -151,7 +151,7 @@ export function ProfilePanel({
   readOnly: boolean;
 }) {
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.7fr)]">
+    <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.7fr)]">
       <Card>
         <CardHeader>
           <CardTitle>基本资料</CardTitle>
