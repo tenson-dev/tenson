@@ -15,7 +15,7 @@ await build({
   outbase: "src",
   bundle: true,
   platform: "node",
-  target: "node22",
+  target: "node24",
   format: "esm",
   sourcemap: true,
   packages: "external",

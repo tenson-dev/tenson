@@ -17,6 +17,7 @@ const { docsLlms } = (
 const nitroRoutes: string[] = [...(await docsLlms.files())];
 
 export default defineConfig({
+  environments: { ssr: { build: { target: "node24" } } },
   server: {
     port: 3002,
   },

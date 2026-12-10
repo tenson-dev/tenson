@@ -34,7 +34,7 @@ catalog:
   "@testcontainers/postgresql": ^12.2.2
   "@testcontainers/redis": ^12.2.2
   testcontainers: ^12.2.2
-  "@types/node": ^22
+  "@types/node": 24.10.0
   "@types/react": ^19
   "@types/react-dom": ^19
   tsx: ^4.23.15
