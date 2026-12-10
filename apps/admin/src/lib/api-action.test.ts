@@ -1,6 +1,7 @@
 import type { QueryKey } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { bindTestRegionalPreferences } from "../../test-utils/regional-preferences";
 import {
   createIdempotencyKeyTracker,
   createIdempotentApiClient,
@@ -41,6 +42,8 @@ function jsonResponse(
     headers: { "Content-Type": "application/json", ...extraHeaders },
   });
 }
+
+beforeEach(() => bindTestRegionalPreferences());
 
 describe("Admin Mutation Executor (api-action)", () => {
   it("notifies success, invalidates query keys, and invokes onSuccess on HTTP 2xx", async () => {

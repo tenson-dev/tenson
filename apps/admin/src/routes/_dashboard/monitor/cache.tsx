@@ -21,7 +21,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table";
 import { useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -52,7 +52,6 @@ export const Route = createFileRoute("/_dashboard/monitor/cache")({
 
 function CacheMonitorPage() {
   const t = useTranslations("operations");
-  const locale = useLocale();
   const { formatBytes, formatDuration, formatNumber, formatTtl } = useAdminFormat();
   const canDeleteCache = useHasPermission(PERMISSIONS.MONITOR_CACHE_DELETE);
   const [selectedNamespace, setSelectedNamespace] = useState<CacheNamespaceId>("authz");
@@ -64,9 +63,7 @@ function CacheMonitorPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const deleteConfirm = useConfirmAction<CacheConfirmAction>();
 
-  const overviewQuery = $api.useQuery("get", "/api/monitor/cache/overview", {
-    headers: { "accept-language": locale },
-  });
+  const overviewQuery = $api.useQuery("get", "/api/monitor/cache/overview");
   const keysQuery = $api.useQuery("get", "/api/monitor/cache/keys", {
     params: {
       query: {

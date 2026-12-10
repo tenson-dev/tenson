@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bindTestRegionalPreferences } from "../../test-utils/regional-preferences";
 import type { ApiActionPorts } from "./api-action";
 import { createConfirmActionController } from "./confirm-action";
 
@@ -19,6 +20,8 @@ function createTestPorts(fetchImpl: typeof fetch) {
 
   return { ports, errors, successes, invalidated };
 }
+
+beforeEach(() => bindTestRegionalPreferences());
 
 describe("createConfirmActionController lifecycle invariants", () => {
   it("locks dismissal while pending, blocks double-confirm, and closes on 2xx", async () => {

@@ -28,7 +28,7 @@ import {
 } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { useEffect, useMemo, useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { $api } from "../../lib/api";
@@ -100,7 +100,6 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   ];
   const formatDateTime = useAdminDateTime();
   const cronPresets = useTranslations("cronPresets");
-  const locale = useLocale();
   const identityLocked = editing !== null && isBuiltinLogCleanupJob(editing);
   const initial = useMemo(
     () => buildJobFormInitialValues(editing, handlers),
@@ -202,7 +201,6 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
     "get",
     "/api/monitor/jobs/cron-preview",
     {
-      headers: { "accept-language": locale },
       params: {
         query: {
           expression: debouncedCron,

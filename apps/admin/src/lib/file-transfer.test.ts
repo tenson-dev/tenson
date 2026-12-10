@@ -1,14 +1,14 @@
 import { FILE_BIZ_TYPES, FILE_STATUSES } from "@workspace/shared";
 import messages from "@workspace/shared/i18n/messages/zh-CN";
 import { createTranslator } from "use-intl/core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bindTestRegionalPreferences } from "../../test-utils/regional-preferences";
 import zh from "../i18n/messages/zh-CN";
 import {
   executeBinaryDownload,
   executeControlledDownload,
   executeControlledUploadBatch,
-  normalizeTransferErrorMessage,
   openControlledDownloadUrl,
 } from "./file-transfer";
 import { INVALIDATE_SCOPES } from "./query-keys";
@@ -17,17 +17,9 @@ const { networkError } = zh.shell;
 const { popupBlocked } = zh.transfer;
 const translateValidation = createTranslator({ locale: "zh-CN", messages });
 
-describe("file-transfer unified client seam", () => {
-  it("normalizes browser network TypeError into localized Chinese text", () => {
-    expect(
-      normalizeTransferErrorMessage(new TypeError("Failed to fetch"), "默认错误", networkError),
-    ).toBe(networkError);
-    expect(normalizeTransferErrorMessage({ message: "权限不足" }, "默认错误", networkError)).toBe(
-      "权限不足",
-    );
-    expect(normalizeTransferErrorMessage(null, "默认错误", networkError)).toBe("默认错误");
-  });
+beforeEach(() => bindTestRegionalPreferences());
 
+describe("file-transfer unified client seam", () => {
   it("executes 200 binary download with RFC 5987 filename parsing", async () => {
     const triggerBlobDownload = vi.fn();
     const notifySuccess = vi.fn();
@@ -134,6 +126,30 @@ describe("file-transfer unified client seam", () => {
       },
     );
     expect(ok).toBe(true);
+  });
+
+  it("surfaces field details from a failed controlled download", async () => {
+    const notifyError = vi.fn();
+    const opened = await executeControlledDownload(
+      async () => ({
+        error: {
+          message: "Request validation failed",
+          details: [
+            { path: ["fileId"], message: "文件 ID 必须为正整数" },
+            { path: ["bizType"], message: "请选择文件类别" },
+            { path: ["name"], messageKey: "validation.nameRequired" },
+            { path: ["username"], message: "validation.usernameRequired" },
+          ],
+        },
+      }),
+      {},
+      { notifyError },
+    );
+
+    expect(opened).toBe(false);
+    expect(notifyError).toHaveBeenCalledWith(
+      "文件 ID 必须为正整数；请选择文件类别；姓名不能为空；请输入用户名",
+    );
   });
 
   it("retains failed files in remaining during controlled upload batch", async () => {

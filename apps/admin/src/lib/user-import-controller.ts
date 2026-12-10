@@ -12,16 +12,15 @@ import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 import type { AdminMessages } from "../i18n/messages";
-import { getBrowserApiHeaders } from "../i18n/preferences";
-import { normalizeTransferErrorMessage, readResponseErrorMessage } from "./file-transfer";
+import { formatApiErrorMessage, readResponseErrorMessage } from "./api-error";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 
 export type UserImportErrorItem = UserImportRowError;
 
 type UserImportMessage =
   | ValidationKey
-  | "shell.networkError"
   | `system.imports.${keyof AdminMessages["system"]["imports"]}`;
 type TranslateUserImport = (key: UserImportMessage, params?: MessageParams) => string;
 
@@ -163,7 +162,7 @@ export function createUserImportController(ports: UserImportControllerPorts) {
             return { kind: "error", message };
           }
           const nextFailure: UserImportFailureState = {
-            message: payload.message ?? translate("system.imports.validationFailure"),
+            message: formatApiErrorMessage(payload, translate("system.imports.validationFailure")),
             totalRows: payload.totalRows ?? 0,
             failedRowCount: payload.failedRowCount ?? 0,
             errorCount: payload.errorCount ?? payload.errors?.length ?? 0,
@@ -217,11 +216,7 @@ export function createUserImportController(ports: UserImportControllerPorts) {
         }
         return { kind: "succeeded", importedCount, totalRows };
       } catch (error) {
-        const message = normalizeTransferErrorMessage(
-          error,
-          translate("system.imports.retryFailed"),
-          translate("shell.networkError"),
-        );
+        const message = formatApiErrorMessage(error, translate("system.imports.retryFailed"));
         ports.notifyError(message);
         return { kind: "error", message };
       } finally {

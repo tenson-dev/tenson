@@ -59,9 +59,14 @@ export const INVALIDATE_SCOPES = {
   ],
   jobLogs: [["get", "/api/monitor/job-logs"]],
   online: [["get", "/api/monitor/online"]],
+  // Dictionary lookups keep the labels for all Locales and project them in the consumer.
   locale: [
     ["get", "/api/permissions"],
     ["get", "/api/dictionaries"],
+    ["get", "/api/monitor/jobs"],
+    ["get", "/api/monitor/jobs/handlers"],
+    ["get", "/api/monitor/jobs/cron-preview"],
+    ["get", "/api/monitor/cache/overview"],
   ],
   meProfile: [
     ["get", "/api/me"],
@@ -83,4 +88,12 @@ export function invalidateQueryScope(
   keys: readonly AppQueryKey[],
 ): Promise<void[]> {
   return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}
+
+export async function invalidateLocalizedQueries(queryClient: QueryClient): Promise<void> {
+  // An unfinished first fetch can otherwise be reused even when its headers carry the old Locale.
+  await Promise.all(
+    INVALIDATE_SCOPES.locale.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+  );
+  await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.locale);
 }

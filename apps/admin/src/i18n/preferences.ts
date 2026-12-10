@@ -4,7 +4,6 @@ import { createCookieStorage } from "@ui-sdk/core";
 import {
   DEFAULT_TIMEZONE,
   formatTimeZoneCookie,
-  isLocale,
   isTimeZone,
   LOCALE_COOKIE,
   type Locale,
@@ -93,18 +92,4 @@ export function setTimezoneCookie(timezone: string, followsBrowser: boolean) {
 export function browserTimeZone(defaultTimezone: string): string {
   const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return isTimeZone(detected) ? detected : defaultTimezone;
-}
-
-export function getBrowserApiHeaders(): Record<string, string> {
-  if (typeof document === "undefined") return {};
-
-  // The document holds the SSR choice through hydration while its preferences are mirrored to cookies.
-  const { localeCookie, timezoneCookie } = readPreferenceCookies();
-  const { lang, dataset } = document.documentElement;
-  const locale = isLocale(localeCookie) ? localeCookie : lang;
-  const timezone = readTimeZoneCookie(timezoneCookie)?.timezone ?? dataset.timezone;
-  const headers: Record<string, string> = {};
-  if (isLocale(locale)) headers["accept-language"] = locale;
-  if (isTimeZone(timezone)) headers["x-timezone"] = timezone;
-  return headers;
 }

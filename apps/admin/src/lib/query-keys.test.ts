@@ -1,10 +1,11 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import {
   AUTHZ_QUERY_KEY,
   DICT_LOOKUP_QUERY_KEY,
   INVALIDATE_SCOPES,
+  invalidateLocalizedQueries,
   invalidateQueryScope,
 } from "./query-keys";
 
@@ -50,5 +51,57 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
 
     expect(spy).toHaveBeenCalledTimes(INVALIDATE_SCOPES.notices.length);
     expect(spy).toHaveBeenCalledWith({ queryKey: ["get", "/api/notices/inbox"] });
+  });
+
+  it("marks all server-localized queries stale, including the Job Log Scheduled Job selector", async () => {
+    const queryClient = new QueryClient();
+    const localizedKeys = [
+      ["get", "/api/permissions"],
+      ["get", "/api/dictionaries", { params: { query: { keyword: "search" } } }],
+      ["get", "/api/monitor/jobs", { params: { query: { page: 3 } } }],
+      ["get", "/api/monitor/jobs", { params: { query: { page: 1, pageSize: 100 } } }],
+      ["get", "/api/monitor/jobs/handlers"],
+      ["get", "/api/monitor/jobs/cron-preview", { params: { query: { expression: "* * * * *" } } }],
+      ["get", "/api/monitor/cache/overview"],
+    ];
+    const jobLogKey = ["get", "/api/monitor/job-logs"];
+    const dictionaryLookup = [
+      ...DICT_LOOKUP_QUERY_KEY,
+      { params: { path: { code: "job_status" } } },
+    ];
+    for (const key of [...localizedKeys, jobLogKey, dictionaryLookup]) {
+      queryClient.setQueryData(key, "cached");
+    }
+
+    await invalidateLocalizedQueries(queryClient);
+
+    for (const key of localizedKeys)
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(jobLogKey)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryState(dictionaryLookup)?.isInvalidated).toBe(false);
+    queryClient.clear();
+  });
+
+  it("restarts an in-flight first fetch of localized Scheduled Jobs after a Locale change", async () => {
+    const queryClient = new QueryClient();
+    const original = Promise.withResolvers<string>();
+    let locale = "zh-CN";
+    const query = new QueryObserver(queryClient, {
+      queryKey: ["get", "/api/monitor/jobs", { params: { query: { page: 1, pageSize: 100 } } }],
+      queryFn: () =>
+        locale === "zh-CN" ? original.promise : Promise.resolve("システムヘルスチェック"),
+    });
+    const unsubscribe = query.subscribe(() => {});
+    try {
+      expect(query.getCurrentResult().isFetching).toBe(true);
+      locale = "ja-JP";
+      await invalidateLocalizedQueries(queryClient);
+      original.resolve("系统健康巡检");
+      await original.promise;
+      expect(query.getCurrentResult().data).toBe("システムヘルスチェック");
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+    }
   });
 });

@@ -14,7 +14,7 @@ import {
   type SessionRevokedPayload,
 } from "@workspace/shared";
 
-import { getBrowserApiHeaders } from "../i18n/preferences";
+import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 
 export interface RealtimeEventHandlers {
   onConnected?: (payload: RealtimeConnectedPayload) => void;

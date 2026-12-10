@@ -15,7 +15,7 @@
 - 可见业务文案使用 `useTranslations`，路由 `head()` 使用 `createAdminTranslator`。按模块在 `src/i18n/messages/<Locale>/` 维护三语词条与各自的 `index.ts`，共享词条只导入对应语种的入口。
 - 表单规则用 `validationMessage` 声明结构化问题，由 `FormFieldError` 按当前语种展示。使用 `DictTag`、`DictSelect` 与 `DataTableDictionaryFilter` 根据当前 **Locale** 投影字典译文。
 - 用 `useAdminDateTime`、`useAdminFormat` 展示日期、数字、时长和文件大小。日期筛选复用 `LogDateRangeFilter`，按有效 **Time Zone** 换算自然日的 UTC 起止点。
-- 由 `AdminPreferencesProvider` 处理词条热切换、Cookie 及账户偏好。普通 **Session** 通过 `PATCH /api/me/preferences` 局部更新，**Impersonation** 中只更新操作者的 Cookie。SSR 与客户端首帧使用相同的地区偏好。
+- 客户端地区偏好集中由 `createRegionalPreferencesController` 管理，并由 `AdminPreferencesProvider` 接入浏览器 Cookie、词条加载与查询失效。普通 **Session** 通过 `PATCH /api/me/preferences` 局部更新，**Impersonation** 中只更新操作者的 Cookie。SSR 与客户端首帧使用相同的地区偏好。服务端本地化 GET 查询统一登记在 `INVALIDATE_SCOPES.locale`，由客户端自动注入当前请求头。普通接口与文件传输统一经 `src/lib/api-error.ts` 展开服务端字段错误。
 
 ## 共享抽象复用清单（先复用再新建）
 
