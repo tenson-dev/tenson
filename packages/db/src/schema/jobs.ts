@@ -17,7 +17,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 
 export const sysJobs = pgTable(
   "sys_jobs",
@@ -35,7 +35,7 @@ export const sysJobs = pgTable(
     retryAttempts: integer("retry_attempts").notNull().default(DEFAULT_JOB_RETRY_ATTEMPTS),
     timeoutMs: integer("timeout_ms"),
     remark: text("remark"),
-    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

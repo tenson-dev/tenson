@@ -1,13 +1,13 @@
 import { bigint, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 
 export const sysLoginLogs = pgTable(
   "sys_login_logs",
   {
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
     username: text("username").notNull(),
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    userId: text("user_id").references(() => sysUsers.id, { onDelete: "set null" }),
     status: text("status", { enum: ["success", "failure"] }).notNull(),
     failReason: text("fail_reason"),
     ip: text("ip"),

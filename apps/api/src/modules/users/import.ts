@@ -308,15 +308,15 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       ),
       candidateUsernames.size > 0
         ? db
-            .select({ username: schema.user.username })
-            .from(schema.user)
-            .where(inArray(schema.user.username, Array.from(candidateUsernames)))
+            .select({ username: schema.sysUsers.username })
+            .from(schema.sysUsers)
+            .where(inArray(schema.sysUsers.username, Array.from(candidateUsernames)))
         : Promise.resolve([]),
       candidateEmails.size > 0
         ? db
-            .select({ email: schema.user.email })
-            .from(schema.user)
-            .where(inArray(schema.user.email, Array.from(candidateEmails)))
+            .select({ email: schema.sysUsers.email })
+            .from(schema.sysUsers)
+            .where(inArray(schema.sysUsers.email, Array.from(candidateEmails)))
         : Promise.resolve([]),
     ]);
 

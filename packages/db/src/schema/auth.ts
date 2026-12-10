@@ -93,5 +93,3 @@ export const sysPasswordResetTokens = pgTable(
     index("sys_password_reset_tokens_expires_at_idx").on(table.expiresAt),
   ],
 );
-
-export { sysSessions as session, sysUsers as user };

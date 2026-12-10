@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, index, inet, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 
 export interface AuditLogPayload {
   request?: unknown;
@@ -14,8 +14,8 @@ export const sysAuditLogs = pgTable(
   "sys_audit_logs",
   {
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    impersonatedBy: text("impersonated_by").references(() => user.id, { onDelete: "set null" }),
+    userId: text("user_id").references(() => sysUsers.id, { onDelete: "set null" }),
+    impersonatedBy: text("impersonated_by").references(() => sysUsers.id, { onDelete: "set null" }),
     sessionId: text("session_id"),
     action: text("action").notNull(),
     method: text("method").notNull(),

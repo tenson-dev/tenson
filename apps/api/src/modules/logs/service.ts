@@ -49,8 +49,8 @@ function hasAuditDiff(payload: AuditLogPayload | null): boolean {
 }
 
 export function createLogsService(db: Database) {
-  const actorUser = alias(schema.user, "audit_actor_user");
-  const impersonatorUser = alias(schema.user, "audit_impersonator_user");
+  const actorUser = alias(schema.sysUsers, "audit_actor_user");
+  const impersonatorUser = alias(schema.sysUsers, "audit_impersonator_user");
 
   return {
     async listAuditLogs(input: ListAuditLogsInput): Promise<{
@@ -233,7 +233,7 @@ export function createLogsService(db: Database) {
           ilike(schema.sysLoginLogs.username, pattern),
           ilike(schema.sysLoginLogs.ip, pattern),
           ilike(schema.sysLoginLogs.failReason, pattern),
-          ilike(schema.user.name, pattern),
+          ilike(schema.sysUsers.name, pattern),
         );
         if (keywordCond) conditions.push(keywordCond);
       }
@@ -259,14 +259,14 @@ export function createLogsService(db: Database) {
         db
           .select({ total: count() })
           .from(schema.sysLoginLogs)
-          .leftJoin(schema.user, eq(schema.sysLoginLogs.userId, schema.user.id))
+          .leftJoin(schema.sysUsers, eq(schema.sysLoginLogs.userId, schema.sysUsers.id))
           .where(whereClause),
         db
           .select({
             id: schema.sysLoginLogs.id,
             username: schema.sysLoginLogs.username,
             userId: schema.sysLoginLogs.userId,
-            userName: schema.user.name,
+            userName: schema.sysUsers.name,
             status: schema.sysLoginLogs.status,
             failReason: schema.sysLoginLogs.failReason,
             ip: schema.sysLoginLogs.ip,
@@ -274,7 +274,7 @@ export function createLogsService(db: Database) {
             createdAt: schema.sysLoginLogs.createdAt,
           })
           .from(schema.sysLoginLogs)
-          .leftJoin(schema.user, eq(schema.sysLoginLogs.userId, schema.user.id))
+          .leftJoin(schema.sysUsers, eq(schema.sysLoginLogs.userId, schema.sysUsers.id))
           .where(whereClause)
           .orderBy(orderExpr, desc(schema.sysLoginLogs.id))
           .limit(input.pageSize)

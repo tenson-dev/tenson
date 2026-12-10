@@ -88,19 +88,19 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     expect(await redis.get(authzSnapshotKey(feUser.id))).toBeTruthy();
 
     // Before move: East Manager sees feUser, West Manager does NOT
-    const userCols = { deptId: schema.user.deptId, createdBy: schema.user.createdBy };
+    const userCols = { deptId: schema.sysUsers.deptId, createdBy: schema.sysUsers.createdBy };
     const eastSnapBefore = await authzService.getSnapshot(eastMgr.id);
     const westSnapBefore = await authzService.getSnapshot(westMgr.id);
     const eastVisibleBefore = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, eastSnapBefore))
     ).map((r) => r.id);
     const westVisibleBefore = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, westSnapBefore))
     ).map((r) => r.id);
     expect(eastVisibleBefore).toContain(feUser.id);
@@ -132,14 +132,14 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
     // Immediately after move: West Manager sees feUser, East Manager NO LONGER sees feUser!
     const eastVisibleAfter = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, eastSnapBefore))
     ).map((r) => r.id);
     const westVisibleAfter = (
       await db
-        .select({ id: schema.user.id })
-        .from(schema.user)
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
         .where(buildDataScopeFilter(userCols, westSnapBefore))
     ).map((r) => r.id);
     expect(eastVisibleAfter).not.toContain(feUser.id);
@@ -200,9 +200,9 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
 
     // Move user out of leaf -> deleting leaf and then parent succeeds
     await harness.db
-      .update(schema.user)
+      .update(schema.sysUsers)
       .set({ deptId: rootDeptId })
-      .where(eq(schema.user.id, u.id));
+      .where(eq(schema.sysUsers.id, u.id));
 
     expect((await admin.json(`/api/departments/${leaf.id}`, "DELETE")).status).toBe(200);
     expect((await admin.json(`/api/departments/${parent.id}`, "DELETE")).status).toBe(200);

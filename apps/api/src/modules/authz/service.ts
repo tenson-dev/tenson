@@ -132,14 +132,14 @@ export async function loadUserAuthzSnapshot(
 ): Promise<AuthzSnapshot> {
   const userRows = await db
     .select({
-      userId: schema.user.id,
-      deptId: schema.user.deptId,
+      userId: schema.sysUsers.id,
+      deptId: schema.sysUsers.deptId,
       deptPath: schema.sysDepartments.path,
       deptName: schema.sysDepartments.name,
     })
-    .from(schema.user)
-    .leftJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
-    .where(eq(schema.user.id, userId))
+    .from(schema.sysUsers)
+    .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
+    .where(eq(schema.sysUsers.id, userId))
     .limit(1);
 
   const userRow = userRows[0];
@@ -241,9 +241,9 @@ export async function findUserIdsInDeptSubtree(
   deptPath: string,
 ): Promise<Array<{ userId: string }>> {
   return db
-    .select({ userId: schema.user.id })
-    .from(schema.user)
-    .innerJoin(schema.sysDepartments, eq(schema.user.deptId, schema.sysDepartments.id))
+    .select({ userId: schema.sysUsers.id })
+    .from(schema.sysUsers)
+    .innerJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
     .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`);
 }
 
@@ -302,9 +302,9 @@ export async function assertUserInDataScope(
   if (!scopeFilter) return;
 
   const visible = await db
-    .select({ id: schema.user.id })
-    .from(schema.user)
-    .where(and(eq(schema.user.id, targetUserId), scopeFilter))
+    .select({ id: schema.sysUsers.id })
+    .from(schema.sysUsers)
+    .where(and(eq(schema.sysUsers.id, targetUserId), scopeFilter))
     .limit(1);
 
   if (visible.length === 0) {
@@ -344,13 +344,13 @@ export async function verifyTargetUserGovernable(
   if (!targetUser) {
     const [row] = await db
       .select({
-        id: schema.user.id,
-        username: schema.user.username,
-        name: schema.user.name,
-        banned: schema.user.banned,
+        id: schema.sysUsers.id,
+        username: schema.sysUsers.username,
+        name: schema.sysUsers.name,
+        banned: schema.sysUsers.banned,
       })
-      .from(schema.user)
-      .where(eq(schema.user.id, targetUserId))
+      .from(schema.sysUsers)
+      .where(eq(schema.sysUsers.id, targetUserId))
       .limit(1);
 
     if (!row) {

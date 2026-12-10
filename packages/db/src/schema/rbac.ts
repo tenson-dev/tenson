@@ -11,7 +11,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
+import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 
 export const dataScopeEnum = pgEnum("data_scope_enum", DATA_SCOPE_VALUES);
@@ -52,7 +52,7 @@ export const sysUserRoles = pgTable(
   {
     userId: text("user_id")
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => sysUsers.id, { onDelete: "cascade" }),
     roleId: bigint("role_id", { mode: "number" })
       .notNull()
       .references(() => sysRoles.id, { onDelete: "restrict" }),
