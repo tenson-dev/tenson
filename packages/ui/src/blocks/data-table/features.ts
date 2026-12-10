@@ -1,6 +1,7 @@
 import {
   columnFacetingFeature,
   columnFilteringFeature,
+  columnOrderingFeature,
   columnPinningFeature,
   columnResizingFeature,
   columnSizingFeature,
@@ -82,6 +83,12 @@ export interface DataTableColumnMeta {
    * Friendly label shown in the column visibility menu (`DataTableViewOptions`).
    */
   label?: string | ((labels: DataTableLabels) => string);
+  /** A tool column that stays anchored even when it can be hidden. */
+  toolColumn?: boolean;
+}
+
+export function isDataTableToolColumn(meta?: DataTableColumnMeta): boolean {
+  return meta?.toolColumn === true;
 }
 
 /**
@@ -120,6 +127,7 @@ export const dataTableFeatures = tableFeatures({
   columnFacetingFeature,
   columnFilteringFeature,
   columnMeta: metaHelper<DataTableColumnMeta>(),
+  columnOrderingFeature,
   columnPinningFeature,
   columnResizingFeature,
   columnSizingFeature,

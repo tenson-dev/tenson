@@ -1,5 +1,6 @@
 import type {
   ColumnFiltersState,
+  ColumnOrderState,
   ColumnPinningState,
   ColumnResizeMode,
   ColumnSizingState,
@@ -54,6 +55,9 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
    * @default "default"
    */
   density?: DataTableDensity;
+  defaultDensity?: DataTableDensity;
+  onDensityChange?: (density: DataTableDensity) => void;
+  onResetView?: () => void;
   /**
    * Applies alternating subtle background striping to body rows.
    * @default false
@@ -182,10 +186,14 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
   onGlobalFilterChange?: OnChangeFn<string>;
   /** Controlled column visibility state. */
   columnVisibility?: ColumnVisibilityState;
+  /** Controlled order of leaf column IDs. */
+  columnOrder?: ColumnOrderState;
   /** Initial uncontrolled column visibility state. */
   defaultColumnVisibility?: ColumnVisibilityState;
+  defaultColumnOrder?: ColumnOrderState;
   /** Callback fired when column visibility changes. */
   onColumnVisibilityChange?: OnChangeFn<ColumnVisibilityState>;
+  onColumnOrderChange?: OnChangeFn<ColumnOrderState>;
   /** Controlled row selection state (`Record<string, true>`). */
   rowSelection?: RowSelectionState;
   /** Initial uncontrolled row selection state. */

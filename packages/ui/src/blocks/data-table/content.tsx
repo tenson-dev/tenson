@@ -3,7 +3,7 @@
 import type { RowData } from "@tanstack/react-table";
 import { observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
-import { Fragment, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import type { ComponentPropsWithoutRef, CSSProperties, MouseEvent, ReactNode } from "react";
 
 import { useDataTable } from "./context";
@@ -13,7 +13,12 @@ import {
   type DataTableInstance,
   type DataTableRow,
 } from "./features";
-import { computeColumnSizeVars, getColumnPinningStyle, getPinningDataAttributes } from "./pinning";
+import {
+  columnWidth,
+  computeColumnSizeVars,
+  getColumnPinningStyle,
+  getPinningDataAttributes,
+} from "./pinning";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table-primitives";
 
 const DEFAULT_VIRTUAL_MAX_HEIGHT = 480;
@@ -178,7 +183,16 @@ const ResizeHandle = <TData extends RowData>({ header }: ResizeHandleProps<TData
       }}
       onDoubleClick={(event) => {
         event.stopPropagation();
-        header.column.resetSize();
+        // TanStack stores a grouped resize under the visible leaf IDs.
+        const leafIds = new Set(header.getLeafHeaders().map((leaf) => leaf.column.id));
+        header.table.setColumnSizing((current) =>
+          Object.fromEntries([
+            ...Object.entries(current).filter(([id]) => !leafIds.has(id)),
+            ...Object.entries(header.table.initialState.columnSizing).filter(([id]) =>
+              leafIds.has(id),
+            ),
+          ]),
+        );
       }}
       onMouseDown={(event) => {
         event.stopPropagation();
@@ -212,6 +226,7 @@ interface VirtualizedBodyProps<TData extends RowData> {
   rows: DataTableRow<TData>[];
   startPinnedCount: number;
   hasPinning: boolean;
+  isResizingEnabled: boolean;
   estimateRowHeight: number;
   overscan: number;
   initialHeight: number;
@@ -225,6 +240,7 @@ const DataTableVirtualizedBody = <TData extends RowData>({
   getRowClassName,
   hasPinning,
   initialHeight,
+  isResizingEnabled,
   onRowClick,
   overscan,
   renderSubComponent,
@@ -269,6 +285,11 @@ const DataTableVirtualizedBody = <TData extends RowData>({
     overscan,
     useFlushSync: false,
   });
+
+  useEffect(() => {
+    // Measurements from the previous density also cover rows that are currently off screen.
+    virtualizer.measure();
+  }, [estimateRowHeight, virtualizer]);
 
   const virtualItems = virtualizer.getVirtualItems();
 
@@ -332,18 +353,17 @@ const DataTableVirtualizedBody = <TData extends RowData>({
           >
             {row.getVisibleCells().map((cell) => {
               const { meta } = cell.column.columnDef;
-              const pinningStyle = getColumnPinningStyle(cell.column, {
-                isHeader: false,
-                useExplicitWidth: true,
-              });
+              const pinningStyle = getColumnPinningStyle(cell.column);
               const pinningAttrs = hasPinning
                 ? getPinningDataAttributes(cell.column, startPinnedCount)
                 : {};
+              const width = isResizingEnabled ? columnWidth(cell.column.id) : cell.column.getSize();
               const cellStyle: CSSProperties = {
                 ...pinningStyle,
                 display: "flex",
                 flex: "1 0 auto",
-                minWidth: cell.column.getSize(),
+                minWidth: width,
+                width,
               };
 
               return (
@@ -383,17 +403,14 @@ const resolveHeaderStyle = <TData extends RowData>(
   isResizingEnabled: boolean,
 ): CSSProperties => {
   if (useVirtualLayout) {
+    const width = isResizingEnabled ? columnWidth(header.id, "header") : header.getSize();
     return {
       ...pinningStyle,
       display: "flex",
       flex: "1 0 auto",
-      minWidth: header.getSize(),
-    };
-  }
-  if (isResizingEnabled) {
-    return {
-      ...pinningStyle,
-      width: `calc(var(--data-table-header-${header.id}-width) * 1px)`,
+      flexGrow: isResizingEnabled ? header.colSpan : undefined,
+      minWidth: width,
+      width,
     };
   }
   return pinningStyle;
@@ -421,8 +438,7 @@ const DataTableHeaderCell = <TData extends RowData>({
   const isResizing = header.column.getIsResizing();
   const pinningStyle = getColumnPinningStyle(header.column, {
     isHeader: true,
-    useExplicitWidth: useVirtualLayout || (hasPinning && !isResizingEnabled),
-    useSizeVar: isResizingEnabled && !useVirtualLayout,
+    useExplicitWidth: hasPinning && !isResizingEnabled,
   });
   const pinningAttrs = hasPinning ? getPinningDataAttributes(header.column, startPinnedCount) : {};
   const headerStyle = resolveHeaderStyle(header, pinningStyle, useVirtualLayout, isResizingEnabled);
@@ -517,9 +533,7 @@ const DataTableStandardBody = <TData extends RowData>({
             {row.getVisibleCells().map((cell) => {
               const { meta } = cell.column.columnDef;
               const pinningStyle = getColumnPinningStyle(cell.column, {
-                isHeader: false,
                 useExplicitWidth: hasPinning && !isResizingEnabled,
-                useSizeVar: isResizingEnabled,
               });
               const pinningAttrs = hasPinning
                 ? getPinningDataAttributes(cell.column, startPinnedCount)
@@ -551,8 +565,8 @@ const DataTableStandardBody = <TData extends RowData>({
   </TableBody>
 );
 
-const resolveTableStyle = <TData extends RowData>(
-  table: DataTableInstance<TData>,
+const resolveTableStyle = (
+  totalSize: number,
   useVirtualLayout: boolean,
   isResizingEnabled: boolean,
   hasPinning: boolean,
@@ -560,20 +574,20 @@ const resolveTableStyle = <TData extends RowData>(
   if (useVirtualLayout) {
     return {
       display: "grid",
-      minWidth: table.getTotalSize(),
+      minWidth: totalSize,
       width: "100%",
     };
   }
   if (isResizingEnabled) {
     return {
-      minWidth: table.getTotalSize(),
+      minWidth: "100%",
       tableLayout: "fixed",
-      width: table.getTotalSize(),
+      width: totalSize,
     };
   }
   if (hasPinning) {
     return {
-      minWidth: table.getTotalSize(),
+      minWidth: totalSize,
     };
   }
 };
@@ -641,18 +655,25 @@ export const DataTableContent = ({
   const showEmpty = !loading && rows.length === 0;
   const useVirtualLayout = virtualized && rows.length > 0;
 
-  const columnSizeVars = useMemo(
-    () => (isResizingEnabled ? computeColumnSizeVars(table) : undefined),
-    [isResizingEnabled, table],
-  );
-
+  const visibleColumns = isResizingEnabled
+    ? [
+        ...table.getStartVisibleLeafColumns(),
+        ...table.getCenterVisibleLeafColumns(),
+        ...table.getEndVisibleLeafColumns(),
+      ]
+    : [];
   const scrollStyle: CSSProperties = {
-    ...columnSizeVars,
+    ...(isResizingEnabled ? computeColumnSizeVars(table, visibleColumns) : undefined),
     ...style,
     maxHeight: resolvedMaxHeight,
   };
 
-  const tableStyle = resolveTableStyle(table, useVirtualLayout, isResizingEnabled, hasPinning);
+  const tableStyle = resolveTableStyle(
+    table.getTotalSize(),
+    useVirtualLayout,
+    isResizingEnabled,
+    hasPinning,
+  );
 
   const initialVirtualHeight =
     typeof resolvedMaxHeight === "number" ? resolvedMaxHeight : DEFAULT_VIRTUAL_MAX_HEIGHT;
@@ -694,6 +715,14 @@ export const DataTableContent = ({
         striped={striped}
         style={tableStyle}
       >
+        {isResizingEnabled && !useVirtualLayout ? (
+          // Give each leaf its width even when the first header row contains grouped headers.
+          <colgroup>
+            {visibleColumns.map((column) => (
+              <col key={column.id} style={{ width: columnWidth(column.id) }} />
+            ))}
+          </colgroup>
+        ) : null}
         <TableHeader className={useVirtualLayout ? "grid" : undefined}>
           {headerGroups.map((headerGroup) => (
             <tr
@@ -722,6 +751,7 @@ export const DataTableContent = ({
             getRowClassName={getRowClassName}
             hasPinning={hasPinning}
             initialHeight={initialVirtualHeight}
+            isResizingEnabled={isResizingEnabled}
             onRowClick={onRowClick}
             overscan={overscan}
             renderSubComponent={renderSubComponent}

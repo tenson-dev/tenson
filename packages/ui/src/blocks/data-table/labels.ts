@@ -1,3 +1,5 @@
+import { reorderMessage, type ReorderMessage } from "@ui-sdk/core";
+
 export type DataTableLocale = "en" | "zh" | "ja";
 
 export interface DataTableLabels {
@@ -9,9 +11,21 @@ export interface DataTableLabels {
   clearSearch: string;
   /** Button label for `DataTableViewOptions`. */
   viewOptions: string;
-  /** Menu group heading inside `DataTableViewOptions`. */
+  /** Columns section heading inside the view settings. */
   toggleColumns: string;
-  /** Reset action inside `DataTableViewOptions`. */
+  visibleColumnsCount: (visible: number, total: number) => string;
+  rowDensity: string;
+  densityCompact: string;
+  densityDefault: string;
+  densityComfortable: string;
+  lastVisibleColumn: string;
+  customizedView: string;
+  dragColumn: (column: string) => string;
+  moveColumnUp: (column: string) => string;
+  moveColumnDown: (column: string) => string;
+  announceColumnReorder: (message: ReorderMessage) => string;
+  columnReorderHint: string;
+  /** Reset action inside the view settings. */
   resetView: string;
   /** Default heading shown by `DataTableEmpty`. */
   emptyTitle: string;
@@ -80,12 +94,23 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     clearSort: "Clear sort",
     collapseAllRows: "Collapse all rows",
     collapseRow: "Collapse row",
+    customizedView: "Custom view applied",
+    announceColumnReorder: reorderMessage,
+    columnReorderHint:
+      "Press Space to pick up a column, arrow keys to move it, and Space to drop it. Press Escape to cancel.",
+    dragColumn: (column) => `Reorder ${column} column`,
+    moveColumnDown: (column) => `Move ${column} column down`,
+    moveColumnUp: (column) => `Move ${column} column up`,
+    densityComfortable: "Comfortable",
+    densityCompact: "Compact",
+    densityDefault: "Default",
     emptyDescription: "Try adjusting your search or filter criteria.",
     emptyTitle: "No results found",
     expandAllRows: "Expand all rows",
     expandRow: "Expand row",
     firstPage: "First page",
     hideColumn: "Hide column",
+    lastVisibleColumn: "Keep at least one data column visible.",
     lastPage: "Last page",
     loading: "Loading table data",
     nextPage: "Next page",
@@ -98,6 +123,7 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     resetView: "Reset view",
     resizeColumn: (columnLabel) => `Resize ${columnLabel} column`,
     rowActions: "Row actions",
+    rowDensity: "Row density",
     rowsPerPage: "Rows per page",
     searchLabel: "Search table",
     searchPlaceholder: "Search...",
@@ -107,9 +133,10 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     showingRange: (start, end, total) => `Showing ${start}–${end} of ${total}`,
     sortAsc: "Sort ascending",
     sortDesc: "Sort descending",
-    toggleColumns: "Toggle columns",
+    toggleColumns: "Visible columns",
+    visibleColumnsCount: (visible, total) => `${visible} of ${total} visible`,
     unpin: "Unpin column",
-    viewOptions: "Columns",
+    viewOptions: "View settings",
   },
   ja: {
     actionsColumn: "操作",
@@ -119,12 +146,24 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     clearSort: "並べ替えを解除",
     collapseAllRows: "すべての行を折りたたむ",
     collapseRow: "行を折りたたむ",
+    customizedView: "カスタム表示を適用中",
+    announceColumnReorder: ({ label, position, total, type }) =>
+      `「${label}」列を${{ grab: "選択しました", move: "移動中", drop: "移動しました", cancel: "元に戻しました" }[type]}。${total} 列中 ${position} 番目です。`,
+    columnReorderHint:
+      "スペースキーで列を選択し、矢印キーで移動して、スペースキーで確定します。Esc キーで取り消せます。",
+    dragColumn: (column) => `「${column}」列を並べ替え`,
+    moveColumnDown: (column) => `「${column}」列を下に移動`,
+    moveColumnUp: (column) => `「${column}」列を上に移動`,
+    densityComfortable: "ゆったり",
+    densityCompact: "コンパクト",
+    densityDefault: "標準",
     emptyDescription: "検索語句や絞り込み条件を変更してください。",
     emptyTitle: "該当するデータがありません",
     expandAllRows: "すべての行を展開",
     expandRow: "行を展開",
     firstPage: "最初のページ",
     hideColumn: "列を非表示",
+    lastVisibleColumn: "データ列は少なくとも1列表示してください。",
     lastPage: "最後のページ",
     loading: "データを読み込み中",
     nextPage: "次のページ",
@@ -137,6 +176,7 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     resetView: "表示をリセット",
     resizeColumn: (columnLabel) => `「${columnLabel}」列の幅を調整`,
     rowActions: "行の操作",
+    rowDensity: "行の間隔",
     rowsPerPage: "ページあたりの行数",
     searchLabel: "テーブルを検索",
     searchPlaceholder: "検索…",
@@ -147,8 +187,9 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     sortAsc: "昇順に並べ替え",
     sortDesc: "降順に並べ替え",
     toggleColumns: "表示する列",
+    visibleColumnsCount: (visible, total) => `${total} 列中 ${visible} 列を表示`,
     unpin: "固定を解除",
-    viewOptions: "列の表示",
+    viewOptions: "表示設定",
   },
   zh: {
     actionsColumn: "操作",
@@ -158,12 +199,23 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     clearSort: "清除排序",
     collapseAllRows: "收起所有行",
     collapseRow: "收起行",
+    customizedView: "已应用自定义视图",
+    announceColumnReorder: ({ label, position, total, type }) =>
+      `${{ grab: "已选中", move: "正在移动", drop: "已移动", cancel: "已还原" }[type]}「${label}」列，目前位于第 ${position} 列，共 ${total} 列。`,
+    columnReorderHint: "按空格键选中列，用方向键移动，再按空格键放下。按 Esc 取消。",
+    dragColumn: (column) => `拖动「${column}」列`,
+    moveColumnDown: (column) => `下移「${column}」列`,
+    moveColumnUp: (column) => `上移「${column}」列`,
+    densityComfortable: "宽松",
+    densityCompact: "紧凑",
+    densityDefault: "默认",
     emptyDescription: "试试调整搜索或筛选条件。",
     emptyTitle: "暂无数据",
     expandAllRows: "展开所有行",
     expandRow: "展开行",
     firstPage: "第一页",
     hideColumn: "隐藏此列",
+    lastVisibleColumn: "至少保留一列数据。",
     lastPage: "最后一页",
     loading: "正在加载数据",
     nextPage: "下一页",
@@ -176,6 +228,7 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     resetView: "重置视图",
     resizeColumn: (columnLabel) => `调整「${columnLabel}」列宽`,
     rowActions: "行操作",
+    rowDensity: "行密度",
     rowsPerPage: "每页条数",
     searchLabel: "搜索表格",
     searchPlaceholder: "搜索…",
@@ -185,9 +238,10 @@ export const DATA_TABLE_LABELS: Record<DataTableLocale, DataTableLabels> = {
     showingRange: (start, end, total) => `显示第 ${start}–${end} 条，共 ${total} 条`,
     sortAsc: "升序排列",
     sortDesc: "降序排列",
-    toggleColumns: "切换可见列",
+    toggleColumns: "显示列",
+    visibleColumnsCount: (visible, total) => `${visible} / ${total} 列可见`,
     unpin: "取消固定",
-    viewOptions: "列显示",
+    viewOptions: "视图设置",
   },
 };
 

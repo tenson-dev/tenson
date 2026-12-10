@@ -1,15 +1,44 @@
-import type { CellData, RowData } from "@tanstack/react-table";
+import { columnSizingFeature, type CellData, type RowData } from "@tanstack/react-table";
 import type { CSSProperties } from "react";
 
-import type { DataTableColumn, DataTableInstance } from "./features";
+import type { DataTableColumn, DataTableFeatures, DataTableInstance } from "./features";
 
 const PINNED_HEADER_Z_INDEX = 30;
 const PINNED_CELL_Z_INDEX = 10;
+const DEFAULT_COLUMN_SIZING = columnSizingFeature.getDefaultColumnDef!<
+  DataTableFeatures,
+  RowData
+>();
 
 export interface PinningStyleOptions {
   isHeader?: boolean;
-  useSizeVar?: boolean;
   useExplicitWidth?: boolean;
+}
+
+function sizingProperty(kind: "header" | "column", id: string) {
+  // String headers can become column IDs, including characters that CSS property names reject.
+  const safeId = id.replaceAll(
+    /[^a-zA-Z0-9-]/g,
+    (character) => "_" + character.charCodeAt(0).toString(16) + "_",
+  );
+  return "--data-table-" + kind + "-" + safeId + "-width";
+}
+
+export function columnWidth(id: string, kind: "header" | "column" = "column") {
+  return "calc(var(" + sizingProperty(kind, id) + ") * 1px)";
+}
+
+export function clampColumnSize(
+  size: number | undefined,
+  column: { minSize?: number; maxSize?: number; size?: number },
+) {
+  return Math.min(
+    Math.max(
+      column.minSize ?? DEFAULT_COLUMN_SIZING.minSize!,
+      size ?? column.size ?? DEFAULT_COLUMN_SIZING.size!,
+    ),
+    column.maxSize ?? DEFAULT_COLUMN_SIZING.maxSize!,
+  );
 }
 
 export const getColumnPinningStyle = <TData extends RowData, TValue extends CellData = unknown>(
@@ -19,12 +48,7 @@ export const getColumnPinningStyle = <TData extends RowData, TValue extends Cell
   const pinned = column.getIsPinned();
   const style: CSSProperties = {};
 
-  if (options.useSizeVar) {
-    const varName = options.isHeader
-      ? `--data-table-header-${column.id}-width`
-      : `--data-table-column-${column.id}-width`;
-    style.width = `calc(var(${varName}) * 1px)`;
-  } else if (options.useExplicitWidth) {
+  if (options.useExplicitWidth) {
     style.width = column.getSize();
   }
 
@@ -35,11 +59,8 @@ export const getColumnPinningStyle = <TData extends RowData, TValue extends Cell
   style.position = "sticky";
   style.zIndex = options.isHeader ? PINNED_HEADER_Z_INDEX : PINNED_CELL_Z_INDEX;
 
-  if (pinned === "start") {
-    style.insetInlineStart = `${column.getStart("start")}px`;
-  } else {
-    style.insetInlineEnd = `${column.getAfter("end")}px`;
-  }
+  const offset = (pinned === "start" ? column.getStart("start") : column.getAfter("end")) + "px";
+  style[pinned === "start" ? "insetInlineStart" : "insetInlineEnd"] = offset;
 
   return style;
 };
@@ -80,14 +101,17 @@ export const getPinningDataAttributes = <TData extends RowData, TValue extends C
 
 export const computeColumnSizeVars = <TData extends RowData>(
   table: DataTableInstance<TData>,
+  columns: readonly DataTableColumn<TData>[],
 ): CSSProperties => {
-  const headers = table.getFlatHeaders();
   const vars: Record<string, number> = {};
 
-  for (const header of headers) {
-    vars[`--data-table-header-${header.id}-width`] = header.getSize();
-    vars[`--data-table-column-${header.column.id}-width`] = header.column.getSize();
+  for (const column of columns) {
+    vars[sizingProperty("column", column.id)] = column.getSize();
   }
 
-  return vars as unknown as CSSProperties;
+  for (const header of table.getFlatHeaders()) {
+    vars[sizingProperty("header", header.id)] = header.getSize();
+  }
+
+  return vars as CSSProperties;
 };

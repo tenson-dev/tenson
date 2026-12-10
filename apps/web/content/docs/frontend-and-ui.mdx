@@ -26,11 +26,20 @@ status: new
 
 `@workspace/ui/blocks/data-table` 基于 `@tanstack/react-table` v9 与 `@tanstack/react-virtual` 构建：
 
-- **部分受控状态模型**：`DataTable` 不在外部镜像 9 个冗余 `useState`，而是**仅将调用方显式受控的 slice 传入 `state`**（如 `<ServerDataTable>` 受控 `sorting` / `pagination` / `globalFilter`），其余未受控 slice（如行勾选、列显示/隐藏、列宽调整、展开态）直接由 TanStack Table v9 内部 store 原生驱动，避免双向同步循环。
-- **透传兼容与细粒度订阅基础**：即使仅传 `onXxxChange` 回调而不受控 `state`，也会通过 `makeStateUpdater` 同步写入内部 store，同时保留 `<table.Subscribe>` 细粒度订阅演进空间。
-- **URL 持久化与通用文案**：通用中文文案集中于 `packages/ui/src/blocks/data-table/labels.ts`；后台 7 个服务端分页列表通过 `defineTableSearch(...).createControls(...)` 实现刷新可恢复的 URL 查询持久化。
+- `DataTable` 只把调用方显式受控的 TanStack 状态传入 `state`。列显隐、列顺序、列宽、列固定、行勾选与展开等未受控状态由 TanStack Table 的 store 管理。只传 `onXxxChange` 时，组件仍更新未受控状态并通知调用方。
+- `columnOrder`、`defaultColumnOrder` 与 `onColumnOrderChange` 对应受控值、非受控初始值和变更回调。行密度通过 `density`、`defaultDensity` 与 `onDensityChange` 设置，同时影响行间距和虚拟滚动的行高估算。
+- 启用 `showViewOptions` 可在工具栏打开「视图设置」，切换紧凑、默认或宽松密度，勾选列显隐，以及通过拖拽或上移、下移按钮调整列顺序。表格至少保留一列业务列，工具列保留默认位置。重置视图恢复默认列显隐、顺序、列宽、列固定和密度，并调用 `onResetView`。
+- `enableColumnResizing` 启用表头拖拽调宽，拖动期间可实时查看宽度，双击句柄恢复该列默认宽度。表格至少铺满容器，列总宽度超过容器时可横向滚动，固定列保持定位。内置交互文案在 `packages/ui/src/blocks/data-table/labels.ts` 提供中文、英文和日文。
 
-### 2. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
+### 2. `ServerDataTable` 的视图偏好
+
+后台 9 个服务端分页列表使用 `ServerDataTable`，默认启用列宽拖拽和视图偏好保存。`apps/admin` 在浏览器的 `localStorage` 中按 **User** ID 和表格标识保存列显隐、列顺序、列宽与行密度。表格标识默认取静态路由的 `pathname`，同一路由有多张表格时为各表传入稳定且唯一的 `preferenceKey`。可通过 `persistPreferences={false}` 关闭持久化，或通过 `defaultDensity` 指定默认密度。
+
+SSR 和客户端首帧都使用默认视图。挂载后按当前列定义校验已保存偏好，剔除已删除的列并展示新增列。偏好损坏时使用默认视图，存储受限时调整仍可在当前页面生效。**Impersonation** 期间使用内存中的视图状态，当次调整和重置均只作用于当前表格。拖拽调宽在松手时保存，重置视图会清除当前 **User** 的对应表格记录。
+
+分页、排序与筛选继续由 `defineTableSearch(...).createControls(...)` 从 URL 查询参数驱动。
+
+### 3. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
 
 - **Slot 状态函数合并（`mergePartClassName`）**：针对 `@ui-sdk/react` 支持 `(state) => string` 回调的槽位组件（`Button`、`Input`、`Checkbox`、`Tabs`、`Popover` 等），统一通过 `mergePartClassName` 合并默认类名与外部类名，防止将函数传入 `cn()` 造成样式丢失；同时在 Tailwind v4 中严格使用 `has-data-disabled:*` 属性选择语法。
 - **零 SSR 水合漂移（`DateTimePicker` / `Select`）**：`DateTimePicker` 不在组件渲染期直接读取 `getCurrentDateTime()`，而是延迟至打开弹层事件时记录 `nowSnapshot`，确保 SSR HTML 与客户端首帧水合一致；`DictBadge` 等映射查表统一使用 `Object.hasOwn(...)` 防止原型链污染。

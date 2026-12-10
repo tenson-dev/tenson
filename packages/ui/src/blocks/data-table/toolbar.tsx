@@ -10,7 +10,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { RowData } from "@tanstack/react-table";
 import { cn } from "cn";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { Button } from "../../components/button";
@@ -26,15 +26,27 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../components/dropdown-menu";
+import { FieldTitle } from "../../components/field";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from "../../components/input-group";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../../components/popover";
+import { ScrollArea } from "../../components/scroll-area";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "../../components/segmented-control";
+import { reconcileDataTableColumnOrder } from "./column-order";
 import { useDataTable } from "./context";
-import { getDataTableColumnLabel, type DataTableRow } from "./features";
+import { isDataTableToolColumn, type DataTableRow } from "./features";
 import { DATA_TABLE_LABELS, type DataTableLabels, type DataTableLocale } from "./labels";
+import { clampColumnSize } from "./pinning";
+import type { DataTableDensity } from "./types";
+import { DataTableViewColumnList } from "./view-column-list";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
 const SEARCH_HEIGHT_CLASSES = { sm: "h-8", md: "h-9", lg: "h-10" } as const;
@@ -432,7 +444,7 @@ export interface DataTableViewOptionsProps {
    */
   label?: string;
   /**
-   * Shows a "Reset view" menu action that restores default column visibility, pinning, and sizing.
+   * Shows the action to restore the default table view.
    * @default true
    */
   showReset?: boolean;
@@ -447,16 +459,66 @@ export const DataTableViewOptions = ({
   label,
   showReset = true,
 }: DataTableViewOptionsProps) => {
-  const { labels, table } = useDataTable();
-  const hideableColumns = table.getAllLeafColumns().filter((column) => column.getCanHide());
+  const { defaultDensity, density, labels, resetView, setDensity, table } = useDataTable();
+  const id = useId();
+  const densityLabelId = id + "-density";
+  const columnsLabelId = id + "-columns";
+  const title = label ?? labels.viewOptions;
+  const leafColumns = table.getAllLeafColumns();
+  const hideableColumns = leafColumns.filter((column) => column.getCanHide());
+  const visibleDataColumnCount = leafColumns.filter(
+    (column) => column.getIsVisible() && !isDataTableToolColumn(column.columnDef.meta),
+  ).length;
+  const { columnPinning, columnVisibility } = table.state;
+  const hasCustomVisibility = leafColumns.some(
+    (column) =>
+      (columnVisibility[column.id] !== false) !==
+      (table.initialState.columnVisibility[column.id] !== false),
+  );
+  const hasCustomPinning = (["start", "end"] as const).some((side) => {
+    const pinned = columnPinning[side] ?? [];
+    const defaults = table.initialState.columnPinning[side] ?? [];
+    return (
+      pinned.length !== defaults.length || pinned.some((columnId, i) => columnId !== defaults[i])
+    );
+  });
+  const defaultOrder = reconcileDataTableColumnOrder(
+    table
+      .getAllFlatColumns()
+      .filter((column) => column.columns.length === 0)
+      .map(({ id }) => ({ id, movable: true })),
+    table.initialState.columnOrder,
+  );
+  const hasCustomOrder = leafColumns.some((column, index) => column.id !== defaultOrder[index]);
+  const initialSizing = table.initialState.columnSizing;
+  const hasCustomSizing = leafColumns.some((column) => {
+    const defaultSize = Object.hasOwn(initialSizing, column.id)
+      ? initialSizing[column.id]
+      : undefined;
+    return column.getSize() !== clampColumnSize(defaultSize, column.columnDef);
+  });
+  const isCustomized =
+    density !== defaultDensity ||
+    hasCustomVisibility ||
+    hasCustomPinning ||
+    hasCustomOrder ||
+    hasCustomSizing;
 
-  if (hideableColumns.length === 0) {
-    return null;
-  }
+  const handleColumnOrderChange = (order: string[]) => {
+    const movable = new Set(order);
+    table.setColumnOrder(
+      reconcileDataTableColumnOrder(
+        leafColumns.map(({ id }) => ({ id, movable: movable.has(id) })),
+        order,
+      ),
+    );
+  };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Popover>
+      <PopoverTrigger
+        aria-description={isCustomized ? labels.customizedView : undefined}
+        data-customized={isCustomized ? "" : undefined}
         render={
           <Button
             className={className}
@@ -472,47 +534,76 @@ export const DataTableViewOptions = ({
           strokeWidth={2}
           className="size-3.5 text-muted-foreground"
         />
-        <span>{label ?? labels.viewOptions}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{labels.toggleColumns}</DropdownMenuLabel>
-          {hideableColumns.map((column) => {
-            const displayLabel = getDataTableColumnLabel(column, labels);
-
-            return (
-              <DropdownMenuCheckboxItem
-                checked={column.getIsVisible()}
-                closeOnSelect={false}
-                key={column.id}
-                onCheckedChange={(checked) => {
-                  column.toggleVisibility(checked);
-                }}
-                value={column.id}
-              >
-                <span className="truncate">{displayLabel}</span>
-              </DropdownMenuCheckboxItem>
-            );
-          })}
-        </DropdownMenuGroup>
-        {showReset ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => {
-                table.resetColumnVisibility();
-                table.resetColumnPinning();
-                table.resetColumnSizing();
-              }}
-            >
-              <HugeiconsIcon aria-hidden icon={ReloadIcon} strokeWidth={2} />
-
-              {labels.resetView}
-            </DropdownMenuItem>
-          </>
+        <span>{title}</span>
+        {isCustomized ? <span aria-hidden className="size-1.5 rounded-full bg-primary" /> : null}
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="max-h-(--available-height) w-80 max-w-[calc(100vw-1.5rem)] gap-3 overflow-hidden p-3"
+        sideOffset={6}
+      >
+        <PopoverTitle className="sr-only">{title}</PopoverTitle>
+        <div className="shrink-0 space-y-1.5">
+          <FieldTitle id={densityLabelId}>{labels.rowDensity}</FieldTitle>
+          <SegmentedControl<DataTableDensity>
+            aria-labelledby={densityLabelId}
+            fullWidth
+            onValueChange={(next) => {
+              if (next) setDensity(next);
+            }}
+            size="sm"
+            value={density}
+          >
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="compact">{labels.densityCompact}</SegmentedControlItem>
+            <SegmentedControlItem value="default">{labels.densityDefault}</SegmentedControlItem>
+            <SegmentedControlItem value="comfortable">
+              {labels.densityComfortable}
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        {hideableColumns.length > 0 ? (
+          <div className="flex min-h-0 flex-col gap-1.5">
+            <div className="flex shrink-0 items-baseline justify-between gap-2">
+              <FieldTitle id={columnsLabelId}>{labels.toggleColumns}</FieldTitle>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {labels.visibleColumnsCount(
+                  hideableColumns.filter((column) => column.getIsVisible()).length,
+                  hideableColumns.length,
+                )}
+              </span>
+            </div>
+            <ScrollArea className="max-h-80 min-h-0 rounded-md border border-border/70 [&_[data-slot=scroll-area-viewport]]:overscroll-y-contain">
+              <DataTableViewColumnList
+                columns={hideableColumns}
+                columnsLabelId={columnsLabelId}
+                onOrderChange={handleColumnOrderChange}
+                visibleDataColumnCount={visibleDataColumnCount}
+              />
+            </ScrollArea>
+          </div>
         ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {showReset ? (
+          <div className="shrink-0 border-t border-border/70 pt-2">
+            <Button
+              className="-ms-2 text-muted-foreground"
+              onClick={resetView}
+              size="sm"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden
+                className="size-3.5"
+                data-icon="inline-start"
+                icon={ReloadIcon}
+                strokeWidth={2}
+              />
+              {labels.resetView}
+            </Button>
+          </div>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   );
 };
 DataTableViewOptions.displayName = "DataTableViewOptions";

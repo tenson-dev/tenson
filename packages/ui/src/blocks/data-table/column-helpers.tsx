@@ -26,11 +26,12 @@ import {
   DropdownMenuTrigger,
 } from "../../components/dropdown-menu";
 import { useDataTable, useOptionalDataTable } from "./context";
-import type {
-  DataTableColumn,
-  DataTableColumnDef,
-  DataTableFeatures,
-  DataTableRow,
+import {
+  isDataTableToolColumn,
+  type DataTableColumn,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+  type DataTableRow,
 } from "./features";
 import { DATA_TABLE_LABELS } from "./labels";
 
@@ -182,6 +183,7 @@ export const createSelectionColumn = <TData extends RowData>(
       cellClassName: "w-11 px-2",
       headerClassName: "w-11 px-2",
       label: (labels) => labels.selectAllRows,
+      toolColumn: true,
     },
     minSize: size,
     size,
@@ -322,6 +324,7 @@ export const createExpandColumn = <TData extends RowData>(
       cellClassName: "w-11 px-2",
       headerClassName: "w-11 px-2",
       label: (labels) => labels.expandRow,
+      toolColumn: true,
     },
     minSize: size,
     size,
@@ -401,10 +404,18 @@ const ColumnHeaderMenu = <TData extends RowData, TValue extends CellData>({
   column,
   title,
 }: ColumnHeaderMenuProps<TData, TValue>) => {
-  const { labels } = useDataTable<TData>();
+  const { labels, table } = useDataTable<TData>();
   const canSort = column.getCanSort();
   const canPin = column.getCanPin();
   const canHide = column.getCanHide();
+  const canHideWithoutEmptyingData =
+    isDataTableToolColumn(column.columnDef.meta) ||
+    table
+      .getVisibleLeafColumns()
+      .some(
+        (candidate) =>
+          candidate.id !== column.id && !isDataTableToolColumn(candidate.columnDef.meta),
+      );
   const sorted = column.getIsSorted();
   const pinned = column.getIsPinned();
 
@@ -509,6 +520,7 @@ const ColumnHeaderMenu = <TData extends RowData, TValue extends CellData>({
           {canPin && canHide ? <DropdownMenuSeparator /> : null}
           {canHide ? (
             <DropdownMenuItem
+              disabled={!canHideWithoutEmptyingData}
               onSelect={() => {
                 column.toggleVisibility(false);
               }}
@@ -977,6 +989,7 @@ export const createActionsColumn = <TData extends RowData>(
       cellClassName: "whitespace-nowrap",
       headerClassName: "whitespace-nowrap",
       label: typeof header === "string" ? header : (labels) => labels.actionsColumn,
+      toolColumn: true,
     },
     minSize: ACTIONS_COLUMN_MENU_SIZE,
     size,
