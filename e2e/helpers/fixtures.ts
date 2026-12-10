@@ -149,9 +149,18 @@ export class E2EAdminFixtures {
     this.trackedUserIds.add(user.id);
   }
 
-  async provisionUser(input: { username: string; name: string; email: string; password: string }) {
+  async provisionUser({
+    roleIds = [],
+    ...user
+  }: {
+    username: string;
+    name: string;
+    email: string;
+    password: string;
+    roleIds?: readonly number[];
+  }) {
     const response = await this.apiContext.post("/api/users", {
-      data: { ...input, deptId: await this.getRootDepartmentId(), roleIds: [] },
+      data: { ...user, deptId: await this.getRootDepartmentId(), roleIds },
     });
     expect(response.status(), "User fixture creation").toBe(201);
     const created = (await response.json()) as TrackedUserRecord;
