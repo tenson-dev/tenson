@@ -2,7 +2,7 @@
 
 **What to build:** 完成 Schema 命名重构的 Expand–Contract 收口阶段，将 `packages/db` 与 `apps/api` 中剩余的旧 `user` / `session` 符号引用全部迁移至规范的 `sysUsers` / `sysSessions`，并删除 `packages/db` 暂留的兼容导出别名，使全库 19 张系统表在 SQL 表名与 TypeScript Schema 符号上彻底一致。
 
-**Blocked by:** 03: 落地 `0013` 瘦身 Schema 与原生 PostgreSQL Cookie Session 认证及治理核心（卸载 Better Auth）
+**Blocked by:** 03: 落地 `0017` 瘦身 Schema 与原生 PostgreSQL Cookie Session 认证及治理核心（卸载 Better Auth）
 
 **Status:** ready-for-agent
 

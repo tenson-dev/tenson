@@ -2,7 +2,7 @@
 
 **What to build:** 在 **Session** 彻底切回 PostgreSQL 单点权威后，清理 Redis 命名空间注册表与缓存监控中的高敏 `auth`（`ba:`）会话分类，同步静态 OpenAPI 契约与 `apps/admin` 缓存监控页面，消除高敏会话键暴露面与失效的 Better Auth 缓存运维选项。
 
-**Blocked by:** 03: 落地 `0013` 瘦身 Schema 与原生 PostgreSQL Cookie Session 认证及治理核心（卸载 Better Auth）
+**Blocked by:** 03: 落地 `0017` 瘦身 Schema 与原生 PostgreSQL Cookie Session 认证及治理核心（卸载 Better Auth）
 
 **Status:** ready-for-agent
 

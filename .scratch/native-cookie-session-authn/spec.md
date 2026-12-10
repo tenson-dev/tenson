@@ -40,8 +40,8 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 14. 作为具备授权的管理员，我希望在重置目标 **User** 密码后，系统在同一事务内更新密码哈希并立即撤销目标 **User** 的全部活跃 **Session**（含其作为操作员发起的 **Impersonation** 会话）且推送 SSE 强制下线通知，以便被盗或交接账号的旧会话无法继续操作。
 15. 作为具备授权的管理员，我希望停用、删除目标 **User** 或在在线监控中踢出指定/全部 **Session** 时，撤销操作在数据库事务内立即生效且零缓存窗口延迟，下一次受保护请求立刻返回 `401`/`403` 并向受影响终端推送 SSE 事件。
 16. 作为具备授权的操作员，我希望发起 **Impersonation** 后浏览器仍仅持有一枚会话 Cookie，模拟 **Session** 固定有效期 1 小时且绝不滑动续期，模拟期间不污染 **Login Log**，且对个人中心写接口保持只读拦截、保留操作员自身的 **Locale** 与 **Time Zone**。
-17. 作为正在执行 **Impersonation** 的操作员，我希望即便目标 **User** 在模拟中途被停用，我仍能通过退出模拟接口安全逃生，并在单事务内校验我的原 **Session** 仍有效且我自身未被停用，随后销毁模拟 **Session**、轮转原 **Session** 凭证（同时保持原 `session.id` 连续以维持 SSE 与 **Audit Log** 一致性）并无缝恢复我的原会话。
-18. 作为安全管理员，我希望一旦正在执行 **Impersonation** 的操作员被停用、删除或其原 **Session** 被强退，其发起的模拟 **Session** 会通过数据库外键级联或同事务删除立即终止并推送 SSE 下线，防止权限撤销后仍借壳操作。
+17. 作为正在执行 **Impersonation** 的操作员，我希望在结束模拟时通过退出模拟接口在单事务内校验我的原 **Session** 仍有效且我自身未被停用，随后销毁模拟 **Session**、轮转原 **Session** 凭证（同时保持原 `session.id` 连续以维持 SSE 与 **Audit Log** 一致性）并无缝恢复我的原会话。
+18. 作为安全管理员，我希望无论目标 **User** 还是正在执行 **Impersonation** 的操作员被停用、删除，抑或操作员的原 **Session** 被强退，所有相关活跃 **Session**（含指向目标或由操作员发起的模拟 **Session**）均通过数据库外键级联或同事务删除立即彻底清零并推送 SSE 下线，被停用目标名下不残留任何仅供逃生的半活会话记录，受影响的操作员直接重新登录自身账号即可。
 19. 作为具备批量导入权限的管理员，我希望通过 Excel 批量导入 **User** 时，所有初始密码统一使用 Argon2id 哈希且并发度受限为 `4` 以避免内存尖刺，导入记录直接写入 `sys_users` 与 `sys_user_roles` 单事务提交，导入后的活跃 **User** 可立即正常登录。
 20. 作为系统运维工程师，我希望系统提供内置 **Scheduled Job** `cleanup-expired-auth-records` 并由初始化种子默认注册每日清理计划，按批次安全清理已过期的 `sys_sessions` 与 `sys_password_reset_tokens` 记录，同时在 **Job Log** 中输出清理摘要且绝不误删活跃记录。
 21. 作为系统运维工程师，我希望缓存监控不再包含高敏的 Redis `auth`（`ba:`）会话命名空间，彻底消除运维误清空会话缓存或会话数据驻留 Redis 的风险，而 **Authorization Snapshot**、字典、配置、限流、幂等与任务队列缓存监控继续正常工作。
@@ -57,13 +57,14 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 - 同步升级工作区共享目录中的 `@types/node` 至 v24、服务端与共享包打包目标至 `node24`、生产与构建容器基础镜像至 `node:24-alpine`、CI 流水线 Node 版本至 `24`，以及仓库 README 与文档站环境要求说明。
 - 生产容器继续保持 `--ignore-scripts` 与零原生插件编译约束，不引入 `argon2`、`@node-rs/argon2` 或任何第三方密码学库。
 
-### 2. Auth Schema 彻底瘦身与增量迁移（`0013`）
+### 2. Auth Schema 彻底瘦身与增量迁移（`0017`）
 
-- 在 `packages/db` 数据层新增增量 SQL 迁移（保持 `0000`–`0012` 迁移历史完整），将认证模型重构为三张与全库风格一致的 `sys_*` 表，并同步将 Drizzle Schema 导出符号统一为 `sysUsers`、`sysSessions`、`sysPasswordResetTokens`：
+- 在 `packages/db` 数据层新增增量 SQL 迁移（保持 `0000`–`0016` 迁移历史完整），将认证模型重构为三张与全库风格一致的 `sys_*` 表，并同步将 Drizzle Schema 导出符号统一为 `sysUsers`、`sysSessions`、`sysPasswordResetTokens`：
   - **`sys_users`**（由原 `"user"` 重命名，自动保留全库 11 处既有外键引用）：
     - 删除 5 个 Better Auth 遗留列：`email_verified`、`image`、`display_username`、`role`、`ban_expires`。
     - 收紧 `username` 为 `NOT NULL`（继续保持唯一约束）。
     - 新增 `password_hash`（`text NOT NULL`）直接承载 Argon2id PHC 字符串。
+    - 升级本地旧库时保留 **User** 行、角色绑定与全部业务关联。旧密码失效，已有 **User** 通过邮箱找回或管理员重置重新设密。新库通过 seed 直接创建 Argon2id 密码。
     - 保留全部业务与治理列：`id`（`text` PK）、`name`、`email`（unique）、`banned`（`boolean NOT NULL DEFAULT false`）、`ban_reason`、`dept_id`、`phone_encrypted`、`phone_hash`、`created_by`、`created_at`、`updated_at`（以及既有业务索引）。
   - **`sys_sessions`**（由原 `session` 重命名）：
     - 迁移期间清空历史 Better Auth 会话行（强制重登一次）。
@@ -105,11 +106,11 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
   - `POST /api/auth/sign-out` 从 Cookie 计算 `token_hash` 并删除对应 `sys_sessions` 记录（若无 Cookie 或已过期则视作幂等无操作），始终返回 `200 { signedOut: true }` 与清理 Cookie 头；若数据库操作抛出异常则返回 `503` 且不伪造成功。
 - **单 Cookie Impersonation 生命周期**：
   - `impersonateUser` 不再需要透传原始 HTTP `headers` 供第三方验权，直接接收已鉴权的 `actorSession`（含 `sessionId`、`userId`）与请求上下文（`ip`、`userAgent`）以及 `targetUserId`。在单事务内校验操作员当前 **Session** 仍有效、非嵌套模拟、目标存在且未停用后，写入模拟 `sys_sessions` 行（`impersonated_by = operatorUserId`、`impersonator_session_id = operatorSessionId`、`expires_at = now + 1h`），返回单枚新 `Set-Cookie`（不写 **Login Log**）。
-  - `stopImpersonating` 在单事务内对当前模拟 **Session** 与关联原 **Session** 加行锁（`FOR UPDATE`），校验原 **Session** 存在且未过期、原操作员存在且未停用；通过后生成新原始会话凭证，更新原 **Session** 的 `token_hash` 与 `updated_at`（保持原 `session.id` 不变，且原会话本身遵循 7 天滑动 / 30 天绝对上限）、删除当前模拟 **Session**，返回恢复后的 `CurrentSessionDto` 与单枚新 `Set-Cookie`。若原 **Session** 缺失或已过期，统一返回 `400 "Unable to restore original operator session"`。
+  - `stopImpersonating` 在单事务内对当前模拟 **Session** 与关联原 **Session** 加行锁（`FOR UPDATE`），校验原 **Session** 存在且未过期、原操作员存在且未停用；通过后生成新原始会话凭证，更新原 **Session** 的 `token_hash` 与 `updated_at`（保持原 `session.id` 不变，且原会话本身遵循 7 天滑动 / 30 天绝对上限）、删除当前模拟 **Session**，返回恢复后的 `CurrentSessionDto` 与单枚新 `Set-Cookie`。若原 **Session** 缺失或已过期，统一返回 `400 "Unable to restore original operator session"`。同时移除鉴权中间件中的 `allowImpersonationEscape` / `allowBannedWhenImpersonating` 特例分支——目标 **User** 一旦停用即彻底清零其全部关联 **Session**，不再为停用用户保留逃生记录。
 - **移除冗余 `headers` 透传并统一治理原子性**：
   - 精简 `SessionGovernanceService` 内部接口：`createUser`、`setUserPassword`、`banUser`、`unbanUser`、`revokeActiveSessionById`、`revokeUserSessions`、`purgeDeletedUserSessions` 不再接收 `headers` 参数（认证与越权治理完全由上层 `runtime.protect` 与 `verifyTargetUserGovernable` 负责）。
   - **创建 User（`users` 模块）**：在单一 `authzService.withTransaction` 事务内完成 `sys_users` 插入（含 `password_hash` 与加密手机号）及 `sys_user_roles` 绑定，彻底移除后置更新与手动补偿删除；`seed` 初始化脚本同样直接创建 `sys_users` 并绑定 `super_admin`，不再启动虚拟认证引擎。
-  - **停用 User（`banUser`）**：在单事务内更新 `sys_users.banned = true` 与 `ban_reason`，同时通过单条 `DELETE FROM sys_sessions WHERE user_id = $1 OR impersonated_by = $1 RETURNING id, user_id, impersonated_by` 原子销毁其自有会话与发起的模拟会话；提交后广播 SSE `session.revoked`。
+  - **停用 User（`banUser`）**：在单事务内更新 `sys_users.banned = true` 与 `ban_reason`，同时通过单条 `DELETE FROM sys_sessions WHERE user_id = $1 OR impersonated_by = $1 RETURNING id, user_id, impersonated_by` 原子销毁其自有会话、指向该目标的模拟会话以及其作为操作员发起的模拟会话（被停用目标在 `sys_sessions` 中零残留）；提交后广播 SSE `session.revoked`，若存在正在模拟该目标的操作员则收到下线通知并重新登录自身账号。
   - **管理员重置密码（`setUserPassword`）**：在单事务内更新 `sys_users.password_hash` 并执行同等 `DELETE FROM sys_sessions WHERE user_id = $1 OR impersonated_by = $1 RETURNING id, user_id, impersonated_by`，提交后广播 SSE `session.revoked` 并记录审计。
   - **自助改密（`changeOwnPassword`）**：在普通 Drizzle 事务内对 `sys_users` 与当前 `sys_sessions` 行加 `FOR UPDATE` 锁，校验旧密码后更新 `password_hash`，按 `revokeOtherSessions` 在同事务内删除其他活跃自有 **Session**（保留当前 `session.id`），提交后推送 SSE。
   - **删除 User（`remove`）**：在事务内捕获待通知的活跃 `impersonationSessionIds` 后直接删除 `sys_users`（PostgreSQL 外键 `ON DELETE CASCADE` 自动在同事务内原子清理该 **User** 全部自有 **Session**、其发起的 **Impersonation** **Session** 以及未消费重置令牌）；提交后仅需做 SSE 广播，不再有任何 Redis 清理或删库兜底。
@@ -139,11 +140,11 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
   - 更新 `ApiTestHarness` 脱离 Better Auth 引擎，直接装配原生 `SessionGovernanceService` 与用户创建夹具，覆盖以下行为回归与新增不变量：
     - **凭据登录与登出**：`POST /api/auth/sign-in` 签发 `sid`（HTTPS 配置下 `__Host-sid`）`HttpOnly; SameSite=Lax; Path=/` Cookie、数据库仅存 `token_hash` 不存明文、**Login Log** 落库异常时同事务回滚新建 **Session**、未知用户与错密码统一返回 `401`、停用用户返回 `403`、限流与 CAPTCHA 中间件行为不变；`POST /api/auth/sign-out` 立即吊销并幂等清理 Cookie。
     - **纯 PostgreSQL 权威与 Session 生命周期**：验证 Redis 中彻底不存在 `ba:` 键；验证普通 **Session** 在超过 24 小时阈值时滑动续期并重发 Cookie、未超过阈值不写库、超过 30 天绝对上限自动拒绝；验证管理员停用、单退、全退与删除 **User** 均立即令旧 Cookie 返回 `401`/`403` 并收到 SSE 推送。
-    - **单 Cookie Impersonation**：验证仅签发单一会话 Cookie、模拟 **Session** 固定 1 小时不续期、不写 **Login Log**；验证操作员停用或原 **Session** 被强退时通过外键级联/原子删除立即令模拟 **Session** 失效；验证目标停用时逃生成功、原 **Session** 轮转 `token_hash` 且保持原 `session.id` 连续、旧模拟 Cookie 立即返回 `401`；验证原 **Session** 已失效时退出模拟返回 `400`。
+    - **单 Cookie Impersonation**：验证仅签发单一会话 Cookie、模拟 **Session** 固定 1 小时不续期、不写 **Login Log**；验证正常退出模拟时原 **Session** 轮转 `token_hash` 且保持原 `session.id` 连续、旧模拟 Cookie 立即返回 `401`；验证原 **Session** 已失效时退出模拟返回 `400`；验证目标 **User** 或操作员被停用、或操作员原 **Session** 被强退时，模拟 **Session** 立即彻底删除并令后续请求（含退出模拟接口）返回 `401` 且收到 SSE 下线通知，受影响操作员可凭原凭据正常重新登录。
     - **密码全链路闭环**：验证自助改密在事务异常时整体回滚、成功时保活当前 `session.id` 并踢出其他设备；验证管理员 `POST /api/users/{id}/reset-password` 同步撤销目标全部活跃 **Session** 与其发起的模拟 **Session** 并推送 SSE；验证找回密码重复申请作废旧令牌、并发提交返回 `[200, 400]`、停用用户消费重置链接被拒、消费成功后撤销全部旧会话；验证 Excel 批量导入后活跃 **User** 可正常使用 Argon2id 密码登录。
     - **过期清理任务、缓存监控与环境校验**：通过 `JobHandlerRegistry` 集成接缝执行 `cleanup-expired-auth-records` 验证 `dryRun` 与真实分批清理行为及活跃记录保留；通过缓存监控与 Redis 命名空间测试验证 `auth` 命名空间彻底移除；通过环境解析测试验证 `AUTH_SECRET`、`APP_URL` 与 `TRUSTED_ORIGINS` 校验规则。
 - **增量迁移接缝 — `packages/db` 数据库集成测试（真实 PostgreSQL Testcontainers）**：
-  - 验证从 `0000` 顺序执行至 `0013` 的完整迁移链路可重复通过，验证 `sys_users`、`sys_sessions`、`sys_password_reset_tokens` 约束、级联外键以及五级 **Data Scope** 查询在重命名后行为完全一致。
+  - 验证从 `0000` 顺序执行至 `0017` 的完整迁移链路可重复通过，验证 `sys_users`、`sys_sessions`、`sys_password_reset_tokens` 约束、级联外键以及五级 **Data Scope** 查询在重命名后行为完全一致。
 - **纯加密不变量单元接缝（轻量、毫秒级）**：
   - 针对 `sessions` 模块的纯密码与令牌派生边界，验证 Argon2id PHC 字符串格式与参数校验、常时间比对、并发信号量上限 `4` 生效，以及 `HMAC-SHA256` 域分离（`"session"` 与 `"password-reset"` 不可跨用途匹配、`AUTH_SECRET` 变更立即失效旧哈希）。
 - **跨包契约、静态守卫与端到端浏览器回归接缝**：
@@ -166,4 +167,4 @@ Related ADRs: ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-00
 ## Further Notes
 
 - 本次重构彻底消除了 ADR-0003 遗留的 Better Auth 黑盒摩擦，使 `apps/api/src/modules/sessions` 成为完全透明、单事务、零外部认证框架依赖的认证与会话治理模块，同时保留与既有 OpenAPI 认证端点和前端 `@workspace/api-client` 的平滑衔接。
-- 实施拆单时建议按垂直切片推进：先升级 Node 24 基线与完成 `packages/db` `0013` Schema/迁移；随后落地原生密码/令牌与 PostgreSQL **Session** 引擎并切换 `ApiTestHarness` 与核心认证/治理链路；接着补齐管理员重置密码撤销、定时清理任务、缓存监控与环境收口；最后清理 `better-auth` 依赖、更新文档站与架构守卫并跑通全仓门禁及 E2E。
+- 实施拆单时建议按垂直切片推进：先升级 Node 24 基线与完成 `packages/db` `0017` Schema/迁移；随后落地原生密码/令牌与 PostgreSQL **Session** 引擎并切换 `ApiTestHarness` 与核心认证/治理链路；接着补齐管理员重置密码撤销、定时清理任务、缓存监控与环境收口；最后清理 `better-auth` 依赖、更新文档站与架构守卫并跑通全仓门禁及 E2E。
