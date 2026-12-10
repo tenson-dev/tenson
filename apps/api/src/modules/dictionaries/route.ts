@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
+import { getRequestPreferences } from "../../lib/i18n";
 import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
 import { type ApiRuntime, errorResponses } from "../../lib/runtime";
 import {
@@ -193,7 +194,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
 
   router.openapi(getDictByCodeRoute, async (c) => {
     const { code } = c.req.valid("param");
-    return c.json(await service.getActiveItemsByCode(code), 200);
+    return c.json(await service.getActiveItemsByCode(code, getRequestPreferences(c).locale), 200);
   });
 
   router.openapi(refreshDictCacheRoute, async (c) => {
@@ -202,7 +203,7 @@ export function createDictionariesRoute(runtime: ApiRuntime) {
 
   router.openapi(listDictTypesRoute, async (c) => {
     const query = c.req.valid("query");
-    return c.json(await service.listTypes(query), 200);
+    return c.json(await service.listTypes(query, getRequestPreferences(c).locale), 200);
   });
 
   router.openapi(createDictTypeRoute, async (c) => {

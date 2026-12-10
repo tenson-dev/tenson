@@ -1,14 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DICT_TAG_VARIANTS } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
+import { DataTable } from "@workspace/ui/blocks/data-table";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
 import type { DictPublicItem } from "../lib/dict";
+import { DICT_LOOKUP_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
+import { DataTableDictionaryFilter } from "./data-table-dictionary-filter";
 import { DictSelect, DictTag, DictTagView } from "./dict-tag";
 
 const SAMPLE_ITEMS: DictPublicItem[] = [
   {
     label: "正常",
+    labels: { "zh-CN": "正常", "en-US": "Active", "ja-JP": "有効" },
     value: "active",
     tagVariant: DICT_TAG_VARIANTS.SUCCESS,
     sortOrder: 10,
@@ -16,12 +23,28 @@ const SAMPLE_ITEMS: DictPublicItem[] = [
   },
   {
     label: "停用",
+    labels: { "zh-CN": "停用", "en-US": "Disabled", "ja-JP": "無効" },
     value: "disabled",
     tagVariant: DICT_TAG_VARIANTS.DESTRUCTIVE,
     sortOrder: 20,
     isDefault: false,
   },
 ];
+
+const STATUS_LOOKUP_KEY = [
+  ...DICT_LOOKUP_QUERY_KEY,
+  { params: { path: { code: "sys_user_status" } } },
+] as const;
+
+function renderDictionary(children: ReactNode, queryClient: QueryClient, locale: Locale = "zh-CN") {
+  return renderToStaticMarkup(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale={locale} timeZone="UTC">
+        {children}
+      </IntlProvider>
+    </QueryClientProvider>,
+  );
+}
 
 describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
   it("translates known dictionary values into labeled semantic badges", () => {
@@ -62,57 +85,81 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     expect(loadingWithoutValue).toContain('data-loading="true"');
 
     const queryClient = new QueryClient();
-    queryClient.setQueryData(
-      [
-        "get",
-        "/api/dictionaries/by-code/{code}",
-        { params: { path: { code: "sys_user_status" } } },
-      ],
-      { code: "sys_user_status", items: SAMPLE_ITEMS },
-    );
+    queryClient.setQueryData(STATUS_LOOKUP_KEY, { code: "sys_user_status", items: SAMPLE_ITEMS });
 
     // Connected <DictTag/> renders cleanly inside QueryClientProvider with seeded cache
-    const connectedHtml = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <DictTag code="sys_user_status" value="active" />
-      </QueryClientProvider>,
+    const connectedHtml = renderDictionary(
+      <DictTag code="sys_user_status" value="active" />,
+      queryClient,
     );
     expect(connectedHtml).toContain("正常");
     expect(connectedHtml).toContain('data-variant="success"');
 
     // Empty code (disabled query) must NOT stay stuck in loading state
-    const emptyCodeHtml = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <DictTag code="" value="" />
-      </QueryClientProvider>,
-    );
+    const emptyCodeHtml = renderDictionary(<DictTag code="" value="" />, queryClient);
     expect(emptyCodeHtml).toContain("-");
     expect(emptyCodeHtml).not.toContain("加载中...");
     expect(emptyCodeHtml).not.toContain('data-loading="true"');
   });
 
+  it("projects the cached labels into the badge, select and table filter after a Locale change", async () => {
+    const queryClient = new QueryClient();
+    const cachedDictionary = { code: "sys_user_status", items: SAMPLE_ITEMS };
+    queryClient.setQueryData(STATUS_LOOKUP_KEY, cachedDictionary);
+
+    for (const [locale, expected] of [
+      ["zh-CN", "正常"],
+      ["en-US", "Active"],
+      ["ja-JP", "有効"],
+    ] as const) {
+      expect(
+        renderDictionary(<DictTag code="sys_user_status" value="active" />, queryClient, locale),
+      ).toContain(expected);
+      expect(
+        renderDictionary(
+          <DictSelect code="sys_user_status" onChange={() => {}} value="active" />,
+          queryClient,
+          locale,
+        ),
+      ).toContain(expected);
+      expect(
+        renderDictionary(
+          <DataTable
+            columns={[{ accessorKey: "status" }]}
+            data={[{ status: "active" }]}
+            defaultColumnFilters={[{ id: "status", value: "active" }]}
+            toolbar={
+              <DataTableDictionaryFilter code="sys_user_status" columnId="status" title="Status" />
+            }
+          />,
+          queryClient,
+          locale,
+        ),
+      ).toContain(expected);
+    }
+
+    await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.locale);
+    expect(queryClient.getQueryData(STATUS_LOOKUP_KEY)).toBe(cachedDictionary);
+    expect(queryClient.getQueryState(STATUS_LOOKUP_KEY)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryCache().findAll({ queryKey: DICT_LOOKUP_QUERY_KEY })).toHaveLength(
+      1,
+    );
+  });
+
   it("renders <DictSelect/> using @workspace/ui Select and preserves unknown, known, and all-option labels", () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(
-      [
-        "get",
-        "/api/dictionaries/by-code/{code}",
-        { params: { path: { code: "sys_user_status" } } },
-      ],
-      { code: "sys_user_status", items: SAMPLE_ITEMS },
-    );
+    queryClient.setQueryData(STATUS_LOOKUP_KEY, { code: "sys_user_status", items: SAMPLE_ITEMS });
 
-    const unknownHtml = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <DictSelect
-          allLabel="全部状态"
-          ariaLabel="状态筛选"
-          code="sys_user_status"
-          includeAll
-          onChange={() => {}}
-          value="archived"
-        />
-      </QueryClientProvider>,
+    const unknownHtml = renderDictionary(
+      <DictSelect
+        allLabel="全部状态"
+        ariaLabel="状态筛选"
+        code="sys_user_status"
+        includeAll
+        onChange={() => {}}
+        value="archived"
+      />,
+      queryClient,
     );
 
     expect(unknownHtml).toContain('aria-label="状态筛选"');
@@ -120,29 +167,27 @@ describe("<DictTag/> & <DictTagView/> dictionary translation rendering", () => {
     expect(unknownHtml).toContain("archived");
     expect(unknownHtml).not.toContain("<select");
 
-    const knownHtml = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <DictSelect
-          allLabel="全部状态"
-          code="sys_user_status"
-          includeAll
-          onChange={() => {}}
-          value="active"
-        />
-      </QueryClientProvider>,
+    const knownHtml = renderDictionary(
+      <DictSelect
+        allLabel="全部状态"
+        code="sys_user_status"
+        includeAll
+        onChange={() => {}}
+        value="active"
+      />,
+      queryClient,
     );
     expect(knownHtml).toContain("正常");
 
-    const allHtml = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <DictSelect
-          allLabel="全部状态"
-          code="sys_user_status"
-          includeAll
-          onChange={() => {}}
-          value=""
-        />
-      </QueryClientProvider>,
+    const allHtml = renderDictionary(
+      <DictSelect
+        allLabel="全部状态"
+        code="sys_user_status"
+        includeAll
+        onChange={() => {}}
+        value=""
+      />,
+      queryClient,
     );
     expect(allHtml).toContain("全部状态");
   });

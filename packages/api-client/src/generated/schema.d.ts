@@ -6147,6 +6147,11 @@ export interface components {
         };
         DictPublicItem: {
             label: string;
+            labels: {
+                "zh-CN": string;
+                "en-US": string;
+                "ja-JP": string;
+            };
             value: string;
             /** @enum {string} */
             tagVariant: "default" | "secondary" | "success" | "warning" | "destructive" | "info";
@@ -6166,12 +6171,17 @@ export interface components {
             id: number;
             code: string;
             name: string;
+            translations: components["schemas"]["DictionaryTranslations"];
             /** @enum {string} */
             status: "active" | "disabled";
             remark: string | null;
             itemCount: number;
             createdAt: string;
             updatedAt: string;
+        };
+        DictionaryTranslations: {
+            "en-US"?: string;
+            "ja-JP"?: string;
         };
         CreateDictTypeRequest: {
             code: string;
@@ -6181,12 +6191,14 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         UpdateDictTypeRequest: {
             name?: string;
             /** @enum {string} */
             status?: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         DeleteDictEntityResponse: {
@@ -6201,6 +6213,7 @@ export interface components {
             id: number;
             dictTypeId: number;
             label: string;
+            translations: components["schemas"]["DictionaryTranslations"];
             value: string;
             /** @enum {string} */
             tagVariant: "default" | "secondary" | "success" | "warning" | "destructive" | "info";
@@ -6229,6 +6242,7 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         UpdateDictItemRequest: {
@@ -6240,6 +6254,7 @@ export interface components {
             isDefault?: boolean;
             /** @enum {string} */
             status?: "active" | "disabled";
+            translations?: components["schemas"]["DictionaryTranslations"];
             remark?: string | null;
         };
         SystemConfigValueResponse: {

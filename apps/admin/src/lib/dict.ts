@@ -1,13 +1,25 @@
 import type { ApiComponents } from "@workspace/api-client";
+import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
 import { useMemo } from "react";
+import { useLocale } from "use-intl";
 
 import { $api } from "./api";
 
 export type DictPublicItem = ApiComponents["schemas"]["DictPublicItem"];
+type DictionaryTranslations = ApiComponents["schemas"]["DictionaryTranslations"];
+
+export function getDictionaryText(
+  defaultText: string,
+  translations: DictionaryTranslations,
+  locale: Locale,
+): string {
+  return locale === DEFAULT_LOCALE ? defaultText : translations[locale]?.trim() || defaultText;
+}
 
 const EMPTY_ITEMS: DictPublicItem[] = [];
 
 export function useDict(code: string) {
+  const locale = useLocale();
   const normalizedCode = code.trim().toLowerCase();
   const query = $api.useQuery(
     "get",
@@ -21,15 +33,12 @@ export function useDict(code: string) {
     },
   );
 
-  const items = query.data?.items ?? EMPTY_ITEMS;
-
-  const map = useMemo(() => {
-    const lookup = new Map<string, DictPublicItem>();
-    for (const item of items) {
-      lookup.set(item.value, item);
-    }
-    return lookup;
-  }, [items]);
+  const cachedItems = query.data?.items ?? EMPTY_ITEMS;
+  // Every label is already in the lookup cache, so Locale changes only project local data.
+  const { items, map } = useMemo(() => {
+    const items = cachedItems.map((item) => ({ ...item, label: item.labels[locale] }));
+    return { items, map: new Map(items.map((item) => [item.value, item])) };
+  }, [cachedItems, locale]);
 
   return {
     items,

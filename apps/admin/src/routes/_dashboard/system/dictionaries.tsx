@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table";
 import { useState } from "react";
+import { useLocale } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -29,6 +30,7 @@ import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
+import { getDictionaryText } from "../../../lib/dict";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
@@ -52,6 +54,7 @@ export const Route = createFileRoute("/_dashboard/system/dictionaries")({
 });
 
 function DictionariesPage() {
+  const locale = useLocale();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const keyword = search.keyword ?? "";
@@ -197,7 +200,9 @@ function DictionariesPage() {
                       type="button"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <div className="truncate text-sm font-medium">{dict.name}</div>
+                        <div className="truncate text-sm font-medium">
+                          {getDictionaryText(dict.name, dict.translations, locale)}
+                        </div>
                         <code className="block truncate text-[11px] text-muted-foreground">
                           {dict.code}
                         </code>
@@ -249,7 +254,9 @@ function DictionariesPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-base font-semibold">{selectedType.name}</h2>
+                    <h2 className="text-base font-semibold">
+                      {getDictionaryText(selectedType.name, selectedType.translations, locale)}
+                    </h2>
                     <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                       {selectedType.code}
                     </code>
@@ -319,7 +326,9 @@ function DictionariesPage() {
                       dictItems.map((item) => (
                         <TableRow key={item.id}>
                           <TableCell className="px-3.5 py-2.5">
-                            <DictBadge variant={item.tagVariant}>{item.label}</DictBadge>
+                            <DictBadge variant={item.tagVariant}>
+                              {getDictionaryText(item.label, item.translations, locale)}
+                            </DictBadge>
                           </TableCell>
                           <TableCell className="px-3.5 py-2.5 font-mono text-xs text-muted-foreground">
                             {item.value}
@@ -405,8 +414,8 @@ function DictionariesPage() {
         controller={deleteConfirm}
         description={(target) =>
           target.kind === "type"
-            ? `确认删除字典「${target.target.name}」吗？若该字典下仍包含字典项，操作将被拒绝。`
-            : `确认删除字典项「${target.target.label}（${target.target.value}）」吗？删除后对应缓存将立即失效。`
+            ? `确认删除字典「${getDictionaryText(target.target.name, target.target.translations, locale)}」吗？若该字典下仍包含字典项，操作将被拒绝。`
+            : `确认删除字典项「${getDictionaryText(target.target.label, target.target.translations, locale)}（${target.target.value}）」吗？删除后对应缓存将立即失效。`
         }
         onConfirm={(target, run) => {
           if (target.kind === "type") {
@@ -436,7 +445,7 @@ function DictionariesPage() {
               }),
             {
               fallbackError: "删除字典项失败",
-              successMessage: `已删除字典项「${target.target.label}」`,
+              successMessage: `已删除字典项「${getDictionaryText(target.target.label, target.target.translations, locale)}」`,
               invalidateKeys: INVALIDATE_SCOPES.dictionaryItems,
             },
           );
