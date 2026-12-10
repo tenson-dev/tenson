@@ -45,14 +45,9 @@ const WORKSPACE_LAYERS: readonly WorkspacePlane[] = [
     role: "企业级后台工作台",
     boundary: "同源 /api 代理 → apps/api",
     stack: "TanStack Start · React 19 · shadcn/ui",
-    detail: "通过同源 /api 代理访问后端，基于静态生成的 @workspace/api-client 进行端到端类型校验。",
-    trace: "BROWSER → SAME_ORIGIN /api PROXY → apps/api (:3001) · ZERO DIRECT DB IMPORTS",
-    activePackages: [
-      "@workspace/shared",
-      "@workspace/auth",
-      "@workspace/api-client",
-      "@workspace/ui",
-    ],
+    detail: "登录、登出和业务请求通过静态生成的 @workspace/api-client 访问同源 Hono OpenAPI。",
+    trace: "BROWSER → @workspace/api-client → SAME_ORIGIN /api PROXY → HONO OPENAPI",
+    activePackages: ["@workspace/shared", "@workspace/api-client", "@workspace/ui"],
     activeInfra: [],
     href: localAdminUrl,
   },
@@ -62,12 +57,12 @@ const WORKSPACE_LAYERS: readonly WorkspacePlane[] = [
     name: "apps/api",
     port: ":3001",
     role: "独立业务与认证服务",
-    boundary: "唯一安全边界与数据入口",
+    boundary: "Hono OpenAPI 认证与业务入口",
     stack: "Hono · Zod OpenAPI · Better Auth · Drizzle",
     detail:
-      "唯一安全边界，负责 Session 校验、RBAC 鉴权、Data Scope 行级过滤与 Scalar /reference 文档。",
-    trace: "SESSION_COOKIE → REDIS_STORE → RBAC_SNAPSHOT → buildDataScopeFilter() → PG17/S3",
-    activePackages: ["@workspace/shared", "@workspace/db", "@workspace/auth"],
+      "Hono 处理认证请求，Better Auth 在 API 内部管理会话。业务路由执行 RBAC 与 Data Scope 检查。",
+    trace: "HONO OPENAPI → SESSION COOKIE + REDIS → AUTHORIZATION SNAPSHOT → DATA SCOPE",
+    activePackages: ["@workspace/shared", "@workspace/db"],
     activeInfra: ["PostgreSQL 17 + ltree", "Redis 7", "RustFS / S3", "BullMQ", "OpenTelemetry"],
     href: localApiReferenceUrl,
   },
@@ -81,10 +76,6 @@ const SHARED_PACKAGES = [
   {
     name: "@workspace/db",
     summary: "Drizzle Schema、ltree 组织树、AES-256-GCM 加密/盲索引与 Data Scope",
-  },
-  {
-    name: "@workspace/auth",
-    summary: "严格拆分的 ./server 认证工厂与 ./client 浏览器客户端",
   },
   {
     name: "@workspace/api-client",
@@ -173,18 +164,8 @@ export function InteractiveTopology() {
             return (
               <div
                 key={app.name}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isSelected}
                 onMouseMove={updateSpotlightCoords}
-                onClick={() => setActivePlane(isSelected ? "all" : app.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setActivePlane(isSelected ? "all" : app.id);
-                  }
-                }}
-                className={`geek-spotlight bg-fd-card relative flex cursor-pointer flex-col justify-between p-6 text-left transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-[#369DAD] ${
+                className={`geek-spotlight bg-fd-card relative flex flex-col justify-between p-6 text-left transition-all duration-200 ${
                   isSelected
                     ? "bg-fd-accent/55"
                     : isDimmed
@@ -192,6 +173,13 @@ export function InteractiveTopology() {
                       : "hover:bg-fd-accent/30"
                 }`}
               >
+                <button
+                  type="button"
+                  aria-label={`高亮 ${app.name} 的依赖链路`}
+                  aria-pressed={isSelected}
+                  onClick={() => setActivePlane(isSelected ? "all" : app.id)}
+                  className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#369DAD]"
+                />
                 <span
                   aria-hidden="true"
                   className={`absolute inset-x-0 top-0 h-0.5 bg-[#369DAD] transition-transform duration-200 ${
@@ -230,8 +218,7 @@ export function InteractiveTopology() {
                       href={app.href}
                       target="_blank"
                       rel="noreferrer"
-                      onClick={(event) => event.stopPropagation()}
-                      className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-[#369DAD] hover:underline"
+                      className="relative z-20 inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-[#369DAD] hover:underline"
                     >
                       OPEN
                       <ExternalLink className="size-3" aria-hidden="true" />
@@ -287,7 +274,7 @@ export function InteractiveTopology() {
           </svg>
         </div>
 
-        {/* 5 Shared Packages Hairline Grid */}
+        {/* Shared packages */}
         <div className="border-fd-border/80 bg-fd-muted/30 flex items-center justify-between border-b px-6 py-2.5 md:px-8">
           <div className="text-fd-foreground inline-flex items-center gap-2 font-mono text-[11px] font-semibold">
             <Boxes className="size-3.5 text-[#369DAD]" aria-hidden="true" />
@@ -300,7 +287,7 @@ export function InteractiveTopology() {
           </span>
         </div>
 
-        <div className="bg-fd-border/80 grid gap-px sm:grid-cols-2 lg:grid-cols-5">
+        <div className="bg-fd-border/80 grid gap-px sm:grid-cols-2 lg:grid-cols-4">
           {SHARED_PACKAGES.map((pkg) => {
             const highlighted = isPackageHighlighted(pkg.name);
             return (

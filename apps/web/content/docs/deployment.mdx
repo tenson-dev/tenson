@@ -65,8 +65,8 @@ server {
 
 仓库提供经由 `turbo prune --docker` 裁剪依赖后的最小化多阶段生产 Dockerfile：
 
-- **`docker/api.Dockerfile`**：裁剪并构建 `@workspace/shared`、`@workspace/db`、`@workspace/auth` 与 `apps/api`；运行期仅保留 `--prod` 依赖与编译产物（含 SourceMap 与 SQL 迁移目录），以非 root 用户（UID `1001`）启动，内置 `/api/health` `HEALTHCHECK`。
-- **`docker/admin.Dockerfile`**：裁剪并构建 `apps/admin` SSR 与客户端静态产物，剥离隐藏 `.map` 文件，以非 root 用户运行独立 Node SSR 运行时（`apps/admin/server.mjs`），内置 `/healthz` `HEALTHCHECK` 与 `SIGTERM` 优雅退出。
+- **`docker/api.Dockerfile`** 裁剪并构建 `@workspace/shared`、`@workspace/db` 与 `apps/api`。Better Auth 随 API 安装。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/api/health` 探针。
+- **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@workspace/shared`、`@workspace/api-client` 与 `@workspace/ui`，构建 SSR 和客户端静态产物并剥离隐藏的 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
@@ -87,6 +87,8 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 1. **内网数据隔离**：生产命令显式省略 `docker-compose.override.yml`，使 PostgreSQL 17、Redis 7 与 RustFS 仅暴露在内部 Docker 网络中，不对外开放端口。
 2. **边缘反代与自动 TLS**：`caddy` 监听 `80` / `443`，当设置 `APP_DOMAIN=admin.example.com` 时自动签发 HTTPS 证书；`/api/events/stream*` 关闭响应缓冲（`flush_interval -1`）支持 SSE，`/api/*`、`/doc`、`/reference*` 转发至 `api:3001`（健康探针 `/api/health`），其余路径转发至 `admin:3000`（健康探针 `/healthz`）。
 3. **必填生产环境变量**：启动前务必在 `.env` 或密钥管理系统中显式提供 `BETTER_AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`（生产环境与密钥轮换期必填，禁止使用 `.env.example` 占位值；密钥轮换时同步配置 `FIELD_ENCRYPTION_KEY_VERSION` 与 `FIELD_ENCRYPTION_LEGACY_KEYS`）、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`BETTER_AUTH_URL`、`APP_DOMAIN` 以及数据库/Redis 密码；可按需配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 与 `SENTRY_DSN`。
+
+后台认证经 Caddy 的同源 API 代理转发。使用 `APP_URL` 和 `BETTER_AUTH_URL` 配置认证请求的可信来源，按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 
 校验、执行发版前迁移并启动生产编排：
 

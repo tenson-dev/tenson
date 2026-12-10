@@ -1,0 +1,20 @@
+import { pageSchema } from "fumadocs-core/source/schema";
+import { defineDocs } from "fumadocs-mdx/macro";
+import { z } from "zod";
+
+const docStatusSchema = z.enum(["new", "updated", "beta", "deprecated"]);
+export type DocStatus = z.infer<typeof docStatusSchema>;
+
+export const docs = defineDocs({
+  dir: "content/docs",
+  docs: {
+    async: true,
+    schema: pageSchema.extend({
+      slug: z.string().optional(),
+      status: docStatusSchema.optional(),
+    }),
+    postprocess: {
+      includeProcessedMarkdown: true,
+    },
+  },
+});
