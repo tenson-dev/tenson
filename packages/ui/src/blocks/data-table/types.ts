@@ -25,6 +25,18 @@ import type { DataTableLabels, DataTableLocale } from "./labels";
 
 export type DataTableDensity = "compact" | "default" | "comfortable";
 
+export interface DataTableViewState {
+  density: DataTableDensity;
+  columnVisibility: ColumnVisibilityState;
+  columnOrder: ColumnOrderState;
+  columnSizing: ColumnSizingState;
+}
+
+export interface DataTableViewCommit {
+  type: "change" | "reset";
+  state: DataTableViewState;
+}
+
 export interface DataTableOwnProps<TData extends RowData = RowData> {
   /**
    * TanStack Table v9 column definitions (recommended via `createDataTableColumnHelper<TData>()`).
@@ -50,14 +62,14 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
    * Custom predicate deciding whether a row can be expanded (defaults to `true` when `renderSubComponent` is provided, or `row.subRows.length > 0`).
    */
   getRowCanExpand?: (row: DataTableRow<TData>) => boolean;
-  /**
-   * Row density preset controlling vertical cell padding and font rhythm.
-   * @default "default"
-   */
-  density?: DataTableDensity;
-  defaultDensity?: DataTableDensity;
-  onDensityChange?: (density: DataTableDensity) => void;
-  onResetView?: () => void;
+  /** Controlled view for the internally managed table. */
+  viewState?: DataTableViewState;
+  /** Initial and reset values for density, visibility, order and column widths. */
+  defaultViewState?: Partial<DataTableViewState>;
+  /** Receives the aligned view immediately, including intermediate resize widths. */
+  onViewStateChange?: (state: DataTableViewState) => void;
+  /** Receives user changes when stable, after dragging ends. Restoring a value does not commit it. */
+  onViewStateCommit?: (change: DataTableViewCommit) => void;
   /**
    * Applies alternating subtle background striping to body rows.
    * @default false
@@ -184,16 +196,6 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
   defaultGlobalFilter?: string;
   /** Callback fired when global filter changes. */
   onGlobalFilterChange?: OnChangeFn<string>;
-  /** Controlled column visibility state. */
-  columnVisibility?: ColumnVisibilityState;
-  /** Controlled order of leaf column IDs. */
-  columnOrder?: ColumnOrderState;
-  /** Initial uncontrolled column visibility state. */
-  defaultColumnVisibility?: ColumnVisibilityState;
-  defaultColumnOrder?: ColumnOrderState;
-  /** Callback fired when column visibility changes. */
-  onColumnVisibilityChange?: OnChangeFn<ColumnVisibilityState>;
-  onColumnOrderChange?: OnChangeFn<ColumnOrderState>;
   /** Controlled row selection state (`Record<string, true>`). */
   rowSelection?: RowSelectionState;
   /** Initial uncontrolled row selection state. */
@@ -218,12 +220,6 @@ export interface DataTableOwnProps<TData extends RowData = RowData> {
   defaultColumnPinning?: ColumnPinningState;
   /** Callback fired when column pinning changes. */
   onColumnPinningChange?: OnChangeFn<ColumnPinningState>;
-  /** Controlled column sizing state (`Record<string, number>`). */
-  columnSizing?: ColumnSizingState;
-  /** Initial uncontrolled column sizing state. */
-  defaultColumnSizing?: ColumnSizingState;
-  /** Callback fired when column sizing changes. */
-  onColumnSizingChange?: OnChangeFn<ColumnSizingState>;
   /**
    * Enables `@tanstack/react-virtual` v3 row virtualization for large datasets (10,000+ rows).
    * @default false

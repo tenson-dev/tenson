@@ -1,8 +1,5 @@
-import { useMatch, useRouter } from "@tanstack/react-router";
-import { functionalUpdate } from "@tanstack/react-table";
 import {
   type ColumnPinningState,
-  DataTable,
   type DataTableColumnDefList,
   DataTableContent,
   type DataTableDensity,
@@ -11,24 +8,14 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
 } from "@workspace/ui/blocks/data-table";
-import { useUiLocale } from "@workspace/ui/lib/locale";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
-import type { DashboardSession } from "../lib/auth-bootstrap";
 import type { TableSearchTableState } from "../lib/table-search";
-import {
-  getTableViewPreferenceStorageKey,
-  TABLE_VIEW_COLUMN_SIZING_DEFAULTS,
-} from "../lib/table-view-preferences";
-import {
-  PersistTableViewPreferences,
-  useTableViewPreferences,
-} from "../lib/use-table-view-preferences";
+import { AdminDataTable } from "./admin-data-table";
 import { QueryErrorAlert } from "./query-error-alert";
 
 const EMPTY_ROWS: never[] = [];
-const TABLE_OPTIONS = { defaultColumn: TABLE_VIEW_COLUMN_SIZING_DEFAULTS };
 
 export interface AdminPageProps {
   title: ReactNode;
@@ -89,42 +76,7 @@ export interface ServerDataTableProps<TData extends object> {
  * - Mandatory `<QueryErrorAlert>` rendering on query failure
  * - Strict `manualFiltering`, `manualPagination`, `manualSorting`, and `enableMultiSort={false}`
  */
-export function ServerDataTable<TData extends object>(props: ServerDataTableProps<TData>) {
-  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
-  return router ? <RoutedServerDataTable {...props} /> : renderTableForScope(props, "/");
-}
-
-function RoutedServerDataTable<TData extends object>(props: ServerDataTableProps<TData>) {
-  const pathname = useMatch({
-    strict: false,
-    select: (match) => match.pathname,
-  });
-  const session = useMatch({
-    from: "/_dashboard",
-    select: (match) => match.context.session,
-    shouldThrow: false,
-  });
-  return renderTableForScope(props, pathname, session);
-}
-
-function renderTableForScope<TData extends object>(
-  props: ServerDataTableProps<TData>,
-  pathname: string,
-  session?: DashboardSession,
-) {
-  const tableKey = props.preferenceKey ?? pathname;
-  const storageKey = getTableViewPreferenceStorageKey(tableKey, session, props.persistPreferences);
-  // Discard the previous view before reading another User, table, or Impersonation scope.
-  const scopeKey = JSON.stringify([
-    storageKey,
-    tableKey,
-    session?.userId,
-    session?.impersonatedBy != null ? session.sessionId : null,
-  ]);
-  return <ServerDataTableView {...props} key={scopeKey} storageKey={storageKey} />;
-}
-
-function ServerDataTableView<TData extends object>({
+export function ServerDataTable<TData extends object>({
   columns,
   data,
   total,
@@ -135,8 +87,9 @@ function ServerDataTableView<TData extends object>({
   tableState,
   getRowId,
   defaultColumnPinning,
-  defaultDensity = "default",
-  storageKey,
+  defaultDensity,
+  persistPreferences,
+  preferenceKey,
   enableColumnResizing = true,
   enableSorting = true,
   toolbar,
@@ -147,29 +100,17 @@ function ServerDataTableView<TData extends object>({
   showViewOptions = true,
   pageSizeOptions,
   className,
-}: ServerDataTableProps<TData> & { storageKey: string | null }) {
-  const locale = useUiLocale();
-  const rows = (data ?? EMPTY_ROWS) as TData[];
-  const { preferences, resetPreferences, state, updatePreferences } = useTableViewPreferences(
-    storageKey,
-    columns,
-    defaultDensity,
-  );
-
+}: ServerDataTableProps<TData>) {
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
       {isError ? <QueryErrorAlert message={errorMessage} onRetry={onRetry} /> : null}
 
-      <DataTable
-        locale={locale}
-        columnOrder={preferences.columnOrder}
-        columnSizing={preferences.columnSizing}
-        columnVisibility={preferences.columnVisibility}
+      <AdminDataTable
+        {...tableState}
         columns={columns}
-        data={rows}
+        data={data ?? EMPTY_ROWS}
         defaultColumnPinning={defaultColumnPinning}
-        defaultDensity={defaultDensity}
-        density={preferences.density}
+        defaultViewState={defaultDensity && { density: defaultDensity }}
         enableColumnResizing={enableColumnResizing}
         enableMultiSort={false}
         enablePagination
@@ -179,45 +120,10 @@ function ServerDataTableView<TData extends object>({
         manualFiltering
         manualPagination
         manualSorting
-        onColumnOrderChange={(updater) => {
-          updatePreferences((current) => ({
-            ...current,
-            columnOrder: functionalUpdate(updater, current.columnOrder),
-          }));
-        }}
-        onColumnSizingChange={(updater) => {
-          updatePreferences((current) => ({
-            ...current,
-            // A far-left drag may round to zero before TanStack applies the column minimum.
-            columnSizing: Object.fromEntries(
-              Object.entries(functionalUpdate(updater, current.columnSizing)).map(([id, width]) => [
-                id,
-                Math.max(0.01, width),
-              ]),
-            ),
-          }));
-        }}
-        onColumnVisibilityChange={(updater) => {
-          updatePreferences((current) => ({
-            ...current,
-            columnVisibility: functionalUpdate(updater, current.columnVisibility),
-          }));
-        }}
-        onDensityChange={(density) => {
-          updatePreferences((current) => ({ ...current, density }));
-        }}
-        onResetView={resetPreferences}
+        persistPreferences={persistPreferences}
+        preferenceKey={preferenceKey}
         rowCount={total ?? 0}
-        tableOptions={TABLE_OPTIONS}
-        {...tableState}
       >
-        {storageKey === null ? null : (
-          <PersistTableViewPreferences
-            preferences={preferences}
-            state={state}
-            storageKey={storageKey}
-          />
-        )}
         <DataTableToolbar>
           {toolbar ?? (
             <>
@@ -240,7 +146,7 @@ function ServerDataTableView<TData extends object>({
 
         <DataTableContent />
         <DataTablePagination pageSizeOptions={pageSizeOptions} />
-      </DataTable>
+      </AdminDataTable>
     </div>
   );
 }

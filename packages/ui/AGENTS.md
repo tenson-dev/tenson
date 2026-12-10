@@ -21,8 +21,8 @@
 - **槽位属性覆写与函数式 `className`**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的受管 DOM 属性（如 `aria-controls`），覆写原生属性时统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`）；封装支持 `(state) => string` 的槽位时统一用 `mergePartClassName`（`src/lib/merge-part-class-name.ts`），不将函数式 `className` 直接传给 `cn(...)`。
 - **SSR Hydration 与查表安全**：不在组件渲染期读取当前时间（`new Date()` / `getCurrentDateTime()` 延迟至打开弹层等事件中采样，参考 `datetime-picker.tsx`）；动态映射查表统一使用 `Object.hasOwn(...)` 替代 `key in map`（参考 `dict-badge.tsx`）。
 - `RichTextEditor` 默认不注册 `SafeImage` / `Video` 扩展（仅在调用方显式传入 `image` / `video` 配置时启用，且 `data:video/` 限定白名单 MIME），默认 Schema 与 `@workspace/shared` 公告白名单一致。
-- `DataTable` 采用 TanStack Table v9 部分受控状态，仅为显式受控的列显隐、列顺序、列宽、列固定等状态传 `state`，未受控的 TanStack 状态由内核 store 驱动。列顺序的接口为 `columnOrder` / `defaultColumnOrder` / `onColumnOrderChange`，行密度的接口为 `density` / `defaultDensity` / `onDensityChange`。
-- `DataTableViewOptions` 提供视图设置入口。通过 `onResetView` 接收重置通知，复用组件内的默认视图恢复行为。浏览器存储、页面路由与身份由调用方处理。
+- `DataTable` 通过 `viewState`、`defaultViewState`、`onViewStateChange` 统一处理密度、列显隐、列序与列宽。组件按当前叶列对齐视图，保留工具列锚点和至少一列可见数据列。分页、筛选、勾选与展开继续独立受控。
+- 持久化适配器通过 `onViewStateCommit` 接收稳定的视图快照和重置通知。拖拽期间 `onViewStateChange` 可提供即时宽度，松手后提交。视图选项和拖拽使用同一列宽上下限，浏览器存储、页面路由与身份归调用方。
 - **组件 Locale**：原语继承页面 Locale，支持显式 `locale` 和 `labels`。宿主在 SSR 时通过 `UiLocaleProvider` 传入与 `<html lang>` 相同的值，保证首帧与浏览器一致。组件词条由 UI 包维护。
 - **日期控件封装**：日历与日期选择统一基于 `@ui-sdk/react/calendar`、`@ui-sdk/react/date-input`、`@ui-sdk/react/date-picker`。
 

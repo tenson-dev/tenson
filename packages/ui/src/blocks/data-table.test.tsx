@@ -3,9 +3,17 @@ import {
   DataTable,
   type DataTableColumnDefList,
   DataTableContent,
+  type DataTableViewState,
 } from "@workspace/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+
+const defaultView: DataTableViewState = {
+  density: "default",
+  columnOrder: [],
+  columnSizing: {},
+  columnVisibility: {},
+};
 
 describe("<DataTable/> actions and view settings SSR contracts", () => {
   it("renders createActionsColumn emptyContent when a row has no visible actions", () => {
@@ -70,10 +78,9 @@ describe("<DataTable/> actions and view settings SSR contracts", () => {
     const html = renderToStaticMarkup(
       <DataTable
         columns={[{ accessorKey: "name" }, { accessorKey: "email" }]}
-        columnVisibility={{ email: false }}
         data={[{ email: "private@example.test", name: "样例" }]}
-        defaultDensity="compact"
-        density="comfortable"
+        defaultViewState={{ density: "compact" }}
+        viewState={{ ...defaultView, density: "comfortable", columnVisibility: { email: false } }}
         showViewOptions
       />,
     );
@@ -91,8 +98,12 @@ describe("<DataTable/> actions and view settings SSR contracts", () => {
       enableColumnResizing: true,
       showViewOptions: true,
     };
-    const customized = renderToStaticMarkup(<DataTable {...props} columnSizing={{ name: 280 }} />);
-    const defaults = renderToStaticMarkup(<DataTable {...props} columnSizing={{ name: 160 }} />);
+    const customized = renderToStaticMarkup(
+      <DataTable {...props} viewState={{ ...defaultView, columnSizing: { name: 280 } }} />,
+    );
+    const defaults = renderToStaticMarkup(
+      <DataTable {...props} viewState={{ ...defaultView, columnSizing: { name: 160 } }} />,
+    );
 
     expect(customized).toContain("data-customized");
     expect(defaults).not.toContain("data-customized");
@@ -105,7 +116,7 @@ describe("<DataTable/> actions and view settings SSR contracts", () => {
           { accessorKey: "name", header: "名称" },
           createActionsColumn({ actions: [], enableHiding: true }),
         ]}
-        columnVisibility={{ actions: false }}
+        viewState={{ ...defaultView, columnVisibility: { actions: false } }}
         data={[{ name: "样例" }]}
         showViewOptions
       />,
@@ -126,12 +137,12 @@ describe("<DataTable/> column order SSR contract", () => {
   ] satisfies DataTableColumnDefList<typeof row>;
   const columnOrder = ["select", "email", "displayName", "actions"];
 
-  it.each(["columnOrder", "defaultColumnOrder"] as const)(
+  it.each(["viewState", "defaultViewState"] as const)(
     "renders ordered header and body cells with %s",
     (property) => {
       const html = renderToStaticMarkup(
         <DataTable
-          {...{ [property]: columnOrder }}
+          {...{ [property]: { ...defaultView, columnOrder } }}
           columns={columns}
           data={[row]}
           defaultColumnPinning={{ start: ["select"], end: ["actions"] }}
@@ -142,7 +153,7 @@ describe("<DataTable/> column order SSR contract", () => {
       const [header, body] = html.split("</thead>");
       expect(header).toMatch(/选择列.*邮箱列.*姓名列.*操作列/);
       expect(body).toMatch(/选择按钮.*order@example\.test.*测试用户.*操作按钮/);
-      if (property === "columnOrder") {
+      if (property === "viewState") {
         expect(html).toContain("data-customized");
       } else {
         expect(html).not.toContain("data-customized");
@@ -153,12 +164,44 @@ describe("<DataTable/> column order SSR contract", () => {
   it("does not mark an explicit definition-order state as customized", () => {
     const html = renderToStaticMarkup(
       <DataTable
-        columnOrder={["select", "displayName", "email", "actions"]}
+        viewState={{ ...defaultView, columnOrder: ["select", "displayName", "email", "actions"] }}
         columns={columns}
         data={[row]}
         showViewOptions
       />,
     );
     expect(html).not.toContain("data-customized");
+  });
+});
+
+describe("DataTable view snapshots", () => {
+  it("aligns saved leaf IDs, keeps tools anchored, and bounds widths before rendering", () => {
+    const row = { name: "Alpha", profile: { email: "beta@example.test" }, added: "Gamma" };
+    const columns: DataTableColumnDefList<typeof row> = [
+      { accessorKey: "name", minSize: 64, maxSize: 300 },
+      { accessorKey: "added" },
+      { header: "Profile", columns: [{ accessorKey: "profile.email", maxSize: 280 }] },
+      createActionsColumn({ actions: [], emptyContent: "Action" }),
+    ];
+    const html = renderToStaticMarkup(
+      <DataTable
+        columns={columns}
+        data={[row]}
+        enableColumnResizing
+        viewState={{
+          density: "compact",
+          columnVisibility: { name: false, added: false, profile_email: false, actions: false },
+          columnOrder: ["actions", "profile_email", "removed", "name", "profile_email"],
+          columnSizing: { name: 0, profile_email: 600, removed: 900 },
+        }}
+      />,
+    );
+
+    expect(html).toContain('data-density="compact"');
+    expect(html).toContain("--data-table-column-name-width:64");
+    expect(html).toContain("--data-table-column-profile_5f_email-width:280");
+    expect(html.indexOf("beta@example.test")).toBeLessThan(html.indexOf("Alpha"));
+    expect(html.indexOf("Alpha")).toBeLessThan(html.indexOf("Gamma"));
+    expect(html.indexOf("Gamma")).toBeLessThan(html.indexOf("Action"));
   });
 });

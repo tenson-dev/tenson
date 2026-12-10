@@ -3,10 +3,7 @@
 import { makeStateUpdater, useTable } from "@tanstack/react-table";
 import type {
   ColumnFiltersState,
-  ColumnOrderState,
   ColumnPinningState,
-  ColumnSizingState,
-  ColumnVisibilityState,
   ExpandedState,
   OnChangeFn,
   PaginationState,
@@ -33,7 +30,8 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
 } from "./data-table/toolbar";
-import type { DataTableDensity, DataTableProps } from "./data-table/types";
+import type { DataTableDensity, DataTableProps, DataTableViewState } from "./data-table/types";
+import { useDataTableViewState } from "./data-table/view-state";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_PAGE_SIZE_OPTIONS: readonly number[] = [10, 20, 50, 100];
@@ -52,19 +50,13 @@ const UNPAGINATED_STATE: PaginationState = {
 
 const DEFAULT_EMPTY_SORTING: SortingState = [];
 const DEFAULT_EMPTY_FILTERS: ColumnFiltersState = [];
-const DEFAULT_EMPTY_ORDER: ColumnOrderState = [];
-const DEFAULT_EMPTY_VISIBILITY: ColumnVisibilityState = {};
 const DEFAULT_EMPTY_SELECTION: RowSelectionState = {};
 const DEFAULT_EMPTY_EXPANDED: ExpandedState = {};
 const DEFAULT_EMPTY_PINNING: ColumnPinningState = { end: [], start: [] };
-const DEFAULT_EMPTY_SIZING: ColumnSizingState = {};
 
 type DataTableStateSliceKey =
   | "columnFilters"
-  | "columnOrder"
   | "columnPinning"
-  | "columnSizing"
-  | "columnVisibility"
   | "expanded"
   | "globalFilter"
   | "pagination"
@@ -139,15 +131,24 @@ const DataTableAutoLayout = <TData extends RowData>({
 interface DataTableShellProps<TData extends RowData> {
   table: DataTableInstance<TData>;
   props: DataTableProps<TData>;
+  defaultDensity: DataTableDensity;
+  density: DataTableDensity;
+  setDensity: (density: DataTableDensity) => void;
+  resetView: () => void;
 }
 
-const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellProps<TData>) => {
+const DataTableShell = <TData extends RowData>({
+  defaultDensity,
+  density,
+  props,
+  resetView,
+  setDensity,
+  table,
+}: DataTableShellProps<TData>) => {
   const {
     bordered = false,
     children,
     className,
-    defaultDensity = "default",
-    density: controlledDensity,
     empty,
     enableColumnResizing = false,
     enablePagination = false,
@@ -157,8 +158,6 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     loading = false,
     locale,
     maxHeight,
-    onDensityChange,
-    onResetView,
     onRowClick,
     overscan = DEFAULT_OVERSCAN,
     pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
@@ -173,23 +172,18 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     virtualized = false,
     // Omit table-engine props from DOM spread
     columnFilters: _columnFilters,
-    columnOrder: _columnOrder,
     columnPinning: _columnPinning,
     columnResizeMode: _columnResizeMode,
     columns: _columns,
-    columnSizing: _columnSizing,
-    columnVisibility: _columnVisibility,
     data: _data,
     defaultColumnFilters: _defaultColumnFilters,
-    defaultColumnOrder: _defaultColumnOrder,
     defaultColumnPinning: _defaultColumnPinning,
-    defaultColumnSizing: _defaultColumnSizing,
-    defaultColumnVisibility: _defaultColumnVisibility,
     defaultExpanded: _defaultExpanded,
     defaultGlobalFilter: _defaultGlobalFilter,
     defaultPagination: _defaultPagination,
     defaultRowSelection: _defaultRowSelection,
     defaultSorting: _defaultSorting,
+    defaultViewState: _defaultViewState,
     enableColumnFilters: _enableColumnFilters,
     enableColumnPinning: _enableColumnPinning,
     enableExpanding: _enableExpanding,
@@ -209,15 +203,14 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     manualPagination: _manualPagination,
     manualSorting: _manualSorting,
     onColumnFiltersChange: _onColumnFiltersChange,
-    onColumnOrderChange: _onColumnOrderChange,
     onColumnPinningChange: _onColumnPinningChange,
-    onColumnSizingChange: _onColumnSizingChange,
-    onColumnVisibilityChange: _onColumnVisibilityChange,
     onExpandedChange: _onExpandedChange,
     onGlobalFilterChange: _onGlobalFilterChange,
     onPaginationChange: _onPaginationChange,
     onRowSelectionChange: _onRowSelectionChange,
     onSortingChange: _onSortingChange,
+    onViewStateChange: _onViewStateChange,
+    onViewStateCommit: _onViewStateCommit,
     pageCount: _pageCount,
     pagination: _pagination,
     rowCount: _rowCount,
@@ -225,6 +218,7 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     sorting: _sorting,
     table: _externalTable,
     tableOptions: _tableOptions,
+    viewState: _viewState,
     ...restDivProps
   } = props;
 
@@ -234,26 +228,6 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
     () => ({ ...DATA_TABLE_LABELS[language], ...labelOverrides }),
     [language, labelOverrides],
   );
-
-  const [internalDensity, setInternalDensity] = useState(defaultDensity);
-  const density = controlledDensity ?? internalDensity;
-  const setDensity = useCallback(
-    (next: DataTableDensity) => {
-      if (controlledDensity === undefined) {
-        setInternalDensity(next);
-      }
-      onDensityChange?.(next);
-    },
-    [controlledDensity, onDensityChange],
-  );
-  const resetView = useCallback(() => {
-    table.resetColumnVisibility();
-    table.resetColumnOrder();
-    table.resetColumnPinning();
-    table.resetColumnSizing();
-    setDensity(defaultDensity);
-    onResetView?.();
-  }, [defaultDensity, onResetView, setDensity, table]);
 
   const resolvedEstimateRowHeight = estimateRowHeight ?? DENSITY_ROW_HEIGHT_MAP[density];
 
@@ -340,19 +314,14 @@ const DataTableShell = <TData extends RowData>({ props, table }: DataTableShellP
 const useDataTableStates = <TData extends RowData>(
   props: DataTableProps<TData>,
   tableRef: RefObject<DataTableInstance<TData> | null>,
+  defaultView: DataTableViewState,
 ) => {
   const enablePagination = props.enablePagination ?? false;
   const {
     columnFilters,
-    columnOrder,
     columnPinning,
-    columnSizing,
-    columnVisibility,
     defaultColumnFilters,
-    defaultColumnOrder,
     defaultColumnPinning,
-    defaultColumnSizing,
-    defaultColumnVisibility,
     defaultExpanded,
     defaultGlobalFilter,
     defaultPagination,
@@ -361,10 +330,7 @@ const useDataTableStates = <TData extends RowData>(
     expanded,
     globalFilter,
     onColumnFiltersChange,
-    onColumnOrderChange,
     onColumnPinningChange,
-    onColumnSizingChange,
-    onColumnVisibilityChange,
     onExpandedChange,
     onGlobalFilterChange,
     onPaginationChange,
@@ -378,10 +344,10 @@ const useDataTableStates = <TData extends RowData>(
   const initialState = useMemo(
     () => ({
       columnFilters: defaultColumnFilters ?? DEFAULT_EMPTY_FILTERS,
-      columnOrder: defaultColumnOrder ?? DEFAULT_EMPTY_ORDER,
+      columnOrder: defaultView.columnOrder,
+      columnSizing: defaultView.columnSizing,
+      columnVisibility: defaultView.columnVisibility,
       columnPinning: defaultColumnPinning ?? DEFAULT_EMPTY_PINNING,
-      columnSizing: defaultColumnSizing ?? DEFAULT_EMPTY_SIZING,
-      columnVisibility: defaultColumnVisibility ?? DEFAULT_EMPTY_VISIBILITY,
       expanded: defaultExpanded ?? DEFAULT_EMPTY_EXPANDED,
       globalFilter: defaultGlobalFilter ?? "",
       pagination:
@@ -392,15 +358,13 @@ const useDataTableStates = <TData extends RowData>(
     }),
     [
       defaultColumnFilters,
-      defaultColumnOrder,
       defaultColumnPinning,
-      defaultColumnSizing,
-      defaultColumnVisibility,
       defaultExpanded,
       defaultGlobalFilter,
       defaultPagination,
       defaultRowSelection,
       defaultSorting,
+      defaultView,
       enablePagination,
     ],
   );
@@ -412,8 +376,6 @@ const useDataTableStates = <TData extends RowData>(
     if (sorting !== undefined) controlled.sorting = sorting;
     if (columnFilters !== undefined) controlled.columnFilters = columnFilters;
     if (globalFilter !== undefined) controlled.globalFilter = globalFilter;
-    if (columnVisibility !== undefined) controlled.columnVisibility = columnVisibility;
-    if (columnOrder !== undefined) controlled.columnOrder = columnOrder;
     if (rowSelection !== undefined) controlled.rowSelection = rowSelection;
     if (pagination !== undefined) {
       controlled.pagination = pagination;
@@ -422,14 +384,10 @@ const useDataTableStates = <TData extends RowData>(
     }
     if (expanded !== undefined) controlled.expanded = expanded;
     if (columnPinning !== undefined) controlled.columnPinning = columnPinning;
-    if (columnSizing !== undefined) controlled.columnSizing = columnSizing;
     return controlled;
   }, [
     columnFilters,
-    columnOrder,
     columnPinning,
-    columnSizing,
-    columnVisibility,
     enablePagination,
     expanded,
     globalFilter,
@@ -443,10 +401,7 @@ const useDataTableStates = <TData extends RowData>(
       Pick<
         TableOptions<DataTableFeatures, TData>,
         | "onColumnFiltersChange"
-        | "onColumnOrderChange"
         | "onColumnPinningChange"
-        | "onColumnSizingChange"
-        | "onColumnVisibilityChange"
         | "onExpandedChange"
         | "onGlobalFilterChange"
         | "onPaginationChange"
@@ -478,22 +433,6 @@ const useDataTableStates = <TData extends RowData>(
       tableRef,
     );
     if (globalFilterHandler) resolved.onGlobalFilterChange = globalFilterHandler;
-
-    const columnOrderHandler = bindStateHandler(
-      "columnOrder",
-      columnOrder !== undefined,
-      onColumnOrderChange,
-      tableRef,
-    );
-    if (columnOrderHandler) resolved.onColumnOrderChange = columnOrderHandler;
-
-    const columnVisibilityHandler = bindStateHandler(
-      "columnVisibility",
-      columnVisibility !== undefined,
-      onColumnVisibilityChange,
-      tableRef,
-    );
-    if (columnVisibilityHandler) resolved.onColumnVisibilityChange = columnVisibilityHandler;
 
     const rowSelectionHandler = bindStateHandler(
       "rowSelection",
@@ -527,29 +466,15 @@ const useDataTableStates = <TData extends RowData>(
     );
     if (columnPinningHandler) resolved.onColumnPinningChange = columnPinningHandler;
 
-    const columnSizingHandler = bindStateHandler(
-      "columnSizing",
-      columnSizing !== undefined,
-      onColumnSizingChange,
-      tableRef,
-    );
-    if (columnSizingHandler) resolved.onColumnSizingChange = columnSizingHandler;
-
     return resolved;
   }, [
     columnFilters,
-    columnOrder,
     columnPinning,
-    columnSizing,
-    columnVisibility,
     enablePagination,
     expanded,
     globalFilter,
     onColumnFiltersChange,
-    onColumnOrderChange,
     onColumnPinningChange,
-    onColumnSizingChange,
-    onColumnVisibilityChange,
     onExpandedChange,
     onGlobalFilterChange,
     onPaginationChange,
@@ -566,7 +491,10 @@ const useDataTableStates = <TData extends RowData>(
 
 const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) => {
   const tableRef = useRef<DataTableInstance<TData> | null>(null);
-  const { handlers, initialState, state } = useDataTableStates(props, tableRef);
+  const { commit, current, defaultColumn, defaults, reset, setSlice } =
+    useDataTableViewState(props);
+  const { handlers, initialState, state } = useDataTableStates(props, tableRef, defaults);
+  const { columnOrder, columnSizing, columnVisibility, density } = current;
   const { getRowCanExpand, renderSubComponent } = props;
 
   const resolvedGetRowCanExpand = useMemo(() => {
@@ -583,6 +511,7 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
     columnResizeMode: props.columnResizeMode ?? "onChange",
     columns: props.columns as TableOptions<DataTableFeatures, TData>["columns"],
     data: props.data as TData[],
+    defaultColumn,
     enableColumnFilters: props.enableColumnFilters ?? true,
     enableColumnPinning: props.enableColumnPinning ?? true,
     enableColumnResizing: props.enableColumnResizing ?? false,
@@ -605,15 +534,63 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
     pageCount: props.pageCount,
     rowCount: props.rowCount,
     ...handlers,
-    state,
+    onColumnOrderChange: (updater) => setSlice("columnOrder", updater),
+    onColumnSizingChange: (updater) => setSlice("columnSizing", updater),
+    onColumnVisibilityChange: (updater) => setSlice("columnVisibility", updater),
+    state: { ...state, columnOrder, columnSizing, columnVisibility },
   });
 
   useEffect(() => {
     tableRef.current = table;
   }, [table]);
 
-  return <DataTableShell props={props} table={table} />;
+  const isResizing = table.state.columnResizing.isResizingColumn !== false;
+  useEffect(() => {
+    commit(isResizing);
+  }, [commit, isResizing]);
+
+  const resetView = useCallback(() => {
+    table.resetColumnPinning();
+    reset();
+  }, [reset, table]);
+  const setDensity = useCallback((next: DataTableDensity) => setSlice("density", next), [setSlice]);
+
+  return (
+    <DataTableShell
+      defaultDensity={defaults.density}
+      density={density}
+      props={props}
+      resetView={resetView}
+      setDensity={setDensity}
+      table={table}
+    />
+  );
 };
+
+function ExternalDataTable<TData extends RowData>({
+  props,
+  table,
+}: Pick<DataTableShellProps<TData>, "props" | "table">) {
+  const defaultDensity = props.defaultViewState?.density ?? "default";
+  const [density, setDensity] = useState(defaultDensity);
+  const resetView = useCallback(() => {
+    table.resetColumnVisibility();
+    table.resetColumnOrder();
+    table.resetColumnPinning();
+    table.resetColumnSizing();
+    setDensity(defaultDensity);
+  }, [defaultDensity, table]);
+  return (
+    <DataTableShell
+      defaultDensity={defaultDensity}
+      density={density}
+      props={props}
+      resetView={resetView}
+      setDensity={setDensity}
+      table={table}
+    />
+  );
+}
 
 /**
  * Full-featured hybrid DataTable powered by `@tanstack/react-table` v9 and
@@ -624,7 +601,7 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
  */
 export const DataTable = <TData extends RowData = RowData>(props: DataTableProps<TData>) => {
   if (props.table) {
-    return <DataTableShell props={props} table={props.table} />;
+    return <ExternalDataTable props={props} table={props.table} />;
   }
   return <DataTableInternal {...props} />;
 };
@@ -660,7 +637,6 @@ export {
   createDataTableColumnHelper,
   dataTableFeatures,
   filterFn_inArray,
-  isDataTableToolColumn,
 } from "./data-table/features";
 export type {
   DataTableCell,
@@ -674,7 +650,6 @@ export type {
   DataTableInstance,
   DataTableRow,
 } from "./data-table/features";
-export { reconcileDataTableColumnOrder } from "./data-table/column-order";
 export { DataTablePagination } from "./data-table/pagination";
 export type { DataTablePaginationProps } from "./data-table/pagination";
 export {
@@ -720,7 +695,13 @@ export type {
 } from "./data-table/toolbar";
 export { DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
 export type { DataTableLabels, DataTableLocale } from "./data-table/labels";
-export type { DataTableDensity, DataTableOwnProps, DataTableProps } from "./data-table/types";
+export type {
+  DataTableDensity,
+  DataTableOwnProps,
+  DataTableProps,
+  DataTableViewCommit,
+  DataTableViewState,
+} from "./data-table/types";
 
 // Re-export commonly used TanStack Table v9 utilities and state types so consumers
 // do not need to install `@tanstack/react-table` directly.
@@ -729,6 +710,7 @@ export {
   Subscribe,
   createColumnHelper,
   flexRender,
+  functionalUpdate,
   metaHelper,
   tableFeatures,
   useTable,

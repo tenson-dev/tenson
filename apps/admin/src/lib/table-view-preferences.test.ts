@@ -1,18 +1,11 @@
-import {
-  createActionsColumn,
-  createSelectionColumn,
-  type DataTableColumnDefList,
-} from "@workspace/ui/blocks/data-table";
+import type { DataTableViewState } from "@workspace/ui/blocks/data-table";
 import { describe, expect, it, vi } from "vitest";
 
 import {
   clearTableViewPreferences,
-  describeTableViewColumns,
   getTableViewPreferenceStorageKey,
   readTableViewPreferences,
-  reconcileTableViewPreferences,
   saveTableViewPreferences,
-  type TableViewPreferences,
 } from "./table-view-preferences";
 
 function createMemoryStorage(): Storage {
@@ -40,7 +33,7 @@ const preferences = {
   columnSizing: { name: 240 },
   columnVisibility: { name: false },
   density: "compact",
-} satisfies TableViewPreferences;
+} satisfies DataTableViewState;
 
 describe("table view preference storage", () => {
   it("remembers a view for the same User and table and clears it on reset", () => {
@@ -142,191 +135,5 @@ describe("table view preference storage", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-});
-
-describe("column sizing reconciliation", () => {
-  it("clips to column bounds and discards stale, unresizable and invalid overrides", () => {
-    const columns = describeTableViewColumns([
-      { id: "name", minSize: 64, maxSize: 300 },
-      { id: "status", minSize: 64, maxSize: 300 },
-      { id: "address" },
-      { id: "department" },
-      { id: "username" },
-      { id: "email" },
-      createActionsColumn({ actions: [] }),
-    ]);
-    const stored = {
-      ...preferences,
-      columnSizing: {
-        name: 1,
-        status: 500,
-        address: 10000,
-        department: Number.POSITIVE_INFINITY,
-        username: 0,
-        email: -15,
-        actions: 300,
-        removedColumn: 160,
-      },
-    };
-
-    expect(reconcileTableViewPreferences(stored, columns).columnSizing).toEqual({
-      name: 64,
-      status: 300,
-      address: 2000,
-    });
-    expect(
-      reconcileTableViewPreferences({ ...stored, columnSizing: {} }, columns).columnSizing,
-    ).toEqual({});
-  });
-
-  it("does not retain overrides that resolve to the current default width", () => {
-    const columns = describeTableViewColumns([
-      { id: "name", size: 220 },
-      { id: "department", minSize: 200 },
-      { id: "email" },
-    ]);
-    const stored = { ...preferences, columnSizing: { name: 220, department: 100, email: 150 } };
-
-    expect(reconcileTableViewPreferences(stored, columns).columnSizing).toEqual({});
-  });
-});
-
-describe("column visibility reconciliation", () => {
-  interface Row {
-    name: string;
-    profile: { email: string };
-  }
-
-  const columns: DataTableColumnDefList<Row> = [
-    createSelectionColumn({ id: "choose" }),
-    { accessorKey: "name", enableHiding: false },
-    { columns: [{ accessorKey: "profile.email" }], header: "Profile" },
-    createActionsColumn({ actions: [], enableHiding: true, id: "manage" }),
-  ];
-
-  it("preserves explicit tool visibility while dropping unknown and non-hideable column IDs", () => {
-    const stored = {
-      ...preferences,
-      columnVisibility: {
-        choose: false,
-        manage: false,
-        name: false,
-        outdated: false,
-        profile_email: false,
-      },
-    };
-    expect(
-      reconcileTableViewPreferences(stored, describeTableViewColumns(columns)).columnVisibility,
-    ).toEqual({
-      manage: false,
-      profile_email: false,
-    });
-  });
-
-  it("restores default visibility when only tools would remain visible", () => {
-    const singleDataColumn: DataTableColumnDefList<Row> = [
-      createSelectionColumn(),
-      { accessorKey: "name" },
-      createActionsColumn({ actions: [] }),
-    ];
-    expect(
-      reconcileTableViewPreferences(preferences, describeTableViewColumns(singleDataColumn))
-        .columnVisibility,
-    ).toEqual({});
-  });
-});
-
-describe("column order reconciliation", () => {
-  type Row = { name: string; code: string; email: string; phone: string };
-  const columns: DataTableColumnDefList<Row> = [
-    createSelectionColumn({ id: "choose" }),
-    { accessorKey: "name" },
-    { accessorKey: "code", enableHiding: false },
-    { accessorKey: "phone" },
-    { accessorKey: "email" },
-    createActionsColumn({ actions: [], enableHiding: true, id: "manage" }),
-  ];
-  const descriptors = describeTableViewColumns(columns);
-
-  it("persists column order, removes unknown IDs, and appends new columns before the tail tools", () => {
-    const storage = createMemoryStorage();
-    const stored = {
-      ...preferences,
-      columnOrder: ["manage", "email", "retired", "email", "name", "code", "choose"],
-    };
-    saveTableViewPreferences(key, stored, storage);
-
-    const restored = readTableViewPreferences(key, storage);
-    expect(restored).toEqual(stored);
-    expect(reconcileTableViewPreferences(restored!, descriptors).columnOrder).toEqual([
-      "choose",
-      "email",
-      "code",
-      "name",
-      "phone",
-      "manage",
-    ]);
-
-    clearTableViewPreferences(key, storage);
-    expect(readTableViewPreferences(key, storage)).toBeNull();
-  });
-
-  it("uses declaration order when no custom business column order remains", () => {
-    const stored = { ...preferences, columnOrder: ["manage", "retired", "choose"] };
-    const defaultOrder = ["choose", "name", "code", "phone", "email", "manage"];
-    expect(reconcileTableViewPreferences(stored, descriptors).columnOrder).toEqual(defaultOrder);
-    expect(reconcileTableViewPreferences(preferences, descriptors).columnOrder).toEqual(
-      defaultOrder,
-    );
-  });
-
-  it("keeps the existing order when only density was changed before a column was added", () => {
-    const storage = createMemoryStorage();
-    const previousColumns = columns.filter(
-      (column) => !("accessorKey" in column && column.accessorKey === "phone"),
-    );
-    const densityOnly: TableViewPreferences = {
-      density: "compact",
-      columnOrder: [],
-      columnSizing: {},
-      columnVisibility: {},
-    };
-    saveTableViewPreferences(
-      key,
-      reconcileTableViewPreferences(densityOnly, describeTableViewColumns(previousColumns)),
-      storage,
-    );
-
-    const restored = readTableViewPreferences(key, storage);
-    expect(restored?.columnOrder).toEqual(["choose", "name", "code", "email", "manage"]);
-    expect(reconcileTableViewPreferences(restored!, descriptors).columnOrder).toEqual([
-      "choose",
-      "name",
-      "code",
-      "email",
-      "phone",
-      "manage",
-    ]);
-  });
-
-  it("allows data columns with tool-like IDs to be hidden and moved", () => {
-    const columnsWithToolLikeIds = describeTableViewColumns([
-      { id: "actions" },
-      { id: "select" },
-      { id: "expand" },
-      createActionsColumn({ actions: [], id: "manage" }),
-    ]);
-    const restored = reconcileTableViewPreferences(
-      {
-        ...preferences,
-        columnOrder: ["expand", "actions"],
-        columnVisibility: { actions: false, select: false },
-      },
-      columnsWithToolLikeIds,
-    );
-
-    expect(restored.columnOrder).toEqual(["expand", "actions", "select", "manage"]);
-    expect(restored.columnVisibility).toEqual({ actions: false, select: false });
   });
 });
