@@ -1,10 +1,31 @@
+import {
+  Activity01Icon,
+  Clock01Icon,
+  Copy01Icon,
+  CpuIcon,
+  HardDriveIcon,
+  Layers01Icon,
+  RamMemoryIcon,
+  RefreshIcon,
+  Search01Icon,
+  ServerStack01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { PERMISSIONS } from "@workspace/shared";
 import type { EChartsCoreOption } from "@workspace/ui/blocks/chart";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
+import { Input } from "@workspace/ui/components/input";
 import { Progress } from "@workspace/ui/components/progress";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
 import {
   Select,
   SelectContent,
@@ -12,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -20,10 +42,26 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
+import { toast } from "@workspace/ui/components/toast";
+import { cn } from "@workspace/ui/lib/utils";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { EChartsPanel } from "../../../components/monitor/echarts-panel";
+import {
+  appendMonitorSample,
+  type DiskSortKey,
+  filterAndSortDisks,
+  findPeakDisk,
+  type MonitorTrendSample,
+  resolveOverallSeverity,
+  resolveProgressIndicatorClass,
+  resolveSeverityBadgeVariant,
+  resolveSeverityTextClass,
+  resolveUsageAccent,
+  resolveUsageSeverity,
+  type UsageSeverity,
+} from "../../../components/monitor/server-monitor-helpers";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { createAdminTranslator } from "../../../i18n/messages";
 import { $api } from "../../../lib/api";
@@ -31,16 +69,21 @@ import { requirePermission } from "../../../lib/authz";
 import { useAdminColorScheme } from "../../../lib/color-scheme";
 import { useAdminDateTime } from "../../../lib/date";
 import {
-  useAdminFormat,
   resolveServerRefreshInterval,
   SERVER_REFRESH_INTERVAL_OPTIONS,
+  useAdminFormat,
 } from "../../../lib/format";
 
 interface MonitorChartPalette {
   axisLabel: string;
   track: string;
   splitLine: string;
-  barAccent: string;
+  rssBar: string;
+  heapTotalBar: string;
+  externalBar: string;
+  arrayBufferBar: string;
+  cpuLine: string;
+  memoryLine: string;
 }
 
 function getMonitorChartPalette(isDark: boolean): MonitorChartPalette {
@@ -48,14 +91,24 @@ function getMonitorChartPalette(isDark: boolean): MonitorChartPalette {
     ? {
         axisLabel: "#94a3b8",
         track: "rgba(148, 163, 184, 0.22)",
-        splitLine: "rgba(148, 163, 184, 0.16)",
-        barAccent: "#60a5fa",
+        splitLine: "rgba(148, 163, 184, 0.14)",
+        rssBar: "#60a5fa",
+        heapTotalBar: "#818cf8",
+        externalBar: "#2dd4bf",
+        arrayBufferBar: "#a78bfa",
+        cpuLine: "#38bdf8",
+        memoryLine: "#f472b6",
       }
     : {
         axisLabel: "#64748b",
         track: "rgba(148, 163, 184, 0.2)",
-        splitLine: "rgba(148, 163, 184, 0.18)",
-        barAccent: "#3b82f6",
+        splitLine: "rgba(148, 163, 184, 0.16)",
+        rssBar: "#3b82f6",
+        heapTotalBar: "#6366f1",
+        externalBar: "#14b8a6",
+        arrayBufferBar: "#8b5cf6",
+        cpuLine: "#0284c7",
+        memoryLine: "#db2777",
       };
 }
 
@@ -67,11 +120,13 @@ function buildGaugeOption(
   formatPercent: (value: number) => string,
 ): EChartsCoreOption {
   return {
-    tooltip: { valueFormatter: (value: unknown) => formatPercent(Number(value)) },
+    tooltip: { valueFormatter: (raw: unknown) => formatPercent(Number(raw)) },
     series: [
       {
         name: title,
         type: "gauge",
+        center: ["50%", "56%"],
+        radius: "92%",
         startAngle: 205,
         endAngle: -25,
         min: 0,
@@ -92,13 +147,13 @@ function buildGaugeOption(
         axisLabel: { show: false },
         title: {
           show: true,
-          offsetCenter: [0, "30%"],
+          offsetCenter: [0, "28%"],
           fontSize: 12,
           color: palette.axisLabel,
         },
         detail: {
           valueAnimation: true,
-          offsetCenter: [0, "-5%"],
+          offsetCenter: [0, "-4%"],
           fontSize: 28,
           fontWeight: 600,
           formatter: formatPercent,
@@ -110,10 +165,96 @@ function buildGaugeOption(
   };
 }
 
-function resolveUsageAccent(percent: number): string {
-  if (percent >= 85) return "#ef4444";
-  if (percent >= 65) return "#f59e0b";
-  return "#10b981";
+function SeverityBadge({ severity }: { severity: UsageSeverity }) {
+  const t = useTranslations("operations");
+  const label =
+    severity === "critical"
+      ? t("pressureCritical")
+      : severity === "elevated"
+        ? t("pressureElevated")
+        : t("pressureHealthy");
+  return <DictBadge variant={resolveSeverityBadgeVariant(severity)}>{label}</DictBadge>;
+}
+
+function KpiCard({
+  icon,
+  label,
+  value,
+  subtext,
+  severity,
+}: {
+  icon: IconSvgElement;
+  label: string;
+  value: string;
+  subtext: string;
+  severity: UsageSeverity;
+}) {
+  return (
+    <div className="flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <span className="inline-flex size-6 items-center justify-center rounded-md bg-muted/70 text-foreground/80">
+            <HugeiconsIcon icon={icon} size={14} strokeWidth={1.8} />
+          </span>
+          <span className="truncate">{label}</span>
+        </div>
+        <SeverityBadge severity={severity} />
+      </div>
+      <div>
+        <div
+          className={cn(
+            "font-mono text-2xl font-semibold tracking-tight tabular-nums",
+            resolveSeverityTextClass(severity),
+          )}
+        >
+          {value}
+        </div>
+        <div className="mt-1 truncate text-xs text-muted-foreground tabular-nums" title={subtext}>
+          {subtext}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ServerMonitorSkeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <div className="space-y-3 rounded-xl border bg-card p-4 shadow-xs" key={idx}>
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-5 w-12 rounded-full" />
+            </div>
+            <Skeleton className="h-7 w-20" />
+            <Skeleton className="h-3.5 w-36" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {[0, 1].map((idx) => (
+          <div className="space-y-4 rounded-xl border bg-card p-5 shadow-xs" key={idx}>
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-4 w-28" />
+            </div>
+            <Skeleton className="mx-auto h-48 w-full rounded-lg" />
+            <div className="grid grid-cols-3 gap-2 border-t pt-3">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-72 rounded-xl" />
+        <Skeleton className="h-72 rounded-xl" />
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </div>
+  );
 }
 
 export const Route = createFileRoute("/_dashboard/monitor/server")({
@@ -128,13 +269,26 @@ function ServerMonitorPage() {
   const t = useTranslations("operations");
   const { formatBytes, formatDuration, formatNumber } = useAdminFormat();
   const formatPercent = useCallback(
-    (value: number) => formatNumber(value / 100, { style: "percent", maximumFractionDigits: 2 }),
+    (value: number) =>
+      formatNumber(value / 100, {
+        style: "percent",
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }),
     [formatNumber],
   );
   const formatDateTime = useAdminDateTime();
   const { resolved } = usePreference(useAdminColorScheme());
   const chartPalette = useMemo(() => getMonitorChartPalette(resolved === "dark"), [resolved]);
   const [refreshIntervalMs, setRefreshIntervalMs] = useState<number>(0);
+  const [diskKeyword, setDiskKeyword] = useState("");
+  const [diskSortBy, setDiskSortBy] = useState<DiskSortKey>("usage");
+  const [copiedHostname, setCopiedHostname] = useState(false);
+  const [trendState, setTrendState] = useState<{
+    lastCollectedAt: string | null;
+    samples: MonitorTrendSample[];
+  }>({ lastCollectedAt: null, samples: [] });
+
   const refreshOptions = SERVER_REFRESH_INTERVAL_OPTIONS.map(({ value }) => ({
     value: String(value),
     label: value === 0 ? t("autoRefreshOff") : t("autoRefreshEvery", { seconds: value / 1000 }),
@@ -150,6 +304,30 @@ function ServerMonitorPage() {
   );
 
   const data = serverQuery.data;
+
+  if (data && data.collectedAt !== trendState.lastCollectedAt) {
+    setTrendState({
+      lastCollectedAt: data.collectedAt,
+      samples: appendMonitorSample(trendState.samples, {
+        collectedAt: data.collectedAt,
+        cpuPercent: Number(data.cpu.usagePercent.toFixed(1)),
+        memoryPercent: Number(data.memory.usagePercent.toFixed(1)),
+      }),
+    });
+  }
+  const trendHistory = trendState.samples;
+
+  const overallSeverity = useMemo(() => (data ? resolveOverallSeverity(data) : "healthy"), [data]);
+  const peakDisk = useMemo(() => (data ? findPeakDisk(data.disks) : null), [data]);
+  const visibleDisks = useMemo(
+    () => (data ? filterAndSortDisks(data.disks, diskKeyword, diskSortBy) : []),
+    [data, diskKeyword, diskSortBy],
+  );
+
+  const cpuSeverity = resolveUsageSeverity(data?.cpu.usagePercent ?? 0);
+  const memorySeverity = resolveUsageSeverity(data?.memory.usagePercent ?? 0);
+  const heapSeverity = resolveUsageSeverity(data?.nodeProcess.heapUsagePercent ?? 0);
+  const peakDiskSeverity = resolveUsageSeverity(peakDisk?.usagePercent ?? 0);
 
   const cpuGaugeOption = useMemo(
     () =>
@@ -175,9 +353,73 @@ function ServerMonitorPage() {
     [chartPalette, data?.memory.usagePercent, formatPercent, t],
   );
 
+  const trendOption = useMemo<EChartsCoreOption>(() => {
+    const labels = trendHistory.map((item) => {
+      const formatted = formatDateTime(item.collectedAt);
+      const parts = formatted.split(" ");
+      return parts[parts.length - 1] ?? formatted;
+    });
+    return {
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (value: unknown) => formatPercent(Number(value)),
+      },
+      legend: {
+        top: 0,
+        right: 8,
+        textStyle: { color: chartPalette.axisLabel, fontSize: 11 },
+      },
+      grid: { left: 12, right: 16, top: 32, bottom: 20, containLabel: true },
+      xAxis: {
+        type: "category",
+        boundaryGap: false,
+        data: labels,
+        axisLabel: { color: chartPalette.axisLabel, fontSize: 11 },
+        axisLine: { lineStyle: { color: chartPalette.splitLine } },
+      },
+      yAxis: {
+        type: "value",
+        min: 0,
+        max: 100,
+        axisLabel: {
+          color: chartPalette.axisLabel,
+          fontSize: 11,
+          formatter: "{value}%",
+        },
+        splitLine: { lineStyle: { color: chartPalette.splitLine } },
+      },
+      series: [
+        {
+          name: t("cpuUsage"),
+          type: "line",
+          smooth: true,
+          showSymbol: trendHistory.length <= 12,
+          symbolSize: 5,
+          lineStyle: { width: 2, color: chartPalette.cpuLine },
+          itemStyle: { color: chartPalette.cpuLine },
+          areaStyle: { opacity: 0.12, color: chartPalette.cpuLine },
+          data: trendHistory.map((item) => item.cpuPercent),
+        },
+        {
+          name: t("memoryUsage"),
+          type: "line",
+          smooth: true,
+          showSymbol: trendHistory.length <= 12,
+          symbolSize: 5,
+          lineStyle: { width: 2, color: chartPalette.memoryLine },
+          itemStyle: { color: chartPalette.memoryLine },
+          areaStyle: { opacity: 0.12, color: chartPalette.memoryLine },
+          data: trendHistory.map((item) => item.memoryPercent),
+        },
+      ],
+    };
+  }, [chartPalette, formatDateTime, formatPercent, t, trendHistory]);
+
   const nodeMemoryBarOption = useMemo<EChartsCoreOption>(() => {
     const proc = data?.nodeProcess;
-    const toMb = (bytes: number) => Number((bytes / (1024 * 1024)).toFixed(2));
+    const toMb = (bytes: number) => Number((bytes / (1024 * 1024)).toFixed(1));
+    const heapUsedAccent = resolveUsageAccent(proc?.heapUsagePercent ?? 0);
+
     return {
       tooltip: {
         trigger: "axis",
@@ -186,58 +428,129 @@ function ServerMonitorPage() {
           formatNumber(Number(value), {
             style: "unit",
             unit: "megabyte",
-            maximumFractionDigits: 2,
+            maximumFractionDigits: 1,
           }),
       },
-      grid: { left: 16, right: 20, top: 18, bottom: 26, containLabel: true },
+      grid: { left: 12, right: 16, top: 38, bottom: 24, containLabel: true },
       xAxis: {
         type: "category",
-        data: [t("rss"), t("heapTotal"), t("heapUsed"), t("externalMemory")],
-        axisLabel: { color: chartPalette.axisLabel, fontSize: 11 },
+        data: [t("rss"), t("heapTotal"), t("heapUsed"), t("externalMemory"), t("arrayBuffers")],
+        axisLabel: {
+          color: chartPalette.axisLabel,
+          fontSize: 11,
+          interval: 0,
+          overflow: "truncate",
+          width: 132,
+        },
+        axisTick: { show: false },
+        axisLine: { lineStyle: { color: chartPalette.splitLine } },
       },
       yAxis: {
         type: "value",
         name: "MB",
-        nameTextStyle: { color: chartPalette.axisLabel, fontSize: 11 },
+        nameGap: 14,
+        nameTextStyle: {
+          color: chartPalette.axisLabel,
+          fontSize: 11,
+          align: "right",
+          padding: [0, 6, 0, 0],
+        },
         axisLabel: { color: chartPalette.axisLabel, fontSize: 11 },
         splitLine: { lineStyle: { color: chartPalette.splitLine } },
       },
       series: [
         {
           type: "bar",
-          barWidth: "44%",
-          itemStyle: { borderRadius: [6, 6, 0, 0], color: chartPalette.barAccent },
+          barMaxWidth: 44,
+          label: {
+            show: true,
+            position: "top",
+            distance: 6,
+            fontSize: 11,
+            color: chartPalette.axisLabel,
+            formatter: "{c}",
+          },
           data: proc
             ? [
-                toMb(proc.rssBytes),
-                toMb(proc.heapTotalBytes),
-                toMb(proc.heapUsedBytes),
-                toMb(proc.externalBytes),
+                {
+                  value: toMb(proc.rssBytes),
+                  itemStyle: { borderRadius: [6, 6, 0, 0], color: chartPalette.rssBar },
+                },
+                {
+                  value: toMb(proc.heapTotalBytes),
+                  itemStyle: { borderRadius: [6, 6, 0, 0], color: chartPalette.heapTotalBar },
+                },
+                {
+                  value: toMb(proc.heapUsedBytes),
+                  itemStyle: { borderRadius: [6, 6, 0, 0], color: heapUsedAccent },
+                },
+                {
+                  value: toMb(proc.externalBytes),
+                  itemStyle: { borderRadius: [6, 6, 0, 0], color: chartPalette.externalBar },
+                },
+                {
+                  value: toMb(proc.arrayBuffersBytes),
+                  itemStyle: { borderRadius: [6, 6, 0, 0], color: chartPalette.arrayBufferBar },
+                },
               ]
-            : [0, 0, 0, 0],
+            : [0, 0, 0, 0, 0],
         },
       ],
     };
   }, [chartPalette, data?.nodeProcess, formatNumber, t]);
 
+  const handleCopyHostname = async () => {
+    const hostname = data?.host.hostname;
+    if (!hostname) return;
+    try {
+      await navigator.clipboard.writeText(hostname);
+      setCopiedHostname(true);
+      toast.success(t("hostnameCopied", { hostname }));
+      window.setTimeout(() => setCopiedHostname(false), 1800);
+    } catch {
+      toast.error(t("stackCopyFailed"));
+    }
+  };
+
+  const cpuUserRatio = Math.min(100, Math.max(0, data?.cpu.userPercent ?? 0));
+  const cpuSystemRatio = Math.min(100 - cpuUserRatio, Math.max(0, data?.cpu.systemPercent ?? 0));
+  const cpuIdleRatio = Math.max(0, 100 - cpuUserRatio - cpuSystemRatio);
+  const isLoadElevated = Boolean(data && (data.cpu.loadAvg[0] ?? 0) > data.cpu.cores);
+
+  const memoryUsedRatio = Math.min(100, Math.max(0, data?.memory.usagePercent ?? 0));
+  const memoryAvailRatio = Math.max(0, 100 - memoryUsedRatio);
+
   return (
     <div className="mx-auto w-full space-y-5 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
+      {/* Header & Live Controls */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight">{t("serverMonitoring")}</h1>
+            {data ? <SeverityBadge severity={overallSeverity} /> : null}
             {data ? (
-              <DictBadge variant={data.cached ? "secondary" : "success"}>
+              <DictBadge className="gap-1.5" variant={data.cached ? "secondary" : "info"}>
+                {refreshIntervalMs > 0 ? (
+                  <span className="relative flex size-1.5">
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-75" />
+                    <span className="relative inline-flex size-1.5 rounded-full bg-current" />
+                  </span>
+                ) : null}
                 {data.cached ? t("cachedSample") : t("liveSample")}
               </DictBadge>
             ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground tabular-nums">
             {t("serverSampling", { time: data ? formatDateTime(data.collectedAt) : "-" })}
+            {data?.cached ? (
+              <span className="ml-2 text-muted-foreground/80">
+                · {t("serverCacheTtlHint", { seconds: Math.round(data.cacheTtlMs / 1000) })}
+              </span>
+            ) : null}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Select<string>
             items={refreshOptions}
             onValueChange={(next) => {
@@ -247,7 +560,22 @@ function ServerMonitorPage() {
             }}
             value={String(refreshIntervalMs)}
           >
-            <SelectTrigger aria-label={t("autoRefreshInterval")} className="text-xs" size="sm">
+            <SelectTrigger
+              aria-label={t("autoRefreshInterval")}
+              className="gap-1.5 text-xs"
+              size="sm"
+            >
+              <HugeiconsIcon
+                className={cn(
+                  "shrink-0",
+                  refreshIntervalMs > 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground",
+                )}
+                icon={Clock01Icon}
+                size={14}
+                strokeWidth={1.8}
+              />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -258,6 +586,7 @@ function ServerMonitorPage() {
               ))}
             </SelectContent>
           </Select>
+
           <Button
             disabled={serverQuery.isFetching}
             onClick={() => void serverQuery.refetch()}
@@ -265,7 +594,13 @@ function ServerMonitorPage() {
             type="button"
             variant="outline"
           >
-            {serverQuery.isFetching ? t("collecting") : t("refreshNow")}
+            <HugeiconsIcon
+              className={cn(serverQuery.isFetching && "animate-spin")}
+              icon={RefreshIcon}
+              size={14}
+              strokeWidth={1.8}
+            />
+            {t("refreshNow")}
           </Button>
         </div>
       </div>
@@ -277,220 +612,546 @@ function ServerMonitorPage() {
         />
       ) : null}
 
-      {/* Top row: CPU & Memory Gauges */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-xl border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">{t("hostCpuLoad")}</h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {data
-                ? t("cpuCoreCounts", { logical: data.cpu.cores, physical: data.cpu.physicalCores })
-                : "-"}
-            </span>
+      {serverQuery.isPending && !data ? (
+        <ServerMonitorSkeleton />
+      ) : (
+        <>
+          {/* At-a-glance KPI Summary Strip */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              icon={CpuIcon}
+              label={t("cpuUsage")}
+              severity={cpuSeverity}
+              subtext={
+                data
+                  ? `${t("cpuCoreCounts", { logical: data.cpu.cores, physical: data.cpu.physicalCores })}${data.cpu.speedGhz > 0 ? ` · ${data.cpu.speedGhz} GHz` : ""}`
+                  : "-"
+              }
+              value={data ? formatPercent(data.cpu.usagePercent) : "-"}
+            />
+            <KpiCard
+              icon={RamMemoryIcon}
+              label={t("hostMemoryUsage")}
+              severity={memorySeverity}
+              subtext={
+                data
+                  ? `${formatBytes(data.memory.usedBytes)} / ${formatBytes(data.memory.totalBytes)}`
+                  : "-"
+              }
+              value={data ? formatPercent(data.memory.usagePercent) : "-"}
+            />
+            <KpiCard
+              icon={Layers01Icon}
+              label={t("nodeHeapMemory")}
+              severity={heapSeverity}
+              subtext={
+                data
+                  ? `${formatBytes(data.nodeProcess.heapUsedBytes)} / ${formatBytes(data.nodeProcess.heapTotalBytes)}`
+                  : "-"
+              }
+              value={data ? formatPercent(data.nodeProcess.heapUsagePercent) : "-"}
+            />
+            <KpiCard
+              icon={HardDriveIcon}
+              label={t("diskHighestMount")}
+              severity={peakDiskSeverity}
+              subtext={
+                peakDisk
+                  ? `${peakDisk.mount} · ${t("diskMountCount", { count: data?.disks.length ?? 0 })}`
+                  : t("diskMountCount", { count: data?.disks.length ?? 0 })
+              }
+              value={peakDisk ? formatPercent(peakDisk.usagePercent) : "-"}
+            />
           </div>
-          <EChartsPanel ariaLabel={t("hostCpuUsageGauge")} height={220} option={cpuGaugeOption} />
-          <div className="grid grid-cols-3 gap-2 border-t pt-3 text-center text-xs">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("userMode")}</div>
-              <div className="mt-0.5 font-mono font-medium">
-                {data ? formatPercent(data.cpu.userPercent) : "-"}
+
+          {/* Core Resource Telemetry: CPU & Memory Gauges */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <section className="flex flex-col rounded-xl border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <HugeiconsIcon
+                    className="text-muted-foreground"
+                    icon={CpuIcon}
+                    size={16}
+                    strokeWidth={1.8}
+                  />
+                  <h2 className="text-sm font-semibold">{t("hostCpuLoad")}</h2>
+                </div>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {data
+                    ? t("cpuCoreCounts", {
+                        logical: data.cpu.cores,
+                        physical: data.cpu.physicalCores,
+                      })
+                    : "-"}
+                </span>
               </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("kernelMode")}</div>
-              <div className="mt-0.5 font-mono font-medium">
-                {data ? formatPercent(data.cpu.systemPercent) : "-"}
+
+              <EChartsPanel
+                ariaLabel={t("hostCpuUsageGauge")}
+                height={200}
+                option={cpuGaugeOption}
+              />
+
+              {/* CPU Mode Split Bar */}
+              <div className="mb-3 space-y-1.5">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-sky-500 transition-all"
+                    style={{ width: `${cpuUserRatio}%` }}
+                  />
+                  <div
+                    className="h-full bg-amber-500 transition-all"
+                    style={{ width: `${cpuSystemRatio}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-sky-500" />
+                    {t("userMode")} {data ? formatPercent(data.cpu.userPercent) : "-"}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-amber-500" />
+                    {t("kernelMode")} {data ? formatPercent(data.cpu.systemPercent) : "-"}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-muted-foreground/30" />
+                    {t("cpuIdle")} {data ? formatPercent(cpuIdleRatio) : "-"}
+                  </span>
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("loadAverage")}</div>
-              <div className="mt-0.5 font-mono font-medium">
-                {data
-                  ? data.cpu.loadAvg
-                      .map((value) => formatNumber(value, { maximumFractionDigits: 2 }))
-                      .join(" / ")
-                  : "-"}
+
+              <div className="mt-auto grid grid-cols-3 gap-2 border-t pt-3 text-center text-xs">
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("userMode")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatPercent(data.cpu.userPercent) : "-"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("kernelMode")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatPercent(data.cpu.systemPercent) : "-"}
+                  </div>
+                </div>
+                <div title={isLoadElevated ? t("cpuLoadElevated") : undefined}>
+                  <div className="text-[11px] text-muted-foreground">{t("loadAverage")}</div>
+                  <div
+                    className={cn(
+                      "mt-0.5 font-mono font-medium tabular-nums",
+                      isLoadElevated && "text-amber-600 dark:text-amber-400",
+                    )}
+                  >
+                    {data
+                      ? data.cpu.loadAvg
+                          .map((value) => formatNumber(value, { maximumFractionDigits: 2 }))
+                          .join(" / ")
+                      : "-"}
+                  </div>
+                </div>
               </div>
-            </div>
+            </section>
+
+            <section className="flex flex-col rounded-xl border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <HugeiconsIcon
+                    className="text-muted-foreground"
+                    icon={RamMemoryIcon}
+                    size={16}
+                    strokeWidth={1.8}
+                  />
+                  <h2 className="text-sm font-semibold">{t("hostMemoryUsage")}</h2>
+                </div>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {data
+                    ? `${formatBytes(data.memory.usedBytes)} / ${formatBytes(data.memory.totalBytes)}`
+                    : "-"}
+                </span>
+              </div>
+
+              <EChartsPanel
+                ariaLabel={t("hostMemoryUsageGauge")}
+                height={200}
+                option={memoryGaugeOption}
+              />
+
+              {/* Memory Composition Bar */}
+              <div className="mb-3 space-y-1.5">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn(
+                      "h-full transition-all",
+                      memorySeverity === "critical"
+                        ? "bg-red-500"
+                        : memorySeverity === "elevated"
+                          ? "bg-amber-500"
+                          : "bg-emerald-500",
+                    )}
+                    style={{ width: `${memoryUsedRatio}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                  <span>
+                    {t("used")} {data ? formatPercent(memoryUsedRatio) : "-"}
+                  </span>
+                  <span>
+                    {t("availableMemory")} {data ? formatPercent(memoryAvailRatio) : "-"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-auto grid grid-cols-3 gap-2 border-t pt-3 text-center text-xs">
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("totalMemory")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatBytes(data.memory.totalBytes) : "-"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("used")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatBytes(data.memory.usedBytes) : "-"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("availableMemory")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatBytes(data.memory.availableBytes) : "-"}
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
-        </section>
 
-        <section className="rounded-xl border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">{t("hostMemoryUsage")}</h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {data
-                ? `${formatBytes(data.memory.usedBytes)} / ${formatBytes(data.memory.totalBytes)}`
-                : "-"}
-            </span>
-          </div>
-          <EChartsPanel
-            ariaLabel={t("hostMemoryUsageGauge")}
-            height={220}
-            option={memoryGaugeOption}
-          />
-          <div className="grid grid-cols-3 gap-2 border-t pt-3 text-center text-xs">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("totalMemory")}</div>
-              <div className="mt-0.5 font-mono font-medium">
-                {data ? formatBytes(data.memory.totalBytes) : "-"}
+          {/* Progressive Session Sampling Trend (shown once >= 2 samples collected) */}
+          {trendHistory.length >= 2 ? (
+            <section className="rounded-xl border bg-card p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <HugeiconsIcon
+                    className="text-muted-foreground"
+                    icon={Activity01Icon}
+                    size={16}
+                    strokeWidth={1.8}
+                  />
+                  <h2 className="text-sm font-semibold">{t("sessionSamplingTrend")}</h2>
+                </div>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {t("sessionSamplingTrendCount", { count: trendHistory.length })}
+                </span>
               </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("used")}</div>
-              <div className="mt-0.5 font-mono font-medium">
-                {data ? formatBytes(data.memory.usedBytes) : "-"}
+              <EChartsPanel
+                ariaLabel={t("sessionSamplingTrendChart")}
+                height={180}
+                option={trendOption}
+              />
+            </section>
+          ) : null}
+
+          {/* Node.js Memory Breakdown & Runtime Metadata */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="flex h-full flex-col rounded-xl border bg-card p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <HugeiconsIcon
+                    className="text-muted-foreground"
+                    icon={Layers01Icon}
+                    size={16}
+                    strokeWidth={1.8}
+                  />
+                  <h2 className="text-sm font-semibold">{t("nodeJsProcessMemoryBreakdown")}</h2>
+                </div>
+                <DictBadge variant={resolveSeverityBadgeVariant(heapSeverity)}>
+                  {t("heapUsageValue", {
+                    percent: data ? formatPercent(data.nodeProcess.heapUsagePercent) : "-",
+                  })}
+                </DictBadge>
               </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("availableMemory")}</div>
-              <div className="mt-0.5 font-mono font-medium">
-                {data ? formatBytes(data.memory.availableBytes) : "-"}
+
+              <div className="mt-2 flex-1">
+                <EChartsPanel
+                  ariaLabel={t("nodeJsProcessMemoryBreakdownChart")}
+                  height={236}
+                  option={nodeMemoryBarOption}
+                />
               </div>
-            </div>
-          </div>
-        </section>
-      </div>
 
-      {/* Middle row: Node.js Heap Bar Chart & Runtime Metadata */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">{t("nodeJsProcessMemoryBreakdown")}</h2>
-            <span className="font-mono text-xs text-muted-foreground">
-              {t("heapUsageValue", {
-                percent: data ? formatPercent(data.nodeProcess.heapUsagePercent) : "-",
-              })}
-            </span>
-          </div>
-          <EChartsPanel
-            ariaLabel={t("nodeJsProcessMemoryBreakdownChart")}
-            height={220}
-            option={nodeMemoryBarOption}
-          />
-        </section>
+              <div className="mt-2 grid grid-cols-3 gap-2 border-t pt-3 text-center text-xs">
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("rss")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatBytes(data.nodeProcess.rssBytes) : "-"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("heapUsed")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data
+                      ? `${formatBytes(data.nodeProcess.heapUsedBytes)} / ${formatBytes(data.nodeProcess.heapTotalBytes)}`
+                      : "-"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-muted-foreground">{t("arrayBuffers")}</div>
+                  <div className="mt-0.5 font-mono font-medium tabular-nums">
+                    {data ? formatBytes(data.nodeProcess.arrayBuffersBytes) : "-"}
+                  </div>
+                </div>
+              </div>
+            </section>
 
-        <section className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
-          <h2 className="text-sm font-semibold">{t("nodeAndProcessInformation")}</h2>
-          <dl className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <dt className="text-[11px] text-muted-foreground">{t("hostname")}</dt>
-              <dd className="mt-0.5 truncate font-mono font-medium">
-                {data?.host.hostname ?? "-"}
-              </dd>
-            </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <dt className="text-[11px] text-muted-foreground">{t("osArchitecture")}</dt>
-              <dd className="mt-0.5 truncate font-mono font-medium">
-                {data ? `${data.host.distro} (${data.host.arch})` : "-"}
-              </dd>
-            </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <dt className="text-[11px] text-muted-foreground">{t("cpuModel")}</dt>
-              <dd className="mt-0.5 truncate font-medium" title={data?.cpu.brand}>
-                {data?.cpu.brand ?? "-"}
-              </dd>
-            </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <dt className="text-[11px] text-muted-foreground">{t("nodeJsVersionPid")}</dt>
-              <dd className="mt-0.5 font-mono font-medium">
-                {data ? `${data.nodeProcess.version} (PID ${data.nodeProcess.pid})` : "-"}
-              </dd>
-            </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <dt className="text-[11px] text-muted-foreground">{t("hostUptime")}</dt>
-              <dd className="mt-0.5 font-medium">
-                {data ? formatDuration(data.host.uptimeSeconds) : "-"}
-              </dd>
-            </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <dt className="text-[11px] text-muted-foreground">{t("apiProcessUptime")}</dt>
-              <dd className="mt-0.5 font-medium">
-                {data ? formatDuration(data.nodeProcess.uptimeSeconds) : "-"}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </div>
+            <section className="flex h-full flex-col rounded-xl border bg-card p-5 shadow-xs">
+              <div className="flex items-center gap-2">
+                <HugeiconsIcon
+                  className="text-muted-foreground"
+                  icon={ServerStack01Icon}
+                  size={16}
+                  strokeWidth={1.8}
+                />
+                <h2 className="text-sm font-semibold">{t("nodeAndProcessInformation")}</h2>
+              </div>
 
-      {/* Bottom section: Disk Filesystems */}
-      <section className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t("diskUsage")}</h2>
-          <span className="text-xs text-muted-foreground">
-            {t("diskMountCount", { count: data?.disks.length ?? 0 })}
-          </span>
-        </div>
-
-        <div className="overflow-hidden rounded-lg border border-border/70">
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow className="border-border/70 bg-muted/40 text-[11px] text-muted-foreground hover:bg-muted/40">
-                <TableHead className="h-8 px-3 py-2 text-muted-foreground">
-                  {t("mountPath")}
-                </TableHead>
-                <TableHead className="h-8 px-3 py-2 text-muted-foreground">
-                  {t("fileSystem")}
-                </TableHead>
-                <TableHead className="h-8 px-3 py-2 text-muted-foreground">{t("type")}</TableHead>
-                <TableHead className="h-8 px-3 py-2 text-muted-foreground">
-                  {t("usedTotal")}
-                </TableHead>
-                <TableHead className="h-8 px-3 py-2 text-muted-foreground">
-                  {t("available")}
-                </TableHead>
-                <TableHead className="h-8 px-3 py-2 text-muted-foreground">{t("usage")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!data || data.disks.length === 0 ? (
-                <TableRow>
-                  <TableCell className="px-3 py-6 text-center text-muted-foreground" colSpan={6}>
-                    {serverQuery.isPending
-                      ? t("collectingDiskPartitionInformation")
-                      : t("noDiskMountsAvailable")}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data.disks.map((disk) => (
-                  <TableRow className="hover:bg-muted/30" key={disk.mount}>
-                    <TableCell className="px-3 py-2 font-mono font-medium">{disk.mount}</TableCell>
-                    <TableCell className="max-w-[200px] truncate px-3 py-2 font-mono text-muted-foreground">
-                      {disk.fs}
-                    </TableCell>
-                    <TableCell className="px-3 py-2 font-mono text-muted-foreground">
-                      {disk.type}
-                    </TableCell>
-                    <TableCell className="px-3 py-2 font-mono">
-                      {formatBytes(disk.usedBytes)} / {formatBytes(disk.sizeBytes)}
-                    </TableCell>
-                    <TableCell className="px-3 py-2 font-mono text-muted-foreground">
-                      {formatBytes(disk.availableBytes)}
-                    </TableCell>
-                    <TableCell
-                      aria-label={t("diskUsageValue", {
-                        percent: formatPercent(disk.usagePercent),
-                      })}
-                      className="px-3 py-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Progress
-                          aria-label={t("diskUsageMount", { mount: disk.mount })}
-                          className="w-24 [&_[data-slot=progress-track]]:h-1.5"
-                          value={Math.min(100, disk.usagePercent)}
+              <dl className="mt-3 grid flex-1 grid-rows-6 divide-y divide-border/60 text-xs">
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("hostname")}</dt>
+                  <dd className="flex min-w-0 items-center gap-1.5 font-mono font-medium">
+                    <span className="truncate" title={data?.host.hostname}>
+                      {data?.host.hostname ?? "-"}
+                    </span>
+                    {data?.host.hostname ? (
+                      <Button
+                        aria-label={t("copyHostname")}
+                        className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
+                        onClick={() => void handleCopyHostname()}
+                        size="icon-xs"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <HugeiconsIcon
+                          icon={copiedHostname ? Tick02Icon : Copy01Icon}
+                          size={13}
+                          strokeWidth={1.8}
                         />
-                        <span className="font-mono font-medium">
-                          {formatPercent(disk.usagePercent)}
-                        </span>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </section>
+                      </Button>
+                    ) : null}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("osArchitecture")}</dt>
+                  <dd
+                    className="truncate font-mono font-medium"
+                    title={
+                      data
+                        ? `${data.host.distro} ${data.host.release} (${data.host.arch})`
+                        : undefined
+                    }
+                  >
+                    {data ? `${data.host.distro} ${data.host.release} (${data.host.arch})` : "-"}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("cpuModel")}</dt>
+                  <dd className="truncate font-medium" title={data?.cpu.brand}>
+                    {data
+                      ? `${data.cpu.brand}${data.cpu.speedGhz > 0 ? ` · ${data.cpu.speedGhz} GHz` : ""}`
+                      : "-"}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("nodeJsVersionPid")}</dt>
+                  <dd className="font-mono font-medium tabular-nums">
+                    {data ? `${data.nodeProcess.version} (PID ${data.nodeProcess.pid})` : "-"}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("hostUptime")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {data ? formatDuration(data.host.uptimeSeconds) : "-"}
+                  </dd>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t("apiProcessUptime")}</dt>
+                  <dd className="font-medium tabular-nums">
+                    {data ? formatDuration(data.nodeProcess.uptimeSeconds) : "-"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+
+          {/* Bottom section: Disk Filesystems */}
+          <section className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <HugeiconsIcon
+                  className="text-muted-foreground"
+                  icon={HardDriveIcon}
+                  size={16}
+                  strokeWidth={1.8}
+                />
+                <h2 className="text-sm font-semibold">{t("diskUsage")}</h2>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {diskKeyword.trim()
+                    ? t("diskMountFilteredCount", {
+                        visible: visibleDisks.length,
+                        total: data?.disks.length ?? 0,
+                      })
+                    : t("diskMountCount", { count: data?.disks.length ?? 0 })}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <HugeiconsIcon
+                    className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+                    icon={Search01Icon}
+                    size={13}
+                    strokeWidth={1.8}
+                  />
+                  <Input
+                    aria-label={t("diskFilterSearchLabel")}
+                    className="h-8 w-56 pl-8 text-xs md:text-xs"
+                    onChange={(event) => setDiskKeyword(event.target.value)}
+                    placeholder={t("diskFilterPlaceholder")}
+                    type="search"
+                    value={diskKeyword}
+                  />
+                </div>
+
+                <SegmentedControl<DiskSortKey>
+                  aria-label={t("diskSortOrder")}
+                  onValueChange={(next) => {
+                    if (next) setDiskSortBy(next);
+                  }}
+                  size="sm"
+                  value={diskSortBy}
+                >
+                  <SegmentedControlIndicator />
+                  <SegmentedControlItem value="usage">{t("diskSortByUsage")}</SegmentedControlItem>
+                  <SegmentedControlItem value="size">{t("diskSortBySize")}</SegmentedControlItem>
+                  <SegmentedControlItem value="mount">{t("diskSortByMount")}</SegmentedControlItem>
+                </SegmentedControl>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-lg border border-border/70">
+              <ScrollArea className="max-h-[420px]">
+                <Table className="text-xs">
+                  <TableHeader className="sticky top-0 z-10 bg-muted/80 backdrop-blur-xs">
+                    <TableRow className="border-border/70 text-[11px] text-muted-foreground hover:bg-transparent">
+                      <TableHead className="h-9 px-3 py-2 text-muted-foreground">
+                        {t("mountPath")}
+                      </TableHead>
+                      <TableHead className="h-9 px-3 py-2 text-muted-foreground">
+                        {t("fileSystem")}
+                      </TableHead>
+                      <TableHead className="h-9 px-3 py-2 whitespace-nowrap text-muted-foreground">
+                        {t("type")}
+                      </TableHead>
+                      <TableHead className="h-9 px-3 py-2 text-right whitespace-nowrap text-muted-foreground">
+                        {t("usedTotal")}
+                      </TableHead>
+                      <TableHead className="h-9 px-3 py-2 text-right whitespace-nowrap text-muted-foreground">
+                        {t("available")}
+                      </TableHead>
+                      <TableHead className="h-9 w-44 px-3 py-2 whitespace-nowrap text-muted-foreground">
+                        {t("usage")}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {!data || data.disks.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          className="px-3 py-8 text-center text-muted-foreground"
+                          colSpan={6}
+                        >
+                          {serverQuery.isPending
+                            ? t("collectingDiskPartitionInformation")
+                            : t("noDiskMountsAvailable")}
+                        </TableCell>
+                      </TableRow>
+                    ) : visibleDisks.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          className="px-3 py-8 text-center text-muted-foreground"
+                          colSpan={6}
+                        >
+                          {t("noMatchingDiskMounts")}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      visibleDisks.map((disk) => {
+                        const diskSeverity = resolveUsageSeverity(disk.usagePercent);
+                        return (
+                          <TableRow className="hover:bg-muted/30" key={`${disk.mount}:${disk.fs}`}>
+                            <TableCell
+                              className="max-w-[260px] truncate px-3 py-2.5 font-mono font-medium"
+                              title={disk.mount}
+                            >
+                              {disk.mount}
+                            </TableCell>
+                            <TableCell
+                              className="max-w-[200px] truncate px-3 py-2.5 font-mono text-muted-foreground"
+                              title={disk.fs}
+                            >
+                              {disk.fs}
+                            </TableCell>
+                            <TableCell className="px-3 py-2.5 whitespace-nowrap">
+                              <DictBadge variant="secondary">{disk.type}</DictBadge>
+                            </TableCell>
+                            <TableCell className="px-3 py-2.5 text-right font-mono whitespace-nowrap tabular-nums">
+                              <span>{formatBytes(disk.usedBytes)}</span>
+                              <span className="mx-1 text-muted-foreground">/</span>
+                              <span className="text-muted-foreground">
+                                {formatBytes(disk.sizeBytes)}
+                              </span>
+                            </TableCell>
+                            <TableCell className="px-3 py-2.5 text-right font-mono whitespace-nowrap text-muted-foreground tabular-nums">
+                              {formatBytes(disk.availableBytes)}
+                            </TableCell>
+                            <TableCell
+                              aria-label={t("diskUsageValue", {
+                                percent: formatPercent(disk.usagePercent),
+                              })}
+                              className="px-3 py-2.5 whitespace-nowrap"
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <Progress
+                                  aria-label={t("diskUsageMount", { mount: disk.mount })}
+                                  className={cn(
+                                    "w-24 shrink-0 [&_[data-slot=progress-track]]:h-1.5",
+                                    resolveProgressIndicatorClass(diskSeverity),
+                                  )}
+                                  value={Math.min(100, disk.usagePercent)}
+                                />
+                                <span
+                                  className={cn(
+                                    "w-12 text-right font-mono font-medium tabular-nums",
+                                    resolveSeverityTextClass(diskSeverity),
+                                  )}
+                                >
+                                  {formatPercent(disk.usagePercent)}
+                                </span>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

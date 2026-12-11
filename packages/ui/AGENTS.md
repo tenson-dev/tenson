@@ -9,6 +9,7 @@
 - **`Select` 与 `SegmentedControl` 选型**：静态固定、短标签（2–4 字）、2–4 项且始终有明确默认值的单选（如视图切换、对等二态枚举）优先使用 `SegmentedControl`（搭配 `<FieldTitle id=...>` + `aria-labelledby`，`onValueChange` 判空 `if (next)`；默认 `w-fit` + `h-9`，表单内撑满传 `fullWidth`，紧凑行传 `size="sm"` 对齐 `h-8`）；选项 ≥ 5 项、文案较长、来自动态数据源或需支持「全部 / 未选」占位时使用 `Select`（传入可变数组 `items: Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正常解析且避免只读元组触发 `TS4104`）。布尔开关用 `Switch`，切换下方内容面板用 `Tabs`。
 - **标准日期范围**：日期区间筛选直接使用 `<DatePicker mode="range" months={2} clearable />`，不拼装两个单日期输入框。
 - **内嵌滚动列表与树容器**：弹窗或面板内的定高/限高滚动树与明细列表统一使用 `<ScrollArea>`（原生支持 `max-h-*`），避免原生滚动条破坏圆角边框。
+- **定高/被动拉伸容器的等分轨道范式**：当容器高度由外部布局决定（如等高多列网格、`row-span` 跨行布局、定高面板/侧栏）且内部为少量固定或同构子条目（通常 3–8 项，如键值元数据、摘要清单、状态项）时，列表容器使用 `flex-1` 搭配 `grid auto-rows-fr`（或 `grid-rows-N`）撑满剩余高度，使各子条目等分垂直轨道并垂直居中，消除容器底部孤立留白；条目数动态变化大或单条高度悬殊的列表禁用此模式，保持自然行高并配合 `<ScrollArea>`。
 - **表格操作列规范**：`<DataTable>` 页面统一使用 `createActionsColumn`（含条件占位文本时传入 `emptyContent`），独立 `<Table>` 页面使用 `DataTableRowActions`（无 `DataTableProvider` 时继承页面 Locale）；高频操作外露（`maxInline` 1–2），次要/危险操作（`destructive: true`）折叠进 `⋯` 下拉菜单，不在操作列平铺多颗独立 `<Button>`。
 - **无障碍绑定**：每个 `Checkbox` 显式传入 `id` 并与外层 `<label htmlFor>` 配对；仅含按钮或进度条的 `TableCell` 保留 `aria-label`；导航样式按钮使用 `<Link className={buttonVariants(...)}>`，不嵌套 `<Link><Button>`。
 
