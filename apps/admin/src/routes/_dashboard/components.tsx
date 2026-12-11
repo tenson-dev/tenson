@@ -1,5 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
+import {
+  CascadeSelect,
+  CascadeSelectColumns,
+  CascadeSelectContent,
+  CascadeSelectInput,
+  CascadeSelectNav,
+  CascadeSelectPanel,
+  CascadeSelectStatus,
+  CascadeSelectTrigger,
+  CascadeSelectValue,
+  type CascadeSelectNode,
+} from "@workspace/ui/blocks/cascade-select";
 import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
 import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import {
@@ -25,7 +37,7 @@ import {
   SegmentedControlItem,
 } from "@workspace/ui/components/segmented-control";
 import { TimeInput } from "@workspace/ui/components/time-input";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
 import { Can } from "../../components/can";
@@ -107,10 +119,81 @@ function ComponentShowcase() {
           />
         </ComponentExample>
 
+        <CascadeSelectExample />
         <FileInputExample />
         <ControlledFileUploadExample />
       </div>
     </div>
+  );
+}
+
+function CascadeSelectExample() {
+  const t = useTranslations("showcase");
+  const [region, setRegion] = useState("");
+  const regions = useMemo<CascadeSelectNode[]>(
+    () => [
+      {
+        value: "asia",
+        label: t("regions.asia"),
+        children: [
+          {
+            value: "china",
+            label: t("regions.china"),
+            children: [
+              { value: "shanghai", label: t("regions.shanghai") },
+              { value: "hangzhou", label: t("regions.hangzhou") },
+            ],
+          },
+          {
+            value: "japan",
+            label: t("regions.japan"),
+            children: [
+              { value: "tokyo", label: t("regions.tokyo") },
+              { value: "osaka", label: t("regions.osaka") },
+            ],
+          },
+        ],
+      },
+      {
+        value: "europe",
+        label: t("regions.europe"),
+        children: [
+          {
+            value: "germany",
+            label: t("regions.germany"),
+            children: [{ value: "berlin", label: t("regions.berlin") }],
+          },
+        ],
+      },
+    ],
+    [t],
+  );
+
+  return (
+    <ComponentExample title={t("cascadeSelect")} value={region || null}>
+      <FieldLabel htmlFor="showcase-region">{t("region")}</FieldLabel>
+      <CascadeSelect
+        id="showcase-region"
+        items={regions}
+        mode="columns"
+        onValueChange={setRegion}
+        searchScope="global"
+        value={region}
+      >
+        <CascadeSelectTrigger className="w-full max-w-xs">
+          <CascadeSelectValue placeholder={t("regionPlaceholder")} />
+        </CascadeSelectTrigger>
+        <CascadeSelectContent>
+          <CascadeSelectPanel>
+            <CascadeSelectNav>
+              <CascadeSelectInput />
+            </CascadeSelectNav>
+            <CascadeSelectColumns columnWidth={160} />
+            <CascadeSelectStatus />
+          </CascadeSelectPanel>
+        </CascadeSelectContent>
+      </CascadeSelect>
+    </ComponentExample>
   );
 }
 
