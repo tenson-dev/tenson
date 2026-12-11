@@ -5,6 +5,7 @@ import {
   type JobTriggerType,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
+import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -12,13 +13,13 @@ import { z } from "zod";
 import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
-import { type ConfigRuntimeReader, EXPORT_RETENTION_RANGE } from "../configs/values";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import {
   cleanupExpiredAuthRecordsPayloadSchema,
   executeExpiredAuthRecordsCleanup,
 } from "../sessions/cleanup";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
@@ -41,7 +42,7 @@ export interface JobHandlerContext {
   readonly redis: Redis;
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
-  readonly configReader: ConfigRuntimeReader;
+  readonly settings: SettingsReader;
   /** Formats confirmed progress synchronously before the Worker aborts the run. */
   readonly registerTimeoutSummary: (formatProgress: () => string) => void;
 }
@@ -182,12 +183,7 @@ const healthCheckPayloadSchema = z
 
 const cleanupExpiredExportsPayloadSchema = z
   .object({
-    retentionDays: z
-      .number()
-      .int()
-      .min(EXPORT_RETENTION_RANGE.min)
-      .max(EXPORT_RETENTION_RANGE.max)
-      .optional(),
+    retentionDays: exportRetentionDaysSetting.schema.optional(),
     dryRun: z.boolean().default(false),
   })
   .strict();
@@ -227,7 +223,7 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
         const result = await executeExpiredExportsCleanup({
           db: ctx.db,
           fileStorage: ctx.fileStorage,
-          configReader: ctx.configReader,
+          settings: ctx.settings,
           retentionDaysOverride: payload.retentionDays,
           dryRun: payload.dryRun,
           locale: ctx.locale,
@@ -242,10 +238,10 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       metadataKey: "cleanupExpiredLogs",
       payloadSchema: cleanupExpiredLogsPayloadSchema,
       defaultPayload: { dryRun: false },
-      execute(payload, { db, locale, configReader, signal, registerTimeoutSummary }) {
+      execute(payload, { db, locale, settings, signal, registerTimeoutSummary }) {
         return executeExpiredLogsCleanup({
           db,
-          configReader,
+          settings,
           locale,
           signal,
           payload,

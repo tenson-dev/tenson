@@ -2,7 +2,6 @@ import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool } from "../../lib/bullmq";
-import type { ConfigRuntimeReader } from "../configs/values";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
@@ -50,7 +49,6 @@ export function createJobsModule(deps: {
   redis: Redis;
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
-  configReader: ConfigRuntimeReader;
   settings: SettingsReader;
   queueRegistry: QueueRegistry;
   jobHandlerRegistry?: JobHandlerRegistry;
@@ -79,7 +77,6 @@ export function createJobsModule(deps: {
           registry: jobHandlerRegistry,
           objectStorage: deps.objectStorage,
           fileStorage: deps.fileStorage,
-          configReader: deps.configReader,
           queueName: scheduledJobsQueue.queueName,
           prefix: scheduledJobsQueue.prefix,
           concurrency: options?.concurrency,

@@ -89,7 +89,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     redis: deps.redis,
     objectStorage,
     fileStorage,
-    configReader: configValues,
     settings,
     queueRegistry,
     jobHandlerRegistry: deps.jobHandlerRegistry,
@@ -103,7 +102,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     registry: createExportDefinitionRegistry([
       createUserExportDefinition({ db: deps.db, fieldCryptoKeyRing: deps.fieldCryptoKeyRing }),
     ]),
-    configReader: configValues,
+    settings,
     queueRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,
   });

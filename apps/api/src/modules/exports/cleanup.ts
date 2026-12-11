@@ -1,10 +1,11 @@
 import { type Database, schema } from "@workspace/db";
 import { EXPORT_JOB_STATUSES } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
+import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { and, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
-import type { ConfigRuntimeReader, ConfigValueSource } from "../configs/values";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -12,7 +13,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export interface CleanupExpiredExportsInput {
   readonly db: Database;
   readonly fileStorage: FileStorageService;
-  readonly configReader: ConfigRuntimeReader;
+  readonly settings: SettingsReader;
   readonly locale: Locale;
   readonly signal: AbortSignal;
   readonly registerTimeoutSummary: (formatProgress: () => string) => void;
@@ -23,7 +24,7 @@ export interface CleanupExpiredExportsInput {
 
 export interface CleanupExpiredExportsResult {
   readonly retentionDays: number;
-  readonly retentionSource: ConfigValueSource;
+  readonly retentionSource: "payload" | "config" | "default";
   readonly dryRun: boolean;
   readonly scannedExportJobCount: number;
   readonly scannedFileCount: number;
@@ -59,7 +60,9 @@ export async function executeExpiredExportsCleanup(
   input.registerTimeoutSummary(() => t("jobLogs.exportCleanup.timeoutProgress", counts));
   signal.throwIfAborted();
   const { value: retentionDays, source: retentionSource } =
-    await input.configReader.getExportRetention(input.retentionDaysOverride);
+    input.retentionDaysOverride === undefined
+      ? await input.settings.resolve(exportRetentionDaysSetting)
+      : { value: input.retentionDaysOverride, source: "payload" as const };
   signal.throwIfAborted();
 
   const exportCutoff = new Date(now.getTime() - retentionDays * MS_PER_DAY);

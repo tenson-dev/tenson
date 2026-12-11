@@ -1,4 +1,6 @@
 export default {
+  exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
+  logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
   passwordMinLengthRange: "8～64 の整数を入力してください",
   settingsWrongGroup: "この設定はこのグループに属していません",
   settingsInvalidValue: "有効な設定値を入力してください",

@@ -21,7 +21,6 @@ import {
 import { extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
-import type { ConfigRuntimeReader } from "../configs/values";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
@@ -56,11 +55,10 @@ export interface CreateScheduledJobsWorkerOptions {
   registry: JobHandlerRegistry;
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
-  configReader: ConfigRuntimeReader;
+  settings: SettingsReader;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
-  settings: Pick<SettingsReader, "get">;
   onFinalFailure?: JobFinalFailureCallback;
 }
 
@@ -73,16 +71,7 @@ export type ScheduledJobsWorkerHandle = ManagedWorkerHandle<ScheduledJobQueuePay
 export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
-  const {
-    configReader,
-    db,
-    fileStorage,
-    objectStorage,
-    onFinalFailure,
-    redis,
-    registry,
-    settings,
-  } = options;
+  const { db, fileStorage, objectStorage, onFinalFailure, redis, registry, settings } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
   const concurrency = Math.max(1, options.concurrency ?? 4);
@@ -153,7 +142,7 @@ export function createScheduledJobsWorker(
               redis,
               objectStorage,
               fileStorage,
-              configReader,
+              settings,
               registerTimeoutSummary(formatProgress) {
                 formatTimeoutSummary = formatProgress;
               },

@@ -1,4 +1,6 @@
 export default {
+  exportRetentionDaysRange: "Export file retention must be a whole number from 1 to 365 days.",
+  logRetentionDaysRange: "Log retention must be a whole number from 0 to 3650 days.",
   passwordMinLengthRange: "Enter a whole number from 8 to 64",
   settingsWrongGroup: "This setting does not belong to this group",
   settingsInvalidValue: "Enter a valid value for this setting",

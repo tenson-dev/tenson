@@ -105,8 +105,28 @@ export default {
       "管理者が代理ログインの操作者をログアウトさせたため、現在のセッションは終了しました。",
   },
   settings: {
-    groups: { general: "基本設定", security: "セキュリティ" },
+    groups: { general: "基本設定", security: "セキュリティ", retention: "データ保持" },
     fields: {
+      exportRetentionDays: {
+        label: "エクスポートファイルの保持日数",
+        description:
+          "非同期エクスポートファイルをオブジェクトストレージに保存する日数です。1～365 の整数を入力してください。",
+      },
+      auditRetentionDays: {
+        label: "監査ログの保持日数",
+        description:
+          "0～3650 の整数を入力してください。0 を指定すると監査ログを無期限に保持します。",
+      },
+      loginRetentionDays: {
+        label: "ログインログの保持日数",
+        description:
+          "0～3650 の整数を入力してください。0 を指定するとログインログを無期限に保持します。",
+      },
+      jobRetentionDays: {
+        label: "ジョブログの保持日数",
+        description:
+          "0～3650 の整数を入力してください。0 を指定するとジョブログを無期限に保持します。",
+      },
       passwordMinLength: {
         label: "ユーザーパスワードの最小文字数",
         description:

@@ -104,8 +104,25 @@ export default {
     operatorRevoked: "An administrator signed out the impersonating user and ended this session.",
   },
   settings: {
-    groups: { general: "General", security: "Security" },
+    groups: { general: "General", security: "Security", retention: "Data retention" },
     fields: {
+      exportRetentionDays: {
+        label: "Export file retention days",
+        description:
+          "How long asynchronous export files remain in object storage. Enter a whole number from 1 to 365.",
+      },
+      auditRetentionDays: {
+        label: "Audit Log retention days",
+        description: "Enter a whole number from 0 to 3650. Use 0 to keep Audit Logs indefinitely.",
+      },
+      loginRetentionDays: {
+        label: "Login Log retention days",
+        description: "Enter a whole number from 0 to 3650. Use 0 to keep Login Logs indefinitely.",
+      },
+      jobRetentionDays: {
+        label: "Job Log retention days",
+        description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
+      },
       passwordMinLength: {
         label: "Minimum user password length",
         description:

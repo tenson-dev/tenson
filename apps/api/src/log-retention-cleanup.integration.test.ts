@@ -5,11 +5,11 @@ import {
   JOB_TRIGGER_TYPES,
   type JobLogStatus,
   LOG_CLEANUP_BUILTIN_KEY,
-  LOG_RETENTION_CONFIGS,
   PERMISSIONS,
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
+import { logRetentionDaysSettings } from "@workspace/shared/settings";
 import { desc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -267,13 +267,13 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     expect(preview.status).toBe(JOB_LOG_STATUSES.SUCCESS);
     expect(preview.resultSummary).toContain("[dryRun]");
     expect(preview.resultSummary).toContain(
-      "操作审计日志：保留期 180 天（来源=config），扫描 1 条，删除 0 条",
+      "操作审计日志：保留期 180 天（来源=default），扫描 1 条，删除 0 条",
     );
     expect(preview.resultSummary).toContain(
-      "登录日志：保留期 90 天（来源=config），扫描 1 条，删除 0 条",
+      "登录日志：保留期 90 天（来源=default），扫描 1 条，删除 0 条",
     );
     expect(preview.resultSummary).toContain(
-      "任务日志：保留期 30 天（来源=config），扫描 2 条，删除 0 条",
+      "任务日志：保留期 30 天（来源=default），扫描 2 条，删除 0 条",
     );
     expect(await countFixtureAuditLogs()).toBe(2);
     expect(await db.$count(schema.sysAuditLogs)).toBe(initialAuditCount + 2);
@@ -284,13 +284,13 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     const completed = await runCleanup();
     expect(completed.status).toBe(JOB_LOG_STATUSES.SUCCESS);
     expect(completed.resultSummary).toContain(
-      "操作审计日志：保留期 180 天（来源=config），扫描 1 条，删除 1 条",
+      "操作审计日志：保留期 180 天（来源=default），扫描 1 条，删除 1 条",
     );
     expect(completed.resultSummary).toContain(
-      "登录日志：保留期 90 天（来源=config），扫描 1 条，删除 1 条",
+      "登录日志：保留期 90 天（来源=default），扫描 1 条，删除 1 条",
     );
     expect(completed.resultSummary).toContain(
-      "任务日志：保留期 30 天（来源=config），扫描 2 条，删除 2 条",
+      "任务日志：保留期 30 天（来源=default），扫描 2 条，删除 2 条",
     );
 
     expect(
@@ -329,21 +329,15 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
 
   it("honors permanent retention, explicit payload precedence, and defaults for missing configurations", async () => {
     const { db } = harness;
-    const [auditConfig] = await db
-      .select()
-      .from(schema.sysConfigs)
-      .where(eq(schema.sysConfigs.configKey, LOG_RETENTION_CONFIGS.audit.key));
-    expect((await admin.request(`/api/configs/by-key/${auditConfig!.configKey}`)).status).toBe(200);
-    expect(
-      (await admin.json(`/api/configs/${auditConfig!.id}`, "PATCH", { configValue: "0" })).status,
-    ).toBe(200);
-    await db
-      .update(schema.sysConfigs)
-      .set({ configValue: "never" })
-      .where(eq(schema.sysConfigs.configKey, LOG_RETENTION_CONFIGS.login.key));
-    await db
-      .delete(schema.sysConfigs)
-      .where(eq(schema.sysConfigs.configKey, LOG_RETENTION_CONFIGS.job.key));
+    const { audit, login } = logRetentionDaysSettings;
+    const saved = await admin.json("/api/settings/retention", "PATCH", { [audit.key]: 60 });
+    expect(saved.status).toBe(200);
+    await db.insert(schema.sysConfigs).values({
+      configKey: login.key,
+      name: login.name,
+      configValue: "never",
+      isBuiltin: true,
+    });
     await db.insert(schema.sysAuditLogs).values(auditLog(daysAgo(400)));
     await db.insert(schema.sysLoginLogs).values(loginLog(daysAgo(14)));
     const [expiredJob] = await db
@@ -351,12 +345,12 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
       .values(jobLog(cleanupJob.id, daysAgo(31), JOB_LOG_STATUSES.SUCCESS))
       .returning({ id: schema.sysJobLogs.id });
 
-    await updateJob({ payload: { loginRetentionDays: 7 } });
+    await updateJob({ payload: { auditRetentionDays: 0, loginRetentionDays: 7 } });
     await startWorker();
     const completed = await runCleanup();
     expect(completed.status).toBe(JOB_LOG_STATUSES.SUCCESS);
     expect(completed.resultSummary).toContain(
-      "操作审计日志：保留期 0 天（来源=config），扫描 0 条，删除 0 条，永久保留，已跳过",
+      "操作审计日志：保留期 0 天（来源=payload），扫描 0 条，删除 0 条，永久保留，已跳过",
     );
     expect(completed.resultSummary).toContain(
       "登录日志：保留期 7 天（来源=payload），扫描 1 条，删除 1 条",
@@ -375,7 +369,7 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     expect(
       await db.$count(
         schema.sysAuditLogs,
-        eq(schema.sysAuditLogs.action, PERMISSIONS.SYSTEM_CONFIG_UPDATE),
+        eq(schema.sysAuditLogs.action, PERMISSIONS.SYSTEM_SETTING_UPDATE),
       ),
     ).toBe(1);
   });
@@ -394,14 +388,14 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
       "删除 1000 条，已达到本轮单表删除上限（truncated: true）",
     );
     expect(first.resultSummary).toContain(
-      "登录日志：保留期 90 天（来源=config），扫描 1 条，删除 1 条",
+      "登录日志：保留期 90 天（来源=default），扫描 1 条，删除 1 条",
     );
     expect(await countFixtureAuditLogs()).toBe(205);
 
     const second = await runCleanup();
     expect(second.status).toBe(JOB_LOG_STATUSES.SUCCESS);
     expect(second.resultSummary).toContain(
-      "操作审计日志：保留期 180 天（来源=config），扫描 205 条，删除 205 条",
+      "操作审计日志：保留期 180 天（来源=default），扫描 205 条，删除 205 条",
     );
     expect(second.resultSummary).not.toContain("truncated: true");
     expect(await countFixtureAuditLogs()).toBe(0);
@@ -409,7 +403,9 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
 
   it("skips invalid live configuration and alerts after cleaning the other two tables", async () => {
     const { db } = harness;
-    const { key } = LOG_RETENTION_CONFIGS.audit;
+    const { key, defaultValue } = logRetentionDaysSettings.audit;
+    const saved = await admin.json("/api/settings/retention", "PATCH", { [key]: defaultValue });
+    expect(saved.status).toBe(200);
     expect((await admin.request(`/api/configs/by-key/${key}`)).status).toBe(200);
     await db
       .update(schema.sysConfigs)
@@ -430,10 +426,10 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
       `配置 ${key} 非法（来源=config），扫描 0 条，删除 0 条，已跳过`,
     );
     expect(failed.resultSummary).toContain(
-      "登录日志：保留期 90 天（来源=config），扫描 1 条，删除 1 条",
+      "登录日志：保留期 90 天（来源=default），扫描 1 条，删除 1 条",
     );
     expect(failed.resultSummary).toContain(
-      "任务日志：保留期 30 天（来源=config），扫描 1 条，删除 1 条",
+      "任务日志：保留期 30 天（来源=default），扫描 1 条，删除 1 条",
     );
     expect(finalFailures).toEqual([
       expect.objectContaining({ logId: failed.id, errorMessage: failed.resultSummary }),
@@ -472,10 +468,10 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
       "扫描 100 条，删除 100 条，处理失败：fixture rejected Audit Log deletion",
     );
     expect(failed.resultSummary).toContain(
-      "登录日志：保留期 90 天（来源=config），扫描 1 条，删除 1 条",
+      "登录日志：保留期 90 天（来源=default），扫描 1 条，删除 1 条",
     );
     expect(failed.resultSummary).toContain(
-      "任务日志：保留期 30 天（来源=config），扫描 0 条，删除 0 条",
+      "任务日志：保留期 30 天（来源=default），扫描 0 条，删除 0 条",
     );
     expect(await countFixtureAuditLogs()).toBe(1);
   });
@@ -536,10 +532,10 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
         "截至超时已确认的分表进度。已开始的短语句可能在超时后完成。",
       );
       expect(timedOut.resultSummary).toContain(
-        "操作审计日志：保留期 180 天（来源=config），扫描 1 条，删除 1 条，已处理",
+        "操作审计日志：保留期 180 天（来源=default），扫描 1 条，删除 1 条，已处理",
       );
       expect(timedOut.resultSummary).toContain(
-        "登录日志：保留期 90 天（来源=config），扫描 100 条，删除 100 条，处理中",
+        "登录日志：保留期 90 天（来源=default），扫描 100 条，删除 100 条，处理中",
       );
       expect(timedOut.resultSummary).toContain(
         "任务日志：留存期未确定，扫描 0 条，删除 0 条，未处理",

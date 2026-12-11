@@ -6,7 +6,14 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { defineSetting, defineSettingGroup, siteNameSetting } from "@workspace/shared/settings";
+import {
+  defineSetting,
+  defineSettingGroup,
+  exportRetentionDaysSetting,
+  logRetentionDaysSettings,
+  retentionSettings,
+  siteNameSetting,
+} from "@workspace/shared/settings";
 import { type ComponentProps, act } from "react";
 import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
@@ -82,10 +89,16 @@ function changeValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-async function renderGroup(canUpdate = true, initialItems = items) {
+async function renderGroup(
+  canUpdate = true,
+  initialItems = items,
+  definition: ComponentProps<typeof SettingsGroupForm>["group"] = group,
+) {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const invalidate = vi.spyOn(router, "invalidate");
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ id: group.id, items }));
+  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+    Response.json({ id: definition.id, items: initialItems }),
+  );
   vi.stubGlobal("fetch", fetch);
 
   const container = document.createElement("div");
@@ -100,7 +113,7 @@ async function renderGroup(canUpdate = true, initialItems = items) {
         <QueryClientProvider client={queryClient}>
           <RouterContextProvider router={router}>
             <IntlProvider locale="en-US" messages={messages}>
-              <SettingsGroupForm canUpdate={canUpdate} group={group} items={currentItems} />
+              <SettingsGroupForm canUpdate={canUpdate} group={definition} items={currentItems} />
             </IntlProvider>
           </RouterContextProvider>
         </QueryClientProvider>,
@@ -237,6 +250,46 @@ describe("System Settings group form", () => {
       expect(view.invalidate).toHaveBeenCalledOnce();
       expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
       expect(view.save().disabled).toBe(true);
+    } finally {
+      await view.close();
+    }
+  });
+
+  it("validates retention limits and saves a zero value while leaving an invalid sibling untouched", async () => {
+    const { audit, login } = logRetentionDaysSettings;
+    const exportDays = exportRetentionDaysSetting;
+    const configuredItems: typeof items = retentionSettings.settings.map(
+      ({ key, defaultValue }) => ({
+        ...editMetadata,
+        key,
+        source: key === login.key ? "invalid" : "default",
+        value: key === login.key ? null : defaultValue,
+        defaultValue,
+        configured: key === login.key,
+        sensitive: false,
+        ...(key === login.key ? { invalidRawValue: "never" } : {}),
+      }),
+    );
+    const view = await renderGroup(true, configuredItems, retentionSettings);
+    try {
+      expect(view.container.textContent).toContain("Export file retention days");
+      expect(view.container.textContent).toContain("Use 0 to keep Audit Logs indefinitely.");
+      expect(view.container.textContent).toContain("never");
+      expect(view.input(audit.key).value).toBe("180");
+
+      await act(async () => changeValue(view.input(exportDays.key), "366"));
+      await act(async () => view.save().click());
+      expect(view.input(exportDays.key).getAttribute("aria-invalid")).toBe("true");
+      expect(view.fetch).not.toHaveBeenCalled();
+
+      await act(async () => changeValue(view.input(exportDays.key), "14"));
+      await act(async () => changeValue(view.input(audit.key), "0"));
+      await act(async () => view.save().click());
+      expect(view.fetch).toHaveBeenCalledOnce();
+      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      expect(request.method).toBe("PATCH");
+      expect(new URL(request.url).pathname).toBe("/api/settings/retention");
+      await expect(request.json()).resolves.toEqual({ [exportDays.key]: 14, [audit.key]: 0 });
     } finally {
       await view.close();
     }

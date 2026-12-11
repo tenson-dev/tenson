@@ -6,6 +6,7 @@ import {
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
+import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -20,13 +21,13 @@ import {
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
-import type { ConfigRuntimeReader } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";
 import {
   createExcelPassThroughStream,
   loadExcelDictTranslatorFromDb,
   XLSX_MIME_TYPE,
 } from "../excel";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobQueuePayload } from "./queue";
 import type { ExportDefinitionRegistry } from "./registry";
@@ -39,7 +40,7 @@ export interface CreateExportJobsWorkerOptions {
   readonly fileStorage: FileStorageService;
   readonly eventHub: RealtimeEventHub;
   readonly registry: ExportDefinitionRegistry;
-  readonly configReader: ConfigRuntimeReader;
+  readonly settings: SettingsReader;
   readonly queueName?: string;
   readonly prefix?: string;
   readonly concurrency?: number;
@@ -58,7 +59,7 @@ function readQueuedPreferences({
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
-  const { db, redis, fileStorage, eventHub, registry, configReader } = options;
+  const { db, redis, fileStorage, eventHub, registry, settings } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.EXPORT_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
 
@@ -139,7 +140,7 @@ export function createExportJobsWorker(
           return;
         }
 
-        const { value: retentionDays } = await configReader.getExportRetention();
+        const retentionDays = await settings.get(exportRetentionDaysSetting);
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
         const presentation = definition.presentation(preferences);
         const dictTranslator = await loadExcelDictTranslatorFromDb(

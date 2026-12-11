@@ -2,8 +2,8 @@ import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
-import type { ConfigRuntimeReader } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import {
   createExportJobsQueueHandle,
@@ -49,7 +49,7 @@ export function createExportsModule(deps: {
   readonly fileStorage: FileStorageService;
   readonly eventHub: RealtimeEventHub;
   readonly registry: ExportDefinitionRegistry;
-  readonly configReader: ConfigRuntimeReader;
+  readonly settings: SettingsReader;
   readonly queueRegistry: QueueRegistry;
   readonly syncExportMaxRows?: number;
 }): ExportsModule {
@@ -77,7 +77,7 @@ export function createExportsModule(deps: {
           fileStorage: deps.fileStorage,
           eventHub: deps.eventHub,
           registry: deps.registry,
-          configReader: deps.configReader,
+          settings: deps.settings,
           queueName: queue.queueName,
           prefix: queue.prefix,
           concurrency: options?.concurrency,
