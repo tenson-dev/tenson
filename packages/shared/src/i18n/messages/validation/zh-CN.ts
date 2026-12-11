@@ -1,4 +1,6 @@
 export default {
+  exportRetentionDaysRange: "导出文件保留天数必须是 1 至 365 之间的整数。",
+  logRetentionDaysRange: "日志保留天数必须是 0 至 3650 之间的整数。",
   passwordMinLengthRange: "请输入 8 至 64 之间的整数",
   settingsWrongGroup: "该设置不属于此分组",
   settingsInvalidValue: "请输入合法的设置值",

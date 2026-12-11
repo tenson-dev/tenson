@@ -1,9 +1,13 @@
 import { schema, type DbPool } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
 import {
+  exportRetentionDaysSetting,
+  logRetentionDaysSettings,
   passwordMinLengthSetting,
   publicSettingsDefaults,
+  retentionSettings,
   siteNameSetting,
+  systemSettings,
 } from "@workspace/shared/settings";
 import type * as settingsContracts from "@workspace/shared/settings";
 import { and, eq, inArray } from "drizzle-orm";
@@ -131,6 +135,93 @@ describe("System Setting management and runtime delivery", () => {
       );
     return logs.map(({ payload }) => payload);
   }
+
+  it("starts with code defaults and persists only valid, explicit retention overrides", async () => {
+    const path = "/api/settings/retention";
+    const reset = "/api/settings/retention/reset";
+    const { audit, login } = logRetentionDaysSettings;
+    const exportDays = exportRetentionDaysSetting;
+    const overrides = () =>
+      harness.db
+        .select({ key: schema.sysConfigs.configKey, value: schema.sysConfigs.configValue })
+        .from(schema.sysConfigs)
+        .where(
+          inArray(
+            schema.sysConfigs.configKey,
+            retentionSettings.settings.map(({ key }) => key),
+          ),
+        );
+
+    const initial = await admin.request("/api/settings");
+    expect(initial.status).toBe(200);
+    const allSettings = listSettingsResponseSchema.parse(await initial.json());
+    expect(allSettings.groups.flatMap(({ items }) => items)).toEqual(
+      systemSettings.groups.flatMap(({ settings }) =>
+        settings.map(({ key }) =>
+          expect.objectContaining({ key, source: "default", configured: false }),
+        ),
+      ),
+    );
+    expect(await overrides()).toEqual([]);
+
+    const invalid = await admin.json(path, "PATCH", { [audit.key]: 0, [exportDays.key]: 366 });
+    expect(invalid.status).toBe(400);
+    expect(await overrides()).toEqual([]);
+
+    const saved = await admin.json(path, "PATCH", { [audit.key]: 0, [exportDays.key]: 14 });
+    expect(saved.status).toBe(200);
+    expect(await overrides()).toEqual(
+      expect.arrayContaining([
+        { key: audit.key, value: "0" },
+        { key: exportDays.key, value: "14" },
+      ]),
+    );
+    expect(await (await anonymous.request(publicPath)).json()).toEqual(publicSettingsDefaults);
+
+    const corruptAudit = () =>
+      harness.db
+        .update(schema.sysConfigs)
+        .set({ configValue: "never" })
+        .where(eq(schema.sysConfigs.configKey, audit.key));
+
+    await corruptAudit();
+    expect(await readItem(audit.key)).toMatchObject({
+      source: "invalid",
+      value: null,
+      invalidRawValue: "never",
+      defaultValue: audit.defaultValue,
+    });
+    const siblingSave = await admin.json(path, "PATCH", { [login.key]: 45 });
+    expect(siblingSave.status).toBe(200);
+    expect(await readItem(audit.key)).toMatchObject({ source: "invalid" });
+    expect(await readItem(login.key)).toMatchObject({ source: "config", value: 45 });
+
+    const repaired = await admin.json(path, "PATCH", { [audit.key]: 300 });
+    expect(repaired.status).toBe(200);
+    expect(await readItem(audit.key)).toMatchObject({ source: "config", value: 300 });
+
+    await corruptAudit();
+    const singleReset = await admin.json(reset, "POST", { keys: [audit.key] });
+    expect(singleReset.status).toBe(200);
+    expect(await readItem(audit.key)).toMatchObject({
+      source: "default",
+      value: audit.defaultValue,
+    });
+    expect(await readItem(login.key)).toMatchObject({ source: "config", value: 45 });
+
+    const groupReset = await admin.json(reset, "POST");
+    expect(groupReset.status).toBe(200);
+    const restored = await groupReset.json();
+    expect(restored).toMatchObject({
+      items: retentionSettings.settings.map(({ key, defaultValue }) => ({
+        key,
+        source: "default",
+        value: defaultValue,
+      })),
+    });
+    await seedSystem({ db: harness.db });
+    expect(await overrides()).toEqual([]);
+  });
 
   it("keeps defaults in code, protects an absent managed key, and updates public branding and mail", async () => {
     const key = siteNameSetting.key;

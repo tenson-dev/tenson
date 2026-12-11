@@ -30,8 +30,24 @@ export default {
     operatorRevoked: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
   },
   settings: {
-    groups: { general: "基础设置", security: "安全策略" },
+    groups: { general: "基础设置", security: "安全策略", retention: "数据留存" },
     fields: {
+      exportRetentionDays: {
+        label: "导出文件保留天数",
+        description: "异步导出文件在对象存储中的保留天数。请输入 1 至 365 之间的整数。",
+      },
+      auditRetentionDays: {
+        label: "操作审计日志保留天数",
+        description: "请输入 0 至 3650 之间的整数。0 表示永久保留操作审计日志。",
+      },
+      loginRetentionDays: {
+        label: "登录日志保留天数",
+        description: "请输入 0 至 3650 之间的整数。0 表示永久保留登录日志。",
+      },
+      jobRetentionDays: {
+        label: "任务日志保留天数",
+        description: "请输入 0 至 3650 之间的整数。0 表示永久保留任务日志。",
+      },
       passwordMinLength: {
         label: "用户密码最小长度",
         description:

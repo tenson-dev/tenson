@@ -2,12 +2,12 @@ import { schema, seedRbacCore } from "@workspace/db";
 import {
   EXPORT_BIZ_TYPES,
   EXPORT_JOB_STATUSES,
-  EXPORT_RETENTION_CONFIG_KEY,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   JOB_LOG_STATUSES,
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
+import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +17,7 @@ import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System Config Retention Sync", () => {
+describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System Setting Retention Sync", () => {
   let rustfs: RustFsTestContainer;
   let harness: ApiTestHarness;
 
@@ -35,19 +35,16 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     await rustfs?.stop();
   });
 
-  it("idempotently seeds retention config and daily cleanup job, supports dryRun, deletes expired S3 objects & updates DB statuses, and syncs with live System Config retention edits", async () => {
+  it("seeds the daily Scheduled Job, cleans expired objects, and applies code defaults, live settings and payload retention", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const adminId = harness.seeded!.superAdminUserId;
     const rootDeptId = harness.seeded!.rootDepartment.id;
 
-    // 1. Verify built-in System Config & daily Scheduled Job were seeded and remain idempotent
-    const [retentionConfig] = await harness.db
-      .select()
-      .from(schema.sysConfigs)
-      .where(eq(schema.sysConfigs.configKey, EXPORT_RETENTION_CONFIG_KEY));
-    expect(retentionConfig).toBeDefined();
-    expect(retentionConfig?.configValue).toBe("7");
-    expect(retentionConfig?.isBuiltin).toBe(true);
+    // The daily Scheduled Job starts with the code default and has no persisted override.
+    const { key } = exportRetentionDaysSetting;
+    const retentionOverrides = () =>
+      harness.db.select().from(schema.sysConfigs).where(eq(schema.sysConfigs.configKey, key));
+    expect(await retentionOverrides()).toEqual([]);
 
     const seededCleanupJobs = await harness.db
       .select()
@@ -65,6 +62,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       .from(schema.sysJobs)
       .where(eq(schema.sysJobs.handlerKey, BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS));
     expect(afterReseedJobs).toHaveLength(1);
+    expect(await retentionOverrides()).toEqual([]);
 
     // 2. Seed 5 real S3 objects + DB records across expired, active-3d, error-report, pending, and permanent attachment
     const now = Date.now();
@@ -264,7 +262,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
 
       const liveLog = await triggerCleanupAndWaitForLog(2);
       expect(liveLog.resultSummary).toContain("保留期 7 天");
-      expect(liveLog.resultSummary).toContain("来源=config");
+      expect(liveLog.resultSummary).toContain("来源=default");
       expect(liveLog.resultSummary).toContain("删除存储对象 3 个");
 
       expect((await rustfs.storage.headObject(expiredExportKey)).exists).toBe(false);
@@ -296,12 +294,8 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(await checkFileStatus(threeDayExportFile!.id)).toBe(FILE_STATUSES.READY);
       expect(await checkFileStatus(permanentFile!.id)).toBe(FILE_STATUSES.READY);
 
-      // 5. Modify System Config `sys.export.retentionDays` to "2":
-      //    a) Newly created Export Job expires in ~2 days
-      //    b) Running cleanup now purges the 3-day-old Export Job while keeping the new one & permanent attachment
-      const updateCfgRes = await admin.json(`/api/configs/${retentionConfig!.id}`, "PATCH", {
-        configValue: "2",
-      });
+      // The running Export Job Worker uses the new default when assigning expiry to new artifacts.
+      const updateCfgRes = await admin.json("/api/settings/retention", "PATCH", { [key]: 2 });
       expect(updateCfgRes.status).toBe(200);
 
       const freshExportRes = await admin.request("/api/users/export");
@@ -325,8 +319,21 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(remainingDays).toBeGreaterThan(1.9);
       expect(remainingDays).toBeLessThan(2.1);
 
-      const tightenedLog = await triggerCleanupAndWaitForLog(3);
-      expect(tightenedLog.resultSummary).toContain("保留期 2 天");
+      const overridePayload = await admin.json(`/api/monitor/jobs/${cleanupJob.id}`, "PATCH", {
+        payload: { retentionDays: 14, dryRun: false },
+      });
+      expect(overridePayload.status).toBe(200);
+      const overrideLog = await triggerCleanupAndWaitForLog(3);
+      expect(overrideLog.resultSummary).toContain("保留期 14 天，来源=payload");
+      expect(await checkJobStatus(threeDayJobRow!.id)).toBe(EXPORT_JOB_STATUSES.COMPLETED);
+      expect((await rustfs.storage.headObject(threeDayExportKey)).exists).toBe(true);
+
+      const restorePayload = await admin.json(`/api/monitor/jobs/${cleanupJob.id}`, "PATCH", {
+        payload: { dryRun: false },
+      });
+      expect(restorePayload.status).toBe(200);
+      const tightenedLog = await triggerCleanupAndWaitForLog(4);
+      expect(tightenedLog.resultSummary).toContain("保留期 2 天，来源=config");
       expect(tightenedLog.resultSummary).toContain("删除存储对象 1 个");
 
       expect(await checkJobStatus(threeDayJobRow!.id)).toBe(EXPORT_JOB_STATUSES.EXPIRED);

@@ -89,7 +89,6 @@ export default {
   dictionaryNotEmpty: "辞書を削除する前に、すべての辞書項目を削除してください。",
   dictionaryValueExists: "値「{value}」はこの辞書に既に存在します。",
   dictionaryItemNotFound: "辞書項目が見つかりません。",
-  configIntegerRange: "システム設定「{key}」には {min}～{max} の整数を指定してください。",
   configKeyNotFound: "システム設定「{key}」が見つかりません。",
   settingsGroupNotFound: "システム設定グループが見つかりません",
   configSensitiveRenameRequiresValue:

@@ -21,7 +21,7 @@ import {
 import { extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
-import type { ConfigRuntimeReader } from "../configs/values";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
@@ -55,7 +55,7 @@ export interface CreateScheduledJobsWorkerOptions {
   registry: JobHandlerRegistry;
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
-  configReader: ConfigRuntimeReader;
+  settings: SettingsReader;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
@@ -73,7 +73,7 @@ export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
   const {
-    configReader,
+    settings,
     db,
     fileStorage,
     locale: defaultLocale = DEFAULT_LOCALE,
@@ -151,7 +151,7 @@ export function createScheduledJobsWorker(
               redis,
               objectStorage,
               fileStorage,
-              configReader,
+              settings,
               registerTimeoutSummary(formatProgress) {
                 formatTimeoutSummary = formatProgress;
               },

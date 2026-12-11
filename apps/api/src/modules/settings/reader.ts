@@ -11,12 +11,17 @@ import { DomainError } from "../../lib/errors";
 import type { ConfigValues } from "../configs/values";
 
 type ValueFor<Definition extends SettingDefinition> = z.output<Definition["schema"]>;
-type Resolution<Value extends SettingValue> =
-  | { source: "default" | "config"; value: Value }
-  | { source: "invalid" };
+type ResolvedSetting<Value extends SettingValue> = { source: "default" | "config"; value: Value };
+type Resolution<Value extends SettingValue> = ResolvedSetting<Value> | { source: "invalid" };
 type CachedSetting = SettingDefinition & { readPolicy?: "cached-fallback" };
 
 export function createSettingsReader(values: ConfigValues) {
+  function resolve<Definition extends CachedSetting>(
+    definition: Definition,
+  ): Promise<ResolvedSetting<ValueFor<Definition>>>;
+  function resolve<Definition extends SettingDefinition>(
+    definition: Definition,
+  ): Promise<Resolution<ValueFor<Definition>>>;
   async function resolve<Definition extends SettingDefinition>(
     definition: Definition,
   ): Promise<Resolution<ValueFor<Definition>>> {
@@ -53,10 +58,7 @@ export function createSettingsReader(values: ConfigValues) {
     async get<Definition extends CachedSetting>(
       definition: Definition,
     ): Promise<ValueFor<Definition>> {
-      const setting = await resolve(definition);
-      return setting.source === "invalid"
-        ? (definition.defaultValue as ValueFor<Definition>)
-        : setting.value;
+      return (await resolve(definition)).value;
     },
     async getPublic(): Promise<PublicSettings> {
       if (systemSettings.publicEntries.some((setting) => setting.readPolicy === "strict-db")) {
