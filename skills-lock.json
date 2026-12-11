@@ -1,10 +1,45 @@
 {
   "skills": {
+    "board": {
+      "commit": "5b8bbc2f5d5171f1dc0ef4ad7b9629c6afb01ea5",
+      "computedHash": "336f5f81ddeee718ddaaee9740cfb247dee7ffd744ac2b5d2c7e6f7eb279f7c1",
+      "skillPath": "skills/board/SKILL.md",
+      "source": "vercel/board",
+      "sourceType": "github"
+    },
+    "configure-factory-board": {
+      "commit": "5b8bbc2f5d5171f1dc0ef4ad7b9629c6afb01ea5",
+      "computedHash": "85a3566eb5a3086a5181ffca7c58c6eaf01c9b3e786c82909542fe81d62d131c",
+      "skillPath": "skills/configure-factory-board/SKILL.md",
+      "source": "vercel/board",
+      "sourceType": "github"
+    },
+    "pr-description": {
+      "commit": "5b8bbc2f5d5171f1dc0ef4ad7b9629c6afb01ea5",
+      "computedHash": "fa53e2c8174a4d345953322ee4795335109414a9d92391e1826a6838a45d2c94",
+      "skillPath": ".claude/skills/pr-description/SKILL.md",
+      "source": "vercel/board",
+      "sourceType": "github"
+    },
+    "test-behavior": {
+      "commit": "5b8bbc2f5d5171f1dc0ef4ad7b9629c6afb01ea5",
+      "computedHash": "b468b91718befdb8938e690499a9a5d0b6d0835f0b0c0e8701be6651fb01efff",
+      "skillPath": ".claude/skills/test-behavior/SKILL.md",
+      "source": "vercel/board",
+      "sourceType": "github"
+    },
     "ui-sdk": {
       "commit": "f59feeae7bce840df045dd9ea57f2fa475986001",
       "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",
       "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
       "source": "vercel-labs/ui",
+      "sourceType": "github"
+    },
+    "verify-board": {
+      "commit": "5b8bbc2f5d5171f1dc0ef4ad7b9629c6afb01ea5",
+      "computedHash": "e306e11265f4b532451fdb75e413e823a297edacd833d02299dd4e31642f60e7",
+      "skillPath": ".claude/skills/verify-board/SKILL.md",
+      "source": "vercel/board",
       "sourceType": "github"
     }
   },
