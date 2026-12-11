@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   KeyRound,
+  Languages,
   Layers,
   LayoutGrid,
   Lock,
@@ -181,6 +182,16 @@ const QUICK_DOCS: readonly DocItem[] = [
   },
   {
     code: "15",
+    title: "国际化与时区",
+    description:
+      "use-intl 全栈三语词条、Locale / Time Zone 偏好解析、动态实体翻译与 ICU 静态门禁。",
+    category: "engineering",
+    categoryLabel: "工程规范与部署",
+    icon: Languages,
+    params: { _splat: "i18n-and-timezone" },
+  },
+  {
+    code: "16",
     title: "API 契约、术语与门禁",
     description: "OpenAPI 3.1 静态生成管线、Scalar /reference 入口、领域术语与自动化质量门禁。",
     category: "engineering",
@@ -189,7 +200,7 @@ const QUICK_DOCS: readonly DocItem[] = [
     params: { _splat: "api-and-conventions" },
   },
   {
-    code: "16",
+    code: "17",
     title: "可观测性与异常告警",
     description: "Pino 脱敏结构化日志、OpenTelemetry 慢 SQL 与全链路追踪、Sentry SourceMap 闭环。",
     category: "engineering",
@@ -198,7 +209,7 @@ const QUICK_DOCS: readonly DocItem[] = [
     params: { _splat: "observability" },
   },
   {
-    code: "17",
+    code: "18",
     title: "代码生成脚手架",
     description: "Plop CLI 一键生成合规垂直切片模块，支持 Drizzle 表推导与开箱编译回归验证。",
     category: "engineering",
@@ -207,7 +218,7 @@ const QUICK_DOCS: readonly DocItem[] = [
     params: { _splat: "scaffolding" },
   },
   {
-    code: "18",
+    code: "19",
     title: "部署与托管指南",
     description: "turbo prune 多阶段容器、发版前独立迁移、优雅停机、PgBouncer 扩容与 CI/CD 门禁。",
     category: "engineering",

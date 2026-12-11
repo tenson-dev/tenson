@@ -26,7 +26,7 @@ status: new
 - 管理端业务词条按模块放入 `apps/admin/src/i18n/messages/<Locale>/`，分别在对应语种的 `index.ts` 注册。组件通过 `useTranslations(namespace)` 读取词条，路由 `head()` 使用 `createAdminTranslator`。共享词条从当前语种的 `@workspace/shared/i18n/messages/<Locale>` 加载。
 - 为表单规则声明 `validationMessage`，由 `useAdminForm` 的绑定字段以当前语种渲染字段问题。新增或修改 ICU 词条时同步三个词条目录并运行 `pnpm i18n:check`。
 - 使用 `useAdminDateTime` 与 `useAdminFormat` 展示时间戳、时长、数字和文件大小。日期范围筛选使用 `LogDateRangeFilter`，在用户的 **Time Zone** 计算起止自然日后提交 UTC ISO 时间戳，覆盖夏令时切换日。
-- `@workspace/ui` 的原语默认继承 `<html lang>`，提供三语内置标签。需要改变术语时由调用方传入已翻译的 `labels`。
+- `@workspace/ui` 的原语默认继承 `<html lang>`，提供三语内置标签。需要改变术语时由调用方传入已翻译的 `labels`。全栈词条架构、偏好解析、实体翻译与静态门禁详见 [国际化与时区](/docs/i18n-and-timezone)。
 
 ## `@workspace/ui` 原语架构亮点
 

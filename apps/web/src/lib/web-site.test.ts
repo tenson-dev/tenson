@@ -222,6 +222,8 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
       { term: "审计日志", expectedUrlPrefix: "/docs/audit-and-crypto" },
       { term: "Idempotency-Key", expectedUrlPrefix: "/docs/api-security" },
       { term: "DataTable", expectedUrlPrefix: "/docs/frontend-and-ui" },
+      { term: "use-intl", expectedUrlPrefix: "/docs/i18n-and-timezone" },
+      { term: "实体翻译", expectedUrlPrefix: "/docs/i18n-and-timezone" },
       { term: "RealtimeEventHub", expectedUrlPrefix: "/docs/realtime-sse" },
     ];
 

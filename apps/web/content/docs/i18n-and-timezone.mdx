@@ -1,0 +1,92 @@
+---
+title: 国际化与时区
+description: 基于 use-intl 的全栈三语国际化、用户 Locale 与 Time Zone 偏好解析、动态实体翻译以及类型与 ICU 门禁校验。
+icon: Languages
+status: new
+---
+
+TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际化与时区能力，内置简体中文（`zh-CN`，默认）、美式英语（`en-US`）与日语（`ja-JP`），覆盖界面文案、表单校验、API 错误、邮件告警、Excel 导入导出、动态字典译文以及跨时区时间展示与筛选。
+
+## 架构分工与词条组织（ADR-0008）
+
+平台统一基于 **`use-intl` v4**（支持标准 ICU 消息格式），同时保持 `apps/admin` 使用无语言前缀的静态路由，避免破坏内部链接分享与按 `pathname` 持久化的表格视图偏好；`apps/web` 文档站保持独立，使用 Fumadocs 原生国际化配置。
+
+| 工作区            | 国际化方案 / 职责                                                                                                  | 词条存放位置                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `packages/shared` | 纯偏好解析函数、受支持 **Locale** / **Time Zone** 校验与跨端共享领域词条（**Permission**、**Data Scope**、校验等） | `packages/shared/src/i18n/messages/<Locale>.ts`             |
+| `apps/admin`      | React 19 SSR 与客户端 `<IntlProvider>`、`useTranslations` / `useLocale` / `useTimeZone`、按语种动态懒加载          | `apps/admin/src/i18n/messages/<Locale>/`                    |
+| `apps/api`        | 无状态 `use-intl/core`（`createTranslator` / `createFormatter`），按请求或后台任务作用域翻译错误、邮件、Excel 等   | `apps/api/src/i18n/messages/<Locale>/`                      |
+| `packages/ui`     | 与应用 i18n 运行时解耦，默认从 `<html lang>` 继承语种并内置三语标签，支持通过 `locale` 与 `labels` 覆盖            | 各组件/区块内置标签表（如 `packages/ui/src/lib/labels.ts`） |
+
+### 为什么选择 `use-intl`
+
+在 `use-intl`、`i18next` + `react-i18next` 与 `@inlang/paraglide-js` 等主流方案之间，项目最终收敛到 `use-intl` v4（详见 ADR-0008）：
+
+- **前后端同构且天然无状态**：管理端通过 `<IntlProvider>` 接入 React 19 SSR 与客户端热切换，API 与 BullMQ Worker 直接复用 `use-intl/core` 的 `createTranslator` / `createFormatter`；每次请求或后台任务独立构造翻译器，避免全局单例在 SSR 和并发请求下产生跨用户语种串扰。
+- **开箱内置标准 ICU 与时区上下文**：原生支持 ICU 复数、选择与插值语法，并通过 `timeZone` 配置（`<IntlProvider timeZone>` / `useTimeZone`）与用户 **Time Zone** 偏好体系直接打通，无需叠加多个扩展插件。
+- **不绑定路由前缀，兼容动态查表与编译期类型安全**：相比 `i18next`（多包拼装且需严格规避单例状态污染）与 `@inlang/paraglide-js`（需同时接入 Vite 与 esbuild 编译插件，且对 `PERMISSION_CATALOG`、`ErrorMessageKey` 等运行时动态 Key 查表不够灵活），`use-intl` 零构建插件即可配合 TanStack Router 保持无前缀静态路由，同时通过 `AppConfig` 类型增强提供 IDE 补全与 Key 校验。
+
+### 为什么使用 TypeScript 而非 JSON 维护词条
+
+- **与领域模型静态联动**：`@workspace/shared/i18n` 中的 `permissions`、`cronPresets` 与 `dataScopes` 直接从 `PERMISSION_CATALOG`、`CRON_PRESETS` 和 `DataScope` 联合类型派生或约束（`satisfies Record<DataScope, string>`），新增领域枚举时编译期即提示补齐译文。
+- **原生模块化组合与按语种拆包**：`apps/admin` 与 `apps/api` 按业务域拆分多个模块文件，在各语种 `index.ts` 中通过 `{ ...shared, ... }` 合并；管理端切换语种时直接 `() => import("./messages/<Locale>")` 懒加载，无需额外构建插件或 JSON 合并脚本。
+- **全链路类型一致**：Vite、Node ESM、esbuild、Vitest 与 `tsx` 均直接消费标准 TS/ESM 模块与 `.d.ts`，无需额外的 JSON-to-DTS 代码生成环节。
+
+## Locale 与 Time Zone 偏好解析（ADR-0008 / ADR-0009）
+
+**Locale** 与 **Time Zone** 采用 **Cookie + 用户表双重持久化**：
+
+- **Cookie**：`admin-locale` 与 `admin-timezone` 保障匿名路由与 SSR 首帧零闪烁一致；当 **Time Zone** 处于「跟随设备」模式时，Cookie 以 `browser:<IANA>` 格式记录浏览器探测到的时区。
+- **数据库**：`sys_users.locale` 与 `sys_users.timezone`（均可为 `null`，表示跟随浏览器/设备）实现跨设备同步，通过 `PATCH /api/me/preferences` 局部更新。
+- **客户端控制器**：`apps/admin` 通过 `AdminPreferencesProvider` 与 `createRegionalPreferencesController` 统一接管 Cookie 读写、词条热切换、窗口聚焦时区同步，以及 `INVALIDATE_SCOPES.locale` 下的本地化查询失效。
+
+服务端由 `@workspace/shared/i18n` 的 `resolveRegionalPreferences` 按固定优先级解析：
+
+| 维度          | 解析优先级（从高到低）                                                                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Locale**    | 1. 请求头 `Accept-Language` → 2. `admin-locale` Cookie → 3. 非模拟状态下的 `sys_users.locale` → 4. 浏览器 `Accept-Language` → 5. 全局默认设置 `sys.i18n.defaultLocale` → `zh-CN`                           |
+| **Time Zone** | 1. 请求头 `X-Timezone` → 2. 固定模式 `admin-timezone` Cookie → 3. 非模拟状态下的 `sys_users.timezone` → 4. 自动模式 `browser:<IANA>` Cookie → 5. 全局默认设置 `sys.i18n.defaultTimezone` → `Asia/Shanghai` |
+
+- **全局默认回退**：全局默认 **Locale** 与 **Time Zone** 属于[系统设置](/docs/dicts-and-configs)，未配置覆盖值时回退至 `zh-CN` 与 `Asia/Shanghai`。无关联请求的系统运维告警邮件直接使用这两个全局默认设置。
+- **Impersonation 隔离**：在 **Impersonation** 期间，界面与 API 始终沿用操作者当前浏览器的 Cookie 偏好，调整偏好仅更新操作者 Cookie，后端拒绝模拟 **Session** 写入目标 **User** 的数据库偏好。
+
+## 时间展示、自然日筛选与 UTC 调度边界（ADR-0009）
+
+- **前端展示与格式化**：统一使用 `useAdminDateTime`（基于 `date-fns` v4 与 `@date-fns/tz` 的 `TZDate`）展示时间，使用 `useAdminFormat` 格式化数字、百分比、时长与文件大小。
+- **时区感知的日期范围筛选**：后台列表页统一复用 `LogDateRangeFilter`（`apps/admin/src/components/logs/log-date-range-filter.tsx`）：
+  - 向底层 `<DatePicker mode="range" />` 透传 `timeZone={timezone}`，保证日历面板中的「今天」高亮与左侧快捷预设基准一致；
+  - 将用户选中的起止自然日按有效 **Time Zone** 换算为当天的 `startOfDay` / `endOfDay` UTC ISO 时间戳提交给 API，正确覆盖夏令时（DST）切换日；
+  - 快捷预设在弹层打开时才按当前时刻计算，避免 SSR Hydration 漂移。
+- **异步导出快照**：**Export Job** 在入队载荷中固化触发时的 `(locale, timezone)`，确保后台 Worker 生成的 Excel 表头、字典标签与时间列与触发 **User** 看到的一致。
+- **Scheduled Job 严格 UTC 调度**：`apps/api` 始终以 `UTC`（`DEFAULT_JOB_TIMEZONE`）解析与执行 Cron 表达式，避免不同地区管理员编辑同一任务产生调度偏移；管理端在表单中明确标注 `UTC` 基准，并将下次执行时间预览（`nextRuns`）与 **Job Log** 时间戳换算为当前有效 **Time Zone** 展示。
+
+## 动态数据实体翻译（Entity Translation，ADR-0010）
+
+面向数据库中的动态业务数据，平台采用多态翻译表 `sys_translations`（`packages/db/src/schema/translations.ts`）与主表原文回退机制：
+
+- **表结构与唯一约束**：`sys_translations` 保存 `(entity_type, entity_id, locale, translations JSONB)`，并建立 `sys_translations_entity_locale_uidx` 唯一索引，仅存储非默认语种（`en-US`、`ja-JP`）的覆盖译文；默认语种（`zh-CN`）原文继续保存在各实体主表中。
+- **代码注册表与回退保护**：`apps/api/src/modules/translations/service.ts` 通过 `TRANSLATABLE_FIELDS` 声明可翻译实体及字段（当前已注册 **Dictionary** 的 `dict_type.name` 与 **Dictionary Item** 的 `dict_item.label`）。写入时自动剔除默认语种与空白字符串，所有字段清空后删除对应翻译行，读取时通过 `NULLIF(btrim(...), '')` 无缝回退到主表原文。
+- **事务级孤儿清理**：由于多态 `entity_id` 无 SQL 外键约束，删除已注册实体时必须在同一数据库事务内调用 `deleteByEntity` 清理关联译文。
+- **缓存与 Excel 联动**：`dict:type:{code}` Redis 缓存一次批量加载原文与所有译文；`GET /api/dictionaries/by-code/{code}` 同时返回当前请求语种的 `label` 与全量 `labels` 映射，使管理端热切换语种时字典标签即时刷新无需重拉；Excel 导入同时支持按任意受支持语种的标签或原始 `value` 反向匹配。
+
+## 校验消息与 API 错误本地化
+
+- **表单与 Schema 校验**：`@workspace/shared` 中的静态 Zod Schema 使用 `validationMessage` 声明结构化校验键与参数；API 侧由 OpenAPI `defaultHook` 按当前请求 **Locale** 翻译，管理端由 `useAdminForm` 与 `toFieldErrors` 按当前 **Locale** 渲染字段错误。
+- **业务异常响应**：`apps/api` 通过 `DomainError` 声明受类型约束的 `ErrorMessageKey`（定义于 `apps/api/src/lib/errors.ts`）与参数，响应携带 `Content-Language` 头、已翻译的 `message` 以及可选的结构化 `messageKey` / `messageParams`（详见 [API 契约、术语与门禁](/docs/api-and-conventions#统一错误响应格式)）。
+
+## 新增词条规范与静态门禁
+
+### 1. 日常新增词条流程
+
+1. **确定归属层**：仅前端使用的词条写入 `apps/admin/src/i18n/messages/<Locale>/` 对应模块并在三个语种的 `index.ts` 注册；仅后端使用的词条写入 `apps/api/src/i18n/messages/<Locale>/`；两端共用的权限、数据范围、系统设置与校验词条写入 `packages/shared/src/i18n/messages/`。
+2. **同步维护三语与 ICU 占位符**：同时更新 `zh-CN`、`en-US` 与 `ja-JP`，确保占位符变量名（如 `{days}`、`{count}`）完全一致。
+3. **在组件与路由中消费**：管理端组件调用 `useTranslations(namespace)`，路由 `head()` 使用 `createAdminTranslator`；后端入口调用 `createApiTranslator(preferences.locale)`。
+
+### 2. 类型安全与自动化检查
+
+- **TypeScript 编译期检查**：`apps/admin/src/i18n/messages.ts` 通过 `declare module "use-intl"` 声明 `AppConfig["Messages"] = typeof zhCN`，对 `useTranslations` 的命名空间与 Key 提供自动补全与拼写检查；同时通过 `satisfies` 校验各语种目录不遗漏 `zh-CN` 中已定义的 Key。
+- **全量词条门禁（`pnpm i18n:check`）**：`tooling/check-i18n.ts`（已纳入 `pnpm check`）会打平扫描 `shared`、`admin`、`api` 三个层级的所有语种，严格拦截以下问题：
+  - 缺失 Key 或相对 `zh-CN` 多出的无效 Key；
+  - 空白翻译字符串；
+  - 非法 ICU 语法，或三语之间 ICU 占位符参数集合不一致。
+- **端到端回归测试**：执行 `pnpm test:e2e e2e/i18n.spec.ts` 可验证三语首帧渲染、热切换、跨浏览器偏好、**Impersonation** 隔离、字典与错误翻译以及跨时区自然日筛选。

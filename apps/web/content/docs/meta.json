@@ -19,6 +19,7 @@
     "storage-and-excel-io",
     "---工程规范与部署---",
     "frontend-and-ui",
+    "i18n-and-timezone",
     "api-and-conventions",
     "observability",
     "scaffolding",
