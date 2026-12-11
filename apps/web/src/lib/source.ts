@@ -1,34 +1,14 @@
+import { findNeighbour, findPath } from "fumadocs-core/page-tree";
 import { llms, loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import { slugsFromData, slugsPlugin } from "fumadocs-core/source/slugs";
 import { statusBadgesPlugin } from "fumadocs-core/source/status-badges";
 import { createElement } from "react";
 
+import { DocStatusBadge } from "@/components/doc-status-badge";
+
 import { docs, type DocStatus } from "./docs";
 import { docsRoute } from "./shared";
-
-const STATUS_BADGE_STYLES: Record<DocStatus, { label: string; className: string }> = {
-  new: {
-    label: "NEW",
-    className:
-      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-emerald-700 dark:text-emerald-300",
-  },
-  updated: {
-    label: "更新",
-    className:
-      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-sky-700 dark:text-sky-300",
-  },
-  beta: {
-    label: "BETA",
-    className:
-      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-amber-700 dark:text-amber-300",
-  },
-  deprecated: {
-    label: "废弃",
-    className:
-      "ml-auto shrink-0 whitespace-nowrap rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-rose-700 dark:text-rose-300",
-  },
-};
 
 export const source = loader({
   source: docs.toFumadocsSource(),
@@ -38,21 +18,34 @@ export const source = loader({
     lucideIconsPlugin(),
     statusBadgesPlugin({
       renderBadge(status) {
-        const badge = STATUS_BADGE_STYLES[status as DocStatus];
-        return createElement(
-          "span",
-          {
-            "data-status": status,
-            className:
-              badge?.className ??
-              "ml-auto shrink-0 whitespace-nowrap rounded-full bg-fd-muted px-1.5 py-0.5 text-[10px] leading-none font-semibold text-fd-muted-foreground",
-          },
-          badge?.label ?? status,
-        );
+        return createElement(DocStatusBadge, { status: status as DocStatus, sidebar: true });
       },
     }),
   ],
 });
+
+function getDocLink(url: string | undefined) {
+  const page = url && source.getPageByUrl(url);
+  if (!page) return undefined;
+
+  // 页面树的 name 含侧边栏徽章，翻页使用 frontmatter 中的标题。
+  return { url: page.url, title: page.data.title, description: page.data.description };
+}
+
+export function getDocNavigation(url: string) {
+  const tree = source.getPageTree();
+  const path = findPath(tree.children, (node) => node.type === "page" && node.url === url);
+  const group = path?.findLast((node) => node.type === "separator")?.name;
+  const { previous, next } = findNeighbour(tree, url);
+
+  return {
+    group: typeof group === "string" ? group : undefined,
+    previous: getDocLink(previous?.url),
+    next: getDocLink(next?.url),
+  };
+}
+
+export type DocNavigation = ReturnType<typeof getDocNavigation>;
 
 export const docsLlms = llms(source, {
   renderPage: async (page) => `# ${page.data.title} (${page.url})

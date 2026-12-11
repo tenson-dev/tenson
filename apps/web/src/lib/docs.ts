@@ -14,7 +14,19 @@ export const docs = defineDocs({
       status: docStatusSchema.optional(),
     }),
     postprocess: {
-      includeProcessedMarkdown: true,
+      includeProcessedMarkdown: {
+        output: "string",
+        filterElement(node) {
+          if (
+            node.type === "mdxJsxFlowElement" &&
+            node.name &&
+            ["Callout", "Steps", "Step", "Cards"].includes(node.name)
+          ) {
+            return "children-only";
+          }
+          return true;
+        },
+      },
     },
   },
 });

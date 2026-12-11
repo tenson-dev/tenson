@@ -29,7 +29,12 @@ icon: ShieldCheck
 
 ### 安全底线（Fail-Closed）
 
-- **默认拒绝**：若用户未分配任何有效角色，或所有规则均为空（例如 `CUSTOM` 未绑定任何部门），`buildDataScopeFilter` 直接返回永假条件（`1 = 0`），绝不降级为全量可见。
+<Callout type="warning">
+
+**默认拒绝**：若用户未分配任何有效角色，或所有规则均为空（例如 `CUSTOM` 未绑定任何部门），`buildDataScopeFilter` 直接返回永假条件（`1 = 0`），绝不降级为全量可见。
+
+</Callout>
+
 - **标准数据列约定**：所有需要行级隔离的业务表必须包含 `dept_id BIGINT NOT NULL` 与 `created_by TEXT NOT NULL`。
 - **Super Admin 绕过与保护**：持有内置 `super_admin` 角色的 **Super Admin** 绕过权限与数据范围限制；同时系统在服务层强制防提权——非 Super Admin 不能授予超出自身集合的权限，也不能修改、禁用或模拟 Super Admin。
 

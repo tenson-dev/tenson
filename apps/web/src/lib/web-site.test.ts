@@ -288,4 +288,26 @@ describe("apps/web source loader, llms.txt, multilingual search, and Chinese UI"
     ) as { type: string };
     expect(searchIndex.type).toBe("advanced");
   });
+
+  it("prerenders article metadata, fenced code languages, and Markdown navigation", () => {
+    if (!existsSync(PUBLIC_OUTPUT_DIR)) return;
+
+    const readOutput = (file: string) => readFileSync(path.join(PUBLIC_OUTPUT_DIR, file), "utf8");
+    const security = readOutput("docs/api-security/index.html");
+    const header = security.match(/<header class="doc-header">([\s\S]*?)<\/header>/)?.[1];
+    expect(header).toContain("身份、权限与安全");
+    expect(header).toContain('class="doc-status" data-status="updated"');
+    expect(security).toContain('class="doc-code-language">TSX</span>');
+    expect(security).toContain('class="doc-code-language">TEXT</span>');
+
+    const deployment = readOutput("docs/deployment/index.html");
+    for (const language of ["BASH", "NGINX", "DOTENV"]) {
+      expect(deployment).toContain(`class="doc-code-language">${language}</span>`);
+    }
+
+    const overview = readOutput("docs.md");
+    expect(overview).toContain("### 快速上手");
+    expect(overview).toContain("[快速开始](/docs/getting-started)");
+    expect(overview).not.toMatch(/<\/?Cards?\b/);
+  });
 });

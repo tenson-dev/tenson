@@ -12,6 +12,9 @@ icon: Rocket
 - **pnpm**：`11.25.0`（推荐通过 `corepack enable` 自动对齐 `packageManager`）
 - **Docker & Docker Compose**：用于本地启动 PostgreSQL 17、Redis 7、RustFS，以及运行 Testcontainers 集成测试
 
+<Steps>
+<Step>
+
 ## 1. 准备环境变量与依赖
 
 复制环境变量模板并安装工作区依赖：
@@ -27,6 +30,9 @@ pnpm install
 - `AUTH_SECRET` 用于派生会话和密码重置凭证摘要。
 - `ADMIN_PORT=3000`、`API_PORT=3001`
 - `CAPTCHA_PROVIDER=turnstile`（本地当 `TURNSTILE_SECRET_KEY` 留空时自动跳过人机校验，便于开发联调）
+
+</Step>
+<Step>
 
 ## 2. 启动基础设施并初始化数据库
 
@@ -47,7 +53,14 @@ pnpm db:seed
    - **邮箱**：`admin@example.com`（可通过 `SEED_SUPER_ADMIN_EMAIL` 覆盖）
    - **密码**：本地开发默认为 `Aa123456!`。生产环境执行种子脚本时须显式提供 `SEED_SUPER_ADMIN_PASSWORD`。
 
+<Callout>
+
 升级已有本地数据库时，先阅读[旧库迁移与密码恢复](/docs/deployment#旧库迁移与密码恢复)。
+
+</Callout>
+
+</Step>
+<Step>
 
 ## 3. 启动本地开发服务
 
@@ -65,7 +78,7 @@ pnpm dev:web
 
 如需同时启动全部三个应用，运行 `pnpm dev:all`。
 
-## 本地服务入口速查
+### 本地服务入口速查
 
 | 服务                          | 本地地址                                                             | 说明                                                               |
 | ----------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -73,6 +86,9 @@ pnpm dev:web
 | 后端服务 (`apps/api`)         | [http://localhost:3001/api/health](http://localhost:3001/api/health) | 独立 Hono REST API 与健康检查入口                                  |
 | Scalar 交互式 API 文档        | [http://localhost:3001/reference](http://localhost:3001/reference)   | 基于 OpenAPI 3.1 `/doc` 渲染的实时接口调试界面                     |
 | 项目官网与文档站 (`apps/web`) | [http://localhost:3002](http://localhost:3002)                       | Fumadocs 首页 `/`、文档 `/docs`、搜索 `/api/search` 与 `/llms.txt` |
+
+</Step>
+<Step>
 
 ## 4. 验证环境健康状态
 
@@ -84,3 +100,6 @@ pnpm check
 pnpm test
 pnpm openapi:check
 ```
+
+</Step>
+</Steps>

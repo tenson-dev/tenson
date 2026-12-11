@@ -70,7 +70,11 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
-`apps/api` 与独立 Worker 进程严格禁止在启动代码中自动跑数据库迁移（由静态守卫测试强制约束），避免多副本滚动发版发生迁移锁竞争。生产发版前必须执行一次独立迁移入口（基于 `@workspace/db` 运行时迁移器 + PostgreSQL 咨询锁，无需安装开发期 `drizzle-kit`）：
+<Callout type="warning">
+
+`apps/api` 与独立 Worker 进程**严格禁止在启动代码中自动跑数据库迁移**（由静态守卫测试强制约束），避免多副本滚动发版发生迁移锁竞争。生产发版前必须执行一次独立迁移入口（基于 `@workspace/db` 运行时迁移器 + PostgreSQL 咨询锁，无需安装开发期 `drizzle-kit`）：
+
+</Callout>
 
 ```bash
 # 使用 Compose 独立 migrate profile 执行发版前迁移
