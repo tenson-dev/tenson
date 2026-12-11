@@ -1,7 +1,14 @@
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu";
 import { FieldLabel, FieldTitle } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { NumberInput } from "@workspace/ui/components/number-input";
 import { PasswordInput } from "@workspace/ui/components/password-input";
+import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 import {
   Select,
   SelectContent,
@@ -70,7 +77,35 @@ describe("@workspace/ui primitive defaults and accessibility contracts", () => {
     expect(defaultSelect).toContain('data-variant="default"');
     expect(defaultSelect).toContain('data-align-trigger="false"');
     expect(defaultSelect).toContain("p-1.5");
+    expect(defaultSelect).toContain("transition-[opacity,scale,translate]");
     expect(defaultSelect).toContain("duration-150");
+    expect(defaultSelect).toContain("data-starting-style:opacity-0");
+    expect(defaultSelect).toContain("data-ending-style:opacity-0");
+    expect(defaultSelect).not.toContain("data-open:animate-in");
+  });
+
+  it("scopes positioned popup transitions to opacity, scale, and translate", () => {
+    const dropdownHtml = renderToStaticMarkup(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>操作</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>编辑</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    expect(dropdownHtml).toContain("transition-[opacity,scale,translate]");
+    expect(dropdownHtml).toContain("data-starting-style:opacity-0");
+    expect(dropdownHtml).not.toContain("data-open:animate-in");
+
+    const popoverHtml = renderToStaticMarkup(
+      <Popover open>
+        <PopoverTrigger>详情</PopoverTrigger>
+        <PopoverContent>内容</PopoverContent>
+      </Popover>,
+    );
+    expect(popoverHtml).toContain("transition-[opacity,scale,translate]");
+    expect(popoverHtml).toContain("data-starting-style:opacity-0");
+    expect(popoverHtml).not.toContain("data-open:animate-in");
   });
 
   it("synchronizes inputId to aria-controls on PasswordInput and NumberInput and forwards autoComplete", () => {
