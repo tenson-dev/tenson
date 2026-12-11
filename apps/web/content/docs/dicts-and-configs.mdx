@@ -76,4 +76,4 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 
 对受管键写入时，服务端按设置注册表校验配置值。创建受管键时会标为内置。受管键及其内置标记锁定，删除受管键或把自定义键改名为任何已注册键都会返回 `409 Conflict`，包括尚无覆盖行的键。受管项可在「系统设置」恢复默认。
 
-运行时参数缓存使用 `config:key:{key}`。保存、删除或自定义键更名后会失效相应缓存。管理员也可通过 `POST /api/configs/refresh-cache` 手动刷新，此接口需要 `system:config:update`。
+运行时参数缓存使用 `config:key:{key}`。分组设置与参数管理共用写入顺序，先提交 PostgreSQL，再记录已提交的 **Audit Log**，随后失效相关缓存。同值重试或重复创建受管键时也会失效缓存，确保先前已提交的覆盖值能被读取。重复创建返回 `409 Conflict`。管理员可凭 `system:config:update` 通过 `POST /api/configs/refresh-cache` 手动刷新。

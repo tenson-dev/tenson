@@ -13,11 +13,10 @@ import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
 import type { FileStorageService } from "../storage";
-import type { ExportJobsQueueHandle } from "./queue";
+import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
 import type { ExportDefinitionRegistry } from "./registry";
 import type {
   ExportDownloadUrlResponseDto,
@@ -55,73 +54,21 @@ export type ExecuteExportResult =
 export interface ExportJobsServiceOptions {
   readonly db: Database;
   readonly fileStorage: FileStorageService;
-  readonly queue: ExportJobsQueueHandle;
+  readonly lifecycle: ExportJobLifecycle;
   readonly registry: ExportDefinitionRegistry;
   readonly syncExportMaxRows?: number;
 }
 
 export function createExportJobsService(options: ExportJobsServiceOptions) {
-  const { db, fileStorage, queue, registry } = options;
+  const { db, fileStorage, lifecycle, registry } = options;
   const syncExportMaxRows = options.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
-
-  async function enqueueExportJob(
-    input: {
-      readonly bizType: ExportBizType;
-      readonly queryParams: Record<string, unknown>;
-      readonly fileName: string;
-      readonly estimatedRows: number;
-      readonly preferences: RegionalPreferences;
-    },
-    actor: AuthzSnapshot,
-  ): Promise<ExportJobItemDto> {
-    if (actor.deptId === null) {
-      throw DomainError.forbidden("errors.exportDepartmentRequired");
-    }
-
-    const [created] = await db
-      .insert(schema.sysExportJobs)
-      .values({
-        bizType: input.bizType,
-        fileName: input.fileName,
-        queryParams: input.queryParams,
-        status: EXPORT_JOB_STATUSES.PENDING,
-        totalRows: input.estimatedRows,
-        createdBy: actor.userId,
-      })
-      .returning();
-
-    if (!created) {
-      throw new Error("Failed to insert sys_export_jobs record");
-    }
-
-    try {
-      await queue.enqueue({
-        exportJobId: created.id,
-        bizType: created.bizType,
-        ...input.preferences,
-      });
-    } catch (error) {
-      await db
-        .update(schema.sysExportJobs)
-        .set({
-          status: EXPORT_JOB_STATUSES.FAILED,
-          errorMessage: createApiTranslator(input.preferences.locale)("excel.jobEnqueueFailed"),
-          finishedAt: new Date(),
-        })
-        .where(eq(schema.sysExportJobs.id, created.id))
-        .catch(() => undefined);
-      throw error;
-    }
-
-    return toExportJobItemDto(created);
-  }
 
   return {
     /**
      * Unified sync/async tabular export entry point backed by `ExportDefinitionRegistry`.
      * Validates filters, counts visible rows under the actor's Data Scope, records ONE Audit Log
      * diff, and branches cleanly between synchronous streaming (`<= syncExportMaxRows`) and
-     * asynchronous BullMQ Export Job handoff (`> syncExportMaxRows`).
+     * durable Export Job acceptance (`> syncExportMaxRows`).
      */
     async executeExport(
       bizType: ExportBizType,
@@ -148,6 +95,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         : filters;
 
       if (total > syncExportMaxRows) {
+        if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
         const cleanedQueryParams: Record<string, unknown> = {};
         for (const [key, value] of Object.entries(filters)) {
           if (value !== undefined) {
@@ -155,15 +103,15 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
           }
         }
 
-        const job = await enqueueExportJob(
-          {
+        const job = toExportJobItemDto(
+          await lifecycle.accept({
             bizType,
             queryParams: cleanedQueryParams,
             fileName,
-            estimatedRows: total,
+            totalRows: total,
+            createdBy: actor.userId,
             preferences,
-          },
-          actor,
+          }),
         );
 
         recordAuditDiff({
@@ -233,10 +181,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
           .where(
             and(
               eq(schema.sysExportJobs.createdBy, actorUserId),
-              inArray(schema.sysExportJobs.status, [
-                EXPORT_JOB_STATUSES.PENDING,
-                EXPORT_JOB_STATUSES.PROCESSING,
-              ]),
+              inArray(schema.sysExportJobs.status, ACTIVE_EXPORT_JOB_STATUSES),
             ),
           ),
         db

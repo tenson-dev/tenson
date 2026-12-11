@@ -1,16 +1,12 @@
 import { type Database, schema } from "@workspace/db";
-import {
-  EXPORT_JOB_STATUSES,
-  FILE_BIZ_TYPES,
-  hasPermissions,
-  REALTIME_EVENT_TYPES,
-} from "@workspace/shared";
-import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspace/shared/i18n";
+import { FILE_BIZ_TYPES, hasPermissions, REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
 import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { startReconciliation } from "../../lib/async-utils";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
@@ -29,6 +25,7 @@ import {
 } from "../excel";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
+import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
 import type { ExportDefinitionRegistry } from "./registry";
 
@@ -41,102 +38,69 @@ export interface CreateExportJobsWorkerOptions {
   readonly eventHub: RealtimeEventHub;
   readonly registry: ExportDefinitionRegistry;
   readonly settings: SettingsReader;
+  readonly lifecycle: ExportJobLifecycle;
   readonly queueName?: string;
   readonly prefix?: string;
   readonly concurrency?: number;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-// Existing queued jobs had the original Chinese/Shanghai export preferences implicitly.
-function readQueuedPreferences({
-  locale = DEFAULT_REGIONAL_PREFERENCES.locale,
-  timezone = DEFAULT_REGIONAL_PREFERENCES.timezone,
-}: Partial<RegionalPreferences>): RegionalPreferences {
-  return { locale, timezone };
-}
+const RECONCILE_INTERVAL_MS = 1000;
 
 export function createExportJobsWorker(
   options: CreateExportJobsWorkerOptions,
 ): ExportJobsWorkerHandle {
-  const { db, redis, fileStorage, eventHub, registry, settings } = options;
+  const { db, redis, fileStorage, eventHub, registry, settings, lifecycle } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.EXPORT_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
-
-  async function markJobFailed(exportJobId: number, reason: string): Promise<void> {
-    await db
-      .update(schema.sysExportJobs)
-      .set({
-        status: EXPORT_JOB_STATUSES.FAILED,
-        errorMessage: reason.slice(0, 1000),
-        finishedAt: new Date(),
-      })
-      .where(eq(schema.sysExportJobs.id, exportJobId));
-  }
 
   const worker = new Worker<ExportJobQueuePayload>(
     queueName,
     async (bullJob) => {
-      const { exportJobId } = bullJob.data;
-      const preferences = readQueuedPreferences(bullJob.data);
-      const t = createApiTranslator(preferences.locale);
-      const [row] = await db
-        .select()
-        .from(schema.sysExportJobs)
-        .where(eq(schema.sysExportJobs.id, exportJobId))
-        .limit(1);
-
-      if (!row) {
-        return;
-      }
-      if (
-        row.status === EXPORT_JOB_STATUSES.COMPLETED ||
-        row.status === EXPORT_JOB_STATUSES.EXPIRED
-      ) {
-        return;
-      }
-
-      await db
-        .update(schema.sysExportJobs)
-        .set({
-          status: EXPORT_JOB_STATUSES.PROCESSING,
-          errorMessage: null,
-        })
-        .where(eq(schema.sysExportJobs.id, row.id));
-
-      const definition = registry.get(row.bizType);
-      if (!definition) {
-        await markJobFailed(row.id, t("excel.jobTypeUnsupported", { type: row.bizType }));
-        return;
-      }
-
-      // Re-validate actor account status and latest Authorization Snapshot directly from DB
-      // so permissions revoked while queued can never leak unauthorized data.
-      const [creator] = await db
-        .select({ id: schema.sysUsers.id, banned: schema.sysUsers.banned })
-        .from(schema.sysUsers)
-        .where(eq(schema.sysUsers.id, row.createdBy))
-        .limit(1);
-
-      if (!creator || creator.banned) {
-        await markJobFailed(row.id, t("excel.jobUserUnavailable"));
-        return;
-      }
-
-      const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy);
-      if (
-        !freshAuthz ||
-        freshAuthz.deptId === null ||
-        !hasPermissions(freshAuthz.permissions, freshAuthz.isSuperAdmin, definition.permission)
-      ) {
-        await markJobFailed(row.id, t("excel.jobPermissionRevoked"));
-        return;
-      }
-
+      const { exportJobId, bizType } = bullJob.data;
+      // Queued jobs can predate persisted request preferences.
+      let preferences = {
+        locale: bullJob.data.locale ?? DEFAULT_REGIONAL_PREFERENCES.locale,
+        timezone: bullJob.data.timezone ?? DEFAULT_REGIONAL_PREFERENCES.timezone,
+      };
+      let t = createApiTranslator(preferences.locale);
+      let row: schema.ExportJobRow | undefined;
       try {
+        row = await lifecycle.beginAttempt(exportJobId);
+        if (!row) return;
+        preferences = row.preferences ?? preferences;
+        t = createApiTranslator(preferences.locale);
+
+        const definition = registry.get(row.bizType);
+        if (!definition) {
+          await lifecycle.fail(row.id, t("excel.jobTypeUnsupported", { type: row.bizType }));
+          return;
+        }
+
+        // Revalidate the User and Authorization Snapshot when actual execution begins.
+        const [creator] = await db
+          .select({ banned: schema.sysUsers.banned })
+          .from(schema.sysUsers)
+          .where(eq(schema.sysUsers.id, row.createdBy))
+          .limit(1);
+        if (!creator || creator.banned) {
+          await lifecycle.fail(row.id, t("excel.jobUserUnavailable"));
+          return;
+        }
+
+        const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy);
+        if (
+          !freshAuthz ||
+          freshAuthz.deptId === null ||
+          !hasPermissions(freshAuthz.permissions, freshAuthz.isSuperAdmin, definition.permission)
+        ) {
+          await lifecycle.fail(row.id, t("excel.jobPermissionRevoked"));
+          return;
+        }
+
         const parsedFilters = definition.filterSchema.safeParse(row.queryParams ?? {});
         if (!parsedFilters.success) {
-          await markJobFailed(row.id, t("excel.jobFiltersInvalid"));
+          await lifecycle.fail(row.id, t("excel.jobFiltersInvalid"));
           return;
         }
 
@@ -148,7 +112,6 @@ export function createExportJobsWorker(
           definition.dictCodes,
           preferences.locale,
         );
-
         const { stream, completion } = createExcelPassThroughStream({
           sheetName: presentation.sheetName,
           columns: presentation.columns,
@@ -157,74 +120,76 @@ export function createExportJobsWorker(
           dictTranslator,
         });
 
-        const [managedFile, streamResult] = await Promise.all([
-          fileStorage.createManagedFileFromStream({
-            originalName: row.fileName,
-            mimeType: XLSX_MIME_TYPE,
-            extension: ".xlsx",
-            bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
-            deptId: freshAuthz.deptId,
-            createdBy: row.createdBy,
-            expiresAt,
-            body: stream,
-          }),
-          completion,
-        ]);
-
-        const finishedAt = new Date();
-        await db
-          .update(schema.sysExportJobs)
-          .set({
-            status: EXPORT_JOB_STATUSES.COMPLETED,
-            totalRows: streamResult.totalRows,
-            fileId: managedFile.id,
-            expiresAt,
-            finishedAt,
-            errorMessage: null,
-          })
-          .where(eq(schema.sysExportJobs.id, row.id));
+        // The stream can fail while the upload is draining. The link awaits that outcome
+        // inside the same transaction that publishes the file and completes the Export Job.
+        void completion.catch(() => undefined);
+        let finishedAt = new Date();
+        try {
+          await fileStorage.createManagedFileFromStream(
+            {
+              originalName: row.fileName,
+              mimeType: XLSX_MIME_TYPE,
+              extension: ".xlsx",
+              bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
+              deptId: freshAuthz.deptId,
+              createdBy: row.createdBy,
+              expiresAt,
+              body: stream,
+            },
+            async (tx, file) => {
+              const { totalRows } = await completion;
+              finishedAt = new Date();
+              await lifecycle.complete(tx, exportJobId, {
+                fileId: file.id,
+                expiresAt,
+                totalRows,
+                finishedAt,
+              });
+            },
+          );
+        } catch (error) {
+          stream.destroy();
+          throw error;
+        }
 
         await eventHub.publishToUser(row.createdBy, {
           type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
           payload: {
             jobId: String(row.id),
             fileName: row.fileName,
-            downloadUrl: `/api/exports/${row.id}/download`,
+            downloadUrl: "/api/exports/" + row.id + "/download",
             completedAt: finishedAt.toISOString(),
           },
         });
       } catch (error) {
+        const attemptsMade = bullJob.attemptsMade + 1;
         const maxAttempts = bullJob.opts.attempts ?? 1;
-        const isFinalFailure = bullJob.attemptsMade + 1 >= maxAttempts;
+        const isFinalFailure = attemptsMade >= maxAttempts;
+        const tags = { exportJobId: String(exportJobId), bizType };
         logger.error(
           {
             scope: "exports:worker",
-            exportJobId: row.id,
-            bizType: row.bizType,
-            attemptsMade: bullJob.attemptsMade + 1,
+            ...tags,
+            attemptsMade,
             maxAttempts,
             isFinalFailure,
             err: error,
           },
-          "[exports:worker] Export job execution failed",
+          "[exports:worker] Export Job attempt failed",
         );
         if (isFinalFailure) {
           captureApiException(error, {
             scope: "exports:worker",
-            userId: row.createdBy,
-            tags: {
-              exportJobId: String(row.id),
-              bizType: row.bizType,
-            },
-            extra: {
-              exportJobId: row.id,
-              bizType: row.bizType,
-              fileName: row.fileName,
-              attemptsMade: bullJob.attemptsMade + 1,
-              maxAttempts,
-            },
+            userId: row?.createdBy,
+            tags,
+            extra: { ...tags, fileName: row?.fileName, attemptsMade, maxAttempts },
           });
-          await markJobFailed(row.id, t("excel.jobFailed")).catch(() => undefined);
+          await lifecycle.fail(exportJobId, t("excel.jobFailed")).catch((persistenceError) => {
+            logger.error(
+              { scope: "exports:worker", ...tags, err: persistenceError },
+              "[exports:worker] Could not persist the final failure for reconciliation",
+            );
+          });
         }
         throw error;
       }
@@ -236,8 +201,17 @@ export function createExportJobsWorker(
     },
   );
 
-  return wrapManagedWorker(worker, {
-    logTag: "exports:worker",
-    queueName,
-  });
+  const handle = wrapManagedWorker(worker, { logTag: "exports:worker", queueName });
+  const stopReconciliation = startReconciliation(
+    RECONCILE_INTERVAL_MS,
+    (signal) => lifecycle.reconcile(signal),
+    (err) => logger.error({ scope: "exports:worker", err }, "Export Job reconciliation failed"),
+  );
+
+  return {
+    ...handle,
+    async close() {
+      await Promise.all([handle.close(), stopReconciliation()]);
+    },
+  };
 }

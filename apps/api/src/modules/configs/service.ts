@@ -4,11 +4,11 @@ import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings
 import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
+import { recordAuditDiff } from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
-import { lockSettingsGroup } from "../settings/service";
+import { createConfigWriter, lockSettingsGroup, validateConfigValue } from "./mutations";
 import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
-import { type ConfigValues, validateConfigValue } from "./values";
+import type { ConfigValues } from "./values";
 
 function toConfigAuditSnapshot(row: {
   id: number;
@@ -69,6 +69,8 @@ export interface UpdateConfigInput {
 }
 
 export function createConfigService(db: Database, values: ConfigValues) {
+  const write = createConfigWriter(values);
+
   async function hydrateConfig(row: schema.SystemConfigRow): Promise<SystemConfigItemDto> {
     let updatedByName: string | null = null;
     if (row.updatedBy) {
@@ -175,8 +177,8 @@ export function createConfigService(db: Database, values: ConfigValues) {
       const configValue = validateConfigValue(normalizedKey, input.configValue);
       const managed = systemSettings.get(normalizedKey);
 
-      const insert = async (dbOrTx: Database | DatabaseTransaction) => {
-        const [created] = await dbOrTx
+      const insert = async (source: Database | DatabaseTransaction) => {
+        const [row] = await source
           .insert(schema.sysConfigs)
           .values({
             configKey: normalizedKey,
@@ -188,18 +190,22 @@ export function createConfigService(db: Database, values: ConfigValues) {
           })
           .onConflictDoNothing({ target: schema.sysConfigs.configKey })
           .returning();
-        if (!created) throw DomainError.conflict("errors.configKeyExists", { key: normalizedKey });
-        return created;
+        return {
+          result: row,
+          cacheKeys: row || managed ? [normalizedKey] : [],
+          diff: row ? { before: null, after: toConfigAuditSnapshot(row) } : undefined,
+          statusCode: 201,
+        };
       };
-      const created = managed
-        ? await db.transaction(async (tx) => {
-            await lockSettingsGroup(tx, managed.group);
-            return insert(tx);
-          })
-        : await insert(db);
-
-      await recordCommittedAuditDiff({ before: null, after: toConfigAuditSnapshot(created) }, 201);
-      await values.invalidate(created.configKey);
+      const created = await write(
+        managed
+          ? db.transaction(async (tx) => {
+              await lockSettingsGroup(tx, managed.group);
+              return insert(tx);
+            })
+          : insert(db),
+      );
+      if (!created) throw DomainError.conflict("errors.configKeyExists", { key: normalizedKey });
       return hydrateConfig(created);
     },
 
@@ -208,111 +214,113 @@ export function createConfigService(db: Database, values: ConfigValues) {
       input: UpdateConfigInput,
       actorUserId: string | null,
     ): Promise<SystemConfigItemDto> {
-      const result = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysConfigs)
-          .where(eq(schema.sysConfigs.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!locked) {
-          throw DomainError.notFound("errors.configNotFound");
-        }
-
-        const nextKey = input.configKey?.trim();
-        const keyChanged = nextKey !== undefined && nextKey !== locked.configKey;
-        const managed = systemSettings.get(locked.configKey);
-        const nextManaged = nextKey === undefined ? undefined : systemSettings.get(nextKey);
-        const sensitive = isSensitiveConfigKey(locked.configKey);
-        const nextSensitive = nextKey === undefined ? sensitive : isSensitiveConfigKey(nextKey);
-        // Resolve both keys before allowing the request body into the Audit Log.
-        recordConfigRequestFields(sensitive || nextSensitive);
-
-        if (locked.isBuiltin || managed) {
-          if (keyChanged) throw DomainError.conflict("errors.builtinConfigKeyLocked");
-          if (input.isBuiltin === false) {
-            throw DomainError.conflict("errors.builtinConfigFlagLocked");
-          }
-        }
-
-        if (keyChanged) {
-          if (nextManaged) throw DomainError.conflict("errors.configKeyExists", { key: nextKey });
-          if (sensitive && !nextSensitive && input.configValue === undefined) {
-            // Renaming must not turn an existing secret into a readable custom System Config.
-            throw DomainError.conflict("errors.configSensitiveRenameRequiresValue");
-          }
-          const [duplicate] = await tx
-            .select({ id: schema.sysConfigs.id })
+      const saved = await write(
+        db.transaction(async (tx) => {
+          const [locked] = await tx
+            .select()
             .from(schema.sysConfigs)
-            .where(eq(schema.sysConfigs.configKey, nextKey))
+            .where(eq(schema.sysConfigs.id, id))
+            .for("update")
             .limit(1);
 
-          if (duplicate && duplicate.id !== locked.id) {
-            throw DomainError.conflict("errors.configKeyExists", { key: nextKey });
+          if (!locked) {
+            throw DomainError.notFound("errors.configNotFound");
           }
-        }
 
-        const configValue = validateConfigValue(
-          nextKey ?? locked.configKey,
-          input.configValue ?? locked.configValue,
-        );
+          const nextKey = input.configKey?.trim();
+          const keyChanged = nextKey !== undefined && nextKey !== locked.configKey;
+          const managed = systemSettings.get(locked.configKey);
+          const nextManaged = nextKey === undefined ? undefined : systemSettings.get(nextKey);
+          const sensitive = isSensitiveConfigKey(locked.configKey);
+          const nextSensitive = nextKey === undefined ? sensitive : isSensitiveConfigKey(nextKey);
+          // Resolve both keys before allowing the request body into the Audit Log.
+          recordConfigRequestFields(sensitive || nextSensitive);
 
-        const [saved] = await tx
-          .update(schema.sysConfigs)
-          .set({
-            ...(nextKey !== undefined ? { configKey: nextKey } : {}),
-            ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-            ...(input.configValue !== undefined ? { configValue } : {}),
-            ...(managed || input.isBuiltin !== undefined
-              ? { isBuiltin: !!managed || input.isBuiltin }
-              : {}),
-            ...(input.remark !== undefined ? { remark: input.remark?.trim() || null } : {}),
-            updatedBy: actorUserId,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.sysConfigs.id, locked.id))
-          .returning();
+          if (locked.isBuiltin || managed) {
+            if (keyChanged) throw DomainError.conflict("errors.builtinConfigKeyLocked");
+            if (input.isBuiltin === false) {
+              throw DomainError.conflict("errors.builtinConfigFlagLocked");
+            }
+          }
 
-        if (!saved) {
-          throw DomainError.notFound("errors.configNotFound");
-        }
+          if (keyChanged) {
+            if (nextManaged) throw DomainError.conflict("errors.configKeyExists", { key: nextKey });
+            if (sensitive && !nextSensitive && input.configValue === undefined) {
+              // Renaming must not turn an existing secret into a readable custom System Config.
+              throw DomainError.conflict("errors.configSensitiveRenameRequiresValue");
+            }
+            const [duplicate] = await tx
+              .select({ id: schema.sysConfigs.id })
+              .from(schema.sysConfigs)
+              .where(eq(schema.sysConfigs.configKey, nextKey))
+              .limit(1);
 
-        return { previous: locked, saved };
-      });
+            if (duplicate && duplicate.id !== locked.id) {
+              throw DomainError.conflict("errors.configKeyExists", { key: nextKey });
+            }
+          }
 
-      await recordCommittedAuditDiff({
-        before: toConfigAuditSnapshot(result.previous),
-        after: toConfigAuditSnapshot(result.saved),
-      });
-      await values.invalidate(result.previous.configKey, result.saved.configKey);
-      return hydrateConfig(result.saved);
+          const configValue = validateConfigValue(
+            nextKey ?? locked.configKey,
+            input.configValue ?? locked.configValue,
+          );
+
+          const [saved] = await tx
+            .update(schema.sysConfigs)
+            .set({
+              ...(nextKey !== undefined ? { configKey: nextKey } : {}),
+              ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+              ...(input.configValue !== undefined ? { configValue } : {}),
+              ...(managed || input.isBuiltin !== undefined
+                ? { isBuiltin: !!managed || input.isBuiltin }
+                : {}),
+              ...(input.remark !== undefined ? { remark: input.remark?.trim() || null } : {}),
+              updatedBy: actorUserId,
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.sysConfigs.id, locked.id))
+            .returning();
+
+          if (!saved) {
+            throw DomainError.notFound("errors.configNotFound");
+          }
+
+          return {
+            result: saved,
+            cacheKeys: [locked.configKey, saved.configKey],
+            diff: { before: toConfigAuditSnapshot(locked), after: toConfigAuditSnapshot(saved) },
+          };
+        }),
+      );
+      return hydrateConfig(saved);
     },
 
     async remove(id: number): Promise<{ deleted: true; id: number }> {
-      const removed = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysConfigs)
-          .where(eq(schema.sysConfigs.id, id))
-          .for("update")
-          .limit(1);
+      return write(
+        db.transaction(async (tx) => {
+          const [locked] = await tx
+            .select()
+            .from(schema.sysConfigs)
+            .where(eq(schema.sysConfigs.id, id))
+            .for("update")
+            .limit(1);
 
-        if (!locked) {
-          throw DomainError.notFound("errors.configNotFound");
-        }
+          if (!locked) {
+            throw DomainError.notFound("errors.configNotFound");
+          }
 
-        if (locked.isBuiltin || systemSettings.get(locked.configKey)) {
-          throw DomainError.conflict("errors.builtinConfigProtected");
-        }
+          if (locked.isBuiltin || systemSettings.get(locked.configKey)) {
+            throw DomainError.conflict("errors.builtinConfigProtected");
+          }
 
-        await tx.delete(schema.sysConfigs).where(eq(schema.sysConfigs.id, locked.id));
-        return locked;
-      });
-
-      await recordCommittedAuditDiff({ before: toConfigAuditSnapshot(removed), after: null });
-      await values.invalidate(removed.configKey);
-      return { deleted: true, id };
+          await tx.delete(schema.sysConfigs).where(eq(schema.sysConfigs.id, locked.id));
+          return {
+            result: { deleted: true, id } as const,
+            cacheKeys: [locked.configKey],
+            diff: { before: toConfigAuditSnapshot(locked), after: null },
+          };
+        }),
+      );
     },
 
     async refreshCache(): Promise<{ clearedKeys: number }> {

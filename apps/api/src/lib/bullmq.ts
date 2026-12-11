@@ -93,7 +93,9 @@ export function createBullMQQueue<TData = unknown>(
   options?: CreateBullMQQueueOptions,
 ): Queue<TData> {
   const queue = new Queue<TData>(queueName, {
-    connection: createBullMQConnectionOptions(redis),
+    // Producers participate in PostgreSQL-backed synchronization. A Redis outage must
+    // reject their command rather than hold the synchronization indefinitely.
+    connection: { ...createBullMQConnectionOptions(redis), maxRetriesPerRequest: 1 },
     prefix: options?.prefix ?? BULLMQ_KEY_PREFIX,
     defaultJobOptions: {
       removeOnComplete: 500,

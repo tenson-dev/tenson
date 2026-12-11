@@ -1,11 +1,4 @@
-import { randomUUID } from "node:crypto";
-
-import {
-  type Database,
-  type FieldCryptoKeyRing,
-  filterDeptIdsInDataScope,
-  schema,
-} from "@workspace/db";
+import { type Database, filterDeptIdsInDataScope, schema } from "@workspace/db";
 import { validationMessage } from "@workspace/shared";
 import {
   type AuthzSnapshot,
@@ -24,10 +17,9 @@ import { passwordMinLengthSetting } from "@workspace/shared/settings";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { DomainError, extractPgErrorCode, resolveHttpError } from "../../lib/errors";
+import { DomainError, resolveHttpError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { assertRoleGovernableByActor, loadRoleBindingsByRoleId } from "../authz/service";
 import {
   buildExcelImportTemplateBuffer,
   buildTimestampedExcelFileName,
@@ -42,18 +34,16 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
-import { prepareUserInserts } from "../sessions/credentials";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { FileDownloadUrlResponseDto } from "../storage/schema";
-import { createUserPhoneField, emailFieldSchema, usernameFieldSchema } from "./schema";
+import { loadUserCreationPolicy, type UserCreation, type UserCreationInput } from "./creation";
+import { emailFieldSchema, usernameFieldSchema } from "./schema";
 
 const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
-const USER_INSERT_CHUNK_SIZE = 200;
-const ROLE_INSERT_CHUNK_SIZE = 500;
 
 const USER_IMPORT_COLUMNS = [
   {
@@ -215,7 +205,7 @@ function extractRowRawInput(row: ParsedExcelRow) {
 
 export interface UserImportServiceDeps {
   readonly db: Database;
-  readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
+  readonly createUsers: UserCreation;
   readonly fileStorage: FileStorageService;
   readonly settings: SettingsReader;
 }
@@ -226,18 +216,6 @@ interface ImportUsersInput {
   readonly buffer: Buffer;
   readonly maxRows?: number;
   readonly maxFileSizeBytes?: number;
-}
-
-interface ValidatedImportUser {
-  readonly rowNumber: number;
-  readonly username: string;
-  readonly name: string;
-  readonly email: string;
-  readonly phone: string | null;
-  readonly password: string;
-  readonly deptId: number;
-  readonly roleIds: number[];
-  readonly banned: boolean;
 }
 
 async function parseImportWorkbook(
@@ -269,8 +247,7 @@ async function parseImportWorkbook(
 }
 
 export function createUserImportService(deps: UserImportServiceDeps) {
-  const { db, fieldCryptoKeyRing, fileStorage, settings } = deps;
-  const phoneField = createUserPhoneField(fieldCryptoKeyRing);
+  const { db, createUsers, fileStorage, settings } = deps;
 
   async function preloadImportContext(rows: readonly ParsedExcelRow[], locale: Locale) {
     // Preload reference catalogs in parallel once for the entire batch
@@ -307,11 +284,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       if (raw.email.trim()) candidateEmails.add(raw.email.trim().toLowerCase());
     }
 
-    const [roleBindings, existingUsernameRows, existingEmailRows] = await Promise.all([
-      loadRoleBindingsByRoleId(
-        db,
-        roleRows.map((r) => r.id),
-      ),
+    const [existingUsernameRows, existingEmailRows] = await Promise.all([
       candidateUsernames.size > 0
         ? db
             .select({ username: schema.sysUsers.username })
@@ -338,7 +311,6 @@ export function createUserImportService(deps: UserImportServiceDeps) {
       deptById,
       deptsByName,
       roleByCode,
-      roleBindings,
       existingUsernames,
       existingEmails,
     };
@@ -354,26 +326,21 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     const translate = createApiTranslator(locale);
     const headerLabels = getUserImportHeaderLabels(locale);
     const rowSchema = createUserImportRowSchema(passwordMinLength);
-    const {
-      dictTranslator,
-      deptById,
-      deptsByName,
-      roleByCode,
-      roleBindings,
-      existingUsernames,
-      existingEmails,
-    } = context;
+    const { dictTranslator, deptById, deptsByName, roleByCode, existingUsernames, existingEmails } =
+      context;
 
     const seenUsernameRow = new Map<string, number>();
     const seenEmailRow = new Map<string, number>();
-    const allowedDepartments = await filterDeptIdsInDataScope(db, actor, [...deptById.keys()], {
-      allowOwnDeptForSelf: true,
-    });
-    const roleGovernableCache = new Map<string, string | null>();
+    const policy = await loadUserCreationPolicy(
+      db,
+      actor,
+      [...deptById.keys()],
+      [...roleByCode.values()].map(({ id }) => id),
+    );
 
     const allErrors: UserImportRowError[] = [];
     const rowErrorsMap = new Map<number, string[]>();
-    const validatedUsers: ValidatedImportUser[] = [];
+    const validatedUsers: UserCreationInput[] = [];
 
     const pushError = (rowNumber: number, field: string, value: string, message: string): void => {
       const fieldLabel = headerLabels.get(field) ?? field;
@@ -505,6 +472,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         }
       }
 
+      const assignmentError = policy.departmentError(dept);
       if (deptAmbiguous) {
         rowHasError = true;
         pushError(
@@ -521,21 +489,17 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           data.dept,
           translate("excel.departmentMissing", { name: data.dept }),
         );
-      } else if (dept.status === "disabled") {
+      } else if (assignmentError) {
         rowHasError = true;
+        const key =
+          assignmentError.messageKey === "errors.assignDisabledDepartment"
+            ? "excel.departmentDisabled"
+            : "excel.departmentOutsideScope";
         pushError(
           row.rowNumber,
           "dept",
           data.dept,
-          translate("excel.departmentDisabled", { name: dept.name, id: dept.id }),
-        );
-      } else if (!allowedDepartments.has(dept.id)) {
-        rowHasError = true;
-        pushError(
-          row.rowNumber,
-          "dept",
-          data.dept,
-          translate("excel.departmentOutsideScope", { name: dept.name, id: dept.id }),
+          translate(key, { name: dept.name, id: dept.id }),
         );
       }
 
@@ -554,39 +518,20 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           continue;
         }
 
-        if (!actor.isSuperAdmin) {
-          const cacheKey = `${role.id}:${dept?.id ?? "none"}`;
-          let denialReason = roleGovernableCache.get(cacheKey);
-          if (denialReason === undefined) {
-            try {
-              await assertRoleGovernableByActor(db, actor, role, roleBindings.get(role.id), {
-                anchor: dept
-                  ? {
-                      targetDeptId: dept.id,
-                      targetDeptPath: dept.path,
-                      targetUserId: "__new__",
-                    }
-                  : undefined,
-              });
-              denialReason = null;
-            } catch (err) {
-              denialReason = resolveHttpError(err, locale).message;
-            }
-            roleGovernableCache.set(cacheKey, denialReason);
-          }
-
-          if (denialReason !== null) {
-            rowHasError = true;
-            pushError(
-              row.rowNumber,
-              "roleCodes",
-              roleCode,
-              role.code === SUPER_ADMIN_ROLE_CODE
-                ? denialReason
-                : translate("excel.roleOutsideScope", { role: role.name, reason: denialReason }),
-            );
-            continue;
-          }
+        try {
+          await policy.assertAssignableRole(role, dept);
+        } catch (error) {
+          rowHasError = true;
+          const reason = resolveHttpError(error, locale).message;
+          pushError(
+            row.rowNumber,
+            "roleCodes",
+            roleCode,
+            role.code === SUPER_ADMIN_ROLE_CODE
+              ? reason
+              : translate("excel.roleOutsideScope", { role: role.name, reason }),
+          );
+          continue;
         }
 
         resolvedRoleIds.push(role.id);
@@ -594,7 +539,6 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
       if (!rowHasError && dept) {
         validatedUsers.push({
-          rowNumber: row.rowNumber,
           username: data.username,
           name: data.name,
           email: data.email,
@@ -693,78 +637,27 @@ export function createUserImportService(deps: UserImportServiceDeps) {
   }
 
   async function persistValidatedImportUsers(
-    validatedUsers: readonly ValidatedImportUser[],
+    users: readonly UserCreationInput[],
     input: ImportUsersInput,
     totalRows: number,
     actor: AuthzSnapshot,
   ): Promise<UserImportExecutionResult> {
-    // Prepare password hashes and encrypted phones outside DB transaction
-    const now = new Date();
-
-    const preparedUsers = validatedUsers.map((item) => {
-      const userId = randomUUID();
-      const sealedPhone = phoneField.seal(item.phone);
-      return {
-        userId,
-        userRow: {
-          id: userId,
-          name: item.name,
-          email: item.email,
-          username: item.username,
-          password: item.password,
-          banned: item.banned,
-          banReason: null,
-          deptId: item.deptId,
-          phoneEncrypted: sealedPhone.encrypted,
-          phoneHash: sealedPhone.hash,
-          createdBy: actor.userId,
-          createdAt: now,
-          updatedAt: now,
-        },
-        roleBindings: item.roleIds.map((roleId) => ({
-          userId,
-          roleId,
-        })),
-      };
-    });
-
-    const userRows = await prepareUserInserts(preparedUsers.map((item) => item.userRow));
-    try {
-      await db.transaction(async (tx) => {
-        for (let i = 0; i < userRows.length; i += USER_INSERT_CHUNK_SIZE) {
-          await tx.insert(schema.sysUsers).values(userRows.slice(i, i + USER_INSERT_CHUNK_SIZE));
-        }
-
-        const allRoleRows = preparedUsers.flatMap((item) => item.roleBindings);
-        for (let i = 0; i < allRoleRows.length; i += ROLE_INSERT_CHUNK_SIZE) {
-          const chunk = allRoleRows.slice(i, i + ROLE_INSERT_CHUNK_SIZE);
-          await tx.insert(schema.sysUserRoles).values(chunk);
-        }
-      });
-    } catch (error) {
-      if (extractPgErrorCode(error) === "23505") {
+    const created = await createUsers(users, actor, {
+      async onConflict() {
         throw DomainError.conflict("errors.importConflict");
-      }
-      throw error;
-    }
-
-    // Audit Log records only safe summary (never plaintext passwords or unmasked phones)
-    recordAuditDiff({
-      before: null,
-      after: {
-        status: "succeeded",
-        fileName: input.fileName,
-        totalRows,
-        importedCount: preparedUsers.length,
-        usernamesSample: validatedUsers.slice(0, 20).map((u) => u.username),
       },
+      audit: (rows) => ({
+        before: null,
+        after: {
+          status: "succeeded",
+          fileName: input.fileName,
+          totalRows,
+          importedCount: rows.length,
+          usernamesSample: rows.slice(0, 20).map(({ row }) => row.username),
+        },
+      }),
     });
-
-    return {
-      ok: true,
-      totalRows,
-      importedCount: preparedUsers.length,
-    };
+    return { ok: true, totalRows, importedCount: created.length };
   }
 
   return {
@@ -857,7 +750,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
       const { locale } = preferences;
       const rows = await parseImportWorkbook(input, locale);
-      // Use one policy snapshot for the entire atomic import.
+      // Use one password policy for the batch. Assignment is rechecked when committing Users.
       const [context, passwordMinLength] = await Promise.all([
         preloadImportContext(rows, locale),
         settings.get(passwordMinLengthSetting),

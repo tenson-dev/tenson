@@ -148,6 +148,10 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
           })
         ).status,
       ).toBe(200);
+      await harness.db
+        .update(schema.sysJobs)
+        .set({ status: SCHEDULED_JOB_STATUSES.ENABLED })
+        .where(eq(schema.sysJobs.id, failingJob.id));
       const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
       await queue.add(
         "test.exhaust-alert",

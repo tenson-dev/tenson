@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { JOB_TRIGGER_TYPES, type JobTriggerType } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import type { Queue } from "bullmq";
@@ -75,7 +77,7 @@ export interface ScheduledJobsQueueHandle {
   readonly prefix: string;
   /** Lazily instantiates and registers the BullMQ Queue on first operational access. */
   getQueue: () => Queue<ScheduledJobQueuePayload>;
-  upsertJob: (job: ScheduledJobSyncTarget) => Promise<void>;
+  upsertJob: (job: ScheduledJobSyncTarget) => Promise<boolean>;
   enqueueManualRun: (job: ScheduledJobSyncTarget, locale: Locale) => Promise<{ bullJobId: string }>;
   removeJob: (jobId: number) => Promise<boolean>;
   hasScheduler: (jobId: number) => Promise<boolean>;
@@ -119,23 +121,38 @@ export function createScheduledJobsQueueHandle(
     prefix: managedQueue.prefix,
     getQueue: managedQueue.getQueue,
 
-    async upsertJob(job: ScheduledJobSyncTarget): Promise<void> {
+    async upsertJob(job: ScheduledJobSyncTarget): Promise<boolean> {
       const queue = managedQueue.getQueue();
+      const id = formatJobSchedulerId(job.id);
+      const data = buildQueuePayload(job, JOB_TRIGGER_TYPES.SCHEDULED);
+      const attempts = Math.max(1, job.retryAttempts);
+      const existing = await queue.getJobScheduler(id);
+      // Reconciliation must leave an already correct scheduler's next tick alone.
+      if (
+        existing?.pattern === job.cronExpression &&
+        existing.tz === DEFAULT_JOB_TIMEZONE &&
+        existing.name === job.handlerKey &&
+        existing.template?.opts?.attempts === attempts &&
+        isDeepStrictEqual(existing.template.data, data)
+      )
+        return false;
+
       await queue.upsertJobScheduler(
-        formatJobSchedulerId(job.id),
+        id,
         {
           pattern: job.cronExpression,
           tz: DEFAULT_JOB_TIMEZONE,
         },
         {
           name: job.handlerKey,
-          data: buildQueuePayload(job, JOB_TRIGGER_TYPES.SCHEDULED),
+          data,
           opts: {
-            attempts: Math.max(1, job.retryAttempts),
+            attempts,
             backoff: { type: "exponential", delay: 2_000 },
           },
         },
       );
+      return true;
     },
 
     async enqueueManualRun(

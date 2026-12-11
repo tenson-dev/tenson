@@ -1,9 +1,9 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { extractExcelCellText, XLSX_MIME_TYPE } from "./modules/excel";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
@@ -615,6 +615,67 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
       .where(eq(schema.sysUsers.username, workbook.firstSheetRows[1]![0]!));
     expect(user?.banned).toBe(false);
   });
+  it("checks Department state again when committing a valid Excel batch", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const root = harness.seeded!.rootDepartment;
+    const departmentResponse = await admin.json("/api/departments", "POST", {
+      parentId: root.id,
+      name: "Import commit Department",
+    });
+    expect(departmentResponse.status).toBe(201);
+    const dept = (await departmentResponse.json()) as { id: number };
+    const users = ["commit_batch_one", "commit_batch_two"];
+    const password = "Password123!CommitCheck";
+    const workbook = await createXlsxBuffer(
+      IMPORT_HEADERS,
+      users.map((username, index) => [
+        username,
+        username,
+        `${username}@example.com`,
+        "",
+        password,
+        String(index === 0 ? root.id : dept.id),
+        "",
+        "active",
+      ]),
+    );
+    const withTransaction = harness.authzService.withTransaction.bind(harness.authzService);
+    const beforeCommit = vi
+      .spyOn(harness.authzService, "withTransaction")
+      .mockImplementationOnce(async (write, options) => {
+        await harness.db
+          .update(schema.sysDepartments)
+          .set({ status: "disabled" })
+          .where(eq(schema.sysDepartments.id, dept.id));
+        return withTransaction(write, options);
+      });
+    try {
+      const imported = await admin.request("/api/users/import", {
+        method: "POST",
+        body: buildMultipartUpload("commit-validation.xlsx", workbook),
+      });
+      expect(beforeCommit).toHaveBeenCalledOnce();
+      expect(imported.status).toBe(400);
+    } finally {
+      beforeCommit.mockRestore();
+    }
+    const single = await admin.json("/api/users", "POST", {
+      username: users[1],
+      name: users[1],
+      email: `${users[1]}@example.com`,
+      password,
+      deptId: dept.id,
+      roleIds: [],
+    });
+    expect(single.status).toBe(400);
+    expect(
+      await harness.db
+        .select()
+        .from(schema.sysUsers)
+        .where(inArray(schema.sysUsers.username, users)),
+    ).toHaveLength(0);
+  });
+
   it("uses the saved password minimum in template guidance, examples, and Excel import", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const min = 20;

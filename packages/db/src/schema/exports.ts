@@ -3,6 +3,7 @@ import {
   EXPORT_JOB_STATUS_VALUES,
   EXPORT_JOB_STATUSES,
 } from "@workspace/shared";
+import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { bigint, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
@@ -15,6 +16,7 @@ export const sysExportJobs = pgTable(
     bizType: text("biz_type", { enum: EXPORT_BIZ_TYPE_VALUES }).notNull(),
     fileName: text("file_name").notNull(),
     queryParams: jsonb("query_params").$type<Record<string, unknown>>().notNull().default({}),
+    preferences: jsonb("preferences").$type<RegionalPreferences>(),
     status: text("status", { enum: EXPORT_JOB_STATUS_VALUES })
       .notNull()
       .default(EXPORT_JOB_STATUSES.PENDING),

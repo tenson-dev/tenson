@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 /**
  * Shared async timeout & text truncation utilities used across Scheduled Job execution,
  * mail notification delivery, failure alerting, and Cache Monitor value previews.
@@ -50,5 +52,30 @@ export function truncateText(
   return {
     text: `${text.slice(0, maxChars)}${buildSuffix(text.length)}`,
     truncated: true,
+  };
+}
+
+export function startReconciliation(
+  intervalMs: number,
+  reconcile: (signal: AbortSignal) => Promise<void>,
+  onError: (error: unknown) => void,
+): () => Promise<void> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const running = (async () => {
+    try {
+      while (!signal.aborted) {
+        await reconcile(signal).catch((error) => {
+          if (!signal.aborted) onError(error);
+        });
+        await delay(intervalMs, undefined, { signal, ref: false });
+      }
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  })();
+  return () => {
+    controller.abort();
+    return running;
   };
 }

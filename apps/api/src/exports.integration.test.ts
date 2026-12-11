@@ -5,14 +5,17 @@ import { encryptField, computeBlindIndex, schema } from "@workspace/db";
 import {
   DATA_SCOPES,
   EXPORT_JOB_STATUSES,
+  FILE_BIZ_TYPES,
   PERMISSIONS,
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { exportQueueJobId } from "./modules/exports/queue";
 import { prepareUserInsert } from "./modules/sessions/credentials";
+import { createInMemoryObjectStorageClient } from "./modules/storage/memory";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -358,6 +361,124 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       await harness.dispose();
     }
   }, 120_000);
+
+  it("reconciles failed deliveries and atomically publishes only the successful artifact", async () => {
+    const storage = createInMemoryObjectStorageClient({ bucket: "export-lifecycle" });
+    const harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: storage,
+      syncExportMaxRows: 1,
+    });
+    const admin = await harness.signIn("admin", "Admin123!");
+    await harness.createUser({
+      username: "export_fixture",
+      name: "Export fixture",
+      email: "export_fixture@example.com",
+      password: "Password123!",
+    });
+
+    async function acceptExport() {
+      const response = await admin.request("/api/users/export", {
+        headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
+      });
+      expect(response.status).toBe(202);
+      return ((await response.json()) as { job: { id: number } }).job.id;
+    }
+
+    async function readJob(id: number) {
+      const [row] = await harness.db
+        .select()
+        .from(schema.sysExportJobs)
+        .where(eq(schema.sysExportJobs.id, id));
+      return row;
+    }
+
+    const queue = harness.exportsModule.queue.getQueue();
+    try {
+      const first = await acceptExport();
+      expect(await queue.getJobState(exportQueueJobId(first))).toBe("unknown");
+      expect(await readJob(first)).toMatchObject({
+        status: EXPORT_JOB_STATUSES.PENDING,
+        preferences: { locale: "ja-JP", timezone: "America/New_York" },
+      });
+      await harness.db.execute(sql`
+        CREATE FUNCTION block_export_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.status = 'failed' THEN RAISE EXCEPTION 'Simulated terminal write outage'; END IF;
+          RETURN NEW;
+        END $$
+      `);
+      await harness.db.execute(sql`
+        CREATE TRIGGER block_export_failure BEFORE UPDATE ON sys_export_jobs
+        FOR EACH ROW EXECUTE FUNCTION block_export_failure()
+      `);
+      const registry = vi.spyOn(harness.exportsModule.registry, "get").mockImplementation(() => {
+        throw new Error("Simulated early attempt error");
+      });
+      const worker = harness.exportsModule.startWorker({ concurrency: 1 });
+      try {
+        await worker.waitUntilReady();
+        await waitForCondition(
+          async () => (await queue.getJobState(exportQueueJobId(first))) === "failed",
+          12_000,
+        );
+        expect(await readJob(first)).toMatchObject({
+          status: EXPORT_JOB_STATUSES.PROCESSING,
+          fileId: null,
+        });
+        await harness.db.execute(sql`DROP TRIGGER block_export_failure ON sys_export_jobs`);
+        await waitForCondition(
+          async () => (await readJob(first))?.status === EXPORT_JOB_STATUSES.FAILED,
+          8000,
+        );
+        expect(await (await admin.request("/api/exports")).json()).toMatchObject({
+          activeCount: 0,
+        });
+      } finally {
+        registry.mockRestore();
+        await worker.close();
+      }
+
+      await harness.db.execute(sql`CREATE SEQUENCE export_completion_attempts`);
+      await harness.db.execute(sql`
+        CREATE FUNCTION fail_first_export_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.status = 'completed' AND nextval('export_completion_attempts') = 1 THEN
+            RAISE EXCEPTION 'Simulated failure linking the streamed file';
+          END IF;
+          RETURN NEW;
+        END $$
+      `);
+      await harness.db.execute(sql`
+        CREATE TRIGGER fail_first_export_completion BEFORE UPDATE ON sys_export_jobs
+        FOR EACH ROW EXECUTE FUNCTION fail_first_export_completion()
+      `);
+      const second = await acceptExport();
+      const retryWorker = harness.exportsModule.startWorker({ concurrency: 1 });
+      try {
+        await retryWorker.waitUntilReady();
+        await waitForCondition(
+          async () => (await readJob(second))?.status === EXPORT_JOB_STATUSES.COMPLETED,
+          12_000,
+        );
+        expect((await queue.getJob(exportQueueJobId(second)))?.attemptsMade).toBe(2);
+        const completed = await readJob(second);
+        const files = await harness.db
+          .select()
+          .from(schema.sysFiles)
+          .where(eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.EXPORT_ARTIFACT));
+        expect(files).toHaveLength(1);
+        expect(files[0]?.id).toBe(completed?.fileId);
+        const download = await admin.request(`/api/exports/${second}/download-url`);
+        expect(download.status).toBe(200);
+        expect(await download.json()).toMatchObject({ fileId: completed?.fileId });
+      } finally {
+        await retryWorker.close();
+      }
+    } finally {
+      await harness.dispose();
+    }
+  });
 
   it("re-validates fresh Authorization Snapshot and account status in Worker, failing queued exports if Permission is revoked or User is banned", async () => {
     const harness: ApiTestHarness = await createApiTestHarness({

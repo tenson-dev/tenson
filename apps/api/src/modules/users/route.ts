@@ -26,6 +26,7 @@ import { XLSX_MIME_TYPE } from "../excel";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
+import { createUserCreation } from "./creation";
 import { createUserImportService } from "./import";
 import {
   createUserBodySchema,
@@ -193,16 +194,18 @@ export const usersRouteContracts = [
 
 export function createUsersRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
+  const createUsers = createUserCreation(runtime.authzService, runtime.fieldCryptoKeyRing);
   const service = createUserService(
     runtime.db,
     runtime.authzService,
     runtime.sessionGovernance,
     runtime.fieldCryptoKeyRing,
     runtime.settings,
+    createUsers,
   );
   const importService = createUserImportService({
     db: runtime.db,
-    fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
+    createUsers,
     fileStorage: runtime.fileStorage,
     settings: runtime.settings,
   });

@@ -1,7 +1,9 @@
 import type { Database } from "@workspace/db";
 import type { Redis } from "ioredis";
 
+import { startReconciliation } from "../../lib/async-utils";
 import { createManagedWorkerPool } from "../../lib/bullmq";
+import { logger } from "../../lib/observability";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
@@ -21,6 +23,8 @@ import {
   type JobFinalFailureCallback,
   type ScheduledJobsWorkerHandle,
 } from "./worker";
+
+const SCHEDULER_RECONCILE_INTERVAL_MS = 5000;
 
 export interface JobsModule {
   readonly queueRegistry: QueueRegistry;
@@ -62,6 +66,7 @@ export function createJobsModule(deps: {
     queueHandle: scheduledJobsQueue,
   });
   const workerPool = createManagedWorkerPool<ScheduledJobQueuePayload>();
+  let stopReconciliation: (() => Promise<void>) | undefined;
 
   return {
     queueRegistry,
@@ -70,6 +75,13 @@ export function createJobsModule(deps: {
     service,
     reconcileSchedulers: () => service.reconcileSchedulers(),
     startWorker(options) {
+      stopReconciliation ??= startReconciliation(
+        SCHEDULER_RECONCILE_INTERVAL_MS,
+        async (signal) => {
+          await service.reconcileSchedulers(signal);
+        },
+        (err) => logger.error({ scope: "jobs:sync", err }, "Scheduled Job reconciliation failed"),
+      );
       return workerPool.track(
         createScheduledJobsWorker({
           db: deps.db,
@@ -86,6 +98,7 @@ export function createJobsModule(deps: {
       );
     },
     async close() {
+      await stopReconciliation?.();
       // Drain all active worker executions BEFORE closing queues (QueueRegistry is sole close owner).
       await workerPool.drainAll();
       await scheduledJobsQueue.close().catch(() => undefined);

@@ -5,6 +5,7 @@ import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
+import { createExportJobLifecycle } from "./lifecycle";
 import {
   createExportJobsQueueHandle,
   type ExportJobQueuePayload,
@@ -56,10 +57,11 @@ export function createExportsModule(deps: {
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
   });
+  const lifecycle = createExportJobLifecycle(deps.db, queue);
   const service = createExportJobsService({
     db: deps.db,
     fileStorage: deps.fileStorage,
-    queue,
+    lifecycle,
     registry: deps.registry,
     syncExportMaxRows: deps.syncExportMaxRows,
   });
@@ -70,6 +72,7 @@ export function createExportsModule(deps: {
     registry: deps.registry,
     service,
     startWorker(options) {
+      queue.getQueue();
       return workerPool.track(
         createExportJobsWorker({
           db: deps.db,
@@ -78,6 +81,7 @@ export function createExportsModule(deps: {
           eventHub: deps.eventHub,
           registry: deps.registry,
           settings: deps.settings,
+          lifecycle,
           queueName: queue.queueName,
           prefix: queue.prefix,
           concurrency: options?.concurrency,

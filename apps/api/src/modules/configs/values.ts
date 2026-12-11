@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
-import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import {
   CONFIG_CACHE_GENERATION_KEY,
@@ -22,16 +21,6 @@ export type ConfigValue = z.infer<typeof configValueSchema>;
 
 const CONFIG_CACHE_TTL_SECONDS = 3600;
 const MISSING_MANAGED_CONFIG = "missing" as const;
-
-export function validateConfigValue(key: string, value: string): string {
-  const definition = systemSettings.get(key);
-  if (definition) {
-    const result = definition.parseStored(value);
-    if (!result.success) throw DomainError.badRequest("errors.managedConfigInvalidValue", { key });
-    return definition.serialize(result.data);
-  }
-  return value;
-}
 
 export function configCacheKey(key: string): string {
   return `${REDIS_KEY_PREFIXES.config}${key.trim()}`;

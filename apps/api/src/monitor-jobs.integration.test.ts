@@ -1,10 +1,12 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
-import { desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { createScheduledJobsQueueHandle } from "./modules/jobs/queue";
 import { BUILTIN_JOB_HANDLER_KEYS } from "./modules/jobs/registry";
-import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
+import { createScheduledJobService } from "./modules/jobs/service";
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 
 describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Scheduler sync & RBAC", () => {
   let harness: ApiTestHarness;
@@ -241,6 +243,7 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
 
     expect(await queueHandle.hasScheduler(created.id)).toBe(true);
     expect(await queueHandle.hasScheduler(999_999)).toBe(false);
+    expect((await harness.jobsModule.reconcileSchedulers()).upsertedCount).toBe(0);
 
     // 8b. Concurrent update + pause stays serialized between PG and BullMQ without leaving a paused job scheduled
     await Promise.all([
@@ -274,5 +277,104 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     expect(auditRows.length).toBeGreaterThanOrEqual(1);
     expect(auditRows[0]?.payload?.before).toBeTruthy();
     expect(auditRows[0]?.payload?.after).toBeTruthy();
+  });
+
+  it("orders reconciliation and pause across independent instances and audits before Redis", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const response = await admin.json("/api/monitor/jobs", "POST", {
+      name: "Replica reconciliation",
+      handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+      cronExpression: "0 4 * * *",
+      status: SCHEDULED_JOB_STATUSES.ENABLED,
+    });
+    expect(response.status).toBe(201);
+    const { id } = (await response.json()) as { id: number };
+    const queue = harness.jobsModule.scheduledJobsQueue;
+    const replicaQueue = createScheduledJobsQueueHandle(harness.redis);
+    const replica = createScheduledJobService({
+      db: harness.db,
+      registry: harness.jobsModule.jobHandlerRegistry,
+      queueHandle: replicaQueue,
+    });
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const upsert = replicaQueue.upsertJob;
+    const pause = vi.spyOn(replicaQueue, "upsertJob").mockImplementation(async (job) => {
+      if (job.id === id) {
+        entered.resolve();
+        await release.promise;
+      }
+      return upsert(job);
+    });
+    const reconcile = replica.reconcileSchedulers();
+    let pauseRequest: Promise<Response> | undefined;
+    try {
+      await Promise.race([entered.promise, reconcile]);
+      pauseRequest = admin.json(`/api/monitor/jobs/${id}/status`, "PATCH", {
+        status: SCHEDULED_JOB_STATUSES.PAUSED,
+      });
+      await waitForCondition(async () => {
+        const result = await harness.db.execute<{ waiting: boolean }>(sql`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          ) AS waiting
+        `);
+        return result.rows[0]?.waiting === true;
+      }, 5000);
+      release.resolve();
+      expect((await pauseRequest).status).toBe(200);
+      await reconcile;
+      expect(await queue.hasScheduler(id)).toBe(false);
+    } finally {
+      release.resolve();
+      await Promise.allSettled([reconcile, pauseRequest]);
+      pause.mockRestore();
+      await replicaQueue.close();
+    }
+
+    expect(
+      (
+        await admin.json(`/api/monitor/jobs/${id}/status`, "PATCH", {
+          status: SCHEDULED_JOB_STATUSES.ENABLED,
+        })
+      ).status,
+    ).toBe(200);
+    const removeJob = queue.removeJob;
+    const remove = vi.spyOn(queue, "removeJob").mockImplementation(async (jobId) => {
+      if (jobId === id) throw new Error("Simulated Redis outage");
+      return removeJob(jobId);
+    });
+    const worker = harness.jobsModule.startWorker();
+    try {
+      await worker.waitUntilReady();
+      try {
+        const failed = await admin.json(`/api/monitor/jobs/${id}/status`, "PATCH", {
+          status: SCHEDULED_JOB_STATUSES.PAUSED,
+        });
+        expect(failed.status).toBe(500);
+        expect(remove).toHaveBeenCalledWith(id);
+        const [audit] = await harness.db
+          .select()
+          .from(schema.sysAuditLogs)
+          .where(
+            and(
+              eq(schema.sysAuditLogs.path, `/api/monitor/jobs/${id}/status`),
+              eq(schema.sysAuditLogs.action, "monitor:job:status"),
+            ),
+          )
+          .orderBy(desc(schema.sysAuditLogs.id))
+          .limit(1);
+        expect(audit).toMatchObject({
+          statusCode: 200,
+          payload: { after: { status: SCHEDULED_JOB_STATUSES.PAUSED } },
+        });
+      } finally {
+        remove.mockRestore();
+      }
+      await waitForCondition(async () => !(await queue.hasScheduler(id)), 12_000);
+    } finally {
+      await worker.close();
+    }
   });
 });

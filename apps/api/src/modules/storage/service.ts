@@ -22,6 +22,7 @@ import { and, eq, inArray, isNotNull, lte, ne, or } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import { generateObjectKey, type ObjectStorageClient } from "./s3";
 import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
 
@@ -190,7 +191,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .where(eq(schema.sysFiles.id, fileId))
         .limit(1);
 
-      if (!existing) {
+      if (!existing || isOwnerOnlyBizType(existing.bizType)) {
         throw DomainError.notFound("errors.fileRecordNotFound");
       }
 
@@ -355,6 +356,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
      */
     async createManagedFileFromStream(
       input: CreateManagedFileFromStreamInput,
+      link?: (tx: DatabaseTransaction, file: FileItemDto) => Promise<void>,
     ): Promise<FileItemDto> {
       const safeName = sanitizeFileName(input.originalName);
       const objectKey = generateObjectKey({
@@ -362,38 +364,70 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         extension: input.extension,
       });
 
-      await storage.uploadStream({
-        key: objectKey,
-        body: input.body,
-        contentType: input.mimeType,
-      });
+      // Register the pending object first so retention can clean it after a process interruption.
+      const [pending] = await db
+        .insert(schema.sysFiles)
+        .values({
+          objectKey,
+          originalName: safeName,
+          mimeType: input.mimeType,
+          sizeBytes: 0,
+          bizType: input.bizType,
+          status: FILE_STATUSES.PENDING,
+          deptId: input.deptId,
+          createdBy: input.createdBy,
+        })
+        .returning({ id: schema.sysFiles.id });
+      if (!pending) throw new Error("Failed to reserve managed file");
+
+      const pendingFile = and(
+        eq(schema.sysFiles.id, pending.id),
+        eq(schema.sysFiles.status, FILE_STATUSES.PENDING),
+      );
 
       try {
+        await storage.uploadStream({
+          key: objectKey,
+          body: input.body,
+          contentType: input.mimeType,
+        });
         const head = await storage.headObject(objectKey);
-        const sizeBytes = head.exists ? head.sizeBytes : 0;
+        if (!head.exists) throw new Error("Managed file upload is missing");
 
-        const [created] = await db
-          .insert(schema.sysFiles)
-          .values({
-            objectKey,
-            originalName: safeName,
-            mimeType: input.mimeType,
-            sizeBytes,
-            bizType: input.bizType,
-            status: FILE_STATUSES.READY,
-            deptId: input.deptId,
-            createdBy: input.createdBy,
-            expiresAt: input.expiresAt,
-          })
-          .returning();
-
-        if (!created) {
-          throw new Error("Failed to insert managed sys_files record");
-        }
-
-        return toFileItemDto(created);
+        const markReady = async (dbOrTx: Database | DatabaseTransaction) => {
+          const [file] = await dbOrTx
+            .update(schema.sysFiles)
+            .set({
+              status: FILE_STATUSES.READY,
+              sizeBytes: head.sizeBytes,
+              expiresAt: input.expiresAt,
+            })
+            .where(pendingFile)
+            .returning();
+          if (!file) throw new Error("Managed file reservation is no longer pending");
+          return toFileItemDto(file);
+        };
+        if (!link) return await markReady(db);
+        return await db.transaction(async (tx) => {
+          const file = await markReady(tx);
+          await link(tx, file);
+          return file;
+        });
       } catch (error) {
-        await storage.deleteObject(objectKey).catch(() => undefined);
+        // A failed response to COMMIT may still have published the file. Check its state before
+        // deleting the object, and keep pending metadata if either backing store is unavailable.
+        await db
+          .transaction(async (tx) => {
+            const [unpublished] = await tx
+              .select({ id: schema.sysFiles.id })
+              .from(schema.sysFiles)
+              .where(pendingFile)
+              .for("update");
+            if (!unpublished) return;
+            await storage.deleteObject(objectKey);
+            await tx.delete(schema.sysFiles).where(pendingFile);
+          })
+          .catch(() => undefined);
         throw error;
       }
     },

@@ -7,11 +7,24 @@ import {
   type ScheduledJobStatus,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { logger } from "../../lib/observability";
-import { recordAuditDiff } from "../../middlewares/audit";
+import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import {
   assertValidCronExpression,
   computeNextRunAt,
@@ -98,7 +111,6 @@ export function createScheduledJobService(deps: {
   queueHandle: ScheduledJobsQueueHandle;
 }) {
   const { db, registry, queueHandle } = deps;
-  const syncChainsByJobId = new Map<number, Promise<void>>();
 
   function resolveNextRunIso(row: schema.ScheduledJobRow): string | null {
     if (row.status !== SCHEDULED_JOB_STATUSES.ENABLED) {
@@ -164,82 +176,50 @@ export function createScheduledJobService(deps: {
     return dto;
   }
 
-  /**
-   * Serializes post-commit BullMQ Job Scheduler synchronization per `jobId` and always
-   * reconciles against the authoritative committed PostgreSQL row so concurrent
-   * updates/pauses/deletes can never complete out of order in Redis.
-   */
   async function syncJobFromAuthoritativeDb(
     jobId: number,
   ): Promise<"upserted" | "removed" | "noop"> {
-    const previous = syncChainsByJobId.get(jobId) ?? Promise.resolve();
-    let outcome: "upserted" | "removed" | "noop" = "noop";
+    return db.transaction(async (tx) => {
+      // API and Worker instances share this order, even after deleting the Scheduled Job row.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${"scheduled-job:" + jobId}, 0))`,
+      );
+      const [row] = await tx
+        .select()
+        .from(schema.sysJobs)
+        .where(eq(schema.sysJobs.id, jobId))
+        .limit(1);
+      const removeScheduler = async (): Promise<"removed" | "noop"> =>
+        (await queueHandle.removeJob(jobId)) ? "removed" : "noop";
+      if (!row || row.status !== SCHEDULED_JOB_STATUSES.ENABLED) return removeScheduler();
 
-    const current = previous
-      .catch(() => undefined)
-      .then(async () => {
-        const [row] = await db
-          .select()
-          .from(schema.sysJobs)
-          .where(eq(schema.sysJobs.id, jobId))
-          .limit(1);
-
-        if (!row || row.status !== SCHEDULED_JOB_STATUSES.ENABLED) {
-          const removed = await queueHandle.removeJob(jobId);
-          outcome = removed ? "removed" : "noop";
-          return;
-        }
-
-        const cronCheck = validateCronExpression(row.cronExpression);
-        if (!cronCheck.valid) {
-          logger.warn(
-            {
-              scope: "[jobs:sync]",
-              jobId: row.id,
-              cronExpression: row.cronExpression,
-            },
-            "[jobs:sync] Skipping scheduler sync for job with invalid cronExpression",
-          );
-          const removed = await queueHandle.removeJob(jobId);
-          outcome = removed ? "removed" : "noop";
-          return;
-        }
-
-        let validatedPayload: Record<string, unknown> | null;
-        try {
-          validatedPayload = registry.validatePayload(row.handlerKey, row.payload);
-        } catch (error) {
-          logger.warn(
-            {
-              scope: "[jobs:sync]",
-              jobId: row.id,
-              handlerKey: row.handlerKey,
-              err: error,
-            },
-            "[jobs:sync] Skipping scheduler sync for job with invalid handler/payload",
-          );
-          const removed = await queueHandle.removeJob(jobId);
-          outcome = removed ? "removed" : "noop";
-          return;
-        }
-
-        await queueHandle.upsertJob({
-          ...row,
-          cronExpression: cronCheck.normalized,
-          payload: validatedPayload,
-        });
-        outcome = "upserted";
-      });
-
-    syncChainsByJobId.set(jobId, current);
-    try {
-      await current;
-      return outcome;
-    } finally {
-      if (syncChainsByJobId.get(jobId) === current) {
-        syncChainsByJobId.delete(jobId);
+      const cronCheck = validateCronExpression(row.cronExpression);
+      if (!cronCheck.valid) {
+        logger.warn(
+          { scope: "[jobs:sync]", jobId: row.id, cronExpression: row.cronExpression },
+          "[jobs:sync] Skipping scheduler sync for job with invalid cronExpression",
+        );
+        return removeScheduler();
       }
-    }
+
+      let validatedPayload: Record<string, unknown> | null;
+      try {
+        validatedPayload = registry.validatePayload(row.handlerKey, row.payload);
+      } catch (error) {
+        logger.warn(
+          { scope: "[jobs:sync]", jobId: row.id, handlerKey: row.handlerKey, err: error },
+          "[jobs:sync] Skipping scheduler sync for job with invalid handler/payload",
+        );
+        return removeScheduler();
+      }
+
+      const changed = await queueHandle.upsertJob({
+        ...row,
+        cronExpression: cronCheck.normalized,
+        payload: validatedPayload,
+      });
+      return changed ? "upserted" : "noop";
+    });
   }
 
   async function finalizeJobMutation(
@@ -247,11 +227,10 @@ export function createScheduledJobService(deps: {
     after: schema.ScheduledJobRow,
     locale: Locale,
   ): Promise<ScheduledJobItemDto> {
-    // Record committed DB diff immediately so Audit Log reflects persisted state even if Redis hiccups.
-    recordAuditDiff({
-      ...(before ? { before: toJobAuditSnapshot(before) } : {}),
-      after: toJobAuditSnapshot(after),
-    });
+    await recordCommittedAuditDiff(
+      { before: before ? toJobAuditSnapshot(before) : null, after: toJobAuditSnapshot(after) },
+      before ? 200 : 201,
+    );
     await syncJobFromAuthoritativeDb(after.id);
     return hydrateSingle(after, locale);
   }
@@ -489,7 +468,7 @@ export function createScheduledJobService(deps: {
         throw DomainError.notFound("errors.scheduledJobNotFound");
       }
 
-      recordAuditDiff({ before: toJobAuditSnapshot(deleted) });
+      await recordCommittedAuditDiff({ before: toJobAuditSnapshot(deleted) });
       await syncJobFromAuthoritativeDb(deleted.id);
       return { deleted: true, id: deleted.id };
     },
@@ -622,7 +601,7 @@ export function createScheduledJobService(deps: {
      * ensures the queue is registered, syncs every enabled valid job, and re-verifies each
      * candidate orphan scheduler against authoritative DB state to avoid TOCTOU races.
      */
-    async reconcileSchedulers(): Promise<ReconcileSchedulersResult> {
+    async reconcileSchedulers(signal?: AbortSignal): Promise<ReconcileSchedulersResult> {
       // Ensure the scheduled-jobs queue is instantiated and registered in QueueRegistry on startup.
       queueHandle.getQueue();
 
@@ -632,6 +611,7 @@ export function createScheduledJobService(deps: {
       let removedCount = 0;
 
       for (const { id } of allJobs) {
+        signal?.throwIfAborted();
         const outcome = await syncJobFromAuthoritativeDb(id);
         syncedJobIds.add(id);
         if (outcome === "upserted") upsertedCount += 1;
@@ -640,6 +620,7 @@ export function createScheduledJobService(deps: {
 
       const managedSchedulers = await queueHandle.listManagedSchedulers();
       for (const entry of managedSchedulers) {
+        signal?.throwIfAborted();
         if (entry.jobId !== null && syncedJobIds.has(entry.jobId)) {
           continue;
         }

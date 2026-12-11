@@ -333,6 +333,10 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
       const dedupJob = (await dedupJobRes.json()) as { id: number };
 
       const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
+      await harness.db
+        .update(schema.sysJobs)
+        .set({ status: SCHEDULED_JOB_STATUSES.ENABLED })
+        .where(eq(schema.sysJobs.id, dedupJob.id));
       await queue.upsertJobScheduler(
         `test-dedup-oneshot:${dedupJob.id}`,
         { every: 100, limit: 1 },
@@ -369,6 +373,24 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
         .where(eq(schema.sysJobLogs.jobId, dedupJob.id));
       expect(scheduledLogs).toHaveLength(1);
       expect(scheduledLogs[0]?.triggerType).toBe(JOB_TRIGGER_TYPES.SCHEDULED);
+      expect(replicaRunCount).toBe(1);
+
+      expect(
+        (
+          await admin.json(`/api/monitor/jobs/${dedupJob.id}/status`, "PATCH", {
+            status: SCHEDULED_JOB_STATUSES.PAUSED,
+          })
+        ).status,
+      ).toBe(200);
+      const oldTick = await queue.add("test.count-once", {
+        jobId: dedupJob.id,
+        jobName: "Paused Scheduled Job",
+        handlerKey: "test.count-once",
+        payload: {},
+        triggerType: JOB_TRIGGER_TYPES.SCHEDULED,
+        timeoutMs: 5000,
+      });
+      await waitForCondition(async () => (await oldTick.getState()) === "completed", 5000);
       expect(replicaRunCount).toBe(1);
 
       // 4b. Unregistered handlerKey enqueued directly fails immediately without retries (UnrecoverableError)

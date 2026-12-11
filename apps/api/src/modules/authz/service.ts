@@ -40,6 +40,16 @@ export interface RoleBindingsDetail {
   customDeptIds: number[];
 }
 
+export async function insertUserRoleBindings(
+  tx: DatabaseTransaction,
+  bindings: readonly (typeof schema.sysUserRoles.$inferInsert)[],
+): Promise<void> {
+  const batchSize = 500;
+  for (let offset = 0; offset < bindings.length; offset += batchSize) {
+    await tx.insert(schema.sysUserRoles).values(bindings.slice(offset, offset + batchSize));
+  }
+}
+
 export interface AuthzInvalidationQueue {
   user: (userId: string) => void;
   users: (userIds: readonly string[]) => void;
@@ -68,26 +78,25 @@ export async function loadRoleBindingsByRoleId(
   if (roleIds.length === 0) return result;
 
   const uniqueRoleIds = Array.from(new Set(roleIds));
-  const [permRows, deptRows] = await Promise.all([
-    db
-      .select({
-        roleId: schema.sysRolePermissions.roleId,
-        code: schema.sysPermissions.code,
-      })
-      .from(schema.sysRolePermissions)
-      .innerJoin(
-        schema.sysPermissions,
-        eq(schema.sysRolePermissions.permissionId, schema.sysPermissions.id),
-      )
-      .where(inArray(schema.sysRolePermissions.roleId, uniqueRoleIds)),
-    db
-      .select({
-        roleId: schema.sysRoleDepartments.roleId,
-        deptId: schema.sysRoleDepartments.deptId,
-      })
-      .from(schema.sysRoleDepartments)
-      .where(inArray(schema.sysRoleDepartments.roleId, uniqueRoleIds)),
-  ]);
+  // A caller may be using a single transaction connection for its authorization checks.
+  const permRows = await db
+    .select({
+      roleId: schema.sysRolePermissions.roleId,
+      code: schema.sysPermissions.code,
+    })
+    .from(schema.sysRolePermissions)
+    .innerJoin(
+      schema.sysPermissions,
+      eq(schema.sysRolePermissions.permissionId, schema.sysPermissions.id),
+    )
+    .where(inArray(schema.sysRolePermissions.roleId, uniqueRoleIds));
+  const deptRows = await db
+    .select({
+      roleId: schema.sysRoleDepartments.roleId,
+      deptId: schema.sysRoleDepartments.deptId,
+    })
+    .from(schema.sysRoleDepartments)
+    .where(inArray(schema.sysRoleDepartments.roleId, uniqueRoleIds));
 
   for (const roleId of uniqueRoleIds) {
     result.set(roleId, { permissionCodes: [], customDeptIds: [] });

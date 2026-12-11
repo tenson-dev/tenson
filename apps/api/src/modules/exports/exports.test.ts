@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createInMemoryObjectStorageClient } from "../storage/memory";
+import { createExportJobLifecycle } from "./lifecycle";
 import { createExportDefinitionRegistry, defineExportDefinition } from "./registry";
 import { createExportJobsService } from "./service";
 
@@ -80,6 +81,7 @@ describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
       bizType: EXPORT_BIZ_TYPES.USERS,
       fileName: "users_async.xlsx",
       queryParams: { keyword: "big" },
+      preferences: DEFAULT_REGIONAL_PREFERENCES,
       status: "pending" as const,
       totalRows: 12,
       fileId: null,
@@ -89,14 +91,8 @@ describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
       createdAt: new Date("2026-12-07T10:00:00.000Z"),
       finishedAt: null,
     };
-    const fakeDb = {
-      insert: () => ({
-        values: () => ({
-          returning: async () => [insertedRow],
-        }),
-      }),
-    } as unknown as Database;
-
+    const values = vi.fn(() => ({ returning: async () => [insertedRow] }));
+    const fakeDb = { insert: () => ({ values }) } as unknown as Database;
     const enqueueSpy = vi.fn(async () => ({ bullJobId: "export-job-77" }));
     const registry = createExportDefinitionRegistry([
       defineExportDefinition({
@@ -119,13 +115,13 @@ describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
     const service = createExportJobsService({
       db: fakeDb,
       fileStorage: {} as never,
-      queue: {
+      lifecycle: createExportJobLifecycle(fakeDb, {
         queueName: "export-jobs",
         prefix: "bull",
         getQueue: () => ({}) as never,
         enqueue: enqueueSpy,
         close: async () => {},
-      },
+      }),
       registry,
       syncExportMaxRows: 5,
     });
@@ -155,10 +151,14 @@ describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
       DEFAULT_REGIONAL_PREFERENCES,
     );
     expect(asyncResult.mode).toBe("async");
-    expect(enqueueSpy).toHaveBeenCalledWith({
-      exportJobId: 77,
+    expect(values).toHaveBeenCalledWith({
       bizType: EXPORT_BIZ_TYPES.USERS,
-      ...DEFAULT_REGIONAL_PREFERENCES,
+      fileName: insertedRow.fileName,
+      queryParams: insertedRow.queryParams,
+      createdBy: fakeActor.userId,
+      totalRows: 12,
+      preferences: DEFAULT_REGIONAL_PREFERENCES,
     });
+    expect(enqueueSpy).not.toHaveBeenCalled();
   });
 });

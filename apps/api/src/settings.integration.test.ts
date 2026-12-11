@@ -552,6 +552,45 @@ describe("System Setting management and runtime delivery", () => {
     },
   );
 
+  it("finishes invalidating a committed managed System Config when create is retried", async () => {
+    const key = siteNameSetting.key;
+    const configPath = `/api/configs/by-key/${key}`;
+    const proposed = { configKey: key, name: "Site name", configValue: "Raw create retry" };
+    expect((await admin.json(resetPath, "POST", { keys: [key] })).status).toBe(200);
+    expect((await admin.request(configPath)).status).toBe(404);
+    expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
+      siteName: publicSettingsDefaults.siteName,
+    });
+
+    const redis = harness.redis as typeof harness.redis & {
+      invalidateJsonCacheGeneration: () => Promise<number>;
+    };
+    const invalidation = vi
+      .spyOn(redis, "invalidateJsonCacheGeneration")
+      .mockRejectedValueOnce(new Error("Simulated post-commit Redis outage"));
+    try {
+      expect((await admin.json("/api/configs", "POST", proposed)).status).toBe(500);
+      expect(await readItem(key)).toMatchObject({ value: proposed.configValue });
+      expect((await admin.json("/api/configs", "POST", proposed)).status).toBe(409);
+      expect(await (await admin.request(configPath)).json()).toMatchObject({
+        configValue: proposed.configValue,
+      });
+      expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
+        siteName: proposed.configValue,
+      });
+      const matchingAudit = (await auditFor("system:config:create", 201)).filter(
+        (payload) =>
+          payload?.after &&
+          typeof payload.after === "object" &&
+          Reflect.get(payload.after, "configValue") === proposed.configValue,
+      );
+      expect(matchingAudit).toHaveLength(1);
+    } finally {
+      invalidation.mockRestore();
+      await admin.json(resetPath, "POST", { keys: [key] });
+    }
+  });
+
   it.each(["retry", "concurrent save"] as const)(
     "invalidates a committed setting on a %s with the same submitted value",
     async (kind) => {

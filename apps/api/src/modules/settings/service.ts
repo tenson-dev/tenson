@@ -11,8 +11,8 @@ import { eq, inArray, sql } from "drizzle-orm";
 import type { $ZodIssue } from "zod/v4/core";
 
 import { DomainError } from "../../lib/errors";
-import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
-import type { DatabaseTransaction } from "../authz/service";
+import { recordAuditDiff } from "../../middlewares/audit";
+import { createConfigWriter, lockSettingsGroup } from "../configs/mutations";
 import type { ConfigValues } from "../configs/values";
 import type { SettingGroupDto, SettingItemDto } from "./schema";
 
@@ -24,14 +24,6 @@ interface SettingRow {
 }
 
 const configs = schema.sysConfigs;
-
-// A row lock cannot serialize a group's first override. The same transaction lock guards
-// managed Config creation while existing rows retain their ordinary PostgreSQL row locks.
-export function lockSettingsGroup(tx: DatabaseTransaction, group: string) {
-  return tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext('system-settings'), hashtext(${group}))`,
-  );
-}
 
 export function requireSettingsGroup(id: string): SettingGroup {
   const group = systemSettings.getGroup(id);
@@ -63,6 +55,8 @@ export function toSettingAuditValue(definition: SettingDefinition, raw: string):
 }
 
 export function createSettingsService(db: Database, values: ConfigValues) {
+  const write = createConfigWriter(values);
+
   async function queryRows(keys: readonly string[]) {
     const rows = await db
       .select({
@@ -134,66 +128,69 @@ export function createSettingsService(db: Database, values: ConfigValues) {
       recordAuditDiff({ redaction: { allowRequestFields }, meta: { group: group.id } });
       if (issues.length > 0) return { valid: false, issues } as const;
 
-      const changed = await db.transaction(async (tx) => {
-        await lockSettingsGroup(tx, group.id);
-        const previous = await tx
-          .select({
-            key: configs.configKey,
-            raw: configs.configValue,
-            isBuiltin: configs.isBuiltin,
-          })
-          .from(configs)
-          .where(
-            inArray(
-              configs.configKey,
-              entries.map(({ definition }) => definition.key),
-            ),
-          )
-          .for("update");
-        const byKey = new Map(previous.map((row) => [row.key, row]));
-        const mutations = entries.filter(({ definition, raw }) => {
-          const row = byKey.get(definition.key);
-          return row?.raw !== raw || !row.isBuiltin;
-        });
-
-        if (mutations.length > 0) {
-          await tx
-            .insert(configs)
-            .values(
-              mutations.map(({ definition, raw }) => ({
-                configKey: definition.key,
-                configValue: raw,
-                name: definition.name,
-                isBuiltin: true,
-                updatedBy: actorUserId,
-              })),
+      await write(
+        db.transaction(async (tx) => {
+          await lockSettingsGroup(tx, group.id);
+          const previous = await tx
+            .select({
+              key: configs.configKey,
+              raw: configs.configValue,
+              isBuiltin: configs.isBuiltin,
+            })
+            .from(configs)
+            .where(
+              inArray(
+                configs.configKey,
+                entries.map(({ definition }) => definition.key),
+              ),
             )
-            .onConflictDoUpdate({
-              target: configs.configKey,
-              set: {
-                configValue: sql`excluded.config_value`,
-                isBuiltin: true,
-                updatedBy: actorUserId,
-                updatedAt: new Date(),
-              },
-            });
-        }
-        return mutations.map(({ definition, raw }) => {
-          const prior = byKey.get(definition.key);
-          return {
-            key: definition.key,
-            before: prior ? toSettingAuditValue(definition, prior.raw) : null,
-            after: toSettingAuditValue(definition, raw),
-          };
-        });
-      });
+            .for("update");
+          const byKey = new Map(previous.map((row) => [row.key, row]));
+          const mutations = entries.filter(({ definition, raw }) => {
+            const row = byKey.get(definition.key);
+            return row?.raw !== raw || !row.isBuiltin;
+          });
 
-      await recordCommittedAuditDiff({
-        before: Object.fromEntries(changed.map(({ key, before }) => [key, before])),
-        after: Object.fromEntries(changed.map(({ key, after }) => [key, after])),
-      });
-      // An earlier attempt can have committed these values before its cache invalidation failed.
-      await values.invalidate(...entries.map(({ definition }) => definition.key));
+          if (mutations.length > 0) {
+            await tx
+              .insert(configs)
+              .values(
+                mutations.map(({ definition, raw }) => ({
+                  configKey: definition.key,
+                  configValue: raw,
+                  name: definition.name,
+                  isBuiltin: true,
+                  updatedBy: actorUserId,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: configs.configKey,
+                set: {
+                  configValue: sql`excluded.config_value`,
+                  isBuiltin: true,
+                  updatedBy: actorUserId,
+                  updatedAt: new Date(),
+                },
+              });
+          }
+          const changed = mutations.map(({ definition, raw }) => {
+            const prior = byKey.get(definition.key);
+            return {
+              key: definition.key,
+              before: prior ? toSettingAuditValue(definition, prior.raw) : null,
+              after: toSettingAuditValue(definition, raw),
+            };
+          });
+          return {
+            result: undefined,
+            cacheKeys: entries.map(({ definition }) => definition.key),
+            diff: {
+              before: Object.fromEntries(changed.map(({ key, before }) => [key, before])),
+              after: Object.fromEntries(changed.map(({ key, after }) => [key, after])),
+            },
+          };
+        }),
+      );
       return { valid: true, group: await readGroup(group) } as const;
     },
 
@@ -215,21 +212,28 @@ export function createSettingsService(db: Database, values: ConfigValues) {
       if (issues.length > 0) return { valid: false, issues } as const;
 
       recordAuditDiff({ redaction: { allowRequestFields: ["keys"] } });
-      const deleted = await db.transaction(async (tx) => {
-        await lockSettingsGroup(tx, group.id);
-        return tx
-          .delete(configs)
-          .where(inArray(configs.configKey, targets))
-          .returning({ key: configs.configKey, raw: configs.configValue });
-      });
-      await recordCommittedAuditDiff({
-        before: Object.fromEntries(
-          deleted.map(({ key, raw }) => [key, toSettingAuditValue(definitions.get(key)!, raw)]),
-        ),
-        after: Object.fromEntries(deleted.map(({ key }) => [key, null])),
-      });
-      // A retry after a committed delete must still invalidate the selected cache entries.
-      await values.invalidate(...targets);
+      await write(
+        db.transaction(async (tx) => {
+          await lockSettingsGroup(tx, group.id);
+          const deleted = await tx
+            .delete(configs)
+            .where(inArray(configs.configKey, targets))
+            .returning({ key: configs.configKey, raw: configs.configValue });
+          return {
+            result: undefined,
+            cacheKeys: targets,
+            diff: {
+              before: Object.fromEntries(
+                deleted.map(({ key, raw }) => [
+                  key,
+                  toSettingAuditValue(definitions.get(key)!, raw),
+                ]),
+              ),
+              after: Object.fromEntries(deleted.map(({ key }) => [key, null])),
+            },
+          };
+        }),
+      );
       return { valid: true, group: await readGroup(group) } as const;
     },
   };

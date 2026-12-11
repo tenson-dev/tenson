@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
-
 import {
   type Database,
   type DbSelectable,
   type FieldCryptoKeyRing,
-  isDeptInDataScope,
+  filterDeptIdsInDataScope,
   schema,
   USER_DATA_SCOPE_COLS,
   withDataScope,
@@ -20,30 +18,28 @@ import { DomainError } from "../../lib/errors";
 import {
   assertRoleGovernableByActor,
   type AuthzService,
+  insertUserRoleBindings,
   loadAssignedRoles,
   loadRoleBindingsByRoleId,
   loadUserRecord,
   type TargetScopeAnchor,
   verifyTargetUserGovernable,
 } from "../authz/service";
-import { prepareUserInsert } from "../sessions/credentials";
 import { validatePasswordForWrite } from "../sessions/password-policy";
 import type { SessionGovernanceService } from "../sessions/service";
 import type { SettingsReader } from "../settings/reader";
+import {
+  type CreatedUser,
+  departmentAssignmentError,
+  type UserCreation,
+  type UserCreationInput,
+} from "./creation";
 import { createUserQueryRepo, type ListUsersInput, type UserFilterInput } from "./query";
 import type { UserItemDto } from "./schema";
 
 export type { ListUsersInput, UserFilterInput };
 
-export interface CreateUserInput {
-  username: string;
-  name: string;
-  email: string;
-  phone?: string | null;
-  password: string;
-  deptId: number;
-  roleIds: number[];
-}
+export type CreateUserInput = Omit<UserCreationInput, "banned">;
 
 export interface UpdateUserInput {
   id: string;
@@ -82,6 +78,7 @@ export function createUserService(
   sessionGovernance: SessionGovernanceService,
   fieldCryptoKeyRing: FieldCryptoKeyRing,
   settings: SettingsReader,
+  createUsers: UserCreation,
 ) {
   const userQuery = createUserQueryRepo(db, fieldCryptoKeyRing);
   const { phoneField, toUserDto } = userQuery;
@@ -132,19 +129,16 @@ export function createUserService(
       .from(schema.sysDepartments)
       .where(eq(schema.sysDepartments.id, deptId))
       .limit(1);
-    if (!dept) {
-      throw DomainError.badRequest("errors.assignedDepartmentNotFound");
-    }
-    if (dept.status === "disabled") {
-      throw DomainError.badRequest("errors.assignDisabledDepartment");
-    }
+    const allowed = await filterDeptIdsInDataScope(source, actor, dept ? [dept.id] : [], {
+      allowOwnDeptForSelf: true,
+    });
+    const error = departmentAssignmentError(dept, allowed);
+    if (error) throw error;
+    return dept!;
+  }
 
-    const allowed = await isDeptInDataScope(source, actor, deptId, { allowOwnDeptForSelf: true });
-    if (!allowed) {
-      throw DomainError.forbidden("errors.departmentOutsideDataScope");
-    }
-
-    return dept;
+  function createdUserDto({ row, department, roles }: CreatedUser): UserItemDto {
+    return toUserDto({ ...row, deptName: department.name }, roles);
   }
 
   return {
@@ -179,64 +173,29 @@ export function createUserService(
       await validatePasswordForWrite(settings, input.password, createInitialPasswordSchema);
       const normalizedUsername = input.username.trim().toLowerCase();
       const normalizedEmail = input.email.trim().toLowerCase();
-      const sealedPhone = phoneField.seal(input.phone);
-
-      const userId = randomUUID();
-      const userInsert = await prepareUserInsert({
-        id: userId,
-        username: normalizedUsername,
-        email: normalizedEmail,
-        name: input.name.trim(),
-        password: input.password,
-        deptId: input.deptId,
-        createdBy: actor.userId,
-        phoneEncrypted: sealedPhone.encrypted,
-        phoneHash: sealedPhone.hash,
-      });
-
-      return authzService.withTransaction(
-        async (tx, invalidate) => {
-          const dept = await ensureDepartmentExistsAndWritable(tx, input.deptId, actor);
-          const roles = await validateAssignableRoles(tx, input.roleIds, actor, {
-            targetDeptId: dept.id,
-            targetDeptPath: dept.path,
-            targetUserId: "__new__",
-          });
-
-          const [created] = await tx
-            .insert(schema.sysUsers)
-            .values(userInsert)
-            .onConflictDoNothing()
-            .returning();
-          if (!created) {
-            const conflicts = await tx
-              .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
-              .from(schema.sysUsers)
-              .where(
-                or(
-                  eq(schema.sysUsers.username, normalizedUsername),
-                  eq(schema.sysUsers.email, normalizedEmail),
-                ),
-              );
-            if (conflicts.some(({ username }) => username === normalizedUsername)) {
-              throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
-            }
-            if (conflicts.some(({ email }) => email === normalizedEmail)) {
-              throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
-            }
-            throw DomainError.conflict("errors.duplicateResource");
+      const [created] = await createUsers([input], actor, {
+        async onConflict(tx) {
+          const conflicts = await tx
+            .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
+            .from(schema.sysUsers)
+            .where(
+              or(
+                eq(schema.sysUsers.username, normalizedUsername),
+                eq(schema.sysUsers.email, normalizedEmail),
+              ),
+            );
+          if (conflicts.some(({ username }) => username === normalizedUsername)) {
+            throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
           }
-
-          if (roles.length > 0) {
-            await tx
-              .insert(schema.sysUserRoles)
-              .values(roles.map((role) => ({ userId, roleId: role.id })));
+          if (conflicts.some(({ email }) => email === normalizedEmail)) {
+            throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
           }
-          invalidate.user(userId);
-          return toUserDto({ ...created, deptName: dept.name }, roles);
+          throw DomainError.conflict("errors.duplicateResource");
         },
-        { audit: (createdDto) => ({ before: null, after: createdDto }), statusCode: 201 },
-      );
+        audit: ([result]) => ({ before: null, after: createdUserDto(result!) }),
+        statusCode: 201,
+      });
+      return createdUserDto(created!);
     },
 
     async update(input: UpdateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
@@ -297,11 +256,10 @@ export function createUserService(
 
           if (input.roleIds !== undefined) {
             await tx.delete(schema.sysUserRoles).where(eq(schema.sysUserRoles.userId, target.id));
-            if (roles.length > 0) {
-              await tx
-                .insert(schema.sysUserRoles)
-                .values(roles.map((role) => ({ userId: target.id, roleId: role.id })));
-            }
+            await insertUserRoleBindings(
+              tx,
+              roles.map((role) => ({ userId: target.id, roleId: role.id })),
+            );
           }
 
           invalidate.user(target.id);

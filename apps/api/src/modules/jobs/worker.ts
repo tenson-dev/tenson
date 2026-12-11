@@ -2,12 +2,14 @@ import { type Database, schema } from "@workspace/db";
 import {
   DEFAULT_JOB_GROUP,
   JOB_LOG_STATUSES,
+  JOB_TRIGGER_TYPES,
   type JobTriggerType,
   redactSensitiveText,
+  SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
 import { defaultLocaleSetting } from "@workspace/shared/settings";
 import { UnrecoverableError, Worker } from "bullmq";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { truncateText, withTimeout } from "../../lib/async-utils";
@@ -81,6 +83,19 @@ export function createScheduledJobsWorker(
     async (bullJob) => {
       const { jobId, jobName, jobGroup, handlerKey, payload, triggerType, timeoutMs } =
         bullJob.data;
+      if (triggerType === JOB_TRIGGER_TYPES.SCHEDULED) {
+        // Redis can still hold a tick queued before PostgreSQL committed a pause.
+        const [enabled] = await db
+          .select({ id: schema.sysJobs.id })
+          .from(schema.sysJobs)
+          .where(
+            and(
+              eq(schema.sysJobs.id, jobId),
+              eq(schema.sysJobs.status, SCHEDULED_JOB_STATUSES.ENABLED),
+            ),
+          );
+        if (!enabled) return;
+      }
       const startedAt = new Date();
       const attemptNumber = bullJob.attemptsMade + 1;
       const maxAttempts = Math.max(1, bullJob.opts.attempts ?? 1);

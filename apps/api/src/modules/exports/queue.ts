@@ -23,6 +23,10 @@ export interface ExportJobsQueueHandle {
   close: () => Promise<void>;
 }
 
+export function exportQueueJobId(exportJobId: number): string {
+  return `export-job-${exportJobId}`;
+}
+
 export function createExportJobsQueueHandle(
   redis: Redis,
   options?: {
@@ -50,7 +54,7 @@ export function createExportJobsQueueHandle(
     getQueue: managedQueue.getQueue,
     async enqueue(payload: ExportJobQueuePayload): Promise<{ bullJobId: string }> {
       const queue = managedQueue.getQueue();
-      const bullJobId = `export-job-${payload.exportJobId}`;
+      const bullJobId = exportQueueJobId(payload.exportJobId);
       const job = await queue.add(`export:${payload.bizType}:${payload.exportJobId}`, payload, {
         jobId: bullJobId,
       });
