@@ -40,7 +40,7 @@ export function ConfigFormDialog(props: ConfigFormDialogProps) {
 function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogProps) {
   const tSystem = useTranslations("system");
   const action = useDialogFormAction(() => onOpenChange(false));
-  const isLockedBuiltin = Boolean(editing?.isBuiltin);
+  const isLockedBuiltin = !!editing && (editing.isBuiltin || editing.managedGroup !== null);
   const isSensitive = Boolean(editing?.isSensitive);
 
   const form = useAdminForm({

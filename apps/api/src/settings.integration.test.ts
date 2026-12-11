@@ -22,6 +22,7 @@ const { privateSettingKey } = vi.hoisted(() => ({ privateSettingKey: "billing.co
 const secretConfigKey = "smtp.password";
 const publicPath = "/api/public/settings";
 const groupPath = "/api/settings/general";
+const resetPath = "/api/settings/general/reset";
 
 vi.mock("@workspace/shared/settings", async (importOriginal) => {
   const [actual, { z }] = await Promise.all([
@@ -233,6 +234,10 @@ describe("System Setting management and runtime delivery", () => {
     expect(
       (await operator.json(groupPath, "PATCH", { [siteNameSetting.key]: "Operator site" })).status,
     ).toBe(200);
+    expect((await operator.json(resetPath, "POST", { keys: [siteNameSetting.key] })).status).toBe(
+      200,
+    );
+    expect((await anonymous.request(resetPath, { method: "POST" })).status).toBe(401);
   });
 
   it("keeps invalid fields local, applies partial patches atomically, and redacts managed secrets", async () => {
@@ -244,9 +249,9 @@ describe("System Setting management and runtime delivery", () => {
       name: "Billing connection",
     });
     await harness.db
-      .update(schema.sysConfigs)
-      .set({ configValue: " " })
-      .where(eq(schema.sysConfigs.configKey, siteKey));
+      .insert(schema.sysConfigs)
+      .values({ configKey: siteKey, configValue: " ", name: "Site name", isBuiltin: true })
+      .onConflictDoUpdate({ target: schema.sysConfigs.configKey, set: { configValue: " " } });
 
     expect(await readItem(siteKey)).toMatchObject({
       source: "invalid",
@@ -434,6 +439,111 @@ describe("System Setting management and runtime delivery", () => {
       expect(await (await anonymous.request(publicPath)).json()).toMatchObject({ siteName: after });
     },
   );
+
+  it("restores selected defaults without changing siblings and invalidates both caches", async () => {
+    const key = siteNameSetting.key;
+    const overrides = { [key]: "Temporary site", [privateSettingKey]: "temporary-connection" };
+    expect((await admin.json(groupPath, "PATCH", overrides)).status).toBe(200);
+    expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
+      siteName: overrides[key],
+    });
+    const configPath = `/api/configs/by-key/${key}`;
+    expect(await (await admin.request(configPath)).json()).toMatchObject({
+      configValue: overrides[key],
+      managedGroup: "general",
+    });
+    expect(await (await admin.request("/api/configs?pageSize=100")).json()).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          configKey: privateSettingKey,
+          managedGroup: "general",
+          isSensitive: true,
+          configValue: REDACTED_VALUE,
+        }),
+      ]),
+    });
+
+    const reset = await admin.json(resetPath, "POST", { keys: [key] });
+    expect(reset.status).toBe(200);
+    expect(await reset.json()).toMatchObject({
+      id: "general",
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          key,
+          source: "default",
+          value: siteNameSetting.defaultValue,
+          configured: false,
+        }),
+        expect.objectContaining({ key: privateSettingKey, source: "config", configured: true }),
+      ]),
+    });
+    expect(await (await anonymous.request(publicPath)).json()).toEqual(publicSettingsDefaults);
+    expect((await admin.request(configPath)).status).toBe(404);
+    expect(await auditFor("system:setting:reset", 200)).toContainEqual(
+      expect.objectContaining({
+        before: { [key]: overrides[key] },
+        after: { [key]: null },
+      }),
+    );
+
+    await seedSystem({ db: harness.db });
+    expect(await readItem(key)).toMatchObject({ source: "default", configured: false });
+    expect(await readItem(privateSettingKey)).toMatchObject({ source: "config" });
+  });
+
+  it("rejects an invalid target atomically and restores invalid and sensitive overrides together", async () => {
+    const key = siteNameSetting.key;
+    const secret = "connection-before-reset";
+    const invalidName = "   ";
+    expect(
+      (await admin.json(groupPath, "PATCH", { [key]: "Valid site", [privateSettingKey]: secret }))
+        .status,
+    ).toBe(200);
+    await harness.db
+      .update(schema.sysConfigs)
+      .set({ configValue: invalidName })
+      .where(eq(schema.sysConfigs.configKey, key));
+
+    const rejected = await admin.json(resetPath, "POST", { keys: [key, secret] });
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      details: [expect.objectContaining({ path: ["keys", 1] })],
+    });
+    expect(await readItem(key)).toMatchObject({ source: "invalid" });
+    expect(await readItem(privateSettingKey)).toMatchObject({ source: "config" });
+    const failedAudits = await auditFor("system:setting:reset", 400);
+    expect(failedAudits).toContainEqual(
+      expect.objectContaining({ request: { keys: REDACTED_VALUE } }),
+    );
+    expect(JSON.stringify(failedAudits)).not.toContain(secret);
+
+    const priorSuccesses = await auditFor("system:setting:reset", 200);
+    const reset = await admin.request(resetPath, { method: "POST" });
+    expect(reset.status).toBe(200);
+    expect(await reset.json()).toMatchObject({
+      id: "general",
+      items: expect.arrayContaining([
+        expect.objectContaining({ key, source: "default" }),
+        expect.objectContaining({ key: privateSettingKey, source: "default", value: null }),
+      ]),
+    });
+    expect(
+      await harness.db
+        .select()
+        .from(schema.sysConfigs)
+        .where(inArray(schema.sysConfigs.configKey, [key, privateSettingKey])),
+    ).toEqual([]);
+    const successes = await auditFor("system:setting:reset", 200);
+    expect(successes).toHaveLength(priorSuccesses.length + 1);
+    expect(successes).toContainEqual(
+      expect.objectContaining({
+        before: { [key]: invalidName, [privateSettingKey]: REDACTED_VALUE },
+        after: { [key]: null, [privateSettingKey]: null },
+      }),
+    );
+    expect(JSON.stringify(successes)).not.toContain(secret);
+  });
 
   it("fences already populated public values after explicit refresh", async () => {
     const key = siteNameSetting.key;

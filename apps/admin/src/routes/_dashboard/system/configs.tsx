@@ -18,6 +18,7 @@ import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
+import { ConfigKeyCell, ConfigValueCell } from "../../../components/system/config-table-cells";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
@@ -52,6 +53,7 @@ function SystemConfigsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const canUpdateConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
   const canDeleteConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_DELETE);
+  const canReadSettings = useHasPermission(PERMISSIONS.SYSTEM_SETTING_READ);
   const { query, tableState } = configsTableSearch.createControls(rawSearch, (update) => {
     void navigate({ search: update });
   });
@@ -100,24 +102,13 @@ function SystemConfigsPage() {
         <DataTableColumnHeader column={column} title={tSystem("configs.key")} />
       ),
       meta: { label: tSystem("configs.key") },
-      cell: ({ row }) => (
-        <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
-          {row.original.configKey}
-        </code>
-      ),
+      cell: ({ row }) => <ConfigKeyCell config={row.original} canReadSettings={canReadSettings} />,
     },
     {
       accessorKey: "configValue",
       header: tSystem("configs.value"),
       enableSorting: false,
-      cell: ({ row }) => (
-        <code
-          className="block max-w-xs truncate text-xs text-muted-foreground"
-          title={row.original.configValue}
-        >
-          {row.original.configValue || tSystem("configs.empty")}
-        </code>
-      ),
+      cell: ({ row }) => <ConfigValueCell config={row.original} />,
     },
     {
       accessorKey: "isBuiltin",
@@ -164,7 +155,7 @@ function SystemConfigsPage() {
           id: "delete",
           label: tSystem("common.delete"),
           hidden: !canDeleteConfig,
-          disabled: (targetRow) => targetRow.original.isBuiltin,
+          disabled: ({ original }) => original.isBuiltin || original.managedGroup !== null,
           destructive: true,
           onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
         },
