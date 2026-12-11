@@ -82,6 +82,30 @@ describe("@workspace/ui primitive defaults and accessibility contracts", () => {
     expect(defaultSelect).toContain("data-starting-style:opacity-0");
     expect(defaultSelect).toContain("data-ending-style:opacity-0");
     expect(defaultSelect).not.toContain("data-open:animate-in");
+    const selectContentClass =
+      defaultSelect.match(/class="([^"]+)"\s+data-slot="select-content"/)?.[1]?.split(/\s+/) ?? [];
+    expect(selectContentClass).toContain("w-fit");
+    expect(selectContentClass).toContain("min-w-(--anchor-width)");
+    expect(selectContentClass).toContain("max-w-(--available-width)");
+    expect(selectContentClass).not.toContain("w-(--anchor-width)");
+    expect(selectContentClass).not.toContain("min-w-36");
+    expect(defaultSelect).toContain("min-w-0 flex-1 truncate");
+
+    const customWidthSelect = renderToStaticMarkup(
+      <Select items={items} open value="a">
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className={(state) => (state.open ? "min-w-0" : undefined)}>
+          <SelectItem value="a">Alpha</SelectItem>
+        </SelectContent>
+      </Select>,
+    );
+    const customContentClass =
+      customWidthSelect.match(/class="([^"]+)"\s+data-slot="select-content"/)?.[1]?.split(/\s+/) ??
+      [];
+    expect(customContentClass).toContain("min-w-0");
+    expect(customContentClass).not.toContain("min-w-(--anchor-width)");
   });
 
   it("scopes positioned popup transitions to opacity, scale, and translate", () => {

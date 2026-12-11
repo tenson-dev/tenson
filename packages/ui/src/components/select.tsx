@@ -3,12 +3,12 @@
 import { UnfoldMoreIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as SelectPrimitive from "@ui-sdk/react/select";
-import { cn } from "cn";
 import * as React from "react";
 
 import type { UiLabelProps } from "../lib/labels";
 import { useListLabels } from "../lib/list-labels";
 import { UiLocaleProvider, useUiLocale } from "../lib/locale";
+import { mergePartClassName } from "../lib/merge-part-class-name";
 
 function Select<T = string, Multiple extends boolean | undefined = false>({
   locale,
@@ -32,7 +32,12 @@ function SelectGroup({
   className,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.SelectGroup>) {
-  return <SelectPrimitive.SelectGroup className={cn("scroll-my-1.5", className)} {...props} />;
+  return (
+    <SelectPrimitive.SelectGroup
+      className={mergePartClassName("scroll-my-1.5", className)}
+      {...props}
+    />
+  );
 }
 
 function SelectValue({
@@ -45,7 +50,7 @@ function SelectValue({
   return (
     <SelectPrimitive.SelectValue
       getMoreLabel={text.more}
-      className={cn("flex flex-1 text-left", className)}
+      className={mergePartClassName("flex flex-1 text-left", className)}
       {...props}
     />
   );
@@ -66,11 +71,12 @@ function SelectTrigger({
     <SelectPrimitive.SelectTrigger
       data-size={size}
       data-variant={variant}
-      className={cn(
-        "flex w-fit items-center justify-between gap-1.5 rounded-lg border px-3 py-2 text-sm whitespace-nowrap transition-[color,box-shadow,background-color] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        variant === "filled"
-          ? "border-transparent bg-input/50"
-          : "border-input bg-background shadow-xs",
+      className={mergePartClassName(
+        `flex w-fit items-center justify-between gap-1.5 rounded-lg border px-3 py-2 text-sm whitespace-nowrap transition-[color,box-shadow,background-color] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 ${
+          variant === "filled"
+            ? "border-transparent bg-input/50"
+            : "border-input bg-background shadow-xs"
+        }`,
         className,
       )}
       {...props}
@@ -89,7 +95,7 @@ function SelectContent({
   className,
   side = "bottom",
   sideOffset = 4,
-  align = "center",
+  align = "start",
   alignOffset = 0,
   alignItemWithTrigger = false,
   ...props
@@ -102,8 +108,8 @@ function SelectContent({
       alignOffset={alignOffset}
       alignItemWithTrigger={alignItemWithTrigger}
       data-align-trigger={alignItemWithTrigger}
-      className={cn(
-        "relative max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 transition-[opacity,scale,translate] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none data-[side=bottom]:data-starting-style:-translate-y-2 data-[side=left]:data-starting-style:translate-x-2 data-[side=right]:data-starting-style:-translate-x-2 data-[side=top]:data-starting-style:translate-y-2 motion-reduce:transition-none dark:ring-foreground/10",
+      className={mergePartClassName(
+        "relative max-h-(--available-height) w-fit max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 transition-[opacity,scale,translate] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none data-[side=bottom]:data-starting-style:-translate-y-2 data-[side=left]:data-starting-style:translate-x-2 data-[side=right]:data-starting-style:-translate-x-2 data-[side=top]:data-starting-style:translate-y-2 motion-reduce:transition-none dark:ring-foreground/10",
         className,
       )}
       {...props}
@@ -117,7 +123,7 @@ function SelectLabel({
 }: React.ComponentProps<typeof SelectPrimitive.SelectGroupLabel>) {
   return (
     <SelectPrimitive.SelectGroupLabel
-      className={cn("px-3 py-2.5 text-xs text-muted-foreground", className)}
+      className={mergePartClassName("px-3 py-2.5 text-xs text-muted-foreground", className)}
       {...props}
     />
   );
@@ -132,13 +138,13 @@ function SelectItem({
 }) {
   return (
     <SelectPrimitive.SelectItem
-      className={cn(
+      className={mergePartClassName(
         "relative flex w-full cursor-default items-center gap-2.5 rounded-md py-2 pr-8 pl-3 text-sm font-medium outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       {...props}
     >
-      <SelectPrimitive.SelectItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
+      <SelectPrimitive.SelectItemText className="min-w-0 flex-1 truncate has-[svg]:flex has-[svg]:items-center has-[svg]:gap-2">
         {children}
       </SelectPrimitive.SelectItemText>
       <SelectPrimitive.SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
@@ -154,7 +160,7 @@ function SelectSeparator({
 }: React.ComponentProps<typeof SelectPrimitive.SelectSeparator>) {
   return (
     <SelectPrimitive.SelectSeparator
-      className={cn("pointer-events-none -mx-1.5 my-1.5 h-px bg-border", className)}
+      className={mergePartClassName("pointer-events-none -mx-1.5 my-1.5 h-px bg-border", className)}
       {...props}
     />
   );
