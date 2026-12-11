@@ -195,5 +195,41 @@ export function createSettingsService(db: Database, values: ConfigValues) {
       await values.invalidate(...changed.map(({ key }) => key));
       return { valid: true, group: await readGroup(group) } as const;
     },
+
+    async reset(id: string, keys?: readonly string[]) {
+      const group = requireSettingsGroup(id);
+      const definitions = new Map(group.settings.map((definition) => [definition.key, definition]));
+      const targets = keys ?? [...definitions.keys()];
+      const issues: $ZodIssue[] = [];
+      targets.forEach((key, index) => {
+        if (!definitions.has(key)) {
+          issues.push({
+            code: "custom",
+            path: ["keys", index],
+            message: validationMessage("validation.settingsWrongGroup"),
+          });
+        }
+      });
+      recordAuditDiff({ meta: { group: group.id } });
+      if (issues.length > 0) return { valid: false, issues } as const;
+
+      recordAuditDiff({ redaction: { allowRequestFields: ["keys"] } });
+      const deleted = await db.transaction(async (tx) => {
+        await lockSettingsGroup(tx, group.id);
+        return tx
+          .delete(configs)
+          .where(inArray(configs.configKey, targets))
+          .returning({ key: configs.configKey, raw: configs.configValue });
+      });
+      await recordCommittedAuditDiff({
+        before: Object.fromEntries(
+          deleted.map(({ key, raw }) => [key, toSettingAuditValue(definitions.get(key)!, raw)]),
+        ),
+        after: Object.fromEntries(deleted.map(({ key }) => [key, null])),
+      });
+      // A retry after a committed delete must still invalidate the selected cache entries.
+      await values.invalidate(...targets);
+      return { valid: true, group: await readGroup(group) } as const;
+    },
   };
 }

@@ -82,7 +82,7 @@ function changeValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-async function renderGroup(canUpdate = true) {
+async function renderGroup(canUpdate = true, initialItems = items) {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const invalidate = vi.spyOn(router, "invalidate");
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ id: group.id, items }));
@@ -94,25 +94,38 @@ async function renderGroup(canUpdate = true) {
   const messages = await loadAdminMessages("en-US");
   const queryClient = new QueryClient();
 
-  await act(async () => {
-    root.render(
-      <QueryClientProvider client={queryClient}>
-        <RouterContextProvider router={router}>
-          <IntlProvider locale="en-US" messages={messages}>
-            <SettingsGroupForm canUpdate={canUpdate} group={group} items={items} />
-          </IntlProvider>
-        </RouterContextProvider>
-      </QueryClientProvider>,
-    );
-  });
+  const renderItems = (currentItems: typeof items) =>
+    act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterContextProvider router={router}>
+            <IntlProvider locale="en-US" messages={messages}>
+              <SettingsGroupForm canUpdate={canUpdate} group={group} items={currentItems} />
+            </IntlProvider>
+          </RouterContextProvider>
+        </QueryClientProvider>,
+      );
+    });
+
+  await renderItems(initialItems);
 
   return {
     container,
     fetch,
+    renderItems,
     invalidate,
     input: (key: string) =>
       container.querySelector<HTMLInputElement>(`#${CSS.escape("setting-" + key)}`)!,
     save: () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!,
+    resetItem: (key: string) =>
+      container
+        .querySelector(`#${CSS.escape("setting-" + key)}`)
+        ?.closest('[data-slot="field"]')
+        ?.querySelector<HTMLButtonElement>("button[aria-label]"),
+    resetGroup: () =>
+      [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Restore group defaults",
+      ),
     close: async () => {
       await act(async () => root.unmount());
       container.remove();
@@ -160,12 +173,83 @@ describe("System Settings group form", () => {
     }
   });
 
+  it("restores a single override and keeps draft changes in sibling settings", async () => {
+    const currentItems = items.map((item) =>
+      item.key === name ? { ...item, source: "config" as const, value: "Current brand" } : item,
+    );
+    const view = await renderGroup(true, currentItems);
+    try {
+      await act(async () => changeValue(view.input(name), "New brand draft"));
+      await act(async () => changeValue(view.input(secret.key), "New private draft"));
+
+      const reset = view.resetItem(name);
+      expect(reset?.textContent).toBe("Restore default");
+      await act(async () => {
+        reset!.click();
+        await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
+      });
+
+      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      expect(request.method).toBe("POST");
+      expect(new URL(request.url).pathname).toBe("/api/settings/general/reset");
+      await expect(request.json()).resolves.toEqual({ keys: [name] });
+      expect(view.invalidate).toHaveBeenCalledOnce();
+
+      await view.renderItems(items);
+      expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
+      expect(view.input(secret.key).value).toBe("New private draft");
+      expect(view.resetItem(name)).toBeNull();
+      expect(view.save().disabled).toBe(false);
+    } finally {
+      await view.close();
+    }
+  });
+
+  it("asks for confirmation before restoring a group and clears its drafts on success", async () => {
+    const view = await renderGroup();
+    const alert = () => document.querySelector('[role="alertdialog"][data-open]');
+    const dialogButton = (label: string) =>
+      [...(alert()?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent === label,
+      );
+    try {
+      await act(async () => changeValue(view.input(name), "Pending site change"));
+      await act(async () => view.resetGroup()!.click());
+      expect(alert()?.textContent).toContain("Restore this group's defaults?");
+      expect(view.fetch).not.toHaveBeenCalled();
+      const cancel = dialogButton("Cancel");
+      expect(cancel).toBeDefined();
+      await act(async () => cancel!.click());
+      expect(view.fetch).not.toHaveBeenCalled();
+
+      await act(async () => view.resetGroup()!.click());
+      const confirm = dialogButton("Restore defaults");
+      expect(confirm).toBeDefined();
+      await act(async () => {
+        confirm!.click();
+        await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
+      });
+
+      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      expect(request.method).toBe("POST");
+      expect(new URL(request.url).pathname).toBe("/api/settings/general/reset");
+      expect(request.body).toBeNull();
+      expect(view.invalidate).toHaveBeenCalledOnce();
+      expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
+      expect(view.save().disabled).toBe(true);
+    } finally {
+      await view.close();
+    }
+  });
+
   it("allows a reader to inspect settings without entering or submitting changes", async () => {
     const view = await renderGroup(false);
     try {
       expect(view.input(name).disabled).toBe(true);
       expect(view.input(secret.key).disabled).toBe(true);
       expect(view.save()).toBeNull();
+      expect(view.resetItem(secret.key)).toBeNull();
+      expect(view.resetGroup()).toBeUndefined();
       expect(view.fetch).not.toHaveBeenCalled();
     } finally {
       await view.close();

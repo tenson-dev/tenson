@@ -17,8 +17,10 @@ import { useTranslations } from "use-intl";
 import type { $ZodIssue } from "zod/v4/core";
 
 import { useApiAction } from "../../lib/api-action";
+import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm } from "../admin-form";
+import { ConfirmActionDialog } from "../confirm-action-dialog";
 
 type SettingItem = ApiComponents["schemas"]["SystemSettingItem"];
 type DraftValue = SettingValue | null | undefined;
@@ -163,6 +165,8 @@ export function SettingsGroupForm({
   const t = useTranslations();
   const router = useRouter();
   const action = useApiAction();
+  const resetConfirm = useConfirmAction<SettingGroup>();
+  const pending = action.pending || resetConfirm.pending;
   const itemsByKey = new Map(items.map((item) => [item.key, item]));
   const fields = group.settings.flatMap((definition) => {
     const item = itemsByKey.get(definition.key);
@@ -203,9 +207,21 @@ export function SettingsGroupForm({
     },
   });
 
+  function resetOptions(clearDraft: () => void) {
+    return {
+      fallbackError: t("system.settings.resetFailed"),
+      successMessage: t("system.settings.resetDone"),
+      invalidateKeys: INVALIDATE_SCOPES.configs,
+      onSuccess: async () => {
+        clearDraft();
+        await router.invalidate();
+      },
+    };
+  }
+
   return (
     <form.AppForm>
-      <form.Form className="max-w-2xl space-y-5" blocked={!canUpdate || action.pending}>
+      <form.Form className="max-w-2xl space-y-5" blocked={!canUpdate || pending}>
         <div className="divide-y rounded-xl border bg-card">
           {fields.map(({ definition, item }, index) => (
             <div key={item.key} className="space-y-2 p-4 sm:p-5">
@@ -216,17 +232,46 @@ export function SettingsGroupForm({
                     label={t(definition.labelKey as Parameters<typeof t>[0])}
                     description={t(definition.descriptionKey as Parameters<typeof t>[0])}
                     labelAction={
-                      <Badge
-                        variant={
-                          item.source === "invalid"
-                            ? "destructive"
-                            : item.source === "config"
-                              ? "secondary"
-                              : "outline"
-                        }
-                      >
-                        {t(`system.settings.source.${item.source}`)}
-                      </Badge>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Badge
+                          variant={
+                            item.source === "invalid"
+                              ? "destructive"
+                              : item.source === "config"
+                                ? "secondary"
+                                : "outline"
+                          }
+                        >
+                          {t(`system.settings.source.${item.source}`)}
+                        </Badge>
+                        {canUpdate && item.source !== "default" ? (
+                          <Button
+                            aria-label={t("system.settings.resetItemLabel", {
+                              name: t(definition.labelKey as Parameters<typeof t>[0]),
+                            })}
+                            disabled={pending}
+                            onClick={() =>
+                              void action.run(
+                                (api) =>
+                                  api.POST("/api/settings/{group}/reset", {
+                                    params: { path: { group: group.id } },
+                                    body: { keys: [item.key] },
+                                  }),
+                                resetOptions(() => {
+                                  // resetField preserves values when the form default is undefined.
+                                  form.setFieldValue(field.name, undefined);
+                                  form.resetField(field.name);
+                                }),
+                              )
+                            }
+                            size="xs"
+                            type="button"
+                            variant="ghost"
+                          >
+                            {t("system.settings.resetItem")}
+                          </Button>
+                        ) : null}
+                      </div>
                     }
                     required={
                       !item.sensitive &&
@@ -238,7 +283,7 @@ export function SettingsGroupForm({
                       <SettingControl
                         attrs={attrs}
                         definition={definition}
-                        disabled={!canUpdate || action.pending}
+                        disabled={!canUpdate || pending}
                         item={item}
                         onChange={field.handleChange}
                         value={field.state.value}
@@ -264,19 +309,47 @@ export function SettingsGroupForm({
           ))}
         </div>
         {canUpdate ? (
-          <form.Subscribe
-            selector={({ values }) =>
-              fields.some(({ item }, index) => hasSettingDraft(item, values.values[index]))
-            }
-          >
-            {(edited) => (
-              <Button disabled={action.pending || !edited} type="submit">
-                {t(action.pending ? "system.settings.saving" : "system.common.save")}
-              </Button>
-            )}
-          </form.Subscribe>
+          <div className="flex flex-wrap items-center gap-2">
+            <form.Subscribe
+              selector={({ values, isSubmitting }) => ({
+                edited: fields.some(({ item }, index) =>
+                  hasSettingDraft(item, values.values[index]),
+                ),
+                isSubmitting,
+              })}
+            >
+              {({ edited, isSubmitting }) => (
+                <Button disabled={pending || !edited} type="submit">
+                  {t(isSubmitting ? "system.settings.saving" : "system.common.save")}
+                </Button>
+              )}
+            </form.Subscribe>
+            <Button
+              disabled={pending || fields.every(({ item }) => item.source === "default")}
+              onClick={() => resetConfirm.request(group)}
+              type="button"
+              variant="outline"
+            >
+              {t("system.settings.resetGroup")}
+            </Button>
+          </div>
         ) : null}
       </form.Form>
+      <ConfirmActionDialog
+        confirmText={t("system.settings.resetConfirm")}
+        controller={resetConfirm}
+        description={t("system.settings.resetGroupDescription")}
+        onConfirm={(target, run) =>
+          run(
+            (api) =>
+              api.POST("/api/settings/{group}/reset", {
+                params: { path: { group: target.id } },
+              }),
+            resetOptions(() => form.reset()),
+          )
+        }
+        title={t("system.settings.resetGroupTitle")}
+      />
     </form.AppForm>
   );
 }

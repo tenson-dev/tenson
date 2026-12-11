@@ -29,6 +29,10 @@ export const patchSettingsBodySchema = z
   .refine((patch) => Object.keys(patch).length > 0, validationMessage("validation.updateRequired"))
   .openapi("SystemSettingPatch");
 
+export const resetSettingsBodySchema = z
+  .strictObject({ keys: z.array(z.string()).optional() })
+  .openapi("SystemSettingReset");
+
 export const publicSettingsResponseSchema = z
   .object(publicSettingsSchema.shape)
   .openapi("PublicSettings");

@@ -3,6 +3,7 @@ import { ERROR_CODES, PERMISSIONS } from "@workspace/shared";
 
 import { jsonLocalizedError } from "../../lib/errors";
 import {
+  apiErrorResponseSchema,
   createOpenAPIApp,
   errorResponses,
   formatValidationIssues,
@@ -15,6 +16,7 @@ import {
   listSettingsResponseSchema,
   patchSettingsBodySchema,
   publicSettingsResponseSchema,
+  resetSettingsBodySchema,
   settingGroupSchema,
   settingsGroupParamSchema,
 } from "./schema";
@@ -57,10 +59,27 @@ const patchSettingsRoute = createRoute({
   },
 });
 
+const resetSettingsRoute = createRoute({
+  method: "post",
+  path: "/api/settings/{group}/reset",
+  tags: ["System Settings"],
+  summary: "Restore selected System Settings or an entire group to their defaults",
+  request: {
+    params: settingsGroupParamSchema,
+    body: { content: { "application/json": { schema: resetSettingsBodySchema } } },
+  },
+  responses: {
+    200: jsonResponse("Restored System Setting group", settingGroupSchema),
+    ...errorResponses(400, 401, 403, 404),
+    415: jsonResponse("Unsupported media type", apiErrorResponseSchema),
+  },
+});
+
 export const settingsRouteContracts = [
   getPublicSettingsRoute,
   listSettingsRoute,
   patchSettingsRoute,
+  resetSettingsRoute,
 ];
 
 export function createSettingsRoute(runtime: ApiRuntime) {
@@ -93,6 +112,29 @@ export function createSettingsRoute(runtime: ApiRuntime) {
         return jsonLocalizedError(c, 400, (locale) => ({
           code: ERROR_CODES.VALIDATION_ERROR,
           ...formatValidationIssues(result.issues, locale, patch),
+          messageKey: "errors.invalidInput",
+          requestId: c.get("requestId"),
+        }));
+      }
+      return c.json(result.group, 200);
+    },
+  );
+  router.openapi(
+    {
+      ...resetSettingsRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_SETTING_UPDATE,
+        audit: { action: "system:setting:reset", failClosedRequestFields: "all" },
+      }),
+    },
+    async (c) => {
+      const { group } = c.req.valid("param");
+      const body = c.req.valid("json");
+      const result = await service.reset(group, body.keys);
+      if (!result.valid) {
+        return jsonLocalizedError(c, 400, (locale) => ({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          ...formatValidationIssues(result.issues, locale, body),
           messageKey: "errors.invalidInput",
           requestId: c.get("requestId"),
         }));

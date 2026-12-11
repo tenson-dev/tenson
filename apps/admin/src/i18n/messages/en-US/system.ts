@@ -8,6 +8,15 @@ export default {
     saveFailed: "Unable to save system settings. Try again.",
     saved: "System settings saved",
     saving: "Saving…",
+    resetItem: "Restore default",
+    resetItemLabel: "Restore the default for {name}",
+    resetGroup: "Restore group defaults",
+    resetGroupTitle: "Restore this group's defaults?",
+    resetGroupDescription:
+      "Remove the saved values in this group and restore the system defaults immediately.",
+    resetConfirm: "Restore defaults",
+    resetDone: "Default settings restored",
+    resetFailed: "Unable to restore default settings. Try again.",
     source: { default: "Default", config: "Modified", invalid: "Invalid" },
     invalidHelp: "Enter a valid value to repair this setting.",
     invalidValue: "Current invalid value",
@@ -314,6 +323,9 @@ export default {
     deleteItem: "Delete dictionary item",
   },
   configs: {
+    managed: "Managed by System Settings",
+    openSettings: "Open settings",
+    sensitiveValue: "Sensitive value hidden",
     title: "System Configs",
     description:
       "Manage system-wide settings. Changes take effect immediately. Built-in settings are protected from deletion.",
