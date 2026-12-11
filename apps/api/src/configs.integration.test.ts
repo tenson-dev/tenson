@@ -22,26 +22,26 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
   });
 
   it("reads seeded built-in configs via Redis cache, enforces built-in & unique guards, invalidates cache on writes, and refreshes via SCAN", async () => {
-    // 1. Seeded built-in configs appear in paginated list and populate Redis config:key:{key}
+    // 1. A registered setting appears in the raw list only after its first override.
     const listRes = await admin.request("/api/configs?isBuiltin=true");
     expect(listRes.status).toBe(200);
     const listPayload = (await listRes.json()) as {
       items: Array<{ id: number; configKey: string; configValue: string; isBuiltin: boolean }>;
       total: number;
     };
-    const sysNameConfig = listPayload.items.find((item) => item.configKey === "sys.name");
-    expect(sysNameConfig).toBeDefined();
-    expect(sysNameConfig?.isBuiltin).toBe(true);
-
-    const byKey1 = await admin.request("/api/configs/by-key/sys.user.initPasswordMinLength");
-    expect(byKey1.status).toBe(200);
-    const byKeyBody1 = (await byKey1.json()) as { configKey: string; configValue: string };
-    expect(byKeyBody1.configKey).toBe("sys.user.initPasswordMinLength");
-    expect(byKeyBody1.configValue).toBe("8");
-    expect(await harness.redis.get(configCacheKey("sys.user.initPasswordMinLength"))).toBeTruthy();
+    expect(listPayload.items.some((item) => item.configKey === "sys.name")).toBe(false);
+    const createManaged = await admin.json("/api/configs", "POST", {
+      configKey: "sys.name",
+      name: "站点名称",
+      configValue: "TanStack Admin",
+      isBuiltin: false,
+    });
+    expect(createManaged.status).toBe(201);
+    const sysNameConfig = (await createManaged.json()) as { id: number };
+    expect(sysNameConfig).toMatchObject({ isBuiltin: true, managedGroup: "general" });
 
     // 2. Built-in System Config cannot be deleted, renamed, or downgraded to non-built-in
-    const deleteBuiltinRes = await admin.request(`/api/configs/${sysNameConfig!.id}`, {
+    const deleteBuiltinRes = await admin.request(`/api/configs/${sysNameConfig.id}`, {
       method: "DELETE",
     });
     expect(deleteBuiltinRes.status).toBe(409);
@@ -49,12 +49,12 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
       ERROR_CODES.CONFLICT,
     );
 
-    const renameBuiltinRes = await admin.json(`/api/configs/${sysNameConfig!.id}`, "PATCH", {
+    const renameBuiltinRes = await admin.json(`/api/configs/${sysNameConfig.id}`, "PATCH", {
       configKey: "sys.name.renamed",
     });
     expect(renameBuiltinRes.status).toBe(409);
 
-    const downgradeBuiltinRes = await admin.json(`/api/configs/${sysNameConfig!.id}`, "PATCH", {
+    const downgradeBuiltinRes = await admin.json(`/api/configs/${sysNameConfig.id}`, "PATCH", {
       isBuiltin: false,
     });
     expect(downgradeBuiltinRes.status).toBe(409);
@@ -64,7 +64,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     expect(warmSysName.status).toBe(200);
     expect(await harness.redis.get(configCacheKey("sys.name"))).toBeTruthy();
 
-    const updateBuiltinRes = await admin.json(`/api/configs/${sysNameConfig!.id}`, "PATCH", {
+    const updateBuiltinRes = await admin.json(`/api/configs/${sysNameConfig.id}`, "PATCH", {
       configValue: "TanStack Admin Pro",
     });
     expect(updateBuiltinRes.status).toBe(200);

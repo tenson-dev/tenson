@@ -1,6 +1,7 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { LOG_RETENTION_CONFIGS } from "@workspace/shared";
+import { systemSettings } from "@workspace/shared/settings";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { bigint, pgTable, text } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
@@ -106,7 +107,12 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     const firstSeed = await seedRbacCore(db);
     expect(firstSeed.seededDictionaryCount).toBe(5);
-    expect(firstSeed.seededConfigCount).toBe(6);
+    const managedKeys = systemSettings.groups.flatMap(({ settings }) =>
+      settings.map(({ key }) => key),
+    );
+    const registeredOverrides = () =>
+      db.select().from(schema.sysConfigs).where(inArray(schema.sysConfigs.configKey, managedKeys));
+    expect(await registeredOverrides()).toEqual([]);
 
     const [commonStatusDict] = await db
       .select()
@@ -154,6 +160,7 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       );
 
     await seedRbacCore(db);
+    expect(await registeredOverrides()).toEqual([]);
 
     const afterReseedItems = await db
       .select()
@@ -163,14 +170,10 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       afterReseedItems.map((item) => ({ value: item.value, isDefault: item.isDefault })),
     ).toEqual([{ value: "disabled", isDefault: true }]);
 
-    // Enforce sys_configs unique config_key and sys_notice_reads composite PK
-    await expect(
-      db.insert(schema.sysConfigs).values({
-        configKey: "sys.name",
-        name: "重复键",
-        configValue: "duplicate",
-      }),
-    ).rejects.toThrow();
+    // Enforce sys_configs unique config_key and sys_notice_reads composite PK.
+    const customConfig = { configKey: "business.test", name: "参数", configValue: "example" };
+    await db.insert(schema.sysConfigs).values(customConfig);
+    await expect(db.insert(schema.sysConfigs).values(customConfig)).rejects.toThrow();
 
     await db.insert(schema.sysUsers).values({
       id: "notice_test_user",

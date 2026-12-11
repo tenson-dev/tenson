@@ -99,7 +99,7 @@ describe("System Setting registry", () => {
     });
 
     expect(integer.parseStored(integer.serialize(5))).toEqual({ success: true, data: 5 });
-    for (const invalid of ["", " ", "2e0", "1.0", "6"]) {
+    for (const invalid of ["", " ", "2e0", "1.0", "1\n", "-0", "6"]) {
       expect(integer.parseStored(invalid).success).toBe(false);
     }
     expect(boolean.parseStored(boolean.serialize(false))).toEqual({ success: true, data: false });
