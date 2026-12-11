@@ -1,7 +1,7 @@
 import { schema } from "@workspace/db";
-import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { ERROR_CODES, errorResponseSchema, REDACTED_VALUE } from "@workspace/shared";
 import { exportRetentionDaysSetting, logRetentionDaysSettings } from "@workspace/shared/settings";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { configCacheKey, createConfigValues } from "./modules/configs/values";
@@ -158,6 +158,31 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     });
     expect(deleteCustomRes.status).toBe(200);
     expect(await harness.redis.get(configCacheKey("biz.order.timeoutMinutes"))).toBeNull();
+  });
+
+  it("redacts undeclared JSON in System Config deletion and cache refresh Audit Logs", async () => {
+    const created = await admin.json("/api/configs", "POST", {
+      configKey: "review.audit.config",
+      name: "Audit review config",
+      configValue: "Example",
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+
+    for (const [method, path, action] of [
+      ["DELETE", `/api/configs/${id}`, "system:config:delete"],
+      ["POST", "/api/configs/refresh-cache", "system:config:refresh-cache"],
+    ] as const) {
+      const response = await admin.json(path, method, { opaque: "Undeclared request content" });
+      expect(response.status).toBe(200);
+      const [audit] = await harness.db
+        .select({ payload: schema.sysAuditLogs.payload })
+        .from(schema.sysAuditLogs)
+        .where(eq(schema.sysAuditLogs.action, action))
+        .orderBy(desc(schema.sysAuditLogs.id))
+        .limit(1);
+      expect(audit?.payload?.request).toEqual({ opaque: REDACTED_VALUE });
+    }
   });
 
   it.each(Object.values(logRetentionDaysSettings))(

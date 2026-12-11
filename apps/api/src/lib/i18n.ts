@@ -17,9 +17,13 @@ import en from "../i18n/messages/en-US";
 import ja from "../i18n/messages/ja-JP";
 import zh from "../i18n/messages/zh-CN";
 import type { SettingsReader } from "../modules/settings/reader";
+import { withTimeout } from "./async-utils";
 import type { AppBindings } from "./openapi";
 
 const messages = { "zh-CN": zh, "en-US": en, "ja-JP": ja };
+
+// Leave time for authentication and rendering within the Admin SSR request deadline.
+const REQUEST_REGIONAL_DEFAULTS_TIMEOUT_MS = 1000;
 
 export function createApiTranslator(locale: Locale) {
   return createTranslator({ locale, messages: messages[locale] });
@@ -71,7 +75,11 @@ export function applyRequestPreferences(
 
 export function createRequestPreferencesMiddleware(settings: SettingsReader) {
   return createMiddleware<AppBindings>(async (c, next) => {
-    c.set("defaultPreferences", await getSystemRegionalPreferences(settings));
+    const defaults = await withTimeout(REQUEST_REGIONAL_DEFAULTS_TIMEOUT_MS, () =>
+      getSystemRegionalPreferences(settings),
+    ).catch(() => DEFAULT_REGIONAL_PREFERENCES);
+
+    c.set("defaultPreferences", defaults);
     c.header("Vary", "Accept-Language, X-Timezone, Cookie, X-Browser-Accept-Language", {
       append: true,
     });

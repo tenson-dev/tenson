@@ -337,6 +337,7 @@ export default {
     name: "設定名",
     nameExample: "例：エクスポートファイルの保持日数",
     valueLabel: "設定値",
+    clearSensitiveValue: "パラメーター値を消去",
     value: "設定値",
     valuePlaceholder: "テキスト、数値、JSON などの値を入力するか、空欄のままにしてください。",
     builtInLabel: "組み込みのシステムパラメーター",

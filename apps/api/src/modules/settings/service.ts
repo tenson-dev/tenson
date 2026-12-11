@@ -192,7 +192,8 @@ export function createSettingsService(db: Database, values: ConfigValues) {
         before: Object.fromEntries(changed.map(({ key, before }) => [key, before])),
         after: Object.fromEntries(changed.map(({ key, after }) => [key, after])),
       });
-      await values.invalidate(...changed.map(({ key }) => key));
+      // An earlier attempt can have committed these values before its cache invalidation failed.
+      await values.invalidate(...entries.map(({ definition }) => definition.key));
       return { valid: true, group: await readGroup(group) } as const;
     },
 

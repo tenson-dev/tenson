@@ -343,6 +343,7 @@ export default {
     name: "Config name",
     nameExample: "E.g. Export file retention days",
     valueLabel: "Value",
+    clearSensitiveValue: "Clear parameter value",
     value: "Value",
     valuePlaceholder: "Enter a value such as text, a number, or JSON, or leave it blank.",
     builtInLabel: "Built-in System Config",

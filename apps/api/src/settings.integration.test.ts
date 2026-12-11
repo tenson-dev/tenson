@@ -1,6 +1,7 @@
 import { schema, type DbPool } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
 import {
+  defaultLocaleSetting,
   exportRetentionDaysSetting,
   logRetentionDaysSettings,
   passwordMinLengthSetting,
@@ -56,6 +57,17 @@ vi.mock("@workspace/shared/settings", async (importOriginal) => {
   return { ...actual, systemSettings, isSensitiveConfigKey: systemSettings.isSensitiveKey };
 });
 
+function isSettingRead(command: unknown, parameters: unknown, key: string) {
+  const sql = typeof command === "object" && command && "text" in command ? command.text : command;
+  return (
+    typeof sql === "string" &&
+    sql.startsWith("select") &&
+    sql.includes('"sys_configs"."config_key" = $1') &&
+    Array.isArray(parameters) &&
+    parameters[0] === key
+  );
+}
+
 /** Delay delivery of a real cached-setting query result while allowing commits on the same pool. */
 function pauseSettingRead(pool: DbPool, key: string) {
   const started = Promise.withResolvers<void>();
@@ -64,17 +76,8 @@ function pauseSettingRead(pool: DbPool, key: string) {
   const query = pool.query.bind(pool) as (...args: unknown[]) => unknown;
   const mock = vi.spyOn(pool, "query").mockImplementation((...args: unknown[]) => {
     const [command, parameters] = args;
-    const sql =
-      typeof command === "object" && command && "text" in command ? command.text : command;
     const result = query(...args);
-    if (
-      !paused &&
-      typeof sql === "string" &&
-      sql.startsWith("select") &&
-      sql.includes('"sys_configs"."config_key" = $1') &&
-      Array.isArray(parameters) &&
-      parameters[0] === key
-    ) {
+    if (!paused && isSettingRead(command, parameters, key)) {
       paused = true;
       return Promise.resolve(result).then(async (rows) => {
         started.resolve();
@@ -449,6 +452,14 @@ describe("System Setting management and runtime delivery", () => {
       expect(await monitor.json()).toMatchObject({ redacted: true, preview: REDACTED_VALUE });
     }
 
+    const customPath = `/api/configs/${custom.id}`;
+    expect(
+      (await admin.json(customPath, "PATCH", { name: "Updated custom parameter" })).status,
+    ).toBe(200);
+    expect(await values.getByKey(secretConfigKey)).toMatchObject({ configValue: secret });
+    expect((await admin.json(customPath, "PATCH", { configValue: "" })).status).toBe(200);
+    expect(await values.getByKey(secretConfigKey)).toMatchObject({ configValue: "" });
+
     const sensitiveRow = await harness.db.query.sysConfigs.findFirst({
       where: eq(schema.sysConfigs.configKey, privateSettingKey),
     });
@@ -497,6 +508,107 @@ describe("System Setting management and runtime delivery", () => {
     const second = writes.find((log) => log !== first);
     expect(second?.before).toEqual(first?.after);
   });
+
+  it.each(["read failure", "read timeout"] as const)(
+    "keeps authenticated bootstrap available during a regional setting %s",
+    async (kind) => {
+      expect((await admin.request("/api/configs/refresh-cache", { method: "POST" })).status).toBe(
+        200,
+      );
+      const finish = Promise.withResolvers<void>();
+      const query = harness.pool.query.bind(harness.pool) as (...args: unknown[]) => unknown;
+      let attempted = false;
+      const mock = vi.spyOn(harness.pool, "query").mockImplementation((...args: unknown[]) => {
+        const [command, parameters] = args;
+        if (!isSettingRead(command, parameters, defaultLocaleSetting.key)) return query(...args);
+
+        attempted = true;
+        const error = new Error("Simulated System Setting read outage");
+        return kind === "read failure"
+          ? Promise.reject(error)
+          : finish.promise.then(() => {
+              throw error;
+            });
+      });
+      try {
+        const bootstrap = await admin.request("/api/me");
+        expect(attempted).toBe(true);
+        expect(bootstrap.status).toBe(200);
+        expect(bootstrap.headers.get("Content-Language")).toBe(
+          publicSettingsDefaults.defaultLocale,
+        );
+        const preferred = await admin.request("/api/me", {
+          headers: { "Accept-Language": "ja-JP" },
+        });
+        expect(preferred.status).toBe(200);
+        expect(preferred.headers.get("Content-Language")).toBe("ja-JP");
+        if (kind === "read failure") {
+          expect((await anonymous.request(publicPath)).status).toBe(500);
+        }
+      } finally {
+        mock.mockRestore();
+        finish.resolve();
+      }
+    },
+  );
+
+  it.each(["retry", "concurrent save"] as const)(
+    "invalidates a committed setting on a %s with the same submitted value",
+    async (kind) => {
+      const key = siteNameSetting.key;
+      const configPath = `/api/configs/by-key/${key}`;
+      const oldName = "Previously cached";
+      const newName = `Committed before ${kind}`;
+      expect((await admin.json(groupPath, "PATCH", { [key]: oldName })).status).toBe(200);
+      expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
+        siteName: oldName,
+      });
+      expect(await (await admin.request(configPath)).json()).toMatchObject({
+        configValue: oldName,
+      });
+
+      const started = Promise.withResolvers<void>();
+      const fail = Promise.withResolvers<void>();
+      const redis = harness.redis as typeof harness.redis & {
+        invalidateJsonCacheGeneration: () => Promise<number>;
+      };
+      const invalidation = vi
+        .spyOn(redis, "invalidateJsonCacheGeneration")
+        .mockImplementationOnce(async () => {
+          started.resolve();
+          await fail.promise;
+          throw new Error("Simulated post-commit Redis outage");
+        });
+      const save = admin.json(groupPath, "PATCH", { [key]: newName });
+      try {
+        await Promise.race([started.promise, save]);
+        expect(invalidation).toHaveBeenCalledTimes(1);
+        expect(await readItem(key)).toMatchObject({ value: newName });
+        if (kind === "retry") {
+          fail.resolve();
+          expect((await save).status).toBe(500);
+        }
+
+        expect((await admin.json(groupPath, "PATCH", { [key]: newName })).status).toBe(200);
+        expect(await (await admin.request(configPath)).json()).toMatchObject({
+          configValue: newName,
+        });
+        expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
+          siteName: newName,
+        });
+      } finally {
+        fail.resolve();
+        await save;
+        invalidation.mockRestore();
+      }
+      expect((await save).status).toBe(500);
+      const writes = (await auditFor("system:setting:update", 200)).filter(
+        (log) =>
+          log?.after && typeof log.after === "object" && Reflect.get(log.after, key) === newName,
+      );
+      expect(writes).toHaveLength(1);
+    },
+  );
 
   it.each(["save", "refresh"] as const)(
     "does not refill an old per-key or public value after %s",

@@ -351,3 +351,103 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
     await restoreDefaults(settingsAdmin, "security");
   }
 });
+
+test("通过参数管理创建和编辑站点名称后立即更新当前页面", async ({ page, settingsAdmin }) => {
+  const configKey = "sys.name";
+  const createdName = "E2E 参数门户";
+  const updatedName = "E2E 参数门户更新";
+  await restoreDefaults(settingsAdmin, "general");
+
+  try {
+    await loginViaUI(page, adminCredentials);
+    const configsLoaded = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/configs" &&
+        response.request().method() === "GET",
+    );
+    await page.goto("/system/configs");
+    expect((await configsLoaded).status()).toBe(200);
+    await page.getByRole("button", { name: "新增参数", exact: true }).click();
+
+    const create = page.getByRole("dialog", { name: "新增系统参数" });
+    await create.getByRole("textbox", { name: "参数键" }).fill(configKey);
+    await create.getByRole("textbox", { name: "参数名称" }).fill("E2E 站点名称");
+    await create.getByRole("textbox", { name: "参数值" }).fill(createdName);
+    await create.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(page.locator("aside").getByText(createdName, { exact: true })).toBeVisible();
+    await expect(page).toHaveTitle("系统参数 - " + createdName);
+
+    const row = page.getByRole("row").filter({ hasText: configKey });
+    await row.getByRole("button", { name: "编辑", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "编辑系统参数" });
+    await edit.getByRole("textbox", { name: "参数值" }).fill(updatedName);
+    await edit.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(page.locator("aside").getByText(updatedName, { exact: true })).toBeVisible();
+    await expect(page).toHaveTitle("系统参数 - " + updatedName);
+  } finally {
+    await restoreDefaults(settingsAdmin, "general");
+  }
+});
+
+test("编辑敏感自定义参数时可显式清空，留空编辑保留原值", async ({ page, settingsAdmin }) => {
+  const configKey = "e2e.secret." + createRunNamespace().suffix;
+  const created = await settingsAdmin.post("/api/configs", {
+    data: { configKey, name: "E2E 敏感参数", configValue: "E2E fixture" },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = (await created.json()) as { id: number };
+
+  try {
+    await loginViaUI(page, adminCredentials);
+    await page.goto("/system/configs");
+    const row = page.getByRole("row").filter({ hasText: configKey });
+    const edit = page.getByRole("dialog", { name: "编辑系统参数" });
+    const configPath = "/api/configs/" + id;
+    const savedRequest = async () => {
+      const list = await settingsAdmin.get("/api/logs/audit", {
+        params: { action: "system:config:update", keyword: configPath },
+      });
+      expect(list.ok()).toBe(true);
+      const { items } = (await list.json()) as { items: Array<{ id: number; path: string }> };
+      const latest = items.find(({ path }) => path === configPath);
+      expect(latest).toBeDefined();
+      const detail = await settingsAdmin.get("/api/logs/audit/" + latest?.id);
+      expect(detail.ok()).toBe(true);
+      const { payload } = (await detail.json()) as { payload: { request: unknown } };
+      return payload.request;
+    };
+    const save = () =>
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === configPath &&
+          response.request().method() === "PATCH",
+      );
+
+    await row.getByRole("button", { name: "编辑", exact: true }).click();
+    await expect(edit.getByLabel("参数值", { exact: true })).toHaveValue("");
+    await edit.getByRole("textbox", { name: "参数名称" }).fill("E2E 敏感参数重新命名");
+    const retain = save();
+    await edit.getByRole("button", { name: "保存", exact: true }).click();
+    const retained = await retain;
+    expect(retained.status()).toBe(200);
+    const retainedRequest = await savedRequest();
+    expect(retainedRequest).toMatchObject({ name: "E2E 敏感参数重新命名" });
+    expect(retainedRequest).not.toHaveProperty("configValue");
+    await expect(edit).toBeHidden();
+
+    await row.getByRole("button", { name: "编辑", exact: true }).click();
+    const clear = edit.getByRole("checkbox", { name: "清空参数值" });
+    await clear.click();
+    await expect(clear).toBeChecked();
+    await expect(edit.getByLabel("参数值", { exact: true })).toBeDisabled();
+    const clearing = save();
+    await edit.getByRole("button", { name: "保存", exact: true }).click();
+    const cleared = await clearing;
+    expect(cleared.status()).toBe(200);
+    expect(await savedRequest()).toHaveProperty("configValue", "[REDACTED]");
+    await expect(edit).toBeHidden();
+    await expect(row.getByText("敏感值已隐藏", { exact: true })).toBeVisible();
+  } finally {
+    await expect(await settingsAdmin.delete("/api/configs/" + id)).toBeOK();
+  }
+});

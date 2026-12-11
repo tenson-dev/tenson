@@ -324,6 +324,7 @@ export default {
     name: "参数名称",
     nameExample: "例如 导出文件保留天数",
     valueLabel: "参数值",
+    clearSensitiveValue: "清空参数值",
     value: "参数值",
     valuePlaceholder: "输入参数配置值（文本、数字或 JSON 字符串，允许留空）",
     builtInLabel: "系统内置参数",

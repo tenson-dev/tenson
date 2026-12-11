@@ -128,7 +128,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       ...refreshConfigCacheRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_CONFIG_UPDATE,
-        audit: "system:config:refresh-cache",
+        audit: { action: "system:config:refresh-cache", failClosedRequestFields: "all" },
       }),
     },
     async (c) => {
@@ -193,7 +193,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       ...deleteConfigRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_CONFIG_DELETE,
-        audit: "system:config:delete",
+        audit: { action: "system:config:delete", failClosedRequestFields: "all" },
       }),
     },
     async (c) => {
