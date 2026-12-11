@@ -112,7 +112,7 @@ SMTP_SECURE=false
 
 后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
 
-通过 `APP_DEFAULT_TIMEZONE` 配置 API、Admin 首帧和 Worker 使用的部署默认时区，默认 `Asia/Shanghai`。没有请求上下文的 **Scheduled Job** 告警使用 `APP_DEFAULT_LOCALE`，默认 `zh-CN`，并按部署默认时区格式化时间。Cron 调度统一使用 UTC。
+部署已移除 `APP_DEFAULT_LOCALE` 和 `APP_DEFAULT_TIMEZONE`。在后台「系统设置 → 基础设置」在线调整全局默认 **Locale** 和 **Time Zone**。空库的代码默认值为 `zh-CN` 和 `Asia/Shanghai`。设置用于 [API 与 Admin 地区偏好解析](/docs/auth-and-sessions#个人偏好)及无请求上下文的后台任务和告警，保存后即时生效。Cron 调度统一使用 UTC。
 
 校验、执行发版前迁移并启动生产编排：
 

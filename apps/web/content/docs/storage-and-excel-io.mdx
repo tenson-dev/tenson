@@ -36,7 +36,7 @@ status: new
 - **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
 - **入队偏好**：异步 **Export Job** 记录发起请求的 **Locale** 与 **Time Zone**，Worker 据此生成工作簿。
 - **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人用户状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
-- **SSE 完成推送与「我的导出记录」中心**：导出文件经流式分片上传写入私有桶并登记 `sys_files`（过期时间读取 **System Config** `sys.export.retentionDays`，默认 7 天）后，通过 Spec 06 `eventHub.publishToUser` 向目标 **User** 推送 `export.completed` 事件（下载入口为后端受控端点 `/api/exports/:id/download`，避免在 Redis Pub/Sub 中暴露原始预签名链接）。Admin 顶部栏提供「我的导出记录」抽屉（`GET /api/exports` 强制 `created_by = currentUser.id`），实时展示状态、行数、过期倒计时与受控下载入口。
+- **SSE 完成推送与「我的导出记录」中心**：导出文件经流式分片上传写入私有桶并登记 `sys_files`（过期时间读取 **System Setting** `sys.export.retentionDays`，默认 7 天）后，通过 Spec 06 `eventHub.publishToUser` 向目标 **User** 推送 `export.completed` 事件（下载入口为后端受控端点 `/api/exports/:id/download`，避免在 Redis Pub/Sub 中暴露原始预签名链接）。Admin 顶部栏提供「我的导出记录」抽屉（`GET /api/exports` 强制 `created_by = currentUser.id`），实时展示状态、行数、过期倒计时与受控下载入口。
 
 ## 流式 Excel 批量导入（Zip Bomb 防护与原子校验）
 
@@ -49,7 +49,7 @@ status: new
 
 ## 过期清理定时任务与 System Config 联动
 
-- **内置系统参数**：`seedRbacCore` 幂等写入受保护 **System Config** `sys.export.retentionDays`（默认值 `"7"`，`isBuiltin: true`），管理员可在「系统参数」在线调节保留天数，实时同步生效于新生成的 **Export Job** 过期时间与定时清理扫描窗口。
+- **导出留存设置**。管理员可在「系统设置 → 数据留存」调整 `sys.export.retentionDays`。保存的值用于新生成的 **Export Job** 过期时间与定时清理扫描窗口。缺少覆盖值时使用注册表默认的 7 天。
 - **每日内置定时任务**：`seedRbacCore` 幂等写入默认启用的每日 **Scheduled Job**（`cleanup-expired-exports`，Cron `0 3 * * *`），优先按任务参数 `retentionDays`（可选覆盖）、其次按 `sys.export.retentionDays`、兜底 7 天执行清理：
   - 扫描并批量幂等删除私有桶中已过期的 **Export Job** 产物、已过期的短期导入错误报告及超期未确认的 `pending` 上传文件（绝不触碰永久 `ready` 普通附件）；
   - 在事务内将对应 `sys_export_jobs.status` 更新为 `expired`、将 `sys_files.status` 更新为 `cleaned`；

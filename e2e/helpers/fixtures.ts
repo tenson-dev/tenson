@@ -286,6 +286,14 @@ export async function openMenu(trigger: Locator): Promise<void> {
   }).toPass({ timeout: 15_000 });
 }
 
+export async function selectTab(tab: Locator) {
+  // The server renders the tabs before their handlers can select a panel.
+  await expect(async () => {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+}
+
 export async function openLoginPage(page: Page): Promise<void> {
   await page.goto("/login", { waitUntil: "domcontentloaded" });
   const language = page.getByRole("button", { name: "语言", exact: true });
