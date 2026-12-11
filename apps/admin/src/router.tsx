@@ -3,6 +3,7 @@ import {
   type ErrorComponentProps,
   Link,
 } from "@tanstack/react-router";
+import type { PublicSettings } from "@workspace/shared/settings";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
@@ -49,8 +50,12 @@ export function getRouter() {
     initAdminSentry();
   }
 
-  return createTanStackRouter({
+  const router = createTanStackRouter({
     routeTree,
+    context: {
+      readCurrentPublicSettings: (): PublicSettings | undefined =>
+        router.state.matches[0]?.context.publicSettings,
+    },
     scrollRestoration: true,
     scrollToTopSelectors: ['[data-scroll-restoration-id="admin-content"]'],
     defaultPreload: "intent",
@@ -62,6 +67,7 @@ export function getRouter() {
     },
     defaultErrorComponent: AdminDefaultErrorComponent,
   });
+  return router;
 }
 
 declare module "@tanstack/react-router" {

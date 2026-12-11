@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { createRootRouteWithContext, HeadContent, Scripts } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { Preferences, usePreference } from "@ui-sdk/react/preferences";
+import { type PublicSettings, publicSettingsDefaults } from "@workspace/shared/settings";
 import { Toaster } from "@workspace/ui/components/toast";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { useState } from "react";
@@ -25,12 +26,19 @@ const loadColorScheme = createIsomorphicFn()
   .server(() => readAdminColorScheme(getRequestHeader("cookie")))
   .client(() => readAdminColorScheme());
 
-export const Route = createRootRoute({
-  beforeLoad: async () => {
-    // Share one authenticated bootstrap between locale resolution and the route guards.
+interface RootRouteContext {
+  readCurrentPublicSettings: () => PublicSettings | undefined;
+}
+
+export const Route = createRootRouteWithContext<RootRouteContext>()({
+  beforeLoad: async ({ preload, context }) => {
+    // Intent preloads can follow redirects but never commit these settings to the visible page.
+    // Fetch on real navigations so that the revalidation after a save reads its committed value.
     const [bootstrap, publicSettings] = await Promise.all([
       adminAuth.getBootstrap(),
-      adminAuth.getPublicSettings(),
+      preload
+        ? (context.readCurrentPublicSettings() ?? publicSettingsDefaults)
+        : adminAuth.getPublicSettings(),
     ]);
     const regional = await loadAdminPreferences(
       bootstrap.status === "ok" ? bootstrap.data : null,

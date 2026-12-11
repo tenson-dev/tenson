@@ -84,6 +84,24 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
     await expect(page.locator("aside").getByText(siteName, { exact: true })).toBeVisible();
     await expect(page).toHaveTitle("系统设置 - " + siteName);
 
+    const publicSettingsRequests: string[] = [];
+    const countPublicSettingsRequest = (request: { url: () => string }) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/public/settings") publicSettingsRequests.push(path);
+    };
+    page.on("request", countPublicSettingsRequest);
+    try {
+      const intent = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/me",
+      );
+      await page.locator("aside").getByRole("link", { name: "系统参数", exact: true }).hover();
+      expect((await intent).ok()).toBe(true);
+      expect(publicSettingsRequests).toEqual([]);
+      await expect(page).toHaveTitle("系统设置 - " + siteName);
+    } finally {
+      page.off("request", countPublicSettingsRequest);
+    }
+
     const desktopViewport = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("banner").getByText(siteName, { exact: true })).toBeVisible();
