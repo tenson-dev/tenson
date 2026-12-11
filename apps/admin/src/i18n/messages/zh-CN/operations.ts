@@ -7,7 +7,6 @@ export default {
   added: "新增",
   addScheduledJob: "新增定时任务",
   after: "变更后 (After)",
-  allScheduledJobs: "全部定时任务",
   apiProcessUptime: "API 进程运行时长",
   arrayBuffers: "缓冲区（ArrayBuffers）",
   auditDescription:
@@ -116,7 +115,6 @@ export default {
   fileSystem: "文件系统",
   filterByDepartment: "按组织部门筛选（含子部门）",
   filterByKeyName: "过滤键名关键字...",
-  filterByScheduledJob: "按定时任务筛选",
   filterKeysInThisNamespace: "按当前命名空间键名过滤",
   freeMemory: "空闲内存",
   group: "分组",

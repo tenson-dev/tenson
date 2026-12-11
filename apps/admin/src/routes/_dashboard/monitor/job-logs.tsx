@@ -12,16 +12,10 @@ import {
   createActionsColumn,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
+  type DataTableFacetedFilterOption,
 } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select";
 import {
   Sheet,
   SheetContent,
@@ -52,11 +46,10 @@ import {
 } from "../../../lib/table-search";
 
 type JobLogItem = ApiComponents["schemas"]["JobLogItem"];
-const ALL_JOBS_SENTINEL = "__all__";
 
 const jobLogsTableSearch = defineTableSearch({
   sortBy: [] as const,
-  columnFilters: ["status", "triggerType"],
+  columnFilters: ["jobId", "status", "triggerType"],
   filters: {
     keyword: stringFilter,
     jobId: positiveIntFilter,
@@ -125,16 +118,15 @@ function JobLogsPage() {
     },
   );
 
-  const jobSelectItems = useMemo(() => {
-    const options: Array<{ value: string; label: string }> = [
-      { value: ALL_JOBS_SENTINEL, label: t("allScheduledJobs") },
-    ];
+  const jobFilterOptions = useMemo(() => {
+    const options: DataTableFacetedFilterOption[] = [];
     const seen = new Set<number>();
     for (const job of jobsDirectoryQuery.data?.items ?? []) {
       seen.add(job.id);
       options.push({
         value: String(job.id),
-        label: `${job.name} (${job.jobGroup})`,
+        label: job.name,
+        group: job.jobGroup,
       });
     }
     if (search.jobId !== undefined && !seen.has(search.jobId)) {
@@ -174,6 +166,7 @@ function JobLogsPage() {
 
   const columns: DataTableColumnDefList<JobLogItem> = [
     {
+      id: "jobId",
       accessorKey: "jobName",
       header: t("scheduledJobs"),
       enableSorting: false,
@@ -306,35 +299,14 @@ function JobLogsPage() {
         filters={
           <>
             {canListJobs ? (
-              <Select
-                items={jobSelectItems}
-                onValueChange={(next) => {
-                  if (!next || next === ALL_JOBS_SENTINEL) {
-                    updateSearch({ jobId: undefined, page: 1 });
-                    return;
-                  }
-                  const parsed = Number.parseInt(next, 10);
-                  if (Number.isInteger(parsed) && parsed > 0) {
-                    updateSearch({ jobId: parsed, page: 1 });
-                  }
-                }}
-                value={search.jobId !== undefined ? String(search.jobId) : ALL_JOBS_SENTINEL}
-              >
-                <SelectTrigger
-                  aria-label={t("filterByScheduledJob")}
-                  className="w-48 text-xs"
-                  size="sm"
-                >
-                  <SelectValue placeholder={t("allScheduledJobs")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {jobSelectItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <DataTableFacetedFilter
+                columnId="jobId"
+                disabled={jobsDirectoryQuery.isPending && jobFilterOptions.length === 0}
+                options={jobFilterOptions}
+                selectionMode="single"
+                showCounts={false}
+                title={t("scheduledJobs")}
+              />
             ) : null}
             <DataTableDictionaryFilter
               code={DICT_CODES.JOB_STATUS}

@@ -7,7 +7,6 @@ export default {
   added: "Added",
   addScheduledJob: "Add scheduled job",
   after: "After",
-  allScheduledJobs: "All scheduled jobs",
   apiProcessUptime: "API process uptime",
   arrayBuffers: "ArrayBuffers",
   auditDescription:
@@ -122,7 +121,6 @@ export default {
   fileSystem: "File system",
   filterByDepartment: "Filter by department (including subdepartments)",
   filterByKeyName: "Filter by key name…",
-  filterByScheduledJob: "Filter by scheduled job",
   filterKeysInThisNamespace: "Filter keys in this namespace",
   freeMemory: "Free memory",
   group: "Group",

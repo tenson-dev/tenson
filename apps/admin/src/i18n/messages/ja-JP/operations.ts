@@ -7,7 +7,6 @@ export default {
   added: "追加",
   addScheduledJob: "スケジュールジョブを追加",
   after: "変更後",
-  allScheduledJobs: "すべてのスケジュールジョブ",
   apiProcessUptime: "API プロセスの稼働時間",
   arrayBuffers: "ArrayBuffers",
   auditDescription:
@@ -120,7 +119,6 @@ export default {
   fileSystem: "ファイルシステム",
   filterByDepartment: "部署で絞り込む（下位部署を含む）",
   filterByKeyName: "キー名で絞り込む…",
-  filterByScheduledJob: "スケジュールジョブで絞り込む",
   filterKeysInThisNamespace: "この名前空間のキーを絞り込む",
   freeMemory: "空きメモリ",
   group: "グループ",

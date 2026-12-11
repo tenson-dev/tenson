@@ -10,10 +10,18 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { RowData } from "@tanstack/react-table";
 import { cn } from "cn";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { Button } from "../../components/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "../../components/command";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -50,6 +58,7 @@ import type { DataTableDensity } from "./types";
 import { DataTableViewColumnList } from "./view-column-list";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 150;
+const FACETED_FILTER_SEARCH_THRESHOLD = 10;
 const SEARCH_HEIGHT_CLASSES = { sm: "h-8", md: "h-9", lg: "h-10" } as const;
 
 export type DataTableToolbarProps = ComponentPropsWithoutRef<"div">;
@@ -278,6 +287,8 @@ export interface DataTableFacetedFilterOption {
   label: string;
   value: string;
   icon?: ReactNode;
+  /** Optional group heading used to organize options into labeled sections. */
+  group?: string;
 }
 
 export interface DataTableFacetedFilterProps {
@@ -305,9 +316,24 @@ export interface DataTableFacetedFilterProps {
    */
   showCounts?: boolean;
   /**
+   * Renders a searchable command popover instead of a dropdown menu.
+   * Defaults to enabling search automatically when there are 10 or more options.
+   */
+  searchable?: boolean;
+  /**
+   * Placeholder text for the search input when searchable mode is active.
+   */
+  searchPlaceholder?: string;
+  /**
    * Custom class name for the trigger button.
    */
   className?: string;
+}
+
+function groupFacetedOptions(options: readonly DataTableFacetedFilterOption[]) {
+  const groups = Map.groupBy(options, (option) => option.group?.trim() || undefined);
+  const hasGroups = groups.size > 1 || (groups.size === 1 && !groups.has(undefined));
+  return { entries: [...groups.entries()], hasGroups };
 }
 
 export const DataTableFacetedFilter = ({
@@ -315,11 +341,14 @@ export const DataTableFacetedFilter = ({
   columnId,
   disabled,
   options,
+  searchable,
+  searchPlaceholder,
   selectionMode = "multiple",
   showCounts = true,
   title,
 }: DataTableFacetedFilterProps) => {
   const { labels, table } = useDataTable();
+  const [open, setOpen] = useState(false);
   const column = table.getColumn(columnId);
 
   if (!column) {
@@ -336,6 +365,8 @@ export const DataTableFacetedFilter = ({
   const selectedLabel = singleSelection
     ? (options.find((option) => option.value === selectedValue)?.label ?? selectedValue)
     : selectedValues.size || undefined;
+  const { entries: groupedOptions, hasGroups } = groupFacetedOptions(options);
+  const useSearchPopover = searchable ?? options.length >= FACETED_FILTER_SEARCH_THRESHOLD;
 
   const toggleOption = (optionValue: string, checked: boolean) => {
     const next = new Set(selectedValues);
@@ -348,7 +379,111 @@ export const DataTableFacetedFilter = ({
     column.setFilterValue(nextArray.length > 0 ? nextArray : undefined);
   };
 
-  const items = options.map((option) => {
+  const triggerButton = (
+    <Button
+      className={cn("border-dashed", className)}
+      data-slot="data-table-faceted-filter"
+      disabled={disabled}
+      size="sm"
+      variant="outline"
+    />
+  );
+
+  const triggerContent = (
+    <>
+      <HugeiconsIcon
+        aria-hidden
+        icon={FilterIcon}
+        strokeWidth={2}
+        className="size-3.5 text-muted-foreground"
+      />
+      <span>{title}</span>
+      {selectedLabel ? (
+        <span className="ml-0.5 max-w-40 truncate rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-medium text-secondary-foreground tabular-nums">
+          {selectedLabel}
+        </span>
+      ) : null}
+    </>
+  );
+
+  if (useSearchPopover) {
+    const renderCommandItem = (option: DataTableFacetedFilterOption) => {
+      const count = facets?.get(option.value);
+      const isSelected = singleSelection
+        ? selectedValue === option.value
+        : selectedValues.has(option.value);
+
+      return (
+        <CommandItem
+          data-checked={isSelected ? "true" : undefined}
+          key={option.value}
+          keywords={option.group ? [option.group] : undefined}
+          label={option.label}
+          onSelect={() => {
+            if (singleSelection) {
+              column.setFilterValue(option.value);
+              setOpen(false);
+            } else {
+              toggleOption(option.value, !isSelected);
+            }
+          }}
+          value={option.value}
+        >
+          {option.icon}
+          <span className="flex-1 truncate">{option.label}</span>
+          {count !== undefined ? (
+            <span className="pl-2 text-xs text-muted-foreground tabular-nums">{count}</span>
+          ) : null}
+        </CommandItem>
+      );
+    };
+
+    return (
+      <Popover onOpenChange={setOpen} open={open}>
+        <PopoverTrigger render={triggerButton}>{triggerContent}</PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="w-64 max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden p-0"
+          sideOffset={4}
+        >
+          <PopoverTitle className="sr-only">{title}</PopoverTitle>
+          <Command className="rounded-none bg-transparent">
+            <CommandInput placeholder={searchPlaceholder ?? title} />
+            <CommandList>
+              {hasGroups ? (
+                groupedOptions.map(([groupName, groupItems]) => (
+                  <CommandGroup heading={groupName} key={groupName ?? "__ungrouped__"}>
+                    {groupItems.map(renderCommandItem)}
+                  </CommandGroup>
+                ))
+              ) : (
+                <CommandGroup>{options.map(renderCommandItem)}</CommandGroup>
+              )}
+            </CommandList>
+            <CommandEmpty>{labels.emptyTitle}</CommandEmpty>
+          </Command>
+          {selectedLabel ? (
+            <div className="border-t border-border/50 p-1">
+              <Button
+                className="w-full justify-start px-2.5 text-xs font-medium text-muted-foreground"
+                onClick={() => {
+                  column.setFilterValue(undefined);
+                  setOpen(false);
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                <HugeiconsIcon aria-hidden className="size-3.5" icon={ReloadIcon} strokeWidth={2} />
+                {labels.clearFilters}
+              </Button>
+            </div>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
+  const renderDropdownItem = (option: DataTableFacetedFilterOption) => {
     const count = facets?.get(option.value);
     const label = (
       <>
@@ -379,48 +514,55 @@ export const DataTableFacetedFilter = ({
         {label}
       </DropdownMenuCheckboxItem>
     );
-  });
+  };
+
+  const dropdownGroups = singleSelection ? (
+    hasGroups ? (
+      groupedOptions.map(([groupName, groupItems], index) => (
+        <Fragment key={groupName ?? "__ungrouped__"}>
+          {index > 0 ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuRadioGroup
+            name={groupName ?? "__ungrouped__"}
+            onValueChange={(value) => column.setFilterValue(value)}
+            value={selectedValue ?? null}
+          >
+            {groupName ? <DropdownMenuLabel>{groupName}</DropdownMenuLabel> : null}
+            {groupItems.map(renderDropdownItem)}
+          </DropdownMenuRadioGroup>
+        </Fragment>
+      ))
+    ) : (
+      <DropdownMenuRadioGroup
+        name={columnId}
+        onValueChange={(value) => column.setFilterValue(value)}
+        value={selectedValue ?? null}
+      >
+        <DropdownMenuLabel>{title}</DropdownMenuLabel>
+        {options.map(renderDropdownItem)}
+      </DropdownMenuRadioGroup>
+    )
+  ) : hasGroups ? (
+    groupedOptions.map(([groupName, groupItems], index) => (
+      <Fragment key={groupName ?? "__ungrouped__"}>
+        {index > 0 ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuGroup>
+          {groupName ? <DropdownMenuLabel>{groupName}</DropdownMenuLabel> : null}
+          {groupItems.map(renderDropdownItem)}
+        </DropdownMenuGroup>
+      </Fragment>
+    ))
+  ) : (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{title}</DropdownMenuLabel>
+      {options.map(renderDropdownItem)}
+    </DropdownMenuGroup>
+  );
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            className={cn("border-dashed", className)}
-            data-slot="data-table-faceted-filter"
-            disabled={disabled}
-            size="sm"
-            variant="outline"
-          />
-        }
-      >
-        <HugeiconsIcon
-          aria-hidden
-          icon={FilterIcon}
-          strokeWidth={2}
-          className="size-3.5 text-muted-foreground"
-        />
-        <span>{title}</span>
-        {selectedLabel ? (
-          <span className="ml-0.5 rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] leading-none font-medium text-secondary-foreground tabular-nums">
-            {selectedLabel}
-          </span>
-        ) : null}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{title}</DropdownMenuLabel>
-          {singleSelection ? (
-            <DropdownMenuRadioGroup
-              onValueChange={(value) => column.setFilterValue(value)}
-              value={selectedValue ?? ""}
-            >
-              {items}
-            </DropdownMenuRadioGroup>
-          ) : (
-            items
-          )}
-        </DropdownMenuGroup>
+      <DropdownMenuTrigger render={triggerButton}>{triggerContent}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto max-w-72 min-w-48">
+        {dropdownGroups}
         {selectedLabel ? (
           <>
             <DropdownMenuSeparator />
