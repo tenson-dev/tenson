@@ -61,6 +61,7 @@ export function LogDateRangeFilter({ startAt, endAt, onChange }: LogDateRangeFil
       open={openedAt !== null}
       presets={presets}
       size="sm"
+      timeZone={timezone}
       value={value}
     />
   );
