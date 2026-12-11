@@ -28,6 +28,7 @@ export type ConfigValue = z.infer<typeof configValueSchema>;
 
 export const EXPORT_RETENTION_RANGE = { min: 1, max: 365 } as const;
 const CONFIG_CACHE_TTL_SECONDS = 3600;
+const MISSING_MANAGED_CONFIG = "missing" as const;
 
 const exportRetention = {
   key: EXPORT_RETENTION_CONFIG_KEY,
@@ -84,13 +85,14 @@ export function configCacheKey(key: string): string {
 }
 
 export function createConfigValues(db: Database, redis: Redis) {
-  const cache = createRedisJsonCache<ConfigValue | null>({
+  const cache = createRedisJsonCache<ConfigValue | typeof MISSING_MANAGED_CONFIG | null>({
     redis,
     prefix: REDIS_KEY_PREFIXES.config,
     defaultTtlSeconds: CONFIG_CACHE_TTL_SECONDS,
     generationKey: CONFIG_CACHE_GENERATION_KEY,
     normalizeId: (key) => key.trim(),
-    isValid(value, expectedKey): value is ConfigValue {
+    isValid(value, expectedKey): value is ConfigValue | typeof MISSING_MANAGED_CONFIG {
+      if (value === MISSING_MANAGED_CONFIG) return systemSettings.get(expectedKey) !== undefined;
       const parsed = configValueSchema.safeParse(value);
       return parsed.success && parsed.data.configKey === expectedKey;
     },
@@ -120,10 +122,16 @@ export function createConfigValues(db: Database, redis: Redis) {
   }
 
   async function getByKey(key: string): Promise<ConfigValue | null> {
-    return cache.getOrLoad(key, async (normalizedKey) => {
+    const cached = await cache.getOrLoad(key, async (normalizedKey) => {
       const value = await queryValue(normalizedKey);
-      return { value, cache: value !== null };
+      if (value) return { value };
+      // Unconfigured System Settings are routinely read on API requests. The registry bounds
+      // these cache entries, and creating an override invalidates the cached absence.
+      return systemSettings.get(normalizedKey)
+        ? { value: MISSING_MANAGED_CONFIG }
+        : { value: null, cache: false };
     });
+    return cached === MISSING_MANAGED_CONFIG ? null : cached;
   }
 
   async function resolveRetention(

@@ -123,9 +123,13 @@ function buildForwardedHeaders(
   const { localeCookie, timezoneCookie } = readPreferenceCookies(cookie);
   const browserLanguage = readHeader("accept-language");
   const explicitTimezone = readHeader("x-timezone");
+  const cookieTimezone = readTimeZoneCookie(timezoneCookie);
+  // Forward device observations as Cookie values so a saved fixed Time Zone can take priority.
   const timezone = isTimeZone(explicitTimezone)
     ? explicitTimezone
-    : readTimeZoneCookie(timezoneCookie)?.timezone;
+    : cookieTimezone?.followsBrowser
+      ? undefined
+      : cookieTimezone?.timezone;
   if (isLocale(localeCookie)) headers.set("accept-language", localeCookie);
   // Separate the browser's negotiation from an explicit Locale so the API can prefer the User's saved Locale.
   if (browserLanguage) headers.set("x-browser-accept-language", browserLanguage);

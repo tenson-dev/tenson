@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { generalSettings } from "./general";
 import { defineSettingsRegistry } from "./registry";
 
-export { siteNameSetting } from "./general";
+export { defaultLocaleSetting, defaultTimezoneSetting, siteNameSetting } from "./general";
 export {
   defineSetting,
   defineSettingGroup,

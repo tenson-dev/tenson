@@ -2,7 +2,6 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { createCookieStorage } from "@ui-sdk/core";
 import {
-  DEFAULT_TIMEZONE,
   formatTimeZoneCookie,
   isTimeZone,
   LOCALE_COOKIE,
@@ -10,9 +9,11 @@ import {
   type RegionalPreferences,
   type RegionalPreferenceSources,
   readTimeZoneCookie,
+  resolveFixedTimeZone,
   resolveRegionalPreferences,
   TIMEZONE_COOKIE,
 } from "@workspace/shared/i18n";
+import type { PublicSettings } from "@workspace/shared/settings";
 
 import type { AdminBootstrap } from "../lib/auth-bootstrap";
 import { type AdminMessages, loadAdminMessages } from "./messages";
@@ -34,21 +35,15 @@ export function readPreferenceCookies(cookie?: string | null) {
   };
 }
 
-function validDefaultTimeZone(value?: string): string {
-  return isTimeZone(value) ? value : DEFAULT_TIMEZONE;
-}
-
 const getPreferenceSources = createIsomorphicFn()
   .server(() => ({
     ...readPreferenceCookies(getRequestHeader("cookie")),
     browserAcceptLanguage: getRequestHeader("accept-language"),
     timezoneHeader: getRequestHeader("x-timezone"),
-    defaultTimezone: validDefaultTimeZone(process.env.APP_DEFAULT_TIMEZONE),
   }))
   .client(() => ({
     ...readPreferenceCookies(),
     browserAcceptLanguage: navigator.languages.join(","),
-    defaultTimezone: validDefaultTimeZone(document.documentElement.dataset.defaultTimezone),
   }));
 
 type AdminPreferenceSources = RegionalPreferenceSources & { defaultTimezone: string };
@@ -58,14 +53,10 @@ export function resolveAdminPreferences(
   user: PreferenceUser | null,
 ) {
   const impersonating = Boolean(user?.impersonatedBy);
-  const cookieTimezone = readTimeZoneCookie(sources.timezoneCookie);
-  const timezonePreference = cookieTimezone
-    ? cookieTimezone.followsBrowser
-      ? null
-      : cookieTimezone.timezone
-    : impersonating
-      ? null
-      : (user?.timezone ?? null);
+  const timezonePreference = resolveFixedTimeZone(
+    readTimeZoneCookie(sources.timezoneCookie),
+    impersonating ? null : user?.timezone,
+  );
 
   return {
     ...resolveRegionalPreferences({ ...sources, user, impersonating }),
@@ -76,8 +67,14 @@ export function resolveAdminPreferences(
   };
 }
 
-export async function loadAdminPreferences(user: PreferenceUser | null): Promise<AdminPreferences> {
-  const preferences = resolveAdminPreferences(getPreferenceSources(), user);
+export async function loadAdminPreferences(
+  user: PreferenceUser | null,
+  { defaultLocale, defaultTimezone }: Pick<PublicSettings, "defaultLocale" | "defaultTimezone">,
+): Promise<AdminPreferences> {
+  const preferences = resolveAdminPreferences(
+    { ...getPreferenceSources(), defaultLocale, defaultTimezone },
+    user,
+  );
   return { ...preferences, messages: await loadAdminMessages(preferences.locale) };
 }
 

@@ -1,6 +1,5 @@
 import {
-  DEFAULT_LOCALE,
-  DEFAULT_TIMEZONE,
+  DEFAULT_REGIONAL_PREFERENCES,
   type Locale,
   LOCALE_COOKIE,
   type RegionalPreferences,
@@ -8,6 +7,7 @@ import {
   type StoredRegionalPreferences,
   TIMEZONE_COOKIE,
 } from "@workspace/shared/i18n";
+import { defaultLocaleSetting, defaultTimezoneSetting } from "@workspace/shared/settings";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
@@ -16,6 +16,7 @@ import { createFormatter, createTranslator } from "use-intl/core";
 import en from "../i18n/messages/en-US";
 import ja from "../i18n/messages/ja-JP";
 import zh from "../i18n/messages/zh-CN";
+import type { SettingsReader } from "../modules/settings/reader";
 import type { AppBindings } from "./openapi";
 
 const messages = { "zh-CN": zh, "en-US": en, "ja-JP": ja };
@@ -29,17 +30,30 @@ export function createApiFormatter({ locale, timezone }: RegionalPreferences) {
 }
 
 export function getRequestPreferences(c: Context<AppBindings>): RegionalPreferences {
-  return c.get("preferences") ?? { locale: DEFAULT_LOCALE, timezone: DEFAULT_TIMEZONE };
+  return c.get("preferences") ?? DEFAULT_REGIONAL_PREFERENCES;
+}
+
+export async function getSystemRegionalPreferences(
+  settings: Pick<SettingsReader, "get">,
+): Promise<RegionalPreferences> {
+  const [locale, timezone] = await Promise.all([
+    settings.get(defaultLocaleSetting),
+    settings.get(defaultTimezoneSetting),
+  ]);
+  return { locale, timezone };
 }
 
 export function applyRequestPreferences(
   c: Context<AppBindings>,
   {
-    defaultTimezone = c.get("defaultTimezone"),
     user,
     impersonating = false,
-  }: { defaultTimezone?: string; user?: StoredRegionalPreferences; impersonating?: boolean } = {},
+  }: {
+    user?: StoredRegionalPreferences;
+    impersonating?: boolean;
+  } = {},
 ) {
+  const defaults = c.get("defaultPreferences");
   const preferences = resolveRegionalPreferences({
     acceptLanguage: c.req.header("accept-language"),
     timezoneHeader: c.req.header("x-timezone"),
@@ -48,15 +62,16 @@ export function applyRequestPreferences(
     user,
     impersonating,
     browserAcceptLanguage: c.req.header("x-browser-accept-language"),
-    defaultTimezone,
+    defaultLocale: defaults?.locale,
+    defaultTimezone: defaults?.timezone,
   });
   c.set("preferences", preferences);
   c.header("Content-Language", preferences.locale);
 }
 
-export function createRequestPreferencesMiddleware(defaultTimezone = DEFAULT_TIMEZONE) {
+export function createRequestPreferencesMiddleware(settings: SettingsReader) {
   return createMiddleware<AppBindings>(async (c, next) => {
-    c.set("defaultTimezone", defaultTimezone);
+    c.set("defaultPreferences", await getSystemRegionalPreferences(settings));
     c.header("Vary", "Accept-Language, X-Timezone, Cookie, X-Browser-Accept-Language", {
       append: true,
     });

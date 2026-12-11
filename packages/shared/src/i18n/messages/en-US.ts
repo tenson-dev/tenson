@@ -106,6 +106,21 @@ export default {
   settings: {
     groups: { general: "General" },
     fields: {
+      defaultLocale: {
+        label: "Default language",
+        description:
+          "Used when neither a personal preference nor a supported browser language is available. Background job alerts also use this language.",
+        options: {
+          "zh-CN": "Simplified Chinese",
+          "en-US": "English (United States)",
+          "ja-JP": "Japanese",
+        },
+      },
+      defaultTimezone: {
+        label: "Default time zone",
+        description:
+          "Used on the first visit without a time zone preference and for times in background job alerts. Search by IANA time zone name.",
+      },
       siteName: {
         label: "Site name",
         description:

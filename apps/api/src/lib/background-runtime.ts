@@ -79,6 +79,7 @@ export interface CreateBackgroundRuntimeDeps {
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
   const configValues = createConfigValues(deps.db, deps.redis);
+  const settings = createSettingsReader(configValues);
   const fileStorage = createFileStorageService({ db: deps.db, storage: objectStorage });
   const eventHub = createRealtimeEventHub({ redis: deps.redis });
   const queueRegistry = createQueueRegistry();
@@ -89,6 +90,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     objectStorage,
     fileStorage,
     configReader: configValues,
+    settings,
     queueRegistry,
     jobHandlerRegistry: deps.jobHandlerRegistry,
   });
@@ -112,7 +114,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     objectStorage,
     fileStorage,
     configValues,
-    settings: createSettingsReader(configValues),
+    settings,
     eventHub,
     jobsModule,
     exportsModule,
@@ -121,7 +123,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       options?: StartBackgroundWorkersOptions,
     ): Promise<StartedBackgroundWorkers> {
       const logPrefix = options?.logPrefix ?? "[worker]";
-      const scheduledJobsWorker = await reconcileAndStartWorker(jobsModule, env, { logPrefix });
+      const scheduledJobsWorker = await reconcileAndStartWorker(jobsModule, env, settings, {
+        logPrefix,
+      });
 
       const shouldStartExports = options?.enableExports ?? fileStorage.isConfigured;
       let exportJobsWorker: ExportJobsWorkerHandle | null = null;

@@ -32,7 +32,10 @@ export const Route = createRootRoute({
       adminAuth.getBootstrap(),
       adminAuth.getPublicSettings(),
     ]);
-    const regional = await loadAdminPreferences(bootstrap.status === "ok" ? bootstrap.data : null);
+    const regional = await loadAdminPreferences(
+      bootstrap.status === "ok" ? bootstrap.data : null,
+      publicSettings,
+    );
     return { bootstrap, publicSettings, regional };
   },
   loader: loadColorScheme,

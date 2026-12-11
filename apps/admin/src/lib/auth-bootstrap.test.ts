@@ -105,7 +105,7 @@ describe("Admin auth bootstrap & protected route guards", () => {
     }
     expect(forwarded.get("accept-language")).toBe("ja-JP");
     expect(forwarded.get("x-browser-accept-language")).toBe("en-US,fr;q=0.5");
-    expect(forwarded.get("x-timezone")).toBe("Asia/Tokyo");
+    expect(forwarded.has("x-timezone")).toBe(false);
     expect(forwarded.has("x-ignored")).toBe(false);
     expect(responseHeaders.getSetCookie()).toEqual([
       "admin-theme=light; Path=/",
@@ -272,7 +272,12 @@ describe("Admin auth bootstrap & protected route guards", () => {
     });
   });
   it("loads public System Settings through the SSR client without a Session Cookie", async () => {
-    const settings = { ...publicSettingsDefaults, siteName: "North Star" };
+    const settings = {
+      ...publicSettingsDefaults,
+      siteName: "North Star",
+      defaultLocale: "ja-JP",
+      defaultTimezone: "Europe/Paris",
+    };
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
       const request = new Request(input);
       expect(request.url).toBe("http://api.internal:3001/api/public/settings");

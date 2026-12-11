@@ -12,6 +12,7 @@ import type { MailAlertEnv } from "../env";
 import type { JobsModule } from "../modules/jobs";
 import { createJobFailureAlertHandlerFromEnv } from "../modules/jobs/alerts";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
+import type { SettingsReader } from "../modules/settings/reader";
 import { createSlowQueryHandler, logger } from "./observability";
 import { createRedisClient } from "./redis";
 
@@ -72,6 +73,7 @@ export function createBackingStores(config: {
 export async function reconcileAndStartWorker(
   jobsModule: JobsModule,
   env: MailAlertEnv,
+  settings: SettingsReader,
   options?: { logPrefix?: string },
 ): Promise<ScheduledJobsWorkerHandle> {
   const logPrefix = options?.logPrefix ?? "[jobs]";
@@ -93,8 +95,7 @@ export async function reconcileAndStartWorker(
   }
 
   const workerHandle = jobsModule.startWorker({
-    locale: env.APP_DEFAULT_LOCALE,
-    onFinalFailure: createJobFailureAlertHandlerFromEnv(env),
+    onFinalFailure: createJobFailureAlertHandlerFromEnv(env, settings),
   });
   await workerHandle.waitUntilReady();
   return workerHandle;

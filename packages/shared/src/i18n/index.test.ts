@@ -27,7 +27,7 @@ describe("Locale and Time Zone resolution", () => {
     expect(isTimeZone(value)).toBe(false);
   });
 
-  it("resolves headers, cookies, User preferences, and browser/deployment defaults in order", () => {
+  it("resolves headers, cookies, User preferences, and browser/System Setting defaults in order", () => {
     const sources = {
       acceptLanguage: "en-CA",
       timezoneHeader: "UTC",
@@ -35,6 +35,7 @@ describe("Locale and Time Zone resolution", () => {
       timezoneCookie: "Asia/Tokyo",
       user: { locale: "ja-JP", timezone: "America/New_York" },
       browserAcceptLanguage: "en-US",
+      defaultLocale: "ja-JP",
       defaultTimezone: "Asia/Singapore",
     } as const;
     expect(resolveRegionalPreferences(sources)).toEqual({ locale: "en-US", timezone: "UTC" });
@@ -54,5 +55,24 @@ describe("Locale and Time Zone resolution", () => {
       locale: "en-US",
       timezone: "Asia/Singapore",
     });
+    expect(
+      resolveRegionalPreferences({
+        ...noCookies,
+        impersonating: true,
+        browserAcceptLanguage: "fr",
+      }),
+    ).toEqual({ locale: "ja-JP", timezone: "Asia/Singapore" });
+  });
+
+  it("prefers a saved fixed Time Zone to a device observation from an anonymous visit", () => {
+    const sources = {
+      timezoneCookie: "browser:Europe/Paris",
+      user: { locale: null, timezone: "Asia/Tokyo" },
+      defaultTimezone: "UTC",
+    };
+    expect(resolveRegionalPreferences(sources).timezone).toBe("Asia/Tokyo");
+    expect(resolveRegionalPreferences({ ...sources, impersonating: true }).timezone).toBe(
+      "Europe/Paris",
+    );
   });
 });

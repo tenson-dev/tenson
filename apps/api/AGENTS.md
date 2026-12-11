@@ -26,7 +26,7 @@
 - 使用 `getRequestPreferences(c)` 读取有效 **Locale** 与 **Time Zone**，并通过 `createApiTranslator` / `createApiFormatter` 在当前请求或任务中生成文案。服务端词条置于 `src/i18n/messages/<Locale>/`，三个语种同步注册。
 - `DomainError` 使用结构化词条键与参数，静态 Zod Schema 使用 `validationMessage` 标注业务校验。由统一错误处理器与 OpenAPI `defaultHook` 根据有效 **Locale** 翻译，保持粗粒度 `ErrorCode`。
 - **Entity Translation** 统一经 `modules/translations/service.ts` 操作。在实体写入或删除的同一事务中更新译文，提交后再失效字典缓存。按编码缓存全部语种，响应中再按请求语种投影。
-- 同步 Excel 使用请求偏好，异步 **Export Job** 入队时固化偏好，手动 **Scheduled Job** 入队时保存请求的 **Locale**。无请求上下文的任务告警使用部署默认 `APP_DEFAULT_LOCALE` 和 `APP_DEFAULT_TIMEZONE`，**Scheduled Job** 的 Cron 调度固定为 UTC。
+- 同步 Excel 使用请求偏好，异步 **Export Job** 入队时固化偏好，手动 **Scheduled Job** 入队时保存请求的 **Locale**。无请求上下文的任务和告警通过 `SettingsReader` 读取全局默认 **Locale** 与 **Time Zone**，**Scheduled Job** 的 Cron 调度固定为 UTC。
 
 ## Redis 命名空间与提交后失效
 

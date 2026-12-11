@@ -30,7 +30,6 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   sseHeartbeatMs?: number;
-  defaultTimezone?: string;
   logger?: Logger;
 }
 
@@ -110,7 +109,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   app.use("*", requestId());
   app.use("*", httpInstrumentationMiddleware());
   app.use("*", requestLoggerMiddleware({ logger: deps.logger }));
-  app.use("/api/*", createRequestPreferencesMiddleware(deps.defaultTimezone));
+  app.use("/api/*", except("/api/health", createRequestPreferencesMiddleware(runtime.settings)));
 
   app.use("*", async (c, next) => {
     c.set("clientIp", extractClientIp(c.req.raw.headers, trustedProxies, tryGetRemoteAddress(c)));

@@ -47,8 +47,6 @@ services:
       API_PORT: "3001"
       APP_URL: ${APP_URL:-https://admin.example.com}
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
-      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-zh-CN}
-      APP_DEFAULT_TIMEZONE: ${APP_DEFAULT_TIMEZONE:-Asia/Shanghai}
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-change_me}@postgres:5432/${POSTGRES_DB:-tanstack_admin}}
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:-change_me}@redis:6379/0}
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required in production}
@@ -116,7 +114,6 @@ services:
       PORT: "3000"
       HOST: "0.0.0.0"
       API_INTERNAL_URL: http://api:3001
-      APP_DEFAULT_TIMEZONE: ${APP_DEFAULT_TIMEZONE:-Asia/Shanghai}
     healthcheck:
       test:
         [

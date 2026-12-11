@@ -6513,6 +6513,9 @@ export interface components {
         };
         PublicSettings: {
             siteName: string;
+            /** @enum {string} */
+            defaultLocale: "zh-CN" | "en-US" | "ja-JP";
+            defaultTimezone: string;
         };
         SystemSettingGroup: {
             id: string;

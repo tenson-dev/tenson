@@ -3,12 +3,6 @@ import {
   type FieldCryptoKeyRing,
   parseLegacyEncryptionKeys,
 } from "@workspace/db";
-import {
-  DEFAULT_LOCALE,
-  DEFAULT_TIMEZONE,
-  isTimeZone,
-  SUPPORTED_LOCALES,
-} from "@workspace/shared/i18n";
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
@@ -57,14 +51,6 @@ const databaseEnvFields = {
   DATABASE_URL: z.url(),
 };
 const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
-
-const preferencesEnvFields = {
-  APP_DEFAULT_LOCALE: z.enum(SUPPORTED_LOCALES).default(DEFAULT_LOCALE),
-  APP_DEFAULT_TIMEZONE: z
-    .string()
-    .refine(isTimeZone, "APP_DEFAULT_TIMEZONE must be an IANA Time Zone")
-    .default(DEFAULT_TIMEZONE),
-};
 
 const mailEnvFields = {
   MAIL_PROVIDER: z.preprocess(
@@ -293,7 +279,6 @@ export const workerEnvSchema = z
       z.string().trim().min(1).default("tanstack-admin-worker"),
     ),
     ...mailEnvFields,
-    ...preferencesEnvFields,
     ...optionalWorkerCryptoEnvFields,
     ...optionalWorkerStorageEnvFields,
   })
@@ -349,8 +334,7 @@ export type MailEnv = Pick<
   | "SMTP_PASS"
 >;
 
-export type MailAlertEnv = MailEnv &
-  Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO" | "APP_DEFAULT_LOCALE" | "APP_DEFAULT_TIMEZONE">;
+export type MailAlertEnv = MailEnv & Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO">;
 
 function validateAuthSecret(
   data: { NODE_ENV: "development" | "test" | "production"; AUTH_SECRET: string },
@@ -394,7 +378,6 @@ export const envSchema = z
     ...baseEnvFields,
     ...observabilityEnvFields,
     ...apiHttpEnvFields,
-    ...preferencesEnvFields,
     ...authCoreEnvFields,
     ...cryptoEnvFields,
     ...storageEnvFields,

@@ -32,6 +32,15 @@ export default {
   settings: {
     groups: { general: "基础设置" },
     fields: {
+      defaultLocale: {
+        label: "全局默认语言",
+        description: "当个人偏好和浏览器语言均未匹配时使用。后台任务告警也使用此语言。",
+        options: { "zh-CN": "简体中文", "en-US": "英语（美国）", "ja-JP": "日语" },
+      },
+      defaultTimezone: {
+        label: "全局默认时区",
+        description: "用于尚无时区偏好的首屏，以及后台任务告警中显示的时间。可搜索 IANA 时区名称。",
+      },
       siteName: {
         label: "站点名称",
         description: "在登录页面、后台导航、浏览器标题及密码重置邮件中显示，长度为 1–60 个字符。",
