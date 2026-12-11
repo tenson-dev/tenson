@@ -42,7 +42,9 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/dictionaries/{typeId}/items"],
     DICT_LOOKUP_QUERY_KEY,
   ],
+  // System Settings and System Configs write the same overrides.
   configs: [
+    ["get", "/api/settings"],
     ["get", "/api/configs"],
     ["get", "/api/configs/by-key/{key}"],
   ],

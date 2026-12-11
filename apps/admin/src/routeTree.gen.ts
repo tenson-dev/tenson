@@ -30,6 +30,7 @@ import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashbo
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
 import { Route as DashboardSystemNoticesRouteImport } from './routes/_dashboard/system/notices'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
+import { Route as DashboardSystemSettingsRouteImport } from './routes/_dashboard/system/settings'
 import { Route as DashboardSystemUsersRouteImport } from './routes/_dashboard/system/users'
 
 const AuthRouteRoute = AuthRouteRouteImport.update({
@@ -137,6 +138,11 @@ const DashboardSystemRolesRoute = DashboardSystemRolesRouteImport.update({
   path: '/system/roles',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardSystemSettingsRoute = DashboardSystemSettingsRouteImport.update({
+  id: '/system/settings',
+  path: '/system/settings',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSystemUsersRoute = DashboardSystemUsersRouteImport.update({
   id: '/system/users',
   path: '/system/users',
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
+  '/system/settings': typeof DashboardSystemSettingsRoute
   '/system/users': typeof DashboardSystemUsersRoute
 }
 export interface FileRoutesByTo {
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
+  '/system/settings': typeof DashboardSystemSettingsRoute
   '/system/users': typeof DashboardSystemUsersRoute
 }
 export interface FileRoutesById {
@@ -210,6 +218,7 @@ export interface FileRoutesById {
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
   '/_dashboard/system/notices': typeof DashboardSystemNoticesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
+  '/_dashboard/system/settings': typeof DashboardSystemSettingsRoute
   '/_dashboard/system/users': typeof DashboardSystemUsersRoute
 }
 export interface FileRouteTypes {
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/system/dictionaries'
     | '/system/notices'
     | '/system/roles'
+    | '/system/settings'
     | '/system/users'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -256,6 +266,7 @@ export interface FileRouteTypes {
     | '/system/dictionaries'
     | '/system/notices'
     | '/system/roles'
+    | '/system/settings'
     | '/system/users'
   id:
     | '__root__'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/_dashboard/system/dictionaries'
     | '/_dashboard/system/notices'
     | '/_dashboard/system/roles'
+    | '/_dashboard/system/settings'
     | '/_dashboard/system/users'
   fileRoutesById: FileRoutesById
 }
@@ -437,6 +449,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemRolesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/settings': {
+      id: '/_dashboard/system/settings'
+      path: '/system/settings'
+      fullPath: '/system/settings'
+      preLoaderRoute: typeof DashboardSystemSettingsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/users': {
       id: '/_dashboard/system/users'
       path: '/system/users'
@@ -480,6 +499,7 @@ interface DashboardRouteRouteChildren {
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
   DashboardSystemNoticesRoute: typeof DashboardSystemNoticesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
+  DashboardSystemSettingsRoute: typeof DashboardSystemSettingsRoute
   DashboardSystemUsersRoute: typeof DashboardSystemUsersRoute
 }
 
@@ -500,6 +520,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
   DashboardSystemNoticesRoute: DashboardSystemNoticesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
+  DashboardSystemSettingsRoute: DashboardSystemSettingsRoute,
   DashboardSystemUsersRoute: DashboardSystemUsersRoute,
 }
 

@@ -27,7 +27,7 @@ import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { AdminPage } from "../../../components/server-data-table";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_dashboard/monitor/cache")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_CACHE_LIST),
   component: CacheMonitorPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.cacheMonitoring") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.cacheMonitoring") }],
   }),
 });
 

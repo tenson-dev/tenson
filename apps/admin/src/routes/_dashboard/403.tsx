@@ -2,11 +2,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { buttonVariants } from "@workspace/ui/components/button";
 import { useTranslations } from "use-intl";
 
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/403")({
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("shell.forbiddenTitle") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "shell.forbiddenTitle") }],
   }),
   component: ForbiddenPage,
 });

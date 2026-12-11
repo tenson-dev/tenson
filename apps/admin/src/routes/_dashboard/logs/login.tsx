@@ -14,7 +14,7 @@ import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { LoginLogDetailSheet } from "../../../components/logs/login-log-detail-sheet";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/_dashboard/logs/login")({
   beforeLoad: requirePermission(PERMISSIONS.LOG_LOGIN_LIST),
   component: LoginLogsPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.loginLogs") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.loginLogs") }],
   }),
 });
 

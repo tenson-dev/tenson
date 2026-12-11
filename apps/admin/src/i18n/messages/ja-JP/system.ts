@@ -1,4 +1,19 @@
 export default {
+  settings: {
+    title: "システム設定",
+    description: "サイトと各機能の共通設定を管理します。",
+    groups: "設定グループ",
+    loading: "システム設定を読み込み中…",
+    loadFailed: "システム設定を読み込めませんでした。もう一度お試しください。",
+    saveFailed: "システム設定を保存できませんでした。もう一度お試しください。",
+    saved: "システム設定を保存しました",
+    saving: "保存中…",
+    source: { default: "既定値", config: "変更済み", invalid: "設定エラー" },
+    invalidHelp: "有効な値を入力して設定を修正してください。",
+    invalidValue: "現在の無効な値",
+    sensitiveConfigured: "設定済みです。空欄のままにすると現在の値を保持します。",
+    sensitiveEmpty: "新しい値を入力",
+  },
   common: {
     save: "保存",
     saveChanges: "変更を保存",

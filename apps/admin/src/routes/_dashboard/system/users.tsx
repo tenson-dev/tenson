@@ -29,7 +29,7 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -71,7 +71,7 @@ export const Route = createFileRoute("/_dashboard/system/users")({
   validateSearch: usersTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_USER_LIST),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("system.users.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "system.users.title") }],
   }),
   component: UsersPage,
 });

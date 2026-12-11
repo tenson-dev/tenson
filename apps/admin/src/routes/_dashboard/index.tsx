@@ -6,7 +6,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { useTranslations } from "use-intl";
 
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { $api } from "../../lib/api";
 import { useAuthz } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
@@ -15,7 +15,7 @@ type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 
 export const Route = createFileRoute("/_dashboard/")({
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("shell.dashboard") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "shell.dashboard") }],
   }),
   component: DashboardHomePage,
 });

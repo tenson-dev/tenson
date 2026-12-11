@@ -1,5 +1,4 @@
 export default {
-  appTitle: "TanStack Admin 管理后台",
   notFound: "您访问的后台页面不存在。",
   language: "语言",
   timezone: "时区",

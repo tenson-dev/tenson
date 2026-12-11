@@ -55,6 +55,7 @@ export default {
   kwUsers: "user, ban, reset password",
   kwDictionaries: "dictionary, dict, label, enum",
   kwConfigs: "config, settings, global settings",
+  kwSettings: "system settings, site name, defaults",
   kwNotices: "notice, announcement, rich text",
   kwAudit: "audit, log, change, diff",
   kwLogin: "login, log, authentication",

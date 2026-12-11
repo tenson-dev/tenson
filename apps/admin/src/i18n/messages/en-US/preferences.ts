@@ -1,5 +1,4 @@
 export default {
-  appTitle: "TanStack Admin",
   notFound: "The page you requested does not exist.",
   language: "Language",
   timezone: "Time zone",

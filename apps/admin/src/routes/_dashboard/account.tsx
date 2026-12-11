@@ -8,11 +8,11 @@ import { LoginDevicesPanel } from "../../components/account/login-devices";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { AdminPage } from "../../components/server-data-table";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/account")({
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("account.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "account.title") }],
   }),
   component: AccountPage,
 });

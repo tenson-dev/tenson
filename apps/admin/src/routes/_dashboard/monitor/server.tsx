@@ -25,7 +25,7 @@ import { useTranslations } from "use-intl";
 
 import { EChartsPanel } from "../../../components/monitor/echarts-panel";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
 import { useAdminColorScheme } from "../../../lib/color-scheme";
@@ -120,7 +120,7 @@ export const Route = createFileRoute("/_dashboard/monitor/server")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_SERVER_VIEW),
   component: ServerMonitorPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.serverMonitoring") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.serverMonitoring") }],
   }),
 });
 

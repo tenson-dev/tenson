@@ -41,12 +41,13 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
   const tSystem = useTranslations("system");
   const action = useDialogFormAction(() => onOpenChange(false));
   const isLockedBuiltin = Boolean(editing?.isBuiltin);
+  const isSensitive = Boolean(editing?.isSensitive);
 
   const form = useAdminForm({
     defaultValues: {
       configKey: editing?.configKey ?? "",
       name: editing?.name ?? "",
-      configValue: editing?.configValue ?? "",
+      configValue: isSensitive ? "" : (editing?.configValue ?? ""),
       isBuiltin: editing?.isBuiltin ?? false,
       remark: editing?.remark ?? "",
     },
@@ -62,7 +63,8 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
                   ? {}
                   : { configKey: value.configKey.trim(), isBuiltin: value.isBuiltin }),
                 name: value.name.trim(),
-                configValue: value.configValue,
+                // Omit untouched secrets so the redacted response never becomes a replacement.
+                ...(!isSensitive || value.configValue ? { configValue: value.configValue } : {}),
                 remark: value.remark.trim() || null,
               },
             }),
@@ -135,16 +137,26 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
         </form.AppField>
 
         <form.AppField name="configValue">
-          {(field) => (
-            <field.Textarea
-              label={tSystem("configs.valueLabel")}
-              labelClassName="text-xs"
-              className="min-h-24 p-2.5 font-mono text-xs"
-              id="cfg-value"
-              maxLength={4000}
-              placeholder={tSystem("configs.valuePlaceholder")}
-            />
-          )}
+          {(field) =>
+            isSensitive ? (
+              <field.Password
+                id="cfg-value"
+                label={tSystem("configs.valueLabel")}
+                labelClassName="text-xs"
+                maxLength={4000}
+                placeholder={tSystem("settings.sensitiveConfigured")}
+              />
+            ) : (
+              <field.Textarea
+                label={tSystem("configs.valueLabel")}
+                labelClassName="text-xs"
+                className="min-h-24 p-2.5 font-mono text-xs"
+                id="cfg-value"
+                maxLength={4000}
+                placeholder={tSystem("configs.valuePlaceholder")}
+              />
+            )
+          }
         </form.AppField>
 
         <form.AppField name="isBuiltin">

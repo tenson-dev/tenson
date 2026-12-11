@@ -1,4 +1,19 @@
 export default {
+  settings: {
+    title: "System settings",
+    description: "Manage global settings for this site and its modules.",
+    groups: "Settings groups",
+    loading: "Loading system settings…",
+    loadFailed: "Unable to load system settings. Try again.",
+    saveFailed: "Unable to save system settings. Try again.",
+    saved: "System settings saved",
+    saving: "Saving…",
+    source: { default: "Default", config: "Modified", invalid: "Invalid" },
+    invalidHelp: "Enter a valid value to repair this setting.",
+    invalidValue: "Current invalid value",
+    sensitiveConfigured: "Configured. Leave blank to keep the current value.",
+    sensitiveEmpty: "Enter a new value",
+  },
   common: {
     save: "Save",
     saveChanges: "Save changes",

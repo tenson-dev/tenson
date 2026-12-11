@@ -8,14 +8,14 @@ import { z } from "zod";
 import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { TurnstileWidget } from "../../components/turnstile-widget";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   loader: () => adminAuth.getAuthConfig(),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("auth.forgotPasswordTitle") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "auth.forgotPasswordTitle") }],
   }),
   component: ForgotPasswordPage,
 });

@@ -1,4 +1,19 @@
 export default {
+  settings: {
+    title: "系统设置",
+    description: "管理站点和业务模块的全局设置。",
+    groups: "设置分组",
+    loading: "正在加载系统设置…",
+    loadFailed: "加载系统设置失败，请重试。",
+    saveFailed: "保存系统设置失败，请重试。",
+    saved: "系统设置已保存",
+    saving: "保存中…",
+    source: { default: "默认", config: "已修改", invalid: "配置异常" },
+    invalidHelp: "请输入有效值修复此设置。",
+    invalidValue: "当前无效值",
+    sensitiveConfigured: "已设置，留空保留当前值",
+    sensitiveEmpty: "输入新值",
+  },
   common: {
     save: "保存",
     saveChanges: "保存修改",

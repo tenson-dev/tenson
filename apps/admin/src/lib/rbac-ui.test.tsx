@@ -182,4 +182,19 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       guard({ context: { authz: makeAuthz({ permissions: [PERMISSIONS.SYSTEM_ROLE_LIST] }) } }),
     ).not.toThrow();
   });
+  it("authorizes System Settings independently from System Config permissions", () => {
+    const settingsReader = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_SETTING_READ] });
+    const systemMenu = filterMenuTree(adminMenu, settingsReader).find(({ id }) => id === "system");
+    expect(systemMenu?.children?.map(({ to }) => to)).toEqual(["/system/settings"]);
+    expect(evaluatePermissionGuard(settingsReader, PERMISSIONS.SYSTEM_SETTING_UPDATE)).toEqual({
+      allowed: false,
+      redirectTo: "/403",
+    });
+
+    const configReader = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_CONFIG_LIST] });
+    expect(evaluatePermissionGuard(configReader, PERMISSIONS.SYSTEM_SETTING_READ)).toEqual({
+      allowed: false,
+      redirectTo: "/403",
+    });
+  });
 });

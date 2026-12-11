@@ -18,7 +18,7 @@ import {
 } from "../../../components/logs/audit-diff-sheet";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/_dashboard/logs/audit")({
   beforeLoad: requirePermission(PERMISSIONS.LOG_AUDIT_LIST),
   component: AuditLogsPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.auditLogs") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.auditLogs") }],
   }),
 });
 

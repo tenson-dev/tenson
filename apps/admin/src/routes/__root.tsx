@@ -8,7 +8,7 @@ import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { createAdminTranslator } from "../i18n/messages";
+import { getAdminDocumentTitle } from "../i18n/document-title";
 import { loadAdminPreferences } from "../i18n/preferences";
 import { AdminPreferencesProvider } from "../i18n/preferences-provider";
 import { adminAuth } from "../lib/auth-bootstrap";
@@ -28,9 +28,12 @@ const loadColorScheme = createIsomorphicFn()
 export const Route = createRootRoute({
   beforeLoad: async () => {
     // Share one authenticated bootstrap between locale resolution and the route guards.
-    const bootstrap = await adminAuth.getBootstrap();
+    const [bootstrap, publicSettings] = await Promise.all([
+      adminAuth.getBootstrap(),
+      adminAuth.getPublicSettings(),
+    ]);
     const regional = await loadAdminPreferences(bootstrap.status === "ok" ? bootstrap.data : null);
-    return { bootstrap, regional };
+    return { bootstrap, publicSettings, regional };
   },
   loader: loadColorScheme,
   headers: ({ match }) => ({
@@ -41,7 +44,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: createAdminTranslator(match.context.regional)("preferences.appTitle") },
+      { title: getAdminDocumentTitle(match.context) },
     ],
     links: [{ rel: "stylesheet", href: appCss }],
   }),

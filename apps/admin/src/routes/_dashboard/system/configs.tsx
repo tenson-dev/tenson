@@ -18,7 +18,7 @@ import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_dashboard/system/configs")({
   validateSearch: configsTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_CONFIG_LIST),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("system.configs.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "system.configs.title") }],
   }),
   component: SystemConfigsPage,
 });

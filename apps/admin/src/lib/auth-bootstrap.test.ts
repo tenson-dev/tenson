@@ -1,4 +1,5 @@
 import { PERMISSIONS } from "@workspace/shared";
+import { publicSettingsDefaults } from "@workspace/shared/settings";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -269,5 +270,43 @@ describe("Admin auth bootstrap & protected route guards", () => {
     await expect(bootstrap.getAuthConfig()).resolves.toEqual({
       captcha: { provider: "none", siteKey: null },
     });
+  });
+  it("loads public System Settings through the SSR client without a Session Cookie", async () => {
+    const settings = { ...publicSettingsDefaults, siteName: "North Star" };
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const request = new Request(input);
+      expect(request.url).toBe("http://api.internal:3001/api/public/settings");
+      expect(request.cache).toBe("no-store");
+      expect(request.headers.get("x-forwarded-for")).toBe("192.0.2.4");
+      expect(request.headers.has("cookie")).toBe(false);
+      return Response.json({ ...settings, internalValue: "invisible" });
+    });
+    const bootstrap = createAdminAuthBootstrap({
+      fetch,
+      getSsrContext: () => ({
+        baseUrl: "http://api.internal:3001",
+        readHeader: (name) => (name === "x-forwarded-for" ? "192.0.2.4" : undefined),
+        readResponseCookies: () => [],
+        setResponseCookies: vi.fn(),
+      }),
+    });
+    await expect(
+      Promise.all([bootstrap.getBootstrap(), bootstrap.getPublicSettings()]),
+    ).resolves.toEqual([{ status: "unauthenticated" }, settings]);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    () => new Response(null, { status: 503 }),
+    () => Response.json({ siteName: "" }),
+    () => {
+      throw new DOMException("settings request expired", "TimeoutError");
+    },
+  ])("uses the registry defaults if loading public System Settings fails", async (respond) => {
+    const bootstrap = createAdminAuthBootstrap({
+      fetch: async () => respond(),
+      baseUrl: "https://admin.example",
+    });
+    await expect(bootstrap.getPublicSettings()).resolves.toEqual(publicSettingsDefaults);
   });
 });

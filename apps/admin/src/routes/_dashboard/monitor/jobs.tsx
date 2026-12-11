@@ -20,7 +20,7 @@ import {
 } from "../../../components/monitor/job-form-dialog";
 import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -53,7 +53,7 @@ export const Route = createFileRoute("/_dashboard/monitor/jobs")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LIST),
   component: ScheduledJobsPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.scheduledJobs") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.scheduledJobs") }],
   }),
 });
 

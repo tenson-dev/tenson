@@ -12,13 +12,13 @@ import { useTranslations } from "use-intl";
 
 import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
 import { resetPasswordFormSchema } from "../../lib/password-form";
 
 export const Route = createFileRoute("/_auth/reset-password")({
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("auth.resetPasswordTitle") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "auth.resetPasswordTitle") }],
   }),
   component: ResetPasswordPage,
 });

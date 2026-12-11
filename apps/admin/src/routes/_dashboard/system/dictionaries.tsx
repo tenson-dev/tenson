@@ -26,7 +26,7 @@ import {
   DictTypeFormDialog,
   type DictTypeItem,
 } from "../../../components/system/dictionary-modals";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/_dashboard/system/dictionaries")({
   },
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_DICT_LIST),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("system.dictionaries.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "system.dictionaries.title") }],
   }),
   component: DictionariesPage,
 });
