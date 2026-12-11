@@ -16,7 +16,7 @@
 
 ---
 
-**TanStack Admin** 面向中大型团队的企业级后台管理底座，围绕**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**与**强治理会话**构建，兼顾端到端类型安全、零漂移 OpenAPI 契约与开箱即用的生产编排。
+**TanStack Admin** 是面向中大型团队的企业级后台管理底座，提供**层级组织树**、**动态角色权限**、**五级行级数据隔离（Data Scope）**和 **Session 治理**，并通过 OpenAPI 静态契约连接前后台。
 
 ## 核心特性
 
@@ -37,6 +37,14 @@
 - **OpenAPI 3.1 静态契约**：`apps/api` 基于 Hono + `@hono/zod-openapi` 生成规范并内置 Scalar `/reference` 交互文档。
 - **端到端强类型 SDK**：`packages/api-client` 静态生成 `openapi-fetch` + React Query 客户端，CI 通过 `pnpm openapi:check` 杜绝前后端契约漂移。
 - **现代后台与内容能力**：`apps/admin` 基于 TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui，内置 Redis 缓存字典/系统参数与 Tiptap 3 JSON 通知公告。
+
+### 后台工作台与运维
+
+- **个人中心与地区偏好**支持编辑个人资料、修改密码和管理登录设备。后台和 API 支持简体中文、美国英语和日语。**User** 可保存 **Locale** 与 **Time Zone**，用于界面文案、日期筛选和导出格式化。
+- **表格视图**在当前浏览器按 **User** 和表格保存列显隐、列顺序、列宽与行密度。
+- **文件与 Excel** 支持通过 S3 预签名链接直传和下载、批量导入 **User**，以及流式 Excel 导出。大批量导出由 BullMQ **Export Job** 异步执行。
+- **定时任务与实时推送**支持配置和手动触发 **Scheduled Job**，并查看 **Job Log**。SSE 实时通知公告发布、导出完成和 **Session** 吊销。
+- **运维监控**展示在线 **Session**、服务器和 Redis 缓存状态。API 提供 Pino 结构化日志与 OpenTelemetry 追踪，前后台支持 Sentry 错误监控。
 
 ### 工程化与文档体系
 
@@ -126,22 +134,28 @@ pnpm dev
 
 ```bash
 # 开发与构建
-pnpm dev            # 启动 API (3001) + Admin (3000)
-pnpm dev:web        # 单独启动官网与文档站 (3002)
-pnpm dev:all        # 启动全部工作区应用
-pnpm build          # 全工作区构建（含 apps/web 静态预渲染）
+pnpm dev                # 启动 API (3001) + Admin (3000)
+pnpm dev:web            # 单独启动官网与文档站 (3002)
+pnpm dev:all            # 启动全部工作区应用
+pnpm build              # 全工作区构建（含 apps/web 静态预渲染）
+pnpm gen:module         # 打开业务模块生成向导
 
 # 数据库
-pnpm db:generate    # 根据 Drizzle Schema 生成迁移文件
-pnpm db:migrate     # 执行数据库迁移
-pnpm db:seed        # 写入初始种子数据
+pnpm db:generate        # 根据 Drizzle Schema 生成迁移文件
+pnpm db:migrate         # 执行数据库迁移
+pnpm db:seed            # 初始化系统数据并同步 Permission 目录
 
 # 质量门禁与契约校验
-pnpm check          # Oxfmt 格式检查 + Oxlint (type-aware) + 全工作区 TypeScript 检查
-pnpm test           # 全工作区单元测试与 Testcontainers 集成测试
-pnpm openapi:sync   # 重新生成 OpenAPI 3.1 静态 SDK
-pnpm openapi:check  # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
+pnpm check              # 格式、类型感知 Lint、TypeScript 和国际化检查
+pnpm i18n:check         # 单独校验三语词条 Key 与 ICU 占位符
+pnpm test               # 单元测试与 Testcontainers 集成测试
+pnpm test:e2e           # 对运行中的 E2E 服务栈执行 Playwright 浏览器测试
+pnpm test:scaffold-e2e  # 验证模块脚手架产物可编译
+pnpm openapi:sync       # 重新生成 OpenAPI 3.1 静态 SDK
+pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 ```
+
+浏览器测试使用 Chromium。服务启动和测试环境变量见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
 
 <details>
 <summary>添加 shadcn/ui 组件到 <code>@workspace/ui</code></summary>
@@ -162,16 +176,49 @@ import { Button } from "@workspace/ui/components/button";
 
 ## 生产部署
 
-仓库提供基于 Docker Compose 与 Caddy 的生产编排方案，自动省略本地端口映射文件，使 PostgreSQL、Redis 与 RustFS 仅暴露在内部 Docker 网络中，由 Caddy 统一处理边缘 TLS 与同源路由：
+生产 Docker Compose 通过 Caddy 提供后台 HTTPS 入口，并将 `/api` 请求代理到同源 API。PostgreSQL、Redis 和内置 RustFS 位于 Docker 内网。官网与文档站可独立静态部署，详见 [部署指南](./apps/web/content/docs/deployment.mdx)。
+
+### 1. 配置生产环境
+
+在仓库根目录准备生产 `.env`，并将 `APP_DOMAIN` 对应的域名指向部署主机。使用默认端口时，Caddy 通过主机的 `80` 和 `443` 对外提供服务。
+
+| 环境变量                                  | 配置                                                                                                                   |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `APP_DOMAIN`、`APP_URL`                   | 后台域名及其完整 HTTPS 地址，例如 `admin.example.com` 和 `https://admin.example.com`。                                 |
+| `POSTGRES_PASSWORD`、`REDIS_PASSWORD`     | 给 Compose 内的服务设置生产密码。显式配置 `DATABASE_URL` 或 `REDIS_URL` 时，连接地址须能从容器访问，凭据须与服务一致。 |
+| `AUTH_SECRET`                             | 至少 32 个字符的随机值，用于派生 **Session** 和密码重置凭证摘要。                                                      |
+| `FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 分别生成 64 个十六进制字符的随机值，用于字段加密和盲索引。                                                             |
+| `S3_ACCESS_KEY`、`S3_SECRET_KEY`          | 对象存储的生产访问凭据。                                                                                               |
+
+文件直传和签名下载使用 `S3_ENDPOINT` 生成地址。这些功能需要 API 和浏览器都能访问的 HTTPS 端点。内置 RustFS 的默认地址 `http://rustfs:9000` 仅在 Compose 网络内可用。跨域直传时，在对象存储中允许来自 `APP_URL` 的 `PUT` 请求。
+
+### 2. 构建镜像并迁移数据库
+
+API 启动前先运行独立迁移服务。从旧认证版本升级时，先查看 [旧库迁移与密码恢复](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复)。
 
 ```bash
-pnpm prod:config    # 校验合并后的生产配置
-pnpm prod:up        # 启动生产服务栈
-pnpm prod:down      # 停止生产服务栈
+pnpm prod:config --quiet
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build api admin
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
-> [!IMPORTANT]
-> 生产环境启动前，请务必在 `.env` 或部署环境中配置强随机密钥：`AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 以及数据库/Redis 凭据。
+### 3. 初始化首个 Super Admin
+
+首次部署时，在执行命令的 Shell 环境中提供 `SEED_SUPER_ADMIN_PASSWORD`。Seed 会创建根 **Department**、同步 **Permission** 目录并初始化 Super Admin，默认登录用户名为 `admin`。发布涉及 `PERMISSION_CATALOG` 变更时，也运行此命令同步目录。
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
+```
+
+### 4. 启动并验证服务
+
+```bash
+pnpm prod:up
+```
+
+通过 `APP_URL` 打开后台并登录，访问同源 `/api/health` 确认 API 状态。使用 `pnpm prod:down` 停止生产服务栈。
 
 ## 文档与架构决策
 

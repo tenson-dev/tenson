@@ -16,7 +16,7 @@
 
 ---
 
-**TanStack Admin** is an enterprise RBAC admin platform monorepo built around a **hierarchical organization tree**, **dynamic role-based permissions**, **5-level row-level Data Scope isolation**, and **governed sessions** — combining end-to-end type safety, drift-free OpenAPI contracts, and production-ready Docker orchestration.
+**TanStack Admin** is an enterprise RBAC admin platform for midsize and large teams. It provides a **hierarchical organization tree**, **dynamic role-based permissions**, **five-level row-level Data Scope isolation**, and **Session governance**, with a static OpenAPI contract between the admin console and the API.
 
 ## Key Features
 
@@ -37,6 +37,14 @@
 - **OpenAPI 3.1 Static Contract**: `apps/api` uses Hono + `@hono/zod-openapi` with interactive Scalar documentation at `/reference`.
 - **Type-Safe Generated SDK**: `packages/api-client` generates an `openapi-fetch` + React Query client verified against schema drift via `pnpm openapi:check`.
 - **Modern Admin & Content Modules**: `apps/admin` runs on TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui, with Redis-cached dictionaries/system configs and Tiptap 3 JSON announcements.
+
+### Admin Workspace & Operations
+
+- **Profile and regional preferences** let Users edit their profile, change their password, and manage signed-in devices. The admin console and API support Simplified Chinese, US English, and Japanese. Users can save their **Locale** and **Time Zone** for interface text, date filters, and export formatting.
+- **Table views** retain column visibility, order, width, and row density per **User** and table in the current browser.
+- **File and Excel workflows** support direct uploads and downloads through S3 presigned URLs, bulk **User** import, and streamed Excel export. BullMQ runs large exports asynchronously as **Export Jobs**.
+- **Scheduled Jobs and realtime events** let operators configure and manually trigger jobs and review their **Job Logs**. SSE delivers notifications for published **Notices**, completed exports, and revoked **Sessions**.
+- **Operations monitoring** shows active **Sessions**, server status, and Redis cache metrics. The API provides structured Pino logs and OpenTelemetry tracing. Both the API and admin console support Sentry error monitoring.
 
 ### Engineering & Documentation
 
@@ -126,22 +134,28 @@ Before starting the upgraded API, set `AUTH_SECRET` to at least 32 characters in
 
 ```bash
 # Development & Build
-pnpm dev            # Start API (3001) + Admin (3000)
-pnpm dev:web        # Start marketing & docs site (3002)
-pnpm dev:all        # Start all workspace apps
-pnpm build          # Build all workspaces (including apps/web static prerender)
+pnpm dev                # Start API (3001) + Admin (3000)
+pnpm dev:web            # Start the project website and docs (3002)
+pnpm dev:all            # Start all workspace apps
+pnpm build              # Build all workspaces, including the prerendered docs site
+pnpm gen:module         # Open the business module generator
 
 # Database
-pnpm db:generate    # Generate Drizzle migrations from schema
-pnpm db:migrate     # Apply database migrations
-pnpm db:seed        # Seed initial data
+pnpm db:generate        # Generate Drizzle migrations from schema
+pnpm db:migrate         # Apply database migrations
+pnpm db:seed            # Seed system data and sync the Permission catalog
 
 # Quality Gates & Contract Checks
-pnpm check          # Oxfmt check + type-aware Oxlint + full workspace TypeScript check
-pnpm test           # Unit tests and Testcontainers integration tests
-pnpm openapi:sync   # Regenerate OpenAPI 3.1 static SDK
-pnpm openapi:check  # Verify OpenAPI 3.1 contract and generated SDK have no drift
+pnpm check              # Check formatting, type-aware lint, TypeScript, and translations
+pnpm i18n:check         # Validate translation keys and ICU placeholders across all three locales
+pnpm test               # Run unit and Testcontainers integration tests
+pnpm test:e2e           # Run Playwright browser tests against a running E2E stack
+pnpm test:scaffold-e2e  # Verify that generated module code compiles
+pnpm openapi:sync       # Regenerate the OpenAPI 3.1 SDK
+pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 ```
+
+The browser tests use Chromium. See the [CI E2E configuration](./.github/workflows/ci.yml) for service startup and environment variables.
 
 <details>
 <summary>Adding shadcn/ui components to <code>@workspace/ui</code></summary>
@@ -162,16 +176,49 @@ import { Button } from "@workspace/ui/components/button";
 
 ## Production Deployment
 
-A production Docker Compose overlay with Caddy is included. It intentionally omits `docker-compose.override.yml` so PostgreSQL, Redis, and RustFS remain private on the internal Docker network while Caddy manages edge TLS and same-origin routing:
+The production Docker Compose stack serves the admin console over HTTPS through Caddy, which proxies `/api` requests on the same origin. PostgreSQL, Redis, and the bundled RustFS run on the internal Docker network. The project website and docs deploy independently as a static site. See the [deployment guide](./apps/web/content/docs/deployment.mdx).
+
+### 1. Configure the production environment
+
+Create a production `.env` at the repository root and point `APP_DOMAIN` at the deployment host. With the default configuration, Caddy serves traffic on host ports `80` and `443`.
+
+| Environment variables                     | Configuration                                                                                                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `APP_DOMAIN`, `APP_URL`                   | The admin hostname and its public HTTPS URL, such as `admin.example.com` and `https://admin.example.com`.                                                                      |
+| `POSTGRES_PASSWORD`, `REDIS_PASSWORD`     | Production passwords for the Compose services. If you set `DATABASE_URL` or `REDIS_URL` explicitly, use container-reachable addresses and credentials that match the services. |
+| `AUTH_SECRET`                             | A random value of at least 32 characters used to derive **Session** and password reset credential hashes.                                                                      |
+| `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` | Separate random 64-character hexadecimal values for field encryption and blind indexes.                                                                                        |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Production credentials for object storage.                                                                                                                                     |
+
+Direct uploads and signed downloads use URLs generated from `S3_ENDPOINT`. These features require an HTTPS endpoint reachable by both the API and the browser. The bundled RustFS endpoint, `http://rustfs:9000`, is reachable only on the Compose network. For cross-origin uploads, configure object storage to allow `PUT` requests from the `APP_URL` origin.
+
+### 2. Build images and migrate the database
+
+Run the standalone migration service before starting the API. If you are upgrading from the previous authentication implementation, read [database migration and password recovery](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复) first.
 
 ```bash
-pnpm prod:config    # Validate merged production compose config
-pnpm prod:up        # Start production stack
-pnpm prod:down      # Stop production stack
+pnpm prod:config --quiet
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build api admin
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
 ```
 
-> [!IMPORTANT]
-> Before deploying to production, configure strong secrets in `.env` or your deployment environment: `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, and PostgreSQL/Redis credentials.
+### 3. Initialize the first Super Admin
+
+For a fresh deployment, export `SEED_SUPER_ADMIN_PASSWORD` in the shell that runs the command. The seed script creates the root **Department**, syncs the **Permission** catalog, and provisions the Super Admin with the default username `admin`. Run it when a release changes `PERMISSION_CATALOG` as well.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production --enable-source-maps apps/api/dist/scripts/seed.js
+```
+
+### 4. Start and verify the stack
+
+```bash
+pnpm prod:up
+```
+
+Sign in at `APP_URL` and check `/api/health` on the same origin to verify the API status. Use `pnpm prod:down` to stop the production stack.
 
 ## Documentation & ADRs
 
