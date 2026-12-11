@@ -1,6 +1,6 @@
 # Spec: 系统设置（System Settings）二开底座与内置运行联动
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 04-system-dictionaries-configs-notices, 05-audit-logs-and-api-security, 07-async-jobs-and-scheduler, 08-object-storage-and-excel-io, i18n, log-retention-cleanup, native-cookie-session-authn
 **Related ADRs:** ADR-0002, ADR-0005, ADR-0006, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012
 
