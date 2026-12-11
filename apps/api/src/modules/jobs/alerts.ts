@@ -3,12 +3,17 @@ import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@workspa
 
 import type { MailAlertEnv } from "../../env";
 import { truncateText } from "../../lib/async-utils";
-import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
+import {
+  createApiFormatter,
+  createApiTranslator,
+  getSystemRegionalPreferences,
+} from "../../lib/i18n";
 import {
   createMailNotificationAdapterFromEnv,
   type MailNotificationAdapter,
   parseEmailRecipients,
 } from "../../lib/mail";
+import type { SettingsReader } from "../settings/reader";
 import type { JobFinalFailureCallback, JobFinalFailureEvent } from "./worker";
 
 const MAX_ALERT_ERROR_SUMMARY_CHARS = 800;
@@ -76,12 +81,12 @@ export function formatJobFailureAlert(
 export function createJobFailureAlertHandler(deps: {
   readonly mailer: MailNotificationAdapter;
   readonly recipients: readonly string[];
-  readonly preferences?: RegionalPreferences;
+  readonly readPreferences: () => Promise<RegionalPreferences>;
 }): JobFinalFailureCallback {
-  const { mailer, recipients, preferences } = deps;
+  const { mailer, recipients, readPreferences } = deps;
 
   return async (event: JobFinalFailureEvent): Promise<void> => {
-    const formatted = formatJobFailureAlert(event, preferences);
+    const formatted = formatJobFailureAlert(event, await readPreferences());
     await mailer.sendMail({
       to: recipients,
       subject: formatted.subject,
@@ -102,12 +107,15 @@ export function createJobFailureAlertHandler(deps: {
   };
 }
 
-export function createJobFailureAlertHandlerFromEnv(env: MailAlertEnv): JobFinalFailureCallback {
+export function createJobFailureAlertHandlerFromEnv(
+  env: MailAlertEnv,
+  settings: Pick<SettingsReader, "get">,
+): JobFinalFailureCallback {
   const mailer = createMailNotificationAdapterFromEnv(env);
   const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
   return createJobFailureAlertHandler({
     mailer,
     recipients,
-    preferences: { locale: env.APP_DEFAULT_LOCALE, timezone: env.APP_DEFAULT_TIMEZONE },
+    readPreferences: () => getSystemRegionalPreferences(settings),
   });
 }

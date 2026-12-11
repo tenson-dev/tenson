@@ -59,6 +59,18 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
   });
 
+  it("leaves Locale and Time Zone out of infrastructure environment profiles", () => {
+    const input = {
+      ...BASE_API_ENV,
+      APP_DEFAULT_LOCALE: "invalid",
+      APP_DEFAULT_TIMEZONE: "invalid",
+    };
+    for (const profile of [parseApiEnv(input), parseWorkerEnv(input)]) {
+      expect(profile).not.toHaveProperty("APP_DEFAULT_LOCALE");
+      expect(profile).not.toHaveProperty("APP_DEFAULT_TIMEZONE");
+    }
+  });
+
   it("normalizes HTTP origins and removes duplicates across APP_URL and TRUSTED_ORIGINS", () => {
     const env = parseApiEnv({
       ...BASE_API_ENV,

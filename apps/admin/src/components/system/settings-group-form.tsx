@@ -21,6 +21,7 @@ import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm } from "../admin-form";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
+import { TimeZoneCombobox } from "../time-zone-combobox";
 
 type SettingItem = ApiComponents["schemas"]["SystemSettingItem"];
 type DraftValue = SettingValue | null | undefined;
@@ -142,6 +143,18 @@ function SettingControl({
       );
     }
     case "string":
+      if (definition.widget === "timezone") {
+        return (
+          <TimeZoneCombobox
+            {...attrs}
+            className="w-full"
+            disabled={disabled}
+            onValueChange={onChange}
+            placeholder={t("shell.chooseOption")}
+            value={typeof current === "string" ? current : null}
+          />
+        );
+      }
       return (
         <Input
           {...attrs}

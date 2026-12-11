@@ -112,6 +112,17 @@ export default {
         description:
           "ユーザーの作成・インポート、パスワードの変更・再設定に必要な最小文字数です。8～64 の整数を入力してください。",
       },
+      defaultLocale: {
+        label: "既定の言語",
+        description:
+          "個人設定も対応するブラウザー言語もない場合に使用します。バックグラウンドジョブのアラートにも適用されます。",
+        options: { "zh-CN": "簡体字中国語", "en-US": "英語 (米国)", "ja-JP": "日本語" },
+      },
+      defaultTimezone: {
+        label: "既定のタイムゾーン",
+        description:
+          "タイムゾーン未設定時の初回表示と、バックグラウンドジョブのアラートの時刻に適用されます。IANA タイムゾーン名で検索できます。",
+      },
       siteName: {
         label: "サイト名",
         description:

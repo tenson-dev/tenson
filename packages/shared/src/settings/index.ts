@@ -4,7 +4,7 @@ import { generalSettings } from "./general";
 import { defineSettingsRegistry } from "./registry";
 import { securitySettings } from "./security";
 
-export { siteNameSetting } from "./general";
+export { defaultLocaleSetting, defaultTimezoneSetting, siteNameSetting } from "./general";
 export {
   defineSetting,
   defineSettingGroup,

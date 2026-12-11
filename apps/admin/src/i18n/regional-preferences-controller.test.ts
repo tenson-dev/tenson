@@ -20,7 +20,7 @@ function setup(overrides: Partial<AdminPreferences> = {}) {
     messages: zh,
     ...overrides,
   };
-  const cookies = {
+  const cookies: { localeCookie?: Locale; timezoneCookie?: string } = {
     localeCookie: initial.locale,
     timezoneCookie: formatTimeZoneCookie(initial.timezone, initial.timezonePreference === null),
   };
@@ -127,6 +127,37 @@ describe("client Locale and Time Zone preferences", () => {
     expect(notifySuccess).toHaveBeenCalledWith(
       controller.getPresentation().translate("preferences.saved"),
     );
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("syncs a first anonymous visit from SSR to the device without persisting a User preference", () => {
+    const { initial, controller, cookies, detectTimeZone, writeTimeZone, persist } = setup({
+      authenticated: false,
+      timezone: "Europe/Paris",
+      defaultTimezone: "Europe/Paris",
+    });
+    delete cookies.localeCookie;
+    delete cookies.timezoneCookie;
+    detectTimeZone.mockReturnValue("America/New_York");
+    expect(controller.getHeaders()["x-timezone"]).toBe("Europe/Paris");
+
+    controller.applyRoutePreferences(initial);
+
+    expect(detectTimeZone).toHaveBeenCalledWith("Europe/Paris");
+    expect(controller.getHeaders()["x-timezone"]).toBe("America/New_York");
+    expect(cookies).toEqual({ timezoneCookie: "browser:America/New_York" });
+    expect(writeTimeZone).toHaveBeenCalledOnce();
+    expect(persist).not.toHaveBeenCalled();
+
+    controller.applyRoutePreferences({
+      ...initial,
+      authenticated: true,
+      timezone: "Asia/Tokyo",
+      timezonePreference: "Asia/Tokyo",
+    });
+
+    expect(controller.getHeaders()["x-timezone"]).toBe("Asia/Tokyo");
+    expect(cookies.timezoneCookie).toBe("Asia/Tokyo");
     expect(persist).not.toHaveBeenCalled();
   });
 

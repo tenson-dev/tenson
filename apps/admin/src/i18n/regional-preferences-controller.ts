@@ -55,17 +55,11 @@ export function createRegionalPreferencesController(
     for (const listener of listeners) listener();
   }
 
-  function syncTimeZone() {
+  function syncTimeZonePreference(
+    timezonePreference: string | null,
+    saved: ReturnType<typeof readTimeZoneCookie>,
+  ) {
     const { preferences } = snapshot;
-    if (!preferences.authenticated || preferences.impersonating) return;
-
-    // Another tab may have changed both the effective Time Zone and the preference mode.
-    const saved = readTimeZoneCookie(adapters.readCookies().timezoneCookie);
-    const timezonePreference = saved
-      ? saved.followsBrowser
-        ? null
-        : saved.timezone
-      : preferences.timezonePreference;
     const timezone = timezonePreference ?? adapters.detectTimeZone(preferences.defaultTimezone);
     const followsBrowser = timezonePreference === null;
     if (saved?.timezone !== timezone || saved.followsBrowser !== followsBrowser) {
@@ -77,6 +71,20 @@ export function createRegionalPreferencesController(
     ) {
       update({ ...preferences, timezone, timezonePreference });
     }
+  }
+
+  function syncTimeZone() {
+    const { preferences } = snapshot;
+    if (preferences.impersonating) return;
+
+    // Another tab may have changed both the effective Time Zone and the preference mode.
+    const saved = readTimeZoneCookie(adapters.readCookies().timezoneCookie);
+    const timezonePreference = saved
+      ? saved.followsBrowser
+        ? null
+        : saved.timezone
+      : preferences.timezonePreference;
+    syncTimeZonePreference(timezonePreference, saved);
   }
 
   return {
@@ -99,14 +107,19 @@ export function createRegionalPreferencesController(
         update(next);
       }
 
-      // Mirror resolved User preferences before entering Impersonation.
       const { preferences } = snapshot;
-      if (preferences.authenticated && !preferences.impersonating) {
-        if (adapters.readCookies().localeCookie !== preferences.locale) {
-          adapters.writeLocale(preferences.locale);
-        }
-        syncTimeZone();
+      if (preferences.impersonating) return;
+
+      const { localeCookie, timezoneCookie } = adapters.readCookies();
+      // Mirror the User's resolved preferences before entering Impersonation. A first anonymous
+      // visit only records its detected device Time Zone so Locale can still follow negotiation.
+      if (preferences.authenticated && localeCookie !== preferences.locale) {
+        adapters.writeLocale(preferences.locale);
       }
+      const saved = readTimeZoneCookie(timezoneCookie);
+      const timezonePreference =
+        saved && !saved.followsBrowser ? saved.timezone : preferences.timezonePreference;
+      syncTimeZonePreference(timezonePreference, saved);
     },
     async savePreferences(
       this: void,

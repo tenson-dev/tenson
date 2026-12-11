@@ -35,6 +35,7 @@ export interface RegionalPreferenceSources {
   user?: StoredRegionalPreferences | null;
   impersonating?: boolean;
   browserAcceptLanguage?: string | null;
+  defaultLocale?: Locale;
   defaultTimezone?: string;
 }
 
@@ -109,6 +110,15 @@ export function formatTimeZoneCookie(timezone: string, followsBrowser: boolean):
   return followsBrowser ? BROWSER_TIME_ZONE_PREFIX + timezone : timezone;
 }
 
+export function resolveFixedTimeZone(
+  cookie: ReturnType<typeof readTimeZoneCookie>,
+  storedTimezone?: string | null,
+): string | null {
+  // A device observation made before sign-in cannot replace a User's saved fixed Time Zone.
+  if (cookie && !cookie.followsBrowser) return cookie.timezone;
+  return isTimeZone(storedTimezone) ? storedTimezone : null;
+}
+
 export function resolveRegionalPreferences({
   acceptLanguage,
   timezoneHeader,
@@ -117,19 +127,23 @@ export function resolveRegionalPreferences({
   user,
   impersonating,
   browserAcceptLanguage,
+  defaultLocale = DEFAULT_LOCALE,
   defaultTimezone = DEFAULT_TIMEZONE,
 }: RegionalPreferenceSources): RegionalPreferences {
   const stored = impersonating ? null : user;
+  const timezone = readTimeZoneCookie(timezoneCookie);
   return {
     locale:
       matchLocale(acceptLanguage) ??
       (isLocale(localeCookie) ? localeCookie : undefined) ??
       stored?.locale ??
-      resolveLocale(browserAcceptLanguage),
+      matchLocale(browserAcceptLanguage) ??
+      defaultLocale,
     timezone:
-      [timezoneHeader, readTimeZoneCookie(timezoneCookie)?.timezone, stored?.timezone].find(
-        isTimeZone,
-      ) ?? defaultTimezone,
+      (isTimeZone(timezoneHeader) ? timezoneHeader : undefined) ??
+      resolveFixedTimeZone(timezone, stored?.timezone) ??
+      timezone?.timezone ??
+      defaultTimezone,
   };
 }
 

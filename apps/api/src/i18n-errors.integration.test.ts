@@ -1,7 +1,10 @@
 import { schema } from "@workspace/db";
 import { DICT_CODES, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
+import { defaultLocaleSetting, defaultTimezoneSetting } from "@workspace/shared/settings";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { getRequestPreferences } from "./lib/i18n";
 import {
   createApiTestHarness,
   createTestSession,
@@ -31,6 +34,9 @@ describe("API error localization", () => {
       });
       return c.body(null, 204);
     });
+    harness.app.get("/api/fixtures/regional-preferences", (c) => c.json(getRequestPreferences(c)));
+    harness.app.use("/api/fixtures/personal-preferences", ...harness.protect());
+    harness.app.get("/api/fixtures/personal-preferences", (c) => c.json(getRequestPreferences(c)));
     admin = await harness.signIn("admin", "Admin123!");
   });
 
@@ -157,6 +163,60 @@ describe("API error localization", () => {
       message: expect.stringContaining("既に存在"),
       requestId: original.requestId,
     });
+  });
+
+  it("uses live System Settings defaults without overriding browser or personal preferences", async () => {
+    const path = "/api/fixtures/regional-preferences";
+    const personalPath = "/api/fixtures/personal-preferences";
+    const defaults = { locale: "en-US", timezone: "Europe/Paris" };
+    const initial = await harness.app.request(path);
+    expect(await initial.json()).toEqual(DEFAULT_REGIONAL_PREFERENCES);
+
+    // Absence is cached for managed keys so the normal request path does not query PostgreSQL.
+    const select = vi.spyOn(harness.db, "select");
+    try {
+      expect((await harness.app.request(path)).status).toBe(200);
+      expect(select).not.toHaveBeenCalled();
+    } finally {
+      select.mockRestore();
+    }
+
+    const saved = await admin.json("/api/settings/general", "PATCH", {
+      [defaultLocaleSetting.key]: defaults.locale,
+      [defaultTimezoneSetting.key]: defaults.timezone,
+    });
+    expect(saved.status).toBe(200);
+
+    const publicSettings = await harness.app.request("/api/public/settings");
+    expect(await publicSettings.json()).toMatchObject({
+      defaultLocale: defaults.locale,
+      defaultTimezone: defaults.timezone,
+    });
+    const unrecognizedBrowser = await harness.app.request(path, {
+      headers: { "x-browser-accept-language": "fr-FR" },
+    });
+    expect(unrecognizedBrowser.headers.get("content-language")).toBe(defaults.locale);
+    expect(await unrecognizedBrowser.json()).toEqual(defaults);
+    const supportedBrowser = await harness.app.request(path, {
+      headers: { "x-browser-accept-language": "ja" },
+    });
+    expect(await supportedBrowser.json()).toEqual({ ...defaults, locale: "ja-JP" });
+
+    const personal = { locale: "ja-JP", timezone: "Asia/Tokyo" };
+    expect((await admin.json("/api/me/preferences", "PATCH", personal)).status).toBe(200);
+    const user = await harness.signIn("admin", "Admin123!");
+    user.jar.set("admin-timezone", "browser:America/New_York");
+    expect(await (await user.request(personalPath)).json()).toEqual(personal);
+    user.jar.set("admin-locale", "zh-CN");
+    user.jar.set("admin-timezone", "America/New_York");
+    expect(await (await user.request(personalPath)).json()).toEqual({
+      locale: "zh-CN",
+      timezone: "America/New_York",
+    });
+    const explicit = await user.request(personalPath, {
+      headers: { "accept-language": "en-US", "x-timezone": "UTC" },
+    });
+    expect(await explicit.json()).toEqual({ locale: "en-US", timezone: "UTC" });
   });
 
   it("localizes a middleware failure without changing its status or error code", async () => {

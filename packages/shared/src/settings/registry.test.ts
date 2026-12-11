@@ -10,6 +10,7 @@ import {
   publicSettingsSchema,
   siteNameSetting,
 } from ".";
+import type { Locale } from "../i18n";
 
 const metadata = {
   group: "general",
@@ -21,16 +22,15 @@ const metadata = {
 describe("System Setting registry", () => {
   it("projects only the public setting aliases and keeps their inferred types", () => {
     expectTypeOf(publicSettingsDefaults.siteName).toEqualTypeOf<string>();
-    expect(
-      publicSettingsSchema.parse({
-        ...publicSettingsDefaults,
-        siteName: "Example",
-        hidden: "omitted",
-      }),
-    ).toEqual({
+    expectTypeOf(publicSettingsDefaults.defaultLocale).toEqualTypeOf<Locale>();
+    expectTypeOf(publicSettingsDefaults.defaultTimezone).toEqualTypeOf<string>();
+    const settings = {
       ...publicSettingsDefaults,
       siteName: "Example",
-    });
+      defaultLocale: "en-US",
+      defaultTimezone: "Europe/Paris",
+    };
+    expect(publicSettingsSchema.parse({ ...settings, hidden: "omitted" })).toEqual(settings);
     expect(siteNameSetting.parseStored("  Example   ")).toEqual({ success: true, data: "Example" });
     expect(siteNameSetting.parseStored("   ").success).toBe(false);
     expect(siteNameSetting.parseStored("x".repeat(61)).success).toBe(false);
