@@ -104,8 +104,13 @@ export default {
     operatorRevoked: "An administrator signed out the impersonating user and ended this session.",
   },
   settings: {
-    groups: { general: "General" },
+    groups: { general: "General", security: "Security" },
     fields: {
+      passwordMinLength: {
+        label: "Minimum user password length",
+        description:
+          "Minimum characters for creating or importing users, resetting or changing passwords, and password recovery. Enter a whole number from 8 to 64.",
+      },
       siteName: {
         label: "Site name",
         description:

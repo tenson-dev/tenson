@@ -32,7 +32,7 @@ export default {
   emailDescription: "他のユーザーと重複しないメールアドレスを入力します。",
   phoneDescription:
     "電話番号は任意です。7～20 桁で入力し、国際電話番号では先頭に + を付けられます。",
-  passwordDescription: "初期パスワードを 8～128 文字で入力します。",
+  passwordDescription: "初期パスワードを {min}～{max} 文字で入力します。",
   departmentDescription:
     "データ範囲内の有効な部署名または部署 ID を入力します。同じ名前の部署がある場合は、部署 ID を指定してください。",
   roleCodesDescription:

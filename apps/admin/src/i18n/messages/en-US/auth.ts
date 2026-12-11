@@ -24,7 +24,7 @@ export default {
   resetPasswordTitle: "Reset password",
   resetFailed: "Could not reset the password",
   resetSuccess: "Password reset. Sign in with your new password.",
-  passwordRequirements: "Use at least 8 characters, including letters and numbers.",
+  passwordRequirements: "Use at least {min} characters, including letters and numbers.",
   newPassword: "New password",
   confirmNewPassword: "Confirm new password",
   resetting: "Resetting…",

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_dashboard/account")({
 function AccountPage() {
   const t = useTranslations("account");
   const preferences = useTranslations("preferences");
-  const { session } = Route.useRouteContext();
+  const { session, publicSettings } = Route.useRouteContext();
   const readOnly = session.impersonatedBy !== null;
 
   return (
@@ -44,7 +44,10 @@ function AccountPage() {
           <ProfilePanel profile={session} readOnly={readOnly} />
         </TabsContent>
         <TabsContent value="password">
-          <ChangePasswordPanel readOnly={readOnly} />
+          <ChangePasswordPanel
+            readOnly={readOnly}
+            passwordMinLength={publicSettings.passwordMinLength}
+          />
         </TabsContent>
         <TabsContent value="devices">
           <LoginDevicesPanel readOnly={readOnly} />

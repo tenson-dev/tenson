@@ -30,8 +30,13 @@ export default {
     operatorRevoked: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
   },
   settings: {
-    groups: { general: "基础设置" },
+    groups: { general: "基础设置", security: "安全策略" },
     fields: {
+      passwordMinLength: {
+        label: "用户密码最小长度",
+        description:
+          "设置创建用户、重置密码、Excel 导入、修改密码和找回密码所需的最少字符数。请输入 8 至 64 之间的整数。",
+      },
       siteName: {
         label: "站点名称",
         description: "在登录页面、后台导航、浏览器标题及密码重置邮件中显示，长度为 1–60 个字符。",

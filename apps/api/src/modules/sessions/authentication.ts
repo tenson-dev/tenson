@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Database, schema } from "@workspace/db";
-import { ERROR_CODES } from "@workspace/shared";
+import { createNewPasswordSchema, ERROR_CODES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { siteNameSetting } from "@workspace/shared/settings";
 import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
@@ -13,8 +13,8 @@ import type { MailNotificationAdapter } from "../../lib/mail";
 import { logger } from "../../lib/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { SettingsReader } from "../settings/reader";
-import { USER_PASSWORD_MAX_LENGTH } from "../users/schema";
 import { hashPassword, verifyPassword } from "./password";
+import { validatePasswordForWrite } from "./password-policy";
 import { toCurrentSessionDto } from "./schema";
 import {
   activeSession,
@@ -285,6 +285,7 @@ export function createSessionAuthentication(options: {
     },
 
     async resetPassword(input: { token: string; newPassword: string }) {
+      await validatePasswordForWrite(settings, input.newPassword, createNewPasswordSchema);
       const tokenHash = hashToken(authSecret, "password-reset", input.token);
       const matchingToken = and(
         eq(resetTokens.tokenHash, tokenHash),

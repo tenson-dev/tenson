@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { Locale } from "@workspace/shared/i18n";
-import { newPasswordSchema } from "@workspace/shared/schemas";
+import { createNewPasswordSchema } from "@workspace/shared/schemas";
 import { Button } from "@workspace/ui/components/button";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,9 +13,11 @@ import { formValidation, useAdminForm } from "./admin-form";
 
 function Fields({
   readOnly = false,
+  min = 8,
   onSave,
 }: {
   readOnly?: boolean;
+  min?: number;
   onSave?: (password: string) => void;
 }) {
   const form = useAdminForm({
@@ -23,7 +25,7 @@ function Fields({
     ...formValidation(
       z.object({
         username: z.string().min(1),
-        password: newPasswordSchema,
+        password: createNewPasswordSchema(min),
         department: z.number().nullable(),
       }),
     ),
@@ -63,9 +65,9 @@ afterEach(() => {
 
 describe("Admin bound form fields", () => {
   it.each<[Locale, string]>([
-    ["zh-CN", "新密码至少需要 8 个字符"],
-    ["en-US", "The new password must contain at least 8 characters."],
-    ["ja-JP", "新しいパスワードは 8 文字以上で入力してください。"],
+    ["zh-CN", "新密码至少需要 18 个字符"],
+    ["en-US", "The new password must contain at least 18 characters."],
+    ["ja-JP", "新しいパスワードは 18 文字以上で入力してください。"],
   ])(
     "links the field to the translated error after actual focus loss in %s",
     async (locale, expected) => {
@@ -77,7 +79,7 @@ describe("Admin bound form fields", () => {
         await act(async () =>
           root.render(
             <IntlProvider locale={locale} messages={messages}>
-              <Fields />
+              <Fields min={18} />
             </IntlProvider>,
           ),
         );

@@ -14,7 +14,7 @@ import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api-action";
-import { resetPasswordFormSchema } from "../../lib/password-form";
+import { createResetPasswordFormSchema } from "../../lib/password-form";
 
 export const Route = createFileRoute("/_auth/reset-password")({
   head: ({ match }) => ({
@@ -23,14 +23,20 @@ export const Route = createFileRoute("/_auth/reset-password")({
   component: ResetPasswordPage,
 });
 
-function ResetPasswordForm({ token }: { token: string }) {
+function ResetPasswordForm({
+  token,
+  passwordMinLength,
+}: {
+  token: string;
+  passwordMinLength: number;
+}) {
   const t = useTranslations("auth");
   const action = useApiAction();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const form = useAdminForm({
     defaultValues: { newPassword: "", confirmPassword: "" },
-    ...formValidation(resetPasswordFormSchema),
+    ...formValidation(createResetPasswordFormSchema(passwordMinLength)),
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
@@ -56,7 +62,7 @@ function ResetPasswordForm({ token }: { token: string }) {
           {(field) => (
             <field.Password
               required
-              description={t("passwordRequirements")}
+              description={t("passwordRequirements", { min: passwordMinLength })}
               disabled={action.pending}
               id="reset-new-password"
               label={t("newPassword")}
@@ -83,6 +89,7 @@ function ResetPasswordForm({ token }: { token: string }) {
 
 function ResetPasswordPage() {
   const t = useTranslations("auth");
+  const { publicSettings } = Route.useRouteContext();
   const hydrated = useHydrated();
   const fragment = useLocation({ select: (location) => location.hash });
   const token = new URLSearchParams(fragment.replace(/^#/, "")).get("token");
@@ -94,7 +101,7 @@ function ResetPasswordPage() {
         {/* The reset credential lives in the fragment, which the server cannot read. */}
         {hydrated &&
           (token ? (
-            <ResetPasswordForm token={token} />
+            <ResetPasswordForm token={token} passwordMinLength={publicSettings.passwordMinLength} />
           ) : (
             <Alert>
               <AlertDescription>{t("invalidResetLink")}</AlertDescription>

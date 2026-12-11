@@ -9,15 +9,18 @@ import {
 import { validationMessage } from "@workspace/shared";
 import {
   type AuthzSnapshot,
+  createInitialPasswordSchema,
   DICT_CODES,
   FILE_BIZ_TYPES,
   formatValidationIssue,
   nameFieldSchema,
   optionalPhoneInputSchema,
   SUPER_ADMIN_ROLE_CODE,
+  USER_PASSWORD_MAX_LENGTH,
   type UserImportRowError,
 } from "@workspace/shared";
 import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
+import { passwordMinLengthSetting } from "@workspace/shared/settings";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -40,14 +43,10 @@ import {
   XLSX_MIME_TYPE,
 } from "../excel";
 import { prepareUserInserts } from "../sessions/credentials";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { FileDownloadUrlResponseDto } from "../storage/schema";
-import {
-  createUserPhoneField,
-  emailFieldSchema,
-  passwordFieldSchema,
-  usernameFieldSchema,
-} from "./schema";
+import { createUserPhoneField, emailFieldSchema, usernameFieldSchema } from "./schema";
 
 const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
@@ -113,16 +112,31 @@ const USER_IMPORT_COLUMNS = [
   },
 ] as const;
 
-function getUserImportColumns(locale: Locale): ExcelImportColumnSpec[] {
+function getUserImportColumns(locale: Locale, min: number): ExcelImportColumnSpec[] {
   const t = createApiTranslator(locale);
   return USER_IMPORT_COLUMNS.map((column) => ({
     ...column,
     header: t(`excel.${column.key}`),
-    description: t(
-      column.key === "dept" ? "excel.departmentDescription" : `excel.${column.key}Description`,
-    ),
-    example: column.key === "name" ? t("excel.exampleName") : column.example,
+    description:
+      column.key === "password"
+        ? t("excel.passwordDescription", { min, max: USER_PASSWORD_MAX_LENGTH })
+        : t(
+            column.key === "dept"
+              ? "excel.departmentDescription"
+              : `excel.${column.key}Description`,
+          ),
+    example:
+      column.key === "password"
+        ? column.example.padEnd(min, "x")
+        : column.key === "name"
+          ? t("excel.exampleName")
+          : column.example,
   }));
+}
+
+function getUserImportHeaderLabels(locale: Locale): Map<string, string> {
+  const t = createApiTranslator(locale);
+  return new Map(USER_IMPORT_COLUMNS.map(({ key }) => [key, t(`excel.${key}`)]));
 }
 
 const USER_IMPORT_REQUIRED_HEADERS = USER_IMPORT_COLUMNS.filter((column) => column.required).map(
@@ -130,40 +144,42 @@ const USER_IMPORT_REQUIRED_HEADERS = USER_IMPORT_COLUMNS.filter((column) => colu
 );
 const HEADER_ALIASES = new Map(
   SUPPORTED_LOCALES.flatMap((locale) =>
-    getUserImportColumns(locale).flatMap(({ key, header }) => [
+    Array.from(getUserImportHeaderLabels(locale)).flatMap(([key, header]) => [
       [key.toLowerCase(), key] as const,
       [normalizeExcelHeader(header).toLowerCase(), key] as const,
     ]),
   ),
 );
 
-export const userImportRowSchema = z.object({
-  username: usernameFieldSchema.transform((v) => v.toLowerCase()),
-  name: nameFieldSchema,
-  email: z
-    .string()
-    .trim()
-    .pipe(emailFieldSchema)
-    .transform((v) => v.toLowerCase()),
-  phone: optionalPhoneInputSchema.transform((value) => (value === "" ? null : value)),
-  password: passwordFieldSchema,
-  dept: z.string().trim().min(1, validationMessage("validation.departmentMissing")),
-  roleCodes: z
-    .string()
-    .trim()
-    .transform((raw) => {
-      if (!raw) return [] as string[];
-      return Array.from(
-        new Set(
-          raw
-            .split(/[,，、;；\s]+/)
-            .map((code) => code.trim())
-            .filter(Boolean),
-        ),
-      );
-    }),
-  statusRaw: z.string().trim(),
-});
+export function createUserImportRowSchema(min: number) {
+  return z.object({
+    username: usernameFieldSchema.transform((v) => v.toLowerCase()),
+    name: nameFieldSchema,
+    email: z
+      .string()
+      .trim()
+      .pipe(emailFieldSchema)
+      .transform((v) => v.toLowerCase()),
+    phone: optionalPhoneInputSchema.transform((value) => (value === "" ? null : value)),
+    password: createInitialPasswordSchema(min),
+    dept: z.string().trim().min(1, validationMessage("validation.departmentMissing")),
+    roleCodes: z
+      .string()
+      .trim()
+      .transform((raw) => {
+        if (!raw) return [] as string[];
+        return Array.from(
+          new Set(
+            raw
+              .split(/[,，、;；\s]+/)
+              .map((code) => code.trim())
+              .filter(Boolean),
+          ),
+        );
+      }),
+    statusRaw: z.string().trim(),
+  });
+}
 
 export type { UserImportRowError };
 
@@ -201,6 +217,7 @@ export interface UserImportServiceDeps {
   readonly db: Database;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly fileStorage: FileStorageService;
+  readonly settings: SettingsReader;
 }
 
 interface ImportUsersInput {
@@ -238,7 +255,7 @@ async function parseImportWorkbook(
       buffer: input.buffer,
       requiredHeaders: USER_IMPORT_REQUIRED_HEADERS,
       headerAliases: HEADER_ALIASES,
-      headerLabels: new Map(getUserImportColumns(locale).map((col) => [col.key, col.header])),
+      headerLabels: getUserImportHeaderLabels(locale),
       locale,
       maxRows: input.maxRows,
     });
@@ -252,7 +269,7 @@ async function parseImportWorkbook(
 }
 
 export function createUserImportService(deps: UserImportServiceDeps) {
-  const { db, fieldCryptoKeyRing, fileStorage } = deps;
+  const { db, fieldCryptoKeyRing, fileStorage, settings } = deps;
   const phoneField = createUserPhoneField(fieldCryptoKeyRing);
 
   async function preloadImportContext(rows: readonly ParsedExcelRow[], locale: Locale) {
@@ -332,11 +349,11 @@ export function createUserImportService(deps: UserImportServiceDeps) {
     context: Awaited<ReturnType<typeof preloadImportContext>>,
     actor: AuthzSnapshot,
     locale: Locale,
+    passwordMinLength: number,
   ) {
     const translate = createApiTranslator(locale);
-    const headerLabels = new Map(
-      getUserImportColumns(locale).map((column) => [column.key, column.header]),
-    );
+    const headerLabels = getUserImportHeaderLabels(locale);
+    const rowSchema = createUserImportRowSchema(passwordMinLength);
     const {
       dictTranslator,
       deptById,
@@ -375,7 +392,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
     for (const row of rows) {
       const raw = extractRowRawInput(row);
-      const parsed = userImportRowSchema.safeParse(raw);
+      const parsed = rowSchema.safeParse(raw);
       let rowHasError = false;
 
       if (!parsed.success) {
@@ -623,9 +640,9 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         preferences.timezone,
       );
       const { stream, completion } = createImportErrorReportStream({
-        columns: getUserImportColumns(preferences.locale).map((col) => ({
+        columns: USER_IMPORT_COLUMNS.map((col) => ({
           key: col.key,
-          header: col.header,
+          header: t(`excel.${col.key}`),
           width: col.width,
           sanitizeValue: col.key === "password" ? (v) => (v ? "******" : "") : undefined,
         })),
@@ -753,7 +770,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
   return {
     async generateTemplate(actor: AuthzSnapshot, locale: Locale) {
       const t = createApiTranslator(locale);
-      const [dictTranslator, allDepts, allRoles] = await Promise.all([
+      const [dictTranslator, allDepts, allRoles, min] = await Promise.all([
         loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES, locale),
         db
           .select({
@@ -771,6 +788,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
           })
           .from(schema.sysRoles)
           .orderBy(asc(schema.sysRoles.id)),
+        settings.get(passwordMinLengthSetting),
       ]);
 
       const allowedDepartments = await filterDeptIdsInDataScope(
@@ -788,28 +806,30 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
       const defaultDeptName = scopedDepts[0]?.name ?? "";
       const scopedDeptHints = scopedDepts.map((d) => `${d.name}（ID: ${d.id}）`);
-      const columnsWithHints: ExcelImportColumnSpec[] = getUserImportColumns(locale).map((col) => {
-        if (col.key === "dept") {
-          return {
-            ...col,
-            example: defaultDeptName,
-            extraHint:
-              scopedDeptHints.length > 0
-                ? t("excel.departmentHint", { examples: scopedDeptHints.join(" / ") })
-                : undefined,
-          };
-        }
-        if (col.key === "roleCodes") {
-          return {
-            ...col,
-            extraHint:
-              visibleRoleExamples.length > 0
-                ? t("excel.roleHint", { examples: visibleRoleExamples.join(" / ") })
-                : undefined,
-          };
-        }
-        return col;
-      });
+      const columnsWithHints: ExcelImportColumnSpec[] = getUserImportColumns(locale, min).map(
+        (col) => {
+          if (col.key === "dept") {
+            return {
+              ...col,
+              example: defaultDeptName,
+              extraHint:
+                scopedDeptHints.length > 0
+                  ? t("excel.departmentHint", { examples: scopedDeptHints.join(" / ") })
+                  : undefined,
+            };
+          }
+          if (col.key === "roleCodes") {
+            return {
+              ...col,
+              extraHint:
+                visibleRoleExamples.length > 0
+                  ? t("excel.roleHint", { examples: visibleRoleExamples.join(" / ") })
+                  : undefined,
+            };
+          }
+          return col;
+        },
+      );
 
       const buffer = await buildExcelImportTemplateBuffer({
         dataSheetName: t("excel.importSheet"),
@@ -837,12 +857,17 @@ export function createUserImportService(deps: UserImportServiceDeps) {
 
       const { locale } = preferences;
       const rows = await parseImportWorkbook(input, locale);
-      const context = await preloadImportContext(rows, locale);
+      // Use one policy snapshot for the entire atomic import.
+      const [context, passwordMinLength] = await Promise.all([
+        preloadImportContext(rows, locale),
+        settings.get(passwordMinLengthSetting),
+      ]);
       const { validatedUsers, allErrors, rowErrorsMap } = await validateImportRows(
         rows,
         context,
         scopedActor,
         locale,
+        passwordMinLength,
       );
 
       // Atomic validation gate: if ANY row failed, write ZERO users and emit downloadable .xlsx report

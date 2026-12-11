@@ -198,11 +198,13 @@ export function createUsersRoute(runtime: ApiRuntime) {
     runtime.authzService,
     runtime.sessionGovernance,
     runtime.fieldCryptoKeyRing,
+    runtime.settings,
   );
   const importService = createUserImportService({
     db: runtime.db,
     fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
     fileStorage: runtime.fileStorage,
+    settings: runtime.settings,
   });
 
   router.openapi(

@@ -5,6 +5,7 @@ import {
   defineSetting,
   defineSettingGroup,
   defineSettingsRegistry,
+  passwordMinLengthSetting,
   publicSettingsDefaults,
   publicSettingsSchema,
   siteNameSetting,
@@ -20,12 +21,28 @@ const metadata = {
 describe("System Setting registry", () => {
   it("projects only the public setting aliases and keeps their inferred types", () => {
     expectTypeOf(publicSettingsDefaults.siteName).toEqualTypeOf<string>();
-    expect(publicSettingsSchema.parse({ siteName: "Example", hidden: "omitted" })).toEqual({
+    expect(
+      publicSettingsSchema.parse({
+        ...publicSettingsDefaults,
+        siteName: "Example",
+        hidden: "omitted",
+      }),
+    ).toEqual({
+      ...publicSettingsDefaults,
       siteName: "Example",
     });
     expect(siteNameSetting.parseStored("  Example   ")).toEqual({ success: true, data: "Example" });
     expect(siteNameSetting.parseStored("   ").success).toBe(false);
     expect(siteNameSetting.parseStored("x".repeat(61)).success).toBe(false);
+  });
+
+  it("publishes the numeric User password minimum within its allowed setting range", () => {
+    expectTypeOf(publicSettingsDefaults.passwordMinLength).toEqualTypeOf<number>();
+    expect(publicSettingsDefaults.passwordMinLength).toBe(8);
+    expect(passwordMinLengthSetting.parseStored("64")).toEqual({ success: true, data: 64 });
+    for (const invalid of ["7", "65", "10.5", "1e1"]) {
+      expect(passwordMinLengthSetting.parseStored(invalid).success).toBe(false);
+    }
   });
 
   it("rejects sensitive public declarations while applying registry and generic sensitivity", () => {

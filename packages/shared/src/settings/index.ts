@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 import { generalSettings } from "./general";
 import { defineSettingsRegistry } from "./registry";
+import { securitySettings } from "./security";
 
 export { siteNameSetting } from "./general";
 export {
@@ -14,7 +15,9 @@ export {
   type SettingValue,
 } from "./registry";
 
-export const systemSettings = defineSettingsRegistry([generalSettings]);
+export { passwordMinLengthSetting } from "./security";
+
+export const systemSettings = defineSettingsRegistry([generalSettings, securitySettings]);
 export const publicSettingsSchema = systemSettings.publicSchema;
 export const publicSettingsDefaults = systemSettings.publicDefaults;
 export const isSensitiveConfigKey = systemSettings.isSensitiveKey;

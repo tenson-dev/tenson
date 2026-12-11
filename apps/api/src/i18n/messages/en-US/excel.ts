@@ -32,7 +32,7 @@ export default {
   emailDescription: "A unique email address for the user.",
   phoneDescription:
     "Optional phone number with 7–20 digits, optionally starting with an international + prefix.",
-  passwordDescription: "The initial sign-in password (8–128 characters).",
+  passwordDescription: "The initial sign-in password ({min}–{max} characters).",
   departmentDescription:
     "Enter the name or ID of an active department in your data scope. Use the ID if several departments share the name.",
   roleCodesDescription:
