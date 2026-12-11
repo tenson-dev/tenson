@@ -4,7 +4,6 @@ import { context, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import * as Sentry from "@sentry/node";
 import type { ErrorEvent, NodeOptions } from "@sentry/node";
-import { AuthorizationGuardError } from "@workspace/db";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { type ApiTestHarness, createApiTestHarness } from "../test-utils/harness";
@@ -164,7 +163,7 @@ describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError",
         throw DomainError.notFound("errors.notFound");
       });
       app.get("/api/test-sentry/authz-403", () => {
-        throw new AuthorizationGuardError("FORBIDDEN", "errors.departmentOutsideDataScope");
+        throw DomainError.forbidden("errors.departmentOutsideDataScope");
       });
       app.use("/api/test-sentry/protected-500", ...protect());
       app.get("/api/test-sentry/protected-500", () => {

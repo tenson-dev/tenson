@@ -99,6 +99,8 @@ export interface PurgeExpiredFilesInput {
   readonly exportCutoff: Date;
   readonly linkedFileIds?: readonly number[];
   readonly dryRun?: boolean;
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (progress: PurgeExpiredFilesResult) => void;
 }
 
 export interface PurgeExpiredFilesResult {
@@ -401,6 +403,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
      * attachments where `expires_at IS NULL` and `biz_type` is not an export artifact).
      */
     async purgeExpiredFiles(input: PurgeExpiredFilesInput): Promise<PurgeExpiredFilesResult> {
+      input.signal?.throwIfAborted();
       const pendingCutoff = new Date(input.now.getTime() - PENDING_UPLOAD_TTL_MS);
       const conditions = [
         and(isNotNull(schema.sysFiles.expiresAt), lte(schema.sysFiles.expiresAt, input.now)),
@@ -426,19 +429,28 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .from(schema.sysFiles)
         .where(and(ne(schema.sysFiles.status, FILE_STATUSES.CLEANED), or(...conditions)));
 
-      if (input.dryRun) {
-        return {
-          scannedFileCount: expiredFiles.length,
-          deletedObjectCount: 0,
-          updatedFileCount: 0,
-        };
-      }
+      const progress = {
+        scannedFileCount: expiredFiles.length,
+        deletedObjectCount: 0,
+        updatedFileCount: 0,
+      };
+      input.onProgress?.(progress);
+      input.signal?.throwIfAborted();
+      if (input.dryRun) return progress;
 
       const uniqueObjectKeys = Array.from(new Set(expiredFiles.map((file) => file.objectKey)));
-      const deletedObjectCount =
-        uniqueObjectKeys.length > 0 ? await storage.deleteObjects(uniqueObjectKeys) : 0;
+      if (uniqueObjectKeys.length > 0) {
+        progress.deletedObjectCount = await storage.deleteObjects(
+          uniqueObjectKeys,
+          input.signal,
+          (deletedCount) => {
+            progress.deletedObjectCount = deletedCount;
+            input.onProgress?.(progress);
+          },
+        );
+      }
 
-      let updatedFileCount = 0;
+      // Finish the DB transition once object deletion succeeds, even if the deadline just elapsed.
       if (expiredFiles.length > 0) {
         const updated = await db
           .update(schema.sysFiles)
@@ -453,14 +465,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             ),
           )
           .returning({ id: schema.sysFiles.id });
-        updatedFileCount = updated.length;
+        progress.updatedFileCount = updated.length;
       }
 
-      return {
-        scannedFileCount: expiredFiles.length,
-        deletedObjectCount,
-        updatedFileCount,
-      };
+      input.onProgress?.(progress);
+      return progress;
     },
   };
 }

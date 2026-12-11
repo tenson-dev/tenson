@@ -385,52 +385,44 @@ export function wireSharedMessages(
     : next;
 }
 
-export function wireApiAppFile(source: string, ctx: WiringContext): string {
-  let next = source;
+export function wireApiRouteRegistry(source: string, ctx: WiringContext): string {
+  const fileName = "apps/api/src/app-routes.ts";
   const routeFactory = `create${ctx.pascalPlural}Route`;
+  const contracts = `${ctx.camelPlural}RouteContracts`;
   const moduleSpecifier = `./modules/${ctx.kebabPlural}/route`;
-
-  // 1. Add route import after the last top-level import declaration
-  {
-    const sf = parseTsSource(next, "apps/api/src/app.ts");
-    const imports = sf.statements.filter(ts.isImportDeclaration);
-    const hasImport = imports.some(
-      (decl) =>
-        ts.isStringLiteral(decl.moduleSpecifier) && decl.moduleSpecifier.text === moduleSpecifier,
-    );
-
-    if (!hasImport) {
-      const lastImport = imports[imports.length - 1];
-      if (!lastImport) {
-        throw new Error("Could not locate import declarations in apps/api/src/app.ts");
-      }
-      const importLine = `import { ${routeFactory} } from "${moduleSpecifier}";`;
-      const insertPos = lastImport.getEnd();
-      next = `${next.slice(0, insertPos)}\n${importLine}${next.slice(insertPos)}`;
-    }
+  const sf = parseTsSource(source, fileName);
+  const groups = findVariableInitializer(sf, "routeGroups");
+  if (!groups || !ts.isArrayLiteralExpression(groups)) {
+    throw new Error(`Could not locate routeGroups array in ${fileName}`);
   }
 
-  // 2. Append `app.route("/", createXxxRoute(runtime));` before closing brace of `mountOpenApiRoutes`
-  {
-    const sf = parseTsSource(next, "apps/api/src/app.ts");
-    const mountFn = sf.statements.find(
-      (stmt): stmt is ts.FunctionDeclaration =>
-        ts.isFunctionDeclaration(stmt) && stmt.name?.text === "mountOpenApiRoutes",
-    );
-    if (!mountFn?.body) {
-      throw new Error("Could not locate mountOpenApiRoutes in apps/api/src/app.ts");
-    }
-    const bodyText = mountFn.body.getText(sf);
-    if (!bodyText.includes(`${routeFactory}(runtime)`)) {
-      next = insertBeforeClosingToken(
-        next,
-        mountFn.body.getEnd() - 1,
-        `  app.route("/", ${routeFactory}(runtime));`,
+  const registered = groups.elements.some((element) => {
+    if (!ts.isObjectLiteralExpression(element)) return false;
+    const binding = findObjectLiteralProperty(element, "contracts")?.initializer;
+    return binding !== undefined && ts.isIdentifier(binding) && binding.text === contracts;
+  });
+  const next = registered
+    ? source
+    : insertBeforeClosingToken(
+        source,
+        groups.getEnd() - 1,
+        `  { contracts: ${contracts}, bind: ${routeFactory} },`,
       );
-    }
-  }
 
-  return next;
+  const imports = sf.statements.filter(ts.isImportDeclaration);
+  const hasImport = imports.some(
+    (decl) =>
+      ts.isStringLiteral(decl.moduleSpecifier) && decl.moduleSpecifier.text === moduleSpecifier,
+  );
+  if (hasImport) return next;
+
+  const lastImport = imports.at(-1);
+  if (!lastImport) {
+    throw new Error(`Could not locate import declarations in ${fileName}`);
+  }
+  const importLine = `import { ${routeFactory}, ${contracts} } from "${moduleSpecifier}";`;
+  const insertAt = lastImport.getEnd();
+  return `${next.slice(0, insertAt)}\n${importLine}${next.slice(insertAt)}`;
 }
 
 export function wireAdminMenuFile(source: string, ctx: WiringContext): string {

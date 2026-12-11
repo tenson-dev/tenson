@@ -1,17 +1,24 @@
 import { schema } from "@workspace/db";
 import {
   ALL_PERMISSION_CODES,
+  type AuthzSnapshot,
+  DATA_SCOPES,
+  SUPER_ADMIN_ROLE_CODE,
   ERROR_CODES,
   errorResponseSchema,
   PERMISSION_CATALOG,
   PERMISSIONS,
 } from "@workspace/shared";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { seedSystem } from "./lib/seed";
 import { requirePermission } from "./middlewares/permission";
-import { authzSnapshotKey } from "./modules/authz/service";
+import {
+  assertRoleGovernableByActor,
+  authzSnapshotKey,
+  verifyTargetUserGovernable,
+} from "./modules/authz/service";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization Snapshot (Testcontainers PG 17 + Redis 7)", () => {
@@ -161,11 +168,6 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
       .select()
       .from(schema.sysPermissions)
       .where(eq(schema.sysPermissions.code, PERMISSIONS.SYSTEM_USER_LIST));
-    const [userUpdatePerm] = await harness.db
-      .select()
-      .from(schema.sysPermissions)
-      .where(eq(schema.sysPermissions.code, PERMISSIONS.SYSTEM_USER_UPDATE));
-
     await harness.db.insert(schema.sysRolePermissions).values({
       roleId: operatorRole!.id,
       permissionId: userListPerm!.id,
@@ -191,31 +193,20 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(deniedAll.status).toBe(403);
     expect(errorResponseSchema.parse(await deniedAll.json()).code).toBe(ERROR_CODES.FORBIDDEN);
 
-    // Grant system:user:update to the role and invalidate snapshot by role
-    await harness.db.insert(schema.sysRolePermissions).values({
-      roleId: operatorRole!.id,
-      permissionId: userUpdatePerm!.id,
+    const adminSession = await harness.signIn(seeded.superAdminUsername, "Aa123456!");
+    const rolePath = `/api/roles/${operatorRole!.id}`;
+    const grant = await adminSession.json(rolePath, "PATCH", {
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_UPDATE],
     });
-    const deletedByRole = await harness.authzService.invalidateByRole(operatorRole!.id);
-    expect(deletedByRole).toBe(1);
+    expect(grant.status).toBe(200);
 
-    // Same existing Session cookie IMMEDIATELY passes ALL without re-login!
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(200);
     expect((await viewerSession.request("/api/me")).status).toBe(200);
 
-    // Revoke system:user:list and invalidate by Department subtree -> immediately returns 403 while Session stays alive
-    await harness.db
-      .delete(schema.sysRolePermissions)
-      .where(
-        and(
-          eq(schema.sysRolePermissions.roleId, operatorRole!.id),
-          eq(schema.sysRolePermissions.permissionId, userListPerm!.id),
-        ),
-      );
-    const deletedBySubtree = await harness.authzService.invalidateByDeptSubtree(
-      seeded.rootDepartment.path,
-    );
-    expect(deletedBySubtree).toBeGreaterThanOrEqual(1);
+    const revoke = await adminSession.json(rolePath, "PATCH", {
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_UPDATE],
+    });
+    expect(revoke.status).toBe(200);
 
     expect((await viewerSession.request("/api/test/perm-any")).status).toBe(403);
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(403);
@@ -238,5 +229,80 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
       invalidate.user(regularUser.id);
     });
     expect(await harness.redis.get(authzSnapshotKey(regularUser.id))).toBeNull();
+  });
+  it("enforces Permission, anchored Data Scope and Super Admin governance at the authorization interface", async () => {
+    const seeded = await seedSystem({ db: harness.db });
+    const root = seeded.rootDepartment;
+    const [child] = await harness.db
+      .insert(schema.sysDepartments)
+      .values({
+        name: "Governance scope",
+        path: `${root.path}.8000`,
+        parentId: root.id,
+      })
+      .returning();
+    const actor: AuthzSnapshot = {
+      userId: "dept-actor",
+      deptId: child!.id,
+      deptPath: child!.path,
+      deptName: child!.name,
+      isSuperAdmin: false,
+      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
+      roleIds: [],
+      roleCodes: [],
+      dataScopes: [
+        {
+          roleId: 98,
+          roleCode: "dept-actor",
+          dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+          customDeptIds: [],
+        },
+        {
+          roleId: 99,
+          roleCode: "root-custom",
+          dataScope: DATA_SCOPES.CUSTOM,
+          customDeptIds: [root.id],
+        },
+      ],
+    };
+    const admin = await harness.authzService.getSnapshot(seeded.superAdminUserId);
+    const custom = { code: "operator", dataScope: DATA_SCOPES.DEPT_AND_CHILD };
+    const bindings = { permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST], customDeptIds: [] };
+    await expect(
+      assertRoleGovernableByActor(harness.db, actor, custom, bindings, {
+        anchor: { targetDeptId: child!.id, targetDeptPath: child!.path },
+      }),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertRoleGovernableByActor(harness.db, actor, custom, bindings, {
+        anchor: { targetDeptId: root.id, targetDeptPath: root.path },
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.scopeOutsideDepartmentTree" });
+    await expect(
+      assertRoleGovernableByActor(harness.db, actor, custom, {
+        ...bindings,
+        permissionCodes: [PERMISSIONS.SYSTEM_ROLE_DELETE],
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.scopePermissions" });
+    await expect(
+      assertRoleGovernableByActor(
+        harness.db,
+        admin,
+        {
+          ...custom,
+          code: SUPER_ADMIN_ROLE_CODE,
+        },
+        bindings,
+        { changingRole: true },
+      ),
+    ).rejects.toMatchObject({ messageKey: "errors.superAdminRoleProtected" });
+    await expect(
+      verifyTargetUserGovernable(harness.db, seeded.superAdminUserId, actor),
+    ).rejects.toMatchObject({ messageKey: "errors.superAdminUserProtected" });
+    await expect(
+      verifyTargetUserGovernable(harness.db, seeded.superAdminUserId, admin, {
+        isImpersonation: true,
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.superAdminImpersonation" });
   });
 });

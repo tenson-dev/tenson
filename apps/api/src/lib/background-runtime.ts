@@ -2,13 +2,11 @@ import type { Database, FieldCryptoKeyRing } from "@workspace/db";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
-import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../modules/configs/service";
+import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
-import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "../modules/excel";
 import {
   createExportDefinitionRegistry,
   createExportsModule,
-  type ExportDefinitionRegistry,
   type ExportJobsWorkerHandle,
   type ExportsModule,
 } from "../modules/exports";
@@ -44,11 +42,10 @@ export interface StartedBackgroundWorkers {
 export interface BackgroundRuntime {
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
-  readonly configReader: ConfigRuntimeReader;
+  readonly configValues: ConfigValues;
   readonly eventHub: RealtimeEventHub;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
-  readonly syncExportMaxRows: number;
   startWorkers: (
     env: MailAlertEnv,
     options?: StartBackgroundWorkersOptions,
@@ -69,13 +66,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly objectStorage?: ObjectStorageClient;
-  readonly fileStorage?: FileStorageService;
-  readonly configReader?: ConfigRuntimeReader;
-  readonly eventHub?: RealtimeEventHub;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
-  readonly exportRegistry?: ExportDefinitionRegistry;
-  readonly jobsModule?: JobsModule;
-  readonly exportsModule?: ExportsModule;
   readonly syncExportMaxRows?: number;
 }
 
@@ -85,58 +76,43 @@ export interface CreateBackgroundRuntimeDeps {
  */
 export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): BackgroundRuntime {
   const objectStorage = deps.objectStorage ?? createUnconfiguredObjectStorageClient();
-  const configReader =
-    deps.configReader ?? createConfigRuntimeReader({ db: deps.db, redis: deps.redis });
-  const fileStorage =
-    deps.fileStorage ?? createFileStorageService({ db: deps.db, storage: objectStorage });
-  const eventHub = deps.eventHub ?? createRealtimeEventHub({ redis: deps.redis });
-  const queueRegistry = deps.jobsModule?.queueRegistry ?? createQueueRegistry();
-  const syncExportMaxRows = deps.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
+  const configValues = createConfigValues(deps.db, deps.redis);
+  const fileStorage = createFileStorageService({ db: deps.db, storage: objectStorage });
+  const eventHub = createRealtimeEventHub({ redis: deps.redis });
+  const queueRegistry = createQueueRegistry();
 
-  const exportRegistry =
-    deps.exportRegistry ??
-    createExportDefinitionRegistry([
-      createUserExportDefinition({
-        db: deps.db,
-        fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
-      }),
-    ]);
+  const jobsModule = createJobsModule({
+    db: deps.db,
+    redis: deps.redis,
+    objectStorage,
+    fileStorage,
+    configReader: configValues,
+    queueRegistry,
+    jobHandlerRegistry: deps.jobHandlerRegistry,
+  });
 
-  const jobsModule =
-    deps.jobsModule ??
-    createJobsModule({
-      db: deps.db,
-      redis: deps.redis,
-      objectStorage,
-      fileStorage,
-      configReader,
-      queueRegistry,
-      jobHandlerRegistry: deps.jobHandlerRegistry,
-    });
-
-  const exportsModule =
-    deps.exportsModule ??
-    createExportsModule({
-      db: deps.db,
-      redis: deps.redis,
-      fileStorage,
-      eventHub,
-      registry: exportRegistry,
-      configReader,
-      queueRegistry: jobsModule.queueRegistry,
-      syncExportMaxRows,
-    });
+  const exportsModule = createExportsModule({
+    db: deps.db,
+    redis: deps.redis,
+    fileStorage,
+    eventHub,
+    registry: createExportDefinitionRegistry([
+      createUserExportDefinition({ db: deps.db, fieldCryptoKeyRing: deps.fieldCryptoKeyRing }),
+    ]),
+    configReader: configValues,
+    queueRegistry,
+    syncExportMaxRows: deps.syncExportMaxRows,
+  });
 
   let closePromise: Promise<void> | null = null;
 
   return {
     objectStorage,
     fileStorage,
-    configReader,
+    configValues,
     eventHub,
     jobsModule,
     exportsModule,
-    syncExportMaxRows,
     async startWorkers(
       env: MailAlertEnv,
       options?: StartBackgroundWorkersOptions,

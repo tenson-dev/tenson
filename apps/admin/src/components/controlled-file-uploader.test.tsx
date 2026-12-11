@@ -3,8 +3,9 @@ import { FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS } from "@workspace/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { createTranslator } from "use-intl/core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bindTestRegionalPreferences } from "../../test-utils/regional-preferences";
 import messages from "../i18n/messages/zh-CN";
 import { AuthzProvider } from "../lib/authz";
 import {
@@ -14,6 +15,8 @@ import {
 } from "./controlled-file-uploader";
 
 const translateValidation = createTranslator({ locale: "zh-CN", messages });
+
+beforeEach(() => bindTestRegionalPreferences());
 
 describe("ControlledFileUploader and three-step presigned upload orchestration", () => {
   it("renders SSR markup cleanly using @workspace/ui FileInput primitives", () => {
@@ -118,6 +121,27 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
       "put:http://localhost:9000/bucket/key?sig=1",
       "api:/api/files/{id}/confirm",
     ]);
+  });
+
+  it("reports the field details rejected by the upload-link endpoint", async () => {
+    const transport: DirectUploadTransport = { putObject: vi.fn() };
+    const api = {
+      POST: vi.fn(async () => ({
+        error: {
+          message: "Request validation failed",
+          details: [{ message: "文件名格式不正确" }, { message: "文件类别不可用" }],
+        },
+      })),
+    };
+    await expect(
+      uploadControlledFile({
+        file: new File(["hello"], "note.txt", { type: "text/plain" }),
+        translateValidation,
+        api: api as never,
+        transport,
+      }),
+    ).rejects.toThrow("文件名格式不正确；文件类别不可用");
+    expect(transport.putObject).not.toHaveBeenCalled();
   });
 
   it("aborts without calling confirm when direct S3 PUT fails", async () => {

@@ -17,10 +17,12 @@ import { useId, useMemo } from "react";
 
 import { Button, buttonVariants } from "../../components/button";
 import { Checkbox } from "../../components/checkbox";
+import { NumberInput, NumberInputControl, NumberInputGroup } from "../../components/number-input";
 import { reconcileDataTableColumnOrder } from "./column-order";
 import { useDataTable } from "./context";
 import { getDataTableColumnLabel, isDataTableToolColumn, type DataTableColumn } from "./features";
 import type { DataTableLabels } from "./labels";
+import { columnWidthBounds } from "./pinning";
 
 interface ColumnListOptions {
   labels: DataTableLabels;
@@ -162,12 +164,31 @@ export function DataTableViewColumnList<TData extends RowData>({
           );
           const rowClassName =
             "flex min-h-9 items-center gap-2 rounded-md px-1 hover:bg-muted/60 focus-within:bg-muted/60";
+          const width = column.getCanResize() ? (
+            <NumberInput
+              className="w-17 shrink-0"
+              format={{ maximumFractionDigits: 2 }}
+              onValueCommit={(value) => {
+                if (value !== null) {
+                  column.table.setColumnSizing((current) => ({ ...current, [columnId]: value }));
+                }
+              }}
+              size="sm"
+              value={column.getSize()}
+              {...columnWidthBounds(column.columnDef)}
+            >
+              <NumberInputGroup size="sm">
+                <NumberInputControl aria-label={labels.resizeColumn(label)} />
+              </NumberInputGroup>
+            </NumberInput>
+          ) : null;
 
           if (!movable) {
             return (
               <li className={rowClassName} key={columnId}>
                 {movableIds.length > 0 ? <span aria-hidden className="size-8 shrink-0" /> : null}
                 {visibility}
+                {width}
               </li>
             );
           }
@@ -194,6 +215,7 @@ export function DataTableViewColumnList<TData extends RowData>({
                 <HugeiconsIcon aria-hidden className="size-3.5" icon={DragDropVerticalIcon} />
               </Handle>
               {visibility}
+              {width}
               <div className="flex shrink-0">
                 <Button
                   aria-label={labels.moveColumnUp(label)}

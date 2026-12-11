@@ -1,15 +1,12 @@
-import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { validationMessage } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Field } from "@workspace/ui/components/field";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
-import { FormFieldError } from "../../components/form-field-error";
-import { TextFormField } from "../../components/text-form-field";
 import { TurnstileWidget } from "../../components/turnstile-widget";
 import { createAdminTranslator } from "../../i18n/messages";
 import { useApiAction } from "../../lib/api-action";
@@ -30,10 +27,10 @@ function ForgotPasswordPage() {
   const action = useApiAction();
   const [submitted, setSubmitted] = useState(false);
   const [captchaReset, setCaptchaReset] = useState(0);
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: { email: "", captchaToken: "" },
-    validators: {
-      onSubmit: z.object({
+    ...formValidation(
+      z.object({
         email: z
           .string()
           .trim()
@@ -42,7 +39,7 @@ function ForgotPasswordPage() {
           ? z.string().min(1, validationMessage("validation.captchaRequired"))
           : z.string(),
       }),
-    },
+    ),
     onSubmit: async ({ value }) => {
       const sent = await action.run(
         (api) =>
@@ -71,46 +68,41 @@ function ForgotPasswordPage() {
         {submitted ? (
           <output className="block text-sm text-muted-foreground">{t("recoverySubmitted")}</output>
         ) : (
-          <form
-            className="space-y-4"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void form.handleSubmit();
-            }}
-          >
-            <form.Field name="email">
-              {(field) => (
-                <TextFormField
-                  autoComplete="email"
-                  className="h-10"
-                  disabled={action.pending}
-                  field={field}
-                  id="recovery-email"
-                  label={t("email")}
-                  required
-                  type="email"
-                />
-              )}
-            </form.Field>
-            {siteKey && (
-              <form.Field name="captchaToken">
+          <form.AppForm>
+            <form.Form className="space-y-4" blocked={action.pending}>
+              <form.AppField name="email">
                 {(field) => (
-                  <Field>
-                    <TurnstileWidget
-                      onTokenChange={field.handleChange}
-                      resetNonce={captchaReset}
-                      siteKey={siteKey}
-                    />
-                    <FormFieldError errors={field.state.meta.errors} value={field.state.value} />
-                  </Field>
+                  <field.Text
+                    autoComplete="email"
+                    className="h-10"
+                    disabled={action.pending}
+                    id="recovery-email"
+                    label={t("email")}
+                    required
+                    type="email"
+                  />
                 )}
-              </form.Field>
-            )}
-            <Button className="w-full" disabled={action.pending} type="submit">
-              {action.pending ? t("sending") : t("sendReset")}
-            </Button>
-          </form>
+              </form.AppField>
+              {siteKey && (
+                <form.AppField name="captchaToken">
+                  {(field) => (
+                    <field.Control group>
+                      {() => (
+                        <TurnstileWidget
+                          onTokenChange={field.handleChange}
+                          resetNonce={captchaReset}
+                          siteKey={siteKey}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              )}
+              <Button className="w-full" disabled={action.pending} type="submit">
+                {action.pending ? t("sending") : t("sendReset")}
+              </Button>
+            </form.Form>
+          </form.AppForm>
         )}
         <Link
           className="block text-center text-sm font-medium text-primary hover:underline"

@@ -2,8 +2,8 @@ import { createRoute } from "@hono/zod-openapi";
 import { ERROR_CODES } from "@workspace/shared";
 
 import { jsonHttpError } from "../../lib/errors";
-import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
-import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
+import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import {
   exportDownloadUrlResponseSchema,
@@ -12,57 +12,66 @@ import {
   listExportJobsResponseSchema,
 } from "./schema";
 
+const listMyExportsRoute = createRoute({
+  method: "get",
+  path: "/api/exports",
+  tags: ["Exports"],
+  summary: "List Export Jobs initiated by the current authenticated User",
+  request: { query: listExportJobsQuerySchema },
+  responses: {
+    200: jsonResponse(
+      "Paginated Export Jobs owned by the current User",
+      listExportJobsResponseSchema,
+    ),
+    ...errorResponses(401),
+  },
+});
+
+const getExportDownloadUrlRoute = createRoute({
+  method: "get",
+  path: "/api/exports/{id}/download-url",
+  tags: ["Exports"],
+  summary: "Issue a fresh short-lived presigned GET URL for an owned completed Export Job",
+  request: { params: exportJobIdParamSchema },
+  responses: {
+    200: jsonResponse(
+      "Controlled short-lived download URL for the Export Job artifact",
+      exportDownloadUrlResponseSchema,
+    ),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+export const exportsRouteContracts = [listMyExportsRoute, getExportDownloadUrlRoute];
+
 export function createExportsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
 
-  const listMyExportsRoute = createRoute({
-    method: "get",
-    path: "/api/exports",
-    tags: ["Exports"],
-    summary: "List Export Jobs initiated by the current authenticated User",
-    middleware: runtime.protect({ rateTier: "general" }),
-    request: { query: listExportJobsQuerySchema },
-    responses: {
-      200: jsonResponse(
-        "Paginated Export Jobs owned by the current User",
-        listExportJobsResponseSchema,
-      ),
-      ...errorResponses(401),
+  router.openapi(
+    { ...listMyExportsRoute, middleware: runtime.protect({ rateTier: "general" }) },
+    async (c) => {
+      const actor = requireAuthzContext(c);
+      const query = c.req.valid("query");
+      const result = await runtime.exportsModule.service.listMyExports(query, actor.userId);
+      return c.json(result, 200);
     },
-  });
+  );
 
-  const getExportDownloadUrlRoute = createRoute({
-    method: "get",
-    path: "/api/exports/{id}/download-url",
-    tags: ["Exports"],
-    summary: "Issue a fresh short-lived presigned GET URL for an owned completed Export Job",
-    middleware: runtime.protect({
-      audit: "system:export:download",
-      rateTier: "general",
-    }),
-    request: { params: exportJobIdParamSchema },
-    responses: {
-      200: jsonResponse(
-        "Controlled short-lived download URL for the Export Job artifact",
-        exportDownloadUrlResponseSchema,
-      ),
-      ...errorResponses(400, 401, 403, 404, 409),
+  router.openapi(
+    {
+      ...getExportDownloadUrlRoute,
+      middleware: runtime.protect({
+        audit: "system:export:download",
+        rateTier: "general",
+      }),
     },
-  });
-
-  router.openapi(listMyExportsRoute, async (c) => {
-    const actor = requireAuthzContext(c);
-    const query = c.req.valid("query");
-    const result = await runtime.exportsModule.service.listMyExports(query, actor.userId);
-    return c.json(result, 200);
-  });
-
-  router.openapi(getExportDownloadUrlRoute, async (c) => {
-    const actor = requireAuthzContext(c);
-    const { id } = c.req.valid("param");
-    const result = await runtime.exportsModule.service.createOwnedDownloadUrl(id, actor);
-    return c.json(result, 200);
-  });
+    async (c) => {
+      const actor = requireAuthzContext(c);
+      const { id } = c.req.valid("param");
+      const result = await runtime.exportsModule.service.createOwnedDownloadUrl(id, actor);
+      return c.json(result, 200);
+    },
+  );
 
   // Controlled authenticated redirect endpoint used by SSE toast `downloadUrl` so raw presigned URLs
   // are never leaked over Redis Pub/Sub and always respect live ownership & expiration checks.

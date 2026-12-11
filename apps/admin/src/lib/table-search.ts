@@ -4,7 +4,7 @@ import {
   type OnChangeFn,
   type PaginationState,
   type SortingState,
-} from "@tanstack/react-table";
+} from "@workspace/ui/blocks/data-table";
 import { isValid, parseISO } from "date-fns";
 
 const DEFAULT_PAGE = 1;

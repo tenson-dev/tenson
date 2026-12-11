@@ -9,7 +9,6 @@ import {
   resolveFieldCryptoKeyRing,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
-import { createRealtimeEventHub } from "../modules/events/hub";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { createS3ObjectStorageClient } from "../modules/storage";
 import { createBackgroundRuntime } from "./background-runtime";
@@ -72,7 +71,6 @@ export async function startApiProcess(
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
-  const eventHub = createRealtimeEventHub({ redis: stores.redis });
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
   const { app, runtime, markDraining, close } = createAppWithRuntime({
@@ -82,7 +80,6 @@ export async function startApiProcess(
     authSecret: env.AUTH_SECRET,
     appUrl: env.APP_URL,
     mail: createMailNotificationAdapterFromEnv(env),
-    eventHub,
     rateLimit: options.rateLimit,
     trustedOrigins: env.trustedOrigins,
     captcha: env.captcha.server,

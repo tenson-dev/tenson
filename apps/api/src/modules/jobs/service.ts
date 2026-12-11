@@ -494,7 +494,7 @@ export function createScheduledJobService(deps: {
       return { deleted: true, id: deleted.id };
     },
 
-    async triggerManualRun(id: number) {
+    async triggerManualRun(id: number, locale: Locale) {
       const [job] = await db
         .select()
         .from(schema.sysJobs)
@@ -505,10 +505,13 @@ export function createScheduledJobService(deps: {
       }
 
       const validatedPayload = registry.validatePayload(job.handlerKey, job.payload);
-      const { bullJobId } = await queueHandle.enqueueManualRun({
-        ...job,
-        payload: validatedPayload,
-      });
+      const { bullJobId } = await queueHandle.enqueueManualRun(
+        {
+          ...job,
+          payload: validatedPayload,
+        },
+        locale,
+      );
 
       recordAuditDiff({
         meta: {

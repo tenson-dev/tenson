@@ -29,7 +29,7 @@ function createTempRepoFixture(): string {
       `apps/admin/src/i18n/messages/${locale}/index.ts`,
       `apps/admin/src/i18n/messages/${locale}/shell.ts`,
     ]),
-    "apps/api/src/app.ts",
+    "apps/api/src/app-routes.ts",
     "apps/admin/src/lib/menu.ts",
     "apps/admin/src/lib/query-keys.ts",
   ];
@@ -89,6 +89,22 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(firstRun.wiredFiles).toHaveLength(13);
     expect(formatSpy).toHaveBeenCalledTimes(1);
     expect(routeGenSpy).toHaveBeenCalledWith(tmpRoot);
+
+    const routeRegistry = readFileSync(resolve(tmpRoot, "apps/api/src/app-routes.ts"), "utf8");
+    expect(routeRegistry).toContain(
+      'import { createWorkOrdersRoute, workOrdersRouteContracts } from "./modules/work-orders/route";',
+    );
+    expect(routeRegistry).toContain(
+      "{ contracts: workOrdersRouteContracts, bind: createWorkOrdersRoute },",
+    );
+    const apiRoute = readFileSync(
+      resolve(tmpRoot, "apps/api/src/modules/work-orders/route.ts"),
+      "utf8",
+    );
+    expect(apiRoute).toContain("export const workOrdersRouteContracts");
+    expect(
+      apiRoute.slice(0, apiRoute.indexOf("export function createWorkOrdersRoute")),
+    ).not.toContain("runtime.protect");
 
     // Re-running the scaffolder keeps existing Permission and Locale registrations.
     const permissionsAfterFirst = readFileSync(
@@ -161,16 +177,16 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(pageSrc).toContain("<ServerDataTable");
     expect(pageSrc).toContain("<ConfirmActionDialog");
     expect(pageSrc).toContain("requirePermission");
-    expect(dialogSrc).toContain("<FormDialog");
+    expect(dialogSrc).toContain("<form.Dialog");
     expect(dialogSrc).toContain("DateTimePicker");
     // The DateTimePicker formats with no offset, so only user edits may replace the stored instant.
     expect(dialogSrc).toContain('publishedAt: editing?.publishedAt ?? ""');
     expect(dialogSrc).toContain("publishedAt: value.publishedAt || null");
     expect(dialogSrc).toContain('field.handleChange(parseDateTimeInput(next, timezone) ?? "")');
-    expect(dialogSrc).toContain("NumberInput");
-    expect(dialogSrc).toContain("DeptTreeSelect");
+    expect(dialogSrc).toContain("<field.Number");
+    expect(dialogSrc).toContain("<field.Department");
     expect(pageSrc).toContain('useTranslations("workOrders")');
-    expect(dialogSrc).toContain("FormFieldError");
+    expect(dialogSrc).toContain("formValidation(workOrderFormSchema)");
     expect(serviceSrc).toContain('DomainError.conflict("errors.recordValueExists"');
     for (const [locale, label] of [
       ["en-US", "Work order"],

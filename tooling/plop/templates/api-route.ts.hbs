@@ -1,8 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
-import { createOpenAPIApp } from "../../lib/openapi";
-import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import { createOpenAPIApp, errorResponses } from "../../lib/openapi";
+import type { ApiRuntime } from "../../lib/runtime";
 {{#if enableDataScope}}
 import { requireAuthzContext } from "../../middlewares/auth";
 {{else if hasCreatedBy}}
@@ -19,187 +19,220 @@ import {
 } from "./schema";
 import { create{{pascalSingular}}Service } from "./service";
 
+const list{{pascalPlural}}Route = createRoute({
+  method: "get",
+  path: "{{apiBasePath}}",
+  tags: ["{{pascalPlural}}"],
+  summary: "List {{pascalPlural}} with pagination and filtering",
+  request: { query: list{{pascalPlural}}QuerySchema },
+  responses: {
+    200: {
+      description: "Paginated {{pascalPlural}}",
+      content: { "application/json": { schema: list{{pascalPlural}}ResponseSchema } },
+    },
+    ...errorResponses(401, 403),
+  },
+});
+
+const get{{pascalSingular}}Route = createRoute({
+  method: "get",
+  path: "{{apiBasePath}}/{id}",
+  tags: ["{{pascalPlural}}"],
+  summary: "Get a {{pascalSingular}} detail by id",
+  request: { params: {{camelSingular}}IdParamSchema },
+  responses: {
+    200: {
+      description: "{{pascalSingular}} detail",
+      content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
+    },
+    ...errorResponses(401, 403, 404),
+  },
+});
+
+const create{{pascalSingular}}Route = createRoute({
+  method: "post",
+  path: "{{apiBasePath}}",
+  tags: ["{{pascalPlural}}"],
+  summary: "Create a {{pascalSingular}}",
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: create{{pascalSingular}}BodySchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "Created {{pascalSingular}}",
+      content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
+    },
+    ...errorResponses(400, 401, 403{{#if hasUniqueField}}, 409{{/if}}),
+  },
+});
+
+const update{{pascalSingular}}Route = createRoute({
+  method: "patch",
+  path: "{{apiBasePath}}/{id}",
+  tags: ["{{pascalPlural}}"],
+  summary: "Update a {{pascalSingular}}",
+  request: {
+    params: {{camelSingular}}IdParamSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: update{{pascalSingular}}BodySchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Updated {{pascalSingular}}",
+      content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
+    },
+    ...errorResponses(400, 401, 403, 404{{#if hasUniqueField}}, 409{{/if}}),
+  },
+});
+
+const delete{{pascalSingular}}Route = createRoute({
+  method: "delete",
+  path: "{{apiBasePath}}/{id}",
+  tags: ["{{pascalPlural}}"],
+  summary: "Delete a {{pascalSingular}}",
+  request: { params: {{camelSingular}}IdParamSchema },
+  responses: {
+    200: {
+      description: "Deleted {{pascalSingular}}",
+      content: { "application/json": { schema: delete{{pascalSingular}}ResponseSchema } },
+    },
+    ...errorResponses(401, 403, 404),
+  },
+});
+
+export const {{camelPlural}}RouteContracts = [
+  list{{pascalPlural}}Route,
+  get{{pascalSingular}}Route,
+  create{{pascalSingular}}Route,
+  update{{pascalSingular}}Route,
+  delete{{pascalSingular}}Route,
+];
+
 export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const service = create{{pascalSingular}}Service(runtime.db);
 
-  const list{{pascalPlural}}Route = createRoute({
-    method: "get",
-    path: "{{apiBasePath}}",
-    tags: ["{{pascalPlural}}"],
-    summary: "List {{pascalPlural}} with pagination and filtering",
-    middleware: runtime.protect({ permission: PERMISSIONS.{{permissionConstBase}}_LIST }),
-    request: { query: list{{pascalPlural}}QuerySchema },
-    responses: {
-      200: {
-        description: "Paginated {{pascalPlural}}",
-        content: { "application/json": { schema: list{{pascalPlural}}ResponseSchema } },
-      },
-      ...errorResponses(401, 403),
+  router.openapi(
+    {
+      ...list{{pascalPlural}}Route,
+      middleware: runtime.protect({ permission: PERMISSIONS.{{permissionConstBase}}_LIST }),
     },
-  });
-
-  const get{{pascalSingular}}Route = createRoute({
-    method: "get",
-    path: "{{apiBasePath}}/{id}",
-    tags: ["{{pascalPlural}}"],
-    summary: "Get a {{pascalSingular}} detail by id",
-    middleware: runtime.protect({ permission: PERMISSIONS.{{permissionConstBase}}_LIST }),
-    request: { params: {{camelSingular}}IdParamSchema },
-    responses: {
-      200: {
-        description: "{{pascalSingular}} detail",
-        content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
-      },
-      ...errorResponses(401, 403, 404),
-    },
-  });
-
-  const create{{pascalSingular}}Route = createRoute({
-    method: "post",
-    path: "{{apiBasePath}}",
-    tags: ["{{pascalPlural}}"],
-    summary: "Create a {{pascalSingular}}",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.{{permissionConstBase}}_CREATE,
-      audit: "{{permissionPrefix}}:create",
-    }),
-    request: {
-      body: {
-        required: true,
-        content: { "application/json": { schema: create{{pascalSingular}}BodySchema } },
-      },
-    },
-    responses: {
-      201: {
-        description: "Created {{pascalSingular}}",
-        content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
-      },
-      ...errorResponses(400, 401, 403{{#if hasUniqueField}}, 409{{/if}}),
-    },
-  });
-
-  const update{{pascalSingular}}Route = createRoute({
-    method: "patch",
-    path: "{{apiBasePath}}/{id}",
-    tags: ["{{pascalPlural}}"],
-    summary: "Update a {{pascalSingular}}",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.{{permissionConstBase}}_UPDATE,
-      audit: "{{permissionPrefix}}:update",
-    }),
-    request: {
-      params: {{camelSingular}}IdParamSchema,
-      body: {
-        required: true,
-        content: { "application/json": { schema: update{{pascalSingular}}BodySchema } },
-      },
-    },
-    responses: {
-      200: {
-        description: "Updated {{pascalSingular}}",
-        content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
-      },
-      ...errorResponses(400, 401, 403, 404{{#if hasUniqueField}}, 409{{/if}}),
-    },
-  });
-
-  const delete{{pascalSingular}}Route = createRoute({
-    method: "delete",
-    path: "{{apiBasePath}}/{id}",
-    tags: ["{{pascalPlural}}"],
-    summary: "Delete a {{pascalSingular}}",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.{{permissionConstBase}}_DELETE,
-      audit: "{{permissionPrefix}}:delete",
-    }),
-    request: { params: {{camelSingular}}IdParamSchema },
-    responses: {
-      200: {
-        description: "Deleted {{pascalSingular}}",
-        content: { "application/json": { schema: delete{{pascalSingular}}ResponseSchema } },
-      },
-      ...errorResponses(401, 403, 404),
-    },
-  });
-
-  router.openapi(list{{pascalPlural}}Route, async (c) => {
-    const query = c.req.valid("query");
-    {{#if enableDataScope}}
-    const actor = requireAuthzContext(c);
-    {{/if}}
-    return c.json(
-      await service.list(
-        {
-          page: query.page,
-          pageSize: query.pageSize,
-          {{#if hasSearchableField}}
-          keyword: query.keyword,
-          {{/if}}
+    async (c) => {
+      const query = c.req.valid("query");
+      {{#if enableDataScope}}
+      const actor = requireAuthzContext(c);
+      {{/if}}
+      return c.json(
+        await service.list(
+          {
+            page: query.page,
+            pageSize: query.pageSize,
+            {{#if hasSearchableField}}
+            keyword: query.keyword,
+            {{/if}}
+            {{#if enableDataScope}}
+            deptId: query.deptId,
+            {{/if}}
+            {{#each filterableFields}}
+            {{#if (eq kind "boolean")}}
+            {{name}}: query.{{name}} === undefined ? undefined : query.{{name}} === "true",
+            {{else}}
+            {{name}}: query.{{name}},
+            {{/if}}
+            {{/each}}
+            sortBy: query.sortBy,
+            sortOrder: query.sortOrder,
+          },
           {{#if enableDataScope}}
-          deptId: query.deptId,
+          actor,
           {{/if}}
-          {{#each filterableFields}}
-          {{#if (eq kind "boolean")}}
-          {{name}}: query.{{name}} === undefined ? undefined : query.{{name}} === "true",
-          {{else}}
-          {{name}}: query.{{name}},
-          {{/if}}
-          {{/each}}
-          sortBy: query.sortBy,
-          sortOrder: query.sortOrder,
-        },
-        {{#if enableDataScope}}
-        actor,
-        {{/if}}
-      ),
-      200,
-    );
-  });
+        ),
+        200,
+      );
+    },
+  );
 
-  router.openapi(get{{pascalSingular}}Route, async (c) => {
-    const { id } = c.req.valid("param");
-    {{#if enableDataScope}}
-    const actor = requireAuthzContext(c);
-    return c.json(await service.getById(id, actor), 200);
-    {{else}}
-    return c.json(await service.getById(id), 200);
-    {{/if}}
-  });
+  router.openapi(
+    {
+      ...get{{pascalSingular}}Route,
+      middleware: runtime.protect({ permission: PERMISSIONS.{{permissionConstBase}}_LIST }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      {{#if enableDataScope}}
+      const actor = requireAuthzContext(c);
+      return c.json(await service.getById(id, actor), 200);
+      {{else}}
+      return c.json(await service.getById(id), 200);
+      {{/if}}
+    },
+  );
 
-  router.openapi(create{{pascalSingular}}Route, async (c) => {
-    const body = c.req.valid("json");
-    {{#if enableDataScope}}
-    const actor = requireAuthzContext(c);
-    return c.json(await service.create(body, actor), 201);
-    {{else if hasCreatedBy}}
-    const actorUserId = requireAuthContext(c).userId;
-    return c.json(await service.create(body, actorUserId), 201);
-    {{else}}
-    return c.json(await service.create(body, null), 201);
-    {{/if}}
-  });
+  router.openapi(
+    {
+      ...create{{pascalSingular}}Route,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.{{permissionConstBase}}_CREATE,
+        audit: "{{permissionPrefix}}:create",
+      }),
+    },
+    async (c) => {
+      const body = c.req.valid("json");
+      {{#if enableDataScope}}
+      const actor = requireAuthzContext(c);
+      return c.json(await service.create(body, actor), 201);
+      {{else if hasCreatedBy}}
+      const actorUserId = requireAuthContext(c).userId;
+      return c.json(await service.create(body, actorUserId), 201);
+      {{else}}
+      return c.json(await service.create(body, null), 201);
+      {{/if}}
+    },
+  );
 
-  router.openapi(update{{pascalSingular}}Route, async (c) => {
-    const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
-    {{#if enableDataScope}}
-    const actor = requireAuthzContext(c);
-    return c.json(await service.update(id, body, actor), 200);
-    {{else}}
-    return c.json(await service.update(id, body), 200);
-    {{/if}}
-  });
+  router.openapi(
+    {
+      ...update{{pascalSingular}}Route,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.{{permissionConstBase}}_UPDATE,
+        audit: "{{permissionPrefix}}:update",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const body = c.req.valid("json");
+      {{#if enableDataScope}}
+      const actor = requireAuthzContext(c);
+      return c.json(await service.update(id, body, actor), 200);
+      {{else}}
+      return c.json(await service.update(id, body), 200);
+      {{/if}}
+    },
+  );
 
-  router.openapi(delete{{pascalSingular}}Route, async (c) => {
-    const { id } = c.req.valid("param");
-    {{#if enableDataScope}}
-    const actor = requireAuthzContext(c);
-    return c.json(await service.remove(id, actor), 200);
-    {{else}}
-    return c.json(await service.remove(id), 200);
-    {{/if}}
-  });
+  router.openapi(
+    {
+      ...delete{{pascalSingular}}Route,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.{{permissionConstBase}}_DELETE,
+        audit: "{{permissionPrefix}}:delete",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      {{#if enableDataScope}}
+      const actor = requireAuthzContext(c);
+      return c.json(await service.remove(id, actor), 200);
+      {{else}}
+      return c.json(await service.remove(id), 200);
+      {{/if}}
+    },
+  );
 
   return router;
 }

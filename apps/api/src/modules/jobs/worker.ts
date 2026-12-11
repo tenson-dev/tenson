@@ -21,13 +21,8 @@ import {
 import { extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
-import { type ConfigRuntimeReader, createConfigRuntimeReader } from "../configs/service";
-import {
-  createFileStorageService,
-  createUnconfiguredObjectStorageClient,
-  type FileStorageService,
-  type ObjectStorageClient,
-} from "../storage";
+import type { ConfigRuntimeReader } from "../configs/values";
+import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
 
@@ -58,9 +53,9 @@ export interface CreateScheduledJobsWorkerOptions {
   db: Database;
   redis: Redis;
   registry: JobHandlerRegistry;
-  objectStorage?: ObjectStorageClient;
-  fileStorage?: FileStorageService;
-  configReader?: ConfigRuntimeReader;
+  objectStorage: ObjectStorageClient;
+  fileStorage: FileStorageService;
+  configReader: ConfigRuntimeReader;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
@@ -77,12 +72,16 @@ export type ScheduledJobsWorkerHandle = ManagedWorkerHandle<ScheduledJobQueuePay
 export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
-  const { db, redis, registry, onFinalFailure, locale = DEFAULT_LOCALE } = options;
-  const t = createApiTranslator(locale);
-  const objectStorage = options.objectStorage ?? createUnconfiguredObjectStorageClient();
-  const fileStorage =
-    options.fileStorage ?? createFileStorageService({ db, storage: objectStorage });
-  const configReader = options.configReader ?? createConfigRuntimeReader({ db, redis });
+  const {
+    configReader,
+    db,
+    fileStorage,
+    locale: defaultLocale = DEFAULT_LOCALE,
+    objectStorage,
+    onFinalFailure,
+    redis,
+    registry,
+  } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
   const concurrency = Math.max(1, options.concurrency ?? 4);
@@ -92,6 +91,9 @@ export function createScheduledJobsWorker(
     async (bullJob) => {
       const { jobId, jobName, jobGroup, handlerKey, payload, triggerType, timeoutMs } =
         bullJob.data;
+      // Manual runs carry the effective request Locale. Scheduled runs use the deployment default.
+      const locale = bullJob.data.locale ?? defaultLocale;
+      const t = createApiTranslator(locale);
       const startedAt = new Date();
       const attemptNumber = bullJob.attemptsMade + 1;
       const maxAttempts = Math.max(1, bullJob.opts.attempts ?? 1);

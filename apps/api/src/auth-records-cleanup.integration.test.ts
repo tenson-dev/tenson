@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { schema, seedRbacCore } from "@workspace/db";
 import { JOB_LOG_STATUSES, SCHEDULED_JOB_STATUSES } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { desc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -48,8 +49,10 @@ describe("Expired authentication records Scheduled Job", () => {
     expect(response.status).toBe(200);
   }
 
-  async function runCleanup() {
-    const response = await admin.json(`/api/monitor/jobs/${cleanupJob.id}/run`, "POST");
+  async function runCleanup(locale: Locale = "zh-CN") {
+    const response = await admin.json(`/api/monitor/jobs/${cleanupJob.id}/run`, "POST", undefined, {
+      "accept-language": locale,
+    });
     expect(response.status).toBe(202);
     const { bullJobId } = (await response.json()) as { bullJobId: string };
     const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
@@ -217,6 +220,38 @@ describe("Expired authentication records Scheduled Job", () => {
     expect(await sessionIds()).toEqual(["live-session"]);
   });
 
+  it("uses the same 720-hour Session cutoff in authentication, online monitoring and cleanup", async () => {
+    await harness.createUser({
+      username: "absolute-session-expiry",
+      email: "absolute-session-expiry@example.com",
+      name: "Expired Session",
+      password: "Fixture123!",
+    });
+    const browser = await harness.signIn("absolute-session-expiry", "Fixture123!");
+    const { sessionId } = (await (await browser.request("/api/me")).json()) as {
+      sessionId: string;
+    };
+    await harness.db
+      .update(schema.sysSessions)
+      .set({
+        createdAt: new Date(Date.now() - 721 * HOUR_MS),
+        expiresAt: new Date(Date.now() + HOUR_MS),
+      })
+      .where(eq(schema.sysSessions.id, sessionId));
+
+    expect((await browser.request("/api/me")).status).toBe(401);
+    const list = await admin.request("/api/monitor/online?keyword=absolute-session-expiry");
+    expect(await list.json()).toMatchObject({ items: [], total: 0 });
+    expect((await admin.json(`/api/monitor/online/sessions/${sessionId}`, "DELETE")).status).toBe(
+      404,
+    );
+    await harness.jobsModule.startWorker().waitUntilReady();
+    expect((await runCleanup()).status).toBe(JOB_LOG_STATUSES.SUCCESS);
+    expect(await harness.db.$count(schema.sysSessions, eq(schema.sysSessions.id, sessionId))).toBe(
+      0,
+    );
+  });
+
   it("reports confirmed Job Log progress on timeout and stops before the next batch", async () => {
     const { db, pool } = harness;
     const now = Date.now();
@@ -262,9 +297,9 @@ describe("Expired authentication records Scheduled Job", () => {
     try {
       await lock.query("BEGIN");
       await lock.query("SELECT pg_advisory_xact_lock(716)");
-      await harness.jobsModule.startWorker({ locale: "en-US" }).waitUntilReady();
+      await harness.jobsModule.startWorker().waitUntilReady();
 
-      const timedOut = await runCleanup();
+      const timedOut = await runCleanup("en-US");
       expect(timedOut.status).toBe(JOB_LOG_STATUSES.FAILED);
       expect(timedOut.resultSummary).toContain("Scheduled Job timed out");
       expect(timedOut.resultSummary).toContain("Progress confirmed before timeout");

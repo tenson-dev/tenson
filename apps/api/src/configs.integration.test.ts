@@ -1,14 +1,9 @@
 import { schema } from "@workspace/db";
-import {
-  ERROR_CODES,
-  errorResponseSchema,
-  LOG_RETENTION_CONFIGS,
-  LOG_RETENTION_DAYS_RANGE,
-} from "@workspace/shared";
+import { ERROR_CODES, errorResponseSchema, LOG_RETENTION_CONFIGS } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { configCacheKey, createConfigRuntimeReader } from "./modules/configs/service";
+import { configCacheKey, createConfigValues } from "./modules/configs/values";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 
 describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache invalidation & guards (Testcontainers PG 17 + Redis 7)", () => {
@@ -174,8 +169,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
       const path = `/api/configs/${config!.id}`;
       const readPath = `/api/configs/by-key/${key}`;
       const cacheKey = configCacheKey(key);
-      const reader = createConfigRuntimeReader({ db: harness.db, redis: harness.redis });
-      const readOptions = { key, ...LOG_RETENTION_DAYS_RANGE };
+      const reader = createConfigValues(harness.db, harness.redis);
 
       const original = await admin.request(readPath);
       expect(original.status).toBe(200);
@@ -189,7 +183,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
           ERROR_CODES.VALIDATION_ERROR,
         );
       }
-      expect(await reader.getStrictInt(readOptions)).toEqual({
+      expect(await reader.getLogRetention(key)).toEqual({
         source: "config",
         value: defaultDays,
       });
@@ -198,7 +192,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
         const response = await admin.json(path, "PATCH", { configValue: String(days) });
         expect(response.status).toBe(200);
         expect(await harness.redis.get(cacheKey)).toBeNull();
-        expect(await reader.getStrictInt(readOptions)).toEqual({ source: "config", value: days });
+        expect(await reader.getLogRetention(key)).toEqual({ source: "config", value: days });
 
         const lookup = await admin.request(readPath);
         expect(lookup.status).toBe(200);
@@ -228,8 +222,7 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
   it("detects direct invalidation or deletion of a retention config with Redis still populated", async () => {
     const { key } = LOG_RETENTION_CONFIGS.audit;
     const cacheKey = configCacheKey(key);
-    const reader = createConfigRuntimeReader({ db: harness.db, redis: harness.redis });
-    const readOptions = { key, ...LOG_RETENTION_DAYS_RANGE };
+    const reader = createConfigValues(harness.db, harness.redis);
 
     expect((await admin.request(`/api/configs/by-key/${key}`)).status).toBe(200);
     expect(await harness.redis.get(cacheKey)).toBeTruthy();
@@ -238,11 +231,11 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
       .update(schema.sysConfigs)
       .set({ configValue: "30d" })
       .where(eq(schema.sysConfigs.configKey, key));
-    expect(await reader.getStrictInt(readOptions)).toEqual({ source: "invalid" });
+    expect(await reader.getLogRetention(key)).toEqual({ source: "invalid" });
 
     await harness.db.delete(schema.sysConfigs).where(eq(schema.sysConfigs.configKey, key));
     expect(await harness.redis.get(cacheKey)).toBeTruthy();
-    expect(await reader.getStrictInt(readOptions)).toEqual({ source: "missing" });
+    expect(await reader.getLogRetention(key)).toEqual({ source: "default", value: 180 });
 
     const customConfig = { name: "操作审计日志保留天数", configValue: "30d" };
     const invalidCreate = await admin.json("/api/configs", "POST", {
@@ -271,7 +264,30 @@ describe("Spec 04-03 — System Config CRUD, built-in protection, Redis cache in
     });
     expect(validCreate.status).toBe(201);
     expect(await harness.redis.get(cacheKey)).toBeNull();
-    expect(await reader.getStrictInt(readOptions)).toEqual({ source: "config", value: 180 });
+    expect(await reader.getLogRetention(key)).toEqual({ source: "config", value: 180 });
+  });
+
+  it("rejects malformed Export Job retention before replacing the configured value", async () => {
+    const [config] = await harness.db
+      .select()
+      .from(schema.sysConfigs)
+      .where(eq(schema.sysConfigs.configKey, "sys.export.retentionDays"));
+    const path = `/api/configs/${config!.id}`;
+    for (const configValue of ["30days", "0", "366", "30\n", "30.5"]) {
+      expect((await admin.json(path, "PATCH", { configValue })).status).toBe(400);
+    }
+    expect((await admin.json(path, "PATCH", { configValue: "365" })).status).toBe(200);
+    expect((await admin.json(path, "PATCH", { configValue: "1" })).status).toBe(200);
+    const values = createConfigValues(harness.db, harness.redis);
+    expect(await values.getExportRetention()).toEqual({ source: "config", value: 1 });
+    await harness.db
+      .update(schema.sysConfigs)
+      .set({ configValue: "30days" })
+      .where(eq(schema.sysConfigs.id, config!.id));
+    expect(await values.getExportRetention()).toEqual({ source: "config", value: 1 });
+    expect(await values.getExportRetention(14)).toEqual({ source: "payload", value: 14 });
+    await harness.redis.del(configCacheKey("sys.export.retentionDays"));
+    expect(await values.getExportRetention()).toEqual({ source: "default", value: 7 });
   });
 
   it("enforces system:config:* permissions across read and write endpoints", async () => {

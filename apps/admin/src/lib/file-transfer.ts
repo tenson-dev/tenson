@@ -11,14 +11,14 @@ import { toast } from "@workspace/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { loadBrowserTranslator } from "../i18n/browser-messages";
-import { getBrowserApiHeaders } from "../i18n/preferences";
+import { getBrowserApiHeaders, getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import { apiFetchClient } from "./api";
 import {
   type ApiFetchClient,
   createIdempotencyKeyTracker,
   createIdempotentApiClient,
 } from "./api-action";
+import { formatApiErrorMessage, readResponseErrorMessage } from "./api-error";
 import { type AppQueryKey, INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 
 export type UploadedFileItem = ApiComponents["schemas"]["FileItem"];
@@ -74,46 +74,6 @@ export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1000);
-}
-
-/**
- * Normalizes transport/API errors into localized messages, preventing raw browser
- * `TypeError("Failed to fetch")` strings from leaking into user-facing toasts.
- */
-export function normalizeTransferErrorMessage(
-  error: unknown,
-  fallback: string,
-  networkError: string,
-): string {
-  if (error instanceof TypeError) {
-    return networkError;
-  }
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string" &&
-    error.message.trim().length > 0
-  ) {
-    return error.message;
-  }
-  return fallback;
-}
-
-export async function readResponseErrorMessage(
-  response: Pick<Response, "status" | "json">,
-  fallbackPrefix: string,
-): Promise<string> {
-  try {
-    const payload = (await response.json()) as { message?: unknown };
-    if (typeof payload?.message === "string" && payload.message.trim().length > 0) {
-      return payload.message;
-    }
-  } catch {
-    // Ignore non-JSON or truncated error response bodies.
-  }
-  const t = await loadBrowserTranslator();
-  return t("transfer.httpError", { message: fallbackPrefix, status: response.status });
 }
 
 export interface FileTransferPorts {
@@ -179,7 +139,8 @@ export async function executeBinaryDownload(
   options: ExecuteBinaryDownloadOptions,
   ports?: FileTransferPorts,
 ): Promise<BinaryDownloadOutcome> {
-  const t = await loadBrowserTranslator();
+  const presentation = getBrowserPresentation();
+  const { translate: t } = presentation;
   const fetchFn =
     ports?.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
   const triggerBlob = ports?.triggerBlobDownload ?? triggerBrowserBlobDownload;
@@ -247,10 +208,10 @@ export async function executeBinaryDownload(
     );
     return { kind: "downloaded", fileName };
   } catch (error) {
-    const message = normalizeTransferErrorMessage(
+    const message = formatApiErrorMessage(
       error,
       t("transfer.tryAgain", { message: options.errorPrefix }),
-      t("shell.networkError"),
+      presentation,
     );
     notifyError(message);
     return { kind: "failed", message };
@@ -270,20 +231,20 @@ export async function executeControlledDownload(
   options: { readonly fallbackError?: string } = {},
   ports?: Pick<FileTransferPorts, "openWindow" | "notifyError">,
 ): Promise<boolean> {
-  const t = await loadBrowserTranslator();
+  const presentation = getBrowserPresentation();
+  const { translate: t } = presentation;
   const fallbackError = options.fallbackError ?? t("transfer.downloadUrlFailed");
-  const networkError = t("shell.networkError");
   const notifyError = ports?.notifyError ?? ((msg: string) => toast.error(msg));
 
   try {
     const { data, error } = await requestUrl();
     if (error || !data?.downloadUrl) {
-      notifyError(normalizeTransferErrorMessage(error, fallbackError, networkError));
+      notifyError(formatApiErrorMessage(error, fallbackError, presentation));
       return false;
     }
     return openControlledDownloadUrl(data.downloadUrl, t("transfer.popupBlocked"), ports);
   } catch (error) {
-    notifyError(normalizeTransferErrorMessage(error, fallbackError, networkError));
+    notifyError(formatApiErrorMessage(error, fallbackError, presentation));
     return false;
   }
 }
@@ -297,8 +258,9 @@ export interface DirectUploadTransport {
 }
 
 function defaultDirectUploadTransport(
-  t: Awaited<ReturnType<typeof loadBrowserTranslator>>,
+  presentation: ReturnType<typeof getBrowserPresentation>,
 ): DirectUploadTransport {
+  const { translate: t } = presentation;
   return {
     async putObject({ url, headers, file }) {
       let response: Response;
@@ -310,11 +272,7 @@ function defaultDirectUploadTransport(
         });
       } catch (error) {
         throw new Error(
-          normalizeTransferErrorMessage(
-            error,
-            t("transfer.uploadBytesFailed"),
-            t("shell.networkError"),
-          ),
+          formatApiErrorMessage(error, t("transfer.uploadBytesFailed"), presentation),
         );
       }
       if (!response.ok) {
@@ -366,8 +324,8 @@ export async function uploadControlledFile(
     throw new Error(translateValidation(metaCheck.messageKey, metaCheck.messageParams));
   }
 
-  const t = await loadBrowserTranslator();
-  const networkError = t("shell.networkError");
+  const presentation = getBrowserPresentation();
+  const { translate: t } = presentation;
   const uploadLinkError = t("transfer.uploadLinkFailed");
   const uploadConfirmationError = t("transfer.uploadConfirmationFailed");
 
@@ -382,15 +340,13 @@ export async function uploadControlledFile(
       },
     });
   } catch (error) {
-    throw new Error(normalizeTransferErrorMessage(error, uploadLinkError, networkError));
+    throw new Error(formatApiErrorMessage(error, uploadLinkError, presentation));
   }
   if (presignResult.error || !presignResult.data) {
-    throw new Error(
-      normalizeTransferErrorMessage(presignResult.error, uploadLinkError, networkError),
-    );
+    throw new Error(formatApiErrorMessage(presignResult.error, uploadLinkError, presentation));
   }
 
-  await (transport ?? defaultDirectUploadTransport(t)).putObject({
+  await (transport ?? defaultDirectUploadTransport(presentation)).putObject({
     url: presignResult.data.uploadUrl,
     headers: presignResult.data.headers,
     file,
@@ -402,11 +358,11 @@ export async function uploadControlledFile(
       params: { path: { id: presignResult.data.fileId } },
     });
   } catch (error) {
-    throw new Error(normalizeTransferErrorMessage(error, uploadConfirmationError, networkError));
+    throw new Error(formatApiErrorMessage(error, uploadConfirmationError, presentation));
   }
   if (confirmResult.error || !confirmResult.data) {
     throw new Error(
-      normalizeTransferErrorMessage(confirmResult.error, uploadConfirmationError, networkError),
+      formatApiErrorMessage(confirmResult.error, uploadConfirmationError, presentation),
     );
   }
 
@@ -424,13 +380,10 @@ export async function requestControlledDownloadUrl(
     params: { path: { id: fileId } },
   });
   if (result.error || !result.data) {
-    const t = await loadBrowserTranslator();
+    const presentation = getBrowserPresentation();
+    const { translate: t } = presentation;
     throw new Error(
-      normalizeTransferErrorMessage(
-        result.error,
-        t("transfer.downloadUrlFailed"),
-        t("shell.networkError"),
-      ),
+      formatApiErrorMessage(result.error, t("transfer.downloadUrlFailed"), presentation),
     );
   }
   return result.data;
@@ -459,7 +412,8 @@ export async function executeControlledUploadBatch(
     readonly notifyError?: (message: string) => void;
   },
 ): Promise<UploadBatchResult> {
-  const t = await loadBrowserTranslator();
+  const presentation = getBrowserPresentation();
+  const { translate: t } = presentation;
   const notifySuccess = options.notifySuccess ?? ((msg: string) => toast.success(msg));
   const notifyError = options.notifyError ?? ((msg: string) => toast.error(msg));
   const uploaded: UploadedFileItem[] = [];
@@ -481,10 +435,10 @@ export async function executeControlledUploadBatch(
       notifySuccess(t("transfer.uploadedWithName", { fileName: confirmed.originalName }));
     } catch (error) {
       remaining.push(file);
-      const msg = normalizeTransferErrorMessage(
+      const msg = formatApiErrorMessage(
         error,
         t("transfer.uploadFailedWithName", { fileName: file.name }),
-        t("shell.networkError"),
+        presentation,
       );
       lastError = msg;
       notifyError(msg);

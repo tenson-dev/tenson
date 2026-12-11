@@ -1,31 +1,18 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import { isLtreeDescendantOrEqual } from "@workspace/shared";
-import { type DeptTreeNode, DeptTreeSelect } from "@workspace/ui/blocks/dept-tree-select";
-import { Field, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
-import { NumberInput } from "@workspace/ui/components/number-input";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@workspace/ui/components/segmented-control";
+import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
-import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import {
   DEPARTMENT_SORT_ORDER_MAX,
   INTEGER_NUMBER_FORMAT,
   normalizeSortOrder,
 } from "../../lib/sort-order";
-import { DepartmentFormField } from "../department-form-field";
-import { FormDialog } from "../form-dialog";
-import { FormFieldError } from "../form-field-error";
-import { TextFormField } from "../text-form-field";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 
@@ -82,17 +69,15 @@ function CreateDepartmentDialogBody({
   onOpenChange,
 }: CreateDepartmentDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       parentId: defaultParentId,
       name: "",
       sortOrder: 0 as number | null,
     },
-    validators: {
-      onSubmit: createDepartmentSchema,
-    },
+    ...formValidation(createDepartmentSchema),
     onSubmit: async ({ value }) => {
       if (value.parentId === null) return;
       const parentId = value.parentId;
@@ -110,64 +95,54 @@ function CreateDepartmentDialogBody({
           fallbackError: tSystem("departments.createFailed"),
           successMessage: tSystem("departments.created"),
           invalidateKeys: INVALIDATE_SCOPES.departments,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-lg"
-      description={tSystem("departments.createDescription")}
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={tSystem("common.submitNew")}
-      submitPendingLabel={tSystem("common.submitting")}
-      title={tSystem("departments.create")}
-    >
-      <form.Field name="parentId">
-        {(field) => (
-          <DepartmentFormField
-            field={field}
-            label={tSystem("departments.parent")}
-            nodes={treeOptions}
-          />
-        )}
-      </form.Field>
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-lg"
+        description={tSystem("departments.createDescription")}
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={tSystem("common.submitNew")}
+        submitPendingLabel={tSystem("common.submitting")}
+        title={tSystem("departments.create")}
+      >
+        <form.AppField name="parentId">
+          {(field) => (
+            <field.Department required label={tSystem("departments.parent")} nodes={treeOptions} />
+          )}
+        </form.AppField>
 
-      <form.Field name="name">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("departments.name")}
-            required
-            id="dept-create-name"
-            placeholder={tSystem("departments.nameExample")}
-          />
-        )}
-      </form.Field>
+        <form.AppField name="name">
+          {(field) => (
+            <field.Text
+              label={tSystem("departments.name")}
+              required
+              id="dept-create-name"
+              placeholder={tSystem("departments.nameExample")}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="sortOrder">
-        {(field) => (
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor="dept-create-sort">{tSystem("departments.sortHelp")}</FieldLabel>
-            <NumberInput
+        <form.AppField name="sortOrder">
+          {(field) => (
+            <field.Number
+              label={tSystem("departments.sortHelp")}
               controls="stacked"
               format={INTEGER_NUMBER_FORMAT}
-              inputId="dept-create-sort"
+              id="dept-create-sort"
               max={DEPARTMENT_SORT_ORDER_MAX}
               min={0}
-              onValueChange={(next) => field.handleChange(next)}
               smallStep={1}
-              value={field.state.value}
             />
-          </Field>
-        )}
-      </form.Field>
-    </FormDialog>
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 
@@ -191,17 +166,15 @@ function EditDepartmentDialogBody({
   onClose: () => void;
 }) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(onClose);
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       name: target.name,
       sortOrder: target.sortOrder as number | null,
       status: target.status,
     },
-    validators: {
-      onSubmit: editDepartmentSchema,
-    },
+    ...formValidation(editDepartmentSchema),
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
@@ -217,79 +190,59 @@ function EditDepartmentDialogBody({
           fallbackError: tSystem("departments.updateFailed"),
           successMessage: tSystem("departments.updated"),
           invalidateKeys: INVALIDATE_SCOPES.departments,
-          onSuccess: onClose,
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-lg"
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
-      }}
-      onSubmit={() => form.handleSubmit()}
-      open
-      pending={action.pending}
-      submitLabel={tSystem("common.saveChanges")}
-      title={tSystem("departments.editTitle", { name: target.name })}
-    >
-      <form.Field name="name">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("departments.name")}
-            required
-            id="dept-edit-name"
-          />
-        )}
-      </form.Field>
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-lg"
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onClose();
+        }}
+        open
+        submitLabel={tSystem("common.saveChanges")}
+        title={tSystem("departments.editTitle", { name: target.name })}
+      >
+        <form.AppField name="name">
+          {(field) => (
+            <field.Text label={tSystem("departments.name")} required id="dept-edit-name" />
+          )}
+        </form.AppField>
 
-      <form.Field name="sortOrder">
-        {(field) => (
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor="dept-edit-sort">{tSystem("common.sortValue")}</FieldLabel>
-            <NumberInput
+        <form.AppField name="sortOrder">
+          {(field) => (
+            <field.Number
+              label={tSystem("common.sortValue")}
               controls="stacked"
               format={INTEGER_NUMBER_FORMAT}
-              inputId="dept-edit-sort"
+              id="dept-edit-sort"
               max={DEPARTMENT_SORT_ORDER_MAX}
               min={0}
-              onValueChange={(next) => field.handleChange(next)}
               smallStep={1}
-              value={field.state.value}
             />
-          </Field>
-        )}
-      </form.Field>
-
-      {target.parentId !== null ? (
-        <form.Field name="status">
-          {(field) => (
-            <Field className="gap-1.5">
-              <FieldTitle id="dept-edit-status-label">{tSystem("common.status")}</FieldTitle>
-              <SegmentedControl<"active" | "disabled">
-                aria-labelledby="dept-edit-status-label"
-                fullWidth
-                onValueChange={(nextStatus) => {
-                  if (nextStatus) field.handleChange(nextStatus);
-                }}
-                value={field.state.value}
-              >
-                <SegmentedControlIndicator />
-                <SegmentedControlItem value="active">
-                  {tSystem("common.enabled")}
-                </SegmentedControlItem>
-                <SegmentedControlItem value="disabled">
-                  {tSystem("common.disabled")}
-                </SegmentedControlItem>
-              </SegmentedControl>
-            </Field>
           )}
-        </form.Field>
-      ) : null}
-    </FormDialog>
+        </form.AppField>
+
+        {target.parentId !== null ? (
+          <form.AppField name="status">
+            {(field) => (
+              <field.Segmented
+                id="dept-edit-status"
+                label={tSystem("common.status")}
+                fullWidth
+                items={[
+                  { value: "active", label: tSystem("common.enabled") },
+                  { value: "disabled", label: tSystem("common.disabled") },
+                ]}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+      </form.Dialog>
+    </form.AppForm>
   );
 }
 
@@ -325,7 +278,7 @@ function MoveDepartmentDialogBody({
   onClose: () => void;
 }) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(onClose);
 
   const disabledIds = useMemo(() => {
     const set = new Set<number>();
@@ -337,13 +290,11 @@ function MoveDepartmentDialogBody({
     return set;
   }, [departments, target]);
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       targetParentId: target.parentId,
     },
-    validators: {
-      onSubmit: moveDepartmentSchema,
-    },
+    ...formValidation(moveDepartmentSchema),
     onSubmit: async ({ value }) => {
       if (value.targetParentId === null) return;
       const targetParentId = value.targetParentId;
@@ -357,49 +308,37 @@ function MoveDepartmentDialogBody({
           fallbackError: tSystem("departments.moveFailed"),
           successMessage: tSystem("departments.moved"),
           invalidateKeys: INVALIDATE_SCOPES.departments,
-          onSuccess: onClose,
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      contentClassName="sm:max-w-lg"
-      description={tSystem("departments.moveDescription")}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose();
-      }}
-      onSubmit={() => form.handleSubmit()}
-      open
-      pending={action.pending}
-      submitLabel={tSystem("departments.moveConfirm")}
-      submitPendingLabel={tSystem("departments.moving")}
-      title={tSystem("departments.moveTitle", { name: target.name })}
-    >
-      <form.Field name="targetParentId">
-        {(field) => {
-          const invalid = isFieldInvalid(field.state.meta);
-          return (
-            <Field className="gap-1.5" data-invalid={invalid || undefined}>
-              <DeptTreeSelect
-                disabledIds={disabledIds}
-                mode="single"
-                nodes={treeOptions}
-                onChange={(next) => field.handleChange(next)}
-                value={field.state.value}
-              />
-              {invalid ? (
-                <FormFieldError
-                  className="text-xs"
-                  errors={field.state.meta.errors}
-                  value={field.state.value}
-                />
-              ) : null}
-            </Field>
-          );
+    <form.AppForm>
+      <form.Dialog
+        contentClassName="sm:max-w-lg"
+        description={tSystem("departments.moveDescription")}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onClose();
         }}
-      </form.Field>
-    </FormDialog>
+        open
+        submitLabel={tSystem("departments.moveConfirm")}
+        submitPendingLabel={tSystem("departments.moving")}
+        title={tSystem("departments.moveTitle", { name: target.name })}
+      >
+        <form.AppField name="targetParentId">
+          {(field) => (
+            <field.Department
+              id="dept-move-parent"
+              labelClassName="sr-only"
+              label={tSystem("departments.parent")}
+              required
+              disabledIds={disabledIds}
+              nodes={treeOptions}
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }

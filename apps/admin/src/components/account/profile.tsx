@@ -1,10 +1,7 @@
-import { useForm } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 import { nameFieldSchema, optionalPhoneInputSchema } from "@workspace/shared";
-import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -12,10 +9,8 @@ import { z } from "zod";
 import { useApiAction } from "../../lib/api-action";
 import type { DashboardSession } from "../../lib/auth-bootstrap";
 import { useAdminDateTime } from "../../lib/date";
-import { isFieldInvalid } from "../../lib/form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { FormFieldError } from "../form-field-error";
-import { TextFormField } from "../text-form-field";
+import { formValidation, useAdminForm } from "../admin-form";
 
 const profileSchema = z.object({
   name: nameFieldSchema,
@@ -35,9 +30,9 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
   const t = useTranslations("account");
   const router = useRouter();
   const action = useApiAction();
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: { name: profile.name, phone: "" },
-    validators: { onSubmit: profileSchema },
+    ...formValidation(profileSchema),
     onSubmit: async ({ value }) => {
       const saved = await action.run(
         (api) =>
@@ -72,78 +67,62 @@ function ProfileForm({ profile, readOnly }: { profile: DashboardSession; readOnl
   }
 
   return (
-    <form
-      className="space-y-5"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <form.Field name="name">
-        {(field) => (
-          <TextFormField
-            autoComplete="name"
-            disabled={disabled}
-            field={field}
-            id="profile-name"
-            label={t("name")}
-            required
-          />
-        )}
-      </form.Field>
-      <form.Field name="phone">
-        {(field) => (
-          <Field data-invalid={isFieldInvalid(field.state.meta) || undefined}>
-            <div className="flex items-center justify-between gap-2">
-              <FieldLabel htmlFor="profile-phone">{t("phone")}</FieldLabel>
-              {profile.hasPhone && (
-                <Button
-                  disabled={disabled}
-                  onClick={() => void removePhone()}
-                  size="xs"
-                  type="button"
-                  variant="ghost"
-                >
-                  {t("removePhone")}
-                </Button>
-              )}
-            </div>
-            <PhoneInput
-              aria-describedby="profile-phone-description"
-              aria-invalid={isFieldInvalid(field.state.meta) || undefined}
-              autoComplete="tel"
-              defaultCountry="CN"
+    <form.AppForm>
+      <form.Form className="space-y-5" blocked={disabled}>
+        <form.AppField name="name">
+          {(field) => (
+            <field.Text
+              autoComplete="name"
               disabled={disabled}
-              id="profile-phone"
-              name={field.name}
-              onBlur={field.handleBlur}
-              onValueChange={(next) => field.handleChange(next ?? "")}
-              placeholder={profile.hasPhone ? t("newPhonePlaceholder") : t("phonePlaceholder")}
-              showFlags
-              value={field.state.value || null}
+              id="profile-name"
+              label={t("name")}
+              required
             />
-            <FieldDescription id="profile-phone-description">
-              {profile.hasPhone
-                ? t("keepPhone", { phone: profile.phoneMasked ?? t("phoneExisting") })
-                : t("phoneDescription")}
-            </FieldDescription>
-            <FormFieldError errors={field.state.meta.errors} value={field.state.value} />
-          </Field>
-        )}
-      </form.Field>
-      <form.Subscribe
-        selector={(state) =>
-          state.values.name.trim() === profile.name && !state.values.phone.trim()
-        }
-      >
-        {(unchanged) => (
-          <Button disabled={disabled || unchanged} type="submit">
-            {action.pending ? t("saving") : t("saveProfile")}
-          </Button>
-        )}
-      </form.Subscribe>
-    </form>
+          )}
+        </form.AppField>
+        <form.AppField name="phone">
+          {(field) => (
+            <field.Phone
+              id="profile-phone"
+              label={t("phone")}
+              fieldClassName="gap-3"
+              disabled={disabled}
+              placeholder={profile.hasPhone ? t("newPhonePlaceholder") : t("phonePlaceholder")}
+              description={
+                profile.hasPhone
+                  ? t("keepPhone", { phone: profile.phoneMasked ?? t("phoneExisting") })
+                  : t("phoneDescription")
+              }
+              showFlags
+              labelAction={
+                profile.hasPhone ? (
+                  <Button
+                    disabled={disabled}
+                    onClick={() => void removePhone()}
+                    size="xs"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {t("removePhone")}
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+        </form.AppField>
+        <form.Subscribe
+          selector={(state) =>
+            state.values.name.trim() === profile.name && !state.values.phone.trim()
+          }
+        >
+          {(unchanged) => (
+            <Button disabled={disabled || unchanged} type="submit">
+              {action.pending ? t("saving") : t("saveProfile")}
+            </Button>
+          )}
+        </form.Subscribe>
+      </form.Form>
+    </form.AppForm>
   );
 }
 

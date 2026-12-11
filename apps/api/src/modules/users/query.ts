@@ -9,7 +9,6 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import type { StoredRegionalPreferences } from "@workspace/shared/i18n";
 import {
   and,
   asc,
@@ -19,15 +18,14 @@ import {
   gte,
   gt,
   ilike,
-  inArray,
   isNull,
   lte,
   lt,
   or,
-  sql,
   type SQL,
 } from "drizzle-orm";
 
+import { loadAssignedRoles, userRecordFields } from "../authz/service";
 import { createUserPhoneField, type UserItemDto } from "./schema";
 
 export const DEFAULT_USER_EXPORT_BATCH_SIZE = 1_000;
@@ -64,21 +62,6 @@ export interface RawUserRecord {
   readonly updatedAt: Date;
 }
 
-const userListFields = {
-  id: schema.sysUsers.id,
-  username: schema.sysUsers.username,
-  name: schema.sysUsers.name,
-  email: schema.sysUsers.email,
-  phoneEncrypted: schema.sysUsers.phoneEncrypted,
-  deptId: schema.sysUsers.deptId,
-  deptName: schema.sysDepartments.name,
-  banned: schema.sysUsers.banned,
-  banReason: schema.sysUsers.banReason,
-  createdBy: schema.sysUsers.createdBy,
-  createdAt: schema.sysUsers.createdAt,
-  updatedAt: schema.sysUsers.updatedAt,
-};
-
 /**
  * Read-only User query & export batching repository decoupled from Session writes so both
  * HTTP User routes and background Export Job definitions share identical Data Scope filtering,
@@ -89,7 +72,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
   function selectUsers() {
     return db
-      .select(userListFields)
+      .select(userRecordFields)
       .from(schema.sysUsers)
       .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id));
   }
@@ -101,72 +84,31 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     if (rows.length === 0) return [];
     const userIds = rows.map((row) => row.id);
 
-    const roleRows = await source
-      .select({
-        userId: schema.sysUserRoles.userId,
-        roleId: schema.sysRoles.id,
-        roleCode: schema.sysRoles.code,
-        roleName: schema.sysRoles.name,
-      })
-      .from(schema.sysUserRoles)
-      .innerJoin(schema.sysRoles, eq(schema.sysUserRoles.roleId, schema.sysRoles.id))
-      .where(inArray(schema.sysUserRoles.userId, userIds));
-
-    const rolesByUser = Map.groupBy(roleRows, (row) => row.userId);
-
-    return rows.map((row) => {
-      const assignedRoles = (rolesByUser.get(row.id) ?? []).map((entry) => ({
-        id: entry.roleId,
-        code: entry.roleCode,
-        name: entry.roleName,
-      }));
-      return {
-        id: row.id,
-        username: row.username,
-        name: row.name,
-        email: row.email,
-        phoneMasked: phoneField.maskFromCiphertext(row.phoneEncrypted, { userId: row.id }),
-        deptId: row.deptId,
-        deptName: row.deptName,
-        banned: row.banned,
-        banReason: row.banReason,
-        isSuperAdmin: assignedRoles.some((r) => r.code === SUPER_ADMIN_ROLE_CODE),
-        roleIds: assignedRoles.map((r) => r.id).sort((a, b) => a - b),
-        roleNames: assignedRoles.map((r) => r.name),
-        createdBy: row.createdBy,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-      };
-    });
+    const rolesByUser = Map.groupBy(await loadAssignedRoles(source, userIds), (row) => row.userId);
+    return rows.map((row) => toUserDto(row, rolesByUser.get(row.id) ?? []));
   }
 
-  async function findRawUserById(
-    id: string,
-    source: DbSelectable = db,
-    options: { lockForUpdate?: boolean; actor?: AuthzSnapshot } = {},
-  ): Promise<(RawUserRecord & StoredRegionalPreferences & { readonly inScope: boolean }) | null> {
-    const scopeFilter = options.actor
-      ? buildDataScopeFilter(USER_DATA_SCOPE_COLS, options.actor)
-      : undefined;
-    const baseQuery = source
-      .select({
-        ...userListFields,
-        locale: schema.sysUsers.locale,
-        timezone: schema.sysUsers.timezone,
-        deptPath: schema.sysDepartments.path,
-        inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
-      })
-      .from(schema.sysUsers)
-      .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
-      .where(eq(schema.sysUsers.id, id))
-      .limit(1);
-
-    const rows = options.lockForUpdate
-      ? await baseQuery.for("update", { of: schema.sysUsers })
-      : await baseQuery;
-    const row = rows[0];
-    if (!row) return null;
-    return { ...row, inScope: Boolean(row.inScope) };
+  function toUserDto(
+    row: RawUserRecord,
+    assignedRoles: readonly { id: number; code: string; name: string }[],
+  ): UserItemDto {
+    return {
+      id: row.id,
+      username: row.username,
+      name: row.name,
+      email: row.email,
+      phoneMasked: phoneField.maskFromCiphertext(row.phoneEncrypted, { userId: row.id }),
+      deptId: row.deptId,
+      deptName: row.deptName,
+      banned: row.banned,
+      banReason: row.banReason,
+      isSuperAdmin: assignedRoles.some((role) => role.code === SUPER_ADMIN_ROLE_CODE),
+      roleIds: assignedRoles.map((role) => role.id).sort((a, b) => a - b),
+      roleNames: assignedRoles.map((role) => role.name),
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
   }
 
   async function resolveUserFilterQuery(
@@ -245,7 +187,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
   return {
     phoneField,
     hydrateUsers,
-    findRawUserById,
+    toUserDto,
 
     async list(input: ListUsersInput, actor: AuthzSnapshot) {
       const resolved = await resolveUserFilterQuery(input, actor);

@@ -29,6 +29,34 @@ export default {
   },
   jobLogs: {
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
+    exportCleanup: {
+      preview:
+        "[dryRun] エクスポートのクリーンアップ試行が完了しました（保持期間 {days} 日、設定元={source}）。期限切れのエクスポートジョブ {scannedExportJobCount} 件、対象ファイル {scannedFileCount} 件。",
+      completed:
+        "期限切れのエクスポートジョブと一時ファイルのクリーンアップが完了しました（保持期間 {days} 日、設定元={source}）。ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認し、オブジェクト {deletedObjectCount} 件を削除しました。ジョブ {updatedExportJobCount} 件を期限切れにし、ファイル {updatedFileCount} 件をクリーンアップ済みにしました。",
+      timeoutProgress:
+        "タイムアウトまでに確定した進捗：ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認、オブジェクト {deletedObjectCount} 件を削除、ジョブ {updatedExportJobCount} 件を期限切れに更新、ファイル {updatedFileCount} 件をクリーンアップ済みに更新。処理中の操作は後から完了する場合があります。",
+    },
+    logCleanup: {
+      audit: "監査ログ",
+      login: "ログインログ",
+      job: "ジョブログ",
+      unknownRetention: "保持期間未確定",
+      pending: "未処理",
+      processing: "処理中",
+      skipped: "スキップ",
+      processed: "処理済み",
+      keepForever: "無期限で保持",
+      invalidRetention: "システム設定 {key} が無効です（設定元=config）",
+      retention: "保持期間 {days} 日（設定元={source}）",
+      tableSummary: "{label}：{policy}、確認 {scanned} 件、削除 {deleted} 件、{outcome}",
+      truncated: "テーブルごとの削除上限に達しました（truncated: true）",
+      tableFailed: "処理に失敗しました：{error}",
+      timeoutProgress:
+        "タイムアウトまでに確定した進捗です。実行中のデータベース操作は後から完了する場合があります。",
+      failed: "ログのクリーンアップに失敗しました",
+      completed: "ログのクリーンアップが完了しました",
+    },
     authCleanup: {
       completed: "期限切れの認証レコードのクリーンアップが完了しました。",
       timeoutProgress:

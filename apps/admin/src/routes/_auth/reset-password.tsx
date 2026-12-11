@@ -1,4 +1,3 @@
-import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -11,7 +10,7 @@ import { Alert, AlertDescription } from "@workspace/ui/components/alert";
 import { Button } from "@workspace/ui/components/button";
 import { useTranslations } from "use-intl";
 
-import { PasswordField } from "../../components/account/password-field";
+import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { createAdminTranslator } from "../../i18n/messages";
 import { useApiAction } from "../../lib/api-action";
@@ -29,9 +28,9 @@ function ResetPasswordForm({ token }: { token: string }) {
   const action = useApiAction();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: { newPassword: "", confirmPassword: "" },
-    validators: { onSubmit: resetPasswordFormSchema },
+    ...formValidation(resetPasswordFormSchema),
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
@@ -51,45 +50,34 @@ function ResetPasswordForm({ token }: { token: string }) {
   });
 
   return (
-    <form
-      className="space-y-4"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <form.Field name="newPassword">
-        {(field) => (
-          <PasswordField
-            description={t("passwordRequirements")}
-            disabled={action.pending}
-            id="reset-new-password"
-            label={t("newPassword")}
-            meta={field.state.meta}
-            name={field.name}
-            onValueChange={field.handleChange}
-            value={field.state.value}
-          />
-        )}
-      </form.Field>
-      <form.Field name="confirmPassword">
-        {(field) => (
-          <PasswordField
-            disabled={action.pending}
-            id="reset-confirm-password"
-            label={t("confirmNewPassword")}
-            meta={field.state.meta}
-            name={field.name}
-            onValueChange={field.handleChange}
-            value={field.state.value}
-          />
-        )}
-      </form.Field>
-      <Button className="w-full" disabled={action.pending} type="submit">
-        {action.pending ? t("resetting") : t("resetPasswordTitle")}
-      </Button>
-    </form>
+    <form.AppForm>
+      <form.Form className="space-y-4" blocked={action.pending}>
+        <form.AppField name="newPassword">
+          {(field) => (
+            <field.Password
+              required
+              description={t("passwordRequirements")}
+              disabled={action.pending}
+              id="reset-new-password"
+              label={t("newPassword")}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="confirmPassword">
+          {(field) => (
+            <field.Password
+              required
+              disabled={action.pending}
+              id="reset-confirm-password"
+              label={t("confirmNewPassword")}
+            />
+          )}
+        </form.AppField>
+        <Button className="w-full" disabled={action.pending} type="submit">
+          {action.pending ? t("resetting") : t("resetPasswordTitle")}
+        </Button>
+      </form.Form>
+    </form.AppForm>
   );
 }
 

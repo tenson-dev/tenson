@@ -1,10 +1,11 @@
 import { type Database, schema } from "@workspace/db";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, eq, gt, inArray, lte, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, not, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { createApiTranslator } from "../../lib/i18n";
+import { activeSession } from "./store";
 
 const DEFAULT_BATCH_SIZE = 1_000;
 
@@ -17,7 +18,7 @@ export const cleanupExpiredAuthRecordsPayloadSchema = z.strictObject({
 const sessions = schema.sysSessions;
 const childSession = alias(sessions, "child_session");
 const passwordResetTokens = schema.sysPasswordResetTokens;
-const expiredSession = lte(sessions.expiresAt, sql`now()`);
+const expiredSession = not(activeSession());
 const expiredPasswordResetToken = lte(passwordResetTokens.expiresAt, sql`now()`);
 
 function childSessions(db: Pick<Database, "select">, activeOnly = false) {
@@ -27,7 +28,7 @@ function childSessions(db: Pick<Database, "select">, activeOnly = false) {
     .where(
       and(
         eq(childSession.impersonatorSessionId, sessions.id),
-        activeOnly ? gt(childSession.expiresAt, sql`now()`) : undefined,
+        activeOnly ? activeSession(childSession) : undefined,
       ),
     );
 }

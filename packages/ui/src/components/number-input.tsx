@@ -222,7 +222,9 @@ const addonClassName =
   "text-muted-foreground inline-flex shrink-0 items-center px-2.5 text-xs font-medium select-none [&_svg]:size-3.5 [&_svg]:shrink-0";
 
 export const NumberInput = ({
+  "aria-describedby": ariaDescribedBy,
   "aria-invalid": ariaInvalid,
+  "aria-labelledby": ariaLabelledBy,
   children,
   className,
   controls = "sides",
@@ -267,7 +269,9 @@ export const NumberInput = ({
     <UiLocaleProvider locale={currentLocale}>
       <UiNumberInput
         locale={currentLocale}
+        aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}
+        aria-labelledby={ariaLabelledBy}
         className={mergePartClassName<NumberInputState>(
           numberInputVariants({ size, variant }),
           className,
@@ -284,7 +288,9 @@ export const NumberInput = ({
             ) : null}
             {prefixNode}
             <NumberInputControl
+              aria-describedby={ariaDescribedBy}
               aria-invalid={ariaInvalid}
+              aria-labelledby={ariaLabelledBy}
               className={isSides ? "text-center" : "text-start"}
               id={inputId}
               placeholder={placeholder}

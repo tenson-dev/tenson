@@ -100,6 +100,9 @@ export interface DictSelectProps {
   placeholder?: string;
   id?: string;
   ariaLabel?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  "aria-labelledby"?: string;
   disabled?: boolean;
   size?: "sm" | "default";
   className?: string;
@@ -114,6 +117,9 @@ export function DictSelect({
   placeholder,
   id,
   ariaLabel,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  "aria-labelledby": ariaLabelledBy,
   disabled = false,
   size = "default",
   className,
@@ -146,7 +152,10 @@ export function DictSelect({
       value={resolvedValue}
     >
       <SelectTrigger
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         className={cn("w-full text-xs", className)}
         id={id}
         size={size}

@@ -1,49 +1,61 @@
 import { createRoute } from "@hono/zod-openapi";
 
 import { DomainError } from "../../lib/errors";
-import { appendSetCookies, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
-import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import {
+  errorResponses,
+  appendSetCookies,
+  createOpenAPIApp,
+  jsonResponse,
+} from "../../lib/openapi";
+import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "./schema";
+
+const stopImpersonatingRoute = createRoute({
+  method: "post",
+  path: "/api/sessions/stop-impersonating",
+  tags: ["Sessions"],
+  summary: "Stop active Impersonation and restore original operator Session",
+  responses: {
+    200: jsonResponse(
+      "Impersonation stopped and original Session restored",
+      currentSessionResponseSchema,
+    ),
+    ...errorResponses(400, 401, 403),
+  },
+});
+
+export const sessionsRouteContracts = [stopImpersonatingRoute];
 
 export function createSessionsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
 
-  const stopImpersonatingRoute = createRoute({
-    method: "post",
-    path: "/api/sessions/stop-impersonating",
-    tags: ["Sessions"],
-    summary: "Stop active Impersonation and restore original operator Session",
-    middleware: runtime.protect({
-      rateTier: "sensitive",
-      audit: "system:session:stop-impersonating",
-    }),
-    responses: {
-      200: jsonResponse(
-        "Impersonation stopped and original Session restored",
-        currentSessionResponseSchema,
-      ),
-      ...errorResponses(400, 401, 403),
+  router.openapi(
+    {
+      ...stopImpersonatingRoute,
+      middleware: runtime.protect({
+        rateTier: "sensitive",
+        audit: "system:session:stop-impersonating",
+      }),
     },
-  });
+    async (c) => {
+      const authCtx = requireAuthContext(c);
 
-  router.openapi(stopImpersonatingRoute, async (c) => {
-    const authCtx = requireAuthContext(c);
+      if (!authCtx.impersonatedBy) {
+        throw DomainError.badRequest("errors.notImpersonating");
+      }
 
-    if (!authCtx.impersonatedBy) {
-      throw DomainError.badRequest("errors.notImpersonating");
-    }
+      const restored = await runtime.sessionGovernance.stopImpersonating({
+        sessionId: authCtx.sessionId,
+        userId: authCtx.userId,
+        impersonatedBy: authCtx.impersonatedBy,
+      });
 
-    const restored = await runtime.sessionGovernance.stopImpersonating({
-      sessionId: authCtx.sessionId,
-      userId: authCtx.userId,
-      impersonatedBy: authCtx.impersonatedBy,
-    });
+      appendSetCookies(c, restored.setCookies);
 
-    appendSetCookies(c, restored.setCookies);
-
-    return c.json(toCurrentSessionDto(restored), 200);
-  });
+      return c.json(toCurrentSessionDto(restored), 200);
+    },
+  );
 
   return router;
 }

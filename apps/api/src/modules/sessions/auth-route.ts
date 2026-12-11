@@ -7,6 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { DomainError } from "../../lib/errors";
 import { getRequestPreferences } from "../../lib/i18n";
 import {
+  errorResponses,
   appendSetCookies,
   createOpenAPIApp,
   jsonResponse,
@@ -14,7 +15,7 @@ import {
   resolveRequestClientIp,
   type AppBindings,
 } from "../../lib/openapi";
-import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import type { ApiRuntime } from "../../lib/runtime";
 import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
 import { createTrustedOriginMiddleware } from "../../middlewares/trusted-origin";
@@ -73,6 +74,87 @@ function getLoginAttempt(c: Context<AppBindings>, username: string) {
   };
 }
 
+const signInRoute = createRoute({
+  method: "post",
+  path: "/api/auth/sign-in",
+  tags: ["Auth"],
+  summary: "Sign in a User with credentials and issue a Session Cookie",
+  request: {
+    headers: captchaHeaderSchema,
+    body: requiredJsonBody(signInBodySchema),
+  },
+  responses: {
+    200: {
+      description: "Authenticated User with a new Session Cookie",
+      content: { "application/json": { schema: signInResponseSchema } },
+      headers: sessionCookieHeaders,
+    },
+    ...errorResponses(400, 401, 403, 503),
+    429: rateLimitResponse,
+  },
+});
+
+const signOutRoute = createRoute({
+  method: "post",
+  path: "/api/auth/sign-out",
+  tags: ["Auth"],
+  summary: "Revoke the current Session and clear its Cookie",
+  responses: {
+    200: {
+      description: "Session revoked or already absent",
+      content: { "application/json": { schema: signOutResponseSchema } },
+      headers: sessionCookieHeaders,
+    },
+    ...errorResponses(403, 503),
+    429: rateLimitResponse,
+  },
+});
+
+const forgotPasswordRoute = createRoute({
+  method: "post",
+  path: "/api/auth/forgot-password",
+  tags: ["Auth"],
+  summary: "Request a password reset email",
+  request: {
+    headers: captchaHeaderSchema,
+    body: requiredJsonBody(
+      z.strictObject({ email: z.email(validationMessage("validation.emailInvalid")) }),
+    ),
+  },
+  responses: {
+    200: jsonResponse("Reset request accepted", passwordRecoveryResponseSchema),
+    ...errorResponses(400, 403, 503),
+    429: rateLimitResponse,
+  },
+});
+
+const resetPasswordRoute = createRoute({
+  method: "post",
+  path: "/api/auth/reset-password",
+  tags: ["Auth"],
+  summary: "Consume a password reset credential and revoke existing Sessions",
+  request: {
+    body: requiredJsonBody(
+      z.strictObject({
+        token: z.string().min(1, validationMessage("validation.resetLinkInvalid")).max(256),
+        newPassword: newPasswordSchema,
+      }),
+    ),
+  },
+  responses: {
+    200: jsonResponse("Password reset", passwordRecoveryResponseSchema),
+    ...errorResponses(400, 403),
+    429: rateLimitResponse,
+  },
+});
+
+export const credentialAuthRouteContracts = [
+  signInRoute,
+  signOutRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
+];
+
 export function createCredentialAuthRoute(
   runtime: ApiRuntime,
   options: { trustedOrigins?: readonly string[]; captcha?: CaptchaConfig | null },
@@ -91,93 +173,6 @@ export function createCredentialAuthRoute(
     }
   });
 
-  const signInRoute = createRoute({
-    method: "post",
-    path: "/api/auth/sign-in",
-    tags: ["Auth"],
-    summary: "Sign in a User with credentials and issue a Session Cookie",
-    middleware: [checkOrigin, runtime.loginRateLimit, verifySignInCaptcha],
-    request: {
-      headers: captchaHeaderSchema,
-      body: requiredJsonBody(signInBodySchema),
-    },
-    responses: {
-      200: {
-        description: "Authenticated User with a new Session Cookie",
-        content: { "application/json": { schema: signInResponseSchema } },
-        headers: sessionCookieHeaders,
-      },
-      ...errorResponses(400, 401, 403, 503),
-      429: rateLimitResponse,
-    },
-  });
-
-  const signOutRoute = createRoute({
-    method: "post",
-    path: "/api/auth/sign-out",
-    tags: ["Auth"],
-    summary: "Revoke the current Session and clear its Cookie",
-    middleware: [checkOrigin, runtime.publicRateLimit],
-    responses: {
-      200: {
-        description: "Session revoked or already absent",
-        content: { "application/json": { schema: signOutResponseSchema } },
-        headers: sessionCookieHeaders,
-      },
-      ...errorResponses(403, 503),
-      429: rateLimitResponse,
-    },
-  });
-
-  const forgotPasswordRoute = createRoute({
-    method: "post",
-    path: "/api/auth/forgot-password",
-    tags: ["Auth"],
-    summary: "Request a password reset email",
-    middleware: [
-      checkOrigin,
-      runtime.passwordRecoveryRateLimit,
-      createCaptchaMiddleware(options.captcha),
-      audit("auth:password:request-reset", { failClosedRequestFields: ["email"] }),
-    ],
-    request: {
-      headers: captchaHeaderSchema,
-      body: requiredJsonBody(
-        z.strictObject({ email: z.email(validationMessage("validation.emailInvalid")) }),
-      ),
-    },
-    responses: {
-      200: jsonResponse("Reset request accepted", passwordRecoveryResponseSchema),
-      ...errorResponses(400, 403, 503),
-      429: rateLimitResponse,
-    },
-  });
-
-  const resetPasswordRoute = createRoute({
-    method: "post",
-    path: "/api/auth/reset-password",
-    tags: ["Auth"],
-    summary: "Consume a password reset credential and revoke existing Sessions",
-    middleware: [
-      checkOrigin,
-      runtime.publicSensitiveRateLimit,
-      audit("auth:password:reset", { failClosedRequestFields: ["token", "newPassword"] }),
-    ],
-    request: {
-      body: requiredJsonBody(
-        z.strictObject({
-          token: z.string().min(1, validationMessage("validation.resetLinkInvalid")).max(256),
-          newPassword: newPasswordSchema,
-        }),
-      ),
-    },
-    responses: {
-      200: jsonResponse("Password reset", passwordRecoveryResponseSchema),
-      ...errorResponses(400, 403),
-      429: rateLimitResponse,
-    },
-  });
-
   router.onError((error) => {
     // Match schema validation errors when Hono rejects malformed JSON or its media type.
     if (error instanceof HTTPException && (error.status === 400 || error.status === 415)) {
@@ -187,7 +182,7 @@ export function createCredentialAuthRoute(
   });
 
   router.openapi(
-    signInRoute,
+    { ...signInRoute, middleware: [checkOrigin, runtime.loginRateLimit, verifySignInCaptcha] },
     async (c) => {
       const { username, password } = c.req.valid("json");
       const { user, setCookies } = await runtime.sessionGovernance.signIn({
@@ -205,27 +200,51 @@ export function createCredentialAuthRoute(
     },
   );
 
-  router.openapi(signOutRoute, async (c) => {
-    const { setCookies } = await runtime.sessionGovernance.signOut(c.req.raw.headers);
-    appendSetCookies(c, setCookies);
-    c.header("Cache-Control", "no-store");
-    return c.json({ signedOut: true as const }, 200);
-  });
+  router.openapi(
+    { ...signOutRoute, middleware: [checkOrigin, runtime.publicRateLimit] },
+    async (c) => {
+      const { setCookies } = await runtime.sessionGovernance.signOut(c.req.raw.headers);
+      appendSetCookies(c, setCookies);
+      c.header("Cache-Control", "no-store");
+      return c.json({ signedOut: true as const }, 200);
+    },
+  );
 
-  router.openapi(forgotPasswordRoute, async (c) => {
-    await runtime.sessionGovernance.requestPasswordReset(
-      c.req.valid("json").email.toLowerCase(),
-      getRequestPreferences(c),
-    );
-    c.header("Cache-Control", "no-store");
-    return c.json({ accepted: true as const }, 200);
-  });
+  router.openapi(
+    {
+      ...forgotPasswordRoute,
+      middleware: [
+        checkOrigin,
+        runtime.passwordRecoveryRateLimit,
+        createCaptchaMiddleware(options.captcha),
+        audit("auth:password:request-reset", { failClosedRequestFields: ["email"] }),
+      ],
+    },
+    async (c) => {
+      await runtime.sessionGovernance.requestPasswordReset(
+        c.req.valid("json").email.toLowerCase(),
+        getRequestPreferences(c),
+      );
+      c.header("Cache-Control", "no-store");
+      return c.json({ accepted: true as const }, 200);
+    },
+  );
 
-  router.openapi(resetPasswordRoute, async (c) => {
-    await runtime.sessionGovernance.resetPassword(c.req.valid("json"));
-    c.header("Cache-Control", "no-store");
-    return c.json({ accepted: true as const }, 200);
-  });
+  router.openapi(
+    {
+      ...resetPasswordRoute,
+      middleware: [
+        checkOrigin,
+        runtime.publicSensitiveRateLimit,
+        audit("auth:password:reset", { failClosedRequestFields: ["token", "newPassword"] }),
+      ],
+    },
+    async (c) => {
+      await runtime.sessionGovernance.resetPassword(c.req.valid("json"));
+      c.header("Cache-Control", "no-store");
+      return c.json({ accepted: true as const }, 200);
+    },
+  );
 
   return router;
 }

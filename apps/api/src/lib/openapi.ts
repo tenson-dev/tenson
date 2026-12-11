@@ -21,6 +21,37 @@ export function jsonResponse<Schema extends z.ZodType>(description: string, sche
   return { description, content: { "application/json": { schema } } };
 }
 
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
+
+const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
+  400: "Validation or domain rule error",
+  401: "Unauthenticated",
+  403: "Forbidden",
+  404: "Resource not found",
+  409: "Conflict",
+  429: "Rate limit exceeded",
+  503: "Service unavailable",
+};
+
+type ErrorResponseEntry = ReturnType<typeof jsonResponse<typeof apiErrorResponseSchema>>;
+
+/**
+ * Generates typed OpenAPI error response entries for standard 4xx status codes so routes do not
+ * duplicate `apiErrorResponseSchema` blocks across every endpoint (ADR-0002).
+ */
+export function errorResponses<const T extends readonly ApiErrorStatus[]>(
+  ...statuses: T
+): Record<T[number], ErrorResponseEntry> {
+  const entries = {} as Record<T[number], ErrorResponseEntry>;
+  for (const status of statuses) {
+    entries[status as T[number]] = jsonResponse(
+      STANDARD_ERROR_DESCRIPTIONS[status],
+      apiErrorResponseSchema,
+    );
+  }
+  return entries;
+}
+
 export function requiredJsonBody<Schema extends z.ZodType>(schema: Schema) {
   return { required: true, content: { "application/json": { schema } } } as const;
 }

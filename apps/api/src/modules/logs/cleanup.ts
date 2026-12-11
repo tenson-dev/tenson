@@ -6,11 +6,13 @@ import {
   LOG_RETENTION_CONFIGS,
   LOG_RETENTION_DAYS_RANGE,
 } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import { and, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 
 import { truncateText } from "../../lib/async-utils";
-import type { ConfigRuntimeReader, ResolvedIntConfig } from "../configs/service";
+import { createApiTranslator } from "../../lib/i18n";
+import type { ConfigRuntimeReader } from "../configs/values";
 
 const MS_PER_DAY = 86_400_000;
 const retentionDaysSchema = z
@@ -41,21 +43,21 @@ export const cleanupExpiredLogsPayloadSchema = z.strictObject({
 
 const LOG_TABLES = [
   {
-    label: "操作审计日志",
+    label: "jobLogs.logCleanup.audit",
     table: schema.sysAuditLogs,
     timestamp: schema.sysAuditLogs.createdAt,
     config: LOG_RETENTION_CONFIGS.audit,
     override: "auditRetentionDays",
   },
   {
-    label: "登录日志",
+    label: "jobLogs.logCleanup.login",
     table: schema.sysLoginLogs,
     timestamp: schema.sysLoginLogs.createdAt,
     config: LOG_RETENTION_CONFIGS.login,
     override: "loginRetentionDays",
   },
   {
-    label: "任务日志",
+    label: "jobLogs.logCleanup.job",
     table: schema.sysJobLogs,
     timestamp: schema.sysJobLogs.startedAt,
     config: LOG_RETENTION_CONFIGS.job,
@@ -63,32 +65,17 @@ const LOG_TABLES = [
   },
 ] as const;
 
-async function resolveRetention(
-  configReader: ConfigRuntimeReader,
-  config: (typeof LOG_TABLES)[number]["config"],
-  override: number | undefined,
-): Promise<ResolvedIntConfig | { source: "invalid" }> {
-  if (override !== undefined) {
-    return { value: override, source: "payload" };
-  }
-  const resolved = await configReader.getStrictInt({
-    key: config.key,
-    ...LOG_RETENTION_DAYS_RANGE,
-  });
-  return resolved.source === "missing"
-    ? { value: config.defaultDays, source: "default" }
-    : resolved;
-}
-
 export async function executeExpiredLogsCleanup({
   db,
   configReader,
+  locale,
   payload,
   signal,
   registerTimeoutSummary,
 }: {
   db: Database;
   configReader: ConfigRuntimeReader;
+  locale: Locale;
   payload: z.output<typeof cleanupExpiredLogsPayloadSchema>;
   signal: AbortSignal;
   registerTimeoutSummary: (formatProgress: () => string) => void;
@@ -99,44 +86,51 @@ export async function executeExpiredLogsCleanup({
     maxDeletePerTable = LOG_CLEANUP_MAX_DELETE_PER_TABLE.defaultValue,
   } = payload;
   const now = Date.now();
+  const t = createApiTranslator(locale);
   const mode = dryRun ? "[dryRun] " : "";
   const tables = LOG_TABLES.map((target) => ({
     ...target,
-    policy: "留存期未确定",
-    outcome: "未处理",
+    policy: t("jobLogs.logCleanup.unknownRetention"),
+    outcome: t("jobLogs.logCleanup.pending"),
     scanned: 0,
     deleted: 0,
   }));
   const formatSummary = (title: string) =>
     [
       `${mode}${title}`,
-      ...tables.map(
-        ({ label, policy, scanned, deleted, outcome }) =>
-          `${label}：${policy}，扫描 ${scanned} 条，删除 ${deleted} 条，${outcome}`,
+      ...tables.map(({ label, policy, scanned, deleted, outcome }) =>
+        t("jobLogs.logCleanup.tableSummary", {
+          label: t(label),
+          policy,
+          scanned,
+          deleted,
+          outcome,
+        }),
       ),
     ].join("\n");
-  registerTimeoutSummary(() =>
-    formatSummary("截至超时已确认的分表进度。已开始的短语句可能在超时后完成。"),
-  );
+  registerTimeoutSummary(() => formatSummary(t("jobLogs.logCleanup.timeoutProgress")));
   let failed = false;
 
   for (const progress of tables) {
     signal.throwIfAborted();
-    progress.outcome = "处理中";
+    progress.outcome = t("jobLogs.logCleanup.processing");
     const { table, timestamp, config, override } = progress;
     try {
-      const retention = await resolveRetention(configReader, config, payload[override]);
+      const retention = await configReader.getLogRetention(config.key, payload[override]);
       signal.throwIfAborted();
       if (retention.source === "invalid") {
         failed = true;
-        progress.policy = `配置 ${config.key} 非法（来源=config）`;
-        progress.outcome = "已跳过";
+        progress.policy = t("jobLogs.logCleanup.invalidRetention", { key: config.key });
+        progress.outcome = t("jobLogs.logCleanup.skipped");
         continue;
       }
 
-      progress.policy = `保留期 ${retention.value} 天（来源=${retention.source}）`;
+      progress.policy = t("jobLogs.logCleanup.retention", {
+        days: retention.value,
+        source: retention.source,
+      });
       if (retention.value === 0) {
-        progress.outcome = "永久保留，已跳过";
+        progress.outcome = t("jobLogs.logCleanup.keepForever");
         continue;
       }
 
@@ -169,19 +163,21 @@ export async function executeExpiredLogsCleanup({
       }
       progress.outcome =
         progress.deleted === maxDeletePerTable
-          ? "已达到本轮单表删除上限（truncated: true）"
-          : "已处理";
+          ? t("jobLogs.logCleanup.truncated")
+          : t("jobLogs.logCleanup.processed");
     } catch (error) {
       signal.throwIfAborted();
       failed = true;
       const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
       const { text } = truncateText(cause instanceof Error ? cause.message : String(cause), 500);
-      progress.outcome = `处理失败：${text}`;
+      progress.outcome = t("jobLogs.logCleanup.tableFailed", { error: text });
     }
   }
 
   signal.throwIfAborted();
-  const summary = formatSummary(failed ? "日志留存清理失败" : "日志留存清理完成");
+  const summary = formatSummary(
+    t(failed ? "jobLogs.logCleanup.failed" : "jobLogs.logCleanup.completed"),
+  );
   if (failed) throw new Error(summary);
   return { summary };
 }

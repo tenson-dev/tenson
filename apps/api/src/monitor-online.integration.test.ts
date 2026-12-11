@@ -6,7 +6,7 @@ import {
   SESSION_REVOKE_REASONS,
 } from "@workspace/shared";
 import { desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
@@ -251,5 +251,38 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     expect(revokeAllBody.revokedCount).toBeGreaterThanOrEqual(2);
     expect((await memberBSession.request("/api/me")).status).toBe(401);
     expect((await memberBSession2.request("/api/me")).status).toBe(401);
+  });
+  it("publishes revocation only to Sessions active at deletion", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const target = await harness.createUser({
+      username: "expired_revoke",
+      email: "expired_revoke@example.com",
+      name: "Session history",
+      password: "Fixture123!",
+    });
+    const active = await harness.signIn("expired_revoke", "Fixture123!");
+    const history = await harness.signIn("expired_revoke", "Fixture123!");
+    const { sessionId: activeId } = (await (await active.request("/api/me")).json()) as {
+      sessionId: string;
+    };
+    const { sessionId: historyId } = (await (await history.request("/api/me")).json()) as {
+      sessionId: string;
+    };
+    await harness.db
+      .update(schema.sysSessions)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(schema.sysSessions.id, historyId));
+    const publish = vi.spyOn(harness.eventHub, "publishToSession");
+    try {
+      const response = await admin.json(`/api/users/${target.id}/status`, "POST", { banned: true });
+      expect(response.status).toBe(200);
+      expect(publish.mock.calls.map(([id]) => id)).toEqual([activeId]);
+      expect(
+        await harness.db.$count(schema.sysSessions, eq(schema.sysSessions.userId, target.id)),
+      ).toBe(0);
+      expect(await response.json()).toMatchObject({ banReason: null });
+    } finally {
+      publish.mockRestore();
+    }
   });
 });

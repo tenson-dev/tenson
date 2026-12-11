@@ -7,24 +7,27 @@ import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
+import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
 import type { MailNotificationAdapter } from "../../lib/mail";
-import { recordAuditDiff } from "../../middlewares/audit";
+import { logger } from "../../lib/observability";
+import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import { USER_PASSWORD_MAX_LENGTH } from "../users/schema";
-import type { createSessionCookie } from "./cookie";
 import { hashPassword, verifyPassword } from "./password";
-import { PASSWORD_RESET_TTL_MS, sendPasswordResetEmail } from "./password-recovery";
+import { toCurrentSessionDto } from "./schema";
 import {
   activeSession,
   cookieMaxAge,
-  deleteUserSessions,
+  type createSessionCookie,
+  deleteSessions,
+  generateToken,
+  hashToken,
   insertSession,
   regularSessionExpiry,
   regularSessionRenewalCutoff,
   type RevocableSession,
+  sessionsRelatedTo,
   sessionUser,
-} from "./records";
-import { toCurrentSessionDto } from "./schema";
-import { generateToken, hashToken } from "./token";
+} from "./store";
 
 interface LoginAttempt {
   username: string;
@@ -100,10 +103,7 @@ export function createSessionAuthentication(options: {
         .select({ id: impersonation.id })
         .from(impersonation)
         .where(
-          and(
-            eq(impersonation.impersonatorSessionId, current.id),
-            gt(impersonation.expiresAt, sql`clock_timestamp()`),
-          ),
+          and(eq(impersonation.impersonatorSessionId, current.id), activeSession(impersonation)),
         );
       const [updated] = await tx
         .update(sessions)
@@ -222,11 +222,22 @@ export function createSessionAuthentication(options: {
       const token = cookie.read(headers);
       if (token) {
         try {
-          await db
-            .delete(sessions)
-            .where(
-              and(eq(sessions.tokenHash, hashToken(authSecret, "session", token)), activeSession()),
-            );
+          const tokenHash = hashToken(authSecret, "session", token);
+          const scope = and(eq(sessions.tokenHash, tokenHash), activeSession());
+          const [candidate] = await db
+            .select({ id: sessions.id, userId: sessions.userId })
+            .from(sessions)
+            .where(scope);
+          if (candidate) {
+            await db.transaction(async (tx) => {
+              await tx
+                .select({ id: users.id })
+                .from(users)
+                .where(eq(users.id, candidate.userId))
+                .for("update");
+              await tx.delete(sessions).where(and(scope, eq(sessions.id, candidate.id)));
+            });
+          }
         } catch (error) {
           throw new DomainError(
             503,
@@ -262,7 +273,7 @@ export function createSessionAuthentication(options: {
         });
         return { userId: user.id, email: user.email, token, expiresAt };
       });
-      recordAuditDiff({ meta: { accepted: true } });
+      await recordCommittedAuditDiff({ meta: { accepted: true } });
       if (issued && mail) sendPasswordResetEmail({ appUrl, mail, preferences, ...issued });
     },
 
@@ -298,10 +309,48 @@ export function createSessionAuthentication(options: {
           .update(users)
           .set({ passwordHash, updatedAt: new Date() })
           .where(eq(users.id, used.userId));
-        return deleteUserSessions(tx, used.userId);
+        return deleteSessions(tx, sessionsRelatedTo(used.userId));
       });
-      recordAuditDiff({ verifiedUserId: candidate.userId, meta: { allSessionsRevoked: true } });
+      await recordCommittedAuditDiff({
+        verifiedUserId: candidate.userId,
+        meta: { allSessionsRevoked: true },
+      });
       await publishPasswordReset(revoked);
     },
   };
+}
+
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+
+function sendPasswordResetEmail(options: {
+  appUrl: string;
+  mail: MailNotificationAdapter;
+  userId: string;
+  email: string;
+  token: string;
+  expiresAt: Date;
+  preferences: RegionalPreferences;
+}) {
+  const { appUrl, mail, userId, email, token, expiresAt, preferences } = options;
+  const t = createApiTranslator(preferences.locale);
+  const formattedExpiry = createApiFormatter(preferences).dateTime(expiresAt, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const url = new URL("/reset-password", appUrl);
+  // Fragments keep the credential out of page requests, proxy logs, and referrer headers.
+  url.hash = new URLSearchParams({ token }).toString();
+  void mail
+    .sendMail({
+      to: [email],
+      subject: t("mail.resetSubject"),
+      text: t("mail.resetBody", {
+        url: url.href,
+        expiresAt: formattedExpiry,
+        timezone: preferences.timezone,
+      }),
+      sensitiveContent: true,
+      context: { purpose: "password-reset", userId },
+    })
+    .catch(() => logger.error({ userId }, "Password reset mail transport rejected"));
 }

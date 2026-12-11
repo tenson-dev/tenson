@@ -9,7 +9,7 @@ import { healthResponseSchema } from "./schema";
 export interface HealthRouteDeps {
   pool: DbPool;
   redis: Redis;
-  isDraining?: () => boolean;
+  isDraining: () => boolean;
 }
 
 const getHealthRoute = createRoute({
@@ -26,11 +26,13 @@ const getHealthRoute = createRoute({
   },
 });
 
+export const healthRouteContracts = [getHealthRoute];
+
 export function createHealthRoute(deps: HealthRouteDeps) {
   const router = createOpenAPIApp();
 
   router.openapi(getHealthRoute, async (c) => {
-    if (deps.isDraining?.()) {
+    if (deps.isDraining()) {
       return c.json(
         {
           status: "draining" as const,

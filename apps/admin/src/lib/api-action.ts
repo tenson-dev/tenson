@@ -3,8 +3,8 @@ import { createApiClient } from "@workspace/api-client";
 import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { loadBrowserTranslator } from "../i18n/browser-messages";
-import { getBrowserApiHeaders } from "../i18n/preferences";
+import { getBrowserApiHeaders, getBrowserPresentation } from "../i18n/browser-regional-preferences";
+import { formatApiErrorMessage } from "./api-error";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
@@ -47,36 +47,7 @@ export interface IdempotencyKeyTracker {
   }) => void;
 }
 
-const GENERIC_VALIDATION_MESSAGE = "Request validation failed";
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-
-function extractValidationDetailsMessage(details: unknown): string | null {
-  if (!Array.isArray(details)) return null;
-  const messages = Array.from(
-    new Set(
-      details
-        .map((item) =>
-          item && typeof item === "object" && "message" in item && typeof item.message === "string"
-            ? item.message.trim()
-            : "",
-        )
-        .filter(Boolean),
-    ),
-  );
-  return messages.length > 0 ? messages.slice(0, 3).join("；") : null;
-}
-
-export function formatApiErrorMessage(
-  error: { message?: string; details?: unknown } | null | undefined,
-  fallbackError: string,
-): string {
-  const detailsMessage = extractValidationDetailsMessage(error?.details);
-  const rawMessage = error?.message?.trim();
-  if (detailsMessage && (!rawMessage || rawMessage === GENERIC_VALIDATION_MESSAGE)) {
-    return detailsMessage;
-  }
-  return rawMessage || detailsMessage || fallbackError;
-}
 
 function bytesToHex(bytes: Uint8Array): string {
   let hex = "";
@@ -197,7 +168,7 @@ export async function executeApiAction<TData = unknown>(
     result = await run(client);
   } catch {
     idempotencyTracker.onOutcome({ ok: false, networkError: true });
-    notifyError(options.networkError ?? (await loadBrowserTranslator())("shell.networkError"));
+    notifyError(options.networkError ?? getBrowserPresentation().translate("shell.networkError"));
     return { ok: false };
   }
 

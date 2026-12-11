@@ -1,4 +1,3 @@
-import { AuthorizationGuardError } from "@workspace/db";
 import {
   ERROR_CODES,
   type ErrorCode,
@@ -127,11 +126,6 @@ export function resolveHttpError(err: unknown, locale: Locale): ResolvedHttpErro
 
   if (err instanceof DomainError) {
     return resolve(err.status, err.code, err.messageKey, err.messageParams);
-  }
-
-  if (err instanceof AuthorizationGuardError) {
-    const status = err.code === "FORBIDDEN" ? 403 : err.code === "CONFLICT" ? 409 : 400;
-    return resolve(status, err.code, err.messageKey as ErrorMessageKey, err.messageParams);
   }
 
   if (err instanceof HTTPException) {

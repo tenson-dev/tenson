@@ -9,7 +9,7 @@ import {
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useMemo, useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
@@ -59,7 +59,6 @@ export const Route = createFileRoute("/_dashboard/monitor/jobs")({
 
 function ScheduledJobsPage() {
   const t = useTranslations("operations");
-  const locale = useLocale();
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
   const rawSearch = Route.useSearch();
@@ -73,11 +72,8 @@ function ScheduledJobsPage() {
     void navigate({ search: update });
   });
 
-  const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers", {
-    headers: { "accept-language": locale },
-  });
+  const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers");
   const jobsQuery = $api.useQuery("get", "/api/monitor/jobs", {
-    headers: { "accept-language": locale },
     params: { query },
   });
 

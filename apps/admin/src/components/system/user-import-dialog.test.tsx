@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createTranslator } from "use-intl/core";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bindTestRegionalPreferences } from "../../../test-utils/regional-preferences";
 import zh from "../../i18n/messages/zh-CN";
 import { createUserImportController } from "../../lib/user-import-controller";
 import { isValidUserImportFile, UserImportDialog } from "./user-import-dialog";
@@ -14,6 +15,8 @@ function makeXlsxFile(name = "users.xlsx") {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
 }
+
+beforeEach(() => bindTestRegionalPreferences());
 
 describe("UserImportDialog and UserImportController", () => {
   it("renders cleanly in SSR when closed", () => {
@@ -169,6 +172,32 @@ describe("UserImportDialog and UserImportController", () => {
     networkController.selectFiles([makeXlsxFile()]);
     const netOutcome = await networkController.submit(translateValidation);
     expect(netOutcome).toEqual({ kind: "error", message: zh.shell.networkError });
+  });
+
+  it("reports multipart HTTP validation details when the import cannot begin", async () => {
+    const notifyError = vi.fn();
+    const controller = createUserImportController({
+      fetch: async () =>
+        Response.json(
+          {
+            message: "Request validation failed",
+            details: [
+              { path: ["file"], message: "无法读取上传文件" },
+              { path: ["department"], message: "所选部门不可用" },
+            ],
+          },
+          { status: 400 },
+        ),
+      notifySuccess: vi.fn(),
+      notifyError,
+      invalidateUsers: vi.fn(async () => {}),
+    });
+    controller.selectFiles([makeXlsxFile()]);
+    await expect(controller.submit(translateValidation)).resolves.toEqual({
+      kind: "error",
+      message: "无法读取上传文件；所选部门不可用",
+    });
+    expect(notifyError).toHaveBeenCalledWith("无法读取上传文件；所选部门不可用");
   });
 
   it("suppresses post-resolution UI callbacks when unmounted mid-flight", async () => {

@@ -29,7 +29,8 @@ export const Route = createRootRoute({
   beforeLoad: async () => {
     // Share one authenticated bootstrap between locale resolution and the route guards.
     const bootstrap = await adminAuth.getBootstrap();
-    return { bootstrap, regional: await loadAdminPreferences(bootstrap) };
+    const regional = await loadAdminPreferences(bootstrap.status === "ok" ? bootstrap.data : null);
+    return { bootstrap, regional };
   },
   loader: loadColorScheme,
   headers: ({ match }) => ({

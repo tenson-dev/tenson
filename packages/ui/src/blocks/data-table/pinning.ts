@@ -32,13 +32,15 @@ export function clampColumnSize(
   size: number | undefined,
   column: { minSize?: number; maxSize?: number; size?: number },
 ) {
-  return Math.min(
-    Math.max(
-      column.minSize ?? DEFAULT_COLUMN_SIZING.minSize!,
-      size ?? column.size ?? DEFAULT_COLUMN_SIZING.size!,
-    ),
-    column.maxSize ?? DEFAULT_COLUMN_SIZING.maxSize!,
-  );
+  const { min, max } = columnWidthBounds(column);
+  return Math.min(Math.max(min, size ?? column.size ?? DEFAULT_COLUMN_SIZING.size!), max);
+}
+
+export function columnWidthBounds(column: { minSize?: number; maxSize?: number }) {
+  return {
+    min: column.minSize ?? DEFAULT_COLUMN_SIZING.minSize!,
+    max: column.maxSize ?? DEFAULT_COLUMN_SIZING.maxSize!,
+  };
 }
 
 export const getColumnPinningStyle = <TData extends RowData, TValue extends CellData = unknown>(

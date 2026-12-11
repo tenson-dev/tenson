@@ -12,7 +12,7 @@ import { z } from "zod";
 import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
-import type { ConfigRuntimeReader } from "../configs/service";
+import { type ConfigRuntimeReader, EXPORT_RETENTION_RANGE } from "../configs/values";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import {
@@ -182,7 +182,12 @@ const healthCheckPayloadSchema = z
 
 const cleanupExpiredExportsPayloadSchema = z
   .object({
-    retentionDays: z.number().int().min(1).max(365).optional(),
+    retentionDays: z
+      .number()
+      .int()
+      .min(EXPORT_RETENTION_RANGE.min)
+      .max(EXPORT_RETENTION_RANGE.max)
+      .optional(),
     dryRun: z.boolean().default(false),
   })
   .strict();
@@ -225,6 +230,9 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
           configReader: ctx.configReader,
           retentionDaysOverride: payload.retentionDays,
           dryRun: payload.dryRun,
+          locale: ctx.locale,
+          signal: ctx.signal,
+          registerTimeoutSummary: ctx.registerTimeoutSummary,
         });
         return { summary: result.summary };
       },
@@ -234,10 +242,11 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       metadataKey: "cleanupExpiredLogs",
       payloadSchema: cleanupExpiredLogsPayloadSchema,
       defaultPayload: { dryRun: false },
-      execute(payload, { db, configReader, signal, registerTimeoutSummary }) {
+      execute(payload, { db, locale, configReader, signal, registerTimeoutSummary }) {
         return executeExpiredLogsCleanup({
           db,
           configReader,
+          locale,
           signal,
           payload,
           registerTimeoutSummary,

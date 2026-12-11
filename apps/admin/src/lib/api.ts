@@ -1,6 +1,6 @@
 import { createApiClient } from "@workspace/api-client";
 
-import { getBrowserApiHeaders } from "../i18n/preferences";
+import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 
 const client = createApiClient({ getHeaders: getBrowserApiHeaders });
 

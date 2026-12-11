@@ -88,6 +88,8 @@ describe("@workspace/ui primitive defaults and accessibility contracts", () => {
 
     const numberHtml = renderToStaticMarkup(
       <NumberInput
+        aria-labelledby="sort-label"
+        aria-describedby="sort-hint"
         controls="stacked"
         inputId="dept-create-sort"
         min={0}
@@ -97,6 +99,9 @@ describe("@workspace/ui primitive defaults and accessibility contracts", () => {
     );
     expect(numberHtml).toContain('id="dept-create-sort"');
     expect(numberHtml).toContain('aria-controls="dept-create-sort"');
+    const numberControl = numberHtml.match(/<input[^>]+id="dept-create-sort"[^>]*>/)?.[0];
+    expect(numberControl).toContain('aria-labelledby="sort-label"');
+    expect(numberControl).toContain('aria-describedby="sort-hint"');
   });
 
   it("renders @workspace/ui Toaster safely during SSR", () => {

@@ -1,4 +1,5 @@
 import { JOB_TRIGGER_TYPES, type JobTriggerType } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
 import type { Queue } from "bullmq";
 import type { Redis } from "ioredis";
 
@@ -49,6 +50,7 @@ export interface ScheduledJobQueuePayload {
   handlerKey: string;
   payload: Record<string, unknown> | null;
   triggerType: JobTriggerType;
+  locale?: Locale;
   timeoutMs: number | null;
 }
 
@@ -74,7 +76,7 @@ export interface ScheduledJobsQueueHandle {
   /** Lazily instantiates and registers the BullMQ Queue on first operational access. */
   getQueue: () => Queue<ScheduledJobQueuePayload>;
   upsertJob: (job: ScheduledJobSyncTarget) => Promise<void>;
-  enqueueManualRun: (job: ScheduledJobSyncTarget) => Promise<{ bullJobId: string }>;
+  enqueueManualRun: (job: ScheduledJobSyncTarget, locale: Locale) => Promise<{ bullJobId: string }>;
   removeJob: (jobId: number) => Promise<boolean>;
   hasScheduler: (jobId: number) => Promise<boolean>;
   /** Lists all schedulers belonging to the managed `scheduled-job:*` namespace without leaking raw key strings. */
@@ -136,11 +138,14 @@ export function createScheduledJobsQueueHandle(
       );
     },
 
-    async enqueueManualRun(job: ScheduledJobSyncTarget): Promise<{ bullJobId: string }> {
+    async enqueueManualRun(
+      job: ScheduledJobSyncTarget,
+      locale: Locale,
+    ): Promise<{ bullJobId: string }> {
       const queue = managedQueue.getQueue();
       const added = await queue.add(
         job.handlerKey,
-        buildQueuePayload(job, JOB_TRIGGER_TYPES.MANUAL),
+        { ...buildQueuePayload(job, JOB_TRIGGER_TYPES.MANUAL), locale },
         {
           attempts: Math.max(1, job.retryAttempts),
           backoff: { type: "exponential", delay: 1_000 },

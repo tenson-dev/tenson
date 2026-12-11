@@ -1,6 +1,6 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { logger } from "./lib/observability";
@@ -373,34 +373,55 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       expect.objectContaining({ clearedKeys: expect.any(Number) }),
     );
 
-    const capturedPayloads: Array<Record<string, unknown>> = [];
-    const fakeDb = {
-      insert: () => ({
-        values: async (row: Record<string, unknown>) => {
-          capturedPayloads.push(row);
-        },
-      }),
-    } as unknown as typeof harness.db;
+    const created = await admin.json("/api/roles", "POST", {
+      code: "audit_redis_failure",
+      name: "Before",
+      dataScope: DATA_SCOPES.SELF,
+    });
+    expect(created.status).toBe(201);
+    const role = (await created.json()) as { id: number };
+    const user = await harness.createUser({
+      username: "audit_invalidation_user",
+      email: "audit_invalidation_user@example.com",
+      name: "Audit invalidation",
+      password: "Fixture123!",
+    });
+    await harness.db.insert(schema.sysUserRoles).values({ roleId: role.id, userId: user.id });
 
-    const audit = createAuditMiddlewareFactory({ db: fakeDb });
-    const testApp = createOpenAPIApp();
-    testApp.post("/test-post-commit-error", audit("test:post-commit"), () => {
-      recordAuditDiff({ before: { status: "a" }, after: { status: "b" } });
+    const invalidationKey = `authz:user:${user.id}`;
+    const originalDel = harness.redis.del.bind(harness.redis);
+    let committedAudit: schema.AuditLogRow | undefined;
+    const del = vi.spyOn(harness.redis, "del").mockImplementation(async (...args) => {
+      const keys = args.flat();
+      if (!keys.includes(invalidationKey)) return originalDel(keys);
+      const [log] = await harness.db
+        .select()
+        .from(schema.sysAuditLogs)
+        .where(
+          and(
+            eq(schema.sysAuditLogs.action, "system:role:update"),
+            eq(schema.sysAuditLogs.path, `/api/roles/${role.id}`),
+          ),
+        );
+      committedAudit = log;
       throw new Error("Simulated post-commit Redis outage");
     });
-
-    const res = await testApp.request("/test-post-commit-error", { method: "POST" });
-    expect(res.status).toBe(500);
-    expect(capturedPayloads).toHaveLength(1);
-    expect(capturedPayloads[0]).toEqual(
-      expect.objectContaining({
-        action: "test:post-commit",
-        statusCode: 500,
-        payload: expect.objectContaining({
-          before: { status: "a" },
-          after: { status: "b" },
-        }),
-      }),
-    );
+    try {
+      expect((await admin.json(`/api/roles/${role.id}`, "PATCH", { name: "After" })).status).toBe(
+        500,
+      );
+      expect(committedAudit?.payload).toMatchObject({
+        before: { name: "Before" },
+        after: { name: "After" },
+      });
+      expect(
+        await harness.db.$count(
+          schema.sysAuditLogs,
+          eq(schema.sysAuditLogs.path, `/api/roles/${role.id}`),
+        ),
+      ).toBe(1);
+    } finally {
+      del.mockRestore();
+    }
   });
 });

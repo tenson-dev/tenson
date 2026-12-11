@@ -3,7 +3,12 @@ import { REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  type TestSession,
+  waitForCondition,
+} from "./test-utils/harness";
 
 describe("个人中心", () => {
   let harness: ApiTestHarness;
@@ -273,6 +278,37 @@ describe("个人中心", () => {
     expect(logs[0]?.payload).toMatchObject({
       request: { currentPassword: REDACTED_VALUE, newPassword: REDACTED_VALUE },
     });
+  });
+
+  it("并发改密仅允许第一个持有旧密码摘要的请求提交", async () => {
+    const admin = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
+    const userId = await provisionUser(admin, "concurrent_password_user", "Initial123!");
+    const browser = await harness.signIn("concurrent_password_user", "Initial123!");
+    const blocker = await harness.pool.connect();
+    let requests: Promise<Response>[] = [];
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT id FROM sys_users WHERE id = $1 FOR UPDATE", [userId]);
+      requests = ["Changed123!", "Changed456!"].map((newPassword) =>
+        browser.json("/api/me/password", "POST", {
+          currentPassword: "Initial123!",
+          newPassword,
+          revokeOtherSessions: false,
+        }),
+      );
+      await waitForCondition(async () => {
+        const { rows } = await harness.pool.query<{ waiting: number }>(
+          "SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'select%password_hash%sys_users%for update%'",
+        );
+        return rows[0]?.waiting === 2;
+      }, 5000);
+    } finally {
+      await blocker.query("ROLLBACK");
+      blocker.release();
+    }
+    expect((await Promise.all(requests)).map((res) => res.status).sort((a, b) => a - b)).toEqual([
+      200, 400,
+    ]);
   });
 
   it("模拟登录可以读本人设置，所有自助写操作均被拦截", async () => {

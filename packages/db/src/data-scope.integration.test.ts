@@ -1,24 +1,14 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import {
-  type AuthzSnapshot,
-  DATA_SCOPES,
-  PERMISSIONS,
-  SUPER_ADMIN_ROLE_CODE,
-} from "@workspace/shared";
+import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
 import Redis from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createDb, createDbPool, type Database } from "./client";
 import {
-  assertCanGovernTargetUser,
-  assertCanMutateTargetUser,
-  assertDataScopeWithinActorScope,
-  assertNotSuperAdminRole,
-  assertPermissionsWithinActorScope,
-  AuthorizationGuardError,
   buildDataScopeFilter,
+  filterDeptIdsInDataScope,
   isDeptInDataScope,
   isSubtreeInDataScope,
   withDataScope,
@@ -391,6 +381,17 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
     expect(await isDeptInDataScope(db, eastSubtreeMgr, eastDevFe.id)).toBe(true);
     expect(await isDeptInDataScope(db, eastSubtreeMgr, westOps.id)).toBe(false);
     expect(await isDeptInDataScope(db, eastSubtreeMgr, root.id)).toBe(false);
+    expect(isSubtreeInDataScope(eastSubtreeMgr, eastDev.path)).toBe(true);
+    expect(isSubtreeInDataScope(eastSubtreeMgr, root.path)).toBe(false);
+    await expect(
+      filterDeptIdsInDataScope(db, eastSubtreeMgr, [
+        westOps.id,
+        eastDevFe.id,
+        root.id,
+        eastDev.id,
+        eastDevFe.id,
+      ]),
+    ).resolves.toEqual(new Set([eastDevFe.id, eastDev.id]));
 
     // Verify withDataScope also composes with multiple predicates safely
     const combined = await db
@@ -402,172 +403,7 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
     expect(combined.map((r) => r.id)).toEqual(["u_east_fe"]);
   });
 
-  it("enforces anti-privilege-escalation invariants for permissions, Data Scope, Super Admin, and super_admin Role", async () => {
-    const deptManager = makeSnapshot({
-      userId: "u_east",
-      deptId: east.id,
-      deptPath: east.path,
-      permissions: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_UPDATE],
-      dataScopes: [
-        {
-          roleId: 40,
-          roleCode: "east_mgr",
-          dataScope: DATA_SCOPES.DEPT_AND_CHILD,
-          customDeptIds: [],
-        },
-      ],
-    });
-    const superAdmin = makeSnapshot({
-      userId: "u_root",
-      isSuperAdmin: true,
-      permissions: [],
-    });
-
-    // 1. Built-in super_admin role is immutable even for Super Admin
-    expect(() => assertNotSuperAdminRole(SUPER_ADMIN_ROLE_CODE)).toThrow(AuthorizationGuardError);
-    expect(() => assertNotSuperAdminRole("custom_role")).not.toThrow();
-
-    // 2. Non-Super-Admin cannot modify/disable/delete/impersonate Super Admin; nobody can impersonate Super Admin
-    expect(() => assertCanMutateTargetUser(deptManager, true)).toThrow(AuthorizationGuardError);
-    expect(() => assertCanMutateTargetUser(deptManager, true, { isImpersonation: true })).toThrow(
-      AuthorizationGuardError,
-    );
-    expect(() => assertCanMutateTargetUser(superAdmin, true, { isImpersonation: true })).toThrow(
-      AuthorizationGuardError,
-    );
-    expect(() => assertCanMutateTargetUser(deptManager, false)).not.toThrow();
-
-    // 3. Non-Super-Admin cannot grant permissions outside own set
-    expect(() =>
-      assertPermissionsWithinActorScope(deptManager, [PERMISSIONS.SYSTEM_USER_LIST]),
-    ).not.toThrow();
-    expect(() =>
-      assertPermissionsWithinActorScope(deptManager, [
-        PERMISSIONS.SYSTEM_USER_LIST,
-        PERMISSIONS.SYSTEM_ROLE_DELETE,
-      ]),
-    ).toThrow(AuthorizationGuardError);
-    expect(() =>
-      assertPermissionsWithinActorScope(superAdmin, [PERMISSIONS.SYSTEM_ROLE_DELETE]),
-    ).not.toThrow();
-
-    // 4. Non-Super-Admin cannot grant broader Data Scope or out-of-scope CUSTOM departments
-    await expect(assertDataScopeWithinActorScope(db, deptManager, DATA_SCOPES.ALL)).rejects.toThrow(
-      AuthorizationGuardError,
-    );
-    await expect(
-      assertDataScopeWithinActorScope(db, deptManager, DATA_SCOPES.CUSTOM, [
-        eastDev.id,
-        westOps.id,
-      ]),
-    ).rejects.toThrow(AuthorizationGuardError);
-    await expect(
-      assertDataScopeWithinActorScope(db, deptManager, DATA_SCOPES.CUSTOM, [
-        eastDev.id,
-        eastDevFe.id,
-      ]),
-    ).resolves.toBeUndefined();
-    await expect(
-      assertDataScopeWithinActorScope(db, deptManager, DATA_SCOPES.DEPT_AND_CHILD),
-    ).resolves.toBeUndefined();
-    await expect(
-      assertDataScopeWithinActorScope(db, superAdmin, DATA_SCOPES.ALL),
-    ).resolves.toBeUndefined();
-
-    // 5. Subtree-anchor escalation guard: DEPT_AND_CHILD at leaf (eastDev) + CUSTOM([root])
-    //    must NOT grant DEPT_AND_CHILD anchored at root, while eastDev/eastDevFe are allowed.
-    const leafSubtreePlusRootCustom = makeSnapshot({
-      userId: "u_east_dev",
-      deptId: eastDev.id,
-      deptPath: eastDev.path,
-      permissions: [PERMISSIONS.SYSTEM_USER_CREATE, PERMISSIONS.SYSTEM_USER_UPDATE],
-      dataScopes: [
-        {
-          roleId: 41,
-          roleCode: "east_dev_subtree",
-          dataScope: DATA_SCOPES.DEPT_AND_CHILD,
-          customDeptIds: [],
-        },
-        {
-          roleId: 42,
-          roleCode: "root_custom",
-          dataScope: DATA_SCOPES.CUSTOM,
-          customDeptIds: [root.id],
-        },
-      ],
-    });
-    expect(isSubtreeInDataScope(leafSubtreePlusRootCustom, root.path)).toBe(false);
-    expect(isSubtreeInDataScope(leafSubtreePlusRootCustom, eastDev.path)).toBe(true);
-    expect(isSubtreeInDataScope(leafSubtreePlusRootCustom, eastDevFe.path)).toBe(true);
-
-    await expect(
-      assertDataScopeWithinActorScope(
-        db,
-        leafSubtreePlusRootCustom,
-        DATA_SCOPES.DEPT_AND_CHILD,
-        [],
-        {
-          targetDeptId: root.id,
-          targetDeptPath: root.path,
-        },
-      ),
-    ).rejects.toThrow(AuthorizationGuardError);
-    await expect(
-      assertDataScopeWithinActorScope(
-        db,
-        leafSubtreePlusRootCustom,
-        DATA_SCOPES.DEPT_AND_CHILD,
-        [],
-        {
-          targetDeptId: eastDevFe.id,
-          targetDeptPath: eastDevFe.path,
-        },
-      ),
-    ).resolves.toBeUndefined();
-
-    // 6. Target-authority governance guard: co-located non-Super-Admin with ALL scope or higher permissions
-    const colocatedAllScopeUser = makeSnapshot({
-      userId: "u_east_all",
-      deptId: east.id,
-      deptPath: east.path,
-      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
-      dataScopes: [
-        { roleId: 43, roleCode: "global_reader", dataScope: DATA_SCOPES.ALL, customDeptIds: [] },
-      ],
-    });
-    const colocatedHigherPermUser = makeSnapshot({
-      userId: "u_east_role_admin",
-      deptId: east.id,
-      deptPath: east.path,
-      permissions: [PERMISSIONS.SYSTEM_ROLE_DELETE],
-      dataScopes: [
-        { roleId: 44, roleCode: "role_deleter", dataScope: DATA_SCOPES.DEPT, customDeptIds: [] },
-      ],
-    });
-    const colocatedLowerUser = makeSnapshot({
-      userId: "u_east_lower",
-      deptId: eastDev.id,
-      deptPath: eastDev.path,
-      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
-      dataScopes: [
-        { roleId: 45, roleCode: "basic", dataScope: DATA_SCOPES.DEPT, customDeptIds: [] },
-      ],
-    });
-
-    await expect(assertCanGovernTargetUser(db, deptManager, colocatedAllScopeUser)).rejects.toThrow(
-      AuthorizationGuardError,
-    );
-    await expect(
-      assertCanGovernTargetUser(db, deptManager, colocatedHigherPermUser),
-    ).rejects.toThrow(AuthorizationGuardError);
-    await expect(
-      assertCanGovernTargetUser(db, deptManager, colocatedLowerUser),
-    ).resolves.toBeUndefined();
-    await expect(
-      assertCanGovernTargetUser(db, superAdmin, colocatedAllScopeUser),
-    ).resolves.toBeUndefined();
-
-    // 7. Database-level partial unique index enforces a single root Department
+  it("enforces the single root Department constraint", async () => {
     await expect(
       db.insert(schema.sysDepartments).values({
         parentId: null,

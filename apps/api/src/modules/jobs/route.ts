@@ -3,8 +3,13 @@ import { PERMISSIONS } from "@workspace/shared";
 
 import { localizeError } from "../../lib/errors";
 import { getRequestPreferences } from "../../lib/i18n";
-import { createOpenAPIApp, jsonResponse, requiredJsonBody } from "../../lib/openapi";
-import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import {
+  errorResponses,
+  createOpenAPIApp,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
+import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
   createScheduledJobBodySchema,
@@ -24,224 +29,284 @@ import {
   triggerJobRunResponseSchema,
   updateScheduledJobBodySchema,
 } from "./schema";
+const listHandlersRoute = createRoute({
+  method: "get",
+  path: "/api/monitor/jobs/handlers",
+  tags: ["Monitor"],
+  summary: "List allowlisted Scheduled Job handlers and payload schemas",
+  responses: {
+    200: jsonResponse("Allowlisted Scheduled Job handlers", listJobHandlersResponseSchema),
+    ...errorResponses(401, 403),
+  },
+});
+
+const previewCronRoute = createRoute({
+  method: "get",
+  path: "/api/monitor/jobs/cron-preview",
+  tags: ["Monitor"],
+  summary: "Validate a Cron expression and preview upcoming trigger times (UTC)",
+  request: { query: cronPreviewQuerySchema },
+  responses: {
+    200: jsonResponse("Cron validation and upcoming schedule preview", cronPreviewResponseSchema),
+    ...errorResponses(400, 401, 403),
+  },
+});
+
+const listJobsRoute = createRoute({
+  method: "get",
+  path: "/api/monitor/jobs",
+  tags: ["Monitor"],
+  summary: "List Scheduled Jobs with pagination, filtering, and next trigger times",
+  request: { query: listScheduledJobsQuerySchema },
+  responses: {
+    200: jsonResponse("Paginated Scheduled Jobs", listScheduledJobsResponseSchema),
+    ...errorResponses(401, 403),
+  },
+});
+
+const createJobRoute = createRoute({
+  method: "post",
+  path: "/api/monitor/jobs",
+  tags: ["Monitor"],
+  summary: "Create a Scheduled Job and sync it to BullMQ Job Scheduler",
+  request: {
+    body: requiredJsonBody(createScheduledJobBodySchema),
+  },
+  responses: {
+    201: jsonResponse("Created Scheduled Job", scheduledJobItemSchema),
+    ...errorResponses(400, 401, 403, 409),
+  },
+});
+
+const updateJobRoute = createRoute({
+  method: "patch",
+  path: "/api/monitor/jobs/{id}",
+  tags: ["Monitor"],
+  summary: "Update a Scheduled Job and sync changes to BullMQ Job Scheduler",
+  request: {
+    params: jobIdParamSchema,
+    body: requiredJsonBody(updateScheduledJobBodySchema),
+  },
+  responses: {
+    200: jsonResponse("Updated Scheduled Job", scheduledJobItemSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+const toggleJobStatusRoute = createRoute({
+  method: "patch",
+  path: "/api/monitor/jobs/{id}/status",
+  tags: ["Monitor"],
+  summary: "Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately",
+  request: {
+    params: jobIdParamSchema,
+    body: requiredJsonBody(toggleScheduledJobStatusBodySchema),
+  },
+  responses: {
+    200: jsonResponse("Updated Scheduled Job status", scheduledJobItemSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const deleteJobRoute = createRoute({
+  method: "delete",
+  path: "/api/monitor/jobs/{id}",
+  tags: ["Monitor"],
+  summary: "Delete a Scheduled Job and remove it from BullMQ Job Scheduler",
+  request: { params: jobIdParamSchema },
+  responses: {
+    200: jsonResponse("Deleted Scheduled Job", deleteScheduledJobResponseSchema),
+    ...errorResponses(401, 403, 404),
+  },
+});
+
+const runJobNowRoute = createRoute({
+  method: "post",
+  path: "/api/monitor/jobs/{id}/run",
+  tags: ["Monitor"],
+  summary: "Enqueue an immediate one-off MANUAL execution of a Scheduled Job",
+  request: { params: jobIdParamSchema },
+  responses: {
+    202: jsonResponse("Manual execution job enqueued", triggerJobRunResponseSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const listJobLogsRoute = createRoute({
+  method: "get",
+  path: "/api/monitor/job-logs",
+  tags: ["Monitor"],
+  summary: "Paginated query of Scheduled Job execution logs",
+  request: { query: listJobLogsQuerySchema },
+  responses: {
+    200: jsonResponse("Paginated Scheduled Job execution logs", listJobLogsResponseSchema),
+    ...errorResponses(400, 401, 403),
+  },
+});
+
+const getJobLogDetailRoute = createRoute({
+  method: "get",
+  path: "/api/monitor/job-logs/{id}",
+  tags: ["Monitor"],
+  summary: "Read a single Scheduled Job execution log including full error stack",
+  request: { params: jobLogIdParamSchema },
+  responses: {
+    200: jsonResponse("Scheduled Job execution log detail", jobLogDetailSchema),
+    ...errorResponses(401, 403, 404),
+  },
+});
+
+export const jobsRouteContracts = [
+  listHandlersRoute,
+  previewCronRoute,
+  listJobsRoute,
+  createJobRoute,
+  updateJobRoute,
+  toggleJobStatusRoute,
+  deleteJobRoute,
+  runJobNowRoute,
+  listJobLogsRoute,
+  getJobLogDetailRoute,
+];
+
 export function createJobsRoute(runtime: ApiRuntime) {
   const service = runtime.jobsModule.service;
   const router = createOpenAPIApp();
 
-  const listHandlersRoute = createRoute({
-    method: "get",
-    path: "/api/monitor/jobs/handlers",
-    tags: ["Monitor"],
-    summary: "List allowlisted Scheduled Job handlers and payload schemas",
-    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
-    responses: {
-      200: jsonResponse("Allowlisted Scheduled Job handlers", listJobHandlersResponseSchema),
-      ...errorResponses(401, 403),
+  router.openapi(
+    {
+      ...listHandlersRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
     },
-  });
-
-  const previewCronRoute = createRoute({
-    method: "get",
-    path: "/api/monitor/jobs/cron-preview",
-    tags: ["Monitor"],
-    summary: "Validate a Cron expression and preview upcoming trigger times (UTC)",
-    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
-    request: { query: cronPreviewQuerySchema },
-    responses: {
-      200: jsonResponse("Cron validation and upcoming schedule preview", cronPreviewResponseSchema),
-      ...errorResponses(400, 401, 403),
+    (c) => {
+      return c.json(service.listHandlers(getRequestPreferences(c).locale), 200);
     },
-  });
+  );
 
-  const listJobsRoute = createRoute({
-    method: "get",
-    path: "/api/monitor/jobs",
-    tags: ["Monitor"],
-    summary: "List Scheduled Jobs with pagination, filtering, and next trigger times",
-    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
-    request: { query: listScheduledJobsQuerySchema },
-    responses: {
-      200: jsonResponse("Paginated Scheduled Jobs", listScheduledJobsResponseSchema),
-      ...errorResponses(401, 403),
+  router.openapi(
+    {
+      ...previewCronRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
     },
-  });
-
-  const createJobRoute = createRoute({
-    method: "post",
-    path: "/api/monitor/jobs",
-    tags: ["Monitor"],
-    summary: "Create a Scheduled Job and sync it to BullMQ Job Scheduler",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.MONITOR_JOB_CREATE,
-      audit: "monitor:job:create",
-    }),
-    request: {
-      body: requiredJsonBody(createScheduledJobBodySchema),
+    (c) => {
+      const query = c.req.valid("query");
+      const preview = service.previewCron(query.expression, query.count);
+      const error = preview.error
+        ? localizeError(getRequestPreferences(c).locale, preview.error)
+        : null;
+      return c.json({ ...preview, error }, 200);
     },
-    responses: {
-      201: jsonResponse("Created Scheduled Job", scheduledJobItemSchema),
-      ...errorResponses(400, 401, 403, 409),
+  );
+
+  router.openapi(
+    { ...listJobsRoute, middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }) },
+    async (c) => {
+      const query = c.req.valid("query");
+      return c.json(await service.listJobs(query, getRequestPreferences(c).locale), 200);
     },
-  });
+  );
 
-  const updateJobRoute = createRoute({
-    method: "patch",
-    path: "/api/monitor/jobs/{id}",
-    tags: ["Monitor"],
-    summary: "Update a Scheduled Job and sync changes to BullMQ Job Scheduler",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.MONITOR_JOB_UPDATE,
-      audit: "monitor:job:update",
-    }),
-    request: {
-      params: jobIdParamSchema,
-      body: requiredJsonBody(updateScheduledJobBodySchema),
+  router.openapi(
+    {
+      ...createJobRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.MONITOR_JOB_CREATE,
+        audit: "monitor:job:create",
+      }),
     },
-    responses: {
-      200: jsonResponse("Updated Scheduled Job", scheduledJobItemSchema),
-      ...errorResponses(400, 401, 403, 404, 409),
+    async (c) => {
+      const auth = requireAuthContext(c);
+      const body = c.req.valid("json");
+      const created = await service.createJob(body, auth.userId, getRequestPreferences(c).locale);
+      return c.json(created, 201);
     },
-  });
+  );
 
-  const toggleJobStatusRoute = createRoute({
-    method: "patch",
-    path: "/api/monitor/jobs/{id}/status",
-    tags: ["Monitor"],
-    summary: "Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.MONITOR_JOB_UPDATE,
-      audit: "monitor:job:status",
-    }),
-    request: {
-      params: jobIdParamSchema,
-      body: requiredJsonBody(toggleScheduledJobStatusBodySchema),
+  router.openapi(
+    {
+      ...updateJobRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.MONITOR_JOB_UPDATE,
+        audit: "monitor:job:update",
+      }),
     },
-    responses: {
-      200: jsonResponse("Updated Scheduled Job status", scheduledJobItemSchema),
-      ...errorResponses(400, 401, 403, 404),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const body = c.req.valid("json");
+      const updated = await service.updateJob(id, body, getRequestPreferences(c).locale);
+      return c.json(updated, 200);
     },
-  });
+  );
 
-  const deleteJobRoute = createRoute({
-    method: "delete",
-    path: "/api/monitor/jobs/{id}",
-    tags: ["Monitor"],
-    summary: "Delete a Scheduled Job and remove it from BullMQ Job Scheduler",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.MONITOR_JOB_DELETE,
-      rateTier: "sensitive",
-      audit: "monitor:job:delete",
-    }),
-    request: { params: jobIdParamSchema },
-    responses: {
-      200: jsonResponse("Deleted Scheduled Job", deleteScheduledJobResponseSchema),
-      ...errorResponses(401, 403, 404),
+  router.openapi(
+    {
+      ...toggleJobStatusRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.MONITOR_JOB_UPDATE,
+        audit: "monitor:job:status",
+      }),
     },
-  });
-
-  const runJobNowRoute = createRoute({
-    method: "post",
-    path: "/api/monitor/jobs/{id}/run",
-    tags: ["Monitor"],
-    summary: "Enqueue an immediate one-off MANUAL execution of a Scheduled Job",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.MONITOR_JOB_RUN,
-      rateTier: "sensitive",
-      audit: "monitor:job:run",
-    }),
-    request: { params: jobIdParamSchema },
-    responses: {
-      202: jsonResponse("Manual execution job enqueued", triggerJobRunResponseSchema),
-      ...errorResponses(400, 401, 403, 404),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { status } = c.req.valid("json");
+      const updated = await service.setJobStatus(id, status, getRequestPreferences(c).locale);
+      return c.json(updated, 200);
     },
-  });
+  );
 
-  const listJobLogsRoute = createRoute({
-    method: "get",
-    path: "/api/monitor/job-logs",
-    tags: ["Monitor"],
-    summary: "Paginated query of Scheduled Job execution logs",
-    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
-    request: { query: listJobLogsQuerySchema },
-    responses: {
-      200: jsonResponse("Paginated Scheduled Job execution logs", listJobLogsResponseSchema),
-      ...errorResponses(400, 401, 403),
+  router.openapi(
+    {
+      ...deleteJobRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.MONITOR_JOB_DELETE,
+        rateTier: "sensitive",
+        audit: "monitor:job:delete",
+      }),
     },
-  });
-
-  const getJobLogDetailRoute = createRoute({
-    method: "get",
-    path: "/api/monitor/job-logs/{id}",
-    tags: ["Monitor"],
-    summary: "Read a single Scheduled Job execution log including full error stack",
-    middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
-    request: { params: jobLogIdParamSchema },
-    responses: {
-      200: jsonResponse("Scheduled Job execution log detail", jobLogDetailSchema),
-      ...errorResponses(401, 403, 404),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const result = await service.deleteJob(id);
+      return c.json(result, 200);
     },
-  });
+  );
 
-  router.openapi(listHandlersRoute, (c) => {
-    return c.json(service.listHandlers(getRequestPreferences(c).locale), 200);
-  });
+  router.openapi(
+    {
+      ...runJobNowRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.MONITOR_JOB_RUN,
+        rateTier: "sensitive",
+        audit: "monitor:job:run",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const result = await service.triggerManualRun(id, getRequestPreferences(c).locale);
+      return c.json(result, 202);
+    },
+  );
 
-  router.openapi(previewCronRoute, (c) => {
-    const query = c.req.valid("query");
-    const preview = service.previewCron(query.expression, query.count);
-    const error = preview.error
-      ? localizeError(getRequestPreferences(c).locale, preview.error)
-      : null;
-    return c.json({ ...preview, error }, 200);
-  });
+  router.openapi(
+    {
+      ...listJobLogsRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
+    },
+    async (c) => {
+      const query = c.req.valid("query");
+      return c.json(await service.listJobLogs(query), 200);
+    },
+  );
 
-  router.openapi(listJobsRoute, async (c) => {
-    const query = c.req.valid("query");
-    return c.json(await service.listJobs(query, getRequestPreferences(c).locale), 200);
-  });
-
-  router.openapi(createJobRoute, async (c) => {
-    const auth = requireAuthContext(c);
-    const body = c.req.valid("json");
-    const created = await service.createJob(body, auth.userId, getRequestPreferences(c).locale);
-    return c.json(created, 201);
-  });
-
-  router.openapi(updateJobRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
-    const updated = await service.updateJob(id, body, getRequestPreferences(c).locale);
-    return c.json(updated, 200);
-  });
-
-  router.openapi(toggleJobStatusRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const { status } = c.req.valid("json");
-    const updated = await service.setJobStatus(id, status, getRequestPreferences(c).locale);
-    return c.json(updated, 200);
-  });
-
-  router.openapi(deleteJobRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const result = await service.deleteJob(id);
-    return c.json(result, 200);
-  });
-
-  router.openapi(runJobNowRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const result = await service.triggerManualRun(id);
-    return c.json(result, 202);
-  });
-
-  router.openapi(listJobLogsRoute, async (c) => {
-    const query = c.req.valid("query");
-    return c.json(await service.listJobLogs(query), 200);
-  });
-
-  router.openapi(getJobLogDetailRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    return c.json(await service.getJobLogById(id), 200);
-  });
+  router.openapi(
+    {
+      ...getJobLogDetailRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LOG_LIST }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      return c.json(await service.getJobLogById(id), 200);
+    },
+  );
 
   return router;
 }

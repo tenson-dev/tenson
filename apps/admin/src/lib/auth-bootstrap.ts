@@ -5,144 +5,153 @@ import {
   setResponseHeader,
 } from "@tanstack/react-start/server";
 import { type ApiComponents, createApiClient } from "@workspace/api-client";
-import { hasPermissions, type PermissionCheckMode, type PermissionCode } from "@workspace/shared";
-import { isLocale, isTimeZone, readTimeZoneCookie } from "@workspace/shared/i18n";
+import {
+  DATA_SCOPE_VALUES,
+  hasPermissions,
+  type PermissionCheckMode,
+  type PermissionCode,
+} from "@workspace/shared";
+import {
+  isLocale,
+  isTimeZone,
+  readTimeZoneCookie,
+  SUPPORTED_LOCALES,
+} from "@workspace/shared/i18n";
+import { z } from "zod";
 
+import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 import { readPreferenceCookies } from "../i18n/preferences";
-import { apiFetchClient } from "./api";
 import { sanitizeRedirectTarget } from "./redirect";
 
-export type CurrentSession = ApiComponents["schemas"]["CurrentSessionResponse"];
 export type AuthzMe = ApiComponents["schemas"]["AuthzMeResponse"];
 export type AdminBootstrap = ApiComponents["schemas"]["MeResponse"];
 export type DashboardSession = Omit<AdminBootstrap, "authz">;
-export type AuthConfig = ApiComponents["schemas"]["AuthConfigResponse"];
+type AuthConfig = ApiComponents["schemas"]["AuthConfigResponse"];
 
-export type ProtectedRouteDecision =
-  | {
-      allowed: true;
-      session: DashboardSession;
-      authz: AuthzMe;
-    }
-  | {
-      allowed: false;
-      redirectTo: "/login";
-      search: {
-        redirect?: string;
-      };
-    };
+type AuthRequestResult<T> =
+  | { status: "ok"; data: T }
+  | { status: "unauthenticated" }
+  | { status: "error"; reason: "http"; statusCode: number }
+  | { status: "error"; reason: "network" | "malformed" };
+
+type BootstrapResult = AuthRequestResult<AdminBootstrap>;
+type AuthzRefreshResult = AuthRequestResult<AuthzMe>;
+
+type ProtectedRouteDecision =
+  | { allowed: true; session: DashboardSession; authz: AuthzMe }
+  | { allowed: false; redirectTo: "/login"; search: { redirect?: string } };
 
 export type PermissionGuardDecision = { allowed: true } | { allowed: false; redirectTo: "/403" };
 
-export type AuthzRefreshResult =
-  | { status: "ok"; data: AuthzMe }
-  | { status: "unauthenticated" }
-  | { status: "error" };
+interface SsrRequestContext {
+  baseUrl: string;
+  readHeader: (name: string) => string | undefined;
+  readResponseCookies: () => string[];
+  setResponseCookies: (cookies: string[]) => void;
+}
 
-export interface AuthBootstrapTransport {
-  fetchBootstrap: () => Promise<AdminBootstrap | null>;
-  fetchAuthz: () => Promise<AuthzRefreshResult>;
-  fetchAuthConfig: () => Promise<AuthConfig>;
+interface AuthBootstrapAdapters {
+  fetch?: typeof fetch;
+  baseUrl?: string;
+  getHeaders?: () => HeadersInit;
+  getSsrContext?: () => SsrRequestContext | undefined;
 }
 
 const SSR_FETCH_TIMEOUT_MS = 5000;
 
-export const DEFAULT_AUTH_CONFIG: AuthConfig = {
-  captcha: {
-    provider: "none",
-    siteKey: null,
-  },
+const DEFAULT_AUTH_CONFIG: AuthConfig = {
+  captcha: { provider: "none", siteKey: null },
 };
 
-function resolveInternalApiBaseUrl(): string {
-  const configured = process.env.API_INTERNAL_URL ?? process.env.API_PROXY_TARGET;
-  if (configured && configured.trim().length > 0) {
-    return configured.replace(/\/$/, "");
-  }
-  const port = process.env.API_PORT ?? "3001";
-  return `http://127.0.0.1:${port}`;
-}
+const authzSchema = z.object({
+  userId: z.string().min(1),
+  deptId: z.number().int().nullable(),
+  deptPath: z.string().nullable(),
+  deptName: z.string().nullable(),
+  isSuperAdmin: z.boolean(),
+  roleCodes: z.array(z.string()),
+  permissions: z.array(z.string()),
+  dataScopes: z.array(
+    z.object({
+      roleId: z.number().int(),
+      roleCode: z.string(),
+      dataScope: z.enum(DATA_SCOPE_VALUES),
+      customDeptIds: z.array(z.number().int()),
+    }),
+  ),
+}) satisfies z.ZodType<AuthzMe>;
 
-function buildForwardedHeaders(cookie?: string): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (cookie) {
-    headers.cookie = cookie;
-  }
+const bootstrapSchema = z
+  .object({
+    userId: z.string().min(1),
+    sessionId: z.string().min(1),
+    username: z.string().nullable(),
+    name: z.string(),
+    email: z.string(),
+    deptId: z.number().int().nullable(),
+    impersonatedBy: z.string().nullable(),
+    authz: authzSchema,
+    departmentName: z.string().nullable(),
+    roleNames: z.array(z.string()),
+    phoneMasked: z.string().nullable(),
+    hasPhone: z.boolean(),
+    locale: z.enum(SUPPORTED_LOCALES).nullable(),
+    timezone: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .refine(({ userId, authz }) => authz.userId === userId) satisfies z.ZodType<AdminBootstrap>;
+
+const authConfigSchema = z.object({
+  captcha: z.object({
+    provider: z.enum(["none", "cloudflare-turnstile"]),
+    siteKey: z.string().nullable(),
+  }),
+}) satisfies z.ZodType<AuthConfig>;
+
+function buildForwardedHeaders(
+  readHeader: SsrRequestContext["readHeader"],
+  cookie: string | undefined,
+): Headers {
+  const headers = new Headers();
+  if (cookie) headers.set("cookie", cookie);
+
   const { localeCookie, timezoneCookie } = readPreferenceCookies(cookie);
-  const browserLanguage = getRequestHeader("accept-language");
-  const explicitTimezone = getRequestHeader("x-timezone");
+  const browserLanguage = readHeader("accept-language");
+  const explicitTimezone = readHeader("x-timezone");
   const timezone = isTimeZone(explicitTimezone)
     ? explicitTimezone
     : readTimeZoneCookie(timezoneCookie)?.timezone;
+  if (isLocale(localeCookie)) headers.set("accept-language", localeCookie);
+  // Separate the browser's negotiation from an explicit Locale so the API can prefer the User's saved Locale.
+  if (browserLanguage) headers.set("x-browser-accept-language", browserLanguage);
+  if (timezone) headers.set("x-timezone", timezone);
 
-  if (isLocale(localeCookie)) headers["accept-language"] = localeCookie;
-  // HTML navigation sends the browser's language, so the API can resolve the User's choice first.
-  if (browserLanguage) headers["x-browser-accept-language"] = browserLanguage;
-  if (timezone) headers["x-timezone"] = timezone;
-
-  for (const name of ["x-forwarded-for", "x-real-ip", "user-agent", "x-request-id"] as const) {
-    const value = getRequestHeader(name);
-    if (value) {
-      headers[name] = value;
-    }
+  for (const name of ["x-forwarded-for", "x-real-ip", "user-agent", "x-request-id"]) {
+    const value = readHeader(name);
+    if (value) headers.set(name, value);
   }
   return headers;
 }
 
-function createSsrApiClient(cookie?: string) {
-  const client = createApiClient({
-    baseUrl: resolveInternalApiBaseUrl(),
-    headers: buildForwardedHeaders(cookie),
-    signal: AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS),
-  }).fetchClient;
-
-  client.use({
-    onResponse({ response }) {
-      const cookies = response.headers.getSetCookie();
-      if (cookies.length > 0) {
-        // SSR can claim the daily Session renewal before the browser calls the API.
-        setResponseHeader("set-cookie", [...getResponseHeaders().getSetCookie(), ...cookies]);
-      }
-    },
-  });
-  return client;
-}
-
-export function buildLoginRedirectSearch(locationHref: string): { redirect?: string } {
-  const safe = sanitizeRedirectTarget(locationHref, "/");
-  return safe === "/" ? {} : { redirect: safe };
-}
-
-function isAdminBootstrap(value: unknown): value is AdminBootstrap {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<AdminBootstrap>;
-  return (
-    typeof candidate.userId === "string" &&
-    typeof candidate.sessionId === "string" &&
-    candidate.authz !== null &&
-    typeof candidate.authz === "object" &&
-    typeof candidate.authz.userId === "string"
-  );
-}
-
 export function evaluateProtectedRoute(
-  bootstrap: AdminBootstrap | null,
+  bootstrap: BootstrapResult,
   locationHref: string,
 ): ProtectedRouteDecision {
-  if (!isAdminBootstrap(bootstrap)) {
+  if (bootstrap.status === "error") {
+    const reason = bootstrap.reason === "http" ? bootstrap.statusCode : bootstrap.reason;
+    throw new Error(`Failed to load the Admin Session (${reason})`);
+  }
+  if (bootstrap.status === "unauthenticated") {
+    const target = sanitizeRedirectTarget(locationHref, "/");
     return {
       allowed: false,
       redirectTo: "/login",
-      search: buildLoginRedirectSearch(locationHref),
+      search: target === "/" ? {} : { redirect: target },
     };
   }
 
-  const { authz, ...session } = bootstrap;
-  return {
-    allowed: true,
-    session,
-    authz,
-  };
+  const { authz, ...session } = bootstrap.data;
+  return { allowed: true, session, authz };
 }
 
 export function evaluatePermissionGuard(
@@ -150,145 +159,92 @@ export function evaluatePermissionGuard(
   required: PermissionCode | readonly PermissionCode[],
   mode: PermissionCheckMode = "ALL",
 ): PermissionGuardDecision {
-  if (!authz) {
-    return { allowed: false, redirectTo: "/403" };
-  }
-  if (!hasPermissions(authz.permissions, authz.isSuperAdmin, required, mode)) {
+  if (!authz || !hasPermissions(authz.permissions, authz.isSuperAdmin, required, mode)) {
     return { allowed: false, redirectTo: "/403" };
   }
   return { allowed: true };
 }
 
-/**
- * Deep Admin auth bootstrap module built over a substitutable transport seam so SSR/HTTP
- * production calls and in-memory tests exercise the exact same guard & bootstrap logic.
- */
-export function createAdminAuthBootstrap(transport: AuthBootstrapTransport) {
+export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
+  async function request<T>(
+    path: "/api/me" | "/api/authz/me" | "/api/auth-config",
+    schema: z.ZodType<T>,
+    requiresSession: boolean,
+  ): Promise<AuthRequestResult<T>> {
+    const ssr = adapters.getSsrContext?.();
+    const cookie = ssr?.readHeader("cookie");
+    if (ssr && !cookie && requiresSession) return { status: "unauthenticated" };
+
+    const client = createApiClient({
+      baseUrl: ssr?.baseUrl ?? adapters.baseUrl,
+      fetch: adapters.fetch,
+      getHeaders: ssr ? () => buildForwardedHeaders(ssr.readHeader, cookie) : adapters.getHeaders,
+    }).fetchClient;
+
+    if (ssr) {
+      client.use({
+        onResponse({ response }) {
+          const cookies = response.headers.getSetCookie();
+          if (cookies.length > 0) {
+            // The SSR request can claim the daily renewal before the browser calls the API.
+            ssr.setResponseCookies([...ssr.readResponseCookies(), ...cookies]);
+          }
+        },
+      });
+    }
+
+    let response: Response;
+    let payload: string | undefined;
+    try {
+      ({ response, data: payload } = await client.GET(path, {
+        parseAs: "text",
+        signal: ssr ? AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS) : undefined,
+      }));
+    } catch {
+      return { status: "error", reason: "network" };
+    }
+
+    if (response.status === 401 || response.status === 403) return { status: "unauthenticated" };
+    if (!response.ok) return { status: "error", reason: "http", statusCode: response.status };
+
+    try {
+      const value: unknown = JSON.parse(payload ?? "");
+      const parsed = schema.safeParse(value);
+      if (parsed.success) return { status: "ok", data: parsed.data };
+    } catch {
+      return { status: "error", reason: "malformed" };
+    }
+    return { status: "error", reason: "malformed" };
+  }
+
   return {
-    async loadSessionAndAuthz(locationHref: string): Promise<ProtectedRouteDecision> {
-      const bootstrap = await transport.fetchBootstrap();
-      return evaluateProtectedRoute(bootstrap, locationHref);
+    getBootstrap: (): Promise<BootstrapResult> => request("/api/me", bootstrapSchema, true),
+    refreshAuthz: (): Promise<AuthzRefreshResult> => request("/api/authz/me", authzSchema, true),
+    async getAuthConfig(): Promise<AuthConfig> {
+      const config = await request("/api/auth-config", authConfigSchema, false);
+      return config.status === "ok" ? config.data : DEFAULT_AUTH_CONFIG;
     },
-    getBootstrap: () => transport.fetchBootstrap(),
-    refreshAuthz: () => transport.fetchAuthz(),
-    getAuthConfig: () => transport.fetchAuthConfig(),
   };
 }
 
-/**
- * Fetches authenticated User, Session, and effective Authorization Snapshot in 1 RTT via `GET /api/me`.
- * Never touches server-side auth, database, or Redis modules directly (ADR-0001 / ADR-0011).
- */
-const fetchCurrentBootstrapHttp = createIsomorphicFn()
-  .server(async (): Promise<AdminBootstrap | null> => {
-    const cookie = getRequestHeader("cookie");
-    if (!cookie) {
-      return null;
-    }
+function resolveInternalApiBaseUrl(): string {
+  const configured = process.env.API_INTERNAL_URL ?? process.env.API_PROXY_TARGET;
+  if (configured && configured.trim().length > 0) {
+    return configured.replace(/\/$/, "");
+  }
+  return `http://127.0.0.1:${process.env.API_PORT ?? "3001"}`;
+}
 
-    try {
-      const { data, response } = await createSsrApiClient(cookie).GET("/api/me");
-
-      if (response.status === 401 || response.status === 403) {
-        return null;
-      }
-
-      if (!response.ok) {
-        console.error(`[admin:ssr] Unexpected /api/me status: ${response.status}`);
-        return null;
-      }
-
-      if (!isAdminBootstrap(data)) {
-        console.error("[admin:ssr] Malformed /api/me payload missing authz snapshot");
-        return null;
-      }
-
-      return data;
-    } catch (error) {
-      console.error("[admin:ssr] Failed to fetch /api/me", error);
-      return null;
-    }
-  })
-  .client(async (): Promise<AdminBootstrap | null> => {
-    try {
-      const { data, response } = await apiFetchClient.GET("/api/me");
-      if (!response.ok || !isAdminBootstrap(data)) {
-        return null;
-      }
-      return data;
-    } catch {
-      return null;
-    }
-  });
-
-const fetchCurrentAuthzHttp = createIsomorphicFn()
-  .server(async (): Promise<AuthzRefreshResult> => {
-    const cookie = getRequestHeader("cookie");
-    if (!cookie) {
-      return { status: "unauthenticated" };
-    }
-
-    try {
-      const { data, response } = await createSsrApiClient(cookie).GET("/api/authz/me");
-
-      if (response.status === 401 || response.status === 403) {
-        return { status: "unauthenticated" };
-      }
-
-      if (!response.ok || !data) {
-        return { status: "error" };
-      }
-
-      return { status: "ok", data };
-    } catch {
-      return { status: "error" };
-    }
-  })
-  .client(async (): Promise<AuthzRefreshResult> => {
-    try {
-      const { data, response } = await apiFetchClient.GET("/api/authz/me");
-      if (response.status === 401 || response.status === 403) {
-        return { status: "unauthenticated" };
-      }
-      if (!response.ok || !data) {
-        return { status: "error" };
-      }
-      return { status: "ok", data };
-    } catch {
-      return { status: "error" };
-    }
-  });
-
-const fetchAuthConfigHttp = createIsomorphicFn()
-  .server(async (): Promise<AuthConfig> => {
-    try {
-      const { data, response } = await createSsrApiClient(getRequestHeader("cookie")).GET(
-        "/api/auth-config",
-      );
-
-      if (!response.ok || !data) {
-        return DEFAULT_AUTH_CONFIG;
-      }
-
-      return data;
-    } catch {
-      return DEFAULT_AUTH_CONFIG;
-    }
-  })
-  .client(async (): Promise<AuthConfig> => {
-    try {
-      const { data, response } = await apiFetchClient.GET("/api/auth-config");
-      if (!response.ok || !data) {
-        return DEFAULT_AUTH_CONFIG;
-      }
-      return data;
-    } catch {
-      return DEFAULT_AUTH_CONFIG;
-    }
-  });
+const getSsrContext = createIsomorphicFn()
+  .server((): SsrRequestContext => ({
+    baseUrl: resolveInternalApiBaseUrl(),
+    readHeader: getRequestHeader,
+    readResponseCookies: () => getResponseHeaders().getSetCookie(),
+    setResponseCookies: (cookies) => setResponseHeader("set-cookie", cookies),
+  }))
+  .client(() => undefined);
 
 export const adminAuth = createAdminAuthBootstrap({
-  fetchBootstrap: () => fetchCurrentBootstrapHttp(),
-  fetchAuthz: () => fetchCurrentAuthzHttp(),
-  fetchAuthConfig: () => fetchAuthConfigHttp(),
+  getSsrContext,
+  getHeaders: getBrowserApiHeaders,
 });

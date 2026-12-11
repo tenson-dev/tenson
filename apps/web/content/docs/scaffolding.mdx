@@ -49,7 +49,7 @@ pnpm gen:module -- \
   - 生成和注册三语页面、表单、菜单和快捷搜索词条，组件通过 `useTranslations` 读取。时间展示与录入使用当前 **Time Zone**。
   - 路由 `beforeLoad` 自动挂载 `requirePermission(...)`，筛选参数走 `defineTableSearch`。
   - 列表页面统一使用 `<AdminPage>` + `<ServerDataTable>` + `<Can>` + `createActionsColumn` + `<ConfirmActionDialog>`。
-  - 新增/编辑弹窗统一使用 `<FormDialog>` + `@tanstack/react-form` + Zod + `@workspace/ui` 原语，写操作统一走 `useApiAction`，生成代码零原生 `<input>` / `<select>` / `<table>`。
+  - 新增和编辑弹窗使用 `useAdminForm`、`form.Dialog`、Zod 与 `@workspace/ui` 绑定字段。写操作通过 `useDialogFormAction` 调用 API，保存成功后关闭弹窗。生成代码零原生 `<input>` / `<select>` / `<table>`。
 
 ## 生成后标准校验流程
 

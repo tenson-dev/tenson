@@ -7,28 +7,16 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  ilike,
-  inArray,
-  isNotNull,
-  or,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import { recordAuditDiff } from "../../../middlewares/audit";
+import { recordCommittedAuditDiff } from "../../../middlewares/audit";
 import {
   assertCanGovernImpersonators,
   findActiveSuperAdminUserIds,
   verifyTargetUserGovernable,
 } from "../../authz/service";
-import type { SessionGovernanceService } from "../../sessions/service";
+import { activeSession, type SessionGovernanceService } from "../../sessions/service";
 import type { OnlineSessionItemDto } from "./schema";
 
 export interface ListOnlineSessionsInput {
@@ -51,8 +39,7 @@ export function createOnlineMonitorService(
       actor: AuthzSnapshot,
       currentSessionId: string,
     ): Promise<{ items: OnlineSessionItemDto[]; total: number; page: number; pageSize: number }> {
-      const now = new Date();
-      const conditions: SQL[] = [gt(schema.sysSessions.expiresAt, now)];
+      const conditions: SQL[] = [activeSession()];
 
       const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
       if (scopeFilter) {
@@ -201,13 +188,15 @@ export function createOnlineMonitorService(
       } = await sessionGovernance.revokeActiveSessionById({
         sessionId: input.sessionId,
         async authorize(tx, summary) {
-          const targetUser = await verifyTargetUserGovernable(tx, summary.userId, actor);
+          const targetUser = await verifyTargetUserGovernable(tx, summary.userId, actor, {
+            lock: true,
+          });
           await assertCanGovernImpersonators(tx, actor, [summary.impersonatedBy]);
           return targetUser.username;
         },
       });
 
-      recordAuditDiff({
+      await recordCommittedAuditDiff({
         meta: {
           sessionId: targetSession.id,
           targetUserId: targetSession.userId,
@@ -254,7 +243,7 @@ export function createOnlineMonitorService(
         },
       });
       const revokedCount = revoked.length;
-      recordAuditDiff({
+      await recordCommittedAuditDiff({
         meta: {
           targetUserId: input.userId,
           targetUsername,

@@ -4,7 +4,6 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { DICT_CODES, filterTree, PERMISSIONS, type TreeNode } from "@workspace/shared";
 import {
   createActionsColumn,
-  DataTable,
   type DataTableColumnDefList,
   DataTableContent,
   DataTableSearchInput,
@@ -17,6 +16,7 @@ import { ButtonGroup } from "@workspace/ui/components/button-group";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { AdminDataTable } from "../../../components/admin-data-table";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { useDepartmentTree } from "../../../components/department-filter-sidebar";
@@ -232,7 +232,7 @@ function DepartmentsPage() {
         />
       ) : null}
 
-      <DataTable
+      <AdminDataTable
         columns={columns}
         data={filteredTree}
         enableExpanding
@@ -265,7 +265,7 @@ function DepartmentsPage() {
         </DataTableToolbar>
 
         <DataTableContent />
-      </DataTable>
+      </AdminDataTable>
 
       <CreateDepartmentDialog
         defaultParentId={createParentId}

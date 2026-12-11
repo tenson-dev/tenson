@@ -12,13 +12,14 @@ import { bodyLimit } from "hono/body-limit";
 import { DomainError, jsonHttpError } from "../../lib/errors";
 import { createApiTranslator, getRequestPreferences } from "../../lib/i18n";
 import {
+  errorResponses,
   appendSetCookies,
   createOpenAPIApp,
   jsonResponse,
   requiredJsonBody,
   resolveRequestClientIp,
 } from "../../lib/openapi";
-import { type ApiRuntime, errorResponses } from "../../lib/runtime";
+import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { XLSX_MIME_TYPE } from "../excel";
@@ -42,6 +43,154 @@ import {
 } from "./schema";
 import { createUserService } from "./service";
 
+const listUsersRoute = createRoute({
+  method: "get",
+  path: "/api/users",
+  tags: ["Users"],
+  summary: "Paginated User list filtered by Department subtree and five-level Data Scope",
+  request: { query: userListQuerySchema },
+  responses: {
+    200: jsonResponse("Paginated Users", userListResponseSchema),
+    ...errorResponses(401, 403),
+  },
+});
+
+const getUserRoute = createRoute({
+  method: "get",
+  path: "/api/users/{id}",
+  tags: ["Users"],
+  summary: "Get User detail within caller's Data Scope",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("User detail", userItemSchema),
+    ...errorResponses(401, 403, 404),
+  },
+});
+
+const getUserPhoneRoute = createRoute({
+  method: "get",
+  path: "/api/users/{id}/phone",
+  tags: ["Users"],
+  summary: "Reveal decrypted plaintext phone for a User within Data Scope (audited)",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("Decrypted User phone", userPhoneRevealResponseSchema),
+    ...errorResponses(401, 403, 404),
+  },
+});
+
+const createUserRoute = createRoute({
+  method: "post",
+  path: "/api/users",
+  tags: ["Users"],
+  summary: "Create a User assigned to a required Department and Roles",
+  request: {
+    body: requiredJsonBody(createUserBodySchema),
+  },
+  responses: {
+    201: jsonResponse("Created User", userItemSchema),
+    ...errorResponses(400, 401, 403, 409),
+  },
+});
+
+const updateUserRoute = createRoute({
+  method: "patch",
+  path: "/api/users/{id}",
+  tags: ["Users"],
+  summary:
+    "Update User profile, transfer Department, or reassign Roles with immediate authz refresh",
+  request: {
+    params: userIdParamSchema,
+    body: requiredJsonBody(updateUserBodySchema),
+  },
+  responses: {
+    200: jsonResponse("Updated User", userItemSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+const updateUserStatusRoute = createRoute({
+  method: "post",
+  path: "/api/users/{id}/status",
+  tags: ["Users"],
+  summary: "Enable or disable (ban) a User with zero-delay Session revocation",
+  request: {
+    params: userIdParamSchema,
+    body: requiredJsonBody(updateUserStatusBodySchema),
+  },
+  responses: {
+    200: jsonResponse("Updated User status", userItemSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const resetUserPasswordRoute = createRoute({
+  method: "post",
+  path: "/api/users/{id}/reset-password",
+  tags: ["Users"],
+  summary: "Reset a User's password and revoke their Sessions",
+  request: {
+    params: userIdParamSchema,
+    body: requiredJsonBody(resetUserPasswordBodySchema),
+  },
+  responses: {
+    200: jsonResponse("Password reset succeeded", resetUserPasswordResponseSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const impersonateUserRoute = createRoute({
+  method: "post",
+  path: "/api/users/{id}/impersonate",
+  tags: ["Users"],
+  summary: "Start an audited Impersonation Session as the target User",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("Impersonation Session started", currentSessionResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+const deleteUserRoute = createRoute({
+  method: "delete",
+  path: "/api/users/{id}",
+  tags: ["Users"],
+  summary: "Delete a User within caller's Data Scope and immediately revoke Sessions",
+  request: { params: userIdParamSchema },
+  responses: {
+    200: jsonResponse("Deleted User", deleteUserResponseSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const getImportErrorReportDownloadUrlRoute = createRoute({
+  method: "get",
+  path: "/api/users/import/error-reports/{fileId}/download-url",
+  tags: ["Users"],
+  summary: "Issue a short-lived controlled presigned GET URL for an owned User import error report",
+  request: { params: userImportErrorFileIdParamSchema },
+  responses: {
+    200: jsonResponse(
+      "Controlled download URL for the import error report",
+      fileDownloadUrlResponseSchema,
+    ),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+export const usersRouteContracts = [
+  listUsersRoute,
+  getImportErrorReportDownloadUrlRoute,
+  getUserRoute,
+  getUserPhoneRoute,
+  createUserRoute,
+  updateUserRoute,
+  updateUserStatusRoute,
+  resetUserPasswordRoute,
+  impersonateUserRoute,
+  deleteUserRoute,
+];
+
 export function createUsersRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const service = createUserService(
@@ -52,191 +201,22 @@ export function createUsersRoute(runtime: ApiRuntime) {
   );
   const importService = createUserImportService({
     db: runtime.db,
-    authzService: runtime.authzService,
     fieldCryptoKeyRing: runtime.fieldCryptoKeyRing,
     fileStorage: runtime.fileStorage,
   });
 
-  const listUsersRoute = createRoute({
-    method: "get",
-    path: "/api/users",
-    tags: ["Users"],
-    summary: "Paginated User list filtered by Department subtree and five-level Data Scope",
-    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
-    request: { query: userListQuerySchema },
-    responses: {
-      200: jsonResponse("Paginated Users", userListResponseSchema),
-      ...errorResponses(401, 403),
+  router.openapi(
+    {
+      ...listUsersRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
     },
-  });
-
-  const getUserRoute = createRoute({
-    method: "get",
-    path: "/api/users/{id}",
-    tags: ["Users"],
-    summary: "Get User detail within caller's Data Scope",
-    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
-    request: { params: userIdParamSchema },
-    responses: {
-      200: jsonResponse("User detail", userItemSchema),
-      ...errorResponses(401, 403, 404),
+    async (c) => {
+      const query = c.req.valid("query");
+      const actor = requireAuthzContext(c);
+      const result = await service.list(query, actor);
+      return c.json(result, 200);
     },
-  });
-
-  const getUserPhoneRoute = createRoute({
-    method: "get",
-    path: "/api/users/{id}/phone",
-    tags: ["Users"],
-    summary: "Reveal decrypted plaintext phone for a User within Data Scope (audited)",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_VIEW_PHONE,
-      rateTier: "sensitive",
-      audit: "system:user:view-phone",
-    }),
-    request: { params: userIdParamSchema },
-    responses: {
-      200: jsonResponse("Decrypted User phone", userPhoneRevealResponseSchema),
-      ...errorResponses(401, 403, 404),
-    },
-  });
-
-  const createUserRoute = createRoute({
-    method: "post",
-    path: "/api/users",
-    tags: ["Users"],
-    summary: "Create a User assigned to a required Department and Roles",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_CREATE,
-      audit: "system:user:create",
-    }),
-    request: {
-      body: requiredJsonBody(createUserBodySchema),
-    },
-    responses: {
-      201: jsonResponse("Created User", userItemSchema),
-      ...errorResponses(400, 401, 403, 409),
-    },
-  });
-
-  const updateUserRoute = createRoute({
-    method: "patch",
-    path: "/api/users/{id}",
-    tags: ["Users"],
-    summary:
-      "Update User profile, transfer Department, or reassign Roles with immediate authz refresh",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_UPDATE,
-      audit: "system:user:update",
-    }),
-    request: {
-      params: userIdParamSchema,
-      body: requiredJsonBody(updateUserBodySchema),
-    },
-    responses: {
-      200: jsonResponse("Updated User", userItemSchema),
-      ...errorResponses(400, 401, 403, 404, 409),
-    },
-  });
-
-  const updateUserStatusRoute = createRoute({
-    method: "post",
-    path: "/api/users/{id}/status",
-    tags: ["Users"],
-    summary: "Enable or disable (ban) a User with zero-delay Session revocation",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_UPDATE,
-      audit: "system:user:status",
-    }),
-    request: {
-      params: userIdParamSchema,
-      body: requiredJsonBody(updateUserStatusBodySchema),
-    },
-    responses: {
-      200: jsonResponse("Updated User status", userItemSchema),
-      ...errorResponses(400, 401, 403, 404),
-    },
-  });
-
-  const resetUserPasswordRoute = createRoute({
-    method: "post",
-    path: "/api/users/{id}/reset-password",
-    tags: ["Users"],
-    summary: "Reset a User's password and revoke their Sessions",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
-      rateTier: "sensitive",
-      audit: "system:user:reset-password",
-    }),
-    request: {
-      params: userIdParamSchema,
-      body: requiredJsonBody(resetUserPasswordBodySchema),
-    },
-    responses: {
-      200: jsonResponse("Password reset succeeded", resetUserPasswordResponseSchema),
-      ...errorResponses(400, 401, 403, 404),
-    },
-  });
-
-  const impersonateUserRoute = createRoute({
-    method: "post",
-    path: "/api/users/{id}/impersonate",
-    tags: ["Users"],
-    summary: "Start an audited Impersonation Session as the target User",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_IMPERSONATE,
-      rateTier: "sensitive",
-      audit: "system:user:impersonate",
-    }),
-    request: { params: userIdParamSchema },
-    responses: {
-      200: jsonResponse("Impersonation Session started", currentSessionResponseSchema),
-      ...errorResponses(400, 401, 403, 404, 409),
-    },
-  });
-
-  const deleteUserRoute = createRoute({
-    method: "delete",
-    path: "/api/users/{id}",
-    tags: ["Users"],
-    summary: "Delete a User within caller's Data Scope and immediately revoke Sessions",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_DELETE,
-      audit: "system:user:delete",
-    }),
-    request: { params: userIdParamSchema },
-    responses: {
-      200: jsonResponse("Deleted User", deleteUserResponseSchema),
-      ...errorResponses(400, 401, 403, 404),
-    },
-  });
-
-  const getImportErrorReportDownloadUrlRoute = createRoute({
-    method: "get",
-    path: "/api/users/import/error-reports/{fileId}/download-url",
-    tags: ["Users"],
-    summary:
-      "Issue a short-lived controlled presigned GET URL for an owned User import error report",
-    middleware: runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_IMPORT,
-      rateTier: "general",
-      audit: "system:user:import-error-download",
-    }),
-    request: { params: userImportErrorFileIdParamSchema },
-    responses: {
-      200: jsonResponse(
-        "Controlled download URL for the import error report",
-        fileDownloadUrlResponseSchema,
-      ),
-      ...errorResponses(400, 401, 403, 404, 409),
-    },
-  });
-
-  router.openapi(listUsersRoute, async (c) => {
-    const query = c.req.valid("query");
-    const actor = requireAuthzContext(c);
-    const result = await service.list(query, actor);
-    return c.json(result, 200);
-  });
+  );
 
   // Binary streaming Excel export remains on a native Hono route (ADR-0002), registered before `/api/users/{id}`.
   router.use(
@@ -361,88 +341,167 @@ export function createUsersRoute(runtime: ApiRuntime) {
     );
   });
 
-  router.openapi(getImportErrorReportDownloadUrlRoute, async (c) => {
-    const actor = requireAuthzContext(c);
-    const { fileId } = c.req.valid("param");
-    const result = await importService.createErrorReportDownloadUrl(fileId, actor);
-    return c.json(result, 200);
-  });
+  router.openapi(
+    {
+      ...getImportErrorReportDownloadUrlRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_IMPORT,
+        rateTier: "general",
+        audit: "system:user:import-error-download",
+      }),
+    },
+    async (c) => {
+      const actor = requireAuthzContext(c);
+      const { fileId } = c.req.valid("param");
+      const result = await importService.createErrorReportDownloadUrl(fileId, actor);
+      return c.json(result, 200);
+    },
+  );
 
-  router.openapi(getUserRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const actor = requireAuthzContext(c);
-    const user = await service.getById(id, actor);
-    return c.json(user, 200);
-  });
+  router.openapi(
+    { ...getUserRoute, middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }) },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const actor = requireAuthzContext(c);
+      const user = await service.getById(id, actor);
+      return c.json(user, 200);
+    },
+  );
 
-  router.openapi(getUserPhoneRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const actor = requireAuthzContext(c);
-    const revealed = await service.revealPhone(id, actor);
-    recordAuditDiff({
-      meta: {
-        targetUserId: revealed.id,
-        phoneMasked: revealed.phoneMasked,
-      },
-    });
-    return c.json(revealed, 200);
-  });
+  router.openapi(
+    {
+      ...getUserPhoneRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_VIEW_PHONE,
+        rateTier: "sensitive",
+        audit: "system:user:view-phone",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const actor = requireAuthzContext(c);
+      const revealed = await service.revealPhone(id, actor);
+      recordAuditDiff({
+        meta: {
+          targetUserId: revealed.id,
+          phoneMasked: revealed.phoneMasked,
+        },
+      });
+      return c.json(revealed, 200);
+    },
+  );
 
-  router.openapi(createUserRoute, async (c) => {
-    const body = c.req.valid("json");
-    const actor = requireAuthzContext(c);
-    const created = await service.create(body, actor);
-    return c.json(created, 201);
-  });
+  router.openapi(
+    {
+      ...createUserRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_CREATE,
+        audit: "system:user:create",
+      }),
+    },
+    async (c) => {
+      const body = c.req.valid("json");
+      const actor = requireAuthzContext(c);
+      const created = await service.create(body, actor);
+      return c.json(created, 201);
+    },
+  );
 
-  router.openapi(updateUserRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
-    const actor = requireAuthzContext(c);
-    const updated = await service.update({ id, ...body }, actor);
-    return c.json(updated, 200);
-  });
+  router.openapi(
+    {
+      ...updateUserRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_UPDATE,
+        audit: "system:user:update",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const body = c.req.valid("json");
+      const actor = requireAuthzContext(c);
+      const updated = await service.update({ id, ...body }, actor);
+      return c.json(updated, 200);
+    },
+  );
 
-  router.openapi(updateUserStatusRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
-    const actor = requireAuthzContext(c);
-    const updated = await service.updateStatus({ id, ...body }, actor);
-    return c.json(updated, 200);
-  });
+  router.openapi(
+    {
+      ...updateUserStatusRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_UPDATE,
+        audit: "system:user:status",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const body = c.req.valid("json");
+      const actor = requireAuthzContext(c);
+      const updated = await service.updateStatus({ id, ...body }, actor);
+      return c.json(updated, 200);
+    },
+  );
 
-  router.openapi(resetUserPasswordRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const { newPassword } = c.req.valid("json");
-    const actor = requireAuthzContext(c);
-    const result = await service.resetPassword({ id, newPassword }, actor);
-    return c.json(result, 200);
-  });
+  router.openapi(
+    {
+      ...resetUserPasswordRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
+        rateTier: "sensitive",
+        audit: "system:user:reset-password",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { newPassword } = c.req.valid("json");
+      const actor = requireAuthzContext(c);
+      const result = await service.resetPassword({ id, newPassword }, actor);
+      return c.json(result, 200);
+    },
+  );
 
-  router.openapi(impersonateUserRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const authCtx = requireAuthContext(c);
-    const actor = requireAuthzContext(c);
-    const impersonated = await service.impersonate(
-      {
-        targetId: id,
-        actorSession: authCtx,
-        ipAddress: resolveRequestClientIp(c),
-        userAgent: c.req.header("user-agent") ?? null,
-      },
-      actor,
-    );
-    const sessionDto = toCurrentSessionDto(impersonated);
-    appendSetCookies(c, impersonated.setCookies);
-    return c.json(sessionDto, 200);
-  });
+  router.openapi(
+    {
+      ...impersonateUserRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_IMPERSONATE,
+        rateTier: "sensitive",
+        audit: "system:user:impersonate",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const authCtx = requireAuthContext(c);
+      const actor = requireAuthzContext(c);
+      const impersonated = await service.impersonate(
+        {
+          targetId: id,
+          actorSession: authCtx,
+          ipAddress: resolveRequestClientIp(c),
+          userAgent: c.req.header("user-agent") ?? null,
+        },
+        actor,
+      );
+      const sessionDto = toCurrentSessionDto(impersonated);
+      appendSetCookies(c, impersonated.setCookies);
+      return c.json(sessionDto, 200);
+    },
+  );
 
-  router.openapi(deleteUserRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const actor = requireAuthzContext(c);
-    const result = await service.remove({ targetId: id }, actor);
-    return c.json(result, 200);
-  });
+  router.openapi(
+    {
+      ...deleteUserRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_USER_DELETE,
+        audit: "system:user:delete",
+      }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const actor = requireAuthzContext(c);
+      const result = await service.remove({ targetId: id }, actor);
+      return c.json(result, 200);
+    },
+  );
 
   return router;
 }

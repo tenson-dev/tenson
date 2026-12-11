@@ -1,15 +1,11 @@
-import { useForm } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Textarea } from "@workspace/ui/components/textarea";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { FormDialog } from "../form-dialog";
-import { TextFormField } from "../text-form-field";
+import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 
@@ -43,10 +39,10 @@ export function ConfigFormDialog(props: ConfigFormDialogProps) {
 
 function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useApiAction();
+  const action = useDialogFormAction(() => onOpenChange(false));
   const isLockedBuiltin = Boolean(editing?.isBuiltin);
 
-  const form = useForm({
+  const form = useAdminForm({
     defaultValues: {
       configKey: editing?.configKey ?? "",
       name: editing?.name ?? "",
@@ -54,9 +50,7 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
       isBuiltin: editing?.isBuiltin ?? false,
       remark: editing?.remark ?? "",
     },
-    validators: {
-      onSubmit: configFormSchema,
-    },
+    ...formValidation(configFormSchema),
     onSubmit: async ({ value }) => {
       if (editing) {
         await action.run(
@@ -76,7 +70,6 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
             fallbackError: tSystem("configs.updateFailed"),
             successMessage: tSystem("configs.updated"),
             invalidateKeys: INVALIDATE_SCOPES.configs,
-            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -97,110 +90,108 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
           fallbackError: tSystem("configs.createFailed"),
           successMessage: tSystem("configs.created"),
           invalidateKeys: INVALIDATE_SCOPES.configs,
-          onSuccess: () => onOpenChange(false),
         },
       );
     },
   });
 
   return (
-    <FormDialog
-      description={
-        isLockedBuiltin ? tSystem("configs.editBuiltinHelp") : tSystem("configs.editHelp")
-      }
-      onOpenChange={onOpenChange}
-      onSubmit={() => form.handleSubmit()}
-      open={open}
-      pending={action.pending}
-      submitLabel={tSystem("common.save")}
-      title={editing ? tSystem("configs.edit") : tSystem("configs.createDialog")}
-    >
-      <form.Field name="configKey">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("configs.keyLabel")}
-            labelClassName="text-xs"
-            required
-            className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
-            disabled={isLockedBuiltin}
-            id="cfg-key"
-            maxLength={100}
-            placeholder={tSystem("configs.keyExample")}
-          />
-        )}
-      </form.Field>
+    <form.AppForm>
+      <form.Dialog
+        description={
+          isLockedBuiltin ? tSystem("configs.editBuiltinHelp") : tSystem("configs.editHelp")
+        }
+        onOpenChange={onOpenChange}
+        open={open}
+        submitLabel={tSystem("common.save")}
+        title={editing ? tSystem("configs.edit") : tSystem("configs.createDialog")}
+      >
+        <form.AppField name="configKey">
+          {(field) => (
+            <field.Text
+              label={tSystem("configs.keyLabel")}
+              labelClassName="text-xs"
+              required
+              className="font-mono text-xs disabled:bg-muted/50 disabled:text-muted-foreground"
+              disabled={isLockedBuiltin}
+              id="cfg-key"
+              maxLength={100}
+              placeholder={tSystem("configs.keyExample")}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="name">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("configs.name")}
-            labelClassName="text-xs"
-            required
-            className="text-xs"
-            id="cfg-name"
-            placeholder={tSystem("configs.nameExample")}
-          />
-        )}
-      </form.Field>
+        <form.AppField name="name">
+          {(field) => (
+            <field.Text
+              label={tSystem("configs.name")}
+              labelClassName="text-xs"
+              required
+              className="text-xs"
+              id="cfg-name"
+              placeholder={tSystem("configs.nameExample")}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="configValue">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("configs.valueLabel")}
-            labelClassName="text-xs"
-            control={Textarea}
-            className="min-h-24 p-2.5 font-mono text-xs"
-            id="cfg-value"
-            maxLength={4000}
-            placeholder={tSystem("configs.valuePlaceholder")}
-          />
-        )}
-      </form.Field>
+        <form.AppField name="configValue">
+          {(field) => (
+            <field.Textarea
+              label={tSystem("configs.valueLabel")}
+              labelClassName="text-xs"
+              className="min-h-24 p-2.5 font-mono text-xs"
+              id="cfg-value"
+              maxLength={4000}
+              placeholder={tSystem("configs.valuePlaceholder")}
+            />
+          )}
+        </form.AppField>
 
-      <form.Field name="isBuiltin">
-        {(field) => (
-          <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2.5">
-            <div>
-              <p className="text-xs font-medium">{tSystem("configs.builtInLabel")}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {isLockedBuiltin
-                  ? tSystem("configs.lockedHelp")
-                  : tSystem("configs.markBuiltInHelp")}
-              </p>
-            </div>
-            <label
-              className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
-              htmlFor="cfg-builtin"
+        <form.AppField name="isBuiltin">
+          {(field) => (
+            <field.Control
+              id="cfg-builtin"
+              label={tSystem("configs.builtInLabel")}
+              labelClassName="text-xs"
+              description={
+                isLockedBuiltin ? tSystem("configs.lockedHelp") : tSystem("configs.markBuiltInHelp")
+              }
+              descriptionClassName="text-[11px]"
+              fieldClassName="justify-between rounded-lg border bg-muted/20 px-3 py-2.5"
+              group
+              horizontal
             >
-              <Checkbox
-                checked={field.state.value}
-                disabled={isLockedBuiltin}
-                id="cfg-builtin"
-                onCheckedChange={(checked) => field.handleChange(checked === true)}
-              />
-              {tSystem("common.builtIn")}
-            </label>
-          </div>
-        )}
-      </form.Field>
+              {(attrs) => (
+                <label
+                  className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium"
+                  htmlFor={attrs.id}
+                >
+                  <Checkbox
+                    {...attrs}
+                    checked={field.state.value}
+                    disabled={isLockedBuiltin}
+                    onCheckedChange={(checked) => field.handleChange(checked === true)}
+                  />
+                  {tSystem("common.builtIn")}
+                </label>
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
 
-      <form.Field name="remark">
-        {(field) => (
-          <TextFormField
-            field={field}
-            label={tSystem("common.notes")}
-            labelClassName="text-xs"
-            control={Textarea}
-            className="min-h-16 p-2.5 text-xs"
-            id="cfg-remark"
-            maxLength={500}
-            placeholder={tSystem("configs.notesPlaceholder")}
-          />
-        )}
-      </form.Field>
-    </FormDialog>
+        <form.AppField name="remark">
+          {(field) => (
+            <field.Textarea
+              label={tSystem("common.notes")}
+              labelClassName="text-xs"
+              className="min-h-16 p-2.5 text-xs"
+              id="cfg-remark"
+              maxLength={500}
+              placeholder={tSystem("configs.notesPlaceholder")}
+            />
+          )}
+        </form.AppField>
+      </form.Dialog>
+    </form.AppForm>
   );
 }

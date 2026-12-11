@@ -1,0 +1,62 @@
+import { errorResponseSchema, type ValidationKey } from "@workspace/shared";
+
+import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
+import type { RegionalPresentation } from "../i18n/regional-preferences-controller";
+
+const validationSeparators = { "zh-CN": "；", "en-US": "; ", "ja-JP": "。" } as const;
+
+function readMessage(
+  error: unknown,
+  translate: RegionalPresentation["translate"],
+): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const message =
+    "message" in error && typeof error.message === "string" ? error.message.trim() : "";
+  const key =
+    "messageKey" in error && typeof error.messageKey === "string" ? error.messageKey : message;
+  if (key.startsWith("validation.") && translate.has(key as ValidationKey)) {
+    const params = errorResponseSchema.shape.messageParams.safeParse(
+      "messageParams" in error ? error.messageParams : "params" in error ? error.params : undefined,
+    );
+    return translate(key as ValidationKey, params.data);
+  }
+  return message || undefined;
+}
+
+export function formatApiErrorMessage(
+  error: unknown,
+  fallback: string,
+  { locale, translate } = getBrowserPresentation(),
+): string {
+  if (error instanceof TypeError) return translate("shell.networkError");
+
+  if (error && typeof error === "object" && "details" in error && Array.isArray(error.details)) {
+    const messages = new Set(
+      error.details
+        .map((detail) => readMessage(detail, translate))
+        .filter((message) => message !== undefined),
+    );
+    if (messages.size > 0) {
+      return [...messages]
+        .map((message, index) =>
+          locale === "ja-JP" && index < messages.size - 1 ? message.replace(/。$/u, "") : message,
+        )
+        .join(validationSeparators[locale]);
+    }
+  }
+
+  return readMessage(error, translate) ?? fallback;
+}
+
+export async function readResponseErrorMessage(
+  response: Pick<Response, "status" | "json">,
+  fallbackPrefix: string,
+): Promise<string> {
+  const error: unknown = await response.json().catch(() => undefined);
+  const presentation = getBrowserPresentation();
+  const fallback = presentation.translate("transfer.httpError", {
+    message: fallbackPrefix,
+    status: response.status,
+  });
+  return formatApiErrorMessage(error, fallback, presentation);
+}
