@@ -36,7 +36,7 @@ export interface AuditRouteOptions {
    * module explicitly clears them via `redaction.allowRequestFields` (e.g. `configValue` on
    * `PATCH /api/configs/{id}` when a request fails before DB inspection).
    */
-  failClosedRequestFields?: readonly string[];
+  failClosedRequestFields?: readonly string[] | "all";
   /**
    * When `true`, skips safe read-only HTTP methods (`GET`, `HEAD`, `OPTIONS`) and only records
    * mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`). Useful for mounted sub-apps such as
@@ -159,21 +159,21 @@ export function applyRequestRedactionDirectives(
   diff: AuditDiffCapture | undefined,
   routeOptions: AuditRouteOptions | undefined,
 ): unknown {
+  if (rawRequestBody === undefined) return undefined;
+  const failClosedFields = routeOptions?.failClosedRequestFields;
   if (
-    rawRequestBody === undefined ||
     typeof rawRequestBody !== "object" ||
     rawRequestBody === null ||
     Array.isArray(rawRequestBody)
   ) {
-    return rawRequestBody;
+    return failClosedFields === "all" ? REDACTED_VALUE : rawRequestBody;
   }
 
   const forceRedact = new Set(diff?.redaction?.redactRequestFields ?? []);
   const explicitAllow = new Set(diff?.redaction?.allowRequestFields ?? []);
-  const failClosed = routeOptions?.failClosedRequestFields ?? [];
-
   let patched: Record<string, unknown> | null = null;
   const record = rawRequestBody as Record<string, unknown>;
+  const failClosed = failClosedFields === "all" ? Object.keys(record) : (failClosedFields ?? []);
 
   for (const field of failClosed) {
     if (field in record && !explicitAllow.has(field)) {

@@ -1,5 +1,5 @@
 export default {
-  resetSubject: "Reset your TanStack Admin password",
+  resetSubject: "Reset your {siteName} password",
   resetBody:
     "Open this link to set a new password:\n\n{url}\n\nThe link expires at {expiresAt} ({timezone}) and can only be used once. If you did not request a password reset, you can ignore this email.",
   truncated: "\n... (truncated; see the job log for the full stack)",

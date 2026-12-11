@@ -1,5 +1,5 @@
 export default {
-  resetSubject: "TanStack Admin 密码重置",
+  resetSubject: "{siteName} 密码重置",
   resetBody:
     "请打开以下链接设置新密码：\n\n{url}\n\n链接在 {expiresAt}（{timezone}）过期，只能使用一次。如果您没有申请重置，可以忽略此邮件。",
   truncated: "\n... (已截断，完整堆栈请查看任务日志)",

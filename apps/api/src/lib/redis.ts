@@ -2,6 +2,7 @@ import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
 import { Redis, type RedisOptions } from "ioredis";
 
 import { logger } from "./observability";
+import { createRedisCacheGeneration, type RedisCacheGenerations } from "./redis-cache-generation";
 
 export type RedisHealthResult = HealthCheckResult;
 
@@ -88,6 +89,8 @@ export interface CreateRedisJsonCacheOptions<T> {
   normalizeId?: (id: string) => string;
   /** When true (default), transient Redis read/populate failures degrade gracefully to DB loader. */
   failOpenOnRead?: boolean;
+  /** Shared coordination key kept outside the data prefix so bulk cache flushes cannot delete it. */
+  generationKey?: string;
   /** Optional label for structured error logs. */
   label?: string;
 }
@@ -122,8 +125,11 @@ export function createRedisJsonCache<T>(
     isValid,
     normalizeId = (id: string) => id,
     failOpenOnRead = true,
+    generationKey,
     label = prefix,
   } = options;
+
+  const guard = generationKey ? createRedisCacheGeneration(redis, generationKey) : null;
 
   function keyFromNormalized(normalizedId: string): string {
     return `${prefix}${normalizedId}`;
@@ -133,50 +139,76 @@ export function createRedisJsonCache<T>(
     return keyFromNormalized(normalizeId(id));
   }
 
-  async function getByNormalizedId(normalizedId: string): Promise<T | null> {
+  async function read(normalizedId: string): Promise<{
+    value: T | null;
+    generations?: RedisCacheGenerations;
+  }> {
     const cacheKey = keyFromNormalized(normalizedId);
     let raw: string | null;
+    let generations: RedisCacheGenerations | undefined;
     try {
-      raw = await redis.get(cacheKey);
+      if (guard) {
+        const [stored, write, flush] = await guard.read(cacheKey);
+        raw = stored;
+        generations = [write, flush];
+      } else {
+        raw = await redis.get(cacheKey);
+      }
     } catch (error) {
       if (!failOpenOnRead) throw error;
       logger.error(
-        {
-          scope: `redis-cache:${label}`,
-          key: cacheKey,
-          err: error,
-        },
+        { scope: `redis-cache:${label}`, key: cacheKey, err: error },
         `[redis-cache:${label}] Failed to read key; degrading to loader`,
       );
-      return null;
+      return { value: null };
     }
 
-    if (raw === null) return null;
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return isValid(parsed, normalizedId) ? parsed : null;
-    } catch {
-      return null;
+    let data: unknown;
+    if (raw !== null) {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!generations) {
+          data = parsed;
+        } else if (
+          parsed &&
+          typeof parsed === "object" &&
+          "generation" in parsed &&
+          parsed.generation === generations[1] &&
+          "value" in parsed
+        ) {
+          data = parsed.value;
+        }
+      } catch {
+        // Invalid cache entries are treated like misses, but still use the observed generations.
+      }
     }
+    return { value: isValid(data, normalizedId) ? data : null, generations };
   }
 
-  async function setByNormalizedId(
+  async function write(
     normalizedId: string,
     value: T,
     ttlSeconds = defaultTtlSeconds,
+    generations?: RedisCacheGenerations,
   ): Promise<void> {
     const cacheKey = keyFromNormalized(normalizedId);
-    const safeTtl = Math.max(1, Math.floor(ttlSeconds));
-    await redis.set(cacheKey, JSON.stringify(value), "EX", safeTtl);
+    const ttl = Math.max(1, Math.floor(ttlSeconds));
+    if (guard) {
+      // A loader without a generation snapshot must never write behind a committed mutation.
+      if (generations) await guard.fill(cacheKey, generations, value, ttl);
+    } else {
+      await redis.set(cacheKey, JSON.stringify(value), "EX", ttl);
+    }
   }
 
   async function get(id: string): Promise<T | null> {
-    return getByNormalizedId(normalizeId(id));
+    return (await read(normalizeId(id))).value;
   }
 
   async function set(id: string, value: T, ttlSeconds = defaultTtlSeconds): Promise<void> {
-    await setByNormalizedId(normalizeId(id), value, ttlSeconds);
+    const normalizedId = normalizeId(id);
+    const snapshot = guard ? await read(normalizedId) : undefined;
+    await write(normalizedId, value, ttlSeconds, snapshot?.generations);
   }
 
   async function getOrLoad(
@@ -184,24 +216,17 @@ export function createRedisJsonCache<T>(
     loader: (normalizedId: string) => Promise<RedisJsonCacheLoadResult<T>>,
   ): Promise<T> {
     const normalizedId = normalizeId(id);
-    const cached = await getByNormalizedId(normalizedId);
-    if (cached !== null) {
-      return cached;
-    }
+    const snapshot = await read(normalizedId);
+    if (snapshot.value !== null) return snapshot.value;
 
     const loaded = await loader(normalizedId);
     if (loaded.cache !== false) {
-      const ttl = loaded.ttlSeconds ?? defaultTtlSeconds;
       try {
-        await setByNormalizedId(normalizedId, loaded.value, ttl);
+        await write(normalizedId, loaded.value, loaded.ttlSeconds, snapshot.generations);
       } catch (error) {
         if (!failOpenOnRead) throw error;
         logger.error(
-          {
-            scope: `redis-cache:${label}`,
-            key: keyFromNormalized(normalizedId),
-            err: error,
-          },
+          { scope: `redis-cache:${label}`, key: keyFromNormalized(normalizedId), err: error },
           `[redis-cache:${label}] Failed to populate key after DB load`,
         );
       }
@@ -223,12 +248,14 @@ export function createRedisJsonCache<T>(
     let deleted = 0;
     for (let offset = 0; offset < uniqueKeys.length; offset += REDIS_BATCH_SIZE) {
       const batch = uniqueKeys.slice(offset, offset + REDIS_BATCH_SIZE);
-      deleted += await redis.del(...batch);
+      deleted += guard ? await guard.invalidate(batch) : await redis.del(...batch);
     }
     return deleted;
   }
 
   async function flushPrefix(): Promise<number> {
+    // Old entries are logically unreadable as soon as the flush advances, even during SCAN.
+    await guard?.advanceFlush();
     return deleteRedisKeysByPrefix(redis, prefix);
   }
 

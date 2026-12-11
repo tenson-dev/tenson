@@ -14,6 +14,7 @@ import type { MailNotificationAdapter } from "../../lib/mail";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import { type DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
+import type { SettingsReader } from "../settings/reader";
 import { createSessionAuthentication } from "./authentication";
 import { verifyPassword, hashPassword } from "./password";
 import {
@@ -114,8 +115,9 @@ export function createSessionGovernanceService(options: {
   authSecret: string;
   appUrl: string;
   mail?: MailNotificationAdapter;
+  settings: SettingsReader;
 }) {
-  const { db, eventHub, authSecret, appUrl, mail } = options;
+  const { db, eventHub, authSecret, appUrl, mail, settings } = options;
   const cookie = createSessionCookie(appUrl);
 
   async function publishSessionRevocations(
@@ -147,6 +149,7 @@ export function createSessionGovernanceService(options: {
       appUrl,
       cookie,
       mail,
+      settings,
       publishPasswordReset: (rows) =>
         publishSessionRevocations(rows, {
           reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,

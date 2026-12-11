@@ -1,4 +1,8 @@
-import { isSensitiveKey, REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
+import { REDACTED_VALUE, redactSensitiveData } from "@workspace/shared";
+import { isSensitiveConfigKey } from "@workspace/shared/settings";
+
+export const CONFIG_CACHE_GENERATION_KEY = "config:generation";
+export const CONFIG_PUBLIC_SETTINGS_CACHE_ID = "!public-settings";
 
 /**
  * Canonical Redis key prefixes shared across API services, security middleware,
@@ -95,33 +99,11 @@ function redactIdempotencyPreview(rawValue: string): RedactPreviewResult {
 
 function redactConfigPreview(rawValue: string, rawKey: string): RedactPreviewResult {
   const configKeyName = rawKey.slice(REDIS_KEY_PREFIXES.config.length);
-  const keyIsSensitive = isSensitiveKey(configKeyName);
-  const parsed = tryParseJson(rawValue);
-  if (parsed.ok) {
-    if (
-      keyIsSensitive &&
-      (parsed.value === null || typeof parsed.value !== "object" || Array.isArray(parsed.value))
-    ) {
-      return { preview: REDACTED_VALUE, redacted: true };
-    }
-    const redactedObj = redactSensitiveData(parsed.value);
-    if (
-      keyIsSensitive &&
-      redactedObj &&
-      typeof redactedObj === "object" &&
-      !Array.isArray(redactedObj)
-    ) {
-      (redactedObj as Record<string, unknown>).configValue = REDACTED_VALUE;
-    }
-    const rendered = JSON.stringify(redactedObj, null, 2);
-    return {
-      preview: rendered,
-      redacted: keyIsSensitive || rendered.includes(REDACTED_VALUE),
-    };
+  // A versioned cache envelope or a corrupt payload can both contain the underlying value.
+  if (isSensitiveConfigKey(configKeyName)) {
+    return { preview: REDACTED_VALUE, redacted: true };
   }
-  return keyIsSensitive
-    ? { preview: REDACTED_VALUE, redacted: true }
-    : { preview: rawValue, redacted: false };
+  return defaultRedactPreview(rawValue);
 }
 
 export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [

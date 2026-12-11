@@ -1,5 +1,5 @@
 export default {
-  resetSubject: "TanStack Admin のパスワード再設定",
+  resetSubject: "{siteName} のパスワード再設定",
   resetBody:
     "以下のリンクから新しいパスワードを設定してください。\n\n{url}\n\nリンクの有効期限は {expiresAt}（{timezone}）で、1 回のみ使用できます。再設定をリクエストしていない場合は、このメールを無視してください。",
   truncated: "\n...（省略。スタックの全文はジョブログを参照してください）",

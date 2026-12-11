@@ -162,7 +162,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       ...createConfigRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_CONFIG_CREATE,
-        audit: "system:config:create",
+        audit: { action: "system:config:create", failClosedRequestFields: "all" },
       }),
     },
     async (c) => {
@@ -177,7 +177,7 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       ...updateConfigRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_CONFIG_UPDATE,
-        audit: { action: "system:config:update", failClosedRequestFields: ["configValue"] },
+        audit: { action: "system:config:update", failClosedRequestFields: "all" },
       }),
     },
     async (c) => {

@@ -50,7 +50,18 @@ export function defineSetting<const Definition extends SettingDeclaration>(
     parseStored(raw: string): z.ZodSafeParseResult<z.output<Definition["schema"]>> {
       let input: unknown = raw;
       // Reject coercions such as an empty string, scientific notation, or "false" as truthy.
-      if (definition.type === "integer") input = /^-?\d+$/.test(raw) ? Number(raw) : raw;
+      if (definition.type === "integer") {
+        const digits = raw.startsWith("-") ? raw.slice(1) : raw;
+        const value = Number(raw);
+        if (
+          digits.length > 0 &&
+          !/[^0-9]/.test(digits) &&
+          Number.isSafeInteger(value) &&
+          !Object.is(value, -0)
+        ) {
+          input = value;
+        }
+      }
       if (definition.type === "boolean") {
         if (raw === "true") input = true;
         if (raw === "false") input = false;

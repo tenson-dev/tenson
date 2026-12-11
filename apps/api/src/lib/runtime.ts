@@ -87,6 +87,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     appUrl: deps.appUrl,
     mail: deps.mail,
     eventHub: background.eventHub,
+    settings: background.settings,
   });
   const authMiddleware = createAuthMiddleware({
     sessionGovernance,

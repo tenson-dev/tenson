@@ -13,6 +13,7 @@ import {
 import { createJobsModule, type JobsModule } from "../modules/jobs";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
+import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
 import {
   createFileStorageService,
   createUnconfiguredObjectStorageClient,
@@ -43,6 +44,7 @@ export interface BackgroundRuntime {
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
   readonly configValues: ConfigValues;
+  readonly settings: SettingsReader;
   readonly eventHub: RealtimeEventHub;
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
@@ -110,6 +112,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     objectStorage,
     fileStorage,
     configValues,
+    settings: createSettingsReader(configValues),
     eventHub,
     jobsModule,
     exportsModule,

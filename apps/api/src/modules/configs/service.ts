@@ -1,9 +1,12 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
-import { isSensitiveKey, REDACTED_VALUE } from "@workspace/shared";
+import { REDACTED_VALUE } from "@workspace/shared";
+import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
 import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
+import { lockSettingsGroup } from "../settings/service";
 import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
 import { type ConfigValues, validateConfigValue } from "./values";
 
@@ -19,10 +22,25 @@ function toConfigAuditSnapshot(row: {
     id: row.id,
     configKey: row.configKey,
     name: row.name,
-    configValue: isSensitiveKey(row.configKey) ? REDACTED_VALUE : row.configValue,
+    configValue: isSensitiveConfigKey(row.configKey) ? REDACTED_VALUE : row.configValue,
     isBuiltin: row.isBuiltin,
     remark: row.remark,
   };
+}
+
+function toConfigManagementFields(row: { configKey: string; configValue: string }) {
+  const isSensitive = isSensitiveConfigKey(row.configKey);
+  return {
+    configValue: isSensitive ? REDACTED_VALUE : row.configValue,
+    isSensitive,
+    managedGroup: systemSettings.get(row.configKey)?.group ?? null,
+  };
+}
+
+function recordConfigRequestFields(sensitive: boolean) {
+  const fields = ["configKey", "name", "isBuiltin", "remark"];
+  if (!sensitive) fields.push("configValue");
+  recordAuditDiff({ redaction: { allowRequestFields: fields } });
 }
 
 export interface ListConfigsInput {
@@ -66,7 +84,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
       id: row.id,
       configKey: row.configKey,
       name: row.name,
-      configValue: row.configValue,
+      ...toConfigManagementFields(row),
       isBuiltin: row.isBuiltin,
       remark: row.remark,
       updatedBy: row.updatedBy,
@@ -80,7 +98,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
     async getByKey(rawKey: string): Promise<SystemConfigValueDto> {
       const row = await values.getByKey(rawKey);
       if (!row) throw DomainError.notFound("errors.configKeyNotFound", { key: rawKey.trim() });
-      return row;
+      return { ...row, ...toConfigManagementFields(row) };
     },
 
     async list(input: ListConfigsInput) {
@@ -134,7 +152,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
           id: row.id,
           configKey: row.configKey,
           name: row.name,
-          configValue: row.configValue,
+          ...toConfigManagementFields(row),
           isBuiltin: row.isBuiltin,
           remark: row.remark,
           updatedBy: row.updatedBy,
@@ -153,32 +171,32 @@ export function createConfigService(db: Database, values: ConfigValues) {
       actorUserId: string | null,
     ): Promise<SystemConfigItemDto> {
       const normalizedKey = input.configKey.trim();
-      validateConfigValue(normalizedKey, input.configValue);
-      const [existing] = await db
-        .select({ id: schema.sysConfigs.id })
-        .from(schema.sysConfigs)
-        .where(eq(schema.sysConfigs.configKey, normalizedKey))
-        .limit(1);
+      recordConfigRequestFields(isSensitiveConfigKey(normalizedKey));
+      const configValue = validateConfigValue(normalizedKey, input.configValue);
+      const managed = systemSettings.get(normalizedKey);
 
-      if (existing) {
-        throw DomainError.conflict("errors.configKeyExists", { key: normalizedKey });
-      }
-
-      const [created] = await db
-        .insert(schema.sysConfigs)
-        .values({
-          configKey: normalizedKey,
-          name: input.name.trim(),
-          configValue: input.configValue,
-          isBuiltin: input.isBuiltin,
-          remark: input.remark?.trim() || null,
-          updatedBy: actorUserId,
-        })
-        .returning();
-
-      if (!created) {
-        throw new Error("Failed to insert system config");
-      }
+      const insert = async (dbOrTx: Database | DatabaseTransaction) => {
+        const [created] = await dbOrTx
+          .insert(schema.sysConfigs)
+          .values({
+            configKey: normalizedKey,
+            name: input.name.trim(),
+            configValue,
+            isBuiltin: managed !== undefined || input.isBuiltin,
+            remark: input.remark?.trim() || null,
+            updatedBy: actorUserId,
+          })
+          .onConflictDoNothing({ target: schema.sysConfigs.configKey })
+          .returning();
+        if (!created) throw DomainError.conflict("errors.configKeyExists", { key: normalizedKey });
+        return created;
+      };
+      const created = managed
+        ? await db.transaction(async (tx) => {
+            await lockSettingsGroup(tx, managed.group);
+            return insert(tx);
+          })
+        : await insert(db);
 
       await recordCommittedAuditDiff({ before: null, after: toConfigAuditSnapshot(created) }, 201);
       await values.invalidate(created.configKey);
@@ -202,26 +220,28 @@ export function createConfigService(db: Database, values: ConfigValues) {
           throw DomainError.notFound("errors.configNotFound");
         }
 
-        const nextKey = input.configKey !== undefined ? input.configKey.trim() : undefined;
-        const isSensitiveConfig =
-          isSensitiveKey(locked.configKey) || (nextKey !== undefined && isSensitiveKey(nextKey));
-        // Emit redaction directive BEFORE any validation/conflict throws; never stored in payload.meta.
-        recordAuditDiff({
-          redaction: isSensitiveConfig
-            ? { redactRequestFields: ["configValue"] }
-            : { allowRequestFields: ["configValue"] },
-        });
+        const nextKey = input.configKey?.trim();
+        const keyChanged = nextKey !== undefined && nextKey !== locked.configKey;
+        const managed = systemSettings.get(locked.configKey);
+        const nextManaged = nextKey === undefined ? undefined : systemSettings.get(nextKey);
+        const sensitive = isSensitiveConfigKey(locked.configKey);
+        const nextSensitive = nextKey === undefined ? sensitive : isSensitiveConfigKey(nextKey);
+        // Resolve both keys before allowing the request body into the Audit Log.
+        recordConfigRequestFields(sensitive || nextSensitive);
 
-        if (locked.isBuiltin) {
-          if (nextKey !== undefined && nextKey !== locked.configKey) {
-            throw DomainError.conflict("errors.builtinConfigKeyLocked");
-          }
+        if (locked.isBuiltin || managed) {
+          if (keyChanged) throw DomainError.conflict("errors.builtinConfigKeyLocked");
           if (input.isBuiltin === false) {
             throw DomainError.conflict("errors.builtinConfigFlagLocked");
           }
         }
 
-        if (nextKey !== undefined && nextKey !== locked.configKey) {
+        if (keyChanged) {
+          if (nextManaged) throw DomainError.conflict("errors.configKeyExists", { key: nextKey });
+          if (sensitive && !nextSensitive && input.configValue === undefined) {
+            // Renaming must not turn an existing secret into a readable custom System Config.
+            throw DomainError.conflict("errors.configSensitiveRenameRequiresValue");
+          }
           const [duplicate] = await tx
             .select({ id: schema.sysConfigs.id })
             .from(schema.sysConfigs)
@@ -233,15 +253,20 @@ export function createConfigService(db: Database, values: ConfigValues) {
           }
         }
 
-        validateConfigValue(nextKey ?? locked.configKey, input.configValue ?? locked.configValue);
+        const configValue = validateConfigValue(
+          nextKey ?? locked.configKey,
+          input.configValue ?? locked.configValue,
+        );
 
         const [saved] = await tx
           .update(schema.sysConfigs)
           .set({
             ...(nextKey !== undefined ? { configKey: nextKey } : {}),
             ...(input.name !== undefined ? { name: input.name.trim() } : {}),
-            ...(input.configValue !== undefined ? { configValue: input.configValue } : {}),
-            ...(input.isBuiltin !== undefined ? { isBuiltin: input.isBuiltin } : {}),
+            ...(input.configValue !== undefined ? { configValue } : {}),
+            ...(managed || input.isBuiltin !== undefined
+              ? { isBuiltin: !!managed || input.isBuiltin }
+              : {}),
             ...(input.remark !== undefined ? { remark: input.remark?.trim() || null } : {}),
             updatedBy: actorUserId,
             updatedAt: new Date(),
@@ -277,7 +302,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
           throw DomainError.notFound("errors.configNotFound");
         }
 
-        if (locked.isBuiltin) {
+        if (locked.isBuiltin || systemSettings.get(locked.configKey)) {
           throw DomainError.conflict("errors.builtinConfigProtected");
         }
 

@@ -1,4 +1,6 @@
 export default {
+  settingsWrongGroup: "该设置不属于此分组",
+  settingsInvalidValue: "请输入合法的设置值",
   siteNameRequired: "请输入站点名称",
   siteNameMax: "站点名称不能超过 60 个字符",
   scaffoldFieldRequired: "请填写此项",

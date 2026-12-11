@@ -1,4 +1,6 @@
 export default {
+  settingsWrongGroup: "This setting does not belong to this group",
+  settingsInvalidValue: "Enter a valid value for this setting",
   siteNameRequired: "Enter a site name",
   siteNameMax: "Site name must be at most 60 characters",
   scaffoldFieldRequired: "Fill in this field.",

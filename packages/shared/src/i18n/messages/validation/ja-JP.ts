@@ -1,4 +1,6 @@
 export default {
+  settingsWrongGroup: "この設定はこのグループに属していません",
+  settingsInvalidValue: "有効な設定値を入力してください",
   siteNameRequired: "サイト名を入力してください",
   siteNameMax: "サイト名は60文字以内で入力してください",
   scaffoldFieldRequired: "この項目を入力してください。",
