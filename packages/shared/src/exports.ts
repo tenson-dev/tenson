@@ -23,6 +23,3 @@ export const EXPORT_BIZ_TYPES = {
 export const EXPORT_BIZ_TYPE_VALUES = [EXPORT_BIZ_TYPES.USERS] as const;
 
 export type ExportBizType = (typeof EXPORT_BIZ_TYPE_VALUES)[number];
-
-export const EXPORT_RETENTION_CONFIG_KEY = "sys.export.retentionDays" as const;
-export const DEFAULT_EXPORT_RETENTION_DAYS = 7;

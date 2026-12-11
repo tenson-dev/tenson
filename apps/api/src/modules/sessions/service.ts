@@ -1,5 +1,7 @@
 import { type Database, schema } from "@workspace/db";
 import {
+  createAdminResetPasswordSchema,
+  createNewPasswordSchema,
   ERROR_CODES,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
@@ -14,8 +16,10 @@ import type { MailNotificationAdapter } from "../../lib/mail";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import { type DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
+import type { SettingsReader } from "../settings/reader";
 import { createSessionAuthentication } from "./authentication";
 import { verifyPassword, hashPassword } from "./password";
+import { validatePasswordForWrite } from "./password-policy";
 import {
   activeSession,
   cookieMaxAge,
@@ -114,8 +118,9 @@ export function createSessionGovernanceService(options: {
   authSecret: string;
   appUrl: string;
   mail?: MailNotificationAdapter;
+  settings: SettingsReader;
 }) {
-  const { db, eventHub, authSecret, appUrl, mail } = options;
+  const { db, eventHub, authSecret, appUrl, mail, settings } = options;
   const cookie = createSessionCookie(appUrl);
 
   async function publishSessionRevocations(
@@ -147,6 +152,7 @@ export function createSessionGovernanceService(options: {
       appUrl,
       cookie,
       mail,
+      settings,
       publishPasswordReset: (rows) =>
         publishSessionRevocations(rows, {
           reason: SESSION_REVOKE_REASONS.ALL_SESSIONS_REVOKED,
@@ -205,6 +211,7 @@ export function createSessionGovernanceService(options: {
       actor: OwnSessionScope,
       input: { currentPassword: string; newPassword: string; revokeOtherSessions: boolean },
     ) {
+      await validatePasswordForWrite(settings, input.newPassword, createNewPasswordSchema);
       const [credential] = await db
         .select({ passwordHash: users.passwordHash, banned: users.banned })
         .from(users)
@@ -257,6 +264,7 @@ export function createSessionGovernanceService(options: {
       newPassword: string,
       authorize: (tx: DatabaseTransaction) => Promise<{ id: string; username: string | null }>,
     ) {
+      await validatePasswordForWrite(settings, newPassword, createAdminResetPasswordSchema);
       const passwordHash = await hashPassword(newPassword);
       const { target, revoked } = await db.transaction(async (tx) => {
         const target = await authorize(tx);

@@ -9,6 +9,7 @@ import {
   PERMISSION_CATALOG,
   PERMISSIONS,
 } from "@workspace/shared";
+import { siteNameSetting } from "@workspace/shared/settings";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -50,14 +51,20 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(first.createdSuperAdmin).toBe(true);
     expect(first.syncedPermissionCount).toBe(PERMISSION_CATALOG.length);
     expect(first.seededDictionaryCount).toBe(5);
-    expect(first.seededConfigCount).toBe(6);
     expect(first.rootDepartment.path).toBe(String(first.rootDepartment.id));
 
-    // Customize a seeded System Config value to confirm re-running seed never overwrites operator edits
-    await harness.db
-      .update(schema.sysConfigs)
-      .set({ configValue: "Custom Portal" })
-      .where(eq(schema.sysConfigs.configKey, "sys.name"));
+    expect(
+      await harness.db
+        .select()
+        .from(schema.sysConfigs)
+        .where(eq(schema.sysConfigs.configKey, siteNameSetting.key)),
+    ).toEqual([]);
+    await harness.db.insert(schema.sysConfigs).values({
+      configKey: siteNameSetting.key,
+      name: siteNameSetting.name,
+      configValue: "Custom Portal",
+      isBuiltin: true,
+    });
 
     // Add a custom role and assign it to the super admin user
     const [customRole] = await harness.db
@@ -89,7 +96,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     const [sysNameConfig] = await harness.db
       .select()
       .from(schema.sysConfigs)
-      .where(eq(schema.sysConfigs.configKey, "sys.name"));
+      .where(eq(schema.sysConfigs.configKey, siteNameSetting.key));
     const userRoles = await harness.db
       .select()
       .from(schema.sysUserRoles)

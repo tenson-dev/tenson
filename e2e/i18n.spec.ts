@@ -1,10 +1,4 @@
-import {
-  type APIRequestContext,
-  expect,
-  type Locator,
-  type Page,
-  test as base,
-} from "@playwright/test";
+import { type APIRequestContext, expect, type Page, test as base } from "@playwright/test";
 
 import {
   createRunNamespace,
@@ -12,10 +6,12 @@ import {
   E2EAdminFixtures,
   loginViaUI,
   openMenu,
+  selectTab,
   type RunNamespace,
 } from "./helpers/fixtures";
 
 const preferencesPath = "/api/me/preferences";
+const defaultSiteName = "TanStack Admin";
 
 const test = base.extend<{
   users: { fixtures: E2EAdminFixtures; namespace: RunNamespace };
@@ -54,7 +50,7 @@ async function firstFrame(
   const root = html.match(/<html\b[^>]*>/u)?.[0];
   expect(root).toContain(`lang="${locale}"`);
   if (timezone) expect(root).toContain(`data-timezone="${timezone}"`);
-  expect(html).toContain(`<title>${title}</title>`);
+  expect(html).toContain(`<title>${title} - ${defaultSiteName}</title>`);
   expect(html).toContain(`>${title}</h1>`);
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
 }
@@ -64,10 +60,14 @@ async function chooseHeaderLanguage(
   labels: { menu: string; language: string; option: string; locale: string },
 ) {
   await openMenu(page.getByRole("button", { name: labels.menu, exact: true }));
-  await page.getByRole("menuitem", { name: labels.language, exact: true }).hover();
-  const saved = waitForPreferencesWrite(page);
-  await page.getByRole("menuitemradio", { name: labels.option, exact: true }).click();
-  expect((await saved).status()).toBe(200);
+  const languageMenu = page
+    .getByRole("menuitem")
+    .filter({ has: page.getByText(labels.language, { exact: true }) });
+  await languageMenu.press("ArrowRight");
+  const option = page.getByRole("menuitemradio", { name: labels.option, exact: true });
+  await expect(option).toBeVisible();
+  const [saved] = await Promise.all([waitForPreferencesWrite(page), option.press("Enter")]);
+  expect(saved.status()).toBe(200);
   await expect(page.locator("html")).toHaveAttribute("lang", labels.locale);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
@@ -80,13 +80,6 @@ function waitForPreferencesWrite(page: Page) {
       new URL(response.url()).pathname === preferencesPath &&
       response.request().method() === "PATCH",
   );
-}
-
-async function selectTab(tab: Locator) {
-  await expect(async () => {
-    await tab.click();
-    await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
-  }).toPass({ timeout: 15_000 });
 }
 
 async function selectPreferences(
@@ -140,14 +133,14 @@ test.describe("匿名首帧", () => {
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       expect(await page.evaluate(() => Reflect.get(window, "i18nSmokeDocument"))).toBe(true);
       await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-      await expect(page).toHaveTitle(title);
+      await expect(page).toHaveTitle(`${title} - ${defaultSiteName}`);
     }
 
     const refreshed = await page.reload({ waitUntil: "domcontentloaded" });
     const refreshedHtml = await refreshed!.text();
     expect(await page.evaluate(() => Reflect.get(window, "i18nSmokeDocument"))).toBeUndefined();
     expect(refreshedHtml).toMatch(/<html\b[^>]* lang="en-US"/u);
-    expect(refreshedHtml).toContain("<title>Sign in to Admin</title>");
+    expect(refreshedHtml).toContain(`<title>Sign in to Admin - ${defaultSiteName}</title>`);
     expect(refreshedHtml).toContain(">Sign in to Admin</h1>");
     await expect(page.getByRole("heading", { name: "Sign in to Admin" })).toBeVisible();
     await openMenu(page.getByRole("button", { name: "Language", exact: true }));

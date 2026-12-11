@@ -17,7 +17,7 @@ import {
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -51,7 +51,7 @@ export const Route = createFileRoute("/_dashboard/monitor/online")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_ONLINE_LIST),
   component: OnlineSessionsPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.onlineUsers") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.onlineUsers") }],
   }),
 });
 

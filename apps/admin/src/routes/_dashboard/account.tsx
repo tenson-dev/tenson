@@ -8,11 +8,11 @@ import { LoginDevicesPanel } from "../../components/account/login-devices";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { AdminPage } from "../../components/server-data-table";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/account")({
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("account.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "account.title") }],
   }),
   component: AccountPage,
 });
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_dashboard/account")({
 function AccountPage() {
   const t = useTranslations("account");
   const preferences = useTranslations("preferences");
-  const { session } = Route.useRouteContext();
+  const { session, publicSettings } = Route.useRouteContext();
   const readOnly = session.impersonatedBy !== null;
 
   return (
@@ -44,7 +44,10 @@ function AccountPage() {
           <ProfilePanel profile={session} readOnly={readOnly} />
         </TabsContent>
         <TabsContent value="password">
-          <ChangePasswordPanel readOnly={readOnly} />
+          <ChangePasswordPanel
+            readOnly={readOnly}
+            passwordMinLength={publicSettings.passwordMinLength}
+          />
         </TabsContent>
         <TabsContent value="devices">
           <LoginDevicesPanel readOnly={readOnly} />

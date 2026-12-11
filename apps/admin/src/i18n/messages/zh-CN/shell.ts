@@ -54,6 +54,7 @@ export default {
   kwUsers: "人员, 用户, 封禁, 重置密码",
   kwDictionaries: "字典, 枚举, 标签",
   kwConfigs: "参数, 配置, 全局设置",
+  kwSettings: "系统设置, 站点名称, 全局默认值",
   kwNotices: "公告, 通知, 富文本",
   kwAudit: "审计, 操作审计日志, 变更",
   kwLogin: "登录, 认证日志",

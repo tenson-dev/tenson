@@ -161,6 +161,7 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     const handler = createJobFailureAlertHandler({
       mailer: degradedMailer,
       recipients: [],
+      readPreferences: async () => ({ locale: "zh-CN", timezone: "Asia/Shanghai" }),
     });
 
     await expect(handler(SAMPLE_FAILURE_EVENT)).resolves.toBeUndefined();
@@ -179,7 +180,7 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     ["en-US", "America/New_York", "Scheduled job failed", "Failed at"],
     ["ja-JP", "Asia/Tokyo", "スケジュールジョブ失敗", "失敗日時"],
   ] as const)(
-    "delivers alerts in deployment preferences %s / %s",
+    "delivers alerts in System Setting preferences %s / %s",
     async (locale, timezone, subject, time) => {
       const wire = vi.fn(async () => ({
         delivered: true,
@@ -189,7 +190,7 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
       const handle = createJobFailureAlertHandler({
         mailer: { provider: "smtp", degraded: false, sendMail: wire },
         recipients: ["ops@example.com"],
-        preferences: { locale, timezone },
+        readPreferences: async () => ({ locale, timezone }),
       });
       await handle(SAMPLE_FAILURE_EVENT);
       expect(wire).toHaveBeenCalledWith(

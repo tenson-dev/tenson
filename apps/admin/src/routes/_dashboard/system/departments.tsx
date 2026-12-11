@@ -29,7 +29,7 @@ import {
   EditDepartmentDialog,
   MoveDepartmentDialog,
 } from "../../../components/system/department-modals";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_dashboard/system/departments")({
   },
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_DEPT_LIST),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("system.departments.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "system.departments.title") }],
   }),
   component: DepartmentsPage,
 });

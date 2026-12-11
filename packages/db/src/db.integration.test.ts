@@ -1,6 +1,6 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { LOG_RETENTION_CONFIGS } from "@workspace/shared";
+import { systemSettings } from "@workspace/shared/settings";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { bigint, pgTable, text } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
@@ -106,7 +106,12 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     const firstSeed = await seedRbacCore(db);
     expect(firstSeed.seededDictionaryCount).toBe(5);
-    expect(firstSeed.seededConfigCount).toBe(6);
+    const managedKeys = systemSettings.groups.flatMap(({ settings }) =>
+      settings.map(({ key }) => key),
+    );
+    const registeredOverrides = () =>
+      db.select().from(schema.sysConfigs).where(inArray(schema.sysConfigs.configKey, managedKeys));
+    expect(await registeredOverrides()).toEqual([]);
 
     const [commonStatusDict] = await db
       .select()
@@ -154,6 +159,7 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       );
 
     await seedRbacCore(db);
+    expect(await registeredOverrides()).toEqual([]);
 
     const afterReseedItems = await db
       .select()
@@ -163,14 +169,10 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       afterReseedItems.map((item) => ({ value: item.value, isDefault: item.isDefault })),
     ).toEqual([{ value: "disabled", isDefault: true }]);
 
-    // Enforce sys_configs unique config_key and sys_notice_reads composite PK
-    await expect(
-      db.insert(schema.sysConfigs).values({
-        configKey: "sys.name",
-        name: "重复键",
-        configValue: "duplicate",
-      }),
-    ).rejects.toThrow();
+    // Enforce sys_configs unique config_key and sys_notice_reads composite PK.
+    const customConfig = { configKey: "business.test", name: "参数", configValue: "example" };
+    await db.insert(schema.sysConfigs).values(customConfig);
+    await expect(db.insert(schema.sysConfigs).values(customConfig)).rejects.toThrow();
 
     await db.insert(schema.sysUsers).values({
       id: "notice_test_user",
@@ -206,39 +208,5 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
         userId: "notice_test_user",
       }),
     ).rejects.toThrow();
-  });
-
-  it("seeds the three built-in log retention System Configs and preserves changes on re-seed", async () => {
-    await migrateDatabase(db);
-    await seedRbacCore(db);
-
-    const { audit, login, job } = LOG_RETENTION_CONFIGS;
-    const retentionConfigs = () =>
-      db
-        .select({
-          configKey: schema.sysConfigs.configKey,
-          configValue: schema.sysConfigs.configValue,
-          isBuiltin: schema.sysConfigs.isBuiltin,
-        })
-        .from(schema.sysConfigs)
-        .where(inArray(schema.sysConfigs.configKey, [audit.key, login.key, job.key]))
-        .orderBy(schema.sysConfigs.configKey);
-
-    const expected = [
-      { configKey: audit.key, configValue: "180", isBuiltin: true },
-      { configKey: job.key, configValue: "30", isBuiltin: true },
-      { configKey: login.key, configValue: "90", isBuiltin: true },
-    ];
-    expect(await retentionConfigs()).toEqual(expected);
-
-    await db
-      .update(schema.sysConfigs)
-      .set({ configValue: "0" })
-      .where(eq(schema.sysConfigs.configKey, audit.key));
-    await seedRbacCore(db);
-    expect(await retentionConfigs()).toEqual([
-      { configKey: audit.key, configValue: "0", isBuiltin: true },
-      ...expected.slice(1),
-    ]);
   });
 });

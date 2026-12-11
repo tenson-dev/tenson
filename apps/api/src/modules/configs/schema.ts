@@ -8,6 +8,11 @@ export const configKeySchema = z
   .max(100, validationMessage("validation.configKeyRange"))
   .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, validationMessage("validation.configKeyFormat"));
 
+const systemConfigManagementFields = {
+  isSensitive: z.boolean(),
+  managedGroup: z.string().nullable(),
+};
+
 export const systemConfigItemSchema = z
   .object({
     id: z.number().int(),
@@ -20,16 +25,19 @@ export const systemConfigItemSchema = z
     updatedByName: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    ...systemConfigManagementFields,
   })
   .openapi("SystemConfigItem");
 
+export const systemConfigValueShape = {
+  configKey: z.string(),
+  name: z.string(),
+  configValue: z.string(),
+  isBuiltin: z.boolean(),
+};
+
 export const systemConfigValueResponseSchema = z
-  .object({
-    configKey: z.string(),
-    name: z.string(),
-    configValue: z.string(),
-    isBuiltin: z.boolean(),
-  })
+  .object({ ...systemConfigValueShape, ...systemConfigManagementFields })
   .openapi("SystemConfigValueResponse");
 
 export const listConfigsQuerySchema = z.object({

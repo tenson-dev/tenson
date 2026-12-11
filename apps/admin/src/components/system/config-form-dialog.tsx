@@ -1,11 +1,14 @@
+import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { validationMessage } from "@workspace/shared";
+import { systemSettings } from "@workspace/shared/settings";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { useApiAction } from "../../lib/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { formValidation, useAdminForm } from "../admin-form";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 
@@ -24,6 +27,7 @@ const configFormSchema = z.object({
   configValue: z.string().max(4000, validationMessage("validation.configValueMax")),
   isBuiltin: z.boolean(),
   remark: z.string().max(500, validationMessage("validation.remarkMax")),
+  clearSensitiveValue: z.boolean(),
 });
 
 export interface ConfigFormDialogProps {
@@ -39,20 +43,32 @@ export function ConfigFormDialog(props: ConfigFormDialogProps) {
 
 function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useDialogFormAction(() => onOpenChange(false));
-  const isLockedBuiltin = Boolean(editing?.isBuiltin);
+  const router = useRouter();
+  const action = useApiAction();
+  const isLockedBuiltin = !!editing && (editing.isBuiltin || editing.managedGroup !== null);
+  const isSensitive = Boolean(editing?.isSensitive);
+  const canClearSensitiveValue = isSensitive && editing?.managedGroup === null;
+
+  async function onSaved(config: SystemConfigItem | undefined) {
+    onOpenChange(false);
+    if (config && systemSettings.get(config.configKey)?.visibility === "public") {
+      await router.invalidate();
+    }
+  }
 
   const form = useAdminForm({
     defaultValues: {
       configKey: editing?.configKey ?? "",
       name: editing?.name ?? "",
-      configValue: editing?.configValue ?? "",
+      configValue: isSensitive ? "" : (editing?.configValue ?? ""),
       isBuiltin: editing?.isBuiltin ?? false,
       remark: editing?.remark ?? "",
+      clearSensitiveValue: false,
     },
     ...formValidation(configFormSchema),
     onSubmit: async ({ value }) => {
       if (editing) {
+        const configValue = value.clearSensitiveValue ? "" : value.configValue;
         await action.run(
           (api) =>
             api.PATCH("/api/configs/{id}", {
@@ -62,7 +78,10 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
                   ? {}
                   : { configKey: value.configKey.trim(), isBuiltin: value.isBuiltin }),
                 name: value.name.trim(),
-                configValue: value.configValue,
+                // The empty editor for a masked value preserves it until explicitly cleared.
+                ...(!isSensitive || value.clearSensitiveValue || configValue
+                  ? { configValue }
+                  : {}),
                 remark: value.remark.trim() || null,
               },
             }),
@@ -70,6 +89,7 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
             fallbackError: tSystem("configs.updateFailed"),
             successMessage: tSystem("configs.updated"),
             invalidateKeys: INVALIDATE_SCOPES.configs,
+            onSuccess: onSaved,
           },
         );
         return;
@@ -90,6 +110,7 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
           fallbackError: tSystem("configs.createFailed"),
           successMessage: tSystem("configs.created"),
           invalidateKeys: INVALIDATE_SCOPES.configs,
+          onSuccess: onSaved,
         },
       );
     },
@@ -134,18 +155,54 @@ function ConfigFormDialogBody({ open, editing, onOpenChange }: ConfigFormDialogP
           )}
         </form.AppField>
 
-        <form.AppField name="configValue">
-          {(field) => (
-            <field.Textarea
-              label={tSystem("configs.valueLabel")}
-              labelClassName="text-xs"
-              className="min-h-24 p-2.5 font-mono text-xs"
-              id="cfg-value"
-              maxLength={4000}
-              placeholder={tSystem("configs.valuePlaceholder")}
-            />
+        <form.Subscribe selector={(state) => state.values.clearSensitiveValue}>
+          {(clearSensitiveValue) => (
+            <form.AppField name="configValue">
+              {(field) =>
+                isSensitive ? (
+                  <field.Password
+                    id="cfg-value"
+                    label={tSystem("configs.valueLabel")}
+                    labelClassName="text-xs"
+                    maxLength={4000}
+                    placeholder={tSystem("settings.sensitiveConfigured")}
+                    disabled={clearSensitiveValue}
+                    labelAction={
+                      canClearSensitiveValue ? (
+                        <form.Field name="clearSensitiveValue">
+                          {(clearField) => (
+                            <label
+                              htmlFor="cfg-clear-value"
+                              className="flex cursor-pointer items-center gap-1.5 text-xs"
+                            >
+                              <Checkbox
+                                id="cfg-clear-value"
+                                checked={clearField.state.value}
+                                onCheckedChange={(checked) =>
+                                  clearField.handleChange(checked === true)
+                                }
+                              />
+                              {tSystem("configs.clearSensitiveValue")}
+                            </label>
+                          )}
+                        </form.Field>
+                      ) : null
+                    }
+                  />
+                ) : (
+                  <field.Textarea
+                    label={tSystem("configs.valueLabel")}
+                    labelClassName="text-xs"
+                    className="min-h-24 p-2.5 font-mono text-xs"
+                    id="cfg-value"
+                    maxLength={4000}
+                    placeholder={tSystem("configs.valuePlaceholder")}
+                  />
+                )
+              }
+            </form.AppField>
           )}
-        </form.AppField>
+        </form.Subscribe>
 
         <form.AppField name="isBuiltin">
           {(field) => (

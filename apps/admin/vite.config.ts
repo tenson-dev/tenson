@@ -1,10 +1,8 @@
-import { fileURLToPath } from "node:url";
-
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
-import { defineConfig, loadEnv, type PluginOption } from "vite";
+import { defineConfig, type PluginOption } from "vite";
 
 const apiTarget =
   process.env.API_PROXY_TARGET ?? `http://127.0.0.1:${process.env.API_PORT ?? "3001"}`;
@@ -31,40 +29,30 @@ if (sentryAuthToken && sentryOrg && sentryProject) {
   );
 }
 
-export default defineConfig(({ command, mode }) => {
-  const defaultTimezone =
-    command === "serve"
-      ? loadEnv(mode, fileURLToPath(new URL("../../", import.meta.url)), "APP_DEFAULT_TIMEZONE")
-          .APP_DEFAULT_TIMEZONE
-      : undefined;
-  return {
-    ...(defaultTimezone && {
-      define: { "process.env.APP_DEFAULT_TIMEZONE": JSON.stringify(defaultTimezone) },
-    }),
-    resolve: { tsconfigPaths: true },
-    environments: { ssr: { build: { target: "node24" } } },
-    build: {
-      sourcemap: "hidden",
-    },
-    server: {
-      proxy: {
-        "/api": {
-          target: apiTarget,
-          changeOrigin: false,
-          xfwd: true,
-        },
-        "/doc": {
-          target: apiTarget,
-          changeOrigin: false,
-          xfwd: true,
-        },
-        "/reference": {
-          target: apiTarget,
-          changeOrigin: false,
-          xfwd: true,
-        },
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  environments: { ssr: { build: { target: "node24" } } },
+  build: {
+    sourcemap: "hidden",
+  },
+  server: {
+    proxy: {
+      "/api": {
+        target: apiTarget,
+        changeOrigin: false,
+        xfwd: true,
+      },
+      "/doc": {
+        target: apiTarget,
+        changeOrigin: false,
+        xfwd: true,
+      },
+      "/reference": {
+        target: apiTarget,
+        changeOrigin: false,
+        xfwd: true,
       },
     },
-    plugins,
-  };
+  },
+  plugins,
 });

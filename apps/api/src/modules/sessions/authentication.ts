@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { type Database, schema } from "@workspace/db";
-import { ERROR_CODES } from "@workspace/shared";
+import { createNewPasswordSchema, ERROR_CODES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
+import { siteNameSetting } from "@workspace/shared/settings";
 import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -11,8 +12,9 @@ import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
 import type { MailNotificationAdapter } from "../../lib/mail";
 import { logger } from "../../lib/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
-import { USER_PASSWORD_MAX_LENGTH } from "../users/schema";
+import type { SettingsReader } from "../settings/reader";
 import { hashPassword, verifyPassword } from "./password";
+import { validatePasswordForWrite } from "./password-policy";
 import { toCurrentSessionDto } from "./schema";
 import {
   activeSession,
@@ -50,9 +52,10 @@ export function createSessionAuthentication(options: {
   appUrl: string;
   cookie: ReturnType<typeof createSessionCookie>;
   mail?: MailNotificationAdapter;
+  settings: SettingsReader;
   publishPasswordReset: (sessions: readonly RevocableSession[]) => Promise<void>;
 }) {
-  const { db, authSecret, appUrl, cookie, mail, publishPasswordReset } = options;
+  const { db, authSecret, appUrl, cookie, mail, settings, publishPasswordReset } = options;
 
   async function recordSignInFailure(
     { username, ip, userAgent }: LoginAttempt,
@@ -274,10 +277,15 @@ export function createSessionAuthentication(options: {
         return { userId: user.id, email: user.email, token, expiresAt };
       });
       await recordCommittedAuditDiff({ meta: { accepted: true } });
-      if (issued && mail) sendPasswordResetEmail({ appUrl, mail, preferences, ...issued });
+      if (issued && mail) {
+        void sendPasswordResetEmail({ appUrl, mail, settings, preferences, ...issued }).catch(() =>
+          logger.error({ userId: issued.userId }, "Password reset email delivery failed"),
+        );
+      }
     },
 
     async resetPassword(input: { token: string; newPassword: string }) {
+      await validatePasswordForWrite(settings, input.newPassword, createNewPasswordSchema);
       const tokenHash = hashToken(authSecret, "password-reset", input.token);
       const matchingToken = and(
         eq(resetTokens.tokenHash, tokenHash),
@@ -322,16 +330,17 @@ export function createSessionAuthentication(options: {
 
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 
-function sendPasswordResetEmail(options: {
+async function sendPasswordResetEmail(options: {
   appUrl: string;
   mail: MailNotificationAdapter;
+  settings: SettingsReader;
   userId: string;
   email: string;
   token: string;
   expiresAt: Date;
   preferences: RegionalPreferences;
 }) {
-  const { appUrl, mail, userId, email, token, expiresAt, preferences } = options;
+  const { appUrl, mail, settings, userId, email, token, expiresAt, preferences } = options;
   const t = createApiTranslator(preferences.locale);
   const formattedExpiry = createApiFormatter(preferences).dateTime(expiresAt, {
     dateStyle: "medium",
@@ -340,17 +349,15 @@ function sendPasswordResetEmail(options: {
   const url = new URL("/reset-password", appUrl);
   // Fragments keep the credential out of page requests, proxy logs, and referrer headers.
   url.hash = new URLSearchParams({ token }).toString();
-  void mail
-    .sendMail({
-      to: [email],
-      subject: t("mail.resetSubject"),
-      text: t("mail.resetBody", {
-        url: url.href,
-        expiresAt: formattedExpiry,
-        timezone: preferences.timezone,
-      }),
-      sensitiveContent: true,
-      context: { purpose: "password-reset", userId },
-    })
-    .catch(() => logger.error({ userId }, "Password reset mail transport rejected"));
+  await mail.sendMail({
+    to: [email],
+    subject: t("mail.resetSubject", { siteName: await settings.get(siteNameSetting) }),
+    text: t("mail.resetBody", {
+      url: url.href,
+      expiresAt: formattedExpiry,
+      timezone: preferences.timezone,
+    }),
+    sensitiveContent: true,
+    context: { purpose: "password-reset", userId },
+  });
 }

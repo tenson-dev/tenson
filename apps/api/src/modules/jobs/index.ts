@@ -1,9 +1,8 @@
 import type { Database } from "@workspace/db";
-import type { Locale } from "@workspace/shared/i18n";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool } from "../../lib/bullmq";
-import type { ConfigRuntimeReader } from "../configs/values";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
   createScheduledJobsQueueHandle,
@@ -36,7 +35,6 @@ export interface JobsModule {
    */
   startWorker: (options?: {
     concurrency?: number;
-    locale?: Locale;
     onFinalFailure?: JobFinalFailureCallback;
   }) => ScheduledJobsWorkerHandle;
   close: () => Promise<void>;
@@ -51,7 +49,7 @@ export function createJobsModule(deps: {
   redis: Redis;
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
-  configReader: ConfigRuntimeReader;
+  settings: SettingsReader;
   queueRegistry: QueueRegistry;
   jobHandlerRegistry?: JobHandlerRegistry;
 }): JobsModule {
@@ -79,11 +77,10 @@ export function createJobsModule(deps: {
           registry: jobHandlerRegistry,
           objectStorage: deps.objectStorage,
           fileStorage: deps.fileStorage,
-          configReader: deps.configReader,
           queueName: scheduledJobsQueue.queueName,
           prefix: scheduledJobsQueue.prefix,
           concurrency: options?.concurrency,
-          locale: options?.locale,
+          settings: deps.settings,
           onFinalFailure: options?.onFinalFailure,
         }),
       );

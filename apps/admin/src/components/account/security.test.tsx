@@ -3,11 +3,16 @@ import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
 import zh from "../../i18n/messages/zh-CN";
-import { changePasswordFormSchema, resetPasswordFormSchema } from "../../lib/password-form";
+import {
+  createChangePasswordFormSchema,
+  createResetPasswordFormSchema,
+} from "../../lib/password-form";
 import { LoginDeviceList } from "./login-devices";
 
 describe("账号安全表单", () => {
   it("修改和重置密码都要求两次输入一致", () => {
+    const changePasswordFormSchema = createChangePasswordFormSchema(12);
+    const resetPasswordFormSchema = createResetPasswordFormSchema(12);
     const mismatched = { newPassword: "NewPassword123", confirmPassword: "Different123" };
     expect(resetPasswordFormSchema.safeParse(mismatched).error?.issues).toContainEqual(
       expect.objectContaining({
@@ -23,6 +28,37 @@ describe("账号安全表单", () => {
     expect(result.error?.issues).toContainEqual(
       expect.objectContaining({ path: ["confirmPassword"] }),
     );
+  });
+
+  it("按当前设置校验新密码，历史短密码仍可作为当前密码", () => {
+    const min = 20;
+    const currentPassword = "Old123!";
+    const short = "Valid123!";
+    const nextPassword = "A1".repeat(min / 2);
+    const change = createChangePasswordFormSchema(min);
+    const reset = createResetPasswordFormSchema(min);
+    expect(
+      change.safeParse({
+        currentPassword,
+        revokeOtherSessions: false,
+        newPassword: short,
+        confirmPassword: short,
+      }).error?.issues,
+    ).toContainEqual(expect.objectContaining({ path: ["newPassword"], minimum: min }));
+    expect(
+      reset.safeParse({ newPassword: short, confirmPassword: short }).error?.issues,
+    ).toContainEqual(expect.objectContaining({ path: ["newPassword"], minimum: min }));
+    expect(
+      change.safeParse({
+        currentPassword,
+        revokeOtherSessions: false,
+        newPassword: nextPassword,
+        confirmPassword: nextPassword,
+      }).success,
+    ).toBe(true);
+    expect(
+      reset.safeParse({ newPassword: nextPassword, confirmPassword: nextPassword }).success,
+    ).toBe(true);
   });
 
   it("当前设备没有退出操作，模拟登录期间其他设备也不可退出", () => {

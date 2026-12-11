@@ -56,6 +56,7 @@ export default {
   kwUsers: "ユーザー, 利用者, 利用停止, パスワード再設定",
   kwDictionaries: "辞書, ラベル, 選択肢",
   kwConfigs: "設定, パラメーター, システム設定",
+  kwSettings: "システム設定, サイト名, 既定値",
   kwNotices: "お知らせ, 通知, リッチテキスト",
   kwAudit: "監査, 操作ログ, 変更履歴",
   kwLogin: "ログイン, サインイン, 認証ログ",

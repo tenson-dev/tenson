@@ -1,11 +1,11 @@
 ---
 title: 数据字典与系统参数
-description: Redis 按键缓存、fail-open 自动降级校验、字典单一默认项互斥与内置系统参数保护。
+description: 数据字典、声明式系统设置、参数管理、覆盖值恢复和敏感值脱敏。
 icon: SlidersHorizontal
 status: updated
 ---
 
-本页说明 TanStack Admin 内置的两大基础配置模块：**Dictionary（数据字典）** 与 **System Config（系统参数）**，重点涵盖数据建模、行锁一致性与 Redis fail-open 缓存设计。
+在后台维护 **Dictionary**（数据字典）、按业务分组管理 **System Setting**（系统设置），或在参数管理中维护自定义 **System Config**（系统参数）。
 
 ## 数据字典（Dictionary & Dictionary Item）
 
@@ -45,13 +45,35 @@ import { DictSelect, DictTag } from "@/components/dict-tag";
 />
 ```
 
+## 系统设置（System Setting）
+
+在「系统设置」（`/system/settings`）按业务分组查看和修改受管设置。查看需要 `system:setting:read`，保存与恢复默认需要 `system:setting:update`。可单独授予这两个权限。
+
+| 分组     | 设置及生效范围                                                                                                                |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 基础设置 | 站点名称用于认证页、后台导航、浏览器标题和密码重置邮件主题。全局默认 **Locale** 与 **Time Zone** 用于地区偏好解析和后台告警。 |
+| 安全策略 | 密码最小长度即时用于创建 **User**、批量导入、管理员重置、个人改密和找回密码。已有密码仍可用于登录。                           |
+| 数据留存 | 导出文件和三类日志的留存期。清理时优先使用任务载荷中的显式天数。日志填 0 表示永久保留。                                       |
+
+默认值由代码注册表提供。初始化播种时各项显示「默认」，保存覆盖值时才在 `sys_configs` 写入对应行（Override-on-Write）。单项恢复或确认恢复整组会删除相应行，重新使用注册表默认值。重跑播种会保留已保存的覆盖值，已恢复的设置继续使用代码默认值。
+
+- **保存与修复**。保存只提交本组已编辑的字段。后端校验通过后在一个事务内保存，记录一条差异 **Audit Log**，并在提交后使缓存失效。存在非法覆盖值时，该项显示「配置异常」（`invalid`），其当前值返回 `null`。可另存同组有效改动、为异常项保存合规值，或恢复默认。
+- **敏感值**。来自注册表标记或共享敏感键名规则的敏感设置，管理端只显示是否已配置。输入新值可替换，留空可保持当前值。管理接口、异常值诊断、写入结果、成功或失败的 **Audit Log** 和缓存预览均执行脱敏。
+- **管理接口**。`GET /api/settings` 按分组返回值、来源与覆盖状态。使用 `PATCH /api/settings/{group}` 发送部分字段，例如 `{"sys.name":"团队门户"}`。向 `POST /api/settings/{group}/reset` 提交 `{"keys":["sys.name"]}` 恢复单项，提交空对象则恢复整个分组。
+- **公开投影**。`GET /api/public/settings` 允许未登录访问，按注册表投影显式声明为公开的设置。Admin 在 SSR 中读取此接口，保存或恢复后重新载入设置，使当前页面的站点名称和浏览器标题同步更新。
+
+### 新增业务设置
+
+1. 在 `packages/shared/src/settings/` 用 `defineSetting` 声明唯一键名、分组、值类型、Zod 校验和代码默认值。选择 `string`、`integer`、`boolean` 或 `enum`，枚举补充选项，时区可选用 `widget: "timezone"`。声明 `name`、`labelKey` 和 `descriptionKey`，并在共享目录补齐三语文案。
+2. 将声明加入已有分组，或用 `defineSettingGroup` 建立分组并加入 `settings/index.ts` 的 `defineSettingsRegistry`。内部设置使用 `visibility: "internal"`，需要匿名读取的设置显式使用 `visibility: "public"` 并声明唯一 `publicName`。敏感设置声明 `sensitive: true` 并使用内部可见性。注册表同时检查敏感键名、默认值及键名重复。
+3. 在后端业务入口使用运行时注入的 `SettingsReader` 读取声明。缓存读取用 `settings.get(definition)` 获取类型化值，或用 `settings.resolve(definition)` 同时获取来源。采用 `strict-db` 时使用 `resolve` 判断 `invalid`，再处理有效值。注册表驱动管理接口和分组表单。公开投影发生变化时执行 `pnpm openapi:sync` 和 `pnpm openapi:check`。
+
+`cached-fallback` 按键读 Redis。缓存不可用时读取 PostgreSQL，配置行缺失或值非法时读取注册表默认值。缓存失效更新代际，防止并发读取回填提交前的值。`strict-db` 直接读取 PostgreSQL，区分 `default`、`config` 和 `invalid`。导出留存使用缓存读取，三类[日志留存设置](/docs/audit-and-crypto#日志留存自动清理)使用严格读取。日志清理发现非法值时跳过对应日志表并记录任务失败。
+
 ## 系统参数（System Config）
 
-**System Config** 用于在运行期安全调节全局行为而无需重新部署（后台入口：`/system/configs`）：
+在「系统参数」（`/system/configs`）管理自定义文本键值。持有相应权限的管理员可通过 `GET /api/configs/by-key/{key}` 按键读取参数，敏感值返回脱敏标记。已落库的受管设置显示「受系统设置托管」。持有设置查看权限的管理员可通过行内链接打开对应分组。
 
-- **内置参数与种子初始化**涵盖 `sys.name`、`sys.user.initPasswordMinLength`、`sys.export.retentionDays` 和三项[日志留存参数](/docs/audit-and-crypto#日志留存自动清理)。重复执行 `seedRbacCore` 会保留管理员修改。
-- **内置保护守卫**：内置参数（`is_builtin = true`）在 `FOR UPDATE` 行锁事务内禁止删除、禁止修改 `configKey`、禁止取消内置标识（违反返回 `409 Conflict`），界面同步锁定对应字段并禁用删除按钮。
-- **读取方式**
-  - 按 `config:key:{key}` 缓存参数值（`GET /api/configs/by-key/{key}`），更新、删除或自定义参数更名时在事务提交后精准失效旧键与新键，并支持受 `system:config:update` 保护的手动 `SCAN` + `UNLINK` 刷新缓存。
-  - 导出清理使用 `ConfigRuntimeReader.getInt`。Redis 缓存不可用时从 PostgreSQL 读取，缺少有效参数时使用调用方指定的默认值。
-  - 日志清理使用 `ConfigRuntimeReader.getStrictInt` 直查 PostgreSQL，以识别绕过接口的配置修改。返回 `missing` 表示配置行缺失，`invalid` 表示现有值不合法，`config` 表示现有值有效。清理任务仅在缺失时使用默认值，发现非法配置时跳过对应日志表并记录任务失败。
+对受管键写入时，服务端按设置注册表校验配置值。创建受管键时会标为内置。受管键及其内置标记锁定，删除受管键或把自定义键改名为任何已注册键都会返回 `409 Conflict`，包括尚无覆盖行的键。受管项可在「系统设置」恢复默认。
+
+运行时参数缓存使用 `config:key:{key}`。保存、删除或自定义键更名后会失效相应缓存。管理员也可通过 `POST /api/configs/refresh-cache` 手动刷新，此接口需要 `system:config:update`。

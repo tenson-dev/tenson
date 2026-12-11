@@ -3,30 +3,23 @@ import {
   JOB_LOG_STATUSES,
   LOG_CLEANUP_BATCH_SIZE,
   LOG_CLEANUP_MAX_DELETE_PER_TABLE,
-  LOG_RETENTION_CONFIGS,
-  LOG_RETENTION_DAYS_RANGE,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
+import { logRetentionDaysSettings } from "@workspace/shared/settings";
 import { and, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 
 import { truncateText } from "../../lib/async-utils";
 import { createApiTranslator } from "../../lib/i18n";
-import type { ConfigRuntimeReader } from "../configs/values";
+import type { SettingsReader } from "../settings/reader";
 
 const MS_PER_DAY = 86_400_000;
-const retentionDaysSchema = z
-  .number()
-  .int()
-  .min(LOG_RETENTION_DAYS_RANGE.min)
-  .max(LOG_RETENTION_DAYS_RANGE.max)
-  .optional();
 
 export const cleanupExpiredLogsPayloadSchema = z.strictObject({
   dryRun: z.boolean().default(false),
-  auditRetentionDays: retentionDaysSchema,
-  loginRetentionDays: retentionDaysSchema,
-  jobRetentionDays: retentionDaysSchema,
+  auditRetentionDays: logRetentionDaysSettings.audit.schema.optional(),
+  loginRetentionDays: logRetentionDaysSettings.login.schema.optional(),
+  jobRetentionDays: logRetentionDaysSettings.job.schema.optional(),
   batchSize: z
     .number()
     .int()
@@ -46,35 +39,35 @@ const LOG_TABLES = [
     label: "jobLogs.logCleanup.audit",
     table: schema.sysAuditLogs,
     timestamp: schema.sysAuditLogs.createdAt,
-    config: LOG_RETENTION_CONFIGS.audit,
+    setting: logRetentionDaysSettings.audit,
     override: "auditRetentionDays",
   },
   {
     label: "jobLogs.logCleanup.login",
     table: schema.sysLoginLogs,
     timestamp: schema.sysLoginLogs.createdAt,
-    config: LOG_RETENTION_CONFIGS.login,
+    setting: logRetentionDaysSettings.login,
     override: "loginRetentionDays",
   },
   {
     label: "jobLogs.logCleanup.job",
     table: schema.sysJobLogs,
     timestamp: schema.sysJobLogs.startedAt,
-    config: LOG_RETENTION_CONFIGS.job,
+    setting: logRetentionDaysSettings.job,
     override: "jobRetentionDays",
   },
 ] as const;
 
 export async function executeExpiredLogsCleanup({
   db,
-  configReader,
+  settings,
   locale,
   payload,
   signal,
   registerTimeoutSummary,
 }: {
   db: Database;
-  configReader: ConfigRuntimeReader;
+  settings: SettingsReader;
   locale: Locale;
   payload: z.output<typeof cleanupExpiredLogsPayloadSchema>;
   signal: AbortSignal;
@@ -114,13 +107,17 @@ export async function executeExpiredLogsCleanup({
   for (const progress of tables) {
     signal.throwIfAborted();
     progress.outcome = t("jobLogs.logCleanup.processing");
-    const { table, timestamp, config, override } = progress;
+    const { table, timestamp, setting, override } = progress;
     try {
-      const retention = await configReader.getLogRetention(config.key, payload[override]);
+      const overrideDays = payload[override];
+      const retention =
+        overrideDays === undefined
+          ? await settings.resolve(setting)
+          : { value: overrideDays, source: "payload" as const };
       signal.throwIfAborted();
       if (retention.source === "invalid") {
         failed = true;
-        progress.policy = t("jobLogs.logCleanup.invalidRetention", { key: config.key });
+        progress.policy = t("jobLogs.logCleanup.invalidRetention", { key: setting.key });
         progress.outcome = t("jobLogs.logCleanup.skipped");
         continue;
       }

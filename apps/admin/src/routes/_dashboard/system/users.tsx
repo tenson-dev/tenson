@@ -29,7 +29,7 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -71,12 +71,13 @@ export const Route = createFileRoute("/_dashboard/system/users")({
   validateSearch: usersTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_USER_LIST),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("system.users.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "system.users.title") }],
   }),
   component: UsersPage,
 });
 
 function UsersPage() {
+  const { publicSettings } = Route.useRouteContext();
   const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
@@ -384,6 +385,7 @@ function UsersPage() {
         deptTreeOptions={deptTreeOptions}
         onOpenChange={setCreateOpen}
         open={createOpen}
+        passwordMinLength={publicSettings.passwordMinLength}
       />
 
       <UserImportDialog onOpenChange={setImportOpen} open={importOpen} />
@@ -395,7 +397,11 @@ function UsersPage() {
         target={editTarget}
       />
 
-      <ResetPasswordDialog onClose={() => setResetTarget(null)} target={resetTarget} />
+      <ResetPasswordDialog
+        onClose={() => setResetTarget(null)}
+        passwordMinLength={publicSettings.passwordMinLength}
+        target={resetTarget}
+      />
 
       <RevealPhoneDialog onClose={() => setRevealPhoneTarget(null)} target={revealPhoneTarget} />
 

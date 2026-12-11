@@ -17,7 +17,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness({ migrate: false });
+    harness = await createApiTestHarness();
   });
 
   afterAll(async () => {

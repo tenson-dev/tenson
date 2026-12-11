@@ -59,8 +59,12 @@ A single selectable value and display label belonging to a **Dictionary**.
 _Avoid_: Dict entry, option, code value
 
 **System Config**:
-A globally managed runtime key-value setting controllable by authorized **Users** without redeploying the application.
+A globally managed runtime key-value entry controllable by authorized **Users** without redeploying the application.
 _Avoid_: Env var, parameter, preference
+
+**System Setting**:
+A typed, grouped, code-declared application option backed by a **System Config** with defined validation, default value, exposure scope, and runtime consumers.
+_Avoid_: Site option, global preference, feature flag
 
 **Notice**:
 An internal announcement or notification published to back-office **Users**.

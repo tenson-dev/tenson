@@ -17,6 +17,11 @@ import {
   readTimeZoneCookie,
   SUPPORTED_LOCALES,
 } from "@workspace/shared/i18n";
+import {
+  type PublicSettings,
+  publicSettingsDefaults,
+  publicSettingsSchema,
+} from "@workspace/shared/settings";
 import { z } from "zod";
 
 import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
@@ -118,9 +123,13 @@ function buildForwardedHeaders(
   const { localeCookie, timezoneCookie } = readPreferenceCookies(cookie);
   const browserLanguage = readHeader("accept-language");
   const explicitTimezone = readHeader("x-timezone");
+  const cookieTimezone = readTimeZoneCookie(timezoneCookie);
+  // Forward device observations as Cookie values so a saved fixed Time Zone can take priority.
   const timezone = isTimeZone(explicitTimezone)
     ? explicitTimezone
-    : readTimeZoneCookie(timezoneCookie)?.timezone;
+    : cookieTimezone?.followsBrowser
+      ? undefined
+      : cookieTimezone?.timezone;
   if (isLocale(localeCookie)) headers.set("accept-language", localeCookie);
   // Separate the browser's negotiation from an explicit Locale so the API can prefer the User's saved Locale.
   if (browserLanguage) headers.set("x-browser-accept-language", browserLanguage);
@@ -167,7 +176,7 @@ export function evaluatePermissionGuard(
 
 export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
   async function request<T>(
-    path: "/api/me" | "/api/authz/me" | "/api/auth-config",
+    path: "/api/me" | "/api/authz/me" | "/api/auth-config" | "/api/public/settings",
     schema: z.ZodType<T>,
     requiresSession: boolean,
   ): Promise<AuthRequestResult<T>> {
@@ -196,9 +205,11 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
     let response: Response;
     let payload: string | undefined;
     try {
+      const isPublicSettings = path === "/api/public/settings";
       ({ response, data: payload } = await client.GET(path, {
         parseAs: "text",
-        signal: ssr ? AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS) : undefined,
+        signal: ssr || isPublicSettings ? AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS) : undefined,
+        cache: isPublicSettings ? "no-store" : undefined,
       }));
     } catch {
       return { status: "error", reason: "network" };
@@ -223,6 +234,10 @@ export function createAdminAuthBootstrap(adapters: AuthBootstrapAdapters) {
     async getAuthConfig(): Promise<AuthConfig> {
       const config = await request("/api/auth-config", authConfigSchema, false);
       return config.status === "ok" ? config.data : DEFAULT_AUTH_CONFIG;
+    },
+    async getPublicSettings(): Promise<PublicSettings> {
+      const settings = await request("/api/public/settings", publicSettingsSchema, false);
+      return settings.status === "ok" ? settings.data : publicSettingsDefaults;
     },
   };
 }

@@ -1,5 +1,9 @@
 import type { ApiComponents } from "@workspace/api-client";
-import { validationMessage } from "@workspace/shared";
+import {
+  createAdminResetPasswordSchema,
+  createInitialPasswordSchema,
+  validationMessage,
+} from "@workspace/shared";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -23,32 +27,33 @@ import { QueryErrorAlert } from "../query-error-alert";
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleItem"];
 
-const createUserSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(3, validationMessage("validation.loginUsernameMin"))
-    .max(30, validationMessage("validation.loginUsernameMax"))
-    .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.namePrompt"))
-    .max(100, validationMessage("validation.displayNameMax")),
-  email: z
-    .string()
-    .trim()
-    .pipe(z.email(validationMessage("validation.emailPrompt"))),
-  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
-  password: z.string().min(8, validationMessage("validation.passwordInitialMin")),
-  deptId: z
-    .number()
-    .int()
-    .positive()
-    .nullable()
-    .refine((value) => value !== null, validationMessage("validation.userDepartmentRequired")),
-  roleIds: z.array(z.number()),
-});
+const createUserSchema = (min: number) =>
+  z.object({
+    username: z
+      .string()
+      .trim()
+      .min(3, validationMessage("validation.loginUsernameMin"))
+      .max(30, validationMessage("validation.loginUsernameMax"))
+      .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
+    name: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.namePrompt"))
+      .max(100, validationMessage("validation.displayNameMax")),
+    email: z
+      .string()
+      .trim()
+      .pipe(z.email(validationMessage("validation.emailPrompt"))),
+    phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
+    password: createInitialPasswordSchema(min),
+    deptId: z
+      .number()
+      .int()
+      .positive()
+      .nullable()
+      .refine((value) => value !== null, validationMessage("validation.userDepartmentRequired")),
+    roleIds: z.array(z.number()),
+  });
 
 const editUserSchema = z.object({
   name: z
@@ -71,13 +76,10 @@ const editUserSchema = z.object({
   roleIds: z.array(z.number()),
 });
 
-const resetPasswordSchema = z.object({
-  newPassword: z.string().min(8, validationMessage("validation.passwordNewMin")),
-});
-
 export interface CreateUserDialogProps {
   open: boolean;
   defaultDeptId: number | null;
+  passwordMinLength: number;
   deptTreeOptions: readonly DeptTreeNode[];
   assignableRoles: readonly AssignableRole[];
   onOpenChange: (open: boolean) => void;
@@ -91,6 +93,7 @@ export function CreateUserDialog(props: CreateUserDialogProps) {
 function CreateUserDialogBody({
   open,
   defaultDeptId,
+  passwordMinLength,
   deptTreeOptions,
   assignableRoles,
   onOpenChange,
@@ -108,7 +111,7 @@ function CreateUserDialogBody({
       deptId: defaultDeptId,
       roleIds: [] as number[],
     },
-    ...formValidation(createUserSchema),
+    ...formValidation(createUserSchema(passwordMinLength)),
     onSubmit: async ({ value }) => {
       if (value.deptId === null) return;
       const deptId = value.deptId;
@@ -190,7 +193,7 @@ function CreateUserDialogBody({
             {(field) => (
               <field.Password
                 id="user-create-password"
-                label={tSystem("users.initialPassword")}
+                label={tSystem("users.initialPassword", { min: passwordMinLength })}
                 required
               />
             )}
@@ -414,17 +417,20 @@ function EditUserDialogBody({
 
 export interface ResetPasswordDialogProps {
   target: UserItem | null;
+  passwordMinLength: number;
   onClose: () => void;
 }
 
 export function ResetPasswordDialog(props: ResetPasswordDialogProps) {
   if (!props.target) return null;
-  return (
-    <ResetPasswordDialogBody key={props.target.id} onClose={props.onClose} target={props.target} />
-  );
+  return <ResetPasswordDialogBody {...props} key={props.target.id} target={props.target} />;
 }
 
-function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClose: () => void }) {
+function ResetPasswordDialogBody({
+  target,
+  onClose,
+  passwordMinLength,
+}: Omit<ResetPasswordDialogProps, "target"> & { target: UserItem }) {
   const tSystem = useTranslations("system");
   const action = useDialogFormAction(onClose);
 
@@ -432,7 +438,7 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
     defaultValues: {
       newPassword: "",
     },
-    ...formValidation(resetPasswordSchema),
+    ...formValidation(z.object({ newPassword: createAdminResetPasswordSchema(passwordMinLength) })),
     onSubmit: async ({ value }) => {
       await action.run(
         (api) =>
@@ -464,7 +470,7 @@ function ResetPasswordDialogBody({ target, onClose }: { target: UserItem; onClos
           {(field) => (
             <field.Password
               id="user-reset-password"
-              label={tSystem("users.newPassword")}
+              label={tSystem("users.newPassword", { min: passwordMinLength })}
               required
             />
           )}

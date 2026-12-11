@@ -53,8 +53,7 @@
     },
     "dev": {
       "cache": false,
-      "persistent": true,
-      "passThroughEnv": ["APP_DEFAULT_LOCALE", "APP_DEFAULT_TIMEZONE"]
+      "persistent": true
     },
     "db:migrate": {
       "cache": false

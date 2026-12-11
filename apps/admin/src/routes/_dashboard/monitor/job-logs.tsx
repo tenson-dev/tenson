@@ -38,7 +38,7 @@ import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
@@ -73,7 +73,7 @@ export const Route = createFileRoute("/_dashboard/monitor/job-logs")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LOG_LIST),
   component: JobLogsPage,
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("operations.jobLogs") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "operations.jobLogs") }],
   }),
 });
 

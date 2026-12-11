@@ -1,12 +1,4 @@
-import { isTimeZone, SUPPORTED_TIME_ZONES } from "@workspace/shared/i18n";
 import { Button } from "@workspace/ui/components/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@workspace/ui/components/combobox";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -14,9 +6,9 @@ import { ADMIN_LOCALE_OPTIONS } from "../../i18n/messages";
 import { browserTimeZone } from "../../i18n/preferences";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useAdminForm } from "../admin-form";
+import { TimeZoneCombobox } from "../time-zone-combobox";
 
 const LOCALE_ITEMS = ADMIN_LOCALE_OPTIONS.map((option) => ({ ...option }));
-const TIME_ZONE_ITEMS = SUPPORTED_TIME_ZONES.map((value) => ({ value, label: value }));
 
 function formatTimeZoneDetail(locale: string, timeZone: string, timestamp: number) {
   const timeZonePart = (language: string, timeZoneName: "longGeneric" | "longOffset") => {
@@ -34,7 +26,6 @@ function formatTimeZoneDetail(locale: string, timeZone: string, timestamp: numbe
 
 export function PreferencesPanel() {
   const t = useTranslations("preferences");
-  const [timezoneQuery, setTimezoneQuery] = useState<string | null>(null);
   const [browserTime, setBrowserTime] = useState<{ timezone: string; timestamp: number }>();
   const { locale, timezone, timezonePreference, defaultTimezone, pending, savePreferences } =
     useAdminPreferences();
@@ -65,12 +56,6 @@ export function PreferencesPanel() {
       if (await savePreferences(value, true)) formApi.reset();
     },
   });
-  const timezoneItems = [
-    ...TIME_ZONE_ITEMS,
-    ...(timezonePreference && !SUPPORTED_TIME_ZONES.includes(timezonePreference)
-      ? [{ value: timezonePreference, label: timezonePreference }]
-      : []),
-  ];
 
   return (
     <form.AppForm>
@@ -104,7 +89,6 @@ export function PreferencesPanel() {
                       className="h-auto p-0"
                       disabled={pending}
                       onClick={() => {
-                        setTimezoneQuery(null);
                         field.handleChange(timezonePreference === null ? undefined : null);
                       }}
                       size="sm"
@@ -117,43 +101,16 @@ export function PreferencesPanel() {
                 }
               >
                 {(attrs) => (
-                  <Combobox<string>
-                    allowCustomValue
+                  <TimeZoneCombobox
+                    {...attrs}
+                    className="w-full [&_input]:placeholder:text-foreground"
                     disabled={pending}
-                    items={timezoneItems}
+                    onValueChange={(value) =>
+                      field.handleChange(value === timezonePreference ? undefined : value)
+                    }
+                    placeholder={selectedTimezone === null ? automaticTimezoneLabel : undefined}
                     value={selectedTimezone}
-                    query={timezoneQuery ?? selectedTimezone ?? ""}
-                    onQueryChange={(query, { reason }) => {
-                      setTimezoneQuery(reason === "input-change" ? query : null);
-                    }}
-                    onOpenChange={(open) => {
-                      if (!open) setTimezoneQuery(null);
-                    }}
-                    onValueChange={(value, details) => {
-                      const candidate = value?.trim();
-                      if (!isTimeZone(candidate)) {
-                        details.cancel();
-                        return;
-                      }
-                      field.handleChange(candidate === timezonePreference ? undefined : candidate);
-                    }}
-                  >
-                    <ComboboxInput
-                      {...attrs}
-                      className="w-full [&_input]:placeholder:text-foreground"
-                      disabled={pending}
-                      placeholder={selectedTimezone === null ? automaticTimezoneLabel : undefined}
-                    />
-                    <ComboboxContent anchor='[data-slot="input-group"]:has(> #preferences-timezone)'>
-                      <ComboboxList>
-                        {(item: { value: string; label: string }) => (
-                          <ComboboxItem key={item.value} value={item.value}>
-                            {item.label}
-                          </ComboboxItem>
-                        )}
-                      </ComboboxList>
-                    </ComboboxContent>
-                  </Combobox>
+                  />
                 )}
               </field.Control>
             );

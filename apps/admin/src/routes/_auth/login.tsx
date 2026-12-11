@@ -9,7 +9,7 @@ import { z } from "zod";
 import { formValidation, useAdminForm } from "../../components/admin-form";
 import { AuthPageHeading } from "../../components/auth-page-heading";
 import { TurnstileWidget } from "../../components/turnstile-widget";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { apiFetchClient } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
 import { adminAuth } from "../../lib/auth-bootstrap";
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/_auth/login")({
     return adminAuth.getAuthConfig();
   },
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("auth.loginTitle") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "auth.loginTitle") }],
   }),
   component: LoginPage,
 });

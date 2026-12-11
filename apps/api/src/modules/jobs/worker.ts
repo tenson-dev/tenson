@@ -5,7 +5,7 @@ import {
   type JobTriggerType,
   redactSensitiveText,
 } from "@workspace/shared";
-import { DEFAULT_LOCALE, type Locale } from "@workspace/shared/i18n";
+import { defaultLocaleSetting } from "@workspace/shared/settings";
 import { UnrecoverableError, Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -21,7 +21,7 @@ import {
 import { extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
-import type { ConfigRuntimeReader } from "../configs/values";
+import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
 import type { JobHandlerRegistry } from "./registry";
@@ -55,11 +55,10 @@ export interface CreateScheduledJobsWorkerOptions {
   registry: JobHandlerRegistry;
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
-  configReader: ConfigRuntimeReader;
+  settings: SettingsReader;
   queueName?: string;
   prefix?: string;
   concurrency?: number;
-  locale?: Locale;
   onFinalFailure?: JobFinalFailureCallback;
 }
 
@@ -72,16 +71,7 @@ export type ScheduledJobsWorkerHandle = ManagedWorkerHandle<ScheduledJobQueuePay
 export function createScheduledJobsWorker(
   options: CreateScheduledJobsWorkerOptions,
 ): ScheduledJobsWorkerHandle {
-  const {
-    configReader,
-    db,
-    fileStorage,
-    locale: defaultLocale = DEFAULT_LOCALE,
-    objectStorage,
-    onFinalFailure,
-    redis,
-    registry,
-  } = options;
+  const { db, fileStorage, objectStorage, onFinalFailure, redis, registry, settings } = options;
   const queueName = options.queueName ?? QUEUE_NAMES.SCHEDULED_JOBS;
   const prefix = options.prefix ?? BULLMQ_KEY_PREFIX;
   const concurrency = Math.max(1, options.concurrency ?? 4);
@@ -91,9 +81,6 @@ export function createScheduledJobsWorker(
     async (bullJob) => {
       const { jobId, jobName, jobGroup, handlerKey, payload, triggerType, timeoutMs } =
         bullJob.data;
-      // Manual runs carry the effective request Locale. Scheduled runs use the deployment default.
-      const locale = bullJob.data.locale ?? defaultLocale;
-      const t = createApiTranslator(locale);
       const startedAt = new Date();
       const attemptNumber = bullJob.attemptsMade + 1;
       const maxAttempts = Math.max(1, bullJob.opts.attempts ?? 1);
@@ -120,6 +107,10 @@ export function createScheduledJobsWorker(
       }
 
       try {
+        // A manual run keeps the Locale captured at enqueue time. An automatic run sees the
+        // current System Setting, including any edits made since the Worker started.
+        const locale = bullJob.data.locale ?? (await settings.get(defaultLocaleSetting));
+        const t = createApiTranslator(locale);
         const handler = registry.get(handlerKey);
         if (!handler) {
           throw new UnrecoverableError(`未注册的白名单处理器标识：${handlerKey}`);
@@ -151,7 +142,7 @@ export function createScheduledJobsWorker(
               redis,
               objectStorage,
               fileStorage,
-              configReader,
+              settings,
               registerTimeoutSummary(formatProgress) {
                 formatTimeoutSummary = formatProgress;
               },

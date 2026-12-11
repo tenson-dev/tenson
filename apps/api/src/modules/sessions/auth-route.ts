@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { validationMessage } from "@workspace/shared";
-import { ERROR_CODES, newPasswordSchema } from "@workspace/shared";
+import { ERROR_CODES, newPasswordInputSchema } from "@workspace/shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
@@ -137,7 +137,7 @@ const resetPasswordRoute = createRoute({
     body: requiredJsonBody(
       z.strictObject({
         token: z.string().min(1, validationMessage("validation.resetLinkInvalid")).max(256),
-        newPassword: newPasswordSchema,
+        newPassword: newPasswordInputSchema,
       }),
     ),
   },

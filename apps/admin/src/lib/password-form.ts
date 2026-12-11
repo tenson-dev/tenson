@@ -1,5 +1,8 @@
-import { validationMessage } from "@workspace/shared";
-import { changePasswordSchema, newPasswordSchema } from "@workspace/shared";
+import {
+  changePasswordSchema,
+  createNewPasswordSchema,
+  validationMessage,
+} from "@workspace/shared";
 import { z } from "zod";
 
 const confirmationField = z.string().min(1, validationMessage("validation.passwordRepeat"));
@@ -15,10 +18,18 @@ const mismatch = {
   message: validationMessage("validation.passwordMismatch"),
 };
 
-export const changePasswordFormSchema = changePasswordSchema
-  .safeExtend({ confirmPassword: confirmationField, revokeOtherSessions: z.boolean() })
-  .refine(passwordsMatch, mismatch);
+export function createChangePasswordFormSchema(min: number) {
+  return changePasswordSchema
+    .safeExtend({
+      newPassword: createNewPasswordSchema(min),
+      confirmPassword: confirmationField,
+      revokeOtherSessions: z.boolean(),
+    })
+    .refine(passwordsMatch, mismatch);
+}
 
-export const resetPasswordFormSchema = z
-  .object({ newPassword: newPasswordSchema, confirmPassword: confirmationField })
-  .refine(passwordsMatch, mismatch);
+export function createResetPasswordFormSchema(min: number) {
+  return z
+    .object({ newPassword: createNewPasswordSchema(min), confirmPassword: confirmationField })
+    .refine(passwordsMatch, mismatch);
+}

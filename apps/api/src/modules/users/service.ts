@@ -9,7 +9,11 @@ import {
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "@workspace/db";
-import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
+import {
+  type AuthzSnapshot,
+  createInitialPasswordSchema,
+  SESSION_REVOKE_REASONS,
+} from "@workspace/shared";
 import { eq, inArray, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
@@ -23,7 +27,9 @@ import {
   verifyTargetUserGovernable,
 } from "../authz/service";
 import { prepareUserInsert } from "../sessions/credentials";
+import { validatePasswordForWrite } from "../sessions/password-policy";
 import type { SessionGovernanceService } from "../sessions/service";
+import type { SettingsReader } from "../settings/reader";
 import { createUserQueryRepo, type ListUsersInput, type UserFilterInput } from "./query";
 import type { UserItemDto } from "./schema";
 
@@ -75,6 +81,7 @@ export function createUserService(
   authzService: AuthzService,
   sessionGovernance: SessionGovernanceService,
   fieldCryptoKeyRing: FieldCryptoKeyRing,
+  settings: SettingsReader,
 ) {
   const userQuery = createUserQueryRepo(db, fieldCryptoKeyRing);
   const { phoneField, toUserDto } = userQuery;
@@ -169,6 +176,7 @@ export function createUserService(
     },
 
     async create(input: CreateUserInput, actor: AuthzSnapshot): Promise<UserItemDto> {
+      await validatePasswordForWrite(settings, input.password, createInitialPasswordSchema);
       const normalizedUsername = input.username.trim().toLowerCase();
       const normalizedEmail = input.email.trim().toLowerCase();
       const sealedPhone = phoneField.seal(input.phone);

@@ -92,8 +92,11 @@ export default {
   dictionaryNotEmpty: "Delete all items in this dictionary before deleting the dictionary.",
   dictionaryValueExists: "The value {value} already exists in this dictionary.",
   dictionaryItemNotFound: "Dictionary item not found.",
-  configIntegerRange: "System Config {key} must be an integer between {min} and {max}.",
   configKeyNotFound: "System Config {key} was not found.",
+  settingsGroupNotFound: "System Setting group not found",
+  configSensitiveRenameRequiresValue:
+    "Enter a new value when renaming a sensitive System Config to a non-sensitive key",
+  managedConfigInvalidValue: "Invalid value for setting {key}",
   configKeyExists: "The System Config key {key} already exists.",
   configNotFound: "System Config not found.",
   builtinConfigKeyLocked: "A built-in System Config key cannot be changed.",

@@ -26,14 +26,14 @@
 - 使用 `getRequestPreferences(c)` 读取有效 **Locale** 与 **Time Zone**，并通过 `createApiTranslator` / `createApiFormatter` 在当前请求或任务中生成文案。服务端词条置于 `src/i18n/messages/<Locale>/`，三个语种同步注册。
 - `DomainError` 使用结构化词条键与参数，静态 Zod Schema 使用 `validationMessage` 标注业务校验。由统一错误处理器与 OpenAPI `defaultHook` 根据有效 **Locale** 翻译，保持粗粒度 `ErrorCode`。
 - **Entity Translation** 统一经 `modules/translations/service.ts` 操作。在实体写入或删除的同一事务中更新译文，提交后再失效字典缓存。按编码缓存全部语种，响应中再按请求语种投影。
-- 同步 Excel 使用请求偏好，异步 **Export Job** 入队时固化偏好，手动 **Scheduled Job** 入队时保存请求的 **Locale**。无请求上下文的任务告警使用部署默认 `APP_DEFAULT_LOCALE` 和 `APP_DEFAULT_TIMEZONE`，**Scheduled Job** 的 Cron 调度固定为 UTC。
+- 同步 Excel 使用请求偏好，异步 **Export Job** 入队时固化偏好，手动 **Scheduled Job** 入队时保存请求的 **Locale**。无请求上下文的任务和告警通过 `SettingsReader` 读取全局默认 **Locale** 与 **Time Zone**，**Scheduled Job** 的 Cron 调度固定为 UTC。
 
 ## Redis 命名空间与提交后失效
 
 - **命名空间注册与 fail-open 缓存**：新增 Redis 键前缀必须先注册到 `src/lib/redis-namespaces.ts`（`REDIS_KEY_PREFIXES` 与 `REDIS_NAMESPACES`），确保缓存监控脱敏、不透明句柄（`requireOpaqueHandle`）与前缀清理策略统一受控；业务 JSON 缓存（含运行时配置读取）统一经 `createRedisJsonCache.getOrLoad`（`src/lib/redis.ts`）读写，保证 Redis 故障自动 fail-open 降级（与 fail-closed 的 AuthZ/Data Scope 区分）。
 - **提交后失效（post-commit）**：凡影响 **Authorization Snapshot** 的数据库写操作（角色、权限、部门、用户调岗/赋权）必须包裹在 `authzService.withTransaction(async (tx, invalidate) => ...)` 中，通过 `invalidate` 登记受影响的 **User**。按 **Role** 或 **Department** 子树登记时，在事务内等待 `invalidate.role(...)` / `invalidate.deptSubtree(...)` 采集仍存在的绑定与路径。级联删除前采集受影响的 **User**，事务提交后先持久化 **Audit Log** Diff，再失效 Redis。组织树咨询锁由 **Department** 模块在自己的事务内获取。
 
-- **留存 System Config**：`modules/configs/values.ts` 定义留存键、范围、默认值和读取策略。管理写入和后台任务共用该规格，日志清理从 PostgreSQL 读取严格十进制配置，**Export Job** 使用统一的 Redis 缓存实现。
+- **留存 System Setting** 的留存范围、默认值和读取策略由 `@workspace/shared/settings` 的 `retention` 分组定义。日志清理使用 `SettingsReader.resolve` 直查 PostgreSQL 识别非法覆盖值，**Export Job** 复用带代际守卫的 Redis 读取。清理任务显式提供的留存天数优先于系统设置，日志保留天数为 0 时永久保留。
 
 ## 完成标准
 

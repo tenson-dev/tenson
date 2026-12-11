@@ -29,5 +29,44 @@ export default {
     deleted: "您的用户已被管理员删除，当前会话已强制下线",
     operatorRevoked: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
   },
+  settings: {
+    groups: { general: "基础设置", security: "安全策略", retention: "数据留存" },
+    fields: {
+      exportRetentionDays: {
+        label: "导出文件保留天数",
+        description: "异步导出文件在对象存储中的保留天数。请输入 1 至 365 之间的整数。",
+      },
+      auditRetentionDays: {
+        label: "操作审计日志保留天数",
+        description: "请输入 0 至 3650 之间的整数。0 表示永久保留操作审计日志。",
+      },
+      loginRetentionDays: {
+        label: "登录日志保留天数",
+        description: "请输入 0 至 3650 之间的整数。0 表示永久保留登录日志。",
+      },
+      jobRetentionDays: {
+        label: "任务日志保留天数",
+        description: "请输入 0 至 3650 之间的整数。0 表示永久保留任务日志。",
+      },
+      passwordMinLength: {
+        label: "用户密码最小长度",
+        description:
+          "设置创建用户、重置密码、Excel 导入、修改密码和找回密码所需的最少字符数。请输入 8 至 64 之间的整数。",
+      },
+      defaultLocale: {
+        label: "全局默认语言",
+        description: "当个人偏好和浏览器语言均未匹配时使用。后台任务告警也使用此语言。",
+        options: { "zh-CN": "简体中文", "en-US": "英语（美国）", "ja-JP": "日语" },
+      },
+      defaultTimezone: {
+        label: "全局默认时区",
+        description: "用于尚无时区偏好的首屏，以及后台任务告警中显示的时间。可搜索 IANA 时区名称。",
+      },
+      siteName: {
+        label: "站点名称",
+        description: "在登录页面、后台导航、浏览器标题及密码重置邮件中显示，长度为 1–60 个字符。",
+      },
+    },
+  },
   validation,
 };

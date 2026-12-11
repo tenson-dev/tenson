@@ -1,5 +1,4 @@
 export default {
-  appTitle: "TanStack Admin 管理画面",
   notFound: "指定されたページが見つかりません。",
   language: "言語",
   timezone: "タイムゾーン",

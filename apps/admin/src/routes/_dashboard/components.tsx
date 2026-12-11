@@ -33,11 +33,11 @@ import {
   ControlledFileUploader,
   type UploadedFileItem,
 } from "../../components/controlled-file-uploader";
-import { createAdminTranslator } from "../../i18n/messages";
+import { getAdminDocumentTitle } from "../../i18n/document-title";
 
 export const Route = createFileRoute("/_dashboard/components")({
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("showcase.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "showcase.title") }],
   }),
   component: ComponentShowcase,
 });

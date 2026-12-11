@@ -64,7 +64,7 @@ export interface AppBindings {
     auth?: CurrentSessionDto;
     authz?: AuthzSnapshot;
     preferences?: RegionalPreferences;
-    defaultTimezone?: string;
+    defaultPreferences?: RegionalPreferences;
     renderLocalizedError?: (locale: Locale) => object;
   };
 }

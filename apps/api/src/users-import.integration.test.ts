@@ -1,5 +1,6 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import { passwordMinLengthSetting } from "@workspace/shared/settings";
 import { and, desc, eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -613,5 +614,70 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
       .from(schema.sysUsers)
       .where(eq(schema.sysUsers.username, workbook.firstSheetRows[1]![0]!));
     expect(user?.banned).toBe(false);
+  });
+  it("uses the saved password minimum in template guidance, examples, and Excel import", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const min = 20;
+    const setting = await admin.json("/api/settings/security", "PATCH", {
+      [passwordMinLengthSetting.key]: min,
+    });
+    expect(setting.status).toBe(200);
+    const root = harness.seeded!.rootDepartment;
+    const shortWorkbook = await createXlsxBuffer(IMPORT_HEADERS, [
+      [
+        "short_policy_example",
+        "Short password",
+        "short_policy@example.com",
+        "",
+        "short1",
+        String(root.id),
+        "",
+        "active",
+      ],
+    ]);
+    const rejected = await admin.request("/api/users/import", {
+      method: "POST",
+      headers: { "Accept-Language": "zh-CN" },
+      body: buildMultipartUpload("short-password.xlsx", shortWorkbook),
+    });
+    expect(rejected.status).toBe(422);
+    expect(await rejected.json()).toMatchObject({
+      importedCount: 0,
+      errors: [
+        expect.objectContaining({
+          field: "password",
+          value: "******",
+          message: "初始密码至少 20 位",
+        }),
+      ],
+    });
+
+    for (const [locale, guidance] of [
+      ["zh-CN", "20-128 位字符"],
+      ["en-US", "20–128 characters"],
+      ["ja-JP", "20～128 文字"],
+    ] as const) {
+      const template = await admin.request("/api/users/import/template", {
+        headers: { "Accept-Language": locale },
+      });
+      expect(template.status).toBe(200);
+      const { firstSheetRows, secondSheetText } = await parseXlsxBuffer(
+        Buffer.from(await template.arrayBuffer()),
+      );
+      expect(secondSheetText).toContain(guidance);
+      const [head, example] = firstSheetRows;
+      expect(example?.[4]).toHaveLength(min);
+      const exportedExample = [...example!];
+      exportedExample[0] = `policy_${locale.toLowerCase()}`;
+      exportedExample[2] = `${exportedExample[0]}@example.com`;
+      const reimport = await createXlsxBuffer(head!, [exportedExample]);
+      const accepted = await admin.request("/api/users/import", {
+        method: "POST",
+        headers: { "Accept-Language": locale },
+        body: buildMultipartUpload("policy-template.xlsx", reimport),
+      });
+      expect(accepted.status, await accepted.clone().text()).toBe(200);
+      expect(await accepted.json()).toMatchObject({ importedCount: 1 });
+    }
   });
 });

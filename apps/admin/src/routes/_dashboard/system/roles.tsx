@@ -20,7 +20,7 @@ import {
   RoleFormDialog,
   type RoleItem,
 } from "../../../components/system/role-form-dialog";
-import { createAdminTranslator } from "../../../i18n/messages";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/_dashboard/system/roles")({
   validateSearch: rolesTableSearch.validateSearch,
   beforeLoad: requirePermission(PERMISSIONS.SYSTEM_ROLE_LIST),
   head: ({ match }) => ({
-    meta: [{ title: createAdminTranslator(match.context.regional)("system.roles.title") }],
+    meta: [{ title: getAdminDocumentTitle(match.context, "system.roles.title") }],
   }),
   component: RolesPage,
 });

@@ -1,13 +1,10 @@
 import {
   BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
   BUILTIN_LOG_CLEANUP_JOB,
-  DEFAULT_EXPORT_RETENTION_DAYS,
   DICT_CODES,
   DICT_TAG_VARIANTS,
   type DictTagVariant,
-  EXPORT_RETENTION_CONFIG_KEY,
   LOG_CLEANUP_BUILTIN_KEY,
-  LOG_RETENTION_CONFIGS,
   PERMISSION_CATALOG,
   SCHEDULED_JOB_STATUSES,
   SUPER_ADMIN_ROLE_CODE,
@@ -17,7 +14,6 @@ import { eq, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
 import { DEPT_TREE_ADVISORY_LOCK_KEY } from "./data-scope";
-import { sysConfigs } from "./schema/configs";
 import { sysDepartments, type DepartmentRow } from "./schema/departments";
 import { sysDictData, sysDictTypes } from "./schema/dictionaries";
 import { sysJobs } from "./schema/jobs";
@@ -29,7 +25,6 @@ export interface SeedRbacCoreResult {
   superAdminRole: RoleRow;
   syncedPermissionCount: number;
   seededDictionaryCount: number;
-  seededConfigCount: number;
   seededJobCount: number;
 }
 
@@ -194,51 +189,6 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
   },
 ];
 
-const DEFAULT_SYSTEM_CONFIGS = [
-  {
-    configKey: "sys.name",
-    name: "系统名称",
-    configValue: "TanStack Admin",
-    isBuiltin: true,
-    remark: "后台管理平台展示名称",
-  },
-  {
-    configKey: "sys.user.initPasswordMinLength",
-    name: "用户密码最小长度",
-    configValue: "8",
-    isBuiltin: true,
-    remark: "管理员创建用户或重置密码时的最小密码位数",
-  },
-  {
-    configKey: EXPORT_RETENTION_CONFIG_KEY,
-    name: "导出文件保留天数",
-    configValue: String(DEFAULT_EXPORT_RETENTION_DAYS),
-    isBuiltin: true,
-    remark: "异步导出任务产物在对象存储中的默认保留天数",
-  },
-  {
-    configKey: LOG_RETENTION_CONFIGS.audit.key,
-    name: "操作审计日志保留天数",
-    configValue: String(LOG_RETENTION_CONFIGS.audit.defaultDays),
-    isBuiltin: true,
-    remark: "0 表示永久保留",
-  },
-  {
-    configKey: LOG_RETENTION_CONFIGS.login.key,
-    name: "登录日志保留天数",
-    configValue: String(LOG_RETENTION_CONFIGS.login.defaultDays),
-    isBuiltin: true,
-    remark: "0 表示永久保留",
-  },
-  {
-    configKey: LOG_RETENTION_CONFIGS.job.key,
-    name: "任务日志保留天数",
-    configValue: String(LOG_RETENTION_CONFIGS.job.defaultDays),
-    isBuiltin: true,
-    remark: "0 表示永久保留",
-  },
-] as const;
-
 const DEFAULT_SCHEDULED_JOBS = [
   {
     name: "清理过期导出与临时文件",
@@ -250,7 +200,7 @@ const DEFAULT_SCHEDULED_JOBS = [
     retryAttempts: 3,
     timeoutMs: 300_000,
     remark:
-      "每日凌晨 03:00（UTC）自动清理已过期的异步导出产物、导入错误报告及超期未确认上传文件（保留天数默认读取系统参数 sys.export.retentionDays）",
+      "每日凌晨 03:00（UTC）自动清理已过期的异步导出产物、导入错误报告及超期未确认上传文件（保留天数默认读取系统设置 sys.export.retentionDays）",
   },
   {
     ...BUILTIN_LOG_CLEANUP_JOB,
@@ -260,7 +210,7 @@ const DEFAULT_SCHEDULED_JOBS = [
     status: SCHEDULED_JOB_STATUSES.ENABLED,
     retryAttempts: 3,
     timeoutMs: 300_000,
-    remark: "每日 04:00（UTC）按系统参数清理过期的操作审计日志、登录日志和终态任务日志",
+    remark: "每日 04:00（UTC）按系统设置清理过期的操作审计日志、登录日志和终态任务日志",
   },
   {
     ...BUILTIN_AUTH_RECORDS_CLEANUP_JOB,
@@ -434,21 +384,7 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
         });
     }
 
-    // 5. Ensure built-in System Configs exist (preserve admin edits via onConflictDoNothing)
-    await tx
-      .insert(sysConfigs)
-      .values(
-        DEFAULT_SYSTEM_CONFIGS.map((cfg) => ({
-          configKey: cfg.configKey,
-          name: cfg.name,
-          configValue: cfg.configValue,
-          isBuiltin: cfg.isBuiltin,
-          remark: cfg.remark,
-        })),
-      )
-      .onConflictDoNothing({ target: sysConfigs.configKey });
-
-    // 6. Ensure built-in Scheduled Jobs exist (preserve operator cron/status edits via onConflictDoNothing)
+    // 5. Ensure built-in Scheduled Jobs exist (preserve operator cron/status edits via onConflictDoNothing)
     await tx
       .insert(sysJobs)
       .values(
@@ -472,7 +408,6 @@ export async function seedRbacCore(db: Database): Promise<SeedRbacCoreResult> {
       superAdminRole,
       syncedPermissionCount: codeToId.size,
       seededDictionaryCount: DEFAULT_DICTIONARIES.length,
-      seededConfigCount: DEFAULT_SYSTEM_CONFIGS.length,
       seededJobCount: DEFAULT_SCHEDULED_JOBS.length,
     };
   });

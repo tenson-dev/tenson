@@ -38,6 +38,7 @@ import {
   credentialAuthRouteContracts,
 } from "./modules/sessions/auth-route";
 import { createSessionsRoute, sessionsRouteContracts } from "./modules/sessions/route";
+import { createSettingsRoute, settingsRouteContracts } from "./modules/settings/route";
 import { createStorageRoute, storageRouteContracts } from "./modules/storage/route";
 import { createUsersRoute, usersRouteContracts } from "./modules/users/route";
 
@@ -69,6 +70,7 @@ const routeGroups = [
   { contracts: departmentsRouteContracts, bind: createDepartmentsRoute },
   { contracts: dictionariesRouteContracts, bind: createDictionariesRoute },
   { contracts: configsRouteContracts, bind: createConfigsRoute },
+  { contracts: settingsRouteContracts, bind: createSettingsRoute },
   { contracts: noticesRouteContracts, bind: createNoticesRoute },
   { contracts: rolesRouteContracts, bind: createRolesRoute },
   { contracts: usersRouteContracts, bind: createUsersRoute },

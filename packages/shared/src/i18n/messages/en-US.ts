@@ -27,10 +27,12 @@ export default {
     [PERMISSIONS.SYSTEM_DICT_UPDATE]: "Edit dictionary",
     [PERMISSIONS.SYSTEM_DICT_DELETE]: "Delete dictionary",
     [PERMISSIONS.SYSTEM_DICT_REFRESH]: "Refresh dictionary cache",
-    [PERMISSIONS.SYSTEM_CONFIG_LIST]: "System settings",
-    [PERMISSIONS.SYSTEM_CONFIG_CREATE]: "Add setting",
-    [PERMISSIONS.SYSTEM_CONFIG_UPDATE]: "Edit setting",
-    [PERMISSIONS.SYSTEM_CONFIG_DELETE]: "Delete setting",
+    [PERMISSIONS.SYSTEM_CONFIG_LIST]: "System parameters",
+    [PERMISSIONS.SYSTEM_CONFIG_CREATE]: "Add parameter",
+    [PERMISSIONS.SYSTEM_CONFIG_UPDATE]: "Edit parameter",
+    [PERMISSIONS.SYSTEM_CONFIG_DELETE]: "Delete parameter",
+    [PERMISSIONS.SYSTEM_SETTING_READ]: "System settings",
+    [PERMISSIONS.SYSTEM_SETTING_UPDATE]: "Update system settings",
     [PERMISSIONS.SYSTEM_NOTICE_LIST]: "Notices",
     [PERMISSIONS.SYSTEM_NOTICE_CREATE]: "Add notice",
     [PERMISSIONS.SYSTEM_NOTICE_UPDATE]: "Edit notice",
@@ -59,7 +61,8 @@ export default {
     "system:role:": "Roles",
     "system:dept:": "Departments",
     "system:dict:": "Dictionaries",
-    "system:config:": "System settings",
+    "system:config:": "System parameters",
+    "system:setting:": "System settings",
     "system:notice:": "Notices",
     "system:file:": "File storage",
     "system:export:": "Exports",
@@ -99,6 +102,53 @@ export default {
     bannedWithReason: "An administrator disabled your account ({reason}) and ended this session.",
     deleted: "An administrator deleted your account and ended this session.",
     operatorRevoked: "An administrator signed out the impersonating user and ended this session.",
+  },
+  settings: {
+    groups: { general: "General", security: "Security", retention: "Data retention" },
+    fields: {
+      exportRetentionDays: {
+        label: "Export file retention days",
+        description:
+          "How long asynchronous export files remain in object storage. Enter a whole number from 1 to 365.",
+      },
+      auditRetentionDays: {
+        label: "Audit Log retention days",
+        description: "Enter a whole number from 0 to 3650. Use 0 to keep Audit Logs indefinitely.",
+      },
+      loginRetentionDays: {
+        label: "Login Log retention days",
+        description: "Enter a whole number from 0 to 3650. Use 0 to keep Login Logs indefinitely.",
+      },
+      jobRetentionDays: {
+        label: "Job Log retention days",
+        description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
+      },
+      passwordMinLength: {
+        label: "Minimum user password length",
+        description:
+          "Minimum characters for creating or importing users, resetting or changing passwords, and password recovery. Enter a whole number from 8 to 64.",
+      },
+      defaultLocale: {
+        label: "Default language",
+        description:
+          "Used when neither a personal preference nor a supported browser language is available. Background job alerts also use this language.",
+        options: {
+          "zh-CN": "Simplified Chinese",
+          "en-US": "English (United States)",
+          "ja-JP": "Japanese",
+        },
+      },
+      defaultTimezone: {
+        label: "Default time zone",
+        description:
+          "Used on the first visit without a time zone preference and for times in background job alerts. Search by IANA time zone name.",
+      },
+      siteName: {
+        label: "Site name",
+        description:
+          "Shown on sign-in pages, in navigation, in browser titles, and in password reset emails. Use 1–60 characters.",
+      },
+    },
   },
   validation,
 };
