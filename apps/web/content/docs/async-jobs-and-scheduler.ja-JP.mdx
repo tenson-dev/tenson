@@ -1,0 +1,41 @@
+---
+title: 定期ジョブと BullMQ
+description: BullMQ と PostgreSQL で定期実行、手動実行、履歴を管理します。
+icon: Clock
+status: new
+---
+
+## 永続化とキュー
+
+`sys_jobs` は一意の `(job_group, name)`、ハンドラー、Cron、引数、状態、再試行、タイムアウト、備考、作成者、時刻を保存します。`QueueRegistry` は `scheduled-jobs` と `export-jobs` を共有します。投入側の Redis 再試行には上限があり、待機するワーカーは `maxRetriesPerRequest: null` を使います。監視画面の `bull:` は `SCAN` のみ許可し、`UNLINK` は禁止します。
+
+## ハンドラー登録
+
+`apps/api/src/modules/jobs/registry.ts` に一意の `handlerKey`、名前、説明、Zod v4 スキーマ、既定値、非同期関数を登録します。作成、変更、再開時にキー、5 または 6 フィールドの UTC Cron、引数を検証します。不正な場合は 400 を返します。
+
+- `cleanup-expired-auth-records` は UTC 02:00 に期限切れのセッションと再設定情報を削除します。有効な代理ログインが参照する元のセッションは残します。`batchSize`（1000）、`maxDeletePerTable`、`dryRun` に対応し、タイムアウト時も進捗を記録します。
+- `system.health-check` は PostgreSQL と Redis の接続を確認します。
+- `cleanup-expired-exports` は期限切れの出力、インポートレポート、未確定のアップロードを整理します。`retentionDays` を `sys.export.retentionDays` より優先します。`dryRun: true` で事前確認できます。
+- `cleanup-expired-logs` は UTC 04:00 に[保存期間](/ja-JP/docs/audit-and-crypto#ログの保存期間)を過ぎた監査、ログイン、終了済みジョブのログを削除します。
+
+## スケジュールの同期
+
+変更は PostgreSQL のコミット、マスク済み監査ログの保存、BullMQ Job Scheduler の同期の順に進めます。要求処理と整合処理は ID ごとのトランザクションロックを共有します。API とワーカーは起動時と定期的に不足分を補い、停止・削除済みの予定を除きます。一致する予定の次回実行時刻は維持し、Redis 復旧後の差分も解消します。
+
+## 管理画面とジョブログ
+
+`runtime.protect()` は `monitor:job:list`、`monitor:job:create`、`monitor:job:update`、`monitor:job:delete` を確認します。`/monitor/jobs` でキーワード、グループ、状態、ハンドラーを絞り込めます。Cron、JSON、再試行、タイムアウトを編集し、次の 5 回の確認、停止、再開、`POST /api/monitor/jobs/{id}/run` による即時実行ができます。Cron は UTC、プレビューと履歴は利用者のタイムゾーンです。
+
+`/monitor/job-logs` では `sys_job_logs` をジョブ、`sys_job_status`、実行方法、日付で検索し、詳細で結果とマスク済みのスタックを確認できます。索引は `(job_id, started_at)` です。
+
+## ワーカーの実行
+
+`pnpm --filter api worker` で起動します。BullMQ が複数レプリカの重複実行を防ぎます。`SCHEDULED` の実行前に PostgreSQL で有効状態を確認します。`SCHEDULED` と `MANUAL` は登録済み処理、`timeout_ms`、`retry_attempts`、マスク済みログを共有します。終了時は `close()` で処理を完了します。
+
+## 最終失敗時の通知
+
+再試行終了後に `alerts.ts` が全体の言語とタイムゾーンで一度だけ通知します。`redactSensitiveText` で本文をマスクし長さを制限します。`MAIL_PROVIDER` は `none`、`resend`、`smtp` に対応します。`JOB_ALERT_EMAIL_TO` や送信設定がなければ構造化ログを出力します。`AbortSignal` で送信時間を制限し、失敗しても実行やログ保存は継続します。
+
+## Super Admin 専用キューボード
+
+`@bull-board/hono` は同一オリジンの `/api/monitor/queues` に登録済みキューを表示します。全リソースにセッションと Super Admin が必要です。未認証は 401、その他のユーザーは `monitor:job:*` を持っていても 403 です。変更操作は `monitor:queue:mutate` を記録します。この経路専用の CSP でもスクリプトは同一オリジンに限定し、フレーム内表示を禁止します。

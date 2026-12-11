@@ -1,0 +1,148 @@
+import { Link, useLocation } from "@tanstack/react-router";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverClose,
+} from "fumadocs-ui/components/ui/popover";
+import { useI18n } from "fumadocs-ui/contexts/i18n";
+import { useSearchContext } from "fumadocs-ui/contexts/search";
+import { useTheme } from "fumadocs-ui/provider/base";
+import { ArrowUpRight, Check, Languages, Menu, Moon, Search, ShieldCheck, Sun } from "lucide-react";
+import { useRef } from "react";
+
+import { useSite } from "@/i18n/site";
+import { appName, localApiReferenceUrl, localAdminUrl } from "@/lib/shared";
+
+export function Brand() {
+  const { base } = useSite();
+  return (
+    <Link to={base || "/"} className="identity">
+      <span className="brandmark">
+        <ShieldCheck aria-hidden />
+      </span>
+      {appName}
+    </Link>
+  );
+}
+
+function LocaleMenu() {
+  const { labels, locale } = useSite();
+  const { locales, onChange } = useI18n();
+  const title = labels["Choose a language(language switcher)"];
+  return (
+    <Popover>
+      <PopoverTrigger className="ico locale-trigger" aria-label={title}>
+        <Languages aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent className="locale-menu" sideOffset={10} align="end" aria-label={title}>
+        <p>
+          <span aria-hidden>//</span>
+          {title}
+        </p>
+        {locales?.map((item) => (
+          <PopoverClose
+            key={item.locale}
+            lang={item.locale}
+            aria-label={item.name}
+            aria-current={locale === item.locale ? "true" : undefined}
+            onClick={() => {
+              if (locale !== item.locale) onChange?.(item.locale);
+            }}
+          >
+            <code aria-hidden>{item.locale}</code>
+            <span>{item.name}</span>
+            {locale === item.locale && <Check aria-hidden />}
+          </PopoverClose>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function SiteHeader() {
+  const { base, t, labels } = useSite();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { setOpenSearch } = useSearchContext();
+  const path = useLocation({ select: (l) => l.pathname });
+  const menu = useRef<HTMLElement>(null);
+  const closeMenu = () => menu.current?.hidePopover();
+  const links = [
+    [base || "/", t.home],
+    [base + "/docs", t.docs],
+    [base + "/docs/architecture", t.architecture],
+    [base + "/docs/deployment", t.deployment],
+  ] as const;
+  const nav = links.map(([url, title]) => (
+    <Link
+      key={url}
+      onClick={closeMenu}
+      to={url}
+      activeOptions={{ exact: true }}
+      aria-current={
+        path === url ||
+        (title === t.docs && path.startsWith(url + "/") && !links.some(([u]) => u === path))
+          ? "page"
+          : undefined
+      }
+    >
+      {title}
+    </Link>
+  ));
+  const api = (
+    <a onClick={closeMenu} href={localApiReferenceUrl} target="_blank" rel="noreferrer">
+      {t.api}
+      <ArrowUpRight aria-hidden />
+    </a>
+  );
+  return (
+    <header className="site-header">
+      <div className="wrapper bar">
+        <Brand />
+        <nav aria-label={t.nav}>
+          {nav}
+          {api}
+        </nav>
+        <div className="tools">
+          <button
+            type="button"
+            className="find"
+            aria-label={labels["Search(search trigger)"]}
+            onClick={() => setOpenSearch(true)}
+          >
+            <Search aria-hidden />
+            <span>{labels["Search(search trigger)"]}</span>
+            <kbd>⌘ K</kbd>
+          </button>
+          <i aria-hidden />
+          <LocaleMenu />
+          <button
+            type="button"
+            className="ico theme-toggle"
+            aria-label={labels["Toggle Theme(theme switcher)(aria-label)"]}
+            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          >
+            <Moon aria-hidden />
+            <Sun aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="ico hamburger"
+            popoverTarget="mobile-nav"
+            aria-label={labels["Toggle Menu(home layout header)(aria-label)"]}
+          >
+            <Menu aria-hidden />
+          </button>
+        </div>
+      </div>
+      <nav id="mobile-nav" ref={menu} popover="auto" aria-label={t.nav}>
+        {nav}
+        {api}
+        <a onClick={closeMenu} href={localAdminUrl} target="_blank" rel="noreferrer">
+          {t.admin}
+          <ArrowUpRight aria-hidden />
+        </a>
+      </nav>
+    </header>
+  );
+}

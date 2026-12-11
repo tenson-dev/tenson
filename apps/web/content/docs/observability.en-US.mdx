@@ -1,0 +1,35 @@
+---
+title: Observability and alerts
+description: Correlate redacted Pino logs, OpenTelemetry traces and slow SQL with Sentry errors and source maps.
+icon: Activity
+---
+
+The API and Admin use environment variables to configure logging, tracing and alerts. Local builds and pull requests can run without a collector endpoint or Sentry DSN.
+
+## 1. Correlating requests with Pino
+
+`apps/api` uses `hono-pino` to log each HTTP request as JSON. Match the `X-Request-Id` response header to the corresponding log entry.
+
+- **Context** includes `requestId`, `userId`, `method`, `path`, `status` and `durationMs`. Impersonation adds `impersonatedBy`. OpenTelemetry adds `traceId` and `spanId` when enabled.
+- **Redaction** uses `PINO_REDACT_PATHS`, `redactSensitiveData` and `redactSensitiveText` from `@workspace/shared` to mask passwords, tokens, `Authorization`, `Cookie`, encryption keys and phone numbers.
+- **Log level** is shared by API, Worker and shutdown diagnostics. Set `LOG_LEVEL` to override the default `info`.
+
+## 2. OpenTelemetry and slow SQL
+
+An ESM instrumentation hook initializes `@opentelemetry/sdk-node` in the API and Worker before `pg`, `ioredis` or `node:http` loads.
+
+| Variable                      | Default                                        | Purpose                                                                                                            |
+| ----------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `OTEL_SERVICE_NAME`           | `tanstack-admin-api` / `tanstack-admin-worker` | OTel Resource and Pino `service`.                                                                                  |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Empty                                          | OTLP HTTP collector, e.g. `http://otel-collector:4318`. Leave empty to disable export.                             |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | Empty                                          | Optional headers in `k1=v1,k2=v2` format.                                                                          |
+| `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | Queries above this duration in milliseconds set `db.slow=true` on the PostgreSQL span and emit a redacted warning. |
+
+## 3. Sentry and source maps
+
+**API and Worker** use `@sentry/node` with duplicate global OpenTelemetry registration disabled. They report unexpected `5xx` errors and final failures of Scheduled Jobs and Export Jobs. Events include `requestId`, `userId`, `impersonatedBy`, `traceId` and `release`. `beforeSend` removes sensitive headers and personal data.
+
+**Admin** reports failures through `@sentry/react`, the router's `defaultErrorComponent` and uncaught exception hooks, with sensitive values redacted.
+
+- The API build pairs `dist/*.js` with `.js.map` files and runs with `--enable-source-maps`. With `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` configured, CI uses `sentry-cli` to inject and upload maps for `SENTRY_RELEASE`.
+- Admin builds with Vite `sourcemap: "hidden"`. When configured, `@sentry/vite-plugin` uploads and removes the maps. Production images and the static server exclude `.map` files from public access.

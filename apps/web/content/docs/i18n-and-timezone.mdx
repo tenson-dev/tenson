@@ -18,6 +18,10 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 | `apps/api`        | 无状态 `use-intl/core`（`createTranslator` / `createFormatter`），按请求或后台任务作用域翻译错误、邮件、Excel 等   | `apps/api/src/i18n/messages/<Locale>/`                      |
 | `packages/ui`     | 与应用 i18n 运行时解耦，默认从 `<html lang>` 继承语种并内置三语标签，支持通过 `locale` 与 `labels` 覆盖            | 各组件/区块内置标签表（如 `packages/ui/src/lib/labels.ts`） |
 
+### 官网与文档站翻译
+
+中文使用 `/` 和 `/docs`，英文和日文分别使用 `/en-US` 和 `/ja-JP` 前缀。与 `topic.mdx` 同目录维护 `topic.en-US.mdx`、`topic.ja-JP.mdx`，在 `meta.json`、`meta.en-US.json` 和 `meta.ja-JP.json` 中保持相同的页面顺序。同步图标、状态和分组，并将正文链接与标题锚点指向对应语言。首页与侧栏共用目录树。搜索、Markdown、`llms.txt` 和 `llms-full.txt` 均按地址中的语种输出。界面词条位于 `apps/web/src/i18n/`，修改后运行 `pnpm --filter web build` 和 `pnpm --filter web test`。
+
 ### 为什么选择 `use-intl`
 
 在 `use-intl`、`i18next` + `react-i18next` 与 `@inlang/paraglide-js` 等主流方案之间，项目最终收敛到 `use-intl` v4（详见 ADR-0008）：
@@ -85,7 +89,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 ### 2. 类型安全与自动化检查
 
 - **TypeScript 编译期检查**：`apps/admin/src/i18n/messages.ts` 通过 `declare module "use-intl"` 声明 `AppConfig["Messages"] = typeof zhCN`，对 `useTranslations` 的命名空间与 Key 提供自动补全与拼写检查；同时通过 `satisfies` 校验各语种目录不遗漏 `zh-CN` 中已定义的 Key。
-- **全量词条门禁（`pnpm i18n:check`）**：`tooling/check-i18n.ts`（已纳入 `pnpm check`）会打平扫描 `shared`、`admin`、`api` 三个层级的所有语种，严格拦截以下问题：
+- **全量词条门禁（`pnpm i18n:check`）**：`tooling/check-i18n.ts`（已纳入 `pnpm check`）会打平扫描 `shared`、`admin`、`api` 和 `web` 的所有语种，严格拦截以下问题：
   - 缺失 Key 或相对 `zh-CN` 多出的无效 Key；
   - 空白翻译字符串；
   - 非法 ICU 语法，或三语之间 ICU 占位符参数集合不一致。

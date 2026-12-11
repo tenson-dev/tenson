@@ -1,0 +1,28 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "---Getting started---",
+    "index",
+    "getting-started",
+    "architecture",
+    "---Identity and security---",
+    "auth-and-sessions",
+    "org-rbac-datascope",
+    "audit-and-crypto",
+    "api-security",
+    "---Operations---",
+    "dicts-and-configs",
+    "notices-and-richtext",
+    "realtime-sse",
+    "system-monitor",
+    "async-jobs-and-scheduler",
+    "storage-and-excel-io",
+    "---Engineering and deployment---",
+    "frontend-and-ui",
+    "i18n-and-timezone",
+    "api-and-conventions",
+    "observability",
+    "scaffolding",
+    "deployment"
+  ]
+}

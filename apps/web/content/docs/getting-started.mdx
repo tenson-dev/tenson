@@ -1,16 +1,20 @@
 ---
 title: 快速开始
-description: 5 分钟内完成本地依赖安装、Docker 基础设施启动、数据库迁移、默认 Super Admin 初始化与三端开发服务器启动。
+description: 在本地启动管理后台、API 和文档站。
 icon: Rocket
 ---
 
-本指南帮助你在本地完整运行 **TanStack Admin**，包括后端 API（`:3001`）、后台工作台（`:3000`）与独立文档站（`:3002`）。
-
 ## 环境要求
 
-- **Node.js**：24 LTS，`>= 24.10.0`
-- **pnpm**：`11.25.0`（推荐通过 `corepack enable` 自动对齐 `packageManager`）
-- **Docker & Docker Compose**：用于本地启动 PostgreSQL 17、Redis 7、RustFS，以及运行 Testcontainers 集成测试
+<Requirements>
+
+- **Node.js** 24 LTS，≥ 24.10.0
+- **pnpm** 11.25.0
+- **Docker** 含 Docker Compose
+
+</Requirements>
+
+用 `corepack enable` 启用项目指定的 pnpm 版本。
 
 <Steps>
 <Step>

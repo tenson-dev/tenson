@@ -1,0 +1,34 @@
+---
+title: Server-sent events
+description: Redis Pub/Sub distributes revocations, published Notices and export notifications across replicas.
+icon: Radio
+status: updated
+---
+
+## Cross-replica streaming
+
+```text
+API A → Redis PUBLISH
+       ├─ rt:events:broadcast
+       ├─ rt:events:user:{userId}
+       └─ rt:events:session:{sessionId}
+         ↓
+API B → RealtimeEventHub → SSE → RealtimeProvider
+```
+
+`GET /api/events/stream` uses `authMiddleware` and the same-origin HttpOnly Session cookie. Unauthenticated requests return 401. `RealtimeEventHub` maintains a dedicated subscriber with channel reference counts. `enqueueWrite` checks `stream.aborted || stream.closed` around each write and calls `cleanup()` to release subscriptions and heartbeat timers.
+
+The server sets `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`. Caddy uses `flush_interval -1` for this path. Periodic `: keep-alive` comments keep idle connections open.
+
+## Events and client behavior
+
+`packages/shared/src/realtime.ts` defines event names and Zod schemas. `RealtimeProvider` shares one abortable connection using `@microsoft/fetch-event-source`.
+
+| Event              | Audience        | Action                                                                           |
+| ------------------ | --------------- | -------------------------------------------------------------------------------- |
+| `connected`        | Connection      | Handshake with `sessionId`, `userId` and server time                             |
+| `session.revoked`  | User or Session | Notify after revocation, disabling, deletion or linked Impersonation termination |
+| `notice.published` | Broadcast       | Refresh `INVALIDATE_SCOPES.notices`, the bell and unread counts                  |
+| `export.completed` | User            | Offer `/api/exports/{id}/download` with `jobId` and `fileName`                   |
+
+On revocation, `queryClient.cancelQueries()` stops pending work while keeping observers mounted. The User sees the reason before returning to sign-in. `HeaderNoticeBell` and `NoticeInboxCard` share `NoticeInboxDetailDialog` and `useMarkNoticeRead`.

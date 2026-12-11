@@ -1,0 +1,47 @@
+---
+title: フロントエンドと共有 UI
+description: フォーム、SSR、DataTable の表示設定、共有コンポーネントの規約です。
+icon: Component
+status: new
+---
+
+## フロントエンドの構成
+
+`apps/admin` の技術構成は Oxlint とアーキテクチャテストで検査します。
+
+| 機能                             | 実装                                                            |
+| -------------------------------- | --------------------------------------------------------------- |
+| フォームとフォーカス移動時の検証 | `@tanstack/react-form`、Zod v4、`src/components/admin-form.tsx` |
+| 通知                             | `@workspace/ui/components/toast`、`@ui-sdk/react/toast`         |
+| グラフ                           | `@workspace/ui/blocks/chart`、ECharts、`CanvasRenderer`         |
+| 日付と翻訳                       | `date-fns`、`@date-fns/tz`、`use-intl`                          |
+| SSE と CAPTCHA                   | `@microsoft/fetch-event-source`、`@marsidev/react-turnstile`    |
+| ナビゲーション                   | `@ui-sdk/react/shortcuts`、TanStack Router `activeProps`        |
+
+## メッセージと書式
+
+モジュールは `apps/admin/src/i18n/messages/<Locale>/index.ts` に登録します。コンポーネントでは `useTranslations(namespace)`、ルートのタイトルでは `createAdminTranslator`、フォームでは `validationMessage` と `useAdminForm` を使います。3 言語を更新して `pnpm i18n:check` を実行します。
+
+日時、期間、数値、サイズには `useAdminDateTime` と `useAdminFormat` を使います。`LogDateRangeFilter` は夏時間を考慮し現地の日付境界を UTC に変換します。ラベルは `<html lang>` を継承し、翻訳済みの `labels` で上書きできます。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
+
+## 共有コンポーネント
+
+### TanStack Table v9 の DataTable
+
+`@workspace/ui/blocks/data-table` は `@tanstack/react-table` v9 と `@tanstack/react-virtual` を使います。`viewState` が表示列、順序、幅、密度を管理し、`defaultViewState` が初期値とリセット値を定めます。`onViewStateChange` で即時更新し、`onViewStateCommit` で保存します。並べ替え、選択、展開、ページ送りは独立しています。
+
+`showViewOptions` で密度、表示列、幅、順序を調整できます。データ列は最低 1 列を残し、操作列の位置は維持します。`enableColumnResizing` ではドラッグ中に幅を反映し、離すと保存し、ダブルクリックで初期化します。幅が広い場合は固定列を残して横スクロールできます。リセットは固定も含めて初期化します。ラベルは `blocks/data-table/labels.ts` にあります。
+
+### テーブルの表示設定
+
+`ServerDataTable` とページ分割のない表は `AdminDataTable` を共有します。`localStorage` ではユーザー ID とパスを組み合わせ、同一画面に複数の表がある場合は固有の `preferenceKey` を指定します。`persistPreferences={false}` は保存を無効化し、`defaultDensity` は初期密度を指定します。
+
+SSR と初期描画は既定値を使います。マウント時に保存値を検証し、削除済みの列を除き、新しい列を表示します。破損時は既定値を使い、保存できない場合や代理ログイン中はメモリ内で変更します。リセットは対象の記録を消去します。ページ、並べ替え、絞り込みは `defineTableSearch(...).createControls(...)` で URL と連動します。
+
+### SSR と状態管理
+
+`@ui-sdk/react` の関数型 `className` は `mergePartClassName` で結合し、Tailwind v4 は `has-data-disabled:*` を使います。`DateTimePicker` は開く時点で `nowSnapshot` を取得します。ラベル検索は `Object.hasOwn` を使います。`RichTextEditor` のメディアは明示的に有効化し、埋め込み動画は MP4、WebM、Ogg に限定します。
+
+## 操作とアクセシビリティ
+
+入力、表、ダイアログ、進捗には `@workspace/ui` を使います。Checkbox の ID を `htmlFor` に対応させ、Link は `buttonVariants` で装飾し、操作要素を入れ子にしません。閉じたフォームはアンマウントします。`useApiAction` と `INVALIDATE_SCOPES` では 200、202 の成功後の再取得エラーを分けて処理します。

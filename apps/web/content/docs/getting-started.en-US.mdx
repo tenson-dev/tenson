@@ -1,0 +1,105 @@
+---
+title: Quick start
+description: Run the admin app, API and documentation site locally.
+icon: Rocket
+---
+
+## Requirements
+
+<Requirements>
+
+- **Node.js** 24 LTS, ≥ 24.10.0
+- **pnpm** 11.25.0
+- **Docker** With Docker Compose
+
+</Requirements>
+
+Run `corepack enable` to use the version specified in `packageManager`.
+
+<Steps>
+<Step>
+
+## 1. Prepare the environment
+
+From the project root, copy the environment template and install the workspace dependencies.
+
+```bash
+cp .env.example .env
+pnpm install
+```
+
+`.env.example` includes local PostgreSQL, Redis and RustFS settings and development keys.
+
+- `APP_URL=http://localhost:3000` lets Vite proxy `/api` to `http://localhost:3001` on the same origin.
+- `AUTH_SECRET` derives digests for Session and password reset credentials.
+- `ADMIN_PORT=3000`, `API_PORT=3001`
+- With `CAPTCHA_PROVIDER=turnstile`, local development skips verification when `TURNSTILE_SECRET_KEY` is empty.
+
+</Step>
+<Step>
+
+## 2. Start services and initialize the database
+
+Start PostgreSQL 17 with `ltree`, Redis 7 and RustFS with its default bucket. Apply the Drizzle migrations and run the seed script.
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+`pnpm db:seed` is idempotent. It performs these steps in order.
+
+1. Create the root Department.
+2. Sync `PERMISSION_CATALOG` from `@workspace/shared` to `sys_permissions` and ensure that the `super_admin` Role exists.
+3. Create the first **Super Admin** if missing. The default username is `admin` and the email address is `admin@example.com`. Override them with `SEED_SUPER_ADMIN_USERNAME` and `SEED_SUPER_ADMIN_EMAIL`. Local development uses `Aa123456!`. Production requires an explicit `SEED_SUPER_ADMIN_PASSWORD`.
+
+<Callout>
+
+Before upgrading an existing database, read [Migration and password recovery](/en-US/docs/deployment#migration-and-password-recovery).
+
+</Callout>
+</Step>
+<Step>
+
+## 3. Start development servers
+
+Start the API and admin app together.
+
+```bash
+pnpm dev
+```
+
+Start `apps/web` independently to edit documentation. It needs no Docker, database or Redis.
+
+```bash
+pnpm dev:web
+```
+
+Use `pnpm dev:all` to run all three apps.
+
+### Local endpoints
+
+| Service      | URL                                           | Purpose                                               |
+| ------------ | --------------------------------------------- | ----------------------------------------------------- |
+| `apps/admin` | [localhost:3000](http://localhost:3000)       | Same-origin proxy for `/api`, `/doc` and `/reference` |
+| `apps/api`   | [Health](http://localhost:3001/api/health)    | Hono REST API health check                            |
+| Scalar       | [Reference](http://localhost:3001/reference)  | Interactive API reference from `/doc`                 |
+| `apps/web`   | [localhost:3002](http://localhost:3002/en-US) | Docs, static search and `/en-US/llms.txt`             |
+
+</Step>
+<Step>
+
+## 4. Verify the environment
+
+Check API health, code quality, tests and the OpenAPI contract.
+
+```bash
+curl -s http://localhost:3001/api/health
+pnpm check
+pnpm test
+pnpm openapi:check
+```
+
+</Step>
+</Steps>

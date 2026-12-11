@@ -11,29 +11,33 @@ import {
   MarkdownCopyButton,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight } from "lucide-react";
+import { SidebarTrigger, useSidebar } from "fumadocs-ui/layouts/docs/slots/sidebar";
+import { ArrowLeft, ArrowRight, PanelLeft, ChevronRight, ArrowUpRight, Braces } from "lucide-react";
 import { Suspense, use } from "react";
 
 import { DocStatusBadge } from "@/components/doc-status-badge";
 import { useMDXComponents } from "@/components/mdx";
+import { alternates, type Locale, prefix } from "@/i18n/config";
+import { messages } from "@/i18n/messages";
+import { routeLocale, useSite } from "@/i18n/site";
 import { docs, type DocStatus } from "@/lib/docs";
-import { baseOptions } from "@/lib/layout.shared";
-import { appName, zhCnTranslations } from "@/lib/shared";
+import { appName, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 import type { DocNavigation } from "@/lib/source";
 
-export const Route = createFileRoute("/docs/$")({
+export const Route = createFileRoute("/{-$locale}/docs/$")({
   component: Page,
   loader: async ({ params }) => {
     const slugs = params._splat ? params._splat.split("/").filter(Boolean) : [];
-    const data = await loader({ data: slugs });
+    const data = await loader({ data: { slugs, locale: routeLocale(params.locale) } });
     await docs.getPage(data.path)?.preload();
     return data;
   },
   head: ({ loaderData }) => ({
+    links: loaderData ? alternates(loaderData.url.slice(prefix(loaderData.locale).length)) : [],
     meta: loaderData
       ? [
           {
-            title: `${loaderData.title} — ${appName} 文档`,
+            title: `${loaderData.title} — ${appName} ${messages[loaderData.locale].docs}`,
           },
           ...(loaderData.description
             ? [
@@ -51,22 +55,24 @@ export const Route = createFileRoute("/docs/$")({
 const loader = createServerFn({
   method: "GET",
 })
-  .validator((slugs: string[]) => slugs)
+  .validator((input: { slugs: string[]; locale: Locale }) => input)
   .middleware([staticFunctionMiddleware])
-  .handler(async ({ data: slugs }) => {
+  .handler(async ({ data: { slugs, locale } }) => {
     // Keep Lucide's full sidebar icon registry in the server bundle.
     const { source, getDocNavigation } = await import("@/lib/source");
-    const page = source.getPage(slugs);
+    const page = source.getPage(slugs, locale);
     if (!page) throw notFound();
 
     return {
+      locale,
+      url: page.url,
       path: page.path,
       title: page.data.title,
       description: page.data.description ?? "",
       status: page.data.status,
-      navigation: getDocNavigation(page.url),
+      navigation: getDocNavigation(page.url, locale),
       markdownUrl: `${page.url}.md`,
-      pageTree: await source.serializePageTree(source.getPageTree()),
+      pageTree: await source.serializePageTree(source.getPageTree(locale)),
     };
   });
 
@@ -102,6 +108,7 @@ function DocPageLink({
   page: NonNullable<DocNavigation["next"]>;
   direction: "previous" | "next";
 }) {
+  const { t } = useSite();
   const previous = direction === "previous";
   const Icon = previous ? ArrowLeft : ArrowRight;
 
@@ -114,7 +121,7 @@ function DocPageLink({
     >
       <span className="doc-pagination-direction">
         {previous && <Icon aria-hidden="true" />}
-        {previous ? "上一篇" : "下一篇"}
+        {t[direction]}
         {!previous && <Icon aria-hidden="true" />}
       </span>
       <span className="doc-pagination-title">{page.title}</span>
@@ -124,8 +131,9 @@ function DocPageLink({
 }
 
 function DocPagination({ previous, next }: DocNavigation) {
+  const { t } = useSite();
   return (
-    <nav className="doc-pagination" aria-label="文档翻页">
+    <nav className="doc-pagination" aria-label={t.pagination}>
       {previous && <DocPageLink page={previous} direction="previous" />}
       {next && <DocPageLink page={next} direction="next" />}
     </nav>
@@ -143,6 +151,8 @@ function Content({
   navigation: DocNavigation;
   status?: DocStatus;
 }) {
+  const { base, t, labels } = useSite();
+  const { collapsed, setCollapsed } = useSidebar();
   const page = docs.getPage(path);
   if (!page) throw new Error(`unknown page: ${path}`);
 
@@ -155,41 +165,76 @@ function Content({
       className="doc-article"
       toc={toc}
       breadcrumb={{ enabled: false }}
-      tableOfContent={{ style: "clerk" }}
+      tableOfContent={{
+        style: "normal",
+        footer: (
+          <div className="doc-resources">
+            <a href={localAdminUrl} target="_blank" rel="noreferrer">
+              <ArrowUpRight aria-hidden />
+              {t.admin}
+            </a>
+            <a href={localApiReferenceUrl} target="_blank" rel="noreferrer">
+              <Braces aria-hidden />
+              {t.api}
+            </a>
+          </div>
+        ),
+      }}
       tableOfContentPopover={{
-        trigger: { "aria-label": zhCnTranslations["On this page(table of contents)"] },
+        trigger: { "aria-label": labels["On this page(table of contents)"] },
       }}
       slots={{ footer: () => <DocPagination {...navigation} /> }}
     >
       <header className="doc-header">
         <div className="doc-context">
-          <nav aria-label="文档分组" className="doc-breadcrumb">
-            <BookOpen aria-hidden="true" />
-            <Link to="/docs/$" params={{ _splat: "" }} activeOptions={{ exact: true }}>
-              文档
+          <button
+            type="button"
+            className="doc-collapse"
+            aria-label={
+              collapsed
+                ? labels["Show Sidebar(sidebar)"]
+                : labels["Collapse Sidebar(sidebar)(aria-label)"]
+            }
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <PanelLeft aria-hidden />
+          </button>
+          <nav aria-label={t.group} className="doc-breadcrumb">
+            <Link to={base + "/docs"} activeOptions={{ exact: true }}>
+              {t.docs}
             </Link>
             {navigation.group && (
               <>
-                <ChevronRight aria-hidden="true" />
+                <ChevronRight aria-hidden />
                 <span>{navigation.group}</span>
               </>
             )}
+            <code>/ {path}</code>
           </nav>
           {status && <DocStatusBadge status={status} />}
-        </div>
-        <DocsTitle className="doc-title">{page.title}</DocsTitle>
-        <DocsDescription className="doc-description">{page.description}</DocsDescription>
-        <div className="doc-actions">
           <div className="doc-action-group">
             <MarkdownCopyButton markdownUrl={markdownUrl} />
             <ViewOptionsPopover markdownUrl={markdownUrl} />
           </div>
         </div>
+        <DocsTitle className="doc-title">{page.title}</DocsTitle>
+        <DocsDescription className="doc-description">{page.description}</DocsDescription>
       </header>
       <DocsBody className="doc-prose">
         <MDX components={mdxComponents} />
       </DocsBody>
     </DocsPage>
+  );
+}
+
+function MobileDocsNav() {
+  const { t } = useSite();
+  return (
+    <SidebarTrigger className="doc-mobile-nav">
+      <PanelLeft aria-hidden />
+      {t.docNav}
+    </SidebarTrigger>
   );
 }
 
@@ -199,7 +244,17 @@ function Page() {
   );
 
   return (
-    <DocsLayout {...baseOptions()} tree={pageTree} containerProps={{ className: "doc-shell" }}>
+    <DocsLayout
+      slots={{ header: MobileDocsNav, navTitle: () => null, languageSelect: false }}
+      themeSwitch={{ enabled: false }}
+      searchToggle={{ enabled: false }}
+      sidebar={{
+        collapsible: true,
+        components: { Separator: ({ item }) => <p className="doc-category">{item.name}</p> },
+      }}
+      tree={pageTree}
+      containerProps={{ className: "doc-shell" }}
+    >
       <Suspense fallback={<DocsLoadingSkeleton />}>
         <Content path={path} markdownUrl={markdownUrl} navigation={navigation} status={status} />
       </Suspense>

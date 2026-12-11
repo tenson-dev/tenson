@@ -1,0 +1,105 @@
+---
+title: クイックスタート
+description: 管理画面、API、ドキュメントサイトをローカルで起動します。
+icon: Rocket
+---
+
+## 必要な環境
+
+<Requirements>
+
+- **Node.js** 24 LTS, ≥ 24.10.0
+- **pnpm** 11.25.0
+- **Docker** Docker Compose を含む
+
+</Requirements>
+
+`corepack enable` で `packageManager` に指定されたバージョンを有効にします。
+
+<Steps>
+<Step>
+
+## 1. 環境変数と依存関係の準備
+
+プロジェクトのルートでテンプレートをコピーし、依存パッケージをインストールします。
+
+```bash
+cp .env.example .env
+pnpm install
+```
+
+`.env.example` には開発用の鍵と PostgreSQL、Redis、RustFS の接続設定が用意されています。
+
+- `APP_URL=http://localhost:3000` では Vite が同一オリジンの `/api` を `http://localhost:3001` に転送します。
+- `AUTH_SECRET` を使ってセッションとパスワード再設定用の認証情報のダイジェストを生成します。
+- `ADMIN_PORT=3000`, `API_PORT=3001`
+- `CAPTCHA_PROVIDER=turnstile` の場合、ローカル開発時に `TURNSTILE_SECRET_KEY` が空なら検証を省略します。
+
+</Step>
+<Step>
+
+## 2. インフラの起動とデータベースの初期化
+
+Docker で PostgreSQL 17 と `ltree`、Redis 7、RustFS と既定のバケットを用意します。続いて Drizzle のマイグレーションとシードを実行します。
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+`pnpm db:seed` は何度実行しても同じ状態になります。次の順に処理します。
+
+1. ルート部門を作成します。
+2. `@workspace/shared` の `PERMISSION_CATALOG` を `sys_permissions` に同期し、`super_admin` ロールを作成します。
+3. **Super Admin** がまだいなければ作成します。既定のユーザー名は `admin`、メールアドレスは `admin@example.com` です。`SEED_SUPER_ADMIN_USERNAME` と `SEED_SUPER_ADMIN_EMAIL` で変更できます。ローカル開発用のパスワードは `Aa123456!` です。本番では `SEED_SUPER_ADMIN_PASSWORD` を明示してください。
+
+<Callout>
+
+既存環境を更新する前に[移行とパスワード復旧](/ja-JP/docs/deployment#移行とパスワード復旧)を確認してください。
+
+</Callout>
+</Step>
+<Step>
+
+## 3. 開発サーバーの起動
+
+API と管理画面を起動します。
+
+```bash
+pnpm dev
+```
+
+文書を編集するときは `apps/web` だけを起動できます。Docker、データベース、Redis は不要です。
+
+```bash
+pnpm dev:web
+```
+
+3 つすべてを起動するには `pnpm dev:all` を使います。
+
+### ローカルの接続先
+
+| サービス     | URL                                                | 用途                                                |
+| ------------ | -------------------------------------------------- | --------------------------------------------------- |
+| `apps/admin` | [localhost:3000](http://localhost:3000)            | `/api`、`/doc`、`/reference` の同一オリジンプロキシ |
+| `apps/api`   | [ヘルスチェック](http://localhost:3001/api/health) | Hono REST API の稼働状態                            |
+| Scalar       | [リファレンス](http://localhost:3001/reference)    | `/doc` に基づく対話型 API 仕様書                    |
+| `apps/web`   | [localhost:3002](http://localhost:3002/ja-JP)      | ドキュメント、静的検索、`/ja-JP/llms.txt`           |
+
+</Step>
+<Step>
+
+## 4. 動作確認
+
+API の稼働状態、コード品質、テスト、OpenAPI 契約を確認します。
+
+```bash
+curl -s http://localhost:3001/api/health
+pnpm check
+pnpm test
+pnpm openapi:check
+```
+
+</Step>
+</Steps>

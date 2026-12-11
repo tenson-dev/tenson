@@ -1,0 +1,28 @@
+{
+  "title": "ドキュメント",
+  "pages": [
+    "---クイックスタート---",
+    "index",
+    "getting-started",
+    "architecture",
+    "---認証・権限・セキュリティ---",
+    "auth-and-sessions",
+    "org-rbac-datascope",
+    "audit-and-crypto",
+    "api-security",
+    "---業務と運用---",
+    "dicts-and-configs",
+    "notices-and-richtext",
+    "realtime-sse",
+    "system-monitor",
+    "async-jobs-and-scheduler",
+    "storage-and-excel-io",
+    "---開発とデプロイ---",
+    "frontend-and-ui",
+    "i18n-and-timezone",
+    "api-and-conventions",
+    "observability",
+    "scaffolding",
+    "deployment"
+  ]
+}

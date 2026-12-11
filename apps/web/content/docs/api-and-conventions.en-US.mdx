@@ -1,0 +1,85 @@
+---
+title: API contracts and conventions
+description: Generate a static OpenAPI 3.1 contract, explore it in Scalar and check terminology and dependency boundaries.
+icon: CodeXml
+status: updated
+---
+
+## Static OpenAPI 3.1 contract and SDK (ADR-0002)
+
+A static contract keeps TypeScript compilation fast as the number of endpoints grows.
+
+1. **Declare the contract.** In `apps/api`, routes use `@hono/zod-openapi` with Zod v4 to declare parameters, bodies and response DTOs. Explicit response fields prevent accidental exposure of sensitive database columns. One list registers contracts and binds runtime middleware and handlers separately.
+2. **Generate the SDK.** `pnpm openapi:sync` exports `openapi.json` from `apps/api/src/app-routes.ts`. `openapi-typescript` produces flat `.d.ts` files for `packages/api-client`. Admin uses these types with `openapi-fetch` and `openapi-react-query`. Generation runs independently of PostgreSQL, Redis, queues and encryption configuration.
+3. **Check for drift.** Run `pnpm openapi:check` locally before committing and in CI to compare the client files with the route definitions.
+
+### Interactive API reference (Scalar)
+
+The static website builds independently of the API. Start `apps/api` to explore live endpoints in Scalar.
+
+- **Local API** · [Scalar](http://localhost:3001/reference) · [OpenAPI 3.1 JSON](http://localhost:3001/doc)
+- **Admin proxy** · [http://localhost:3000/reference](http://localhost:3000/reference)
+- **Production** · `https://<admin-domain>/reference` is routed to `api:3001` by `docker/caddy/Caddyfile.prod`.
+
+## Error responses
+
+Every API error includes the `X-Request-Id` response header and a JSON body.
+
+```json
+{
+  "code": "NOT_FOUND",
+  "message": "Dictionary not found.",
+  "messageKey": "errors.dictionaryNotFound",
+  "requestId": "c1f8a92b-..."
+}
+```
+
+Use `code` to identify the error category. `ERROR_CODES` in `@workspace/shared` defines the common values.
+
+`VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`
+
+The effective Locale determines `Content-Language` and `message`. `messageKey` and `messageParams` are optional. Send `Accept-Language` and `X-Timezone` to select a Locale and Time Zone for one request.
+
+`DomainError` carries a message key and parameters. Static Zod schemas use `validationMessage` so the OpenAPI `defaultHook` can translate validation issues at request time.
+
+## Domain terminology
+
+Use the repository's `GLOSSARY.md` for code, database tables, API contracts and docs.
+
+| Term                   | Avoid                              |
+| ---------------------- | ---------------------------------- |
+| User                   | Account / Member / Employee        |
+| Session                | Token / Login state                |
+| Super Admin            | Root / System user                 |
+| Impersonation          | Proxy login / Switch user          |
+| Role                   | Group / Profile                    |
+| Permission             | Privilege / ACL / Menu item        |
+| Authorization Snapshot | Permission cache / Session claims  |
+| Department             | Org unit / Team / Branch           |
+| Data Scope             | Row permission / Visibility filter |
+| Dictionary             | Enum table / Lookup list           |
+| Dictionary Item        | Dict entry / Option                |
+| System Config          | Env var / Preference               |
+| Notice                 | Bulletin / Broadcast / Post        |
+| Audit Log              | Action log / Activity history      |
+| Login Log              | Sign-in history / Access log       |
+| Tenant                 | Workspace / Company                |
+
+## Tests and quality checks
+
+- **Integration tests** for `packages/db` and `apps/api` share PostgreSQL 17 with `ltree`, Redis 7 and RustFS via Testcontainers. They cover tree cycles, all five Data Scopes including batch `CUSTOM` validation, privilege escalation prevention, bans, Impersonation, Redis outages, Tiptap AST validation, audit diffs, encryption, blind indexes, rate limiting and idempotency.
+- **Type-aware linting** runs `oxlint --type-aware` with `typescript/no-deprecated`, `no-floating-promises`, `no-misused-promises` and `await-thenable`. Admin also bans native form and table elements, `sonner` and `recharts`.
+- **Boundary tests** in `apps/admin/src/lib/architecture-boundary.test.ts` and `apps/web/src/lib/web-site.test.ts` check client bundles for server code, terminology, shared `catalog:` versions, development dependencies and ownership of `pg` and `drizzle-kit` by `packages/db`.
+- **Standard APIs** such as `Map.groupBy`, `URL.parse`, `Object.hasOwn`, `AbortSignal.timeout` and `Promise.withResolvers` take priority. See [Frontend and shared UI](/en-US/docs/frontend-and-ui).
+- Add shadcn/ui components with `pnpm dlx shadcn@latest add <component> -c packages/ui`. Keep `shadcn` in `devDependencies`. The docs site uses `fumadocs-ui` independently.
+
+Run the following before committing.
+
+```bash
+pnpm check
+pnpm test
+pnpm build
+pnpm openapi:check
+```
+
+The same-origin Playwright suite uses `zh-CN` and `Asia/Shanghai`. Run `pnpm test:e2e e2e/i18n.spec.ts` for first render, live switching, cross-browser preferences, Impersonation, Dictionary and error translations and calendar-day filters.

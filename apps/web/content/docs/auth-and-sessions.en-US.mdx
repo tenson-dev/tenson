@@ -1,0 +1,55 @@
+---
+title: Authentication and Sessions
+description: Hono sign-in, native Argon2id, PostgreSQL Sessions, Login Logs and Impersonation.
+icon: KeyRound
+---
+
+## Authentication API
+
+Admin calls Hono through `@workspace/api-client` and a same-origin proxy. See Scalar at `/reference` for the schemas. Under ADR-0011, `modules/sessions` uses Node.js Argon2id for passwords. RBAC, Data Scopes and Authorization Snapshots govern access.
+
+| Endpoint                         | Behavior                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | Public CAPTCHA provider and site key                                                  |
+| `POST /api/auth/sign-in`         | Verify `username` and `password` in JSON. Return the User and set an HttpOnly cookie. |
+| `POST /api/auth/sign-out`        | Revoke the Session and clear the cookie, even if the Session expired.                 |
+| `POST /api/auth/forgot-password` | Apply rate limits and CAPTCHA, then give a uniform response to recovery requests.     |
+| `POST /api/auth/reset-password`  | Consume the one-time credential and revoke existing Sessions.                         |
+| `GET /api/me`                    | Read the User, Session, Authorization Snapshot, `locale` and `timezone`.              |
+
+Administrative changes require Permission and Data Scope checks. Disabling a User or resetting a password revokes Sessions in the same transaction. SSE notifies browsers after commit.
+
+## Session lifecycle
+
+- HTTP uses `sid`. An HTTPS `APP_URL` uses a Secure `__Host-sid`. Both are host-only, HttpOnly, `SameSite=Lax` and `Path=/`.
+- Each protected request checks the credential digest in `sys_sessions` and the User in `sys_users`. Revocation takes effect on the next request.
+- Ordinary Sessions have a seven-day sliding window, renewed at most daily, and an absolute 30-day limit. SSR forwards renewed cookies.
+- PostgreSQL stores purpose-separated HMAC-SHA256 digests in `sys_sessions` and `sys_password_reset_tokens`. Rotating `AUTH_SECRET` invalidates Sessions and unused links. [Scheduled Jobs](/en-US/docs/async-jobs-and-scheduler) purge expired entries.
+
+## Origin, rate limits and Login Logs
+
+Hono checks `Origin` and Fetch Metadata against `APP_URL` and `TRUSTED_ORIGINS` for sign-in, sign-out and recovery. `TRUSTED_PROXIES` defines proxy CIDRs. Redis allows ten sign-in attempts per IP per minute by default. The API returns `429 RATE_LIMITED` with `Retry-After` on excess and `503 SERVICE_UNAVAILABLE` when counting fails.
+
+Turnstile checks `x-captcha-response` and returns 400 on missing or invalid input. `CAPTCHA_PROVIDER=none` disables checks. The reserved value `altcha` fails startup validation. Errors carry `requestId`. Invalid credentials return 401, disabled Users and untrusted origins return 403.
+
+`sys_login_logs` records username, matching ID, result, IP and User-Agent, including CAPTCHA failures. A successful login and its Session commit together before the cookie is issued.
+
+## Impersonation
+
+A User with `system:user:impersonate` can start an audited one-hour Session for a target within their Data Scope. Nested Impersonation and targeting a Super Admin are prohibited. `session.impersonatedBy` identifies the operator in the API, banner and Audit Log.
+
+`POST /api/sessions/stop-impersonating` revokes the temporary Session and restores a valid original Session with its ID preserved and credential rotated. Disabling or deleting either User or revoking the original Session ends linked Sessions. SSE prompts the browser to sign in again.
+
+## Profile and recovery
+
+In the profile menu, edit your name or masked phone number, change your password or sign out other devices. A password change keeps the current device by default. During Impersonation, profile and security controls are read-only.
+
+Recovery allows five requests per IP per minute by default. `MAIL_PROVIDER` sends a localized message using the site name, Locale and Time Zone. The `APP_URL` link lasts 30 minutes. A new request supersedes previous links. A successful reset consumes the credential atomically and revokes all Sessions.
+
+### Preferences
+
+Switch languages on the sign-in screen or in the User menu. `PATCH /api/me/preferences` saves either field across devices and writes an Audit Log. Send `null` to clear a preference.
+
+- Locale priority is explicit `Accept-Language`, `admin-locale`, `sys_users.locale`, browser language and the global default.
+- Time Zone priority is `X-Timezone`, fixed `admin-timezone`, `sys_users.timezone`, device cookie and global default. On a first anonymous visit SSR uses the default. The browser then writes `browser:<IANA>`. Choose a fixed zone or restore automatic detection.
+- [System Settings](/en-US/docs/dicts-and-configs) default to `zh-CN` and `Asia/Shanghai`. Impersonation uses the operator’s cookies. The API rejects writes to the target’s preferences.

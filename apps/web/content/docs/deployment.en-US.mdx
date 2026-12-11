@@ -1,0 +1,152 @@
+---
+title: Deployment and hosting
+description: Publish the static docs site, build the API and Admin images and plan migrations, shutdown and connection pooling.
+icon: Server
+---
+
+Under **ADR-0007**, the website and documentation (`apps/web`) build and deploy independently from the production Admin stack (`api`, `admin` and `caddy`).
+
+## Hosting the website and docs
+
+### 1. Build static files
+
+TanStack Start and Nitro prerender the site without connecting to the API, PostgreSQL or Redis.
+
+```bash
+pnpm --filter web build
+```
+
+`apps/web/.output/public/` contains the following files.
+
+- HTML for the home page and every article in Chinese, English (`/en-US`) and Japanese (`/ja-JP`).
+- The multilingual static search index at `/api/search`.
+- Per-language `/llms.txt`, `/llms-full.txt`, `/docs.md` and `/docs/*.md` for AI tools.
+
+Preview the production files locally.
+
+```bash
+pnpm --filter web start
+```
+
+### 2. Cloudflare Pages or Vercel
+
+Set the build command to `pnpm --filter web build` and publish `apps/web/.output/public`. Each page has a directory with an `index.html` file, so clean URLs work directly. See `apps/web/serve.json` for the local preview configuration.
+
+### 3. Self-hosting with Nginx
+
+```nginx
+server {
+    listen 80;
+    server_name docs.example.com;
+
+    root /var/www/tanstack-admin-web;
+    index index.html;
+
+    location = /api/search {
+        default_type application/json;
+        try_files /api/search =404;
+    }
+
+    location / {
+        try_files $uri $uri/ $uri/index.html =404;
+    }
+}
+```
+
+## Production Admin stack
+
+### Multi-stage images
+
+Both builds use `node:24-alpine` and `turbo prune --docker`.
+
+- `docker/api.Dockerfile` builds `@workspace/shared`, `@workspace/db` and `apps/api`. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/api/health`.
+- `docker/admin.Dockerfile` builds `apps/admin` with `@workspace/shared`, `@workspace/api-client` and `@workspace/ui` for SSR and the browser. The image excludes hidden `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
+
+### Pre-release migrations
+
+<Callout type="warning">
+  Run migrations once before a release. API and Worker startup must never run them automatically,
+  because replicas would compete for locks during rolling updates. The `@workspace/db` migrator uses
+  a PostgreSQL advisory lock and works without `drizzle-kit`.
+</Callout>
+
+Use the Compose migration service.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+```
+
+With your own orchestrator, override the API image command.
+
+```bash
+node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
+```
+
+## Migration and password recovery
+
+Migration `0017` preserves Users, Role assignments and business data. It invalidates legacy passwords, Sessions and password reset links. Fill in missing `username` values before migrating. Afterwards, recover passwords by email or have an administrator with access reset them. `pnpm db:seed` preserves existing administrator passwords.
+
+Before starting the new API, set `AUTH_SECRET` to at least 32 characters in `.env` and check that `APP_URL` matches the address used by the browser. For local recovery by email when `MAIL_PROVIDER=none`, start Mailpit in another terminal.
+
+```bash
+docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.4
+```
+
+Set these variables for the local API.
+
+```dotenv
+MAIL_PROVIDER=smtp
+MAIL_FROM=tanstack-admin@example.com
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_SECURE=false
+```
+
+Start the API and request a reset on the sign-in page with the administrator's existing email address. Open the link in the [Mailpit inbox](http://127.0.0.1:8025) and set a new password.
+
+## Production Compose and HTTPS
+
+Use `docker-compose.yml` and `docker-compose.prod.yml` at the repository root for the Admin stack.
+
+1. **Network.** Production omits `docker-compose.override.yml`. PostgreSQL 17, Redis 7 and RustFS stay on the internal Docker network.
+2. **Reverse proxy.** Caddy listens on ports `80` and `443` and issues a certificate for `APP_DOMAIN=admin.example.com`. `/api/events/stream*` disables buffering with `flush_interval -1` for SSE. `/api/*`, `/doc` and `/reference*` go to `api:3001` with health check `/api/health`. Other paths go to `admin:3000` with `/healthz`.
+3. **Configuration.** Supply `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `APP_URL`, `APP_DOMAIN` and the PostgreSQL and Redis passwords via `.env` or a secret manager. Use independent production keys. Configure `FIELD_ENCRYPTION_KEY_VERSION` and `FIELD_ENCRYPTION_LEGACY_KEYS` during key rotation. `OTEL_EXPORTER_OTLP_ENDPOINT` and `SENTRY_DSN` are optional.
+
+Caddy proxies same-origin authentication. Set `APP_URL` to the public HTTPS address for the `__Host-sid` cookie. `TRUSTED_ORIGINS` accepts additional comma-separated origins. Set `TRUSTED_PROXIES` for the proxy network. For Turnstile, configure `CAPTCHA_PROVIDER=turnstile`, `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in the API container. Admin reads the site key from `GET /api/auth-config`.
+
+Set the global Locale and Time Zone under **System settings → Basic settings**. `APP_DEFAULT_LOCALE` and `APP_DEFAULT_TIMEZONE` have been removed. An empty database starts with `zh-CN` and `Asia/Shanghai`. Changes apply immediately to [preference resolution](/en-US/docs/auth-and-sessions#preferences), background tasks and alerts. Cron uses UTC.
+
+Validate the configuration, migrate and start the stack.
+
+```bash
+pnpm prod:config
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+pnpm prod:up
+```
+
+### Graceful shutdown
+
+On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_period: 35s`.
+
+1. Return `503` and `status: "draining"` at `/api/health`. Wait `SHUTDOWN_DRAIN_DELAY_MS` (production default `2000ms`) for the proxy to remove traffic.
+2. Stop accepting connections, broadcast `server.shutdown` and close SSE streams. Admin reconnects silently.
+3. Wait for active Export Jobs and Scheduled Jobs to persist their results.
+4. Flush OpenTelemetry, Sentry and Pino buffers.
+5. Close Redis and PostgreSQL in order and exit with code `0`. If `SHUTDOWN_TIMEOUT_MS` elapses, the watchdog logs the current phase and forces termination.
+
+### PgBouncer and horizontal scaling
+
+When multiple API or Worker replicas put pressure on PostgreSQL connections, use PgBouncer. Drizzle applies Data Scope through stateless SQL filters without `SET LOCAL`. Department tree updates use transaction-level `pg_advisory_xact_lock`, so application traffic can use transaction pooling.
+
+- **Migrations** require a direct connection to the PostgreSQL primary because `pg_advisory_lock` is session-scoped.
+- Suggested settings are `pool_mode = transaction`, `max_client_conn = 1000`, `default_pool_size = 25` and `ignore_startup_parameters = extra_float_digits`. Limit the API pool per replica based on concurrency.
+
+## GitHub Actions CI/CD
+
+`.github/workflows/ci.yml` uses Node.js 24 for pull requests and pushes to `main`.
+
+1. `quality-gates` checks formatting, type-aware lint, OpenAPI drift, types, translations and the translation checker, then builds the website.
+2. `unit-and-integration-tests` builds the workspace, runs tests against PostgreSQL 17, Redis 7 and RustFS, checks shutdown and migration processes and runs `pnpm test:scaffold-e2e`.
+3. `e2e` starts services, migrates, seeds and runs same-origin Playwright and localization tests. Failures retain traces and reports.
+4. `docker-images` runs alongside integration and browser tests after the quality checks and verifies Compose, non-root processes and standalone migrations.
+5. `sentry-source-maps` uploads release maps on `main` after successful tests and image checks when Sentry credentials are configured.

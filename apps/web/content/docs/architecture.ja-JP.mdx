@@ -1,0 +1,51 @@
+---
+title: システム構成と ADR
+description: 実行時の構成、同一オリジンの経路、`docs/adr/` に記録された設計判断をまとめます。
+icon: Layers
+---
+
+## 実行時の構成と同一オリジン
+
+<Topology />
+
+開発時も本番も管理画面へのリクエストは同一オリジンです。CORS の緩和や `SameSite=None` の指定をせずに HttpOnly セッション Cookie を送信できます。
+
+```text
+Dev
+  Browser → localhost:3000 (Vite)
+             ├─ /api/*, /doc, /reference → localhost:3001 (apps/api)
+             └─ * → apps/admin
+  Browser → localhost:3002 (apps/web)
+
+Production
+  Browser → Caddy (TLS)
+             ├─ /api/events/stream* → api:3001 (flush_interval -1)
+             ├─ /api/*, /doc, /reference → api:3001
+             └─ * → admin:3000
+  Browser → Cloudflare Pages / Vercel / Nginx → apps/web/.output/public
+```
+
+## アプリケーションの境界
+
+1. 管理画面は `@workspace/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
+2. Hono がログイン、ログアウト、パスワード再設定の経路を登録し、オリジン、レート制限、CAPTCHA を検証します。`modules/sessions` は Node.js 標準の Argon2id を使います。Redis は認可スナップショット、レート制限、冪等性、キュー、イベントを担当します。
+3. 公開サイトは `fumadocs-ui` と Tailwind CSS v4 で単独ビルドします。API リファレンスから `apps/api` の Scalar に移動できます。
+
+## 言語とタイムゾーン
+
+管理画面は `zh-CN`、`en-US`、`ja-JP` でルートを共有します。SSR と初期表示で同じ[個人設定](/ja-JP/docs/auth-and-sessions#個人設定)を使います。管理画面は `use-intl` で必要な言語を読み込み、API とワーカーは `use-intl/core` で翻訳器を個別に生成します。`@workspace/shared/i18n` は共通の用語と設定解決を担当します。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
+
+## アーキテクチャ決定記録
+
+| ADR  | 決定内容                                                                                               |
+| ---- | ------------------------------------------------------------------------------------------------------ |
+| 0001 | 独立した Hono API を管理画面の同一オリジンプロキシ経由で呼び出す。                                     |
+| 0002 | `@hono/zod-openapi` で `openapi.json` を出力し、明示したレスポンス DTO から静的な `.d.ts` を生成する。 |
+| 0004 | 部門に `ltree` と GiST を使い、読み書きに既定で拒否する `buildDataScopeFilter` を適用する。            |
+| 0005 | `PERMISSION_CATALOG` を共有コードに定義し、型安全な静的ルートを使う。                                  |
+| 0006 | シングルテナント版を先に提供し、SaaS 版で `tenant_id` と PostgreSQL RLS を導入する。                   |
+| 0007 | TanStack Start、Vite、React 19 で Fumadocs MDX を静的生成し、`llms.txt` を出力する。                   |
+| 0008 | 管理画面と API で設定を共有し、リクエスト単位で翻訳する。                                              |
+| 0009 | 表示、絞り込み、Excel に有効なタイムゾーンを使い、Cron は UTC で実行する。                             |
+| 0010 | エンティティ翻訳は `sys_translations`、原文は基本テーブルに保存する。                                  |
+| 0011 | Hono と Argon2id で認証し、セッションと認証情報のダイジェストは PostgreSQL に保存する。                |

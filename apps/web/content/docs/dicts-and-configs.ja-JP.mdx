@@ -1,0 +1,59 @@
+---
+title: 辞書とシステム設定
+description: 共通のラベル、型付きシステム設定、独自のシステムパラメーターを管理します。
+icon: SlidersHorizontal
+status: updated
+---
+
+## 辞書と辞書項目
+
+`/system/dictionaries` で状態ラベルと選択肢を管理します。`sys_dict_types` は `^[a-z][a-z0-9_]{1,63}$` に一致する一意の `code`、名前、有効状態、備考を持ちます。`sys_dict_data` では `ON DELETE RESTRICT`、`(dict_type_id, value)` の一意制約、部分インデックス `sys_dict_data_single_default_uidx` を使います。
+
+項目が残る辞書の削除は 409 になります。既定項目を設定するときは親を `FOR UPDATE` でロックして以前の既定値を同時に解除します。
+
+ログイン済みユーザーは `GET /api/dictionaries/by-code/{code}` を利用できます。Redis は `dict:type:{code}` に有効項目を 3600 秒、無効な辞書を 300 秒保存し、不正・未登録コードは保存しません。書き込み後はコミット後にキーを削除します。`POST /api/dictionaries/refresh-cache` には `system:dict:refresh` が必要で、`SCAN` と一括 `UNLINK` を使います。
+
+### 名前とラベルの翻訳
+
+編集画面で英語と日本語を入力します。基本テーブルの簡体字中国語と、種別・ID・言語ごとに一意の `sys_translations` を同じトランザクションで更新します。翻訳がなければ原文を使います。現在の `label` と全言語の `labels` を一緒に返し、キャッシュします。コード、原文、訳文で検索し、表示名で並べ替えます。
+
+### 管理画面のコンポーネント
+
+`useDict(code)` が TanStack Query 経由で状態タグ、フィルター、フォームに値を渡します。
+
+```tsx
+import { DICT_CODES } from "@workspace/shared";
+import { DictSelect, DictTag } from "@/components/dict-tag";
+
+<DictTag code={DICT_CODES.USER_STATUS} value={row.original.status} />
+<DictSelect code={DICT_CODES.COMMON_STATUS} includeAll onChange={setStatus} value={status} />
+```
+
+## システム設定
+
+`/system/settings` の閲覧には `system:setting:read`、保存・初期化には `system:setting:update` が必要です。個別に付与できます。
+
+- 基本設定では認証画面、ナビゲーション、タイトル、再設定メールのサイト名と、全体の言語・タイムゾーンを管理します。
+- 最小パスワード長は新規作成、インポート、変更、再設定に即時適用されます。既存のパスワードは引き続き使えます。
+- エクスポートと 3 種類のログの保存期間を設定します。ジョブの指定が優先され、ログの 0 は無期限です。
+
+保存すると `sys_configs` に上書き行が作られ、リセットで削除されます。再シードでも上書きは残ります。編集項目を 1 トランザクションで検証・保存し、差分の監査ログを 1 件記録してキャッシュを無効化します。`invalid` は `null` で返り、修正、初期化、他項目だけの保存が可能です。機密値は設定の有無だけを表示し、空欄で維持します。診断、ログ、プレビューもマスクされます。
+
+| エンドポイント                     | 用途                                                    |
+| ---------------------------------- | ------------------------------------------------------- |
+| `GET /api/settings`                | グループ別の値、設定元、上書き状態                      |
+| `PATCH /api/settings/{group}`      | 変更項目だけを送信。例 `{"sys.name":"Portal"}`          |
+| `POST /api/settings/{group}/reset` | 個別なら `{"keys":["sys.name"]}`、グループ全体なら `{}` |
+| `GET /api/public/settings`         | SSR と編集後の再取得に使う公開項目                      |
+
+### 設定を追加する
+
+1. `packages/shared/src/settings/` の `defineSetting` でキー、グループ、Zod 検証、既定値、`name`、`labelKey`、`descriptionKey` を指定し、3 言語の訳を追加します。型は `string`、`integer`、`boolean`、`enum` です。タイムゾーンには `widget: "timezone"` を指定できます。
+2. `defineSettingGroup` と `defineSettingsRegistry` に登録します。公開設定には一意の `publicName`、機密設定には内部限定と `sensitive: true` が必要です。公開項目を変更したら `pnpm openapi:sync` と `pnpm openapi:check` を実行します。
+3. `SettingsReader` の `settings.get(definition)` で値を、`settings.resolve(definition)` で設定元を確認します。エクスポートの `cached-fallback` は Redis、PostgreSQL、登録値の順に参照し、世代管理で古い値の再登録を防ぎます。[ログの保存期間](/ja-JP/docs/audit-and-crypto#ログの保存期間)では `strict-db` で `default`、`config`、`invalid` を区別します。
+
+## システムパラメーター
+
+`/system/configs` で任意のテキストを管理します。`GET /api/configs/by-key/{key}` は機密値を隠します。登録済みのキーは検証対象の組み込み項目です。重複作成、削除、登録済みキーへの改名は 409 になります。管理対象の値はシステム設定で初期化します。
+
+どちらの画面でも PostgreSQL のコミット、監査記録、`config:key:{key}` の無効化の順に処理します。同じ値の再試行や重複作成でも無効化します。`POST /api/configs/refresh-cache` には `system:config:update` が必要です。

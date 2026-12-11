@@ -5,20 +5,25 @@ import { slugsFromData, slugsPlugin } from "fumadocs-core/source/slugs";
 import { statusBadgesPlugin } from "fumadocs-core/source/status-badges";
 import { createElement } from "react";
 
-import { DocStatusBadge } from "@/components/doc-status-badge";
+import { i18n, type Locale, localeFromPath, prefix } from "@/i18n/config";
 
-import { docs, type DocStatus } from "./docs";
+import { docs } from "./docs";
 import { docsRoute } from "./shared";
 
 export const source = loader({
   source: docs.toFumadocsSource(),
+  i18n,
   baseUrl: docsRoute,
   plugins: [
     slugsPlugin(slugsFromData()),
     lucideIconsPlugin(),
     statusBadgesPlugin({
       renderBadge(status) {
-        return createElement(DocStatusBadge, { status: status as DocStatus, sidebar: true });
+        return createElement("span", {
+          className: "doc-status-sidebar",
+          "data-status": status,
+          "aria-hidden": true,
+        });
       },
     }),
   ],
@@ -32,8 +37,8 @@ function getDocLink(url: string | undefined) {
   return { url: page.url, title: page.data.title, description: page.data.description };
 }
 
-export function getDocNavigation(url: string) {
-  const tree = source.getPageTree();
+export function getDocNavigation(url: string, locale: Locale) {
+  const tree = source.getPageTree(locale);
   const path = findPath(tree.children, (node) => node.type === "page" && node.url === url);
   const group = path?.findLast((node) => node.type === "separator")?.name;
   const { previous, next } = findNeighbour(tree, url);
@@ -54,7 +59,9 @@ ${await page.data.getText("processed")}`,
 });
 
 export async function serveLlmsDocument(request: Request): Promise<Response> {
-  return (
-    (await docsLlms.serve(new URL(request.url).pathname)) ?? new Response(null, { status: 404 })
-  );
+  const path = new URL(request.url).pathname;
+  const locale = localeFromPath(path);
+  // Fumadocs 的索引按语言取树，单篇 Markdown 则按完整页面 URL 查找。
+  const file = path.endsWith(".txt") ? path.slice(prefix(locale).length) : path;
+  return (await docsLlms.serve(file, locale)) ?? new Response(null, { status: 404 });
 }

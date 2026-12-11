@@ -1,0 +1,37 @@
+---
+title: System and cache monitoring
+description: Review active Sessions, inspect Redis namespaces and chart server metrics.
+icon: Activity
+status: updated
+---
+
+## Active Sessions
+
+`/monitor/online` lists active PostgreSQL Sessions. It exposes the Session ID, User, Department, IP, User-Agent, operator and expiration.
+
+| Endpoint                                         | Permission              | Action                                                                   |
+| ------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------ |
+| `GET /api/monitor/online`                        | `monitor:online:list`   | Filter by username, name, email, IP, Department subtree or Impersonation |
+| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | Revoke one Session and send `session.revoked`                            |
+| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | Revoke all linked Sessions and notify via SSE                            |
+
+`verifyTargetUserGovernable` checks existence, Data Scope, the authoritative Authorization Snapshot and escalation constraints. Self-revocation is blocked here. Only a Super Admin can revoke protected Super Admin or elevated Impersonation Sessions.
+
+## Redis cache management
+
+`/monitor/cache` displays metrics and permits inspection only of namespaces in `apps/api/src/lib/redis-namespaces.ts`. The server validates opaque `ref:` handles where required. Enumeration uses `scanStream`, `hscan` and `sscan`. Cleanup uses nonblocking `UNLINK`.
+
+| Prefix        | Content and policy                                        |
+| ------------- | --------------------------------------------------------- |
+| `authz:user:` | Authorization Snapshot JSON                               |
+| `dict:type:`  | Enabled Dictionary Items                                  |
+| `config:key:` | `isSensitiveKey` masks `configValue` and scalars          |
+| `rl:`         | Fixed-window counters                                     |
+| `idemp:`      | Redact nested JSON in `body` and hide unparseable content |
+| `bull:`       | Read-only BullMQ metadata, `SCAN` only                    |
+
+## Server dashboard
+
+`/monitor/server` calls `GET /api/monitor/server` with `monitor:server:view`. `getStaticHostInfo` shares CPU and OS samples for the life of the process, retrying failures. `normalizeDiskTelemetry` removes duplicate mounts and zero-capacity volumes. `systeminformation`, `os` and `process` supply load, memory and heap metrics without exposing `process.env`.
+
+A four-second TTL and `inFlight` merge concurrent polls. `@workspace/ui/blocks/chart` loads ECharts and `CanvasRenderer` on the client, tracks theme and size, then calls `dispose()` on unmount.

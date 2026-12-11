@@ -1,0 +1,44 @@
+---
+title: Departments and RBAC
+description: Department hierarchies, row-level access and Redis Authorization Snapshots.
+icon: ShieldCheck
+---
+
+## Department trees with PostgreSQL ltree
+
+- `sys_departments.id` uses `BIGINT` for compact paths such as `1.12.48`. `sys_users.id` and references including `created_by` and `sys_user_roles.user_id` use `TEXT`.
+- A GiST index supports subtree queries with `ltree <@`. `findFirstOutOfScopeDeptId` checks direct membership in memory and validates remaining IDs in one `inArray` and `ltree <@` query.
+- For User updates and deletes, `LEFT JOIN sys_departments ... FOR UPDATE OF "sys_users"` locks the row and reads `deptPath` and `inScope` together.
+- A move takes a transaction advisory lock on `DEPT_TREE_ADVISORY_LOCK_KEY`, rejects a parent inside the subtree and updates all descendant paths atomically.
+
+## Five Data Scopes
+
+Each Role grants one Data Scope. `buildDataScopeFilter` combines the effective rules of all Roles with OR for queries, updates, deletes and administrative changes.
+
+| Code             | Accessible records                                            |
+| ---------------- | ------------------------------------------------------------- |
+| `ALL`            | All records, regardless of Department or creator              |
+| `CUSTOM`         | Only Departments selected for this Role                       |
+| `DEPT`           | Records with the current User’s `dept_id`                     |
+| `DEPT_AND_CHILD` | The User’s Department and its descendants, matched by `ltree` |
+| `SELF`           | Records where `created_by` equals `user.id`                   |
+
+### Deny by default
+
+<Callout type="warning">
+
+When no Role grants access, including an empty `CUSTOM` selection, the filter returns `1 = 0`.
+
+</Callout>
+
+Scoped tables require `dept_id BIGINT NOT NULL` and `created_by TEXT NOT NULL`. The reserved `super_admin` Role bypasses Permission and Data Scope checks. Other Users cannot grant Permissions they lack, change or disable a Super Admin, or impersonate one.
+
+## Redis Authorization Snapshots
+
+Redis stores each User’s effective Permissions, Roles and Department path at `authz:user:{userId}`. The default `AUTHZ_SNAPSHOT_TTL_SECONDS` is 3600.
+
+When assignments, Permissions or subtrees change, `AuthzInvalidationQueue` collects affected `userId`, `roleId` and `deptPath` values. It deletes keys after commit so a rollback does not invalidate good data. The next request rebuilds the snapshot from PostgreSQL without ending the Session.
+
+## Permissions and static routes
+
+ADR-0005 defines `PERMISSIONS` and `PERMISSION_CATALOG` in `@workspace/shared` in parent-first `DIR`, `MENU` and `ACTION` order. Seeding syncs them to `sys_permissions`. TanStack Router uses typed static routes. The admin `beforeLoad` guard and `<Can>` tailor the UI. The API enforces access with `requirePermission` and `buildDataScopeFilter`.

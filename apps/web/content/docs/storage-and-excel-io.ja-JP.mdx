@@ -1,0 +1,39 @@
+---
+title: オブジェクトストレージと Excel
+description: 非公開 S3 ストレージ、ダウンロード制御、Excel のストリーム処理と保存期間を説明します。
+icon: HardDrive
+status: new
+---
+
+## 非公開ファイルの転送
+
+AWS SDK v3 で非公開バケットに接続します。ローカルでは Compose で RustFS を起動します。S3、OSS、R2 では `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_FORCE_PATH_STYLE` を設定します。`sys_files` に `biz_type/YYYY/MM/DD/<uuid>.<ext>`、元の名前、MIME、サイズ、状態、`dept_id`、`created_by`、任意の `expires_at` を記録します。
+
+1. `POST /api/files/presign-upload` は `system:file:upload`、拡張子、MIME、容量を検証し、`pending` 行と 5 分間有効な PUT URL を発行します。
+2. ブラウザーが直接送信します。サーバー側は `createManagedFileFromStream` を使い、`HeadObject` やメタデータ保存に失敗したら孤立オブジェクトを削除します。
+3. `POST /api/files/{id}/confirm` は存在とサイズを確認して `ready` に変更し、監査ログを残します。一括削除時は `output.Errors` の `NoSuchKey` 以外を失敗とし、未削除のファイルが `cleaned` にならないようにします。
+
+`GET /api/files/{id}/download-url` は添付ファイルとアバターのデータ範囲を検証します。出力ファイルとインポートレポートは作成者だけが取得できます。署名付き GET URL では `content-disposition` と RFC 5987 のファイル名を使います。
+
+## Excel のストリーム出力
+
+`ExcelColumnDef<TRow>` で列幅、配置、複数段の見出し、`dictCode`、`maskPhoneCell` などを定義します。ExcelJS の `WorkbookWriter` は行ごとに出力し、空白や制御文字に続く数式の開始文字も無効化します。ファイル名、シート、見出し、辞書ラベル、真偽値は現在の言語、日時は現在のタイムゾーンを使います。
+
+`GET /api/users/export` は 5000 行まで `(createdAt, id)` または `(name, id)` のカーソルで読み、`PassThrough` で 200 を返します。超過時はジョブと設定を PostgreSQL に保存して 202 を返します。
+
+## 非同期エクスポート
+
+`pnpm --filter api worker` に S3 と鍵を設定します。`export-jobs` は `/api/monitor/queues` で確認できます。ワーカーは再起動後に未投入分を再確認し、固定 ID を使い、再試行後も未完了なら `failed` にします。実行前に PostgreSQL からユーザーと認可スナップショットを再取得し、削除、無効化、`system:user:export` の取り消し時は処理を中止します。
+
+アップロード後、ファイル公開とジョブ完了を一括コミットし、SSE で `export.completed` を送信します。履歴は本人分だけを表示し、`/api/exports/:id/download` で取得します。
+
+## 一括インポート
+
+1. `system:user:import` 権限で `GET /api/users/import/template` を取得します。現在の言語でサンプル行と、辞書の値、利用可能な部門とロールの説明が入った 2 シートが生成されます。
+2. `POST /api/users/import` で XLSX の拡張子、MIME、ZIP 署名を検証します。展開前に `fflate` でエントリー数とバイト数、読取中に 5000 行の上限とセル・全体の文字数を確認します。
+3. 辞書、部門、ロール、重複の照合結果を一括で再利用します。エラーが 1 行でもあれば全体を拒否します。マスク済みレポートは実行者だけが `GET /api/users/import/error-reports/{fileId}/download-url` で取得できます。
+4. Argon2id と電話番号の暗号化を先に済ませます。ユーザー作成サービスがトランザクション内で部門とロールを再確認し、`sys_users`、`sys_user_roles`、監査ログを書き込みます。
+
+## 保存期間
+
+`cleanup-expired-exports` は毎日 UTC 03:00 に実行します。明示した `retentionDays` を `sys.export.retentionDays`（既定 7 日）より優先します。期限切れの出力、エラーレポート、未確定のアップロードを削除し、無期限の確定済み添付は残します。`sys_export_jobs.status` を `expired`、`sys_files.status` を `cleaned` に一括更新します。`{"dryRun":true}` なら削除せずジョブログに件数を記録します。

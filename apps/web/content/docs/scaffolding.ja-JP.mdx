@@ -1,0 +1,78 @@
+---
+title: モジュールの自動生成
+description: Plop で権限、データ範囲、翻訳、ルート、フォーム、テーブルを備えた業務モジュールを生成します。
+icon: Blocks
+---
+
+リポジトリの Plop ジェネレーターはデータベース、API、管理画面にまたがるモジュールを生成し、権限チェック、監査ログ、共有 UI コンポーネントを組み込みます。
+
+## クイックスタート
+
+リポジトリ直下で対話型ジェネレーターを起動します。
+
+```bash
+pnpm gen:module
+```
+
+スクリプトや CI では引数を直接指定できます。
+
+```bash
+pnpm gen:module -- \
+  --name projects \
+  --label 项目 \
+  --labelEn Project \
+  --labelJa プロジェクト \
+  --group system \
+  --permissionPrefix system:project \
+  --enableDataScope true \
+  --fields "name:string:required:searchable,code:string:required:unique,remark:text" \
+  --fieldLabels '{"name":{"zh-CN":"项目名称","en-US":"Project name","ja-JP":"プロジェクト名"},"code":{"zh-CN":"项目编码","en-US":"Project code","ja-JP":"プロジェクトコード"}}'
+```
+
+モジュール名は 3 言語で指定します。`system`、`log`、`monitor`、`biz` には翻訳が用意されています。独自グループには `--groupLabel`、`--groupLabelEn`、`--groupLabelJa` が必要です。`label=` を指定した項目も含め、`--fieldLabels` で 3 言語の表示名を渡します。
+
+## フィールドの定義方法
+
+1. **対話形式または引数で指定**します。名前、型、翻訳を入力すると `@workspace/db` に Drizzle のテーブル定義とインデックスが生成されます。
+2. **既存の Drizzle テーブル**を `packages/db/src/schema/` から指定します。DTO スキーマ、テーブル列、ダイアログの入力項目を自動的に推論します。
+
+## 生成されるファイル
+
+ジェネレーターは `AGENTS.md`、`GLOSSARY.md`、[アーキテクチャ決定記録](/ja-JP/docs/architecture#アーキテクチャ決定記録)に従います。
+
+### 共有の権限定義
+
+`@workspace/shared` に `list`、`create`、`update`、`delete` の権限定数、ツリーノード、権限と監査モジュールの翻訳を登録します。再実行しても重複しません。
+
+### API
+
+モジュールは `apps/api/src/modules/<module>/` に作成されます。
+
+- `schema.ts` は `@hono/zod-openapi` で検索、作成、更新、ページ分割された応答の DTO を定義し、静的な `validationMessage` キーを使います。
+- `service.ts` は部分一致検索に `toContainsLikePattern` を使い、すべての書き込みで `recordAuditDiff` を呼び出します。データ範囲を有効にすると `buildDataScopeFilter` が行を絞り込み、判定できない場合は拒否します。例外は `DomainError` で表します。
+- `route.ts` は `runtime.protect(...)` で認証、権限チェック、レート制限、監査を適用します。
+
+### Admin
+
+- `apps/admin` はページ、フォーム、メニュー、クイック検索の 3 言語の翻訳を登録します。コンポーネントは `useTranslations` を使い、時刻の表示と入力には現在のタイムゾーンを適用します。
+- ルートの `beforeLoad` で `requirePermission(...)` を呼び、フィルターを `defineTableSearch` で定義します。
+- 一覧には `<AdminPage>`、`<ServerDataTable>`、`<Can>`、`createActionsColumn`、`<ConfirmActionDialog>` を使います。
+- 作成と編集では `useAdminForm`、`form.Dialog`、Zod で `@workspace/ui` のフィールドを結び付けます。`useDialogFormAction` は API で保存が完了した後にダイアログを閉じます。入力、選択、テーブルには共有コンポーネントを使用します。
+
+## 生成後の確認
+
+テーブルを追加した場合は、マイグレーションを生成して適用します。
+
+```bash
+pnpm db:generate
+pnpm db:migrate
+```
+
+OpenAPI 契約と SDK を同期し、ワークスペースのチェックを実行します。
+
+```bash
+pnpm openapi:sync
+pnpm check
+```
+
+CI では `pnpm test:scaffold-e2e` でサンプルを生成し、`openapi:sync`、`i18n:check`、`oxlint --type-aware`、`typecheck` を実行します。

@@ -14,7 +14,7 @@ icon: BookOpen
 | 身份认证（`apps/api`）    | Hono OpenAPI + Node.js 24 原生 Argon2id + PostgreSQL 17  | Hono 处理登录、登出、限流和人机验证。API 签发 HttpOnly Session Cookie，以 PostgreSQL 校验会话和即时吊销。 |
 | 数据层 (`packages/db`)    | Drizzle ORM + PostgreSQL 17 (`ltree` / `jsonb` / `inet`) | 关系建模、组织树 GiST 索引、AES-256-GCM 字段加解密/盲索引与 `buildDataScopeFilter`                        |
 | 后台工作台 (`apps/admin`) | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui  | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                                                       |
-| 官网与文档 (`apps/web`)   | Fumadocs + TanStack Start + Fumadocs MDX                 | 静态预渲染官网、中文离线全文检索与 `/llms.txt` AI 文档输出                                                |
+| 官网与文档 (`apps/web`)   | Fumadocs + TanStack Start + Fumadocs MDX                 | 静态预渲染官网、中英日三语静态全文检索与 `/llms.txt` AI 文档输出                                          |
 | 工程质量                  | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest    | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                                         |
 
 ## Monorepo 目录结构
@@ -24,7 +24,7 @@ tanstack-admin/
 ├── apps/
 │   ├── admin/               # TanStack Start 后台工作台 (:3000)
 │   ├── api/                 # 独立 Hono OpenAPI 认证与业务 API (:3001)
-│   └── web/                 # Fumadocs 项目官网与中文文档站 (:3002)
+│   └── web/                 # Fumadocs 项目官网与三语文档站 (:3002)
 ├── packages/
 │   ├── shared/              # Zod v4 校验、错误码、PERMISSION_CATALOG、敏感脱敏与 Tiptap AST 校验
 │   ├── db/                  # Drizzle Schema、迁移、ltree 工具、AES-256-GCM 加解密与 Data Scope

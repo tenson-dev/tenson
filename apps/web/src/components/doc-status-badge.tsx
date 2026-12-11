@@ -1,21 +1,16 @@
 import { CircleAlert, FlaskConical, RefreshCw, Sparkles } from "lucide-react";
 
+import { useSite } from "@/i18n/site";
 import type { DocStatus } from "@/lib/docs";
 
-const statuses = {
-  new: { label: "NEW", icon: Sparkles },
-  updated: { label: "更新", icon: RefreshCw },
-  beta: { label: "BETA", icon: FlaskConical },
-  deprecated: { label: "废弃", icon: CircleAlert },
-} satisfies Record<DocStatus, { label: string; icon: typeof Sparkles }>;
-
-export function DocStatusBadge({ status, sidebar }: { status: DocStatus; sidebar?: boolean }) {
-  const { label, icon: Icon } = statuses[status];
-
+const icons = { new: Sparkles, updated: RefreshCw, beta: FlaskConical, deprecated: CircleAlert };
+export function DocStatusBadge({ status }: { status: DocStatus }) {
+  const Icon = icons[status];
+  const { t } = useSite();
   return (
-    <span className={sidebar ? "doc-status doc-status-sidebar" : "doc-status"} data-status={status}>
-      {!sidebar && <Icon className="size-3" aria-hidden="true" />}
-      {label}
+    <span className="doc-status" data-status={status}>
+      <Icon className="size-3" aria-hidden />
+      {t[status]}
     </span>
   );
 }

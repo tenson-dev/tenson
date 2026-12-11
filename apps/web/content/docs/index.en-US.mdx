@@ -1,0 +1,82 @@
+---
+title: Project overview
+description: Explore the platform, repository layout and delivery stages.
+icon: BookOpen
+---
+
+**TanStack Admin** is a full-stack platform for enterprise administration. It combines hierarchical Departments, role-based Permissions, five row-level Data Scopes and revocable Sessions in one TypeScript monorepo.
+
+## Technology stack
+
+| Layer          | Tools                                                | Responsibilities                                                          |
+| -------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- |
+| API            | Hono, `@hono/zod-openapi`, Zod v4, Redis 7           | REST validation, auditing, rate limits, deduplication, SSE and monitoring |
+| Authentication | Node.js 24, Argon2id, PostgreSQL 17                  | Sign-in, verification, HttpOnly cookies and immediate Session revocation  |
+| Data           | Drizzle ORM, PostgreSQL `ltree`, `jsonb`, `inet`     | GiST indexes, AES-256-GCM, blind indexes and `buildDataScopeFilter`       |
+| Admin          | TanStack Start, React 19, Tailwind CSS v4, shadcn/ui | Static route guards and typed API calls                                   |
+| Website        | Fumadocs MDX, TanStack Start                         | Prerendered pages, multilingual static search and `llms.txt`              |
+| Quality        | pnpm 11, Turborepo, Oxlint, Oxfmt, Vitest            | Shared versions, type-aware checks and Testcontainers                     |
+
+## Repository layout
+
+```text
+tanstack-admin/
+├── apps/
+│   ├── admin/       # Admin UI (:3000)
+│   ├── api/         # Hono OpenAPI (:3001)
+│   └── web/         # Fumadocs (:3002)
+├── packages/
+│   ├── shared/      # Zod, PERMISSION_CATALOG, Tiptap AST
+│   ├── db/          # Drizzle, ltree, AES-256-GCM, Data Scope
+│   ├── api-client/  # OpenAPI 3.1 SDK
+│   └── ui/          # shadcn/ui, Tiptap 3
+├── docker/          # PostgreSQL, Caddyfile
+├── docs/adr/
+└── GLOSSARY.md
+```
+
+## Delivery stages
+
+ADR-0006 separates the single-tenant release from the future SaaS edition.
+
+1. The single-tenant platform establishes API contracts, authentication, organizational controls, auditing, Dictionaries, settings, Notices, scheduling and exports.
+2. Once all data access goes through repositories and `buildDataScopeFilter`, the SaaS edition can add a Tenant table, `tenant_id` foreign keys and PostgreSQL row-level security.
+
+## Explore the docs
+
+<Cards>
+<Card title="Getting started">
+
+- [Quick start](/en-US/docs/getting-started)
+- [Architecture and ADRs](/en-US/docs/architecture)
+
+</Card>
+<Card title="Identity and security">
+
+- [Authentication and Sessions](/en-US/docs/auth-and-sessions)
+- [Departments and RBAC](/en-US/docs/org-rbac-datascope)
+- [Audit Logs and field encryption](/en-US/docs/audit-and-crypto)
+- [API security and idempotency](/en-US/docs/api-security)
+
+</Card>
+<Card title="Operations">
+
+- [Dictionaries and settings](/en-US/docs/dicts-and-configs)
+- [Notices and rich text](/en-US/docs/notices-and-richtext)
+- [Server-sent events](/en-US/docs/realtime-sse)
+- [System and cache monitoring](/en-US/docs/system-monitor)
+- [Scheduled Jobs and BullMQ](/en-US/docs/async-jobs-and-scheduler)
+- [Object storage and Excel](/en-US/docs/storage-and-excel-io)
+
+</Card>
+<Card title="Engineering and deployment">
+
+- [Frontend and shared UI](/en-US/docs/frontend-and-ui)
+- [Localization and time zones](/en-US/docs/i18n-and-timezone)
+- [API contracts and conventions](/en-US/docs/api-and-conventions)
+- [Observability and alerts](/en-US/docs/observability)
+- [Module scaffolding](/en-US/docs/scaffolding)
+- [Deployment and hosting](/en-US/docs/deployment)
+
+</Card>
+</Cards>

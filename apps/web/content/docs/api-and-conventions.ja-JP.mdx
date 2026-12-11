@@ -1,0 +1,85 @@
+---
+title: API 契約と開発規約
+description: OpenAPI 3.1 の静的生成、Scalar での動作確認、用語と依存関係のチェックについて説明します。
+icon: CodeXml
+status: updated
+---
+
+## OpenAPI 3.1 の静的契約と SDK（ADR-0002）
+
+静的に契約を生成することで、API が増えても型安全性と TypeScript のコンパイル速度を両立できます。
+
+1. **契約を宣言します。** `apps/api` では `@hono/zod-openapi` と Zod v4 でパラメーター、リクエストボディ、レスポンス DTO を定義します。返す項目を明示し、機密列の意図しない公開を防ぎます。共通のルート一覧を使い、契約と実行時のミドルウェアおよびハンドラーを別々に登録します。
+2. **SDK を生成します。** `pnpm openapi:sync` で `apps/api/src/app-routes.ts` から `openapi.json` を書き出します。`openapi-typescript` が生成する `.d.ts` を `packages/api-client` 経由で Admin の `openapi-fetch` と `openapi-react-query` が利用します。生成時に PostgreSQL、Redis、キュー、暗号化の設定は不要です。
+3. **差分を検査します。** コミット前と CI で `pnpm openapi:check` を実行し、クライアントとルート定義の一致を確認します。
+
+### 対話型 API リファレンス（Scalar）
+
+静的サイトと API は独立してビルドできます。実際のエンドポイントを Scalar で試すには `apps/api` を起動します。
+
+- **ローカル API** · [Scalar](http://localhost:3001/reference) · [OpenAPI 3.1 JSON](http://localhost:3001/doc)
+- **管理画面の同一オリジンプロキシ** · [http://localhost:3000/reference](http://localhost:3000/reference)
+- **本番環境** · `docker/caddy/Caddyfile.prod` が `https://<admin-domain>/reference` を `api:3001` に転送します。
+
+## エラー応答
+
+API のエラー応答には `X-Request-Id` ヘッダーと JSON ボディが含まれます。
+
+```json
+{
+  "code": "NOT_FOUND",
+  "message": "Dictionary not found.",
+  "messageKey": "errors.dictionaryNotFound",
+  "requestId": "c1f8a92b-..."
+}
+```
+
+エラーの種別は `code` で判別します。共通の値は `@workspace/shared` の `ERROR_CODES` で定義しています。
+
+`VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`
+
+適用されたロケールに従って `Content-Language` と `message` が決まります。`messageKey` と `messageParams` は任意です。`Accept-Language` と `X-Timezone` でリクエストごとに言語とタイムゾーンを指定できます。
+
+`DomainError` は翻訳キーと引数を保持します。静的な Zod スキーマは `validationMessage` を使い、OpenAPI の `defaultHook` がリクエスト時に検証エラーを翻訳します。
+
+## ドメイン用語
+
+コード、データベースのテーブル、API 契約、ドキュメントではリポジトリ直下の `GLOSSARY.md` に従います。
+
+| 標準用語               | 避ける表現                         |
+| ---------------------- | ---------------------------------- |
+| User                   | Account / Member / Employee        |
+| Session                | Token / Login state                |
+| Super Admin            | Root / System user                 |
+| Impersonation          | Proxy login / Switch user          |
+| Role                   | Group / Profile                    |
+| Permission             | Privilege / ACL / Menu item        |
+| Authorization Snapshot | Permission cache / Session claims  |
+| Department             | Org unit / Team / Branch           |
+| Data Scope             | Row permission / Visibility filter |
+| Dictionary             | Enum table / Lookup list           |
+| Dictionary Item        | Dict entry / Option                |
+| System Config          | Env var / Preference               |
+| Notice                 | Bulletin / Broadcast / Post        |
+| Audit Log              | Action log / Activity history      |
+| Login Log              | Sign-in history / Access log       |
+| Tenant                 | Workspace / Company                |
+
+## テストと品質チェック
+
+- **結合テスト**では `packages/db` と `apps/api` が Testcontainers の PostgreSQL 17（`ltree` 有効）、Redis 7、RustFS を共有します。ツリーの循環防止、5 種類のデータ範囲（`CUSTOM` の一括検証を含む）、権限昇格の防止、利用停止、代理ログイン、Redis 障害、Tiptap AST、監査差分、暗号化、ブラインドインデックス、レート制限、冪等性を確認します。
+- **型を考慮した Lint** では `oxlint --type-aware` で `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises`、`await-thenable` を有効にします。Admin では HTML のフォームやテーブル要素の直接使用、`sonner`、`recharts` も禁止します。
+- **境界テスト**は `apps/admin/src/lib/architecture-boundary.test.ts` と `apps/web/src/lib/web-site.test.ts` で、クライアントへのサーバーコードの混入、用語、`catalog:` の共通バージョン、開発依存、`pg` と `drizzle-kit` の `packages/db` への集約を検査します。
+- **標準 API** の `Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers` などを優先します。[フロントエンドと共有 UI](/ja-JP/docs/frontend-and-ui)も参照してください。
+- shadcn/ui の追加は `pnpm dlx shadcn@latest add <component> -c packages/ui` で行い、`shadcn` は `devDependencies` に置きます。ドキュメントサイトは独立して `fumadocs-ui` を使用します。
+
+コミット前に以下を実行します。
+
+```bash
+pnpm check
+pnpm test
+pnpm build
+pnpm openapi:check
+```
+
+同一オリジンの Playwright テストは `zh-CN` と `Asia/Shanghai` で実行します。`pnpm test:e2e e2e/i18n.spec.ts` では初期表示、言語切替、ブラウザー間の設定、代理ログイン、辞書とエラーの翻訳、タイムゾーン別の日付絞り込みを確認します。

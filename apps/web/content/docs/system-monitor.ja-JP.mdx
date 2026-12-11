@@ -1,0 +1,37 @@
+---
+title: システムとキャッシュの監視
+description: 有効なセッション、Redis 名前空間、サーバー指標を確認します。
+icon: Activity
+status: updated
+---
+
+## オンラインユーザー
+
+`/monitor/online` には PostgreSQL の有効なセッションを表示します。表示項目はセッション ID、ユーザー、部門、IP、User-Agent、実行者、有効期限です。
+
+| エンドポイント                                   | 権限                    | 操作                                                           |
+| ------------------------------------------------ | ----------------------- | -------------------------------------------------------------- |
+| `GET /api/monitor/online`                        | `monitor:online:list`   | ユーザー名、氏名、メール、IP、部門の部分木、代理ログインで検索 |
+| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | 1 件を失効し `session.revoked` を送信                          |
+| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | 関連セッションをすべて失効し SSE で通知                        |
+
+`verifyTargetUserGovernable` は存在、データ範囲、最新の認可スナップショット、権限の範囲を確認します。自分自身の強制ログアウトはできません。保護された Super Admin や上位権限の代理セッションを失効できるのは Super Admin のみです。
+
+## Redis キャッシュ管理
+
+`/monitor/cache` で指標を表示し、`apps/api/src/lib/redis-namespaces.ts` に登録した名前空間だけを閲覧できます。必要に応じてサーバーが不透明な `ref:` ハンドルを検証します。列挙には `scanStream`、`hscan`、`sscan`、削除には非ブロッキングの `UNLINK` を使います。
+
+| 接頭辞        | 内容と扱い                                           |
+| ------------- | ---------------------------------------------------- |
+| `authz:user:` | 認可スナップショットの JSON                          |
+| `dict:type:`  | 有効な辞書項目                                       |
+| `config:key:` | `isSensitiveKey` で `configValue` とスカラー値を隠す |
+| `rl:`         | 固定時間枠のカウンター                               |
+| `idemp:`      | `body` 内の JSON もマスクし、解析不能な本文は隠す    |
+| `bull:`       | BullMQ の読み取り専用情報。`SCAN` のみ               |
+
+## サーバーダッシュボード
+
+`/monitor/server` は `monitor:server:view` で `GET /api/monitor/server` を呼び出します。`getStaticHostInfo` は CPU と OS の情報をプロセス内で共有し、失敗時に再取得します。`normalizeDiskTelemetry` は重複マウントと容量ゼロのディスクを除外します。`systeminformation`、`os`、`process` で負荷、メモリ、ヒープを取得し、`process.env` は公開しません。
+
+4 秒の TTL と `inFlight` で同時要求をまとめます。`@workspace/ui/blocks/chart` はブラウザーで ECharts と `CanvasRenderer` を読み込み、テーマとサイズに追従し、アンマウント時に `dispose()` を呼びます。

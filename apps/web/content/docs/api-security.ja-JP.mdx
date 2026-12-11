@@ -1,0 +1,62 @@
+---
+title: API セキュリティと冪等性
+description: リクエスト処理順、HTTP ヘッダー、Redis のレート制限、Idempotency-Key の動作を説明します。
+icon: Lock
+status: updated
+---
+
+## ミドルウェアの順序
+
+保護対象のルートでは Hono の `hono/request-id`、`hono/body-limit`、`hono/secure-headers`、`hono/combine` などを組み合わせます。
+
+```text
+Request
+ → requestId & secureHeaders
+ → bodyLimit
+ → authMiddleware (Session, Impersonation, Authorization Snapshot)
+ → rateLimitMiddleware
+ → requirePermission
+ → idempotencyMiddleware
+ → auditLog
+ → Zod OpenAPI validation & route handler
+```
+
+## HTTP レスポンスヘッダー
+
+`secureHeaders` で `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-XSS-Protection: 0` を適用します。標準の CSP は `default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` です。`/reference` の Scalar と `/api/monitor/queues` 配下の Super Admin 用画面には個別のポリシーを適用します。
+
+## Redis のレート制限
+
+`rate-limit.ts` では `RateLimiterRedis` とアトミックなスクリプトを使います。認証済みは `userId`、匿名は `getConnInfo` と `TRUSTED_PROXIES` で判定した IP で集計します。
+
+| 区分        | 毎分の上限 | 対象                                                                                           |
+| ----------- | ---------- | ---------------------------------------------------------------------------------------------- |
+| `general`   | 300        | 読み取りと `/api/auth-config`                                                                  |
+| `mutation`  | 60         | POST, PUT, PATCH, DELETE                                                                       |
+| `sensitive` | 20         | `/api/users/{id}/reset-password`, `/impersonate`, `/phone`, `/api/sessions/stop-impersonating` |
+
+応答には `RateLimit-Limit`、`RateLimit-Remaining`、`RateLimit-Reset` が含まれます。上限を超えると `429 RATE_LIMITED` と `Retry-After` が返ります。
+
+## Idempotency-Key による二重送信の防止
+
+1. 書き込みのキーは可視 ASCII 1～128 文字です。`idempotency.ts` は実行者、メソッド、クエリを含むパス、キーを SHA-256 でハッシュ化し、本文は最大 256 KiB まで別に処理します。
+2. `SET key pendingJson EX 30 NX` で固有の `lockToken` を保存します。解放や完了時に `ioredis.defineCommand` の Lua が所有者を検証します。同時送信や本文の不一致は 409 になります。
+3. 既定の 300 秒以内の同一要求には `Idempotency-Replayed: true` が付きます。標準の 4xx と Zod エラーには現在の言語と元の `requestId` を使います。成功応答と Excel レポートは元の `Content-Language` を維持します。ロックは言語に依存しません。
+4. 204、205、304 は本文を null として再送します。バイナリは保存しません。バイナリ応答、5xx、例外ではロックを解放し、Redis 障害では 503 を返します。
+
+`useApiAction` は切断、タイムアウト、429、5xx で同じキーを使い、成功時または確定した 4xx 検証エラー時に更新します。
+
+```tsx
+const ok = await action.run(
+  ({ idempotencyKey }) =>
+    apiFetchClient.POST("/api/configs", {
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: payload,
+    }),
+  {
+    fallbackError: "システムパラメーターを作成できませんでした",
+    successMessage: "システムパラメーターを作成しました",
+    invalidateKeys: CONFIG_INVALIDATE_KEYS,
+  },
+);
+```

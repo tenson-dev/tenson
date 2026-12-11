@@ -9,148 +9,126 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
-import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
-import { Route as Char123Char125DotmdRouteImport } from './routes/{$}[.]md'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
-import { Route as DocsSplatRouteImport } from './routes/docs/$'
-import { Route as DocsChar123Char125DotmdRouteImport } from './routes/docs/{$}[.]md'
+import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$locale}/index'
+import { Route as Char123LocaleChar125DocsDotmdRouteImport } from './routes/{-$locale}/docs[.]md'
+import { Route as Char123LocaleChar125LlmsFullDottxtRouteImport } from './routes/{-$locale}/llms-full[.]txt'
+import { Route as Char123LocaleChar125LlmsDottxtRouteImport } from './routes/{-$locale}/llms[.]txt'
+import { Route as Char123LocaleChar125DocsSplatRouteImport } from './routes/{-$locale}/docs/$'
+import { Route as Char123LocaleChar125DocsChar123Char125DotmdRouteImport } from './routes/{-$locale}/docs/{$}[.]md'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
-  id: '/llms-full.txt',
-  path: '/llms-full.txt',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
-  id: '/llms.txt',
-  path: '/llms.txt',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Char123Char125DotmdRoute = Char123Char125DotmdRouteImport.update({
-  id: '/{$}.md',
-  path: '/{$}.md',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiSearchRoute = ApiSearchRouteImport.update({
   id: '/api/search',
   path: '/api/search',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocsSplatRoute = DocsSplatRouteImport.update({
-  id: '/docs/$',
-  path: '/docs/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocsChar123Char125DotmdRoute = DocsChar123Char125DotmdRouteImport.update({
-  id: '/docs/{$}.md',
-  path: '/docs/{$}.md',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const Char123LocaleChar125IndexRoute =
+  Char123LocaleChar125IndexRouteImport.update({
+    id: '/{-$locale}/',
+    path: '/{-$locale}/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LocaleChar125DocsDotmdRoute =
+  Char123LocaleChar125DocsDotmdRouteImport.update({
+    id: '/{-$locale}/docs.md',
+    path: '/{-$locale}/docs.md',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LocaleChar125LlmsFullDottxtRoute =
+  Char123LocaleChar125LlmsFullDottxtRouteImport.update({
+    id: '/{-$locale}/llms-full.txt',
+    path: '/{-$locale}/llms-full.txt',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LocaleChar125LlmsDottxtRoute =
+  Char123LocaleChar125LlmsDottxtRouteImport.update({
+    id: '/{-$locale}/llms.txt',
+    path: '/{-$locale}/llms.txt',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LocaleChar125DocsSplatRoute =
+  Char123LocaleChar125DocsSplatRouteImport.update({
+    id: '/{-$locale}/docs/$',
+    path: '/{-$locale}/docs/$',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LocaleChar125DocsChar123Char125DotmdRoute =
+  Char123LocaleChar125DocsChar123Char125DotmdRouteImport.update({
+    id: '/{-$locale}/docs/{$}.md',
+    path: '/{-$locale}/docs/{$}.md',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/llms-full.txt': typeof LlmsFullDottxtRoute
-  '/llms.txt': typeof LlmsDottxtRoute
-  '/{$}.md': typeof Char123Char125DotmdRoute
   '/api/search': typeof ApiSearchRoute
-  '/docs/$': typeof DocsSplatRoute
-  '/docs/{$}.md': typeof DocsChar123Char125DotmdRoute
+  '/{-$locale}/docs.md': typeof Char123LocaleChar125DocsDotmdRoute
+  '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
+  '/{-$locale}/llms.txt': typeof Char123LocaleChar125LlmsDottxtRoute
+  '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/docs/$': typeof Char123LocaleChar125DocsSplatRoute
+  '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/llms-full.txt': typeof LlmsFullDottxtRoute
-  '/llms.txt': typeof LlmsDottxtRoute
-  '/{$}.md': typeof Char123Char125DotmdRoute
   '/api/search': typeof ApiSearchRoute
-  '/docs/$': typeof DocsSplatRoute
-  '/docs/{$}.md': typeof DocsChar123Char125DotmdRoute
+  '/{-$locale}/docs.md': typeof Char123LocaleChar125DocsDotmdRoute
+  '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
+  '/{-$locale}/llms.txt': typeof Char123LocaleChar125LlmsDottxtRoute
+  '/{-$locale}': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/docs/$': typeof Char123LocaleChar125DocsSplatRoute
+  '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/llms-full.txt': typeof LlmsFullDottxtRoute
-  '/llms.txt': typeof LlmsDottxtRoute
-  '/{$}.md': typeof Char123Char125DotmdRoute
   '/api/search': typeof ApiSearchRoute
-  '/docs/$': typeof DocsSplatRoute
-  '/docs/{$}.md': typeof DocsChar123Char125DotmdRoute
+  '/{-$locale}/docs.md': typeof Char123LocaleChar125DocsDotmdRoute
+  '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
+  '/{-$locale}/llms.txt': typeof Char123LocaleChar125LlmsDottxtRoute
+  '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/docs/$': typeof Char123LocaleChar125DocsSplatRoute
+  '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
-    | '/llms-full.txt'
-    | '/llms.txt'
-    | '/{$}.md'
     | '/api/search'
-    | '/docs/$'
-    | '/docs/{$}.md'
+    | '/{-$locale}/docs.md'
+    | '/{-$locale}/llms-full.txt'
+    | '/{-$locale}/llms.txt'
+    | '/{-$locale}/'
+    | '/{-$locale}/docs/$'
+    | '/{-$locale}/docs/{$}.md'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
-    | '/llms-full.txt'
-    | '/llms.txt'
-    | '/{$}.md'
     | '/api/search'
-    | '/docs/$'
-    | '/docs/{$}.md'
+    | '/{-$locale}/docs.md'
+    | '/{-$locale}/llms-full.txt'
+    | '/{-$locale}/llms.txt'
+    | '/{-$locale}'
+    | '/{-$locale}/docs/$'
+    | '/{-$locale}/docs/{$}.md'
   id:
     | '__root__'
-    | '/'
-    | '/llms-full.txt'
-    | '/llms.txt'
-    | '/{$}.md'
     | '/api/search'
-    | '/docs/$'
-    | '/docs/{$}.md'
+    | '/{-$locale}/docs.md'
+    | '/{-$locale}/llms-full.txt'
+    | '/{-$locale}/llms.txt'
+    | '/{-$locale}/'
+    | '/{-$locale}/docs/$'
+    | '/{-$locale}/docs/{$}.md'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  LlmsFullDottxtRoute: typeof LlmsFullDottxtRoute
-  LlmsDottxtRoute: typeof LlmsDottxtRoute
-  Char123Char125DotmdRoute: typeof Char123Char125DotmdRoute
   ApiSearchRoute: typeof ApiSearchRoute
-  DocsSplatRoute: typeof DocsSplatRoute
-  DocsChar123Char125DotmdRoute: typeof DocsChar123Char125DotmdRoute
+  Char123LocaleChar125DocsDotmdRoute: typeof Char123LocaleChar125DocsDotmdRoute
+  Char123LocaleChar125LlmsFullDottxtRoute: typeof Char123LocaleChar125LlmsFullDottxtRoute
+  Char123LocaleChar125LlmsDottxtRoute: typeof Char123LocaleChar125LlmsDottxtRoute
+  Char123LocaleChar125IndexRoute: typeof Char123LocaleChar125IndexRoute
+  Char123LocaleChar125DocsSplatRoute: typeof Char123LocaleChar125DocsSplatRoute
+  Char123LocaleChar125DocsChar123Char125DotmdRoute: typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/llms-full.txt': {
-      id: '/llms-full.txt'
-      path: '/llms-full.txt'
-      fullPath: '/llms-full.txt'
-      preLoaderRoute: typeof LlmsFullDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/llms.txt': {
-      id: '/llms.txt'
-      path: '/llms.txt'
-      fullPath: '/llms.txt'
-      preLoaderRoute: typeof LlmsDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/{$}.md': {
-      id: '/{$}.md'
-      path: '/{$}.md'
-      fullPath: '/{$}.md'
-      preLoaderRoute: typeof Char123Char125DotmdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/search': {
       id: '/api/search'
       path: '/api/search'
@@ -158,31 +136,61 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSearchRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/docs/$': {
-      id: '/docs/$'
-      path: '/docs/$'
-      fullPath: '/docs/$'
-      preLoaderRoute: typeof DocsSplatRouteImport
+    '/{-$locale}/': {
+      id: '/{-$locale}/'
+      path: '/{-$locale}'
+      fullPath: '/{-$locale}/'
+      preLoaderRoute: typeof Char123LocaleChar125IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/docs/{$}.md': {
-      id: '/docs/{$}.md'
-      path: '/docs/{$}.md'
-      fullPath: '/docs/{$}.md'
-      preLoaderRoute: typeof DocsChar123Char125DotmdRouteImport
+    '/{-$locale}/docs.md': {
+      id: '/{-$locale}/docs.md'
+      path: '/{-$locale}/docs.md'
+      fullPath: '/{-$locale}/docs.md'
+      preLoaderRoute: typeof Char123LocaleChar125DocsDotmdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$locale}/llms-full.txt': {
+      id: '/{-$locale}/llms-full.txt'
+      path: '/{-$locale}/llms-full.txt'
+      fullPath: '/{-$locale}/llms-full.txt'
+      preLoaderRoute: typeof Char123LocaleChar125LlmsFullDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$locale}/llms.txt': {
+      id: '/{-$locale}/llms.txt'
+      path: '/{-$locale}/llms.txt'
+      fullPath: '/{-$locale}/llms.txt'
+      preLoaderRoute: typeof Char123LocaleChar125LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$locale}/docs/$': {
+      id: '/{-$locale}/docs/$'
+      path: '/{-$locale}/docs/$'
+      fullPath: '/{-$locale}/docs/$'
+      preLoaderRoute: typeof Char123LocaleChar125DocsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$locale}/docs/{$}.md': {
+      id: '/{-$locale}/docs/{$}.md'
+      path: '/{-$locale}/docs/{$}.md'
+      fullPath: '/{-$locale}/docs/{$}.md'
+      preLoaderRoute: typeof Char123LocaleChar125DocsChar123Char125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  LlmsFullDottxtRoute: LlmsFullDottxtRoute,
-  LlmsDottxtRoute: LlmsDottxtRoute,
-  Char123Char125DotmdRoute: Char123Char125DotmdRoute,
   ApiSearchRoute: ApiSearchRoute,
-  DocsSplatRoute: DocsSplatRoute,
-  DocsChar123Char125DotmdRoute: DocsChar123Char125DotmdRoute,
+  Char123LocaleChar125DocsDotmdRoute: Char123LocaleChar125DocsDotmdRoute,
+  Char123LocaleChar125LlmsFullDottxtRoute:
+    Char123LocaleChar125LlmsFullDottxtRoute,
+  Char123LocaleChar125LlmsDottxtRoute: Char123LocaleChar125LlmsDottxtRoute,
+  Char123LocaleChar125IndexRoute: Char123LocaleChar125IndexRoute,
+  Char123LocaleChar125DocsSplatRoute: Char123LocaleChar125DocsSplatRoute,
+  Char123LocaleChar125DocsChar123Char125DotmdRoute:
+    Char123LocaleChar125DocsChar123Char125DotmdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

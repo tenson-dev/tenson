@@ -1,0 +1,152 @@
+---
+title: デプロイとホスティング
+description: 静的ドキュメントサイトの公開、API と管理画面のイメージ、移行、終了処理、接続プールについて説明します。
+icon: Server
+---
+
+**ADR-0007** に従い、公式サイトとドキュメント（`apps/web`）は本番の管理システム（`api`、`admin`、`caddy`）と独立してビルドおよびデプロイできます。
+
+## 公式サイトとドキュメントの公開
+
+### 1. 静的ファイルの生成
+
+TanStack Start と Nitro は API、PostgreSQL、Redis に接続せずにサイトを事前レンダリングします。
+
+```bash
+pnpm --filter web build
+```
+
+`apps/web/.output/public/` には以下が出力されます。
+
+- 中国語、英語（`/en-US`）、日本語（`/ja-JP`）のトップページと各記事の HTML。
+- 多言語の静的検索インデックス `/api/search`。
+- AI ツール向けの言語別 `/llms.txt`、`/llms-full.txt`、`/docs.md`、`/docs/*.md`。
+
+本番用の出力をローカルで確認します。
+
+```bash
+pnpm --filter web start
+```
+
+### 2. Cloudflare Pages または Vercel
+
+ビルドコマンドに `pnpm --filter web build`、公開ディレクトリに `apps/web/.output/public` を指定します。各ページのディレクトリに `index.html` があるため、拡張子を省略した URL を使えます。ローカルのプレビュー設定は `apps/web/serve.json` を参照してください。
+
+### 3. Nginx でのセルフホスティング
+
+```nginx
+server {
+    listen 80;
+    server_name docs.example.com;
+
+    root /var/www/tanstack-admin-web;
+    index index.html;
+
+    location = /api/search {
+        default_type application/json;
+        try_files /api/search =404;
+    }
+
+    location / {
+        try_files $uri $uri/ $uri/index.html =404;
+    }
+}
+```
+
+## 本番の管理システム
+
+### マルチステージイメージ
+
+どちらのビルドも `node:24-alpine` と `turbo prune --docker` を使います。
+
+- `docker/api.Dockerfile` は `@workspace/shared`、`@workspace/db`、`apps/api` をビルドします。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/api/health` を公開します。
+- `docker/admin.Dockerfile` は `apps/admin` と `@workspace/shared`、`@workspace/api-client`、`@workspace/ui` から SSR とブラウザー用のファイルを生成し、非公開の `.map` を削除します。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
+
+### リリース前のマイグレーション
+
+<Callout type="warning">
+  リリース前に一度だけ移行を実施します。ローリング更新中のロック競合を防ぐため、API や Worker
+  の起動時に自動実行することは禁止しています。`@workspace/db` の移行ツールは PostgreSQL
+  のアドバイザリーロックを使い、`drizzle-kit` なしで動作します。
+</Callout>
+
+Compose の移行サービスを使用します。
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+```
+
+独自のオーケストレーターでは API イメージのコマンドを上書きします。
+
+```bash
+node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.js
+```
+
+## 移行とパスワード復旧
+
+マイグレーション `0017` はユーザー、ロールの割り当て、業務データを保持し、古いパスワード、セッション、再設定リンクを無効にします。移行前に未設定の `username` を補います。移行後はメールで復旧するか、アクセスを回復した管理者に再設定を依頼します。`pnpm db:seed` は既存の管理者パスワードを保持します。
+
+新しい API の起動前に `.env` の `AUTH_SECRET` を 32 文字以上に設定し、`APP_URL` がブラウザーのアクセス先と一致することを確認します。`MAIL_PROVIDER=none` のローカル環境でメールによる復旧を行う場合は、別のターミナルで Mailpit を起動します。
+
+```bash
+docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.27.4
+```
+
+ローカル API に次の変数を設定します。
+
+```dotenv
+MAIL_PROVIDER=smtp
+MAIL_FROM=tanstack-admin@example.com
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_SECURE=false
+```
+
+API を起動し、ログイン画面で既存の管理者のメールアドレスを使ってパスワードの再設定を申請します。[Mailpit の受信箱](http://127.0.0.1:8025)でリンクを開き、新しいパスワードを設定します。
+
+## 本番の Compose と HTTPS
+
+リポジトリ直下の `docker-compose.yml` と `docker-compose.prod.yml` で管理システムを起動します。
+
+1. **ネットワーク**。本番では `docker-compose.override.yml` を使わず、PostgreSQL 17、Redis 7、RustFS を Docker 内部ネットワークに限定します。
+2. **リバースプロキシ**。Caddy は `80`、`443` で待ち受け、`APP_DOMAIN=admin.example.com` で証明書を自動発行します。SSE の `/api/events/stream*` は `flush_interval -1` でバッファリングを無効にします。`/api/*`、`/doc`、`/reference*` は `api:3001`（`/api/health`）へ、残りは `admin:3000`（`/healthz`）へ転送します。
+3. **設定**。`.env` またはシークレット管理システムで `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`APP_URL`、`APP_DOMAIN`、PostgreSQL と Redis のパスワードを指定します。本番専用の鍵を用意し、鍵の更新時は `FIELD_ENCRYPTION_KEY_VERSION` と `FIELD_ENCRYPTION_LEGACY_KEYS` を設定します。`OTEL_EXPORTER_OTLP_ENDPOINT` と `SENTRY_DSN` は任意です。
+
+認証は Caddy の同一オリジンプロキシを経由します。`APP_URL` に外部の HTTPS アドレスを設定すると API が `__Host-sid` を発行します。追加のオリジンは `TRUSTED_ORIGINS` にカンマ区切りで指定し、`TRUSTED_PROXIES` にプロキシのネットワークを指定します。Turnstile は API コンテナに `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` を設定します。管理画面は `GET /api/auth-config` でサイトキーを取得します。
+
+全体の言語とタイムゾーンは **システム設定 → 基本設定** で変更します。`APP_DEFAULT_LOCALE` と `APP_DEFAULT_TIMEZONE` は廃止されました。空のデータベースでは `zh-CN` と `Asia/Shanghai` が初期値です。変更は[個人設定の解決](/ja-JP/docs/auth-and-sessions#個人設定)、バックグラウンド処理、アラートにすぐ反映されます。Cron は UTC で動作します。
+
+構成を検証して移行し、サービスを起動します。
+
+```bash
+pnpm prod:config
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+pnpm prod:up
+```
+
+### 正常終了
+
+API が `SIGTERM` または `SIGINT` を受け取ると、次の順で終了処理を行います。Compose の設定は `stop_grace_period: 35s` です。
+
+1. `/api/health` を `503`、`status: "draining"` に切り替え、プロキシが転送を止めるまで `SHUTDOWN_DRAIN_DELAY_MS`（本番既定値 `2000ms`）待ちます。
+2. 接続の受付を終了し、`server.shutdown` を送信して SSE を閉じます。管理画面は自動的に再接続します。
+3. 実行中のエクスポートジョブと定期ジョブが結果を保存するまで待ちます。
+4. OpenTelemetry、Sentry、Pino のバッファを書き出します。
+5. Redis、PostgreSQL の順に接続を閉じ、コード `0` で終了します。`SHUTDOWN_TIMEOUT_MS` を超えると現在の段階を記録し、強制終了します。
+
+### PgBouncer と水平スケーリング
+
+API や Worker の複数レプリカで PostgreSQL 接続が不足する場合は PgBouncer を使用できます。Drizzle は `SET LOCAL` を使わずに SQL でデータ範囲を絞り込みます。部門ツリーの更新はトランザクション単位の `pg_advisory_xact_lock` を使うため、通常の通信はトランザクションプーリングに対応します。
+
+- **移行処理**の `pg_advisory_lock` はセッション単位のため、PostgreSQL のプライマリに直接接続します。
+- 設定例は `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits` です。並行数に応じてレプリカごとの API 接続数を制限します。
+
+## GitHub Actions CI/CD
+
+`.github/workflows/ci.yml` はプルリクエストと `main` へのプッシュで Node.js 24 を使用します。
+
+1. `quality-gates` は整形、型を考慮した Lint、OpenAPI 差分、型、翻訳と検証ツールを確認してサイトをビルドします。
+2. `unit-and-integration-tests` は全体をビルドし、PostgreSQL 17、Redis 7、RustFS でのテスト、終了処理と移行 CLI の検証、`pnpm test:scaffold-e2e` を実行します。
+3. `e2e` は各サービスの起動、移行、初期データ投入の後に同一オリジンの Playwright テストと多言語テストを行い、失敗時にトレースとレポートを保存します。
+4. `docker-images` は品質チェック後に結合テストやブラウザーテストと並行し、Compose、一般ユーザーでの起動、独立した移行処理を確認します。
+5. `sentry-source-maps` は認証情報を設定した `main` でテストとイメージ検証に成功した後、リリース用マップをアップロードします。

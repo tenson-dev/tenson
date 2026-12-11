@@ -1,0 +1,54 @@
+---
+title: 監査ログとフィールド暗号化
+description: 変更差分とログイン履歴の確認、保存期間の設定、暗号化した電話番号の検索を説明します。
+icon: FileSearch
+status: updated
+---
+
+## 監査ログ
+
+書き込みルートは `audit` を宣言します。ミドルウェアが要求を記録し、サービスがマスク済みの変更前後の値を付けます。ユーザー、代理ログイン、電話番号の閲覧、セッション、ロール、部門、辞書、設定、お知らせ、ジョブが対象です。
+
+### 保存とコミット順
+
+`sys_audit_logs` は BIGINT の自動採番を使い、`user_id`、部分インデックス付きの `impersonated_by`、`session_id`、操作、メソッド、パス、所要時間、結果、JSONB、`isIP` 検証済みの INET、時刻を記録します。代理ログインでは対象と実行者の両方を表示します。
+
+通常は応答生成後に記録します。コミット済みの変更は Redis の無効化や SSE より先に `recordCommittedAuditDiff` で記録します。後続の HTTP 500 はリクエストログに残ります。保存失敗時は `[audit-log] Failed to persist audit record` を出力し、応答は維持します。
+
+### 差分とマスキング
+
+両方の記録関数 `recordAuditDiff` と `recordCommittedAuditDiff` は `AsyncLocalStorage` を使います。詳細画面では `microdiff` で追加、変更、削除を表示します。`redactSensitiveData` はオブジェクトと配列を再帰的に処理し、認証情報、鍵、Cookie、トークン、電話番号を隠します。`aws.api.key` などの区切りや `Object.hasOwn` に対応し、`phoneMasked` は残します。
+
+`PATCH /api/configs/{id}` では行の読取直後に機密性を通知します。`configKey` がなければ 400 や 409 の場合も `configValue` を隠します。
+
+### 読み取り専用の検索
+
+| GET                    | 権限             | 結果                                                             |
+| ---------------------- | ---------------- | ---------------------------------------------------------------- |
+| `/api/logs/audit`      | `log:audit:list` | キーワード、操作、状態、代理ログイン、期間、SQL による `hasDiff` |
+| `/api/logs/audit/{id}` | `log:audit:list` | マスク済みの `request`、`before`、`after`、`meta`、実行者        |
+| `/api/logs/login`      | `log:login:list` | ユーザー名、IP、理由、結果、期間で絞り込み                       |
+
+`/logs/audit` と `/logs/login` は DataTable の条件を URL に保存し、現地時間で日付を判定します。
+
+## ログの保存期間
+
+標準の削除ジョブはエクスポート整理の 1 時間後、毎日 UTC 04:00 に実行します。シードを再実行してもパラメーター、スケジュール、有効状態は維持されます。
+
+| 設定                         | 既定の日数 | ジョブでの上書き     |
+| ---------------------------- | ---------- | -------------------- |
+| `sys.log.auditRetentionDays` | 180        | `auditRetentionDays` |
+| `sys.log.loginRetentionDays` | 90         | `loginRetentionDays` |
+| `sys.log.jobRetentionDays`   | 30         | `jobRetentionDays`   |
+
+0～3650 日で設定します。0 は無期限です。ジョブの指定、PostgreSQL、登録時の初期値の順に適用します。無効な値の場合は該当テーブルを飛ばして失敗を記録し、再試行後に設定に応じて通知します。
+
+`{"dryRun":true}` で一度実行して件数を確認し、`false` に戻します。`batchSize` は既定 5000（100～20000）、`maxDeletePerTable` は既定 100000（1000～1000000）です。変更と手動実行は監査対象です。
+
+開始時刻から保存日数を引いた時刻以前が対象です。ジョブログは `success` と `failed` のみです。バッチ単位でコミットし、タイムアウト後は実行中の短い処理だけが完了する場合があります。詳細には設定元、進捗、件数、エラー、上限到達を記録し、次回に残りを確認します。
+
+## AES-256-GCM とブラインドインデックス
+
+- `packages/db/src/crypto.ts` は毎回新しい 12 バイトの IV、16 バイトのタグ、バージョンの AAD を使い、base64url の `v{N}:<iv>:<authTag>:<ciphertext>` で保存します。
+- `FIELD_ENCRYPTION_KEY_VERSION` の初期値は `v1` です。`FIELD_ENCRYPTION_KEY` は 16 進数 64 桁です。`FIELD_ENCRYPTION_LEGACY_KEYS` に読取用の旧鍵を `v1:<64-hex>,v2:<64-hex>` で指定します。本番は仮の鍵を拒否します。本番と鍵の更新時には `computeBlindIndex` が用途別 HMAC-SHA256 に使う `BLIND_INDEX_KEY` が必要です。
+- `phone_encrypted` と索引付きの `phone_hash` を保存し、`UserItem` は `phoneMasked` のみ返します。`GET /api/users` は `phone` または `keyword` の完全な番号をデータ範囲内で照合します。`GET /api/users/{id}/phone` は `system:user:view-phone` とデータ範囲を検証し、マスク値だけを監査し、`staleTime: 0, gcTime: 0` を使います。

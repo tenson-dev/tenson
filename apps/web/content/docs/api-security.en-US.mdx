@@ -1,0 +1,62 @@
+---
+title: API security and idempotency
+description: Request middleware, HTTP headers, Redis rate limits and Idempotency-Key behavior.
+icon: Lock
+status: updated
+---
+
+## Middleware order
+
+Protected routes use Hono middleware including `hono/request-id`, `hono/body-limit`, `hono/secure-headers` and `hono/combine`.
+
+```text
+Request
+ → requestId & secureHeaders
+ → bodyLimit
+ → authMiddleware (Session, Impersonation, Authorization Snapshot)
+ → rateLimitMiddleware
+ → requirePermission
+ → idempotencyMiddleware
+ → auditLog
+ → Zod OpenAPI validation & route handler
+```
+
+## HTTP response headers
+
+`secureHeaders` applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-XSS-Protection: 0`. The standard CSP is `default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`. Scalar at `/reference` and the Super Admin dashboard under `/api/monitor/queues` each have a dedicated policy.
+
+## Redis rate limits
+
+`rate-limit.ts` uses `RateLimiterRedis` and atomic scripts. It keys authenticated traffic by `userId` and anonymous traffic by IP from `getConnInfo` and `TRUSTED_PROXIES`.
+
+| Tier        | Per minute | Routes                                                                                         |
+| ----------- | ---------- | ---------------------------------------------------------------------------------------------- |
+| `general`   | 300        | Reads and `/api/auth-config`                                                                   |
+| `mutation`  | 60         | POST, PUT, PATCH, DELETE                                                                       |
+| `sensitive` | 20         | `/api/users/{id}/reset-password`, `/impersonate`, `/phone`, `/api/sessions/stop-impersonating` |
+
+Responses report `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. A rejected request returns `429 RATE_LIMITED` and `Retry-After`.
+
+## Idempotency-Key
+
+1. Write requests accept 1–128 visible ASCII characters. `idempotency.ts` hashes actor, method, path including query and key with SHA-256. It separately hashes the body, up to 256 KiB.
+2. `SET key pendingJson EX 30 NX` stores a unique `lockToken`. Lua commands registered with `ioredis.defineCommand` verify ownership before release or completion. Concurrent duplicates and mismatched bodies return 409.
+3. Identical requests within 300 seconds receive `Idempotency-Replayed: true`. Standard 4xx and Zod errors use the current Locale and original `requestId`. Successful responses and Excel import reports retain their original `Content-Language`. Locale does not affect the lock.
+4. Status 204, 205 and 304 replay with a null body. Binary responses skip storage. Binary responses, 5xx and exceptions release the lock. Redis failure returns 503.
+
+`useApiAction` reuses the key on disconnects, timeouts, 429 and 5xx. It rotates after success or a definitive 4xx validation error.
+
+```tsx
+const ok = await action.run(
+  ({ idempotencyKey }) =>
+    apiFetchClient.POST("/api/configs", {
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: payload,
+    }),
+  {
+    fallbackError: "Could not create System Config",
+    successMessage: "System Config created",
+    invalidateKeys: CONFIG_INVALIDATE_KEYS,
+  },
+);
+```

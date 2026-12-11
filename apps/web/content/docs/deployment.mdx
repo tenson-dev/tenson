@@ -18,9 +18,9 @@ pnpm --filter web build
 
 构建完成后，全部可托管静态资源输出在 `apps/web/.output/public/` 目录，包含：
 
-- 首页与文档页面完整预渲染 HTML（`index.html`、`docs/index.html`、`docs/*/index.html`）
-- 客户端静态搜索索引 `/api/search`（支持中文与英文分词）
-- 面向 AI 工具的文档清单与全文输出：`/llms.txt`、`/llms-full.txt`、`/docs.md` 与 `/docs/*.md`
+- 首页与文档的预渲染 HTML。中文沿用根路径，英文和日文分别使用 `/en-US` 和 `/ja-JP` 前缀。每个页面目录都包含 `index.html`。
+- 客户端静态搜索索引 `/api/search`，按当前页面语言搜索中文、英文或日文文档。
+- 每种语言都提供 `/llms.txt`、`/llms-full.txt`、`/docs.md` 与 `/docs/*.md`，例如 `/ja-JP/llms.txt`。
 
 本地可直接预览生产静态产物：
 

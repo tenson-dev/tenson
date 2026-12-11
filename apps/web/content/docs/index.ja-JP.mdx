@@ -1,0 +1,82 @@
+---
+title: プロジェクト概要
+description: 主要機能、リポジトリの構成、今後の開発方針を紹介します。
+icon: BookOpen
+---
+
+**TanStack Admin** は、階層型の部門、ロールによる権限管理、5 種類の行単位のデータ範囲、取り消し可能なセッションを備えた企業向け管理基盤です。TypeScript のモノレポで開発します。
+
+## 技術構成
+
+| レイヤー | 技術                                                 | 役割                                                                           |
+| -------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| API      | Hono、`@hono/zod-openapi`、Zod v4、Redis 7           | REST の検証、監査、レート制限、重複防止、SSE、監視                             |
+| 認証     | Node.js 24、Argon2id、PostgreSQL 17                  | ログイン、本人確認、HttpOnly Cookie、セッションの即時失効                      |
+| データ   | Drizzle ORM、PostgreSQL `ltree`、`jsonb`、`inet`     | GiST インデックス、AES-256-GCM、ブラインドインデックス、`buildDataScopeFilter` |
+| 管理画面 | TanStack Start、React 19、Tailwind CSS v4、shadcn/ui | 静的ルートの保護、型安全な API 呼び出し                                        |
+| サイト   | Fumadocs MDX、TanStack Start                         | 静的生成、多言語の全文検索、`llms.txt`                                         |
+| 品質管理 | pnpm 11、Turborepo、Oxlint、Oxfmt、Vitest            | バージョン統一、型を考慮した検査、Testcontainers                               |
+
+## ディレクトリ構成
+
+```text
+tanstack-admin/
+├── apps/
+│   ├── admin/       # Admin UI (:3000)
+│   ├── api/         # Hono OpenAPI (:3001)
+│   └── web/         # Fumadocs (:3002)
+├── packages/
+│   ├── shared/      # Zod, PERMISSION_CATALOG, Tiptap AST
+│   ├── db/          # Drizzle, ltree, AES-256-GCM, Data Scope
+│   ├── api-client/  # OpenAPI 3.1 SDK
+│   └── ui/          # shadcn/ui, Tiptap 3
+├── docker/          # PostgreSQL, Caddyfile
+├── docs/adr/
+└── GLOSSARY.md
+```
+
+## 段階的な開発
+
+ADR-0006 では、シングルテナント版と将来の SaaS 版を分けて開発します。
+
+1. シングルテナント版で API 契約、認証、組織管理、監査、辞書、設定、お知らせ、定期実行、エクスポートを整備します。
+2. 読み書きをリポジトリと `buildDataScopeFilter` に集約した後、SaaS 版でテナントテーブル、`tenant_id` 外部キー、PostgreSQL の行レベルセキュリティを導入します。
+
+## 関連ドキュメント
+
+<Cards>
+<Card title="クイックスタート">
+
+- [クイックスタート](/ja-JP/docs/getting-started)
+- [システム構成と ADR](/ja-JP/docs/architecture)
+
+</Card>
+<Card title="認証とセキュリティ">
+
+- [認証とセッション管理](/ja-JP/docs/auth-and-sessions)
+- [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
+- [監査ログとフィールド暗号化](/ja-JP/docs/audit-and-crypto)
+- [API セキュリティと冪等性](/ja-JP/docs/api-security)
+
+</Card>
+<Card title="業務と運用">
+
+- [辞書とシステム設定](/ja-JP/docs/dicts-and-configs)
+- [お知らせとリッチテキスト](/ja-JP/docs/notices-and-richtext)
+- [リアルタイム配信（SSE）](/ja-JP/docs/realtime-sse)
+- [システムとキャッシュの監視](/ja-JP/docs/system-monitor)
+- [定期ジョブと BullMQ](/ja-JP/docs/async-jobs-and-scheduler)
+- [オブジェクトストレージと Excel](/ja-JP/docs/storage-and-excel-io)
+
+</Card>
+<Card title="開発とデプロイ">
+
+- [フロントエンドと共有 UI](/ja-JP/docs/frontend-and-ui)
+- [多言語対応とタイムゾーン](/ja-JP/docs/i18n-and-timezone)
+- [API 契約と開発規約](/ja-JP/docs/api-and-conventions)
+- [可観測性とアラート](/ja-JP/docs/observability)
+- [モジュールの自動生成](/ja-JP/docs/scaffolding)
+- [デプロイとホスティング](/ja-JP/docs/deployment)
+
+</Card>
+</Cards>

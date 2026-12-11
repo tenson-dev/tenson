@@ -1,0 +1,35 @@
+---
+title: 可観測性とアラート
+description: Pino ログのマスキング、OpenTelemetry によるトレースと低速 SQL の検出、Sentry とソースマップの連携を説明します。
+icon: Activity
+---
+
+API と管理画面では、ログ、トレース、アラートを環境変数で設定できます。収集先や Sentry DSN を設定しなくても、ローカル開発とプルリクエストのビルドを実行できます。
+
+## 1. Pino によるリクエストの追跡
+
+`apps/api` は `hono-pino` を使って HTTP リクエストごとに JSON ログを出力します。応答ヘッダー `X-Request-Id` から該当するログを特定できます。
+
+- **関連情報**には `requestId`、`userId`、`method`、`path`、`status`、`durationMs` が含まれます。代理ログイン時は `impersonatedBy`、OpenTelemetry の有効時は `traceId` と `spanId` が追加されます。
+- **マスキング**には `@workspace/shared` の `PINO_REDACT_PATHS`、`redactSensitiveData`、`redactSensitiveText` を使い、パスワード、トークン、`Authorization`、`Cookie`、暗号鍵、電話番号を隠します。
+- **ログレベル**は API、Worker、終了時の診断で共通です。`LOG_LEVEL` の既定値は `info` です。
+
+## 2. OpenTelemetry と低速 SQL
+
+API と Worker は `pg`、`ioredis`、`node:http` を読み込む前に ESM フックで `@opentelemetry/sdk-node` を初期化します。
+
+| 環境変数                      | 既定値                                         | 用途                                                                                                              |
+| ----------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `OTEL_SERVICE_NAME`           | `tanstack-admin-api` / `tanstack-admin-worker` | OTel Resource と Pino の `service`。                                                                              |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 空                                             | OTLP HTTP の送信先（例 `http://otel-collector:4318`）。空の場合は送信しません。                                   |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | 空                                             | `k1=v1,k2=v2` 形式の任意の認証ヘッダー。                                                                          |
+| `SLOW_SQL_THRESHOLD_MS`       | `500`                                          | この時間（ミリ秒）を超える SQL は PostgreSQL スパンに `db.slow=true` を設定し、マスキング済みの警告を記録します。 |
+
+## 3. Sentry とソースマップ
+
+**API と Worker** は OpenTelemetry の二重登録を無効にして `@sentry/node` を利用します。予期しない `5xx` と、定期ジョブおよびエクスポートジョブの最終的な失敗を通知します。イベントに `requestId`、`userId`、`impersonatedBy`、`traceId`、`release` を付け、`beforeSend` で機密ヘッダーと個人情報を除去します。
+
+**管理画面**は `@sentry/react`、ルーターの `defaultErrorComponent`、未処理例外フックを通じて機密情報を除去したエラーを報告します。
+
+- API は `dist/*.js` と `.js.map` を出力し、`--enable-source-maps` で起動します。CI に `SENTRY_AUTH_TOKEN`、`SENTRY_ORG`、`SENTRY_PROJECT` を設定すると、`sentry-cli` でデバッグ ID を埋め込み、`SENTRY_RELEASE` にアップロードします。
+- 管理画面は Vite の `sourcemap: "hidden"` を使用します。認証情報がある場合は `@sentry/vite-plugin` がマップを転送して削除します。本番イメージと静的サーバーでは `.map` ファイルを公開しません。

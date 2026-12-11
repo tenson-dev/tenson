@@ -1,0 +1,20 @@
+---
+title: Notices and rich text
+description: Structured Tiptap content, publishing Permissions and idempotent read receipts.
+icon: Bell
+status: updated
+---
+
+## Tiptap JSON and PostgreSQL jsonb
+
+Manage Notices at `/system/notices`. `sys_notices.content` stores ProseMirror JSON as `jsonb`. The empty document is `{"type":"doc","content":[{"type":"paragraph"}]}`. Read receipts use `(notice_id, user_id)` as the primary key of `sys_notice_reads`.
+
+- `validateAndSanitizeRichTextDoc` in `@workspace/shared` checks document structure, paragraphs, headings, lists, tasks, quotes, code blocks, rules, breaks, tables and text. Allowed marks are `bold`, `italic`, `underline`, `strike`, `code` and `link`. Unknown types, depth, node or text limits and links outside HTTP, HTTPS or mailto cause `400 VALIDATION_ERROR`.
+- Unknown attributes are removed. The validator checks `textAlign`, `checked` and `colwidth`, limits `colspan` and `rowspan` to 1–20 and sets `rel="noopener noreferrer"`.
+- `@workspace/ui/blocks/rich-text-editor` exports `RichTextEditor` and `RichTextViewer` with Tiptap 3.35.1 and `immediatelyRender: false` for SSR. The viewer uses `editable: false`. Media requires explicit `image` or `video` options. Inline video supports MP4, WebM and Ogg.
+
+## Publishing and inbox
+
+Drafts require `system:notice:create`. Publishing and withdrawal require `system:notice:publish`. Published content cannot be empty. Signed-in Users can read `GET /api/notices/inbox` and `GET /api/notices/inbox/{id}`. Draft and withdrawn items return 404.
+
+`POST /api/notices/inbox/{id}/read` uses `ON CONFLICT DO NOTHING RETURNING readAt` to distinguish first and repeated reads. `recordAuditDiff` records the change. The home inbox and header bell update together.

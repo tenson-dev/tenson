@@ -1,0 +1,54 @@
+---
+title: Audit Logs and field encryption
+description: Inspect redacted changes and Login Logs, manage retention and search encrypted phone numbers.
+icon: FileSearch
+status: updated
+---
+
+## Audit Logs
+
+Write routes declare an `audit` action. Middleware records the request and core services attach redacted before and after values. This covers Users, Impersonation, phone views, Sessions, Roles, Departments, Dictionaries, configuration, Notices and jobs.
+
+### Storage and commit order
+
+`sys_audit_logs` uses a BIGINT identity and records `user_id`, indexed `impersonated_by`, `session_id`, action, method, path, duration, status, JSONB payload, INET address checked by `isIP` and timestamp. During Impersonation the target and operator appear together.
+
+Ordinary records follow response creation. For committed changes, `recordCommittedAuditDiff` runs before Redis invalidation or SSE. Request logs capture subsequent HTTP 500 errors. Persistence failure logs `[audit-log] Failed to persist audit record` and leaves the response intact.
+
+### Changes and redaction
+
+`recordAuditDiff` and `recordCommittedAuditDiff` use `AsyncLocalStorage`. The detail drawer uses `microdiff` to show added, changed and deleted fields. `redactSensitiveData` recursively masks credentials, keys, cookies, tokens and phone fields in objects and arrays. It handles separators such as `aws.api.key`, uses `Object.hasOwn` and preserves `phoneMasked`.
+
+For `PATCH /api/configs/{id}` the service reports sensitivity after reading the row. Without `configKey` the audit layer masks `configValue` even on 400 and 409 responses.
+
+### Read-only queries
+
+| GET                    | Permission       | Results                                                                |
+| ---------------------- | ---------------- | ---------------------------------------------------------------------- |
+| `/api/logs/audit`      | `log:audit:list` | Keyword, action, status, Impersonation and date filters, SQL `hasDiff` |
+| `/api/logs/audit/{id}` | `log:audit:list` | Redacted `request`, `before`, `after`, `meta` and actors               |
+| `/api/logs/login`      | `log:login:list` | Username, IP, reason, result and date filters                          |
+
+`/logs/audit` and `/logs/login` keep DataTable filters in the URL and apply local day boundaries.
+
+## Log retention
+
+The built-in cleanup runs daily at 04:00 UTC, one hour after export cleanup. Reseeding preserves custom payloads, schedules and enabled state.
+
+| Setting                      | Days | Payload override     |
+| ---------------------------- | ---- | -------------------- |
+| `sys.log.auditRetentionDays` | 180  | `auditRetentionDays` |
+| `sys.log.loginRetentionDays` | 90   | `loginRetentionDays` |
+| `sys.log.jobRetentionDays`   | 30   | `jobRetentionDays`   |
+
+Values range from 0 to 3650 days. Zero keeps records indefinitely. Explicit payloads take priority over PostgreSQL and registry defaults. Invalid settings skip the affected table, mark failure and can trigger alerts after retries.
+
+Run once with `{"dryRun":true}` to count matches, then restore `false`. `batchSize` defaults to 5,000 (100–20,000), `maxDeletePerTable` to 100,000 (1,000–1,000,000). Changes and manual runs are audited.
+
+The inclusive cutoff is start time minus retention. Only `success` and `failed` Job Logs qualify. Batches commit independently. Timeouts stop new batches, though short statements may finish. Details show the setting source, per-table progress, counts, errors and truncation. The next run checks remaining rows.
+
+## AES-256-GCM and blind indexes
+
+- `packages/db/src/crypto.ts` stores base64url `v{N}:<iv>:<authTag>:<ciphertext>` with a fresh 12-byte IV, a 16-byte tag and version AAD.
+- `FIELD_ENCRYPTION_KEY_VERSION` defaults to `v1`. `FIELD_ENCRYPTION_KEY` has 64 hex digits. `FIELD_ENCRYPTION_LEGACY_KEYS` holds old read-only keys as `v1:<64-hex>,v2:<64-hex>`. Production rejects placeholders. Rotation and production require `BLIND_INDEX_KEY` for domain-separated HMAC-SHA256 in `computeBlindIndex`.
+- Store `phone_encrypted` and indexed `phone_hash`. `UserItem` returns only `phoneMasked`. `GET /api/users` matches a complete phone via `phone` or `keyword` within Data Scope. `GET /api/users/{id}/phone` checks `system:user:view-phone` and Data Scope, audits only the mask and uses `staleTime: 0, gcTime: 0`.

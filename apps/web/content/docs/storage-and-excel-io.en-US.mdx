@@ -1,0 +1,39 @@
+---
+title: Object storage and Excel
+description: Private S3 storage, controlled downloads, streaming Excel transfers and retention.
+icon: HardDrive
+status: new
+---
+
+## Private uploads and downloads
+
+AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_FORCE_PATH_STYLE` for S3, OSS or R2. `sys_files` records `biz_type/YYYY/MM/DD/<uuid>.<ext>`, original name, MIME, size, status, `dept_id`, `created_by` and optional `expires_at`.
+
+1. `POST /api/files/presign-upload` checks `system:file:upload`, extension, MIME and size, creates a `pending` row and issues a PUT URL valid for five minutes.
+2. The browser uploads directly. Server streams use `createManagedFileFromStream`, which removes orphaned objects after failed `HeadObject` or metadata writes.
+3. `POST /api/files/{id}/confirm` checks existence and byte count, sets `ready` and records an Audit Log. Bulk deletion checks `output.Errors`, ignoring only `NoSuchKey` before marking files `cleaned`.
+
+`GET /api/files/{id}/download-url` checks Data Scope for attachments and avatars. Only the creator can download exports and import reports. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+
+## Streaming Excel exports
+
+`ExcelColumnDef<TRow>` defines widths, alignment, grouped headers, `dictCode` and masking such as `maskPhoneCell`. ExcelJS `WorkbookWriter` streams rows and neutralizes formula prefixes, including those after whitespace and control characters. Filenames, sheets, headers, Dictionary labels and booleans use the effective Locale. Timestamps use the effective Time Zone.
+
+`GET /api/users/export` streams up to 5,000 rows through `PassThrough` with status 200, using `(createdAt, id)` or `(name, id)` cursors. Larger requests persist an Export Job and preferences in PostgreSQL and return 202.
+
+## Export Jobs
+
+Configure S3 and the encryption key ring for `pnpm --filter api worker`. `export-jobs` is visible in `/api/monitor/queues`. The worker rechecks pending submissions after restart, uses stable job IDs and marks unresolved jobs `failed` after retries. Before execution it reloads the User and Authorization Snapshot from PostgreSQL. Deletion, disabling or loss of `system:user:export` stops the job.
+
+After upload, publication and job completion commit together. SSE sends `export.completed`. Each User sees their own history and downloads via `/api/exports/:id/download`.
+
+## Atomic imports
+
+1. With `system:user:import`, download `GET /api/users/import/template`. The localized workbook includes example data and instructions with current Dictionary values, permitted Departments and Roles.
+2. `POST /api/users/import` checks XLSX extension, MIME and ZIP signature. `fflate` checks directory entries and byte limits before extraction. Streaming checks the 5,000-row limit and cell and workbook text limits.
+3. Bulk checks reuse Dictionary, Department, Role and duplicate lookups. A bad row rejects the batch. Only the initiator can retrieve the redacted report at `GET /api/users/import/error-reports/{fileId}/download-url`.
+4. Prepare Argon2id digests and encrypted phones first. The User creation service rechecks Departments and Roles inside the transaction, then writes `sys_users`, `sys_user_roles` and an Audit Log.
+
+## Retention
+
+`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. It removes expired exports, error reports and overdue pending uploads, preserving permanent ready attachments. It sets `sys_export_jobs.status` to `expired` and `sys_files.status` to `cleaned` together. `{"dryRun":true}` reports counts in Job Logs without deleting data.

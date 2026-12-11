@@ -1,0 +1,55 @@
+---
+title: 認証とセッション管理
+description: Hono の認証、Argon2id、PostgreSQL セッション、ログイン履歴、代理ログインを解説します。
+icon: KeyRound
+---
+
+## 認証 API
+
+管理画面は `@workspace/api-client` と同一オリジンのプロキシを通して Hono を呼び出します。スキーマは `/reference` の Scalar で確認できます。ADR-0011 に従い、`modules/sessions` が Node.js 標準の Argon2id でパスワードを検証し、RBAC、データ範囲、認可スナップショットでアクセスを管理します。
+
+| エンドポイント                   | 処理                                                                             |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| `GET /api/auth-config`           | CAPTCHA プロバイダーとサイト公開鍵を取得                                         |
+| `POST /api/auth/sign-in`         | JSON の `username` と `password` を確認し、ユーザー情報と HttpOnly Cookie を返す |
+| `POST /api/auth/sign-out`        | セッションを失効し、期限切れでも Cookie を削除                                   |
+| `POST /api/auth/forgot-password` | レート制限と CAPTCHA を確認し、再設定要求に共通の応答を返す                      |
+| `POST /api/auth/reset-password`  | 一度限りの認証情報を消費し、既存セッションを失効                                 |
+| `GET /api/me`                    | ユーザー、セッション、認可スナップショット、`locale`、`timezone` を取得          |
+
+管理操作では権限とデータ範囲を検証します。無効化やパスワード再設定と同じトランザクション内でセッションを失効し、コミット後に SSE で通知します。
+
+## セッションの有効期間
+
+- HTTP は `sid`、HTTPS の `APP_URL` は Secure 属性付きの `__Host-sid` を使います。いずれもホスト限定、HttpOnly、`SameSite=Lax`、`Path=/` です。
+- 保護されたリクエストごとに `sys_sessions` のダイジェストと `sys_users` の状態を確認します。失効は次のリクエストから有効です。
+- 通常の有効期間は 7 日で、更新は 24 時間に 1 回まで、最長 30 日です。SSR は更新 Cookie を転送します。
+- PostgreSQL は用途別の HMAC-SHA256 ダイジェストを `sys_sessions` と `sys_password_reset_tokens` に保存します。`AUTH_SECRET` の変更でセッションと未使用リンクが失効し、[定期ジョブ](/ja-JP/docs/async-jobs-and-scheduler)が期限切れの行を削除します。
+
+## オリジン、レート制限、ログイン履歴
+
+Hono はログイン、ログアウト、再設定時に `Origin` と Fetch Metadata を `APP_URL`、`TRUSTED_ORIGINS` と照合します。プロキシの CIDR は `TRUSTED_PROXIES` で指定します。Redis のログイン制限は既定で IP ごとに毎分 10 回です。超過時は `Retry-After` 付きの `429 RATE_LIMITED`、集計不能時は `503 SERVICE_UNAVAILABLE` を返します。
+
+Turnstile は `x-captcha-response` を確認し、未指定または無効なら 400 を返します。`CAPTCHA_PROVIDER=none` で検証を無効にできます。予約値 `altcha` は起動時に拒否されます。エラーには `requestId` が含まれます。認証情報の誤りは 401、無効なユーザーや信頼できないオリジンは 403 です。
+
+`sys_login_logs` は CAPTCHA 失敗を含む結果、ユーザー名、該当 ID、IP、User-Agent を記録します。成功時はログとセッションを同時にコミットしてから Cookie を発行します。
+
+## 代理ログイン
+
+`system:user:impersonate` を持つユーザーはデータ範囲内の対象に対し、監査付きで 1 時間の代理ログインを開始できます。多重の代理ログインと Super Admin への代理ログインは禁止です。`session.impersonatedBy` で API、バナー、監査ログに実行者を示します。
+
+`POST /api/sessions/stop-impersonating` は一時セッションを破棄し、有効な元のセッションを同じ ID、新しい認証情報で復元します。いずれかのユーザーを無効化・削除した場合や元のセッションを失効した場合は関連セッションが終了し、SSE で再ログインを促します。
+
+## プロフィールと復旧
+
+プロフィールから氏名やマスク表示された電話番号を編集し、パスワード変更や他端末のログアウトができます。パスワード変更時は既定で現在の端末を維持します。代理ログイン中は閲覧のみです。
+
+再設定要求は既定で IP ごとに毎分 5 回までです。`MAIL_PROVIDER` がサイト名とリクエストの言語・タイムゾーンを使って送信します。`APP_URL` に基づくリンクは 30 分間有効で、再申請すると旧リンクが失効します。成功時には認証情報の消費と全セッションの失効を一括で行います。
+
+### 個人設定
+
+ログイン画面またはユーザーメニューで言語を変更できます。`PATCH /api/me/preferences` は言語とタイムゾーンを個別に保存して端末間で共有し、監査ログに記録します。`null` で解除できます。
+
+- 言語の優先順位は明示した `Accept-Language`、`admin-locale`、`sys_users.locale`、ブラウザー言語、全体の既定値です。
+- タイムゾーンは `X-Timezone`、固定の `admin-timezone`、`sys_users.timezone`、端末 Cookie、全体の既定値の順です。匿名の初回 SSR では既定値を使い、その後ブラウザーが `browser:<IANA>` を記録します。固定設定から自動検出に戻せます。
+- [システム設定](/ja-JP/docs/dicts-and-configs)の初期値は `zh-CN` と `Asia/Shanghai` です。代理ログインでは実行者の Cookie を使い、対象ユーザーの設定変更を API が拒否します。

@@ -1,0 +1,62 @@
+---
+title: 多言語対応とタイムゾーン
+description: 3 言語の画面、API 応答、エンティティ翻訳、Excel、個人設定を管理します。
+icon: Languages
+status: new
+---
+
+## 担当範囲とメッセージ管理
+
+ADR-0008 により管理画面と API は `use-intl` v4 を採用しています。リンクと表の表示設定を維持するため、管理画面では `zh-CN`（既定）、`en-US`、`ja-JP` で同じ静的パスを使います。
+
+| ワークスペース    | メッセージの場所                | 担当                                               |
+| ----------------- | ------------------------------- | -------------------------------------------------- |
+| `packages/shared` | `src/i18n/messages/<Locale>.ts` | 個人設定、権限、データ範囲、検証                   |
+| `apps/admin`      | `src/i18n/messages/<Locale>/`   | React 19 SSR、`IntlProvider`、遅延読み込み         |
+| `apps/api`        | `src/i18n/messages/<Locale>/`   | リクエスト・ジョブごとのエラー、メール、Excel      |
+| `packages/ui`     | `src/lib/labels.ts` と各部品    | `<html lang>` を継承し `locale` と `labels` で調整 |
+| `apps/web`        | `src/i18n/` と `content/docs/`  | Fumadocs の画面、MDX、静的検索                     |
+
+### 公開サイトの翻訳
+
+中国語は `/` と `/docs`、英語と日本語は `/en-US` と `/ja-JP` を使います。`topic.mdx` と同じ場所に `topic.en-US.mdx` と `topic.ja-JP.mdx` を追加します。アイコン、状態、順番を統一し、各言語の `meta.json` にスラッグを登録します。リンクと見出しのアンカーも翻訳先に合わせます。ホームとサイドバーは同じページツリーを使い、検索、Markdown、`llms.txt`、`llms-full.txt` は URL の言語に従います。
+
+### use-intl と TypeScript の採用理由
+
+`use-intl/core` の `createTranslator` と `createFormatter` により並行リクエストや BullMQ ジョブの状態を分離します。ICU の複数形、選択、変数展開とタイムゾーンを利用できます。TypeScript で `PERMISSION_CATALOG`、`CRON_PRESETS`、`DataScope` と訳語を対応付けます。Vite、esbuild、Vitest、Node ESM から言語別に動的インポートできます。
+
+## 個人設定の優先順位
+
+`PATCH /api/me/preferences` で複数端末に共有する nullable な項目を更新します。`AdminPreferencesProvider` と `createRegionalPreferencesController` が Cookie、翻訳の読込、フォーカス時の同期、`INVALIDATE_SCOPES.locale` を管理します。`resolveRegionalPreferences` の優先順位は次の通りです。
+
+- **言語** — 明示した `Accept-Language` → `admin-locale` → `sys_users.locale` → ブラウザー言語 → `sys.i18n.defaultLocale` → `zh-CN`。
+- **タイムゾーン** — `X-Timezone` → 固定の `admin-timezone` → `sys_users.timezone` → `browser:<IANA>` → `sys.i18n.defaultTimezone` → `Asia/Shanghai`。
+
+リクエストに紐づかないアラートには[システム設定](/ja-JP/docs/dicts-and-configs)を使います。代理ログインでは実行者の Cookie を使い、対象ユーザーの設定を適用・更新しません。
+
+## 日付境界と定期実行
+
+`useAdminDateTime` は `date-fns` と `TZDate`、`useAdminFormat` は数値、期間、比率、サイズの書式を使います。`LogDateRangeFilter` は DatePicker にタイムゾーンを渡し、開いた時点で候補を計算します。夏時間を考慮した `startOfDay` と `endOfDay` を UTC の ISO 形式で送信します。
+
+エクスポートは投入時の `(locale, timezone)` を保持します。Cron は常に `DEFAULT_JOB_TIMEZONE`（UTC）で実行し、`nextRuns` とジョブログを現地時間で表示します。
+
+## エンティティ翻訳
+
+`sys_translations` は `(entity_type, entity_id, locale)` ごとに一意の JSONB を保持します。`TRANSLATABLE_FIELDS` に `dict_type.name` と `dict_item.label` を登録します。中国語は基本テーブルに残し、空白の訳は除いて空の行を削除します。削除トランザクション内で `deleteByEntity` を呼びます。読取時は `NULLIF(btrim(...), '')` により必要に応じて原文を使います。
+
+Redis の `dict:type:{code}` に原文と訳文をまとめて保持します。`GET /api/dictionaries/by-code/{code}` は `label` と `labels` を返します。Excel は翻訳済みラベルと元の `value` の両方で照合できます。
+
+## 入力検証と API エラー
+
+Zod の `validationMessage` を OpenAPI の `defaultHook`、`useAdminForm`、`toFieldErrors` で翻訳します。`DomainError` は `ErrorMessageKey` と引数を保持します。[エラー応答](/ja-JP/docs/api-and-conventions#エラー応答)を参照してください。
+
+## メッセージの追加と検査
+
+各モジュールに 3 言語のキーを登録し、`{days}`、`{count}` などの ICU 引数を揃えます。画面は `useTranslations`、ルートは `createAdminTranslator`、サーバーは `createApiTranslator` を使います。`AppConfig["Messages"]` と `satisfies` で型を、`pnpm i18n:check` で共有、管理、API、Web のキー過不足、空欄、ICU 構文、引数を検査します。
+
+```bash
+pnpm i18n:check
+pnpm --filter web build
+pnpm --filter web test
+pnpm test:e2e e2e/i18n.spec.ts
+```
