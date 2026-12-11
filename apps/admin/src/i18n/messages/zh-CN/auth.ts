@@ -23,7 +23,7 @@ export default {
   resetPasswordTitle: "重置密码",
   resetFailed: "重置密码失败",
   resetSuccess: "密码已重置，请使用新密码登录",
-  passwordRequirements: "至少 8 个字符，包含字母和数字。",
+  passwordRequirements: "至少 {min} 个字符，包含字母和数字。",
   newPassword: "新密码",
   confirmNewPassword: "确认新密码",
   resetting: "重置中…",

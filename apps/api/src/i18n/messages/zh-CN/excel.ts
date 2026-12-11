@@ -30,7 +30,7 @@ export default {
   nameDescription: "用户显示姓名（1-100 个字符）",
   emailDescription: "电子邮箱地址（全站唯一）",
   phoneDescription: "联系手机号（选填，7-20 位数字，支持国际区号 +）",
-  passwordDescription: "初始登录密码（8-128 位字符）",
+  passwordDescription: "初始登录密码（{min}-{max} 位字符）",
   departmentDescription:
     "归属部门名称或部门 ID（须为您当前数据范围内存在的启用状态部门；同名部门请填写部门 ID）",
   roleCodesDescription: "分配的角色编码（选填，多个编码用英文逗号 , 或顿号 、 分隔；禁止越权授角）",

@@ -3,6 +3,7 @@ import {
   type FieldCryptoKeyRing,
   parseLegacyEncryptionKeys,
 } from "@workspace/db";
+import { USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import {
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
@@ -16,7 +17,7 @@ import { loadWorkspaceEnvFile, observabilityEnvFields } from "./lib/observabilit
 import type { CaptchaConfig } from "./middlewares/captcha";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import type { ObjectStorageConfig } from "./modules/storage/s3";
-import { USER_PASSWORD_MAX_LENGTH, usernameFieldSchema } from "./modules/users/schema";
+import { usernameFieldSchema } from "./modules/users/schema";
 
 export { loadWorkspaceEnvFile };
 

@@ -25,8 +25,17 @@ export function validationMessage(key: ValidationKey): ValidationKey {
   return key;
 }
 
-function isValidationKey(key: string): key is ValidationKey {
+export function isValidationKey(key: string): key is ValidationKey {
   return key.startsWith("validation.");
+}
+
+export function getValidationIssueParams(issue: $ZodIssue): MessageParams | undefined {
+  if (issue.code === "custom") return issue.params;
+  // Zod reports .min() limits on the issue instead of in custom params.
+  if (issue.code === "too_small" && typeof issue.minimum === "number") {
+    return { min: issue.minimum };
+  }
+  return undefined;
 }
 
 export function formatValidationIssue(
@@ -36,7 +45,7 @@ export function formatValidationIssue(
   input?: unknown,
 ): string {
   if (isValidationKey(issue.message)) {
-    return translate(issue.message, issue.code === "custom" ? issue.params : undefined);
+    return translate(issue.message, getValidationIssueParams(issue));
   }
   // Zod's structural messages use the input type, which finalized issues omit by default.
   const result = zodErrorMap[locale]({ ...issue, input } as $ZodRawIssue);

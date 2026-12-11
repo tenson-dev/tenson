@@ -1,12 +1,14 @@
 import { z } from "@hono/zod-openapi";
 import { createEncryptedSearchableField, type FieldCryptoKeyRing } from "@workspace/db";
-import { validationMessage } from "@workspace/shared";
 import {
+  initialPasswordInputSchema,
   isValidPhoneNumber,
   maskPhone,
   nameFieldSchema,
+  newPasswordInputSchema,
   normalizePhoneNumber,
   optionalPhoneInputSchema,
+  validationMessage,
 } from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
@@ -50,13 +52,6 @@ export const usernameFieldSchema = z
   .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.usernameFormat"));
 
 export const emailFieldSchema = z.email(validationMessage("validation.emailInvalid"));
-
-export const USER_PASSWORD_MAX_LENGTH = 128;
-
-export const passwordFieldSchema = z
-  .string()
-  .min(8, validationMessage("validation.passwordInitialMin"))
-  .max(USER_PASSWORD_MAX_LENGTH, validationMessage("validation.passwordInitialMax"));
 
 export const userStatusFilterSchema = z.enum(["active", "disabled"]);
 
@@ -115,7 +110,7 @@ export const createUserBodySchema = z
     name: nameFieldSchema,
     email: emailFieldSchema,
     phone: optionalPhoneInputSchema.nullable().optional(),
-    password: passwordFieldSchema,
+    password: initialPasswordInputSchema,
     deptId: z.number().int().positive(validationMessage("validation.departmentRequired")),
     roleIds: z.array(z.number().int().positive()).default([]),
   })
@@ -149,10 +144,7 @@ export const updateUserStatusBodySchema = z
 
 export const resetUserPasswordBodySchema = z
   .object({
-    newPassword: z
-      .string()
-      .min(8, validationMessage("validation.passwordNewMin"))
-      .max(128, validationMessage("validation.passwordMax")),
+    newPassword: newPasswordInputSchema,
   })
   .openapi("ResetUserPasswordBody");
 

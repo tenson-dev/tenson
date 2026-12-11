@@ -77,6 +77,7 @@ export const Route = createFileRoute("/_dashboard/system/users")({
 });
 
 function UsersPage() {
+  const { publicSettings } = Route.useRouteContext();
   const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
@@ -384,6 +385,7 @@ function UsersPage() {
         deptTreeOptions={deptTreeOptions}
         onOpenChange={setCreateOpen}
         open={createOpen}
+        passwordMinLength={publicSettings.passwordMinLength}
       />
 
       <UserImportDialog onOpenChange={setImportOpen} open={importOpen} />
@@ -395,7 +397,11 @@ function UsersPage() {
         target={editTarget}
       />
 
-      <ResetPasswordDialog onClose={() => setResetTarget(null)} target={resetTarget} />
+      <ResetPasswordDialog
+        onClose={() => setResetTarget(null)}
+        passwordMinLength={publicSettings.passwordMinLength}
+        target={resetTarget}
+      />
 
       <RevealPhoneDialog onClose={() => setRevealPhoneTarget(null)} target={revealPhoneTarget} />
 

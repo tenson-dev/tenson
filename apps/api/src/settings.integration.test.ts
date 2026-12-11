@@ -1,6 +1,10 @@
 import { schema, type DbPool } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
-import { publicSettingsDefaults, siteNameSetting } from "@workspace/shared/settings";
+import {
+  passwordMinLengthSetting,
+  publicSettingsDefaults,
+  siteNameSetting,
+} from "@workspace/shared/settings";
 import type * as settingsContracts from "@workspace/shared/settings";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -452,6 +456,149 @@ describe("System Setting management and runtime delivery", () => {
     expect((await admin.request(path, { method: "POST" })).status).toBe(200);
     expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
       siteName: "Changed from SQL",
+    });
+  });
+  it("applies a saved password minimum to every credential write while allowing existing Users to sign in", async () => {
+    const { key, defaultValue } = passwordMinLengthSetting;
+    const settingPath = "/api/settings/security";
+    const deptId = harness.seeded!.rootDepartment.id;
+    const oldPassword = "Prior123!";
+    const email = "password_policy@example.com";
+    const username = "password_policy";
+    const body = { username, email, name: "Password policy User", deptId };
+
+    expect(await readItem(key)).toMatchObject({ source: "default", value: defaultValue });
+    await seedSystem({ db: harness.db });
+    expect(await readItem(key)).toMatchObject({ source: "default", value: defaultValue });
+    expect(
+      await harness.db.select().from(schema.sysConfigs).where(eq(schema.sysConfigs.configKey, key)),
+    ).toEqual([]);
+    expect(
+      (await admin.json("/api/users", "POST", { ...body, password: oldPassword })).status,
+    ).toBe(201);
+
+    expect((await admin.json(settingPath, "PATCH", { [key]: 12 })).status).toBe(200);
+    const paused = pauseSettingRead(harness.pool, key);
+    const pending = anonymous.request(publicPath);
+    const min = 20;
+    try {
+      await paused.started;
+      expect((await admin.json(settingPath, "PATCH", { [key]: min })).status).toBe(200);
+    } finally {
+      paused.release();
+      expect(await (await pending).json()).toMatchObject({ passwordMinLength: 12 });
+    }
+    expect(
+      await harness.redis.mget(
+        configCacheKey(key),
+        configCacheKey(CONFIG_PUBLIC_SETTINGS_CACHE_ID),
+      ),
+    ).toEqual([null, null]);
+    expect(await readItem(key)).toMatchObject({ source: "config", value: min });
+
+    const current = await harness.signIn(username, oldPassword);
+    expect((await current.request("/api/me")).status).toBe(200);
+    const nextUser = {
+      ...body,
+      username: "password_policy_next",
+      email: "password_policy_next@example.com",
+    };
+
+    const creation = await admin.json(
+      "/api/users",
+      "POST",
+      { ...nextUser, password: "a1" },
+      {
+        "accept-language": "en-US",
+      },
+    );
+    expect(creation.status).toBe(400);
+    expect(await creation.json()).toMatchObject({
+      message: "The initial password must contain at least 20 characters.",
+      messageKey: "validation.passwordInitialMin",
+      messageParams: { min },
+    });
+
+    const validCreation = await admin.json("/api/users", "POST", {
+      ...nextUser,
+      password: "s".repeat(min),
+    });
+    expect(validCreation.status).toBe(201);
+    const { id } = (await validCreation.json()) as { id: string };
+    const adminResetPath = `/api/users/${id}/reset-password`;
+    const adminReset = await admin.json(
+      adminResetPath,
+      "POST",
+      { newPassword: oldPassword },
+      {
+        "accept-language": "ja-JP",
+      },
+    );
+    expect(adminReset.status).toBe(400);
+    expect(await adminReset.json()).toMatchObject({
+      message: "新しいパスワードは 20 文字以上で入力してください。",
+      messageKey: "validation.passwordNewMin",
+      messageParams: { min },
+    });
+    expect(
+      (await admin.json(adminResetPath, "POST", { newPassword: "1".repeat(min) })).status,
+    ).toBe(200);
+
+    const changePath = "/api/me/password";
+    const change = await current.json(
+      changePath,
+      "POST",
+      { currentPassword: oldPassword, newPassword: "new1" },
+      {
+        "accept-language": "zh-CN",
+      },
+    );
+    expect(change.status).toBe(400);
+    expect(await change.json()).toMatchObject({
+      message: "新密码至少需要 20 个字符",
+      messageKey: "validation.passwordMin",
+      messageParams: { min },
+    });
+    const missingDigit = await current.json(changePath, "POST", {
+      currentPassword: oldPassword,
+      newPassword: "x".repeat(min),
+    });
+    expect(missingDigit.status).toBe(400);
+    expect(await missingDigit.json()).toMatchObject({ messageKey: "validation.passwordNumber" });
+    const changed = await current.json(changePath, "POST", {
+      currentPassword: oldPassword,
+      newPassword: "A1".repeat(min / 2),
+    });
+    expect(changed.status).toBe(200);
+
+    expect((await anonymous.json("/api/auth/forgot-password", "POST", { email })).status).toBe(200);
+    const mailForUser = () => messages.find((message) => message.to.includes(email));
+    await waitForCondition(() => mailForUser() !== undefined);
+    const link = mailForUser()!.text.match(/https?:\/\/\S+/u)?.[0];
+    expect(link).toBeTruthy();
+    const token = new URLSearchParams(new URL(link!).hash.slice(1)).get("token");
+    expect(token).toBeTruthy();
+
+    const resetPath = "/api/auth/reset-password";
+    const reset = await anonymous.json(resetPath, "POST", { token, newPassword: oldPassword });
+    expect(reset.status).toBe(400);
+    expect(await reset.json()).toMatchObject({
+      messageKey: "validation.passwordMin",
+      messageParams: { min },
+    });
+    const missingLetter = await anonymous.json(resetPath, "POST", {
+      token,
+      newPassword: "2".repeat(min),
+    });
+    expect(missingLetter.status).toBe(400);
+    expect(await missingLetter.json()).toMatchObject({ messageKey: "validation.passwordLetter" });
+    const recovered = "B2".repeat(min / 2);
+    expect(
+      (await anonymous.json(resetPath, "POST", { token, newPassword: recovered })).status,
+    ).toBe(200);
+    expect((await (await harness.signIn(username, recovered)).request("/api/me")).status).toBe(200);
+    expect(await (await anonymous.request(publicPath)).json()).toMatchObject({
+      passwordMinLength: min,
     });
   });
 });

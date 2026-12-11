@@ -25,7 +25,7 @@ export default {
   resetPasswordTitle: "パスワードの再設定",
   resetFailed: "パスワードを再設定できませんでした",
   resetSuccess: "パスワードを再設定しました。新しいパスワードでログインしてください。",
-  passwordRequirements: "英字と数字を含む 8 文字以上で入力してください。",
+  passwordRequirements: "英字と数字を含む {min} 文字以上で入力してください。",
   newPassword: "新しいパスワード",
   confirmNewPassword: "新しいパスワードを確認",
   resetting: "再設定中…",

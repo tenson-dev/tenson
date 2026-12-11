@@ -105,8 +105,13 @@ export default {
       "管理者が代理ログインの操作者をログアウトさせたため、現在のセッションは終了しました。",
   },
   settings: {
-    groups: { general: "基本設定" },
+    groups: { general: "基本設定", security: "セキュリティ" },
     fields: {
+      passwordMinLength: {
+        label: "ユーザーパスワードの最小文字数",
+        description:
+          "ユーザーの作成・インポート、パスワードの変更・再設定に必要な最小文字数です。8～64 の整数を入力してください。",
+      },
       siteName: {
         label: "サイト名",
         description:

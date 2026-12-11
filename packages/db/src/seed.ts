@@ -196,13 +196,6 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
 
 const DEFAULT_SYSTEM_CONFIGS = [
   {
-    configKey: "sys.user.initPasswordMinLength",
-    name: "用户密码最小长度",
-    configValue: "8",
-    isBuiltin: true,
-    remark: "管理员创建用户或重置密码时的最小密码位数",
-  },
-  {
     configKey: EXPORT_RETENTION_CONFIG_KEY,
     name: "导出文件保留天数",
     configValue: String(DEFAULT_EXPORT_RETENTION_DAYS),

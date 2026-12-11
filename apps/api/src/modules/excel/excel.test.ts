@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
-import { userImportRowSchema } from "../users/import";
+import { createUserImportRowSchema } from "../users/import";
 import {
   buildExcelImportTemplateBuffer,
   createExcelDictTranslator,
@@ -344,6 +344,7 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
   });
 
   it("validates User import rows with Zod v4 schema and normalizes role codes, emails, and phones", () => {
+    const userImportRowSchema = createUserImportRowSchema(8);
     const valid = userImportRowSchema.safeParse({
       username: "  Alice_01 ",
       name: "爱丽丝",

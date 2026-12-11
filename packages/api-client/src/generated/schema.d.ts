@@ -6513,6 +6513,7 @@ export interface components {
         };
         PublicSettings: {
             siteName: string;
+            passwordMinLength: number;
         };
         SystemSettingGroup: {
             id: string;

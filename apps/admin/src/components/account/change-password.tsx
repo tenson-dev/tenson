@@ -3,11 +3,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/componen
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api-action";
-import { changePasswordFormSchema } from "../../lib/password-form";
+import { createChangePasswordFormSchema } from "../../lib/password-form";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm } from "../admin-form";
 
-export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
+export function ChangePasswordPanel({
+  readOnly,
+  passwordMinLength,
+}: {
+  readOnly: boolean;
+  passwordMinLength: number;
+}) {
   const t = useTranslations("account");
   const auth = useTranslations("auth");
   const action = useApiAction();
@@ -19,7 +25,7 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
       confirmPassword: "",
       revokeOtherSessions: true,
     },
-    ...formValidation(changePasswordFormSchema),
+    ...formValidation(createChangePasswordFormSchema(passwordMinLength)),
     onSubmit: async ({ value }) => {
       const { currentPassword, newPassword, revokeOtherSessions } = value;
       await action.run(
@@ -60,7 +66,7 @@ export function ChangePasswordPanel({ readOnly }: { readOnly: boolean }) {
               {(field) => (
                 <field.Password
                   required
-                  description={auth("passwordRequirements")}
+                  description={auth("passwordRequirements", { min: passwordMinLength })}
                   disabled={disabled}
                   id="new-password"
                   label={auth("newPassword")}
