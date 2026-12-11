@@ -27,4 +27,7 @@ export default {
   latency: "応答時間：{ms, number} ms",
   checkedAt: "確認日時：{date}",
   healthUnavailable: "稼働状況を確認できませんでした。しばらくしてから再試行してください。",
+  greeting: "こんにちは、{name} さん",
+  serverMonitor: "サーバー監視",
+  filterAriaLabel: "お知らせを絞り込む",
 };

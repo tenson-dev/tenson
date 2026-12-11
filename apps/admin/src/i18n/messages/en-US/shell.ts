@@ -15,6 +15,8 @@ export default {
   navigation: "Admin navigation",
   openNav: "Open navigation menu",
   navTitle: "Navigation menu",
+  collapseSidebar: "Collapse sidebar",
+  expandSidebar: "Expand sidebar",
   signOutFailed: "Could not sign out. Try again shortly.",
   signedOut: "Signed out",
   stopImpersonationFailed: "Could not end impersonation",

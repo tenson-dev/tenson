@@ -16,6 +16,8 @@ export default {
   navigation: "管理画面のナビゲーション",
   openNav: "ナビゲーションメニューを開く",
   navTitle: "ナビゲーションメニュー",
+  collapseSidebar: "サイドバーを折りたたむ",
+  expandSidebar: "サイドバーを展開する",
   signOutFailed: "ログアウトできませんでした。しばらくしてから再試行してください。",
   signedOut: "ログアウトしました",
   stopImpersonationFailed: "代理ログインを終了できませんでした",

@@ -27,4 +27,7 @@ export default {
   latency: "Latency: {ms, number} ms",
   checkedAt: "Checked at: {date}",
   healthUnavailable: "Could not check service health. Try again shortly.",
+  greeting: "Welcome back, {name}",
+  serverMonitor: "Server monitor",
+  filterAriaLabel: "Filter notices",
 };

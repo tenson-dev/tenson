@@ -27,4 +27,7 @@ export default {
   latency: "延迟 {ms, number} ms",
   checkedAt: "检测时间：{date}",
   healthUnavailable: "无法连接服务，请稍后重试。",
+  greeting: "你好，{name}",
+  serverMonitor: "服务监控",
+  filterAriaLabel: "筛选站内通知",
 };

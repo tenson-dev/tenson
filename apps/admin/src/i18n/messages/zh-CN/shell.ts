@@ -14,6 +14,8 @@ export default {
   navigation: "后台导航",
   openNav: "打开导航菜单",
   navTitle: "导航菜单",
+  collapseSidebar: "收起侧边栏",
+  expandSidebar: "展开侧边栏",
   signOutFailed: "退出登录失败，请稍后重试",
   signedOut: "已安全退出登录",
   stopImpersonationFailed: "结束模拟登录失败",

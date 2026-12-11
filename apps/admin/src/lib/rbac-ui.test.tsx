@@ -19,6 +19,7 @@ import {
   flattenAuthorizedMenus,
   MENU_LEAF_ICONS,
   MENU_LEAF_KEYWORDS,
+  resolveAdminBreadcrumbs,
 } from "./menu";
 
 const adminMenu = buildAdminMenuTree(zh);
@@ -86,6 +87,39 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     );
     expect(terms.get("system-users")).toContain("パスワード再設定");
     expect(terms.has("system-roles")).toBe(false);
+  });
+
+  it("resolves header breadcrumbs for workbench, nested menu leaves, account, and 403 routes", () => {
+    const labels = {
+      dashboard: zh.shell.dashboard,
+      account: zh.shell.account,
+      forbidden: zh.shell.forbiddenTitle,
+    };
+
+    expect(resolveAdminBreadcrumbs("/", adminMenu, labels)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard },
+    ]);
+
+    expect(resolveAdminBreadcrumbs("/system/users/", adminMenu, labels)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "system", label: zh.permissions["system"] },
+      { id: "system-users", label: zh.permissions["system:user:list"] },
+    ]);
+
+    expect(resolveAdminBreadcrumbs("/components", adminMenu, labels)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "components", label: zh.shell.components },
+    ]);
+
+    expect(resolveAdminBreadcrumbs("/account", adminMenu, labels)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "account", label: zh.shell.account },
+    ]);
+
+    expect(resolveAdminBreadcrumbs("/403", adminMenu, labels)).toEqual([
+      { id: "dashboard", label: zh.shell.dashboard, to: "/" },
+      { id: "forbidden", label: zh.shell.forbiddenTitle },
+    ]);
   });
 
   it("recursively filters sidebar menus and prunes empty parent directories", () => {

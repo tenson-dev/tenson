@@ -91,20 +91,22 @@ export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }
       <Button
         aria-keyshortcuts={shortcutHint.ariaKeyshortcuts}
         aria-label={t("commandButton")}
-        className="size-8 shrink-0 gap-2 bg-muted/40 px-0 text-xs text-muted-foreground md:w-auto md:px-2.5"
+        className="size-8 shrink-0 justify-center gap-2 bg-muted/40 px-0 text-xs text-muted-foreground hover:bg-muted/70 md:h-8 md:w-52 md:justify-between md:px-2.5 lg:w-60"
         onClick={() => setOpen(true)}
         size="sm"
         type="button"
         variant="outline"
       >
-        <HugeiconsIcon
-          aria-hidden
-          className="size-4 md:hidden"
-          icon={Search01Icon}
-          strokeWidth={2}
-        />
-        <span className="hidden md:inline">{t("commandButtonHint")}</span>
-        <Kbd className="hidden border bg-background px-1.5 text-[10px] md:inline-flex">
+        <span className="flex min-w-0 items-center gap-2">
+          <HugeiconsIcon
+            aria-hidden
+            className="size-4 shrink-0 md:size-3.5"
+            icon={Search01Icon}
+            strokeWidth={2}
+          />
+          <span className="hidden truncate md:inline">{t("commandButtonHint")}</span>
+        </span>
+        <Kbd className="hidden shrink-0 border bg-background px-1.5 text-[10px] md:inline-flex">
           {shortcutHint.text}
         </Kbd>
       </Button>

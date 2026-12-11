@@ -1,9 +1,27 @@
-import { Menu01Icon } from "@hugeicons/core-free-icons";
+import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, Outlet, redirect, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  redirect,
+  useLocation,
+  useRouter,
+} from "@tanstack/react-router";
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@workspace/ui/components/breadcrumb";
 import { Button } from "@workspace/ui/components/button";
+import { Kbd } from "@workspace/ui/components/kbd";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { Separator } from "@workspace/ui/components/separator";
 import {
   Sheet,
   SheetContent,
@@ -11,8 +29,10 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
-import { useMemo, useState } from "react";
+import { cn } from "@workspace/ui/lib/utils";
+import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
 import { CommandMenu } from "../../components/command-menu";
@@ -24,7 +44,55 @@ import { useAdminPreferences } from "../../i18n/preferences-provider";
 import { useApiAction } from "../../lib/api-action";
 import { evaluateProtectedRoute } from "../../lib/auth-bootstrap";
 import { AuthzProvider, useAuthz } from "../../lib/authz";
-import { type AdminMenuItem, buildAdminMenuTree, filterMenuTree } from "../../lib/menu";
+import {
+  type AdminMenuItem,
+  buildAdminMenuTree,
+  filterMenuTree,
+  resolveAdminBreadcrumbs,
+} from "../../lib/menu";
+
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "admin.sidebar.collapsed";
+const sidebarListeners = new Set<() => void>();
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function subscribeSidebarCollapsed(listener: () => void): () => void {
+  sidebarListeners.add(listener);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === SIDEBAR_COLLAPSED_STORAGE_KEY) {
+      listener();
+    }
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    sidebarListeners.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function writeSidebarCollapsed(next: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+  } catch {
+    // Ignore storage write failures.
+  }
+  for (const listener of sidebarListeners) {
+    listener();
+  }
+}
+
+function getSiteMonogram(siteName: string): string {
+  const trimmed = siteName.trim();
+  if (!trimmed) return "A";
+  const [firstChar] = Array.from(trimmed);
+  return (firstChar ?? "A").toUpperCase();
+}
 
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {
@@ -64,20 +132,42 @@ function DashboardLayoutWrapper() {
 
 function SidebarNav({
   items,
+  collapsed = false,
   onNavigate,
 }: {
   items: readonly AdminMenuItem[];
+  collapsed?: boolean;
   onNavigate?: () => void;
 }) {
   const t = useTranslations("shell");
-  const renderItem = (item: AdminMenuItem) => {
+
+  const renderItem = (item: AdminMenuItem, index: number) => {
     if (item.children && item.children.length > 0) {
       return (
         <div className="space-y-1" key={item.id}>
-          <div className="px-3 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-            {item.label}
+          <div className="relative flex h-8 items-center overflow-hidden px-3">
+            <span
+              aria-hidden={collapsed}
+              className={cn(
+                "truncate text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase transition-opacity duration-150 motion-reduce:transition-none",
+                collapsed ? "opacity-0" : "opacity-100",
+              )}
+            >
+              {item.label}
+            </span>
+            {index > 0 ? (
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-2 top-1/2 h-px -translate-y-1/2 bg-border/80 transition-opacity duration-150 motion-reduce:transition-none",
+                  collapsed ? "opacity-100" : "opacity-0",
+                )}
+              />
+            ) : null}
           </div>
-          <div className="space-y-0.5">{item.children.map(renderItem)}</div>
+          <div className="space-y-0.5">
+            {item.children.map((child, childIndex) => renderItem(child, childIndex))}
+          </div>
         </div>
       );
     }
@@ -85,32 +175,91 @@ function SidebarNav({
     if (!item.to) return null;
 
     return (
-      <Link
-        activeOptions={{ exact: item.to === "/" }}
-        activeProps={{
-          className:
-            "flex items-center gap-2.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors",
-        }}
-        inactiveProps={{
-          className:
-            "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-        }}
-        key={item.id}
-        onClick={onNavigate}
-        to={item.to}
-      >
-        {item.icon ? (
-          <HugeiconsIcon aria-hidden className="size-4 shrink-0" icon={item.icon} strokeWidth={2} />
-        ) : null}
-        <span className="truncate">{item.label}</span>
-      </Link>
+      <Tooltip disabled={!collapsed} key={item.id}>
+        <TooltipTrigger
+          render={
+            <Link
+              activeOptions={{ exact: item.to === "/" }}
+              activeProps={{
+                className:
+                  "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg bg-primary/10 px-3 text-sm font-medium text-primary transition-colors",
+              }}
+              inactiveProps={{
+                className:
+                  "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              }}
+              onClick={onNavigate}
+              to={item.to}
+            />
+          }
+        >
+          {item.icon ? (
+            <HugeiconsIcon
+              aria-hidden
+              className="size-4 shrink-0"
+              icon={item.icon}
+              strokeWidth={2}
+            />
+          ) : null}
+          <span
+            className={cn(
+              "min-w-0 truncate whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
+              collapsed ? "opacity-0" : "opacity-100",
+            )}
+          >
+            {item.label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="right">{item.label}</TooltipContent>
+      </Tooltip>
     );
   };
 
   return (
-    <nav aria-label={t("navigation")} className="space-y-1 p-3">
-      {items.map(renderItem)}
+    <nav aria-label={t("navigation")} className="space-y-1 overflow-x-hidden p-3">
+      {items.map((item, index) => renderItem(item, index))}
     </nav>
+  );
+}
+
+function HeaderBreadcrumb({ menuTree }: { menuTree: readonly AdminMenuItem[] }) {
+  const t = useTranslations("shell");
+  const pathname = useLocation({ select: (location) => location.pathname });
+
+  const breadcrumbs = useMemo(
+    () =>
+      resolveAdminBreadcrumbs(pathname, menuTree, {
+        dashboard: t("dashboard"),
+        account: t("account"),
+        forbidden: t("forbiddenTitle"),
+      }),
+    [menuTree, pathname, t],
+  );
+
+  return (
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-2">
+        {breadcrumbs.map((crumb, index) => {
+          const isLast = index === breadcrumbs.length - 1;
+          return (
+            <Fragment key={crumb.id}>
+              {index > 0 ? <BreadcrumbSeparator className="hidden shrink-0 sm:list-item" /> : null}
+              <BreadcrumbItem className={cn("min-w-0", !isLast && "hidden sm:inline-flex")}>
+                {isLast ? (
+                  <BreadcrumbPage className="truncate font-medium">{crumb.label}</BreadcrumbPage>
+                ) : crumb.to ? (
+                  <BreadcrumbLink className="truncate" render={<Link to={crumb.to} />}>
+                    {crumb.label}
+                  </BreadcrumbLink>
+                ) : (
+                  <span className="truncate text-muted-foreground">{crumb.label}</span>
+                )}
+              </BreadcrumbItem>
+            </Fragment>
+          );
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }
 
@@ -146,6 +295,21 @@ function DashboardShell() {
   const authz = useAuthz();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebarCollapsed,
+    readSidebarCollapsed,
+    () => false,
+  );
+  const sidebarShortcutHint = useShortcutHint("mod+b");
+
+  const toggleSidebar = useCallback(() => {
+    writeSidebarCollapsed(!readSidebarCollapsed());
+  }, []);
+
+  useShortcut("mod+b", (event) => {
+    event.preventDefault();
+    toggleSidebar();
+  });
 
   const signOutAction = useApiAction();
   const stopImpersonationAction = useApiAction();
@@ -178,6 +342,8 @@ function DashboardShell() {
   };
 
   const displayTarget = session.username ? `${session.name} (@${session.username})` : session.name;
+  const siteMonogram = getSiteMonogram(publicSettings.siteName);
+  const sidebarToggleLabel = sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar");
 
   return (
     <div className="flex h-dvh flex-col bg-background">
@@ -211,35 +377,90 @@ function DashboardShell() {
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-60 shrink-0 flex-col border-r bg-card md:flex">
-          <div className="flex h-14 shrink-0 items-center border-b px-4">
-            <span
-              className="truncate text-sm font-semibold tracking-tight"
-              title={publicSettings.siteName}
-            >
-              {publicSettings.siteName}
-            </span>
+        <aside
+          className={cn(
+            "hidden shrink-0 flex-col overflow-hidden border-r bg-card transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex",
+            sidebarCollapsed ? "w-16" : "w-60",
+          )}
+          data-collapsed={sidebarCollapsed ? "true" : "false"}
+        >
+          <div className="flex h-14 shrink-0 items-center overflow-hidden border-b px-4">
+            <Tooltip disabled={!sidebarCollapsed}>
+              <TooltipTrigger
+                render={
+                  <Link
+                    aria-label={publicSettings.siteName}
+                    className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg transition-opacity hover:opacity-90"
+                    to="/"
+                  />
+                }
+              >
+                <span
+                  aria-hidden
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
+                >
+                  {siteMonogram}
+                </span>
+                <span
+                  className={cn(
+                    "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
+                    sidebarCollapsed ? "opacity-0" : "opacity-100",
+                  )}
+                >
+                  {publicSettings.siteName}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right">{publicSettings.siteName}</TooltipContent>
+            </Tooltip>
           </div>
           <ScrollArea className="min-h-0 flex-1">
-            <SidebarNav items={visibleMenus} />
+            <SidebarNav collapsed={sidebarCollapsed} items={visibleMenus} />
           </ScrollArea>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="h-14 shrink-0 border-b bg-card px-4 sm:px-6">
-            <div className="mx-auto flex h-full w-full items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="mx-auto flex h-full w-full items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
                 <MobileNavigation items={visibleMenus} />
-                <span
-                  className="truncate text-sm font-semibold tracking-tight md:hidden"
-                  title={publicSettings.siteName}
-                >
-                  {publicSettings.siteName}
-                </span>
-                <CommandMenu menuTree={menuTree} />
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        aria-expanded={!sidebarCollapsed}
+                        aria-keyshortcuts={sidebarShortcutHint.ariaKeyshortcuts}
+                        aria-label={sidebarToggleLabel}
+                        className="hidden shrink-0 md:inline-flex"
+                        onClick={toggleSidebar}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                      />
+                    }
+                  >
+                    <HugeiconsIcon
+                      aria-hidden
+                      className="size-4"
+                      icon={SidebarLeftIcon}
+                      strokeWidth={2}
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <span>{sidebarToggleLabel}</span>
+                    <Kbd className="bg-background/15 px-1.5 text-[10px] text-background">
+                      {sidebarShortcutHint.text}
+                    </Kbd>
+                  </TooltipContent>
+                </Tooltip>
+                <Separator
+                  className="hidden h-4 md:block data-vertical:self-center"
+                  orientation="vertical"
+                />
+                <HeaderBreadcrumb menuTree={menuTree} />
               </div>
 
-              <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <CommandMenu menuTree={menuTree} />
                 <HeaderExportCenter />
                 <HeaderNoticeBell />
                 <UserMenu

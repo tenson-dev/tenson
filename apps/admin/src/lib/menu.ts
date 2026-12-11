@@ -49,6 +49,12 @@ export interface FlattenedMenuItem {
   keywords: readonly string[];
 }
 
+export interface AdminBreadcrumbItem {
+  id: string;
+  label: string;
+  to?: AdminRoutePath;
+}
+
 /**
  * Compile-time checked route-to-Cmd+K keyword registry for static leaf menus derived from
  * `PERMISSION_CATALOG` (ADR-0005). Every key is constrained to `AdminRoutePath` so renamed or
@@ -222,4 +228,78 @@ export function collectMenuSearchTerms(items: readonly FlattenedMenuItem[]) {
     aliases.set(id, terms);
   }
   return aliases;
+}
+
+function normalizePathname(pathname: string): string {
+  if (pathname.length > 1 && pathname.endsWith("/")) {
+    return pathname.slice(0, -1);
+  }
+  return pathname || "/";
+}
+
+function findMenuTrail(
+  items: readonly AdminMenuItem[],
+  targetPath: string,
+): AdminMenuItem[] | null {
+  for (const item of items) {
+    if (item.to === targetPath) {
+      return [item];
+    }
+    if (item.children && item.children.length > 0) {
+      const childTrail = findMenuTrail(item.children, targetPath);
+      if (childTrail) {
+        return [item, ...childTrail];
+      }
+    }
+  }
+  return null;
+}
+
+export function resolveAdminBreadcrumbs(
+  pathname: string,
+  menuTree: readonly AdminMenuItem[],
+  labels: {
+    dashboard: string;
+    account: string;
+    forbidden: string;
+  },
+): AdminBreadcrumbItem[] {
+  const normalized = normalizePathname(pathname);
+  const rootItem = menuTree.find((item) => item.to === "/");
+  const dashboardLabel = rootItem?.label ?? labels.dashboard;
+
+  if (normalized === "/") {
+    return [{ id: "dashboard", label: dashboardLabel }];
+  }
+
+  const dashboardCrumb: AdminBreadcrumbItem = {
+    id: "dashboard",
+    label: dashboardLabel,
+    to: "/",
+  };
+
+  if (normalized === "/account") {
+    return [dashboardCrumb, { id: "account", label: labels.account }];
+  }
+
+  if (normalized === "/403") {
+    return [dashboardCrumb, { id: "forbidden", label: labels.forbidden }];
+  }
+
+  const trail = findMenuTrail(menuTree, normalized);
+  if (!trail) {
+    return [dashboardCrumb];
+  }
+
+  return [
+    dashboardCrumb,
+    ...trail.map((item, index): AdminBreadcrumbItem => {
+      const isLast = index === trail.length - 1;
+      return {
+        id: item.id,
+        label: item.label,
+        ...(isLast || !item.to ? {} : { to: item.to }),
+      };
+    }),
+  ];
 }

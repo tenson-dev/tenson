@@ -1,6 +1,15 @@
+import { Notification02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { DICT_CODES } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
+import { Skeleton } from "@workspace/ui/components/skeleton";
+import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -11,14 +20,18 @@ import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-read
 import { QueryErrorAlert } from "../query-error-alert";
 
 const INBOX_PAGE_SIZE = 6;
+type NoticeFilter = "all" | "unread";
 
 export function NoticeInboxCard() {
   const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
+  const tWorkbench = useTranslations("workbench");
   const [page, setPage] = useState(1);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [filter, setFilter] = useState<NoticeFilter>("all");
   const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  const unreadOnly = filter === "unread";
 
   const inboxQuery = $api.useQuery("get", "/api/notices/inbox", {
     params: {
@@ -41,40 +54,42 @@ export function NoticeInboxCard() {
     <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-base font-medium">{t("inbox")}</h2>
-          <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
-            {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
-          </DictBadge>
+          <span
+            aria-hidden
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary"
+          >
+            <HugeiconsIcon className="size-4" icon={Notification02Icon} strokeWidth={2} />
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight">{t("inbox")}</h2>
+            <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
+              {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
+            </DictBadge>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button
-            onClick={() => {
-              setUnreadOnly(false);
-              setPage(1);
-            }}
-            size="xs"
-            type="button"
-            variant={unreadOnly ? "ghost" : "secondary"}
-          >
-            {t("all")}
-          </Button>
-          <Button
-            onClick={() => {
-              setUnreadOnly(true);
-              setPage(1);
-            }}
-            size="xs"
-            type="button"
-            variant={unreadOnly ? "secondary" : "ghost"}
-          >
-            {t("unreadOnly")}
-          </Button>
-        </div>
+        <SegmentedControl<NoticeFilter>
+          aria-label={tWorkbench("filterAriaLabel")}
+          onValueChange={(next) => {
+            if (!next) return;
+            setFilter(next);
+            setPage(1);
+          }}
+          size="sm"
+          value={filter}
+        >
+          <SegmentedControlIndicator />
+          <SegmentedControlItem value="all">{t("all")}</SegmentedControlItem>
+          <SegmentedControlItem value="unread">{t("unreadOnly")}</SegmentedControlItem>
+        </SegmentedControl>
       </div>
 
       {inboxQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">{t("loading")}</p>
+        <div className="space-y-2">
+          <Skeleton className="h-18 w-full rounded-lg" />
+          <Skeleton className="h-18 w-full rounded-lg" />
+          <Skeleton className="h-18 w-full rounded-lg" />
+        </div>
       ) : inboxQuery.isError ? (
         <QueryErrorAlert
           className="px-3 py-2.5 text-sm"
@@ -82,15 +97,24 @@ export function NoticeInboxCard() {
           onRetry={() => void inboxQuery.refetch()}
         />
       ) : items.length === 0 ? (
-        <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-          {unreadOnly ? t("noUnread") : t("empty")}
-        </p>
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-10 text-center">
+          <span
+            aria-hidden
+            className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground"
+          >
+            <HugeiconsIcon className="size-4" icon={Notification02Icon} strokeWidth={1.8} />
+          </span>
+          <p className="text-sm text-muted-foreground">{unreadOnly ? t("noUnread") : t("empty")}</p>
+        </div>
       ) : (
         <div className="space-y-3">
-          <ul className="divide-y divide-border rounded-lg border">
+          <ul className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border/80">
             {items.map((item) => (
               <li
-                className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/30"
+                className={cn(
+                  "flex flex-wrap items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40",
+                  !item.isRead && "bg-primary/[0.02]",
+                )}
                 key={item.id}
               >
                 <button
@@ -122,13 +146,13 @@ export function NoticeInboxCard() {
                   {item.excerpt ? (
                     <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground tabular-nums">
                     {item.createdByName ?? t("system")}
                     {item.publishedAt ? ` · ${formatDateTime(item.publishedAt)}` : ""}
                   </p>
                 </button>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
                   {!item.isRead ? (
                     <Button
                       disabled={markingRead}
@@ -140,7 +164,15 @@ export function NoticeInboxCard() {
                       {t("markRead")}
                     </Button>
                   ) : (
-                    <span className="px-1.5 text-[11px] text-muted-foreground">{t("read")}</span>
+                    <span className="inline-flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
+                      <HugeiconsIcon
+                        aria-hidden
+                        className="size-3"
+                        icon={Tick02Icon}
+                        strokeWidth={2}
+                      />
+                      {t("read")}
+                    </span>
                   )}
                 </div>
               </li>
@@ -148,7 +180,7 @@ export function NoticeInboxCard() {
           </ul>
 
           {totalPages > 1 ? (
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
               <span>{t("pagination", { count: total, page, totalPages })}</span>
               <div className="flex items-center gap-1.5">
                 <Button
