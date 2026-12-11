@@ -27,10 +27,12 @@ export default {
     [PERMISSIONS.SYSTEM_DICT_UPDATE]: "辞書を編集",
     [PERMISSIONS.SYSTEM_DICT_DELETE]: "辞書を削除",
     [PERMISSIONS.SYSTEM_DICT_REFRESH]: "辞書キャッシュを更新",
-    [PERMISSIONS.SYSTEM_CONFIG_LIST]: "システム設定",
-    [PERMISSIONS.SYSTEM_CONFIG_CREATE]: "設定を追加",
-    [PERMISSIONS.SYSTEM_CONFIG_UPDATE]: "設定を編集",
-    [PERMISSIONS.SYSTEM_CONFIG_DELETE]: "設定を削除",
+    [PERMISSIONS.SYSTEM_CONFIG_LIST]: "システムパラメーター",
+    [PERMISSIONS.SYSTEM_CONFIG_CREATE]: "パラメーターを追加",
+    [PERMISSIONS.SYSTEM_CONFIG_UPDATE]: "パラメーターを編集",
+    [PERMISSIONS.SYSTEM_CONFIG_DELETE]: "パラメーターを削除",
+    [PERMISSIONS.SYSTEM_SETTING_READ]: "システム設定",
+    [PERMISSIONS.SYSTEM_SETTING_UPDATE]: "システム設定を更新",
     [PERMISSIONS.SYSTEM_NOTICE_LIST]: "お知らせ",
     [PERMISSIONS.SYSTEM_NOTICE_CREATE]: "お知らせを追加",
     [PERMISSIONS.SYSTEM_NOTICE_UPDATE]: "お知らせを編集",
@@ -59,7 +61,8 @@ export default {
     "system:role:": "ロール管理",
     "system:dept:": "部門管理",
     "system:dict:": "データ辞書",
-    "system:config:": "システム設定",
+    "system:config:": "システムパラメーター",
+    "system:setting:": "システム設定",
     "system:notice:": "お知らせ",
     "system:file:": "ファイルストレージ",
     "system:export:": "エクスポート",
@@ -100,6 +103,16 @@ export default {
     deleted: "管理者がアカウントを削除し、現在のセッションを終了しました。",
     operatorRevoked:
       "管理者が代理ログインの操作者をログアウトさせたため、現在のセッションは終了しました。",
+  },
+  settings: {
+    groups: { general: "基本設定" },
+    fields: {
+      siteName: {
+        label: "サイト名",
+        description:
+          "ログイン画面、ナビゲーション、ブラウザーのタイトル、パスワード再設定メールに表示されます。1〜60文字で入力してください。",
+      },
+    },
   },
   validation,
 };

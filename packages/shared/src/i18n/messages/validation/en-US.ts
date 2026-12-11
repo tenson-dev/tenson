@@ -1,4 +1,6 @@
 export default {
+  siteNameRequired: "Enter a site name",
+  siteNameMax: "Site name must be at most 60 characters",
   scaffoldFieldRequired: "Fill in this field.",
   scaffoldShortTextMax: "Enter at most 200 characters.",
   scaffoldLongTextMax: "Enter at most 2000 characters.",

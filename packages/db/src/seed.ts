@@ -196,13 +196,6 @@ const DEFAULT_DICTIONARIES: readonly DefaultDictionarySeed[] = [
 
 const DEFAULT_SYSTEM_CONFIGS = [
   {
-    configKey: "sys.name",
-    name: "系统名称",
-    configValue: "TanStack Admin",
-    isBuiltin: true,
-    remark: "后台管理平台展示名称",
-  },
-  {
     configKey: "sys.user.initPasswordMinLength",
     name: "用户密码最小长度",
     configValue: "8",

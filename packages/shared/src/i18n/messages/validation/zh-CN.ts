@@ -1,4 +1,6 @@
 export default {
+  siteNameRequired: "请输入站点名称",
+  siteNameMax: "站点名称不能超过 60 个字符",
   scaffoldFieldRequired: "请填写此项",
   scaffoldShortTextMax: "内容不能超过 200 个字符",
   scaffoldLongTextMax: "内容不能超过 2000 个字符",

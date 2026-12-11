@@ -29,5 +29,14 @@ export default {
     deleted: "您的用户已被管理员删除，当前会话已强制下线",
     operatorRevoked: "模拟登录操作人的会话已被管理员强制下线，当前会话已终止",
   },
+  settings: {
+    groups: { general: "基础设置" },
+    fields: {
+      siteName: {
+        label: "站点名称",
+        description: "在登录页面、后台导航、浏览器标题及密码重置邮件中显示，长度为 1–60 个字符。",
+      },
+    },
+  },
   validation,
 };

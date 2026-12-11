@@ -10,6 +10,7 @@ await build({
     "src/permissions.ts",
     "src/data-scope.ts",
     "src/schemas/index.ts",
+    "src/settings/index.ts",
     "src/i18n/index.ts",
     "src/i18n/messages/*.ts",
   ],

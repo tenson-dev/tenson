@@ -1,4 +1,6 @@
 export default {
+  siteNameRequired: "サイト名を入力してください",
+  siteNameMax: "サイト名は60文字以内で入力してください",
   scaffoldFieldRequired: "この項目を入力してください。",
   scaffoldShortTextMax: "200 文字以内で入力してください。",
   scaffoldLongTextMax: "2000 文字以内で入力してください。",

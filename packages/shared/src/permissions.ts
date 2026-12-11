@@ -48,6 +48,9 @@ export const PERMISSIONS = {
   SYSTEM_CONFIG_UPDATE: "system:config:update",
   SYSTEM_CONFIG_DELETE: "system:config:delete",
 
+  SYSTEM_SETTING_READ: "system:setting:read",
+  SYSTEM_SETTING_UPDATE: "system:setting:update",
+
   SYSTEM_NOTICE_LIST: "system:notice:list",
   SYSTEM_NOTICE_CREATE: "system:notice:create",
   SYSTEM_NOTICE_UPDATE: "system:notice:update",
@@ -338,6 +341,24 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     sortOrder: 30,
   },
   {
+    code: PERMISSIONS.SYSTEM_SETTING_READ,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "系统设置",
+    type: PERMISSION_TYPES.MENU,
+    routeKey: "/system/settings",
+    icon: "settings",
+    sortOrder: 55,
+  },
+  {
+    code: PERMISSIONS.SYSTEM_SETTING_UPDATE,
+    parentCode: PERMISSIONS.SYSTEM_SETTING_READ,
+    name: "修改系统设置",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 10,
+  },
+  {
     code: PERMISSIONS.SYSTEM_NOTICE_LIST,
     parentCode: PERMISSIONS.SYSTEM,
     name: "通知公告",
@@ -552,6 +573,7 @@ export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [
   { label: "部门管理", value: "system:dept:" },
   { label: "数据字典", value: "system:dict:" },
   { label: "系统参数", value: "system:config:" },
+  { label: "系统设置", value: "system:setting:" },
   { label: "通知公告", value: "system:notice:" },
   { label: "文件存储", value: "system:file:" },
   { label: "数据导出", value: "system:export:" },

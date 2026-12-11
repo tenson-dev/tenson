@@ -27,10 +27,12 @@ export default {
     [PERMISSIONS.SYSTEM_DICT_UPDATE]: "Edit dictionary",
     [PERMISSIONS.SYSTEM_DICT_DELETE]: "Delete dictionary",
     [PERMISSIONS.SYSTEM_DICT_REFRESH]: "Refresh dictionary cache",
-    [PERMISSIONS.SYSTEM_CONFIG_LIST]: "System settings",
-    [PERMISSIONS.SYSTEM_CONFIG_CREATE]: "Add setting",
-    [PERMISSIONS.SYSTEM_CONFIG_UPDATE]: "Edit setting",
-    [PERMISSIONS.SYSTEM_CONFIG_DELETE]: "Delete setting",
+    [PERMISSIONS.SYSTEM_CONFIG_LIST]: "System parameters",
+    [PERMISSIONS.SYSTEM_CONFIG_CREATE]: "Add parameter",
+    [PERMISSIONS.SYSTEM_CONFIG_UPDATE]: "Edit parameter",
+    [PERMISSIONS.SYSTEM_CONFIG_DELETE]: "Delete parameter",
+    [PERMISSIONS.SYSTEM_SETTING_READ]: "System settings",
+    [PERMISSIONS.SYSTEM_SETTING_UPDATE]: "Update system settings",
     [PERMISSIONS.SYSTEM_NOTICE_LIST]: "Notices",
     [PERMISSIONS.SYSTEM_NOTICE_CREATE]: "Add notice",
     [PERMISSIONS.SYSTEM_NOTICE_UPDATE]: "Edit notice",
@@ -59,7 +61,8 @@ export default {
     "system:role:": "Roles",
     "system:dept:": "Departments",
     "system:dict:": "Dictionaries",
-    "system:config:": "System settings",
+    "system:config:": "System parameters",
+    "system:setting:": "System settings",
     "system:notice:": "Notices",
     "system:file:": "File storage",
     "system:export:": "Exports",
@@ -99,6 +102,16 @@ export default {
     bannedWithReason: "An administrator disabled your account ({reason}) and ended this session.",
     deleted: "An administrator deleted your account and ended this session.",
     operatorRevoked: "An administrator signed out the impersonating user and ended this session.",
+  },
+  settings: {
+    groups: { general: "General" },
+    fields: {
+      siteName: {
+        label: "Site name",
+        description:
+          "Shown on sign-in pages, in navigation, in browser titles, and in password reset emails. Use 1–60 characters.",
+      },
+    },
   },
   validation,
 };
