@@ -104,7 +104,7 @@ function normalizeKeyForRedaction(key: string): string {
 }
 
 export function isSensitiveKey(key: string): boolean {
-  // The exact built-in policy key stores a publicly displayed minimum length, not a credential.
+  // The exact built-in policy key stores the public password length threshold.
   if (key === "sys.user.initPasswordMinLength") return false;
   const normalized = normalizeKeyForRedaction(key);
   if (SAFE_EXPLICIT_KEYS.has(normalized)) {

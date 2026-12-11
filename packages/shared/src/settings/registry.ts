@@ -70,7 +70,9 @@ export function defineSetting<const Definition extends SettingDeclaration>(
         z.output<Definition["schema"]>
       >;
     },
-    serialize: String as (value: SettingValue) => string,
+    serialize(value: SettingValue): string {
+      return String(value);
+    },
   };
 }
 
