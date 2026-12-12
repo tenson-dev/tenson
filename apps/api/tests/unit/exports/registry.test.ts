@@ -9,7 +9,9 @@ import {
   createExportDefinitionRegistry,
   defineExportDefinition,
 } from "../../../src/modules/exports/registry";
+import { defineExportRequest } from "../../../src/modules/exports/schema";
 import { createExportJobsService } from "../../../src/modules/exports/service";
+import { parseXlsxResponse } from "../../support/user-export";
 
 const fakeActor: AuthzSnapshot = {
   userId: "u-actor",
@@ -29,16 +31,22 @@ describe("ExportDefinitionRegistry", () => {
     const def = defineExportDefinition({
       bizType: EXPORT_BIZ_TYPES.USERS,
       permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-      filterSchema: z.object({ keyword: z.string().optional() }),
+      path: "/api/users/export",
+      tag: "Users",
+      ...defineExportRequest(z.object({ keyword: z.string().optional() }), z.string().min(1), {
+        name: ["name"],
+      }),
       dictCodes: [],
       presentation: () => ({
         sheetName: "用户列表",
-        columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
+        columns: [
+          { key: "name", header: "姓名", value: (row: { id: string; name: string }) => row.name },
+        ],
         buildFileName: () => "test.xlsx",
       }),
       countRows: async () => 1,
       async *iterateBatches() {
-        yield [{ name: "Alice" }];
+        yield [{ id: "a", name: "Alice" }];
       },
     });
 
@@ -55,11 +63,16 @@ describe("ExportDefinitionRegistry", () => {
       id: 77,
       bizType: EXPORT_BIZ_TYPES.USERS,
       fileName: "users_async.xlsx",
-      queryParams: { keyword: "big" },
+      queryParams: {
+        filters: { keyword: "big" },
+        rows: { kind: "filtered" },
+        columns: { kind: "standard" },
+      },
       preferences: DEFAULT_REGIONAL_PREFERENCES,
       status: "pending" as const,
       totalRows: 12,
       fileId: null,
+      errorCode: null,
       errorMessage: null,
       expiresAt: null,
       createdBy: fakeActor.userId,
@@ -73,16 +86,27 @@ describe("ExportDefinitionRegistry", () => {
       defineExportDefinition({
         bizType: EXPORT_BIZ_TYPES.USERS,
         permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-        filterSchema: z.object({ keyword: z.string().optional() }),
+        path: "/api/users/export",
+        tag: "Users",
+        ...defineExportRequest(z.object({ keyword: z.string().optional() }), z.string().min(1), {
+          display: ["name"],
+          identity: ["id", "name"],
+        }),
         dictCodes: [],
         presentation: () => ({
           sheetName: "用户列表",
-          columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
+          columns: [
+            { key: "id", header: "编号", value: (row: { id: string; name: string }) => row.id },
+            { key: "name", header: "姓名", value: (row: { id: string; name: string }) => row.name },
+          ],
           buildFileName: () => "users_async.xlsx",
         }),
         countRows: async (filters) => (filters.keyword === "big" ? 12 : 2),
         async *iterateBatches() {
-          yield [{ name: "Alice" }, { name: "Bob" }];
+          yield [
+            { id: "a", name: "Alice" },
+            { id: "b", name: "Bob" },
+          ];
         },
       }),
     ]);
@@ -104,7 +128,7 @@ describe("ExportDefinitionRegistry", () => {
     // Sync path (2 <= 5)
     const syncResult = await service.executeExport(
       EXPORT_BIZ_TYPES.USERS,
-      { keyword: "small" },
+      { filters: { keyword: "small" }, rows: { kind: "filtered" }, columns: { kind: "standard" } },
       fakeActor,
       DEFAULT_REGIONAL_PREFERENCES,
     );
@@ -118,10 +142,33 @@ describe("ExportDefinitionRegistry", () => {
       expect(Buffer.concat(chunks).byteLength).toBeGreaterThan(100);
     }
 
+    const visible = await service.executeExport(
+      EXPORT_BIZ_TYPES.USERS,
+      {
+        filters: {},
+        rows: { kind: "filtered" },
+        columns: { kind: "visible", ids: ["display", "identity"] },
+      },
+      fakeActor,
+      DEFAULT_REGIONAL_PREFERENCES,
+    );
+    if (visible.mode !== "sync") throw new Error("Expected a synchronous workbook");
+    const chunks: Buffer[] = [];
+    for await (const chunk of visible.stream) chunks.push(Buffer.from(chunk));
+    expect(
+      await parseXlsxResponse(new Response(new Uint8Array(Buffer.concat(chunks)))),
+    ).toMatchObject({
+      headers: ["姓名", "编号"],
+      rows: [
+        ["Alice", "a"],
+        ["Bob", "b"],
+      ],
+    });
+
     // Async path (12 > 5)
     const asyncResult = await service.executeExport(
       EXPORT_BIZ_TYPES.USERS,
-      { keyword: "big" },
+      { filters: { keyword: "big" }, rows: { kind: "filtered" }, columns: { kind: "standard" } },
       fakeActor,
       DEFAULT_REGIONAL_PREFERENCES,
     );

@@ -198,6 +198,7 @@ export async function loadAssignedRoles(db: DbSelectable, userIds: readonly stri
 export async function loadUserAuthzSnapshot(
   db: DbSelectable,
   userId: string,
+  permissionCodes: readonly PermissionCode[] = ALL_PERMISSION_CODES,
 ): Promise<AuthzSnapshot> {
   const [user] = await db
     .select({ deptId: users.deptId, deptPath: departments.path, deptName: departments.name })
@@ -205,7 +206,13 @@ export async function loadUserAuthzSnapshot(
     .leftJoin(departments, eq(users.deptId, departments.id))
     .where(eq(users.id, userId));
   const roles = await loadAssignedRoles(db, [userId]);
-  return buildUserAuthzSnapshot(userId, user, roles, await loadActiveRoleBindings(db, roles));
+  return buildUserAuthzSnapshot(
+    userId,
+    user,
+    roles,
+    await loadActiveRoleBindings(db, roles),
+    permissionCodes,
+  );
 }
 
 type AssignedRoles = Awaited<ReturnType<typeof loadAssignedRoles>>;
@@ -224,6 +231,7 @@ function buildUserAuthzSnapshot(
   department: Pick<AuthzSnapshot, "deptId" | "deptPath" | "deptName"> | undefined,
   roles: AssignedRoles,
   bindingsByRole: ReadonlyMap<number, RoleBindingsDetail>,
+  permissionCodes: readonly PermissionCode[] = ALL_PERMISSION_CODES,
 ): AuthzSnapshot {
   const { deptId = null, deptPath = null, deptName = null } = department ?? {};
   const activeRoles = roles.filter((role) => role.status === "active");
@@ -240,7 +248,7 @@ function buildUserAuthzSnapshot(
       isSuperAdmin: true,
       roleIds,
       roleCodes,
-      permissions: [...ALL_PERMISSION_CODES],
+      permissions: [...permissionCodes],
       dataScopes: [
         {
           roleId: superAdminRole.id,
@@ -267,7 +275,7 @@ function buildUserAuthzSnapshot(
   }
 
   const permissionSet = new Set<PermissionCode>();
-  const validCodeSet = new Set<string>(ALL_PERMISSION_CODES);
+  const validCodeSet = new Set<string>(permissionCodes);
 
   for (const role of activeRoles) {
     const detail = bindingsByRole.get(role.id);
@@ -468,7 +476,11 @@ export async function assertRoleGovernableByActor(
  * governance boundaries. Role, Department, and Permission changes invalidate the
  * Authorization Snapshot after commit because active Sessions do not carry authorization state.
  */
-export function createAuthzService(db: Database, redis: Redis) {
+export function createAuthzService(
+  db: Database,
+  redis: Redis,
+  permissionCodes?: readonly PermissionCode[],
+) {
   const snapshotCache = createRedisJsonCache<AuthzSnapshot>({
     redis,
     prefix: AUTHZ_KEY_PREFIX,
@@ -484,8 +496,38 @@ export function createAuthzService(db: Database, redis: Redis) {
   return {
     async getSnapshot(userId: string): Promise<AuthzSnapshot> {
       return snapshotCache.getOrLoad(userId, async (normalizedUserId) => ({
-        value: await loadUserAuthzSnapshot(db, normalizedUserId),
+        value: await loadUserAuthzSnapshot(db, normalizedUserId, permissionCodes),
       }));
+    },
+
+    async getLockedSnapshot(tx: DatabaseTransaction, userId: string) {
+      // User edits lock the User before replacing Role assignments. Role edits lock each
+      // Role before changing its Permissions or Data Scope. Read the snapshot after both.
+      const [user] = await tx
+        .select({ deptId: users.deptId, banned: users.banned })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for("share");
+      if (!user || user.banned || user.deptId === null) return;
+      const [department] = await tx
+        .select({ status: departments.status })
+        .from(departments)
+        .where(eq(departments.id, user.deptId))
+        .for("share");
+      if (department?.status !== "active") return;
+      const assigned = await loadAssignedRoles(tx, [userId]);
+      await tx
+        .select({ id: schema.sysRoles.id })
+        .from(schema.sysRoles)
+        .where(
+          inArray(
+            schema.sysRoles.id,
+            assigned.map(({ id }) => id),
+          ),
+        )
+        .orderBy(schema.sysRoles.id)
+        .for("share");
+      return loadUserAuthzSnapshot(tx, userId, permissionCodes);
     },
 
     async invalidateUser(userId: string): Promise<number> {

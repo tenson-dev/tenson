@@ -1,0 +1,1 @@
+ALTER TABLE "sys_export_jobs" ADD COLUMN "error_code" text;

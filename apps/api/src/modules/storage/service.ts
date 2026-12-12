@@ -1,4 +1,4 @@
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 
 import {
   buildDataScopeFilter,
@@ -46,10 +46,30 @@ import {
   visibleAttachmentReferences,
 } from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
-import { DELETE_OBJECTS_BATCH_SIZE, generateObjectKey, type ObjectStorageClient } from "./s3";
+import {
+  DELETE_OBJECTS_BATCH_SIZE,
+  generateObjectKey,
+  type ObjectStorageClient,
+  type UploadStreamRequest,
+} from "./s3";
 import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
 
 const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+
+export class ManagedFileUploadError extends Error {}
+
+async function uploadManagedObject(storage: ObjectStorageClient, request: UploadStreamRequest) {
+  try {
+    await storage.uploadStream(request);
+    const head = await storage.headObject(request.key);
+    if (!head.exists) throw new Error("Managed file upload is missing");
+    return head.sizeBytes;
+  } catch (cause) {
+    // A failed workbook producer can also reject the upload. Keep its original business error.
+    if (request.body instanceof Readable && request.body.errored) throw request.body.errored;
+    throw new ManagedFileUploadError("Could not upload the managed file", { cause });
+  }
+}
 
 export interface CreatePresignedUploadInput {
   readonly fileName: string;
@@ -58,16 +78,18 @@ export interface CreatePresignedUploadInput {
   readonly bizType: ClientUploadFileBizType;
 }
 
-export interface CreateManagedFileFromStreamInput {
+export type CreateManagedFileFromStreamInput = {
   readonly originalName: string;
   readonly mimeType: string;
   readonly extension: string;
-  readonly bizType: FileBizType;
   readonly deptId: number;
   readonly createdBy: string;
-  readonly expiresAt: Date | null;
+  readonly expiresAt: Date;
   readonly body: Readable | Uint8Array | Buffer;
-}
+} & (
+  | { readonly bizType: typeof FILE_BIZ_TYPES.EXPORT_ARTIFACT }
+  | { readonly bizType: typeof FILE_BIZ_TYPES.IMPORT_ERROR_REPORT; readonly importModule: string }
+);
 
 export interface FileStorageServiceOptions {
   readonly db: Database;
@@ -105,7 +127,7 @@ function toFileAuditSnapshot(row: schema.FileRow) {
   };
 }
 
-function isOwnerOnlyBizType(bizType: FileBizType): boolean {
+function isExcelArtifact(bizType: FileBizType): boolean {
   return (
     bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT || bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT
   );
@@ -143,6 +165,7 @@ function assertConfirmable(file: schema.FileRow) {
 
 export interface ControlledDownloadOptions {
   readonly expectedBizType?: FileBizType;
+  readonly expectedImportModule?: string;
   readonly attachment?: AttachmentTarget;
   readonly notFoundMessageKey?: ErrorMessageKey;
   /** Set `true` when an outer domain caller records its own richer Audit Log diff. */
@@ -182,10 +205,17 @@ async function readDownloadFile(
     .from(sysFiles)
     .where(eq(sysFiles.id, fileId));
   const row = result?.file;
+  // Only a business route can authorize an Excel artifact and specify its expected purpose.
+  const { expectedBizType } = downloadOptions;
   if (
     !row ||
-    (downloadOptions.expectedBizType !== undefined &&
-      row.bizType !== downloadOptions.expectedBizType) ||
+    (expectedBizType === undefined
+      ? isExcelArtifact(row.bizType)
+      : row.bizType !== expectedBizType) ||
+    (row.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT &&
+      (!row.importModule ||
+        row.importModule !== downloadOptions.expectedImportModule ||
+        row.expiresAt === null)) ||
     (target &&
       (!result.readable || !MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === row.bizType)))
   ) {
@@ -198,7 +228,7 @@ async function readDownloadFile(
     if (row.createdBy !== actor.userId) {
       throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
     }
-  } else if (isOwnerOnlyBizType(row.bizType)) {
+  } else if (isExcelArtifact(row.bizType)) {
     if (row.createdBy !== actor.userId) {
       throw DomainError.forbidden("errors.downloadOwnerOnly");
     }
@@ -210,7 +240,7 @@ async function readDownloadFile(
     throw DomainError.conflict("errors.fileUploadUnconfirmed");
   }
 
-  if (row.status === FILE_STATUSES.CLEANED || hasFileExpired(row)) {
+  if (row.status !== FILE_STATUSES.READY || hasFileExpired(row)) {
     throw DomainError.notFound("errors.fileExpired");
   }
   return row;
@@ -315,7 +345,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .where(eq(schema.sysFiles.id, fileId))
         .limit(1);
 
-      if (!existing || isOwnerOnlyBizType(existing.bizType)) {
+      if (!existing || isExcelArtifact(existing.bizType)) {
         throw DomainError.notFound("errors.fileRecordNotFound");
       }
 
@@ -523,21 +553,21 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       );
 
       try {
-        await storage.uploadStream({
+        const sizeBytes = await uploadManagedObject(storage, {
           key: objectKey,
           body: input.body,
           contentType: input.mimeType,
         });
-        const head = await storage.headObject(objectKey);
-        if (!head.exists) throw new Error("Managed file upload is missing");
 
         const markReady = async (dbOrTx: Database | DatabaseTransaction) => {
           const [file] = await dbOrTx
             .update(schema.sysFiles)
             .set({
               status: FILE_STATUSES.READY,
-              sizeBytes: head.sizeBytes,
+              sizeBytes,
               expiresAt: input.expiresAt,
+              importModule:
+                input.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT ? input.importModule : null,
             })
             .where(pendingFile)
             .returning();

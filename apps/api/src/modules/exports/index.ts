@@ -1,4 +1,5 @@
 import type { Database } from "@workspace/db";
+import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
@@ -27,7 +28,6 @@ export {
   type ExportDefinition,
   type ExportDefinitionRegistry,
 } from "./registry";
-export { createExportsRoute } from "./route";
 export {
   type ExportDownloadUrlResponseDto,
   type ExportJobItemDto,
@@ -53,6 +53,7 @@ export function createExportsModule(deps: {
   readonly settings: SettingsReader;
   readonly queueRegistry: QueueRegistry;
   readonly syncExportMaxRows?: number;
+  readonly permissionCodes?: readonly PermissionCode[];
 }): ExportsModule {
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
@@ -80,6 +81,7 @@ export function createExportsModule(deps: {
           fileStorage: deps.fileStorage,
           eventHub: deps.eventHub,
           registry: deps.registry,
+          permissionCodes: deps.permissionCodes,
           settings: deps.settings,
           lifecycle,
           queueName: queue.queueName,

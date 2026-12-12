@@ -1,5 +1,51 @@
 import { z } from "@hono/zod-openapi";
-import { EXPORT_BIZ_TYPE_VALUES, EXPORT_JOB_STATUS_VALUES } from "@workspace/shared";
+import {
+  type ExportBizType,
+  type ExportColumnMapping,
+  EXPORT_JOB_STATUS_VALUES,
+  MAX_EXPORT_SELECTED_IDS,
+  validationMessage,
+} from "@workspace/shared";
+
+export type ExportId = string | number;
+
+export function defineExportRequest<TFilters, TId extends ExportId>(
+  filters: z.ZodType<TFilters>,
+  id: z.ZodType<TId>,
+  pageColumns: ExportColumnMapping,
+) {
+  const requestSchema = z.strictObject({
+    filters,
+    rows: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("filtered") }),
+      z.strictObject({
+        kind: z.literal("selected"),
+        ids: z
+          .array(id)
+          .min(1)
+          .max(MAX_EXPORT_SELECTED_IDS)
+          .refine(
+            (ids) => new Set(ids).size === ids.length,
+            validationMessage("validation.exportDuplicateSelection"),
+          )
+          .openapi({ uniqueItems: true }),
+      }),
+    ]),
+    columns: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("standard") }),
+      z.strictObject({
+        kind: z.literal("visible"),
+        ids: z.array(z.enum(Object.keys(pageColumns))).min(1),
+      }),
+    ]),
+  });
+
+  return { requestSchema, pageColumns };
+}
+
+export type ExportRequest<TFilters, TId extends ExportId = ExportId> = z.output<
+  ReturnType<typeof defineExportRequest<TFilters, TId>>["requestSchema"]
+>;
 
 export const exportJobIdParamSchema = z.object({
   id: z.coerce
@@ -18,31 +64,40 @@ export const listExportJobsQuerySchema = z.object({
   status: z.enum(EXPORT_JOB_STATUS_VALUES).optional(),
 });
 
-export const exportJobItemSchema = z
-  .object({
-    id: z.number().int().positive(),
-    bizType: z.enum(EXPORT_BIZ_TYPE_VALUES),
-    fileName: z.string(),
-    status: z.enum(EXPORT_JOB_STATUS_VALUES),
-    totalRows: z.number().int().nonnegative(),
-    fileId: z.number().int().positive().nullable(),
-    errorMessage: z.string().nullable(),
-    expiresAt: z.string().nullable(),
-    createdAt: z.string(),
-    finishedAt: z.string().nullable(),
-  })
-  .openapi("ExportJobItem");
+export function createExportSchemas(bizTypes: readonly ExportBizType[]) {
+  const exportJobItemSchema = z
+    .object({
+      id: z.number().int().positive(),
+      bizType: z.enum(bizTypes),
+      fileName: z.string(),
+      status: z.enum(EXPORT_JOB_STATUS_VALUES),
+      totalRows: z.number().int().nonnegative(),
+      fileId: z.number().int().positive().nullable(),
+      errorCode: z.string().nullable(),
+      errorMessage: z.string().nullable(),
+      expiresAt: z.string().nullable(),
+      createdAt: z.string(),
+      finishedAt: z.string().nullable(),
+    })
+    .openapi("ExportJobItem");
 
-export const listExportJobsResponseSchema = z
-  .object({
-    items: z.array(exportJobItemSchema),
-    total: z.number().int().nonnegative(),
-    activeCount: z.number().int().nonnegative(),
-    syncExportMaxRows: z.number().int().positive(),
-    page: z.number().int().positive(),
-    pageSize: z.number().int().positive(),
-  })
-  .openapi("ExportJobListResponse");
+  const acceptedExportSchema = z
+    .object({ mode: z.literal("async"), job: exportJobItemSchema })
+    .openapi("AcceptedExport");
+
+  const listExportJobsResponseSchema = z
+    .object({
+      items: z.array(exportJobItemSchema),
+      total: z.number().int().nonnegative(),
+      activeCount: z.number().int().nonnegative(),
+      syncExportMaxRows: z.number().int().positive(),
+      page: z.number().int().positive(),
+      pageSize: z.number().int().positive(),
+    })
+    .openapi("ExportJobListResponse");
+
+  return { exportJobItemSchema, acceptedExportSchema, listExportJobsResponseSchema };
+}
 
 export const exportDownloadUrlResponseSchema = z
   .object({
@@ -55,6 +110,7 @@ export const exportDownloadUrlResponseSchema = z
   })
   .openapi("ExportDownloadUrlResponse");
 
-export type ExportJobItemDto = z.infer<typeof exportJobItemSchema>;
-export type ExportJobListResponseDto = z.infer<typeof listExportJobsResponseSchema>;
+type ExportSchemas = ReturnType<typeof createExportSchemas>;
+export type ExportJobItemDto = z.infer<ExportSchemas["exportJobItemSchema"]>;
+export type ExportJobListResponseDto = z.infer<ExportSchemas["listExportJobsResponseSchema"]>;
 export type ExportDownloadUrlResponseDto = z.infer<typeof exportDownloadUrlResponseSchema>;

@@ -1,4 +1,4 @@
-import { errorResponseSchema, type ValidationKey } from "@workspace/shared";
+import { type ErrorResponse, errorResponseSchema, type ValidationKey } from "@workspace/shared";
 
 import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import type { RegionalPresentation } from "../i18n/regional-preferences-controller";
@@ -48,15 +48,25 @@ export function formatApiErrorMessage(
   return readMessage(error, translate) ?? fallback;
 }
 
-export async function readResponseErrorMessage(
-  response: Pick<Response, "status" | "json">,
+export function formatResponseErrorMessage(
+  status: number,
+  error: unknown,
   fallbackPrefix: string,
-): Promise<string> {
-  const error: unknown = await response.json().catch(() => undefined);
+  resolveMessage?: (status: number, error: ErrorResponse) => string | undefined,
+): string {
   const presentation = getBrowserPresentation();
   const fallback = presentation.translate("transfer.httpError", {
     message: fallbackPrefix,
-    status: response.status,
+    status,
   });
+  if (resolveMessage) {
+    const parsed = errorResponseSchema.safeParse(error);
+    if (parsed.success) {
+      const message = resolveMessage(status, parsed.data);
+      // Keep the action-specific summary for errors without more precise field explanations.
+      if (message)
+        return formatApiErrorMessage({ ...parsed.data, message }, fallback, presentation);
+    }
+  }
   return formatApiErrorMessage(error, fallback, presentation);
 }

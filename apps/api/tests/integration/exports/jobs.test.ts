@@ -13,11 +13,24 @@ import { desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { createAppWithRuntime } from "../../../src/app";
 import { exportQueueJobId } from "../../../src/modules/exports/queue";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
-import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  createTestSession,
+  TEST_BASE_URL,
+  TEST_SECRET,
+  waitForCondition,
+} from "../../support/harness";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
+import {
+  exportFilteredUsers,
+  exportSelectedUsers,
+  parseXlsxResponse,
+} from "../../support/user-export";
 
 async function streamParseXlsxStats(body: ReadableStream<Uint8Array>): Promise<{
   headers: string[];
@@ -208,9 +221,10 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         const heapBefore = process.memoryUsage().heapUsed;
 
         // Trigger export (> 5,000 rows -> 202 Accepted)
-        const exportRes = await adminSession.request(
-          "/api/users/export?sortBy=createdAt&sortOrder=desc",
-          { headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" } },
+        const exportRes = await exportFilteredUsers(
+          adminSession,
+          { sortBy: "createdAt", sortOrder: "desc" },
+          { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
         );
         expect(exportRes.status).toBe(202);
         const accepted = (await exportRes.json()) as {
@@ -362,6 +376,197 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
     }
   }, 120_000);
 
+  it("exports exactly 5,000 selected or filtered Users and queues 5,001 filtered Users at the default threshold", async () => {
+    const harness = await createApiTestHarness({ seed: true, objectStorage: rustfs.storage });
+    try {
+      const admin = await harness.signIn("admin", "Admin123!");
+      const { rootDepartment } = harness.seeded!;
+      const { passwordHash } = await prepareUserInsert({
+        id: "threshold",
+        username: "threshold",
+        name: "Threshold",
+        email: "threshold@example.test",
+        password: "UnusedFixture123!",
+      });
+      await harness.pool.query(
+        `
+        INSERT INTO sys_users (id, name, email, username, password_hash, dept_id, banned)
+        SELECT 'threshold_' || n, 'User ' || n, 'threshold_' || n || '@example.test',
+               'threshold_' || n, $1, $2, n > 5000
+        FROM generate_series(1, 5001) n`,
+        [passwordHash, rootDepartment.id],
+      );
+      const filters = { keyword: "threshold_", sortBy: "username", sortOrder: "asc" };
+      const ids = Array.from({ length: 5000 }, (_, i) => "threshold_" + (i + 1));
+      const selected = await exportSelectedUsers(admin, ids.toReversed(), filters);
+      expect(selected.status).toBe(200);
+      expect(selected.headers.get("x-export-total-rows")).toBe("5000");
+      const workbook = await parseXlsxResponse(selected);
+      expect(workbook.rows.map((row) => row[0])).toEqual(ids.toSorted());
+      const sync = await exportFilteredUsers(admin, { ...filters, status: "active" });
+      expect(sync.status).toBe(200);
+      expect(sync.headers.get("x-export-total-rows")).toBe("5000");
+      expect((await streamParseXlsxStats(sync.body!)).dataRowCount).toBe(5000);
+      const accepted = await exportFilteredUsers(admin, filters);
+      expect(accepted.status).toBe(202);
+      expect(await accepted.json()).toMatchObject({ job: { totalRows: 5001, status: "pending" } });
+      const jobs = await harness.db.select().from(schema.sysExportJobs);
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]?.queryParams).toEqual({
+        filters,
+        rows: { kind: "filtered" },
+        columns: { kind: "standard" },
+      });
+    } finally {
+      await harness.dispose();
+    }
+  }, 60_000);
+
+  it("exports the narrower Data Scope at execution with the same rows as a synchronous request and the original Locale and Time Zone", async () => {
+    const harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+      syncExportMaxRows: 2,
+    });
+    try {
+      const admin = await harness.signIn("admin", "Admin123!");
+      const dept = await admin.json("/api/departments", "POST", {
+        name: "导出部",
+        parentId: harness.seeded!.rootDepartment.id,
+        sortOrder: 10,
+      });
+      expect(dept.status).toBe(201);
+      const { id: deptId } = (await dept.json()) as { id: number };
+      const role = await admin.json("/api/roles", "POST", {
+        code: "export_scope",
+        name: "导出员",
+        dataScope: DATA_SCOPES.ALL,
+        permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_EXPORT],
+      });
+      expect(role.status).toBe(201);
+      const { id: roleId } = (await role.json()) as { id: number };
+      const selected: string[] = [];
+      for (const username of ["scope_a", "scope_b", "scope_outside"]) {
+        const created = await admin.json("/api/users", "POST", {
+          username,
+          name: username === "scope_a" ? "=SUM(1,2)" : "Other",
+          email: username + "@example.test",
+          password: "Password123!",
+          roleIds: [roleId],
+          deptId: username === "scope_outside" ? harness.seeded!.rootDepartment.id : deptId,
+        });
+        expect(created.status).toBe(201);
+        selected.push(((await created.json()) as { id: string }).id);
+      }
+      await harness.pool.query(
+        `UPDATE sys_users SET created_at = '2026-03-09T03:59:59Z' WHERE username LIKE 'scope%'`,
+      );
+      const exporter = await harness.signIn("scope_a", "Password123!");
+      const filters = {
+        keyword: "scope_",
+        sortBy: "username",
+        sortOrder: "asc",
+        startAt: "2026-03-08T05:00:00.000Z",
+        endBefore: "2026-03-09T04:00:00.000Z",
+      };
+      const headers = { "Accept-Language": "en-US", "X-Timezone": "America/New_York" };
+      const accepted = await exportFilteredUsers(exporter, filters, headers);
+      expect(accepted.status).toBe(202);
+      const { job } = (await accepted.json()) as { job: { id: number; totalRows: number } };
+      expect(job.totalRows).toBe(3);
+      const selection = await exportSelectedUsers(exporter, selected, filters, headers);
+      expect(selection.status).toBe(202);
+      const { job: selectedJob } = (await selection.json()) as { job: { id: number } };
+      expect(
+        (await admin.json(`/api/roles/${roleId}`, "PATCH", { dataScope: DATA_SCOPES.DEPT })).status,
+      ).toBe(200);
+      expect(
+        (
+          await exporter.json("/api/me/preferences", "PATCH", {
+            locale: "ja-JP",
+            timezone: "Asia/Tokyo",
+          })
+        ).status,
+      ).toBe(200);
+      const sync = await exportFilteredUsers(exporter, filters, headers);
+      expect(sync.status).toBe(200);
+      const expected = await parseXlsxResponse(sync);
+      expect(expected.rows.map((row) => row[0])).toEqual(["scope_a", "scope_b"]);
+      expect(expected.rows[0]?.[1]).toBe("'=SUM(1,2)");
+      expect(expected.rows[0]?.[6]).toBe("Active");
+      expect(expected.rows[0]?.[7]).toBe("03/08/2026, 23:59:59");
+
+      // 第二个 HTTP 宿主只调低阈值。关闭宿主后，独立的 Worker 仍能读取完全相同的请求。
+      const lowerThreshold = createAppWithRuntime({
+        db: harness.db,
+        pool: harness.pool,
+        redis: harness.redis,
+        fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
+        authSecret: TEST_SECRET,
+        appUrl: TEST_BASE_URL,
+        objectStorage: rustfs.storage,
+        syncExportMaxRows: 1,
+      });
+      let sameRowsJobId: number;
+      try {
+        const second = createTestSession(lowerThreshold.app);
+        const sameRows = await exportFilteredUsers(second, filters, {
+          ...headers,
+          cookie: exporter.cookie,
+        });
+        expect(sameRows.status).toBe(202);
+        const payload = (await sameRows.json()) as { job: { id: number; totalRows: number } };
+        expect(payload.job.totalRows).toBe(2);
+        sameRowsJobId = payload.job.id;
+      } finally {
+        await lowerThreshold.close();
+      }
+
+      const worker = harness.exportsModule.startWorker();
+      await worker.waitUntilReady();
+      for (const id of [job.id, sameRowsJobId]) {
+        await waitForCondition(
+          async () =>
+            (await harness.exportsModule.queue.getQueue().getJobState(exportQueueJobId(id))) ===
+            "completed",
+          15_000,
+        );
+        const link = await exporter.request(`/api/exports/${id}/download-url`);
+        expect(link.status).toBe(200);
+        const { downloadUrl } = (await link.json()) as { downloadUrl: string };
+        expect(await parseXlsxResponse(await fetch(downloadUrl))).toEqual(expected);
+      }
+      await waitForCondition(
+        async () =>
+          (await harness.exportsModule.queue
+            .getQueue()
+            .getJobState(exportQueueJobId(selectedJob.id))) === "completed",
+        15_000,
+      );
+      const list = await exporter.request("/api/exports");
+      expect(await list.json()).toMatchObject({
+        items: [
+          {
+            id: sameRowsJobId,
+            status: "completed",
+            totalRows: 2,
+            errorCode: null,
+            errorMessage: null,
+          },
+          {
+            id: selectedJob.id,
+            status: "failed",
+            fileId: null,
+            errorCode: "EXPORT_SELECTION_CHANGED",
+          },
+          { id: job.id, status: "completed", totalRows: 2, errorCode: null, errorMessage: null },
+        ],
+      });
+    } finally {
+      await harness.dispose();
+    }
+  }, 60_000);
+
   it("reconciles failed deliveries and atomically publishes only the successful artifact", async () => {
     const storage = createInMemoryObjectStorageClient({ bucket: "export-lifecycle" });
     const harness = await createApiTestHarness({
@@ -378,9 +583,11 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
     });
 
     async function acceptExport() {
-      const response = await admin.request("/api/users/export", {
-        headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
-      });
+      const response = await exportFilteredUsers(
+        admin,
+        {},
+        { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
+      );
       expect(response.status).toBe(202);
       return ((await response.json()) as { job: { id: number } }).job.id;
     }
@@ -459,11 +666,13 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       try {
         await retryWorker.waitUntilReady();
         await waitForCondition(
-          async () => (await readJob(second))?.status === EXPORT_JOB_STATUSES.COMPLETED,
+          // 数据库先发布文件，队列稍后才更新本次尝试的计数。
+          async () => (await queue.getJobState(exportQueueJobId(second))) === "completed",
           12_000,
         );
         expect((await queue.getJob(exportQueueJobId(second)))?.attemptsMade).toBe(2);
         const completed = await readJob(second);
+        expect(completed?.status).toBe(EXPORT_JOB_STATUSES.COMPLETED);
         const files = await harness.db
           .select()
           .from(schema.sysFiles)
@@ -476,6 +685,45 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       } finally {
         await retryWorker.close();
       }
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("fails a queued Export Job when the requesting User's Department has been disabled", async () => {
+    const harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+      syncExportMaxRows: 1,
+    });
+    try {
+      const admin = await harness.signIn("admin", "Admin123!");
+      const deptId = harness.seeded!.rootDepartment.id;
+      await harness.createUser({
+        username: "other_exporter",
+        name: "Other",
+        email: "other@example.test",
+        password: "Fixture123!",
+        deptId,
+      });
+      const accepted = await exportFilteredUsers(admin);
+      expect(accepted.status).toBe(202);
+      await harness.db
+        .update(schema.sysDepartments)
+        .set({ status: "disabled" })
+        .where(eq(schema.sysDepartments.id, deptId));
+      const worker = harness.exportsModule.startWorker();
+      await worker.waitUntilReady();
+      await waitForCondition(async () => {
+        const [row] = await harness.db
+          .select({ status: schema.sysExportJobs.status })
+          .from(schema.sysExportJobs);
+        return row?.status === "failed" || row?.status === "completed";
+      }, 15_000);
+      expect(await (await admin.request("/api/exports")).json()).toMatchObject({
+        items: [{ status: "failed", fileId: null, errorMessage: expect.stringContaining("部门") }],
+      });
+      expect(await harness.db.$count(schema.sysFiles)).toBe(0);
     } finally {
       await harness.dispose();
     }
@@ -546,11 +794,11 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
       const revokedSession = await harness.signIn("queued_revoked_user", "Password123!");
       const bannedSession = await harness.signIn("queued_banned_user", "Password123!");
 
-      const job1Res = await revokedSession.request("/api/users/export");
+      const job1Res = await exportFilteredUsers(revokedSession);
       expect(job1Res.status).toBe(202);
       const job1 = ((await job1Res.json()) as { job: { id: number } }).job;
 
-      const job2Res = await bannedSession.request("/api/users/export");
+      const job2Res = await exportFilteredUsers(bannedSession);
       expect(job2Res.status).toBe(202);
       const job2 = ((await job2Res.json()) as { job: { id: number } }).job;
 
@@ -593,6 +841,7 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
           .from(schema.sysExportJobs)
           .where(eq(schema.sysExportJobs.id, job1.id));
         expect(finalJob1?.status).toBe(EXPORT_JOB_STATUSES.FAILED);
+        expect(finalJob1?.errorCode).toBeNull();
         expect(finalJob1?.fileId).toBeNull();
         expect(finalJob1?.errorMessage).toContain("导出权限已撤销");
 
@@ -601,6 +850,7 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
           .from(schema.sysExportJobs)
           .where(eq(schema.sysExportJobs.id, job2.id));
         expect(finalJob2?.status).toBe(EXPORT_JOB_STATUSES.FAILED);
+        expect(finalJob2?.errorCode).toBeNull();
         expect(finalJob2?.fileId).toBeNull();
         expect(finalJob2?.errorMessage).toContain("已停用");
 

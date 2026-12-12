@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import type { ApiPaths } from "@workspace/api-client";
 import {
   DICT_CODES,
   PERMISSIONS,
   SUPER_ADMIN_ROLE_CODE,
+  USER_EXPORT_COLUMNS,
   USER_STATUS_VALUES,
 } from "@workspace/shared";
 import {
@@ -13,7 +15,7 @@ import {
 } from "@workspace/ui/blocks/data-table";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
-import { memo, useMemo, useState } from "react";
+import { memo, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { preloadPhoneInput } from "../../../components/admin-form";
@@ -27,7 +29,11 @@ import {
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import {
+  AdminPage,
+  ServerDataTable,
+  type ServerTableSelectionHandle,
+} from "../../../components/server-data-table";
 import { UserBatchStatusActions } from "../../../components/system/user-batch-status-actions";
 import { UserImportDialog } from "../../../components/system/user-import-dialog";
 import {
@@ -38,6 +44,7 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
+import { TableExportButton } from "../../../components/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
@@ -72,6 +79,9 @@ const usersTableSearch = defineTableSearch({
   },
 });
 
+type UserExportRequest =
+  ApiPaths["/api/users/export"]["post"]["requestBody"]["content"]["application/json"];
+
 type UserConfirmAction =
   | { kind: "status"; user: UserItem }
   | { kind: "impersonate"; user: UserItem }
@@ -88,6 +98,7 @@ export const Route = createFileRoute("/_dashboard/system/users")({
 
 interface UserListProps {
   controls: ReturnType<typeof usersTableSearch.createControls>;
+  selectionRef: Ref<ServerTableSelectionHandle>;
   deptTreeOptions: readonly DeptTreeNode[];
   onEdit: (user: UserItem) => void;
   onResetPassword: (user: UserItem) => void;
@@ -98,6 +109,7 @@ interface UserListProps {
 // 弹窗开关不应重绘所有行。列表自己订阅查询与权限，保存或权限变更后仍会刷新。
 const UserList = memo(function UserList({
   controls,
+  selectionRef,
   deptTreeOptions,
   onEdit,
   onResetPassword,
@@ -107,6 +119,7 @@ const UserList = memo(function UserList({
   const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
   const authz = useAuthz();
+  const canExport = useHasPermission(PERMISSIONS.SYSTEM_USER_EXPORT);
   const canUpdateUser = useHasPermission(PERMISSIONS.SYSTEM_USER_UPDATE);
   const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
   const canImpersonate = useHasPermission(PERMISSIONS.SYSTEM_USER_IMPERSONATE);
@@ -118,6 +131,21 @@ const UserList = memo(function UserList({
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: { query },
   });
+
+  const exportDownload = useBinaryDownload();
+  const exportOptions = {
+    pageColumns: USER_EXPORT_COLUMNS,
+    pending: exportDownload.pending,
+    onExport: ({ rows, columns }: Pick<UserExportRequest, "rows" | "columns">) => {
+      const { page: _page, pageSize: _pageSize, ...filters } = query;
+      return exportDownload.download({
+        url: "/api/users/export",
+        exportBody: { filters, rows, columns } satisfies UserExportRequest,
+        fallbackFileName: tSystem("users.exportFileName"),
+        errorPrefix: tSystem("users.exportFailed"),
+      });
+    },
+  };
 
   const columns: DataTableColumnDefList<UserItem> = [
     {
@@ -317,12 +345,33 @@ const UserList = memo(function UserList({
         onRetry={() => void usersQuery.refetch()}
         searchAriaLabel={tSystem("users.search")}
         searchPlaceholder={tSystem("users.searchPlaceholder")}
+        toolbarActions={
+          <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+            <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+          </Can>
+        }
         selection={
-          canUpdateUser
+          canExport || canUpdateUser
             ? {
-                canSelect: canChangeStatus,
+                ref: selectionRef,
+                canSelect: (user) => canExport || canChangeStatus(user),
                 selectRowLabel: (user) => tSystem("users.selectRow", { name: user.username }),
-                actions: (selection) => <UserBatchStatusActions {...selection} />,
+                actions: (selection) => (
+                  <>
+                    <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+                      <TableExportButton
+                        {...exportOptions}
+                        rows={{
+                          kind: "selected",
+                          ids: selection.selectedRows.map((user) => user.id),
+                        }}
+                      />
+                    </Can>
+                    <Can permission={PERMISSIONS.SYSTEM_USER_UPDATE}>
+                      <UserBatchStatusActions {...selection} canChangeStatus={canChangeStatus} />
+                    </Can>
+                  </>
+                ),
               }
             : undefined
         }
@@ -348,7 +397,7 @@ function UsersPage() {
       }),
     [rawSearch, navigate],
   );
-  const { search, query } = controls;
+  const { search } = controls;
 
   const { departments, tree: deptTreeOptions } = useDepartmentTree();
   const rolesQuery = $api.useQuery("get", "/api/roles/options");
@@ -360,7 +409,8 @@ function UsersPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const exportDownload = useBinaryDownload();
+  const selectionRef = useRef<ServerTableSelectionHandle>(null);
+  const removeSelectedUser = (id: string) => selectionRef.current?.removeRow(id);
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<UserItem | null>(null);
   const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
@@ -372,26 +422,6 @@ function UsersPage() {
     setCreateOpen(true);
   };
 
-  const handleExportUsers = async () => {
-    await exportDownload.download({
-      url: "/api/users/export",
-      query: {
-        keyword: query.keyword,
-        phone: query.phone,
-        deptId: query.deptId,
-        status: query.status,
-        startAt: query.startAt,
-        endAt: query.endAt,
-        endBefore: query.endBefore,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-      },
-      fallbackFileName: tSystem("users.exportFileName"),
-      errorPrefix: tSystem("users.exportFailed"),
-      supportAsyncExport: true,
-    });
-  };
-
   return (
     <AdminPage
       actions={
@@ -399,19 +429,6 @@ function UsersPage() {
           <Can permission={PERMISSIONS.SYSTEM_USER_IMPORT}>
             <Button onClick={() => setImportOpen(true)} size="sm" type="button" variant="outline">
               {tSystem("users.import")}
-            </Button>
-          </Can>
-          <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
-            <Button
-              disabled={exportDownload.pending}
-              onClick={() => {
-                void handleExportUsers();
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {exportDownload.pending ? tSystem("users.exporting") : tSystem("users.exportExcel")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
@@ -432,6 +449,7 @@ function UsersPage() {
     >
       <UserList
         controls={controls}
+        selectionRef={selectionRef}
         deptTreeOptions={deptTreeOptions}
         onEdit={setEditTarget}
         onResetPassword={setResetTarget}
@@ -455,12 +473,14 @@ function UsersPage() {
         deptTreeOptions={deptTreeOptions}
         onClose={() => setEditTarget(null)}
         target={editTarget}
+        onSaved={removeSelectedUser}
       />
 
       <ResetPasswordDialog
         onClose={() => setResetTarget(null)}
         passwordMinLength={publicSettings.passwordMinLength}
         target={resetTarget}
+        onSaved={removeSelectedUser}
       />
 
       <RevealPhoneDialog onClose={() => setRevealPhoneTarget(null)} target={revealPhoneTarget} />
@@ -503,6 +523,7 @@ function UsersPage() {
                   ? tSystem("users.statusDisabled", { name: target.name })
                   : tSystem("users.statusEnabled", { name: target.name }),
                 invalidateKeys: INVALIDATE_SCOPES.users,
+                onSuccess: () => removeSelectedUser(target.id),
               },
             );
           }
@@ -535,6 +556,7 @@ function UsersPage() {
             {
               fallbackError: tSystem("users.deleteFailed"),
               successMessage: tSystem("users.deleted", { name: target.name }),
+              onSuccess: () => removeSelectedUser(target.id),
               invalidateKeys: INVALIDATE_SCOPES.users,
             },
           );

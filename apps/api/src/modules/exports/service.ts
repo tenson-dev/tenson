@@ -8,6 +8,7 @@ import {
   type ExportBizType,
   type ExportJobStatus,
   FILE_BIZ_TYPES,
+  hasPermissions,
 } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -17,11 +18,17 @@ import { recordAuditDiff } from "../../middlewares/audit";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
 import type { FileStorageService } from "../storage";
 import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
-import type { ExportDefinitionRegistry } from "./registry";
+import {
+  type ExportDefinitionRegistry,
+  type ExportRow,
+  resolveExportPresentation,
+} from "./registry";
+import { createExportReader } from "./rows";
 import type {
   ExportDownloadUrlResponseDto,
   ExportJobItemDto,
   ExportJobListResponseDto,
+  ExportRequest,
 } from "./schema";
 
 export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
@@ -32,6 +39,7 @@ export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
     status: row.status,
     totalRows: row.totalRows,
     fileId: row.fileId,
+    errorCode: row.errorCode,
     errorMessage: row.errorMessage,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -64,15 +72,10 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
   const syncExportMaxRows = options.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
 
   return {
-    /**
-     * Unified sync/async tabular export entry point backed by `ExportDefinitionRegistry`.
-     * Validates filters, counts visible rows under the actor's Data Scope, records ONE Audit Log
-     * diff, and branches cleanly between synchronous streaming (`<= syncExportMaxRows`) and
-     * durable Export Job acceptance (`> syncExportMaxRows`).
-     */
+    // 路由校验过的请求原样入库，后台每次执行时按同一声明复核。
     async executeExport(
       bizType: ExportBizType,
-      rawQuery: unknown,
+      request: ExportRequest<Record<string, unknown>>,
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
     ): Promise<ExecuteExportResult> {
@@ -81,32 +84,24 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.badRequest("errors.exportTypeUnsupported", { type: bizType });
       }
 
-      const parsed = definition.filterSchema.safeParse(rawQuery);
-      if (!parsed.success) {
-        throw DomainError.badRequest("errors.exportFiltersInvalid");
-      }
-
-      const filters = parsed.data;
-      const total = await definition.countRows(filters, actor);
-      const presentation = definition.presentation(preferences);
+      const summary = { bizType, rows: request.rows.kind, columns: request.columns.kind };
+      recordAuditDiff({
+        meta:
+          request.rows.kind === "selected"
+            ? { ...summary, selectedCount: request.rows.ids.length }
+            : summary,
+      });
+      const presentation = resolveExportPresentation(definition, preferences, request.columns);
+      const reader = createExportReader(definition, request, actor);
+      const total = await reader.count();
       const fileName = presentation.buildFileName();
-      const auditFilters = definition.summarizeFiltersForAudit
-        ? definition.summarizeFiltersForAudit(filters)
-        : filters;
 
       if (total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
-        const cleanedQueryParams: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(filters)) {
-          if (value !== undefined) {
-            cleanedQueryParams[key] = value;
-          }
-        }
-
         const job = toExportJobItemDto(
           await lifecycle.accept({
             bizType,
-            queryParams: cleanedQueryParams,
+            queryParams: request,
             fileName,
             totalRows: total,
             createdBy: actor.userId,
@@ -120,14 +115,20 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
             mode: "async",
             exportJobId: job.id,
             estimatedRows: total,
-            fileName,
-            filters: auditFilters,
+            ...summary,
           },
         });
 
         return { mode: "async", job };
       }
 
+      // 只有已选导出有独立上限。发送响应头前读完并复用这一批行，避免校验后再次查询。
+      const batches = reader.batches();
+      const buffered: ExportRow[] | undefined = request.rows.kind === "selected" ? [] : undefined;
+      if (buffered) {
+        for await (const batch of batches) buffered.push(...batch);
+        reader.assertComplete(buffered.length);
+      }
       const dictTranslator = await loadExcelDictTranslatorFromDb(
         db,
         definition.dictCodes,
@@ -137,7 +138,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         sheetName: presentation.sheetName,
         columns: presentation.columns,
         preferences,
-        batches: definition.iterateBatches(filters, actor),
+        batches: buffered ? [buffered] : batches,
         dictTranslator,
       });
 
@@ -146,8 +147,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         after: {
           mode: "sync",
           totalRows: total,
-          fileName,
-          filters: auditFilters,
+          ...summary,
         },
       });
 
@@ -219,6 +219,16 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.forbidden("errors.exportJobOwnerOnly");
       }
 
+      // The workbook keeps the Data Scope used to generate it. Each new link requires
+      // the current Permission of its business module, even for a historical Export Job.
+      const definition = registry.get(row.bizType);
+      if (
+        !definition ||
+        !hasPermissions(actor.permissions, actor.isSuperAdmin, definition.permission)
+      ) {
+        throw DomainError.forbidden("errors.forbidden");
+      }
+
       if (
         row.status === EXPORT_JOB_STATUSES.PENDING ||
         row.status === EXPORT_JOB_STATUSES.PROCESSING
@@ -231,7 +241,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       }
 
       if (
-        row.status === EXPORT_JOB_STATUSES.EXPIRED ||
+        row.status !== EXPORT_JOB_STATUSES.COMPLETED ||
         (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
       ) {
         throw DomainError.notFound("errors.exportFileExpired");

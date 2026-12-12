@@ -20,6 +20,7 @@ import {
 import { uploadAttachment } from "../../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
+import { exportFilteredUsers } from "../../support/user-export";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -341,7 +342,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       const updateCfgRes = await admin.json("/api/settings/retention", "PATCH", { [key]: 2 });
       expect(updateCfgRes.status).toBe(200);
 
-      const freshExportRes = await admin.request("/api/users/export");
+      const freshExportRes = await exportFilteredUsers(admin);
       expect(freshExportRes.status).toBe(202);
       const freshAccepted = (await freshExportRes.json()) as { job: { id: number } };
 
@@ -391,7 +392,8 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       await Promise.allSettled([scheduledWorker.close(), exportWorker.close()]);
     }
   }, 120_000);
-  it("cleans abandoned uploads, detached attachments and deleted standalone files, retrying only failed RustFS deletions", async () => {
+
+  async function prepareCleanup() {
     const admin = await harness.signIn("admin", "Admin123!");
     const [cleanup] = await harness.db
       .select()
@@ -421,6 +423,47 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         .limit(1);
       return log!;
     };
+
+    async function runWithDeniedDeletes(keys: string[]) {
+      const { endpoint, region, bucket, accessKey, secretKey } = rustfs.config;
+      const client = new S3Client({
+        endpoint,
+        region,
+        forcePathStyle: true,
+        credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
+      });
+
+      try {
+        await client.send(
+          new PutBucketPolicyCommand({
+            Bucket: bucket,
+            Policy: JSON.stringify({
+              Version: "2012-10-17",
+              Statement: [
+                {
+                  Effect: "Deny",
+                  Principal: "*",
+                  Action: ["s3:DeleteObject"],
+                  Resource: keys.map((key) => `arn:aws:s3:::${bucket}/${key}`),
+                },
+              ],
+            }),
+          }),
+        );
+        try {
+          return await run();
+        } finally {
+          await client.send(new DeleteBucketPolicyCommand({ Bucket: bucket }));
+        }
+      } finally {
+        client.destroy();
+      }
+    }
+    return { admin, run, runWithDeniedDeletes };
+  }
+
+  it("cleans abandoned uploads, detached attachments and deleted standalone files, retrying only failed RustFS deletions", async () => {
+    const { admin, run, runWithDeniedDeletes } = await prepareCleanup();
     const readFile = async (id: number) => {
       const [file] = await harness.db
         .select()
@@ -436,13 +479,6 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     const ids = [pending.id, abandoned.id, missing.id];
     const exists = async (file: schema.FileRow) =>
       (await rustfs.storage.headObject(file.objectKey)).exists;
-    const { endpoint, region, bucket, accessKey, secretKey } = rustfs.config;
-    const client = new S3Client({
-      endpoint,
-      region,
-      forcePathStyle: true,
-      credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
-    });
     const worker = harness.jobsModule.startWorker();
     try {
       await worker.waitUntilReady();
@@ -522,32 +558,11 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       // Force a real mixed response from RustFS without replacing the storage adapter.
       await rustfs.storage.deleteObject(missing.objectKey);
       await rustfs.storage.deleteObject(gone.objectKey);
-      await client.send(
-        new PutBucketPolicyCommand({
-          Bucket: bucket,
-          Policy: JSON.stringify({
-            Version: "2012-10-17",
-            Statement: [
-              {
-                Effect: "Deny",
-                Principal: "*",
-                Action: ["s3:DeleteObject"],
-                Resource: [
-                  `arn:aws:s3:::${bucket}/${abandoned.objectKey}`,
-                  `arn:aws:s3:::${bucket}/${detached.objectKey}`,
-                  `arn:aws:s3:::${bucket}/${denied.objectKey}`,
-                ],
-              },
-            ],
-          }),
-        }),
-      );
-      let partial;
-      try {
-        partial = await run();
-      } finally {
-        await client.send(new DeleteBucketPolicyCommand({ Bucket: bucket }));
-      }
+      const partial = await runWithDeniedDeletes([
+        abandoned.objectKey,
+        detached.objectKey,
+        denied.objectKey,
+      ]);
       expect(partial.status).toBe(JOB_LOG_STATUSES.FAILED);
       expect(await exists(pending)).toBe(false);
       expect(await exists(abandoned)).toBe(true);
@@ -596,7 +611,116 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(await exists(kept)).toBe(true);
       expect((await admin.request(`/api/files/${kept.id}/download-url`)).status).toBe(200);
     } finally {
-      client.destroy();
+      await worker.close();
+    }
+  });
+
+  it("expires only confirmed Export Jobs and retries unconfirmed artifacts and legacy reports alongside new reports", async () => {
+    const { admin, run, runWithDeniedDeletes } = await prepareCleanup();
+    const attachment = await uploadAttachment(admin, "still referenced");
+    const record = await admin.json("/api/attachment-examples", "POST", {
+      recordNo: "EXCEL-RETAIN",
+      supplements: [attachment],
+    });
+    expect(record.status).toBe(201);
+
+    const { sysFiles, sysExportJobs } = schema;
+    const createdBy = harness.seeded!.superAdminUserId;
+    const expiresAt = new Date();
+    const artifacts = ["deleted", "absent", "denied", "locked"];
+    const files = await harness.db
+      .insert(sysFiles)
+      .values(
+        [...artifacts, "report", "legacy-report", "absent-report"].map((name) => ({
+          objectKey: `cleanup/${name}.xlsx`,
+          originalName: `${name}.xlsx`,
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          sizeBytes: 1,
+          bizType: artifacts.includes(name)
+            ? FILE_BIZ_TYPES.EXPORT_ARTIFACT
+            : FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+          importModule: name === "report" ? "users" : null,
+          status: FILE_STATUSES.READY,
+          deptId: harness.seeded!.rootDepartment.id,
+          createdBy,
+          expiresAt,
+        })),
+      )
+      .returning();
+    for (const file of files) {
+      if (!file.originalName.startsWith("absent")) {
+        await rustfs.storage.putObject({
+          key: file.objectKey,
+          body: "x",
+          contentType: file.mimeType,
+        });
+      }
+    }
+    await harness.db.insert(sysExportJobs).values(
+      files
+        .filter((file) => file.bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT)
+        .map((file) => ({
+          bizType: EXPORT_BIZ_TYPES.USERS,
+          fileId: file.id,
+          fileName: file.originalName,
+          status: EXPORT_JOB_STATUSES.COMPLETED,
+          createdBy,
+          expiresAt,
+        })),
+    );
+
+    async function verifyCleanup(names: string[], cleaned: boolean) {
+      const states = await harness.db
+        .select({ file: sysFiles.status, job: sysExportJobs.status, key: sysFiles.objectKey })
+        .from(sysFiles)
+        .leftJoin(sysExportJobs, eq(sysFiles.id, sysExportJobs.fileId))
+        .where(
+          inArray(
+            sysFiles.objectKey,
+            names.map((name) => `cleanup/${name}.xlsx`),
+          ),
+        );
+      expect(states).toHaveLength(names.length);
+      for (const state of states) {
+        expect(state.file).toBe(cleaned ? "cleaned" : "ready");
+        if (!state.key.endsWith("report.xlsx")) {
+          expect(state.job).toBe(cleaned ? "expired" : "completed");
+        }
+        expect((await rustfs.storage.headObject(state.key)).exists).toBe(!cleaned);
+      }
+    }
+
+    const worker = harness.jobsModule.startWorker();
+    try {
+      await worker.waitUntilReady();
+      const partial = await harness.db.transaction(async (tx) => {
+        await tx
+          .select()
+          .from(sysFiles)
+          .where(eq(sysFiles.objectKey, "cleanup/locked.xlsx"))
+          .for("update");
+        return runWithDeniedDeletes(["cleanup/denied.xlsx", "cleanup/legacy-report.xlsx"]);
+      });
+      expect(partial.status).toBe(JOB_LOG_STATUSES.FAILED);
+      expect(partial.resultSummary).toContain("扫描导出任务 4 条、扫描文件 7 个");
+      expect(partial.resultSummary).toContain(
+        "标记任务过期 2 条、标记文件已清理 4 条、跳过 1 个、失败 2 个",
+      );
+      await verifyCleanup(["deleted", "absent", "report", "absent-report"], true);
+      await verifyCleanup(["denied", "locked", "legacy-report"], false);
+
+      const retried = await run();
+      expect(retried.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+      expect(retried.resultSummary).toContain("扫描导出任务 2 条、扫描文件 3 个");
+      expect(retried.resultSummary).toContain(
+        "标记任务过期 2 条、标记文件已清理 3 条、跳过 0 个、失败 0 个",
+      );
+      await verifyCleanup(["denied", "locked", "legacy-report"], true);
+      const link = await admin.request(`/api/files/${attachment}/download-url`);
+      expect(link.status).toBe(200);
+      const { downloadUrl } = (await link.json()) as { downloadUrl: string };
+      expect(await (await fetch(downloadUrl)).text()).toBe("still referenced");
+    } finally {
       await worker.close();
     }
   });

@@ -9,7 +9,8 @@ export default {
   passwordRecoveryUnavailable:
     "パスワードの再設定は一時的に利用できません。しばらくしてから再試行してください。",
   exportJobIdInvalid: "エクスポートジョブの ID が無効です。",
-  importBodyTooLarge: "Excel ファイルがアップロードのサイズ上限を超えています。",
+  importBodyTooLarge:
+    "アップロード全体の上限は {maxMb} MiB です。ファイルを小さくして再試行してください。",
   cacheOpaqueHandleRequired:
     "このキャッシュキーにアクセスするにはシステムが発行したハンドルが必要です。",
   badRequest: "リクエストが無効です。",
@@ -150,9 +151,12 @@ export default {
   cronInvalid: "Cron 式が無効です。",
   cronNextRunUnavailable: "次回実行日時を計算できませんでした。",
   cronPreviewUnavailable: "実行予定日時を計算できませんでした。",
+  exportSelectionLimit:
+    "一度にエクスポートできるのは {maxSelectedIds, number} 件までです。選択件数を減らしてください。",
+  exportSelectionChanged:
+    "選択したレコードに変更があります。選択し直してからエクスポートしてください。",
   exportDepartmentRequired: "エクスポートジョブを開始するには部門への所属が必要です。",
   exportTypeUnsupported: "エクスポートの種類「{type}」はサポートされていません。",
-  exportFiltersInvalid: "エクスポートの絞り込み条件が無効です。",
   exportJobNotFound: "エクスポートジョブが見つかりません。",
   exportJobOwnerOnly:
     "このファイルを表示またはダウンロードできるのは、エクスポートを開始したユーザーだけです。",
@@ -186,9 +190,10 @@ export default {
   fileUploadUnconfirmed: "ダウンロードする前にアップロードを確認してください。",
   fileExpired: "ファイルの有効期限が切れているか、削除済みです。",
   importConflict:
-    "インポート中にユーザー名またはメールアドレスが登録されました。ユーザーは追加されていません。再試行してください。",
-  importDepartmentRequired: "ユーザーをインポートするには部門への所属が必要です。",
+    "インポート中に対象データが変更されたため、全件を取り消しました。内容を確認して再試行してください。",
+  importDepartmentRequired: "データをインポートするには部門への所属が必要です。",
   importMultipartRequired: ".xlsx ファイルは multipart/form-data 形式でアップロードしてください。",
+  importPolicyUnsupported: "このインポートでは選択した重複時の処理方法は使えません。",
   importFileRequired: "インポートする .xlsx ファイルを選択してください（フィールド名: file）。",
   importReportNotFound: "インポートのエラーレポートが見つかりません。",
   excelArchiveIncomplete: "Excel ファイルの構造が不完全です。",
@@ -196,6 +201,8 @@ export default {
   excelUnzipFailed: "Excel ファイルを開けませんでした。ファイルが破損している可能性があります。",
   excelNoHeaders: "Excel ブックに有効な見出しが見つかりません。",
   excelNoData: "Excel ファイルにインポート対象のデータ行がありません。",
+  excelRowPositionExceeded:
+    "書式のみの空行も含め、{lastRow} 行目より後の行をすべて削除してください。",
   excelRowsExceeded: "ファイルは上限の {maxRows} 行を超えています。分割して再試行してください。",
   excelArchiveEntriesExceeded: "ブック内のファイル数が上限の {maxEntries} 件を超えています。",
   excelHeadersRequired: "インポートファイルの 1 行目に列の見出しを入力してください。",

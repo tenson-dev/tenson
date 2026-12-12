@@ -138,8 +138,6 @@ export default {
       "設定されたデータ範囲のユーザーを表示・管理できます。部門を選ぶと、その配下の部門も含まれます。",
     exportFileName: "ユーザー一覧.xlsx",
     exportFailed: "ユーザーをエクスポートできませんでした。",
-    exporting: "エクスポート中…",
-    exportExcel: "Excel にエクスポート",
     import: "ユーザーをインポート",
     create: "ユーザーを追加",
     username: "ユーザー名",
@@ -221,13 +219,23 @@ export default {
     enable: "ユーザーを有効にする",
     disable: "ユーザーを無効にする",
   },
+  importPolicy: {
+    title: "既存データの処理",
+    label: { error: "エラー", skip: "スキップ", update: "更新" },
+    help: {
+      error: "新規作成のみ行います。重複があれば全件を取り消します。",
+      skip: "既存データをスキップし、一致しないデータだけを新規作成します。",
+      update:
+        "編集可能な項目のうち、入力がある項目だけを更新します。空欄は変更せず、一致しないデータは新規作成します。",
+    },
+  },
   imports: {
-    fileTemplate: "ユーザーインポートのテンプレート.xlsx",
+    fileTemplate: "ユーザーインポート用テンプレート.xlsx",
     templateFailed: "インポート用テンプレートをダウンロードできませんでした。",
     templateDownloaded: "テンプレート「{fileName}」をダウンロードしました。",
     reportLinkFailed: "エラーレポートのダウンロードを開始できませんでした。再試行してください。",
     description:
-      "テンプレートをダウンロードし、入力手順に従ってください。1 行でもエラーがあるとユーザーは取り込まれません。エラーレポートをダウンロードできます。",
+      "ユーザーの新規追加のみ可能です。ユーザー名やメールアドレスの重複、または入力エラーが 1 行でもある場合、全件の登録を中止します。",
     start: "インポートを開始",
     validating: "検証・インポート中…",
     title: "ユーザーを一括インポート",
@@ -237,29 +245,34 @@ export default {
     downloading: "ダウンロード中…",
     download: "インポート用テンプレートをダウンロード",
     stepUpload: "2. 入力済みの .xlsx ファイルをアップロード",
-    invalidFile: "{maxMb, number} MB 以下の .xlsx ファイルを選択してください。",
+    invalidFile: "{maxMb, number} MiB 以下の .xlsx ファイルを選択してください。",
     dropzone: ".xlsx ファイルをここにドラッグするか、クリックして選択してください。",
-    fileLimits: ".xlsx のみ。1 ファイルにつき {maxRows, number} 行、{maxMb, number} MB まで。",
+    fileLimits:
+      ".xlsx のみ。{maxMb, number} MiB 以下、データは {maxRows, number} 行まで。{lastRow, number} 行目より後の行はすべて削除してください。",
     chooseFile: ".xlsx ファイルを選択",
     selectedFiles: "インポート対象ファイル",
     removeFile: "「{fileName}」をインポート対象から外す",
-    validationFailed: "検証に失敗しました。ユーザーは取り込まれていません。",
+    validationFailed: "検証に失敗しました。データは取り込まれていません。",
     validationSummary:
       "{totalRows, number} 行中 {failedRows, number} 行にエラーがあります（{errorCount, number} 件）。",
     preparingReport: "ダウンロードを準備中…",
     downloadReport: "エラーレポートをダウンロード（.xlsx）",
+    reportUnavailable:
+      "現在、エラーレポートを利用できません。以下の内容を参考に元のファイルを修正し、再度インポートしてください。",
     rowNumber: "行番号",
     field: "項目",
     value: "入力値",
     reason: "エラー内容",
     row: "{row, number} 行目",
-    truncated:
-      "先頭の {count, number} 件を表示しています。すべてのエラーはエラーレポートで確認できます。",
-    success: "ユーザーを {count, number} 件インポートしました。",
+    truncated: "先頭の {count, number} 件を表示しています。",
+    success:
+      "新規追加 {createdCount, number} 件、更新 {updatedCount, number} 件、スキップ {skippedCount, number} 件。",
     unreadableResult: "検証結果を読み取れませんでした。再試行してください。",
-    validationFailure: "インポートデータにエラーがあります。ユーザーは取り込まれていません。",
-    failed: "ユーザーをインポートできませんでした。",
-    retryFailed: "ユーザーをインポートできませんでした。しばらくしてから再試行してください。",
+    unreadableSuccess:
+      "インポートは完了しましたが、件数を取得できませんでした。一覧を更新してご確認ください。",
+    close: "閉じる",
+    failed: "インポートに失敗しました。",
+    retryFailed: "インポートに失敗しました。しばらくしてから再試行してください。",
   },
   dictionaries: {
     title: "データ辞書",

@@ -24,6 +24,7 @@ export const sysExportJobs = pgTable(
     fileId: bigint("file_id", { mode: "number" }).references(() => sysFiles.id, {
       onDelete: "set null",
     }),
+    errorCode: text("error_code"),
     errorMessage: text("error_message"),
     createdBy: text("created_by")
       .notNull()

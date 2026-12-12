@@ -1,4 +1,6 @@
 export default {
+  matchRequired: "照合用の項目を入力してください。",
+  uniqueConflict: "この値は既に存在するか、操作範囲外です。",
   exampleName: "山田太郎",
   usersSheet: "ユーザー一覧",
   importSheet: "ユーザーインポート",
@@ -45,9 +47,9 @@ export default {
   valuesHint: "入力可能な値：{values}",
   departmentHint: "利用可能な部署の例：{examples}",
   roleHint: "ロールコードの例：{examples}",
-  atomicTitle: "インポート時の検証",
+  atomicTitle: "インポートのルール",
   atomicDetail:
-    "検証に失敗した行がある場合、インポート全体が中止されます。エラーレポートをダウンロードできます。",
+    "ユーザーの新規追加のみ可能です。ユーザー名やメールアドレスの重複、または入力エラーが 1 行でもある場合、全件の登録を中止します。",
   scopeTitle: "権限",
   scopeDetail: "データ範囲内の部署にユーザーをインポートし、管理権限のあるロールのみ付与できます。",
   statusAllowed: "入力可能な値：{values}",
@@ -60,15 +62,15 @@ export default {
   emailExists: "メールアドレス「{email}」は既に使用されています",
   departmentAmbiguous: "「{name}」という部署が複数あります。部署 ID を入力してください。",
   departmentMissing: "部署「{name}」が見つかりません",
-  departmentDisabled: "部署「{name}」（ID: {id}）は無効なため、ユーザーを割り当てられません",
-  departmentOutsideScope: "部署「{name}」（ID: {id}）はデータ範囲外です",
+  departmentDisabled: "指定された部署は無効です。",
+  departmentOutsideScope: "指定された部署はデータ範囲外です。",
   roleMissing: "ロールコード「{code}」が見つかりません",
-  roleOutsideScope: "ロール「{role}」を付与できません：{reason}",
+  roleOutsideScope: "ロールコード「{code}」は付与できません。",
   jobEnqueueFailed: "エクスポートジョブをキューに追加できませんでした",
   jobTypeUnsupported: "サポートされていないエクスポート種別：{type}",
   jobUserUnavailable: "依頼ユーザーが存在しないか無効なため、エクスポートを中止しました。",
   jobPermissionRevoked:
-    "依頼ユーザーにエクスポート権限または所属部署がないため、エクスポートを中止しました。",
+    "依頼ユーザーにエクスポート権限がないか、所属部署が利用できないため、エクスポートを中止しました。",
   jobFiltersInvalid: "エクスポートの絞り込み条件が無効です",
   jobFailed: "エクスポートジョブが失敗しました",
 };

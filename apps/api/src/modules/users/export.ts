@@ -1,12 +1,21 @@
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
-import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS, USER_EXPORT_COLUMNS } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 
 import { createApiTranslator } from "../../lib/i18n";
 import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";
 import { type AnyExportDefinition, defineExportDefinition } from "../exports/registry";
+import { defineExportRequest } from "../exports/schema";
 import { createUserQueryRepo } from "./query";
-import { userExportQuerySchema, type UserItemDto } from "./schema";
+import { userExportQuerySchema, userIdParamSchema, type UserItemDto } from "./schema";
+
+export const userExportEndpoint = {
+  path: "/api/users/export",
+  tag: "Users",
+  bizType: EXPORT_BIZ_TYPES.USERS,
+  permission: PERMISSIONS.SYSTEM_USER_EXPORT,
+  ...defineExportRequest(userExportQuerySchema, userIdParamSchema.shape.id, USER_EXPORT_COLUMNS),
+} as const;
 
 const USER_EXPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
@@ -88,24 +97,12 @@ export function createUserExportDefinition(deps: {
   const userQuery = createUserQueryRepo(deps.db, deps.fieldCryptoKeyRing);
 
   return defineExportDefinition({
-    bizType: EXPORT_BIZ_TYPES.USERS,
-    permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-    filterSchema: userExportQuerySchema,
+    ...userExportEndpoint,
     dictCodes: USER_EXPORT_DICT_CODES,
     presentation: createUserExportPresentation,
-    countRows: (filters, actor) => userQuery.countForExport(filters, actor),
+    countRows: (filters, actor, selectedIds) =>
+      userQuery.countForExport(filters, actor, selectedIds),
     iterateBatches: (filters, actor, options) =>
       userQuery.iterateExportBatches(filters, actor, options),
-    summarizeFiltersForAudit: (filters) => ({
-      keyword: filters.keyword ?? null,
-      hasPhoneFilter: Boolean(filters.phone),
-      deptId: filters.deptId ?? null,
-      status: filters.status ?? null,
-      startAt: filters.startAt ?? null,
-      endAt: filters.endAt ?? null,
-      endBefore: filters.endBefore ?? null,
-      sortBy: filters.sortBy,
-      sortOrder: filters.sortOrder,
-    }),
   });
 }

@@ -12,7 +12,7 @@ import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { inject } from "vitest";
 
-import { createAppWithRuntime } from "../../src/app";
+import { type AppDeps, createAppWithRuntime } from "../../src/app";
 import { createBackingStores } from "../../src/lib/bootstrap";
 import { createMailNotificationAdapter, type MailNotificationAdapter } from "../../src/lib/mail";
 import { createRedisClient } from "../../src/lib/redis";
@@ -147,7 +147,7 @@ export function createTestSession(
   return session;
 }
 
-export interface ApiTestHarnessOptions {
+export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissionCodes"> {
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -361,6 +361,8 @@ export async function createApiTestHarness(
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       jobHandlerRegistry: options.jobHandlerRegistry,
+      excel: options.excel,
+      permissionCodes: options.permissionCodes,
       objectStorage: options.objectStorage,
       syncExportMaxRows: options.syncExportMaxRows,
       sseHeartbeatMs: options.sseHeartbeatMs,

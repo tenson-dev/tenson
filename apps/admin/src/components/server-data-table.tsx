@@ -15,7 +15,7 @@ import {
   type RowSelectionState,
 } from "@workspace/ui/blocks/data-table";
 import { cn } from "@workspace/ui/lib/utils";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
 
 import type { TableSearchTableState } from "../lib/table-search";
 import { usePageBounds } from "../lib/use-page-bounds";
@@ -55,7 +55,12 @@ export interface ServerTableSelection<TData> {
   clearSelection: () => void;
 }
 
+export interface ServerTableSelectionHandle {
+  removeRow: (id: string) => void;
+}
+
 interface SelectionOptions<TData> {
+  ref?: Ref<ServerTableSelectionHandle>;
   canSelect?: (row: TData) => boolean;
   selectRowLabel?: (row: TData) => string;
   actions: (selection: ServerTableSelection<TData>) => ReactNode;
@@ -95,6 +100,22 @@ function useServerTableSelection<TData extends object>(props: ServerDataTablePro
   const filterKey = selection && tableState.filterKey;
   const [state, setState] = useState(() => ({ filterKey, rows: new Map<string, TData>() }));
   const { rows } = state;
+
+  // 单行写入后查询可能先刷新，删除或移出筛选的行已无法从本页行模型取得。
+  useImperativeHandle(
+    selection?.ref,
+    () => ({
+      removeRow(id) {
+        setState((current) => {
+          if (!current.rows.has(id)) return current;
+          const next = new Map(current.rows);
+          next.delete(id);
+          return { ...current, rows: next };
+        });
+      },
+    }),
+    [],
+  );
 
   // 在渲染批量操作前同步筛选范围和本页的最新数据，避免重挂载表格导致搜索框丢失焦点。
   if (filterKey !== state.filterKey) {

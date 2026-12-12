@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+import type { MessageReference, ValidationKey } from "./validation";
+
 export const XLSX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" as const;
 
@@ -6,32 +10,47 @@ export const XLSX_ACCEPT_ATTRIBUTE = `.xlsx,${XLSX_MIME_TYPE}` as const;
 export const DEFAULT_SYNC_EXPORT_MAX_ROWS = 5_000;
 export const DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB
 export const DEFAULT_MAX_IMPORT_ROWS = 5_000;
+export const MAX_IMPORT_ROW_POSITIONS = 10_000;
 
-export interface UserImportRowError {
-  readonly rowNumber: number;
-  readonly field: string;
-  readonly fieldLabel: string;
-  readonly value: string;
-  readonly message: string;
-}
+export const MAX_IMPORT_BODY_SIZE_BYTES = 11 * 1024 * 1024; // 11 MiB including multipart framing
+export const IMPORT_CONFLICT_POLICIES = ["error", "skip", "update"] as const;
+export type ImportConflictPolicy = (typeof IMPORT_CONFLICT_POLICIES)[number];
 
-export interface UserImportSuccessResponse {
-  readonly totalRows: number;
-  readonly importedCount: number;
-}
+const count = z.number().int().nonnegative();
 
-export interface UserImportValidationFailureResponse {
-  readonly code: "IMPORT_VALIDATION_FAILED";
-  readonly message: string;
-  readonly totalRows: number;
-  readonly failedRowCount: number;
-  readonly importedCount: 0;
-  readonly errorCount: number;
-  readonly errors: readonly UserImportRowError[];
-  readonly errorsTruncated: boolean;
-  readonly errorReportFileId: number | null;
-  readonly errorReportFileName: string | null;
-}
+export const importSuccessSchema = z.object({
+  totalRows: count,
+  importedCount: count,
+  createdCount: count,
+  updatedCount: count,
+  skippedCount: count,
+});
+
+export const importRowErrorSchema = z.object({
+  rowNumber: z.number().int().positive(),
+  field: z.string(),
+  fieldLabel: z.string(),
+  value: z.string(),
+  message: z.string(),
+});
+
+export const importValidationFailureSchema = z.object({
+  code: z.literal("IMPORT_VALIDATION_FAILED"),
+  message: z.string(),
+  totalRows: count,
+  failedRowCount: count,
+  importedCount: z.literal(0),
+  errorCount: count,
+  errors: z.array(importRowErrorSchema),
+  errorsTruncated: z.boolean(),
+  errorReportFileId: z.number().int().positive().nullable(),
+  errorReportFileName: z.string().nullable(),
+  errorReportUploadFailed: z.boolean(),
+});
+
+export type ImportRowError = z.infer<typeof importRowErrorSchema>;
+export type ImportSuccess = z.infer<typeof importSuccessSchema>;
+export type ImportValidationFailure = z.infer<typeof importValidationFailureSchema>;
 
 const ALLOWED_XLSX_MIME_TYPES = new Set<string>([
   XLSX_MIME_TYPE,
@@ -86,4 +105,3 @@ export function validateXlsxFileMeta(input: {
   }
   return { ok: true };
 }
-import type { MessageReference, ValidationKey } from "./validation";

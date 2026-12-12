@@ -1,11 +1,11 @@
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
+import type { PermissionCode } from "@workspace/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../env";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
 import {
-  createExportDefinitionRegistry,
   createExportsModule,
   type ExportJobsWorkerHandle,
   type ExportsModule,
@@ -20,9 +20,9 @@ import {
   type FileStorageService,
   type ObjectStorageClient,
 } from "../modules/storage";
-import { createUserExportDefinition } from "../modules/users/export";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
+import { type ExcelModules, productionExcel } from "./excel-modules";
 import { logger } from "./observability";
 
 export interface StartBackgroundWorkersOptions {
@@ -70,6 +70,8 @@ export interface CreateBackgroundRuntimeDeps {
   readonly objectStorage?: ObjectStorageClient;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly syncExportMaxRows?: number;
+  readonly excel?: ExcelModules;
+  readonly permissionCodes?: readonly PermissionCode[];
 }
 
 /**
@@ -99,9 +101,8 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     redis: deps.redis,
     fileStorage,
     eventHub,
-    registry: createExportDefinitionRegistry([
-      createUserExportDefinition({ db: deps.db, fieldCryptoKeyRing: deps.fieldCryptoKeyRing }),
-    ]),
+    registry: (deps.excel ?? productionExcel).createExportRegistry(deps),
+    permissionCodes: deps.permissionCodes,
     settings,
     queueRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,

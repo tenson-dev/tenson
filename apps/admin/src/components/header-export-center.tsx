@@ -188,9 +188,9 @@ export function HeaderExportCenter() {
                         <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
                       </div>
 
-                      {job.errorMessage ? (
+                      {view.errorMessage ? (
                         <div className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
-                          {job.errorMessage}
+                          {view.errorMessage}
                         </div>
                       ) : null}
 

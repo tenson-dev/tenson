@@ -8,13 +8,13 @@ import {
 } from "@tanstack/react-router";
 import { createAgent } from "@ui-sdk/react/agent";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
-import { act } from "react";
+import { act, createRef } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminDataTable } from "@/components/admin-data-table";
-import { ServerDataTable } from "@/components/server-data-table";
+import { ServerDataTable, type ServerTableSelectionHandle } from "@/components/server-data-table";
 import { defineTableSearch, positiveIntFilter, stringFilter } from "@/lib/table-search";
 
 const columns = [
@@ -79,6 +79,8 @@ const alice = { id: "a", name: "Alice", protected: false };
 const bob = { id: "b", name: "Bob", protected: false };
 const protectedUser = { id: "c", name: "Carol", protected: true };
 
+const selectionRef = createRef<ServerTableSelectionHandle>();
+
 function SelectableTable({
   data = [alice, protectedUser],
   params = {},
@@ -96,6 +98,7 @@ function SelectableTable({
       loading={false}
       onRetry={() => {}}
       selection={{
+        ref: selectionRef,
         canSelect: (row) => !row.protected,
         selectRowLabel: (row) => "选择 " + row.name,
         actions: ({ selectedRows }) => (
@@ -186,6 +189,20 @@ describe("AdminDataTable view and selection lifecycle", () => {
       await selectPage();
       expect(selected()).toBe("Alice");
     }
+  });
+
+  it("removes only a committed row by stable ID even after the page has refreshed without it", async () => {
+    const mount = createRoot(container);
+    root = mount;
+    await act(async () => mount.render(<SelectableTable data={[alice, bob]} />));
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('thead [role="checkbox"]')!.click(),
+    );
+    expect(selected()).toBe("Alice,Bob");
+    await act(async () => mount.render(<SelectableTable data={[bob]} />));
+    expect(selected()).toBe("Alice,Bob");
+    await act(async () => selectionRef.current!.removeRow(alice.id));
+    expect(selected()).toBe("Bob");
   });
 
   it("discards selections when the User or Impersonation Session changes", async () => {

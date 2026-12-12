@@ -1,155 +1,38 @@
-import { type Database, filterDeptIdsInDataScope, schema } from "@workspace/db";
-import { validationMessage } from "@workspace/shared";
+import { type Database, schema } from "@workspace/db";
 import {
   type AuthzSnapshot,
   createInitialPasswordSchema,
   DICT_CODES,
-  FILE_BIZ_TYPES,
   formatValidationIssue,
   nameFieldSchema,
   optionalPhoneInputSchema,
-  SUPER_ADMIN_ROLE_CODE,
+  PERMISSIONS,
   USER_PASSWORD_MAX_LENGTH,
-  type UserImportRowError,
+  validationMessage,
 } from "@workspace/shared";
-import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { DomainError, resolveHttpError } from "../../lib/errors";
+import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
-import { recordAuditDiff } from "../../middlewares/audit";
-import {
-  buildExcelImportTemplateBuffer,
-  buildTimestampedExcelFileName,
-  createImportErrorReportStream,
-  ExcelImportError,
-  type ExcelImportColumnSpec,
-  type FailedImportRowRecord,
-  loadExcelDictTranslatorFromDb,
-  normalizeExcelHeader,
-  type ParsedExcelRow,
-  readExcelRowsStream,
-  validateXlsxUploadBuffer,
-  XLSX_MIME_TYPE,
-} from "../excel";
-import type { SettingsReader } from "../settings/reader";
-import type { FileStorageService } from "../storage";
-import type { FileDownloadUrlResponseDto } from "../storage/schema";
-import { loadUserCreationPolicy, type UserCreation, type UserCreationInput } from "./creation";
+import type { ImportDefinition } from "../imports/service";
+import { createUserCreation, loadUserCreationPolicy, type UserCreationInput } from "./creation";
 import { emailFieldSchema, usernameFieldSchema } from "./schema";
 
-const USER_IMPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
-
-const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_INLINE_ERRORS = 200;
-
-const USER_IMPORT_COLUMNS = [
-  {
-    key: "username",
-    required: true,
-    width: 18,
-    example: "zhangsan",
-  },
-  {
-    key: "name",
-    required: true,
-    width: 16,
-    example: "",
-  },
-  {
-    key: "email",
-    required: true,
-    width: 28,
-    example: "zhangsan@example.com",
-  },
-  {
-    key: "phone",
-    required: false,
-    width: 18,
-    example: "13800138000",
-    textFormat: true,
-  },
-  {
-    key: "password",
-    required: true,
-    width: 18,
-    example: "InitPass123!",
-    textFormat: true,
-  },
-  {
-    key: "dept",
-    required: true,
-    width: 22,
-    example: "",
-    textFormat: true,
-  },
-  {
-    key: "roleCodes",
-    required: false,
-    width: 24,
-    example: "",
-    textFormat: true,
-  },
-  {
-    key: "status",
-    required: false,
-    width: 12,
-    // A translated label can match another status code, which always takes precedence on import.
-    example: "active",
-    dictCode: DICT_CODES.USER_STATUS,
-  },
-] as const;
-
-function getUserImportColumns(locale: Locale, min: number): ExcelImportColumnSpec[] {
-  const t = createApiTranslator(locale);
-  return USER_IMPORT_COLUMNS.map((column) => ({
-    ...column,
-    header: t(`excel.${column.key}`),
-    description:
-      column.key === "password"
-        ? t("excel.passwordDescription", { min, max: USER_PASSWORD_MAX_LENGTH })
-        : t(
-            column.key === "dept"
-              ? "excel.departmentDescription"
-              : `excel.${column.key}Description`,
-          ),
-    example:
-      column.key === "password"
-        ? column.example.padEnd(min, "x")
-        : column.key === "name"
-          ? t("excel.exampleName")
-          : column.example,
-  }));
+function normalizeIdentity(value: string) {
+  return value.trim().toLowerCase();
 }
 
-function getUserImportHeaderLabels(locale: Locale): Map<string, string> {
-  const t = createApiTranslator(locale);
-  return new Map(USER_IMPORT_COLUMNS.map(({ key }) => [key, t(`excel.${key}`)]));
+function hideValue(value: string) {
+  return value ? "******" : "";
 }
-
-const USER_IMPORT_REQUIRED_HEADERS = USER_IMPORT_COLUMNS.filter((column) => column.required).map(
-  (column) => column.key,
-);
-const HEADER_ALIASES = new Map(
-  SUPPORTED_LOCALES.flatMap((locale) =>
-    Array.from(getUserImportHeaderLabels(locale)).flatMap(([key, header]) => [
-      [key.toLowerCase(), key] as const,
-      [normalizeExcelHeader(header).toLowerCase(), key] as const,
-    ]),
-  ),
-);
 
 export function createUserImportRowSchema(min: number) {
   return z.object({
-    username: usernameFieldSchema.transform((v) => v.toLowerCase()),
+    username: usernameFieldSchema.transform(normalizeIdentity),
     name: nameFieldSchema,
-    email: z
-      .string()
-      .trim()
-      .pipe(emailFieldSchema)
-      .transform((v) => v.toLowerCase()),
+    email: z.string().trim().pipe(emailFieldSchema).transform(normalizeIdentity),
     phone: optionalPhoneInputSchema.transform((value) => (value === "" ? null : value)),
     password: createInitialPasswordSchema(min),
     dept: z.string().trim().min(1, validationMessage("validation.departmentMissing")),
@@ -171,619 +54,296 @@ export function createUserImportRowSchema(min: number) {
   });
 }
 
-export type { UserImportRowError };
-
-export type UserImportExecutionResult =
-  | {
-      readonly ok: true;
-      readonly totalRows: number;
-      readonly importedCount: number;
-    }
-  | {
-      readonly ok: false;
-      readonly totalRows: number;
-      readonly failedRowCount: number;
-      readonly errorCount: number;
-      readonly errors: readonly UserImportRowError[];
-      readonly errorsTruncated: boolean;
-      readonly errorReportFileId: number | null;
-      readonly errorReportFileName: string | null;
-    };
-
-function extractRowRawInput(row: ParsedExcelRow) {
+async function loadAssignments(db: Database, actor: AuthzSnapshot) {
+  const [departments, roles] = await Promise.all([
+    db
+      .select({
+        id: schema.sysDepartments.id,
+        name: schema.sysDepartments.name,
+        path: schema.sysDepartments.path,
+        status: schema.sysDepartments.status,
+      })
+      .from(schema.sysDepartments)
+      .orderBy(asc(schema.sysDepartments.sortOrder), asc(schema.sysDepartments.id)),
+    db
+      .select({
+        id: schema.sysRoles.id,
+        code: schema.sysRoles.code,
+        name: schema.sysRoles.name,
+        dataScope: schema.sysRoles.dataScope,
+      })
+      .from(schema.sysRoles)
+      .orderBy(asc(schema.sysRoles.id)),
+  ]);
+  const policy = await loadUserCreationPolicy(
+    db,
+    actor,
+    departments.map(({ id }) => id),
+    roles.map(({ id }) => id),
+  );
   return {
-    username: row.cells.username ?? "",
-    name: row.cells.name ?? "",
-    email: row.cells.email ?? "",
-    phone: row.cells.phone ?? "",
-    password: row.cells.password ?? "",
-    dept: row.cells.dept ?? "",
-    roleCodes: row.cells.roleCodes ?? "",
-    statusRaw: row.cells.status ?? "",
+    departments,
+    roles,
+    departmentError: policy.departmentError,
+    canAssign: async (role: (typeof roles)[number], department: (typeof departments)[number]) => {
+      try {
+        await policy.assertAssignableRole(role, department);
+        return true;
+      } catch (error) {
+        if (error instanceof DomainError && error.status === 403) return false;
+        throw error;
+      }
+    },
   };
 }
 
-export interface UserImportServiceDeps {
-  readonly db: Database;
-  readonly createUsers: UserCreation;
-  readonly fileStorage: FileStorageService;
-  readonly settings: SettingsReader;
-}
+type UserImportKey =
+  | "username"
+  | "name"
+  | "email"
+  | "phone"
+  | "password"
+  | "dept"
+  | "roleCodes"
+  | "status";
 
-interface ImportUsersInput {
-  readonly fileName: string;
-  readonly mimeType: string;
-  readonly buffer: Buffer;
-  readonly maxRows?: number;
-  readonly maxFileSizeBytes?: number;
-}
+export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationInput> = {
+  module: "users",
+  tag: "Users",
+  path: "/api/users/import",
+  permission: PERMISSIONS.SYSTEM_USER_IMPORT,
+  policies: ["error"],
+  reportName: (locale) => createApiTranslator(locale)("excel.reportFile"),
+  columns(locale) {
+    const t = createApiTranslator(locale);
+    return [
+      {
+        key: "username",
+        header: t("excel.username"),
+        required: true,
+        width: 18,
+        unique: {
+          normalize: normalizeIdentity,
+          repeated: (row) => t("excel.usernameRepeated", { row }),
+        },
+      },
+      { key: "name", header: t("excel.name"), required: true, width: 16 },
+      {
+        key: "email",
+        header: t("excel.email"),
+        required: true,
+        width: 28,
+        unique: {
+          normalize: normalizeIdentity,
+          repeated: (row) => t("excel.emailRepeated", { row }),
+        },
+      },
+      {
+        key: "phone",
+        header: t("excel.phone"),
+        width: 18,
+        textFormat: true,
+        sanitizeValue: hideValue,
+      },
+      {
+        key: "password",
+        header: t("excel.password"),
+        required: true,
+        width: 18,
+        textFormat: true,
+        sanitizeValue: hideValue,
+      },
+      { key: "dept", header: t("excel.dept"), required: true, width: 22, textFormat: true },
+      { key: "roleCodes", header: t("excel.roleCodes"), width: 24, textFormat: true },
+      { key: "status", header: t("excel.status"), width: 12, dictCode: DICT_CODES.USER_STATUS },
+    ];
+  },
 
-async function parseImportWorkbook(
-  input: ImportUsersInput,
-  locale: Locale,
-): Promise<readonly ParsedExcelRow[]> {
-  try {
-    validateXlsxUploadBuffer({
-      fileName: input.fileName,
-      mimeType: input.mimeType,
-      buffer: input.buffer,
-      maxSizeBytes: input.maxFileSizeBytes,
-    });
-    const parsedWorkbook = await readExcelRowsStream({
-      buffer: input.buffer,
-      requiredHeaders: USER_IMPORT_REQUIRED_HEADERS,
-      headerAliases: HEADER_ALIASES,
-      headerLabels: getUserImportHeaderLabels(locale),
-      locale,
-      maxRows: input.maxRows,
-    });
-    return parsedWorkbook.rows;
-  } catch (error) {
-    if (error instanceof ExcelImportError) {
-      throw DomainError.badRequest(error.messageKey, error.messageParams);
-    }
-    throw error;
-  }
-}
-
-export function createUserImportService(deps: UserImportServiceDeps) {
-  const { db, createUsers, fileStorage, settings } = deps;
-
-  async function preloadImportContext(rows: readonly ParsedExcelRow[], locale: Locale) {
-    // Preload reference catalogs in parallel once for the entire batch
-    const [dictTranslator, deptRows, roleRows] = await Promise.all([
-      loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES, locale),
-      db
-        .select({
-          id: schema.sysDepartments.id,
-          name: schema.sysDepartments.name,
-          path: schema.sysDepartments.path,
-          status: schema.sysDepartments.status,
-        })
-        .from(schema.sysDepartments),
-      db
-        .select({
-          id: schema.sysRoles.id,
-          code: schema.sysRoles.code,
-          name: schema.sysRoles.name,
-          dataScope: schema.sysRoles.dataScope,
-        })
-        .from(schema.sysRoles),
+  async template({ runtime, actor, locale }) {
+    const t = createApiTranslator(locale);
+    const [{ departments, roles, departmentError, canAssign }, min] = await Promise.all([
+      loadAssignments(runtime.db, actor),
+      runtime.settings.get(passwordMinLengthSetting),
     ]);
-
-    const deptById = new Map(deptRows.map((d) => [d.id, d]));
-    const deptsByName = Map.groupBy(deptRows, (d) => d.name.trim().toLowerCase());
-    const roleByCode = new Map(roleRows.map((r) => [r.code.trim().toLowerCase(), r]));
-
-    // Collect normalized candidate usernames/emails for one batched DB duplicate lookup
-    const candidateUsernames = new Set<string>();
-    const candidateEmails = new Set<string>();
-    for (const row of rows) {
-      const raw = extractRowRawInput(row);
-      if (raw.username.trim()) candidateUsernames.add(raw.username.trim().toLowerCase());
-      if (raw.email.trim()) candidateEmails.add(raw.email.trim().toLowerCase());
+    const available = departments.filter((dept) => !departmentError(dept)).slice(0, 8);
+    const examples = available.map((dept) => `${dept.name}（ID: ${dept.id}）`);
+    const roleHints: string[] = [];
+    // Use the example Department as the assignment target. A Role can be assignable only in part of the tree.
+    const exampleDept = available[0];
+    if (exampleDept) {
+      for (const role of roles) {
+        if (await canAssign(role, exampleDept)) roleHints.push(`${role.code}（${role.name}）`);
+        if (roleHints.length === 8) break;
+      }
     }
-
-    const [existingUsernameRows, existingEmailRows] = await Promise.all([
-      candidateUsernames.size > 0
-        ? db
-            .select({ username: schema.sysUsers.username })
-            .from(schema.sysUsers)
-            .where(inArray(schema.sysUsers.username, Array.from(candidateUsernames)))
-        : Promise.resolve([]),
-      candidateEmails.size > 0
-        ? db
-            .select({ email: schema.sysUsers.email })
-            .from(schema.sysUsers)
-            .where(inArray(schema.sysUsers.email, Array.from(candidateEmails)))
-        : Promise.resolve([]),
-    ]);
-
-    const existingUsernames = new Set(existingUsernameRows.map((r) => r.username.toLowerCase()));
-    const existingEmails = new Set(existingEmailRows.map((r) => r.email.toLowerCase()));
-
     return {
-      dictTranslator,
-      deptById,
-      deptsByName,
-      roleByCode,
-      existingUsernames,
-      existingEmails,
+      dataSheetName: t("excel.importSheet"),
+      fileName: t("excel.templateFile"),
+      guidance: {
+        username: { description: t("excel.usernameDescription"), example: "zhangsan" },
+        name: { description: t("excel.nameDescription"), example: t("excel.exampleName") },
+        email: { description: t("excel.emailDescription"), example: "zhangsan@example.com" },
+        phone: { description: t("excel.phoneDescription"), example: "13800138000" },
+        password: {
+          description: t("excel.passwordDescription", { min, max: USER_PASSWORD_MAX_LENGTH }),
+          example: "InitPass123!".padEnd(min, "x"),
+        },
+        dept: {
+          description: t("excel.departmentDescription"),
+          example: exampleDept ? String(exampleDept.id) : "",
+          extraHint: examples.length
+            ? t("excel.departmentHint", { examples: examples.join(" / ") })
+            : undefined,
+        },
+        roleCodes: {
+          description: t("excel.roleCodesDescription"),
+          example: "",
+          extraHint: roleHints.length
+            ? t("excel.roleHint", { examples: roleHints.join(" / ") })
+            : undefined,
+        },
+        // Codes remain unambiguous when a translated label matches a different code.
+        status: { description: t("excel.statusDescription"), example: "active" },
+      },
+      extraNotes: [
+        { title: t("excel.atomicTitle"), detail: t("excel.atomicDetail") },
+        { title: t("excel.scopeTitle"), detail: t("excel.scopeDetail") },
+      ],
     };
-  }
+  },
 
-  async function validateImportRows(
-    rows: readonly ParsedExcelRow[],
-    context: Awaited<ReturnType<typeof preloadImportContext>>,
-    actor: AuthzSnapshot,
-    locale: Locale,
-    passwordMinLength: number,
-  ) {
-    const translate = createApiTranslator(locale);
-    const headerLabels = getUserImportHeaderLabels(locale);
-    const rowSchema = createUserImportRowSchema(passwordMinLength);
-    const { dictTranslator, deptById, deptsByName, roleByCode, existingUsernames, existingEmails } =
-      context;
+  async preload({ runtime, actor, locale, dictionaries }, { candidates }) {
+    const t = createApiTranslator(locale);
+    const { db } = runtime;
+    const [{ departments, roles, departmentError, canAssign }, min, usernames, emails] =
+      await Promise.all([
+        loadAssignments(db, actor),
+        runtime.settings.get(passwordMinLengthSetting),
+        db
+          .select({ username: schema.sysUsers.username })
+          .from(schema.sysUsers)
+          .where(inArray(schema.sysUsers.username, candidates("username"))),
+        db
+          .select({ email: schema.sysUsers.email })
+          .from(schema.sysUsers)
+          .where(inArray(schema.sysUsers.email, candidates("email"))),
+      ]);
+    const deptById = new Map(departments.map((dept) => [dept.id, dept]));
+    const byName = Map.groupBy(departments, (dept) => dept.name.trim().toLowerCase());
+    const roleByCode = new Map(roles.map((role) => [role.code.trim().toLowerCase(), role]));
+    const existingUsernames = new Set(usernames.map(({ username }) => username));
+    const existingEmails = new Set(emails.map(({ email }) => email));
+    const rowSchema = createUserImportRowSchema(min);
 
-    const seenUsernameRow = new Map<string, number>();
-    const seenEmailRow = new Map<string, number>();
-    const policy = await loadUserCreationPolicy(
-      db,
-      actor,
-      [...deptById.keys()],
-      [...roleByCode.values()].map(({ id }) => id),
-    );
-
-    const allErrors: UserImportRowError[] = [];
-    const rowErrorsMap = new Map<number, string[]>();
-    const validatedUsers: UserCreationInput[] = [];
-
-    const pushError = (rowNumber: number, field: string, value: string, message: string): void => {
-      const fieldLabel = headerLabels.get(field) ?? field;
-      const safeValue = field === "password" ? (value ? "******" : "") : value.slice(0, 120);
-      allErrors.push({
-        rowNumber,
-        field,
-        fieldLabel,
-        value: safeValue,
-        message,
-      });
-      const list = rowErrorsMap.get(rowNumber) ?? [];
-      list.push(`[${fieldLabel}] ${message}`);
-      rowErrorsMap.set(rowNumber, list);
-    };
-
-    for (const row of rows) {
-      const raw = extractRowRawInput(row);
+    return async ({ cells }, report) => {
+      const raw = {
+        username: cells.username ?? "",
+        name: cells.name ?? "",
+        email: cells.email ?? "",
+        phone: cells.phone ?? "",
+        password: cells.password ?? "",
+        dept: cells.dept ?? "",
+        roleCodes: cells.roleCodes ?? "",
+        statusRaw: cells.status ?? "",
+      };
       const parsed = rowSchema.safeParse(raw);
-      let rowHasError = false;
-
       if (!parsed.success) {
-        rowHasError = true;
         for (const issue of parsed.error.issues) {
-          const key = String(issue.path[0] ?? "row");
-          const rawVal = key in raw ? String(raw[key as keyof typeof raw] ?? "") : "";
-          pushError(
-            row.rowNumber,
-            key,
-            rawVal,
-            formatValidationIssue(issue, locale, translate, rawVal),
-          );
+          const field = String(issue.path[0]);
+          report(field, formatValidationIssue(issue, locale, t, cells[field]));
         }
       }
+      const username = normalizeIdentity(raw.username);
+      const email = normalizeIdentity(raw.email);
+      if (existingUsernames.has(username))
+        report("username", t("excel.usernameExists", { username }));
+      if (existingEmails.has(email)) report("email", t("excel.emailExists", { email }));
 
-      // Validate status via Dictionary reverse lookup even if other fields had issues
       let banned = false;
-      if (raw.statusRaw.trim().length > 0) {
-        const dictLookup = dictTranslator.toValue(DICT_CODES.USER_STATUS, raw.statusRaw);
-        if (!dictLookup.ok) {
-          rowHasError = true;
-          const allowedText =
-            dictLookup.allowedLabels.length > 0
-              ? translate("excel.statusAllowed", { values: dictLookup.allowedLabels.join(" / ") })
-              : translate("excel.noStatusValues");
-          pushError(
-            row.rowNumber,
-            "status",
-            raw.statusRaw,
-            translate("excel.statusInvalid", { status: raw.statusRaw, allowed: allowedText }),
-          );
-        } else if (dictLookup.value === "disabled") {
-          banned = true;
-        } else if (dictLookup.value !== "active") {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "status",
-            raw.statusRaw,
-            translate("excel.statusUnsupported", { status: dictLookup.value }),
-          );
-        }
+      if (raw.statusRaw) {
+        const status = dictionaries.toValue(DICT_CODES.USER_STATUS, raw.statusRaw);
+        if (!status.ok) {
+          const allowed = status.allowedLabels.length
+            ? t("excel.statusAllowed", { values: status.allowedLabels.join(" / ") })
+            : t("excel.noStatusValues");
+          report("status", t("excel.statusInvalid", { status: raw.statusRaw, allowed }));
+        } else if (status.value === "disabled") banned = true;
+        else if (status.value !== "active")
+          report("status", t("excel.statusUnsupported", { status: status.value }));
       }
-
-      if (!parsed.success) {
-        continue;
-      }
-
-      const data = parsed.data;
-
-      // Intra-file & DB duplicate checks for username and email
-      const firstUsernameRow = seenUsernameRow.get(data.username);
-      if (firstUsernameRow !== undefined) {
-        rowHasError = true;
-        pushError(
-          row.rowNumber,
-          "username",
-          data.username,
-          translate("excel.usernameRepeated", { row: firstUsernameRow }),
-        );
-      } else {
-        seenUsernameRow.set(data.username, row.rowNumber);
-        if (existingUsernames.has(data.username)) {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "username",
-            data.username,
-            translate("excel.usernameExists", { username: data.username }),
-          );
-        }
-      }
-
-      const firstEmailRow = seenEmailRow.get(data.email);
-      if (firstEmailRow !== undefined) {
-        rowHasError = true;
-        pushError(
-          row.rowNumber,
-          "email",
-          data.email,
-          translate("excel.emailRepeated", { row: firstEmailRow }),
-        );
-      } else {
-        seenEmailRow.set(data.email, row.rowNumber);
-        if (existingEmails.has(data.email)) {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "email",
-            data.email,
-            translate("excel.emailExists", { email: data.email }),
-          );
-        }
-      }
-
-      // Department resolution (by numeric ID or unique name) & Data Scope guard
-      const trimmedDeptInput = data.dept.trim();
-      let dept = /^\d+$/.test(trimmedDeptInput)
-        ? deptById.get(Number(trimmedDeptInput))
-        : undefined;
-      let deptAmbiguous = false;
-
-      if (!dept) {
-        const matches = deptsByName.get(trimmedDeptInput.toLowerCase()) ?? [];
-        if (matches.length === 1) {
-          dept = matches[0];
-        } else if (matches.length > 1) {
-          deptAmbiguous = true;
-        }
-      }
-
-      const assignmentError = policy.departmentError(dept);
-      if (deptAmbiguous) {
-        rowHasError = true;
-        pushError(
-          row.rowNumber,
+      // A bad password or phone number does not prevent resolving other fields. A missing
+      // Department still permits checking Role codes, but not Department-relative assignment.
+      const dept = /^\d+$/.test(raw.dept) ? deptById.get(Number(raw.dept)) : undefined;
+      const matches = dept ? [dept] : (byName.get(raw.dept.toLowerCase()) ?? []);
+      const department = matches.length === 1 ? matches[0] : undefined;
+      if (raw.dept && !department) {
+        report(
           "dept",
-          data.dept,
-          translate("excel.departmentAmbiguous", { name: data.dept }),
+          t(matches.length ? "excel.departmentAmbiguous" : "excel.departmentMissing", {
+            name: raw.dept,
+          }),
         );
-      } else if (!dept) {
-        rowHasError = true;
-        pushError(
-          row.rowNumber,
+      }
+      const assignmentError = department && departmentError(department);
+      if (assignmentError) {
+        report(
           "dept",
-          data.dept,
-          translate("excel.departmentMissing", { name: data.dept }),
-        );
-      } else if (assignmentError) {
-        rowHasError = true;
-        const key =
-          assignmentError.messageKey === "errors.assignDisabledDepartment"
-            ? "excel.departmentDisabled"
-            : "excel.departmentOutsideScope";
-        pushError(
-          row.rowNumber,
-          "dept",
-          data.dept,
-          translate(key, { name: dept.name, id: dept.id }),
+          t(
+            assignmentError.messageKey === "errors.assignDisabledDepartment"
+              ? "excel.departmentDisabled"
+              : "excel.departmentOutsideScope",
+          ),
         );
       }
-
-      // Role resolution & anti-privilege-escalation guard
-      const resolvedRoleIds: number[] = [];
-      for (const roleCode of data.roleCodes) {
-        const role = roleByCode.get(roleCode.toLowerCase());
-        if (!role) {
-          rowHasError = true;
-          pushError(
-            row.rowNumber,
-            "roleCodes",
-            roleCode,
-            translate("excel.roleMissing", { code: roleCode }),
-          );
-          continue;
-        }
-
-        try {
-          await policy.assertAssignableRole(role, dept);
-        } catch (error) {
-          rowHasError = true;
-          const reason = resolveHttpError(error, locale).message;
-          pushError(
-            row.rowNumber,
-            "roleCodes",
-            roleCode,
-            role.code === SUPER_ADMIN_ROLE_CODE
-              ? reason
-              : translate("excel.roleOutsideScope", { role: role.name, reason }),
-          );
-          continue;
-        }
-
-        resolvedRoleIds.push(role.id);
+      const roleIds: number[] = [];
+      const codes = parsed.success
+        ? parsed.data.roleCodes
+        : rowSchema.shape.roleCodes.parse(raw.roleCodes);
+      for (const code of codes) {
+        const role = roleByCode.get(code.toLowerCase());
+        if (!role) report("roleCodes", t("excel.roleMissing", { code }));
+        else if (department && !assignmentError && !(await canAssign(role, department)))
+          report("roleCodes", t("excel.roleOutsideScope", { code }));
+        else roleIds.push(role.id);
       }
-
-      if (!rowHasError && dept) {
-        validatedUsers.push({
-          username: data.username,
-          name: data.name,
-          email: data.email,
-          phone: data.phone,
-          password: data.password,
-          deptId: dept.id,
-          roleIds: resolvedRoleIds,
-          banned,
-        });
-      }
-    }
-
-    return { validatedUsers, allErrors, rowErrorsMap };
-  }
-
-  async function emitImportValidationFailure(
-    input: ImportUsersInput,
-    rows: readonly ParsedExcelRow[],
-    allErrors: readonly UserImportRowError[],
-    rowErrorsMap: ReadonlyMap<number, string[]>,
-    actor: AuthzSnapshot & { readonly deptId: number },
-    preferences: RegionalPreferences,
-  ): Promise<UserImportExecutionResult> {
-    const t = createApiTranslator(preferences.locale);
-    const failedRows: FailedImportRowRecord[] = [];
-    for (const row of rows) {
-      const reasons = rowErrorsMap.get(row.rowNumber);
-      if (reasons && reasons.length > 0) {
-        failedRows.push({
-          rowNumber: row.rowNumber,
-          cells: row.cells,
-          errorSummary: reasons.join(preferences.locale === "en-US" ? "; " : "；"),
-        });
-      }
-    }
-
-    let errorReportFileId: number | null = null;
-    let errorReportFileName: string | null = null;
-
-    if (fileStorage.isConfigured) {
-      const reportFileName = buildTimestampedExcelFileName(
-        t("excel.reportFile"),
-        preferences.timezone,
-      );
-      const { stream, completion } = createImportErrorReportStream({
-        columns: USER_IMPORT_COLUMNS.map((col) => ({
-          key: col.key,
-          header: t(`excel.${col.key}`),
-          width: col.width,
-          sanitizeValue: col.key === "password" ? (v) => (v ? "******" : "") : undefined,
-        })),
-        failedRows,
-        preferences,
-      });
-
-      const [managedFile] = await Promise.all([
-        fileStorage.createManagedFileFromStream({
-          originalName: reportFileName,
-          mimeType: XLSX_MIME_TYPE,
-          extension: ".xlsx",
-          bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
-          deptId: actor.deptId,
-          createdBy: actor.userId,
-          expiresAt: new Date(Date.now() + ERROR_REPORT_TTL_MS),
-          body: stream,
-        }),
-        completion,
-      ]);
-
-      errorReportFileId = managedFile.id;
-      errorReportFileName = managedFile.originalName;
-    }
-
-    recordAuditDiff({
-      before: null,
-      after: {
-        status: "validation_failed",
-        fileName: input.fileName,
-        totalRows: rows.length,
-        failedRowCount: failedRows.length,
-        errorCount: allErrors.length,
-        errorReportFileId,
-      },
-    });
-
-    return {
-      ok: false,
-      totalRows: rows.length,
-      failedRowCount: failedRows.length,
-      errorCount: allErrors.length,
-      errors: allErrors.slice(0, MAX_INLINE_ERRORS),
-      errorsTruncated: allErrors.length > MAX_INLINE_ERRORS,
-      errorReportFileId,
-      errorReportFileName,
+      if (!parsed.success || !department || assignmentError) return;
+      const { data } = parsed;
+      return {
+        username: data.username,
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+        password: data.password,
+        deptId: department.id,
+        roleIds,
+        banned,
+      };
     };
-  }
+  },
 
-  async function persistValidatedImportUsers(
-    users: readonly UserCreationInput[],
-    input: ImportUsersInput,
-    totalRows: number,
-    actor: AuthzSnapshot,
-  ): Promise<UserImportExecutionResult> {
-    const created = await createUsers(users, actor, {
-      async onConflict() {
+  async commit({ runtime, actor, policy }, { creates, authorize }, result) {
+    const createUsers = createUserCreation(runtime.authzService, runtime.fieldCryptoKeyRing);
+    try {
+      await createUsers(creates, actor, {
+        authorize,
+        async onConflict() {
+          throw DomainError.conflict("errors.importConflict");
+        },
+        audit: () => ({
+          before: null,
+          after: { module: "users", policy, status: "succeeded", ...result },
+        }),
+      });
+    } catch (error) {
+      // These assignments passed preflight. Losing an authorized target is a batch conflict.
+      if (
+        error instanceof DomainError &&
+        (error.status === 403 ||
+          error.messageKey === "errors.assignedDepartmentNotFound" ||
+          error.messageKey === "errors.rolesMissing")
+      )
         throw DomainError.conflict("errors.importConflict");
-      },
-      audit: (rows) => ({
-        before: null,
-        after: {
-          status: "succeeded",
-          fileName: input.fileName,
-          totalRows,
-          importedCount: rows.length,
-          usernamesSample: rows.slice(0, 20).map(({ row }) => row.username),
-        },
-      }),
-    });
-    return { ok: true, totalRows, importedCount: created.length };
-  }
-
-  return {
-    async generateTemplate(actor: AuthzSnapshot, locale: Locale) {
-      const t = createApiTranslator(locale);
-      const [dictTranslator, allDepts, allRoles, min] = await Promise.all([
-        loadExcelDictTranslatorFromDb(db, USER_IMPORT_DICT_CODES, locale),
-        db
-          .select({
-            id: schema.sysDepartments.id,
-            name: schema.sysDepartments.name,
-            status: schema.sysDepartments.status,
-          })
-          .from(schema.sysDepartments)
-          .where(eq(schema.sysDepartments.status, "active"))
-          .orderBy(asc(schema.sysDepartments.sortOrder), asc(schema.sysDepartments.id)),
-        db
-          .select({
-            code: schema.sysRoles.code,
-            name: schema.sysRoles.name,
-          })
-          .from(schema.sysRoles)
-          .orderBy(asc(schema.sysRoles.id)),
-        settings.get(passwordMinLengthSetting),
-      ]);
-
-      const allowedDepartments = await filterDeptIdsInDataScope(
-        db,
-        actor,
-        allDepts.map((dept) => dept.id),
-        { allowOwnDeptForSelf: true },
-      );
-      const scopedDepts = allDepts.filter((dept) => allowedDepartments.has(dept.id)).slice(0, 8);
-
-      const visibleRoleExamples = allRoles
-        .filter((role) => actor.isSuperAdmin || role.code !== SUPER_ADMIN_ROLE_CODE)
-        .slice(0, 8)
-        .map((role) => `${role.code}（${role.name}）`);
-
-      const defaultDeptName = scopedDepts[0]?.name ?? "";
-      const scopedDeptHints = scopedDepts.map((d) => `${d.name}（ID: ${d.id}）`);
-      const columnsWithHints: ExcelImportColumnSpec[] = getUserImportColumns(locale, min).map(
-        (col) => {
-          if (col.key === "dept") {
-            return {
-              ...col,
-              example: defaultDeptName,
-              extraHint:
-                scopedDeptHints.length > 0
-                  ? t("excel.departmentHint", { examples: scopedDeptHints.join(" / ") })
-                  : undefined,
-            };
-          }
-          if (col.key === "roleCodes") {
-            return {
-              ...col,
-              extraHint:
-                visibleRoleExamples.length > 0
-                  ? t("excel.roleHint", { examples: visibleRoleExamples.join(" / ") })
-                  : undefined,
-            };
-          }
-          return col;
-        },
-      );
-
-      const buffer = await buildExcelImportTemplateBuffer({
-        dataSheetName: t("excel.importSheet"),
-        columns: columnsWithHints,
-        dictTranslator,
-        extraNotes: [
-          { title: t("excel.atomicTitle"), detail: t("excel.atomicDetail") },
-          { title: t("excel.scopeTitle"), detail: t("excel.scopeDetail") },
-        ],
-        locale,
-      });
-
-      return { buffer, fileName: t("excel.templateFile") + ".xlsx" };
-    },
-
-    async importUsersFromXlsx(
-      input: ImportUsersInput,
-      actor: AuthzSnapshot,
-      preferences: RegionalPreferences,
-    ): Promise<UserImportExecutionResult> {
-      if (actor.deptId === null) {
-        throw DomainError.forbidden("errors.importDepartmentRequired");
-      }
-      const scopedActor = { ...actor, deptId: actor.deptId };
-
-      const { locale } = preferences;
-      const rows = await parseImportWorkbook(input, locale);
-      // Use one password policy for the batch. Assignment is rechecked when committing Users.
-      const [context, passwordMinLength] = await Promise.all([
-        preloadImportContext(rows, locale),
-        settings.get(passwordMinLengthSetting),
-      ]);
-      const { validatedUsers, allErrors, rowErrorsMap } = await validateImportRows(
-        rows,
-        context,
-        scopedActor,
-        locale,
-        passwordMinLength,
-      );
-
-      // Atomic validation gate: if ANY row failed, write ZERO users and emit downloadable .xlsx report
-      if (allErrors.length > 0) {
-        return emitImportValidationFailure(
-          input,
-          rows,
-          allErrors,
-          rowErrorsMap,
-          scopedActor,
-          preferences,
-        );
-      }
-
-      return persistValidatedImportUsers(validatedUsers, input, rows.length, scopedActor);
-    },
-
-    async createErrorReportDownloadUrl(
-      fileId: number,
-      actor: AuthzSnapshot,
-    ): Promise<FileDownloadUrlResponseDto> {
-      return fileStorage.createControlledDownloadUrl(fileId, actor, {
-        expectedBizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
-        notFoundMessageKey: "errors.importReportNotFound",
-      });
-    },
-  };
-}
-
-export type UserImportService = ReturnType<typeof createUserImportService>;
+      throw error;
+    }
+  },
+};

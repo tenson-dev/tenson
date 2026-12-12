@@ -1,5 +1,6 @@
 import type { RouteConfig } from "@hono/zod-openapi";
 
+import { type ExcelModules, productionExcel } from "./lib/excel-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
@@ -17,7 +18,6 @@ import { createConfigsRoute, configsRouteContracts } from "./modules/configs/rou
 import { createDepartmentsRoute, departmentsRouteContracts } from "./modules/departments/route";
 import { createDictionariesRoute, dictionariesRouteContracts } from "./modules/dictionaries/route";
 import { createEventsRoute, eventsRouteContracts } from "./modules/events/route";
-import { createExportsRoute, exportsRouteContracts } from "./modules/exports/route";
 import {
   createHealthRoute,
   healthRouteContracts,
@@ -47,6 +47,7 @@ import { createStorageRoute, storageRouteContracts } from "./modules/storage/rou
 import { createUsersRoute, usersRouteContracts } from "./modules/users/route";
 
 interface MountOptions {
+  excel: ExcelModules;
   healthDeps: HealthRouteDeps;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
@@ -86,25 +87,28 @@ const routeGroups = [
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
   { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
-  { contracts: exportsRouteContracts, bind: createExportsRoute },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) => createEventsRoute(runtime, { heartbeatMs: options.sseHeartbeatMs }),
   },
 ] satisfies readonly RouteGroup[];
 
+function getRouteGroups(excel: ExcelModules): readonly RouteGroup[] {
+  return [...excel.imports, ...routeGroups, excel.exports];
+}
+
 export function mountOpenApiRoutes(
   app: ReturnType<typeof createOpenAPIApp>,
   runtime: ApiRuntime,
   options: MountOptions,
 ) {
-  for (const { bind } of routeGroups) app.route("/", bind(runtime, options));
+  for (const { bind } of getRouteGroups(options.excel)) app.route("/", bind(runtime, options));
 }
 
 export function createOpenApiDocument() {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
-  for (const { contracts } of routeGroups) {
+  for (const { contracts } of getRouteGroups(productionExcel)) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }
   return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

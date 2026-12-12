@@ -52,6 +52,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       zh.shell.quickNavigation,
     );
 
+    expect(superFlattened.map(({ to }) => to)).not.toContain("/examples/projects");
     expect(superFlattened[0]?.to).toBe("/");
     expect(superFlattened[1]?.to).toBe("/components");
     expect(superFlattened.slice(2).map((item) => item.to)).toEqual(

@@ -1,5 +1,11 @@
 import { type Database, schema } from "@workspace/db";
-import { FILE_BIZ_TYPES, hasPermissions, REALTIME_EVENT_TYPES } from "@workspace/shared";
+import {
+  EXPORT_JOB_ERROR_CODES,
+  FILE_BIZ_TYPES,
+  hasPermissions,
+  type PermissionCode,
+  REALTIME_EVENT_TYPES,
+} from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
 import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { Worker } from "bullmq";
@@ -14,6 +20,7 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
 } from "../../lib/bullmq";
+import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
@@ -27,7 +34,8 @@ import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
-import type { ExportDefinitionRegistry } from "./registry";
+import { type ExportDefinitionRegistry, resolveExportPresentation } from "./registry";
+import { createExportReader } from "./rows";
 
 export type ExportJobsWorkerHandle = ManagedWorkerHandle<ExportJobQueuePayload>;
 
@@ -37,6 +45,7 @@ export interface CreateExportJobsWorkerOptions {
   readonly fileStorage: FileStorageService;
   readonly eventHub: RealtimeEventHub;
   readonly registry: ExportDefinitionRegistry;
+  readonly permissionCodes?: readonly PermissionCode[];
   readonly settings: SettingsReader;
   readonly lifecycle: ExportJobLifecycle;
   readonly queueName?: string;
@@ -79,8 +88,12 @@ export function createExportJobsWorker(
 
         // Revalidate the User and Authorization Snapshot when actual execution begins.
         const [creator] = await db
-          .select({ banned: schema.sysUsers.banned })
+          .select({
+            banned: schema.sysUsers.banned,
+            departmentStatus: schema.sysDepartments.status,
+          })
           .from(schema.sysUsers)
+          .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
           .where(eq(schema.sysUsers.id, row.createdBy))
           .limit(1);
         if (!creator || creator.banned) {
@@ -88,9 +101,9 @@ export function createExportJobsWorker(
           return;
         }
 
-        const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy);
+        const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy, options.permissionCodes);
         if (
-          !freshAuthz ||
+          creator.departmentStatus !== "active" ||
           freshAuthz.deptId === null ||
           !hasPermissions(freshAuthz.permissions, freshAuthz.isSuperAdmin, definition.permission)
         ) {
@@ -98,15 +111,22 @@ export function createExportJobsWorker(
           return;
         }
 
-        const parsedFilters = definition.filterSchema.safeParse(row.queryParams ?? {});
-        if (!parsedFilters.success) {
+        const request = definition.requestSchema.safeParse(row.queryParams);
+        if (!request.success) {
           await lifecycle.fail(row.id, t("excel.jobFiltersInvalid"));
           return;
         }
 
+        const reader = createExportReader(definition, request.data, freshAuthz);
+        if (request.data.rows.kind === "selected") await reader.count();
+
         const retentionDays = await settings.get(exportRetentionDaysSetting);
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
-        const presentation = definition.presentation(preferences);
+        const presentation = resolveExportPresentation(
+          definition,
+          preferences,
+          request.data.columns,
+        );
         const dictTranslator = await loadExcelDictTranslatorFromDb(
           db,
           definition.dictCodes,
@@ -116,7 +136,7 @@ export function createExportJobsWorker(
           sheetName: presentation.sheetName,
           columns: presentation.columns,
           preferences,
-          batches: definition.iterateBatches(parsedFilters.data, freshAuthz),
+          batches: reader.batches(),
           dictTranslator,
         });
 
@@ -138,6 +158,7 @@ export function createExportJobsWorker(
             },
             async (tx, file) => {
               const { totalRows } = await completion;
+              reader.assertComplete(totalRows);
               finishedAt = new Date();
               await lifecycle.complete(tx, exportJobId, {
                 fileId: file.id,
@@ -162,6 +183,13 @@ export function createExportJobsWorker(
           },
         });
       } catch (error) {
+        if (error instanceof DomainError && error.messageKey === "errors.exportSelectionChanged") {
+          // 选中范围已失效，只有重新选择才可以发起下一次导出。
+          await lifecycle.fail(exportJobId, t(error.messageKey), {
+            errorCode: EXPORT_JOB_ERROR_CODES.SELECTION_CHANGED,
+          });
+          return;
+        }
         const attemptsMade = bullJob.attemptsMade + 1;
         const maxAttempts = bullJob.opts.attempts ?? 1;
         const isFinalFailure = attemptsMade >= maxAttempts;

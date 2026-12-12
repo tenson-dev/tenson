@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlProvider } from "use-intl";
 import { createTranslator } from "use-intl/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { isValidUserImportFile, UserImportDialog } from "@/components/system/user-import-dialog";
+import { UserImportDialog } from "@/components/system/user-import-dialog";
 import zh from "@/i18n/messages/zh-CN";
-import { createUserImportController } from "@/lib/user-import-controller";
+import { createImportController, isValidImportFile, uploadWorkbook } from "@/lib/import-controller";
 
+import { createExcelTestClient } from "../../support/excel-client";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const translateValidation = createTranslator({ locale: "zh-CN", messages: zh });
@@ -17,75 +19,105 @@ function makeXlsxFile(name = "users.xlsx") {
   });
 }
 
+function requestImport(fetch: (request: Request) => Promise<Response>) {
+  const api = createExcelTestClient(fetch);
+  return (file: File) =>
+    uploadWorkbook({ path: "/api/users/import", file, conflictPolicy: "error" }, api);
+}
+
 beforeEach(() => bindTestRegionalPreferences());
 
-describe("UserImportDialog and UserImportController", () => {
+describe("UserImportDialog and ImportController", () => {
   it("renders cleanly in SSR when closed", () => {
     const queryClient = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
-        <UserImportDialog onOpenChange={() => {}} open={false} />
+        <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
+          <UserImportDialog onOpenChange={() => {}} open={false} />
+        </IntlProvider>
       </QueryClientProvider>,
     );
-    expect(typeof html).toBe("string");
+    expect(html).toBe("");
   });
 
   it("validates .xlsx extension, non-empty content, and 10 MB size ceiling", () => {
-    expect(isValidUserImportFile(makeXlsxFile())).toEqual({ ok: true });
+    expect(isValidImportFile(makeXlsxFile())).toEqual({ ok: true });
 
     const wrongExt = new File(["a,b\n1,2"], "users.csv", { type: "text/csv" });
-    expect(isValidUserImportFile(wrongExt).ok).toBe(false);
+    expect(isValidImportFile(wrongExt).ok).toBe(false);
 
     const empty = new File([], "empty.xlsx", {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
-    expect(isValidUserImportFile(empty).ok).toBe(false);
+    expect(isValidImportFile(empty).ok).toBe(false);
 
     const oversized = {
       name: "huge.xlsx",
       size: 11 * 1024 * 1024,
     } as File;
-    expect(isValidUserImportFile(oversized).ok).toBe(false);
+    expect(isValidImportFile(oversized).ok).toBe(false);
   });
 
-  it("handles 200 success by invalidating Users, notifying success, clearing state, and completing", async () => {
+  it("preserves committed counts when refreshing Users fails and sends one direct multipart request without an idempotency key", async () => {
     const notifySuccess = vi.fn();
     const notifyError = vi.fn();
-    const invalidateUsers = vi.fn(async () => {});
+    const invalidate = vi.fn(async () => {
+      throw new Error("List refresh failed");
+    });
     const onCompleted = vi.fn();
 
-    const controller = createUserImportController({
-      fetch: vi.fn(
-        async () =>
-          new Response(JSON.stringify({ totalRows: 5, importedCount: 5 }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          }),
-      ) as unknown as typeof fetch,
+    const counts = {
+      totalRows: 5,
+      importedCount: 5,
+      createdCount: 5,
+      updatedCount: 0,
+      skippedCount: 0,
+    };
+    const uploads: Request[] = [];
+    const controller = createImportController({
+      requestImport: requestImport(async (request) => {
+        uploads.push(request);
+        return Response.json(counts);
+      }),
       notifySuccess,
       notifyError,
-      invalidateUsers,
+      invalidate,
       onCompleted,
     });
 
     controller.selectFiles([makeXlsxFile()]);
     const outcome = await controller.submit(translateValidation);
 
-    expect(outcome).toEqual({ kind: "succeeded", importedCount: 5, totalRows: 5 });
-    expect(invalidateUsers).toHaveBeenCalledTimes(1);
-    expect(notifySuccess).toHaveBeenCalledWith("成功导入 5 名用户");
+    expect(outcome).toEqual({ kind: "succeeded", ...counts });
+    expect(uploads).toHaveLength(1);
+    const [upload] = uploads;
+    expect(upload?.url).toBe("https://admin.local/api/users/import");
+    expect(upload?.credentials).toBe("include");
+    expect(upload?.method).toBe("POST");
+    expect(upload?.headers.has("idempotency-key")).toBe(false);
+    const form = await upload!.formData();
+    expect(form.getAll("file")).toHaveLength(1);
+    expect(form.get("conflictPolicy")).toBe("error");
+    expect((form.get("file") as File).name).toBe("users.xlsx");
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(notifySuccess).toHaveBeenCalledWith("新增 5 条，更新 0 条，跳过 0 条。");
     expect(onCompleted).toHaveBeenCalledTimes(1);
-    expect(controller.getState()).toEqual({ files: [], submitting: false, failure: null });
+    expect(controller.getState()).toEqual({
+      files: [],
+      submitting: false,
+      failure: null,
+      success: counts,
+    });
     expect(notifyError).not.toHaveBeenCalled();
   });
 
   it("handles 422 validation failures with structured errors and error report fileId without closing", async () => {
     const notifyError = vi.fn();
-    const invalidateUsers = vi.fn(async () => {});
+    const invalidate = vi.fn(async () => {});
     const onCompleted = vi.fn();
 
-    const controller = createUserImportController({
-      fetch: vi.fn(
+    const controller = createImportController({
+      requestImport: requestImport(
         async () =>
           new Response(
             JSON.stringify({
@@ -107,13 +139,14 @@ describe("UserImportDialog and UserImportController", () => {
               errorsTruncated: false,
               errorReportFileId: 99,
               errorReportFileName: "用户导入错误报告_2026.xlsx",
+              errorReportUploadFailed: false,
             }),
             { status: 422, headers: { "content-type": "application/json" } },
           ),
-      ) as unknown as typeof fetch,
+      ),
       notifySuccess: vi.fn(),
       notifyError,
-      invalidateUsers,
+      invalidate,
       onCompleted,
     });
 
@@ -123,7 +156,7 @@ describe("UserImportDialog and UserImportController", () => {
     expect(outcome.kind).toBe("validation_failed");
     expect(controller.getState().failure?.errorReportFileId).toBe(99);
     expect(controller.getState().failure?.errors).toHaveLength(1);
-    expect(invalidateUsers).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
     expect(onCompleted).not.toHaveBeenCalled();
     expect(notifyError).toHaveBeenCalledWith(expect.stringContaining("1 行存在校验错误"));
   });
@@ -138,11 +171,11 @@ describe("UserImportDialog and UserImportController", () => {
     );
     const notifyError = vi.fn();
 
-    const controller = createUserImportController({
-      fetch: fetchSpy as unknown as typeof fetch,
+    const controller = createImportController({
+      requestImport: requestImport(fetchSpy),
       notifySuccess: vi.fn(),
       notifyError,
-      invalidateUsers: vi.fn(async () => {}),
+      invalidate: vi.fn(async () => {}),
     });
 
     controller.selectFiles([makeXlsxFile()]);
@@ -152,7 +185,7 @@ describe("UserImportDialog and UserImportController", () => {
     expect(second).toEqual({ kind: "busy" });
     expect(controller.canClose()).toBe(false);
     expect(controller.reset()).toBe(false);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
 
     // Resolve with malformed 422 JSON to confirm defensive JSON parsing
     resolveFetch!(new Response("<html>502 Bad Gateway</html>", { status: 422 }));
@@ -162,13 +195,13 @@ describe("UserImportDialog and UserImportController", () => {
     expect(notifyError).toHaveBeenCalledWith("无法读取校验结果，请重试。");
 
     // Verify network TypeError is localized
-    const networkController = createUserImportController({
-      fetch: vi.fn(async () => {
+    const networkController = createImportController({
+      requestImport: requestImport(async () => {
         throw new TypeError("Failed to fetch");
-      }) as unknown as typeof fetch,
+      }),
       notifySuccess: vi.fn(),
       notifyError,
-      invalidateUsers: vi.fn(async () => {}),
+      invalidate: vi.fn(async () => {}),
     });
     networkController.selectFiles([makeXlsxFile()]);
     const netOutcome = await networkController.submit(translateValidation);
@@ -177,8 +210,8 @@ describe("UserImportDialog and UserImportController", () => {
 
   it("reports multipart HTTP validation details when the import cannot begin", async () => {
     const notifyError = vi.fn();
-    const controller = createUserImportController({
-      fetch: async () =>
+    const controller = createImportController({
+      requestImport: requestImport(async () =>
         Response.json(
           {
             message: "Request validation failed",
@@ -189,9 +222,10 @@ describe("UserImportDialog and UserImportController", () => {
           },
           { status: 400 },
         ),
+      ),
       notifySuccess: vi.fn(),
       notifyError,
-      invalidateUsers: vi.fn(async () => {}),
+      invalidate: vi.fn(async () => {}),
     });
     controller.selectFiles([makeXlsxFile()]);
     await expect(controller.submit(translateValidation)).resolves.toEqual({
@@ -203,20 +237,15 @@ describe("UserImportDialog and UserImportController", () => {
 
   it("suppresses post-resolution UI callbacks when unmounted mid-flight", async () => {
     let mounted = true;
-    let resolveFetch: ((res: Response) => void) | null = null;
+    const { promise, resolve } = Promise.withResolvers<Response>();
     const onCompleted = vi.fn();
     const onStateChange = vi.fn();
 
-    const controller = createUserImportController({
-      fetch: vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveFetch = resolve;
-          }),
-      ) as unknown as typeof fetch,
+    const controller = createImportController({
+      requestImport: requestImport(() => promise),
       notifySuccess: vi.fn(),
       notifyError: vi.fn(),
-      invalidateUsers: vi.fn(async () => {}),
+      invalidate: vi.fn(async () => {}),
       onCompleted,
       onStateChange,
       isMounted: () => mounted,
@@ -227,11 +256,20 @@ describe("UserImportDialog and UserImportController", () => {
     const stateChangesBeforeUnmount = onStateChange.mock.calls.length;
 
     mounted = false;
-    resolveFetch!(
-      new Response(JSON.stringify({ totalRows: 1, importedCount: 1 }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+    resolve(
+      new Response(
+        JSON.stringify({
+          totalRows: 1,
+          importedCount: 1,
+          createdCount: 1,
+          updatedCount: 0,
+          skippedCount: 0,
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      ),
     );
     await pending;
 

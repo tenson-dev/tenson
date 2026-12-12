@@ -9,7 +9,21 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import { and, asc, desc, eq, gte, gt, ilike, lte, lt, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  gt,
+  ilike,
+  inArray,
+  lte,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 
 import { timestampParam } from "../../lib/timestamp";
@@ -103,12 +117,17 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
   async function resolveUserFilterQuery(
     input: UserFilterInput,
     actor: AuthzSnapshot,
+    selectedIds?: readonly string[],
   ): Promise<{ empty: true } | { empty: false; whereClause: SQL | undefined; orderExpr: SQL }> {
     const conditions: SQL[] = [];
 
     const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
     if (scopeFilter) {
       conditions.push(scopeFilter);
+    }
+
+    if (selectedIds) {
+      conditions.push(inArray(schema.sysUsers.id, selectedIds));
     }
 
     if (input.deptId !== undefined) {
@@ -201,8 +220,12 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       };
     },
 
-    async countForExport(input: UserFilterInput, actor: AuthzSnapshot): Promise<number> {
-      const resolved = await resolveUserFilterQuery(input, actor);
+    async countForExport(
+      input: UserFilterInput,
+      actor: AuthzSnapshot,
+      selectedIds?: readonly string[],
+    ): Promise<number> {
+      const resolved = await resolveUserFilterQuery(input, actor, selectedIds);
       if (resolved.empty) {
         return 0;
       }
@@ -212,9 +235,9 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     async *iterateExportBatches(
       input: UserFilterInput,
       actor: AuthzSnapshot,
-      options: { batchSize?: number } = {},
+      options: { batchSize?: number; selectedIds?: readonly string[] } = {},
     ): AsyncGenerator<readonly UserItemDto[]> {
-      const resolved = await resolveUserFilterQuery(input, actor);
+      const resolved = await resolveUserFilterQuery(input, actor, options.selectedIds);
       if (resolved.empty) {
         return;
       }
@@ -234,14 +257,12 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
             : schema.sysUsers[input.sortBy],
       };
       let afterCursor: SQL | undefined;
-      let offset = 0;
 
       while (true) {
-        const query = selectUsers(fields)
+        const rows = await selectUsers(fields)
           .where(and(whereClause, afterCursor))
           .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(batchSize);
-        const rows = await (input.sortBy === "username" ? query.offset(offset) : query);
 
         if (rows.length === 0) {
           break;
@@ -251,10 +272,6 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
         if (rows.length < batchSize) {
           break;
-        }
-        if (input.sortBy === "username") {
-          offset += rows.length;
-          continue;
         }
 
         const last = rows[rows.length - 1]!;

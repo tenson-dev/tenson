@@ -111,11 +111,12 @@ export default {
     "拡張子（{extension}）と指定されたファイルの種類（{mime}）が一致しません。",
   uploadSizeInvalid: "ファイルサイズは 1 バイト以上の整数で指定してください。",
   uploadSizeLimit: "ファイルサイズが上限の {maxMb} MB を超えています。",
+  exportDuplicateSelection: "選択したレコードが重複しています。選び直してください。",
   xlsxExtension: "Excel の .xlsx ファイルをアップロードしてください。",
   xlsxMime:
     "ファイル形式「{mime}」はサポートされていません。.xlsx ファイルをアップロードしてください。",
   xlsxEmpty: "Excel ファイルが空です。",
-  xlsxSizeLimit: "ファイルサイズは {maxMb} MB 以下にしてください。",
+  xlsxSizeLimit: "ファイルサイズは {maxMb} MiB 以下にしてください。",
   xlsxSelect: "インポートする .xlsx ファイルを選択してください。",
   richMarksArray: "リッチテキストの書式マークは配列である必要があります。",
   richMarkInvalid: "リッチテキストの書式マークが無効です。",

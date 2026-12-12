@@ -1,9 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents, ApiPaths } from "@workspace/api-client";
 import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  ERROR_CODES,
+  type ErrorResponse,
   FILE_BIZ_TYPES,
+  MAX_EXPORT_SELECTED_IDS,
   type TranslateValidation,
   validateUploadFileMeta,
 } from "@workspace/shared";
@@ -11,14 +14,14 @@ import { toast } from "@workspace/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getBrowserApiHeaders, getBrowserPresentation } from "../i18n/browser-regional-preferences";
+import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import { apiFetchClient } from "./api";
 import {
   type ApiFetchClient,
   createIdempotencyKeyTracker,
   createIdempotentApiClient,
 } from "./api-action";
-import { formatApiErrorMessage, readResponseErrorMessage } from "./api-error";
+import { formatApiErrorMessage, formatResponseErrorMessage } from "./api-error";
 import { type AppQueryKey, INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 
 export type UploadedFileItem = ApiComponents["schemas"]["FileItem"];
@@ -40,23 +43,6 @@ export function parseContentDispositionFileName(
   const parsed = parseContentDisposition(headerValue);
   const candidate = parsed.parameters.filename?.trim();
   return candidate && candidate.length > 0 ? candidate : fallback;
-}
-
-/**
- * Serializes defined primitive query parameters into a `?key=value` suffix (or empty string).
- */
-export function buildQueryString(
-  params: Readonly<Record<string, string | number | boolean | null | undefined>>,
-): string {
-  const searchParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
-    const str = String(value).trim();
-    if (str.length === 0) continue;
-    searchParams.set(key, str);
-  }
-  const encoded = searchParams.toString();
-  return encoded.length > 0 ? `?${encoded}` : "";
 }
 
 export function triggerBrowserDownload(url: string, fileName = ""): void {
@@ -81,7 +67,7 @@ export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
 }
 
 export interface FileTransferPorts {
-  readonly fetch?: typeof fetch;
+  readonly api?: ApiFetchClient;
   readonly triggerBlobDownload?: (blob: Blob, fileName: string) => void;
   readonly notifySuccess?: (message: string) => void;
   readonly notifyInfo?: (message: string) => void;
@@ -89,23 +75,49 @@ export interface FileTransferPorts {
   readonly invalidateQueryKeys?: (keys: readonly AppQueryKey[]) => Promise<void>;
 }
 
-export interface ExecuteBinaryDownloadOptions {
-  readonly url: string;
-  readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>;
+export type ExcelTemplatePath = Extract<keyof ApiPaths, `${string}/import/template`>;
+type ExcelExportPath = Extract<keyof ApiPaths, `${string}/export`>;
+type ExcelExport = {
+  [Path in ExcelExportPath]: {
+    readonly url: Path;
+    readonly exportBody: ApiPaths[Path]["post"]["requestBody"]["content"]["application/json"];
+  };
+}[ExcelExportPath];
+
+export type ExecuteBinaryDownloadOptions = {
   readonly fallbackFileName: string;
   readonly errorPrefix: string;
   readonly successMessage?: (fileName: string) => string;
-  /**
-   * When enabled, handles HTTP `202 Accepted` async Export Job handoffs by invalidating
-   * `INVALIDATE_SCOPES.exports` and showing an informational notification.
-   */
-  readonly supportAsyncExport?: boolean;
-  readonly asyncInvalidateKeys?: readonly AppQueryKey[];
+} & ({ readonly url: ExcelTemplatePath; readonly exportBody?: never } | ExcelExport);
+
+function exportErrorMessage(status: number, error: ErrorResponse) {
+  const { translate: t } = getBrowserPresentation();
+  if (status === 400 && error.code === ERROR_CODES.VALIDATION_ERROR) {
+    if (error.messageKey === "errors.exportSelectionLimit") {
+      return t("exports.selectionLimit", { maxSelectedIds: MAX_EXPORT_SELECTED_IDS });
+    }
+    if (error.messageKey === "errors.invalidInput") return t("exports.invalidRequest");
+  }
+  if (
+    status === 409 &&
+    error.code === ERROR_CODES.CONFLICT &&
+    error.messageKey === "errors.exportSelectionChanged"
+  ) {
+    return t("exports.selectionChanged");
+  }
+  if (
+    status === 403 &&
+    error.code === ERROR_CODES.FORBIDDEN &&
+    error.messageKey === "errors.forbidden"
+  ) {
+    return t("exports.forbidden");
+  }
+  return undefined;
 }
 
 export type BinaryDownloadOutcome =
   | { readonly kind: "downloaded"; readonly fileName: string }
-  | { readonly kind: "async"; readonly totalRows?: number; readonly fileName?: string }
+  | { readonly kind: "async"; readonly totalRows: number; readonly fileName: string }
   | { readonly kind: "failed"; readonly message: string };
 
 /**
@@ -118,59 +130,39 @@ export async function executeBinaryDownload(
 ): Promise<BinaryDownloadOutcome> {
   const presentation = getBrowserPresentation();
   const { translate: t } = presentation;
-  const fetchFn =
-    ports?.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
+  const api = ports?.api ?? apiFetchClient;
   const triggerBlob = ports?.triggerBlobDownload ?? triggerBrowserBlobDownload;
   const notifySuccess = ports?.notifySuccess ?? ((msg: string) => toast.success(msg));
   const notifyInfo = ports?.notifyInfo ?? ((msg: string) => toast.info(msg));
   const notifyError = ports?.notifyError ?? ((msg: string) => toast.error(msg));
 
-  const requestUrl = options.query
-    ? `${options.url}${buildQueryString(options.query)}`
-    : options.url;
-
   try {
-    const response = await fetchFn(requestUrl, {
-      method: "GET",
-      credentials: "include",
-      headers: getBrowserApiHeaders(),
-    });
+    // Keep 200 XLSX and 202 JSON unread until we know which body to consume. The static
+    // client handles identity, regional headers and JSON errors without an idempotency key.
+    const { response, error } = options.exportBody
+      ? await api.POST(options.url, { body: options.exportBody, parseAs: "stream" })
+      : await api.GET(options.url, { parseAs: "stream" });
 
     if (!response.ok) {
-      const errorMsg = await readResponseErrorMessage(response, options.errorPrefix);
+      const errorMsg = formatResponseErrorMessage(
+        response.status,
+        error,
+        options.errorPrefix,
+        options.exportBody ? exportErrorMessage : undefined,
+      );
       notifyError(errorMsg);
       return { kind: "failed", message: errorMsg };
     }
 
-    if (options.supportAsyncExport && response.status === 202) {
-      let totalRows: number | undefined;
-      let fileName: string | undefined;
+    if (options.exportBody && response.status === 202) {
+      const { job } = (await response.json()) as ApiComponents["schemas"]["AcceptedExport"];
+      const { totalRows, fileName } = job;
       try {
-        const payload = (await response.json()) as {
-          job?: { totalRows?: unknown; fileName?: unknown };
-        };
-        if (typeof payload?.job?.totalRows === "number") {
-          totalRows = payload.job.totalRows;
-        }
-        if (typeof payload?.job?.fileName === "string") {
-          fileName = payload.job.fileName;
-        }
+        await ports?.invalidateQueryKeys?.(INVALIDATE_SCOPES.exports);
       } catch {
-        // Ignore malformed JSON body.
+        // 202 已表示任务持久化成功，导出中心刷新失败不能改变受理结果。
       }
-      const invalidateKeys = options.asyncInvalidateKeys ?? INVALIDATE_SCOPES.exports;
-      if (ports?.invalidateQueryKeys && invalidateKeys.length > 0) {
-        try {
-          await ports.invalidateQueryKeys(invalidateKeys);
-        } catch {
-          // Export job already queued (HTTP 202); avoid misreporting failure on query refetch error.
-        }
-      }
-      notifyInfo(
-        totalRows === undefined
-          ? t("exports.queued")
-          : t("exports.queuedWithCount", { count: totalRows }),
-      );
+      notifyInfo(t("exports.queuedWithCount", { count: totalRows }));
       return { kind: "async", totalRows, fileName };
     }
 

@@ -1,4 +1,6 @@
 export default {
+  matchRequired: "Enter a value for the matching field.",
+  uniqueConflict: "This value already exists or is outside your scope.",
   exampleName: "Sam Taylor",
   usersSheet: "Users",
   importSheet: "User import data",
@@ -45,9 +47,9 @@ export default {
   valuesHint: "Accepted values: {values}",
   departmentHint: "Examples of available departments: {examples}",
   roleHint: "Example role codes: {examples}",
-  atomicTitle: "Import validation",
+  atomicTitle: "Import rules",
   atomicDetail:
-    "If any row fails validation, the entire import is cancelled and an error report is available to download.",
+    "Only new users can be added. A duplicate username or email address or any invalid row cancels the entire import.",
   scopeTitle: "Permissions",
   scopeDetail:
     "You can import users into departments in your data scope and assign only roles you are authorized to manage.",
@@ -61,15 +63,15 @@ export default {
   emailExists: "Email address “{email}” already exists",
   departmentAmbiguous: "More than one department is named “{name}”. Enter its department ID.",
   departmentMissing: "Department “{name}” does not exist",
-  departmentDisabled: "Department “{name}” (ID: {id}) is disabled and cannot receive users",
-  departmentOutsideScope: "Department “{name}” (ID: {id}) is outside your data scope",
+  departmentDisabled: "The selected department is disabled.",
+  departmentOutsideScope: "The selected department is outside your data scope.",
   roleMissing: "Role code “{code}” does not exist",
-  roleOutsideScope: "Role “{role}” cannot be assigned: {reason}",
+  roleOutsideScope: "You cannot assign the role code “{code}”.",
   jobEnqueueFailed: "Could not queue the export job",
   jobTypeUnsupported: "Unsupported export type: {type}",
   jobUserUnavailable: "The requester is missing or disabled. The export was cancelled.",
   jobPermissionRevoked:
-    "The requester lacks export permission or a department. The export was cancelled.",
+    "The requester lacks export permission or an active department. The export was cancelled.",
   jobFiltersInvalid: "The export filters are no longer valid",
   jobFailed: "The export job failed",
 };

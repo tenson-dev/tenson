@@ -12,7 +12,7 @@ status: new
 本地 Compose 启动私有 RustFS 桶。生产环境通过 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY` 和 `S3_FORCE_PATH_STYLE` 配置兼容 S3 的存储。服务端用 AWS SDK v3 对接。`sys_files` 保存用途、对象路径 `biz_type/YYYY/MM/DD/<uuid>.<ext>`、原名、MIME、字节数、状态、所属部门、上传者和可选的过期时间。
 
 1. `POST /api/files/presign-upload` 校验上传权限、用途、扩展名、MIME 和体积。文件管理传 `bizType: "standalone"`，业务表单本地上传用 `general_attachment`。服务端登记 `pending` 并签发 5 分钟有效的上传地址。
-2. 浏览器直接向私有桶发起 `PUT`。服务端流式上传使用 `createManagedFileFromStream`，对象检查或元数据写入失败时清理孤立对象。
+2. 浏览器直接向私有桶发起 `PUT`。
 3. `POST /api/files/{id}/confirm` 核对对象和字节数，独立文件还要核对存储的 MIME。确认成功后状态为 `ready`，并记录 **Audit Log**。两种来源未确认的上传都从申请时起计 24 小时，逾期不能确认。重复确认不改变期限或恢复已删除文件。
 
 | 阶段                   | 独立上传 `standalone`        | 表单本地上传 `general_attachment`              |
@@ -23,7 +23,11 @@ status: new
 | 解除最后引用           | 恢复「未关联」，可再次选择   | 进入「待清理」，停止签发下载地址               |
 | 手动删除               | 全局无引用时可确认删除       | 从原业务记录维护关联                           |
 
-`GET /api/files/{id}/download-url` 需要 `system:file:download`。独立文件按原上传者和所属部门检查 **Data Scope**，已绑定的本地附件要求至少一个可读引用。未确认、到期、待清理或已清理的文件不能取得新链接。已签发的短期链接保留原有效期。历史永久附件和头像沿用原数据范围，导出产物和导入错误报告仅供发起人下载。签名下载使用 `content-disposition` 和 RFC 5987 文件名。
+`GET /api/files/{id}/download-url` 需要 `system:file:download`。独立文件按原上传者和所属部门检查 **Data Scope**，已绑定的本地附件要求至少一个可读引用。未确认、到期、待清理或已清理的文件不能取得新链接。已签发的短期链接保留原有效期。历史永久附件和头像沿用原数据范围。签名下载使用 `content-disposition` 和 RFC 5987 文件名。
+
+通用文件接口不为导出文件（`export_artifact`）和导入错误报告（`import_error_report`）签发链接。这两类文件只能由发起人凭对应模块的导出或导入权限从业务入口下载，无需文件管理权限。
+
+导入工作簿通过 multipart 直接提交到业务接口。导出文件和错误报告由服务端通过 `createManagedFileFromStream` 登记、上传并发布，来源由服务端确定，不写入 `sys_attachments`。发布失败时只清理确认未发布的对象。删除未成功时保留待处理记录，到期后重试。
 
 ## 运行业务附件示例
 
@@ -213,15 +217,114 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 pnpm --filter api test:integration tests/integration/attachments tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
+## 为业务列表接入 Excel
+
+先选操作。只需补录数据时登记 `import`，只读报表登记 `export`，需要双向处理时登记两者。用户管理是正式模块。项目示例只在隔离的测试宿主运行，表、权限和文案由测试提供。前面的业务附件示例仍是正式功能。
+
+### 1. 声明业务规则
+
+| 开发者提供 | 用户管理                                                                                     | 项目示例                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 定义目录   | `apps/api/src/modules/users/`                                                                | `apps/api/tests/support/excel-projects/`                                                                                                      |
+| 导入列     | 用户名、姓名、邮箱、初始密码、部门必填。手机号、角色编码、状态选填                           | 编码、名称、备注。新增时编码和名称必填                                                                                                        |
+| 权限与匹配 | `system:user:import` 只允许 `error`。用户名和邮箱分别去首尾空白、转小写并校验唯一性          | `example:project:import` 允许 `error`、`skip`、`update`。按去首尾空白的 `code` 匹配，更新还需 `example:project:update`，只改 `name`、`remark` |
+| 字典与关联 | 状态用 `DICT_CODES.USER_STATUS`。部门按 ID 或唯一名称解析，角色按编码解析并校验分配权限      | 无字典。部门和创建人取自服务端当前身份                                                                                                        |
+| 导出       | `system:user:export`。用户名页面列展开为用户名、邮箱，角色取名称，手机号始终脱敏，密码不导出 | `example:project:export`。标准列为编码、名称、备注。`project` 展开为 `code`、`name`，`remark` 单独映射                                        |
+
+在 `import.ts` 实现 `ImportDefinition`。用 `columns(locale)` 声明稳定 `key`、三语 `header`、`required`、`textFormat` 和宽度。唯一列补 `unique.normalize` 和重复提示，敏感列补 `sanitizeValue`。在 `template` 提供说明、示例和当前有权使用的关联值。声明 `dictCode` 后，先匹配有效原始编码，再查三语标签。不同字典项同名时报错。
+
+`preload` 和 `matching.load` 的第二个参数提供原始行 `rows` 和按 `unique.normalize` 去重的 `candidates(key)`。在 `preload` 批量读取设置、关联和冲突数据，再返回逐行校验函数。允许跳过或更新时，另写 `matching.keys` 和 `matching.load`，将授权范围外的命中标成不可操作。更新还要提供 `matching.update` 的权限、字段清单和校验。已有项目可只填编码和备注，空白保留原值。未匹配行仍按新增校验，任何一行失败都不写业务数据。
+
+在 `commit` 的写入事务中调用 `plan.authorize(tx)` 取得最新权限和数据范围，再复核关联。项目示例按稳定 ID 加锁，把原目标和其他唯一键命中的记录一起传给 `plan.verifyMatches(locked)`。`match.unique` 保留规范化后的唯一键，即使该列不可更新也要复核。实际更新核对版本，主动跳过核对原目标，无变化行重新比较已填字段。并发唯一冲突或目标失效时整批回滚并返回 409。
+
+在 `export.ts` 用 `defineExportRequest(filtersSchema, idSchema, pageColumns)` 约束请求。通过 `defineExportDefinition` 提供标准列、字典、`countRows` 和 `iterateBatches`。两者共用列表筛选、`withDataScope` 和已选 ID 条件。按列表排序分批读取，同值按稳定 ID 接续。返回实际主键供框架核对完整性。
+
+### 2. 在启动前登记
+
+`apps/api/src/lib/excel-modules.ts` 的 `productionExcelModules` 只登记正式模块。下面展示测试宿主同时启用两者的写法。删去项目对象的一侧即可单独试另一侧。
+
+```ts
+const users = {
+  import: createImportRoutes(userImportDefinition),
+  export: { endpoint: userExportEndpoint, createDefinition: createUserExportDefinition },
+};
+
+const projects = {
+  import: createImportRoutes(createProjectImportDefinition()),
+  export: projectExport,
+};
+
+const excel = createExcelModules([users, projects]);
+```
+
+测试宿主在 `createAppWithRuntime` 注册中间件前传入 `excel` 和独立的 `permissionCodes`。独立 Worker 用相同模块和权限重新装配 `createBackgroundRuntime`。导入的完整 POST 路径、上传限额、在线文档和导出注册表都来自这份定义。运行测试可核对三种组合、真实事务、任务列表和 RustFS 文件。
+
+正式模块在 `@workspace/shared` 登记权限、共享校验、列映射和启用导出时的业务类型，运行 `pnpm db:seed` 同步权限。API 负责鉴权、数据范围、事务和工作簿。Admin 通过静态生成的 `@workspace/api-client` 获取契约，在三语 `exports` 目录中用业务类型作为名称键。`@workspace/ui` 只提供表格等通用控件。无需改 Excel 引擎、Worker、导出中心或 Plop。
+
+### 3. 接入列表操作
+
+参照 `apps/admin/src/components/system/user-import-dialog.tsx`。在导入权限内渲染 `ImportDialog`，传入模板地址 `templateUrl`、上传函数 `requestImport`、三语说明、`requestReport` 和刷新范围 `invalidateKeys`。上传函数调用 `uploadWorkbook({ path, file, conflictPolicy })`，路径和策略由生成的 API 契约限定。仅新增沿用默认策略。允许更新时按模块传入 `policies`，`canUpdate` 取当前修改权限。弹窗用 multipart 直接提交到业务接口，避免普通写请求的幂等缓存。模板和同步导出使用 `useBinaryDownload`，报告和后台文件使用业务接口签发的短期地址。
+
+参照 `apps/admin/src/routes/_dashboard/system/users.tsx`。从生成的 POST 请求体取得 `UserExportRequest`，从列表查询剔除分页。把两个按钮分别放入 `ServerDataTable.toolbarActions` 和 `selection.actions`，均由导出权限控制。表格用 `getRowId` 保存稳定主键。
+
+```tsx
+const transfer = useBinaryDownload();
+const { page, pageSize, ...filters } = query;
+const exportOptions = {
+  pageColumns: USER_EXPORT_COLUMNS,
+  pending: transfer.pending,
+  onExport: ({ rows, columns }: Pick<UserExportRequest, "rows" | "columns">) =>
+    transfer.download({
+      url: "/api/users/export",
+      exportBody: { filters, rows, columns } satisfies UserExportRequest,
+      fallbackFileName: tSystem("users.exportFileName"),
+      errorPrefix: tSystem("users.exportFailed"),
+    }),
+};
+
+const toolbarActions = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+  </Can>
+);
+const selectedAction = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton
+      {...exportOptions}
+      rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
+    />
+  </Can>
+);
+```
+
+```bash
+pnpm --filter api test:integration tests/integration/excel
+pnpm --filter admin test tests/lib/export-center.test.ts
+pnpm openapi:sync
+pnpm openapi:check
+pnpm check
+```
+
 ## 声明式流式 Excel 导出与同步/异步分流
 
 后端导出引擎（`apps/api/src/modules/excel/`）采用 ExcelJS `WorkbookWriter` 逐行流式输出，避免将大表全量对象常驻内存：
 
 - **声明式列映射与多级表头**：通过 `ExcelColumnDef<TRow>` 声明列宽、对齐、分组多级表头、`dictCode` 字典翻译与脱敏回调（如 `maskPhoneCell`），并自动对 `=` / `+` / `-` / `@` / Tab / CR 开头（含前导空白或控制字符）的内容进行 Excel 公式注入中和。
 - **双向 Dictionary 翻译器**：导出按有效 **Locale** 生成字典标签、文件名、工作表名、表头与布尔文本，时间按有效 **Time Zone** 格式化。导入识别中英日三语表头、字典标签及原始编码。
-- **`GET /api/users/export` 按同步导出上限分流，默认上限为 5,000 行。**
-  - 匹配行数不超过上限时，后端按游标分批查询（`(createdAt, id)` / `(name, id)` Keyset Pagination）并经 `PassThrough` 直接流式响应 `200` `.xlsx` 文件。
-  - 匹配行数超过上限时，先在 PostgreSQL 保存待处理的 **Export Job** 及请求偏好，再返回 `202 Accepted` 和任务信息。Worker 用固定的 **Export Job** ID 投递 BullMQ。
+
+`POST /api/users/export` 接收不含分页的 `filters`、行范围 `rows` 和列范围 `columns`。下面按姓名升序导出所有启用用户，列顺序为部门、用户名、邮箱。
+
+```json
+{
+  "filters": { "status": "active", "sortBy": "name", "sortOrder": "asc" },
+  "rows": { "kind": "filtered" },
+  "columns": { "kind": "visible", "ids": ["deptName", "username"] }
+}
+```
+
+工具栏用 `filtered`，勾选栏用 `selected` 和跨页的 `rows.ids`。翻页和排序保留勾选，改变筛选时清空。已选 ID 必须唯一，最多 5,000 个。筛选结果不受此上限影响。列默认为 `standard`，可见列用 `visible` 和按显示顺序排列的 `columns.ids`。服务端只接受映射内的业务列，展开后保留第一次出现的位置。
+
+`SYNC_EXPORT_MAX_ROWS` 默认为 5,000。阈值内返回 200 和工作簿，超出时先保存请求、语言及时区，再返回 202 和任务信息。同步已选导出发现缺失或多余记录时返回 409。后台任务遇到同一问题时以 `EXPORT_SELECTION_CHANGED` 失败，提示重新选择，不发布文件。
 
 导出记录按页展示。空列表提示中的同步导出上限由 `GET /api/exports` 返回，与 `SYNC_EXPORT_MAX_ROWS` 一致。
 
@@ -231,6 +334,7 @@ pnpm --filter api test:integration tests/integration/attachments tests/integrati
 - **持久投递及重试**。**Export Job** 保存发起请求的 **Locale** 与 **Time Zone**。Worker 重启后可重新检查待投递任务，生成工作簿时按已保存的偏好格式化。BullMQ 重试耗尽后，Worker 将未结算的任务收敛为 `failed`，任务从活跃计数移除。
 - **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人用户状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
 - **文件发布与完成推送**。导出产物先登记为待发布文件，再流式上传至私有桶。文件发布与 **Export Job** 完成在同一个 PostgreSQL 事务内提交，随后通过 SSE 推送 `export.completed`。过期时间由 **System Setting** `sys.export.retentionDays` 决定。「我的导出记录」按发起 **User** 隔离，抽屉通过 `GET /api/exports/{id}/download-url` 获取已完成文件的短期下载地址。
+- **历史文件下载**。完成通知通过 `GET /api/exports/{id}/download` 返回 302 跳转，并设置 `Cache-Control: no-store`。两处入口都要求任务和文件归本人、任务已完成、导出文件已就绪且两者均未过期。每次申请都复核当前模块的导出权限。仅缩小 **Data Scope** 仍可下载原文件。撤权后停止签发，已签发的短期链接可能在到期前仍然有效。模拟登录期间，任务和文件归目标用户，格式沿用操作者的语言和时区。
 
 ## 流式 Excel 批量导入（Zip Bomb 防护与原子校验）
 
@@ -238,8 +342,16 @@ pnpm --filter api test:integration tests/integration/attachments tests/integrati
 
 1. **双工作表标准模板**。`GET /api/users/import/template` 生成包含「用户导入数据」（仅规范列头）与「填写说明」（各列示例、实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。模板与错误报告均采用发起请求的 **Locale**。
 2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，基于 `fflate` 在解压前检查中央目录条目数与总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
-3. **批量预检**。预加载 **Dictionary**、**Department**、**Role** 和重名检查所需数据，在整个批次复用同一 **Department** 与 **Role** 的校验结果。行数据无效时整批拒绝，并将脱敏的 `.xlsx` 错误报告存入私有桶。仅发起人可经 `GET /api/users/import/error-reports/{fileId}/download-url` 下载。
+3. **批量预检**。批量加载 **Dictionary**、**Department**、**Role** 和查重数据。任一行出错，整批不写入。HTTP 422 分别返回失败行数、错误总数和前 200 条明细，按原表行号定位错误。
 4. **事务落库**。单条创建与 Excel 导入共用 **User** 创建模块。它在写入事务内复核 **Department** 和 **Role**，分批写入 `sys_users` 与 `sys_user_roles`，并记录脱敏的 **Audit Log**。Argon2id 密码摘要和手机号加密在事务开始前准备。
+
+用户导入只支持新增。通过 `POST /api/users/import` 直接提交单个 `file`，`conflictPolicy` 可省略或填 `error`。文件最大 10 MiB，整个请求最大 11 MiB。首表第 1 行用字段标识或中英日列名，可调序。辅助列不计入数据，仍受字符限制。最多填写 5,000 条数据，并清理第 10,001 行之后的所有行，包括仅设置了格式的空行。用户名或邮箱重复时整批不写入。成功后弹窗分别显示新增、更新和跳过数量。
+
+### 错误报告
+
+配置私有存储后，完整报告保留 24 小时，独立于导出留存设置。报告列出每个失败行和全部原因，隐藏密码和手机号。只有导入人凭当前 `system:user:import` 权限才能通过 `GET /api/users/import/error-reports/{fileId}/download-url` 申请链接。服务端会核对报告的来源模块。缺少来源的旧报告保留到原定期限，不再签发新链接。
+
+未配置存储或报告上传失败时，`errorReportFileId` 和 `errorReportFileName` 均为 `null`，弹窗保留错误明细并隐藏下载按钮。仅在上传失败时，`errorReportUploadFailed` 为 `true`，弹窗提示报告暂不可用。
 
 ## 过期清理定时任务与 System Config 联动
 
