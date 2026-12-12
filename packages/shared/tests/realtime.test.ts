@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
-
-import { PERMISSION_CATALOG, PERMISSIONS } from "./permissions";
 import {
+  PERMISSION_CATALOG,
+  PERMISSIONS,
   parseRealtimeEnvelope,
   parseRealtimeEvent,
   REALTIME_EVENT_TYPES,
   SESSION_REVOKE_REASONS,
-} from "./realtime";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contracts", () => {
   it("registers monitor directory and child permissions in PERMISSION_CATALOG with valid parent links", () => {

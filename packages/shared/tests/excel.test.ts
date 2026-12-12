@@ -1,6 +1,9 @@
+import {
+  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  validateXlsxFileMeta,
+  XLSX_MIME_TYPE,
+} from "@workspace/shared";
 import { describe, expect, it } from "vitest";
-
-import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, validateXlsxFileMeta, XLSX_MIME_TYPE } from "./excel";
 
 describe("shared Excel I/O metadata validation", () => {
   it("accepts an XLSX media type with whitespace before the parameter separator", () => {

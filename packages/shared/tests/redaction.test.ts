@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   isSensitiveKey,
   isValidPhoneNumber,
@@ -10,7 +8,8 @@ import {
   redactSensitiveData,
   redactSensitiveText,
   SENSITIVE_LOG_FIELDS,
-} from "./redaction";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
   it("recursively redacts nested objects, arrays, and variant key spellings while preserving phoneMasked", () => {

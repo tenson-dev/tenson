@@ -1,6 +1,10 @@
+import {
+  buildTree,
+  collectSubtreeValues,
+  filterTree,
+  isLtreeDescendantOrEqual,
+} from "@workspace/shared";
 import { describe, expect, it } from "vitest";
-
-import { buildTree, collectSubtreeValues, filterTree, isLtreeDescendantOrEqual } from "./tree";
 
 describe("@workspace/shared tree & ltree utilities", () => {
   it("matches exact and descendant ltree paths without false prefix collisions", () => {

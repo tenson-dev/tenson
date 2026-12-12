@@ -1,12 +1,11 @@
-import { describe, expect, it } from "vitest";
-
-import { REDACTED_VALUE } from "./redaction";
 import {
+  REDACTED_VALUE,
   sanitizeSentryEvent,
   sanitizeSentryHeaders,
   sanitizeSentryQueryString,
   sanitizeSentryUrl,
-} from "./sentry-redaction";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 describe("sentry-redaction", () => {
   it("strips credential headers and redacts sensitive substrings in safe headers", () => {

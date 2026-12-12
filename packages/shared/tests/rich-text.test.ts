@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   EMPTY_RICH_TEXT_DOC,
   extractRichTextPlainText,
@@ -7,7 +5,8 @@ import {
   type RichTextDoc,
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
-} from "./rich-text";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 describe("Spec 04-04 — Shared Tiptap JSON AST validator & plain-text extractor", () => {
   it("preserves allowed headings, lists, marks, normalized links, code blocks, and clamped table spans while stripping unknown attrs", () => {
