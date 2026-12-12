@@ -21,7 +21,7 @@ status: new
 - 内置处理器
   - `cleanup-expired-auth-records`（清理过期认证记录）分批清理 PostgreSQL 中过期的 **Session** 和密码重置凭证。种子默认启用，每日 02:00 UTC 执行。支持 `batchSize`（默认 1000）、`maxDeletePerTable` 和 `dryRun`。有效模拟会话引用的原会话会延后清理，结果和超时进度记录在 **Job Log**。
   - `system.health-check`（系统健康巡检）：校验 PostgreSQL 与 Redis 连通性并输出摘要。
-  - `cleanup-expired-exports`（清理过期导出与临时文件）：优先按显式 `retentionDays` 参数，其次按 **System Setting** `sys.export.retentionDays`扫描并清理对象存储中已过期的 **Export Job** 产物、导入错误报告与超期未确认上传文件，支持 `dryRun: true` 试运行。
+  - `cleanup-expired-exports` 清理过期导出产物、导入错误报告、超期未确认上传和[到期且无引用的普通附件](/docs/storage-and-excel-io)。`retentionDays` 可覆盖 `sys.export.retentionDays`，不改变附件期限。`dryRun: true` 只预演。
   - `cleanup-expired-logs`（清理过期日志）按[日志留存策略](/docs/audit-and-crypto#日志留存自动清理)清理过期的 **Audit Log**、**Login Log** 和终态 **Job Log**。内置任务默认启用，每日 04:00 UTC 执行。
 - 创建、更新或恢复 **Scheduled Job** 时，后端同时校验 `handlerKey` 是否在白名单内、Cron 表达式是否符合 5/6 段标准格式（统一按 `UTC` 解析计算触发时间），以及 `payload` 是否满足对应处理器的 Zod v4 Schema；任意不合法输入直接返回 `400`。
 

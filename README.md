@@ -111,6 +111,8 @@ pnpm dev
 
 `pnpm infra:up` 在本地 RustFS 创建私有桶，按 `APP_URL` 的来源写入预签名 `PUT` 所需的跨域规则。浏览器和 API 都要能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
 
+登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
+
 > [!TIP]
 > 如需单独启动文档站，运行 `pnpm dev:web`；如需一次性启动全部应用（Admin + API + Web），运行 `pnpm dev:all`。
 

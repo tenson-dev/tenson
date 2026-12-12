@@ -1,6 +1,6 @@
 ---
 title: Object storage and Excel
-description: Private S3 storage, controlled downloads, streaming Excel transfers and retention.
+description: Connect attachment fields to records, control access, verify private uploads and cleanup, and stream Excel transfers.
 icon: HardDrive
 status: new
 ---
@@ -13,7 +13,136 @@ AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S
 2. The browser uploads directly. Server streams use `createManagedFileFromStream`, which removes orphaned objects after failed `HeadObject` or metadata writes.
 3. `POST /api/files/{id}/confirm` checks existence and byte count, sets `ready` and records an Audit Log. A temporary attachment expires 24 hours after upload authorization. Confirmation and retries preserve that deadline and fail once it passes.
 
-`GET /api/files/{id}/download-url` requires `system:file:download`. Only the uploader can download a temporary attachment. Unconfirmed, expired and cleaned files cannot receive new links. Existing permanent attachments and avatars retain their Data Scope rules. Only the creator can download exports and import reports. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+`GET /api/files/{id}/download-url` requires `system:file:download`. A linked attachment requires a readable record. Only the uploader can download a temporary attachment. Unconfirmed, expired and cleaned files cannot receive new links. Existing permanent attachments and avatars retain their Data Scope rules. Only the creator can download exports and import reports. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+
+## Run the attachment example
+
+A confirmed upload is temporary. Saving the record links the file to a field and clears the temporary deadline. To try this locally, follow [Getting started](/en-US/docs/getting-started) for Node.js, pnpm and Docker. Run these commands from the root of a fresh checkout to start PostgreSQL, Redis, a private RustFS bucket, the API and the admin app.
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+Sign in at `APP_URL`, which defaults to `http://localhost:3000`. Both the browser and API need access to `S3_ENDPOINT`. The local `rustfs-init` service configures CORS for the origin of `APP_URL`. If the address changes, rerun `pnpm infra:up` to update the rules and keep existing objects.
+
+1. From `/components`, open **Record attachments example** (`/examples/attachments`). The example has no separate menu item. Choose **New record** and enter an unused number such as `HT-2026-0186`. Numbers are case-sensitive and allow 1–64 ASCII letters, digits, underscores or hyphens after trimming.
+2. Create `A.txt`, `B.txt` and `C.txt` with distinct contents. Select A under **Main document** and B under **Supporting documents**. Choose **Start upload** for each. In the browser network panel, check the preflight, direct `PUT` to RustFS and API confirmation. Save when both show **Uploaded**. Refresh, open the record by number and check the fields, sizes and downloaded bytes. Add another supporting document to check ordering.
+3. In **System administration → File management** (`/system/files`), search by record number and filter by TXT, Linked and upload date. Expect one row per file. Open **Details** for A and check the Department, number and field. Escape should return focus to the same button and preserve the table width, scroll position, page and filters. Reopen the sheet and follow the link back to the record.
+4. Edit the record, remove B and choose **Undo**. Remove B again, upload C, wait for **Uploaded** and cancel. After refreshing, A and B should still download. Return to File management, clear the search and all filters, and look up C by name. It should be **Unlinked**. Upload a revision again and save. Only the supporting documents should change. Check the before and after file IDs in `/logs/audit`. Canceling an edit leaves no unlink event.
+5. Delete the record. Files losing their last link enter **Pending cleanup** and stop receiving new download URLs immediately. C keeps its original deadline. Follow the cleanup steps below to check the objects and Job Logs.
+
+### Grant record and file permissions separately
+
+Give two ordinary Users in different Departments the Permissions below, each with a Data Scope limited to their own Department. Have one User create a record. Searching for its number as the other User should exclude its private files from results and totals. File details, the original record and downloads must also be inaccessible.
+
+| Operation                     | API checks                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Request and confirm an upload | `system:file:upload`. A Department is required to request an upload. The uploader or Super Admin can confirm.                                                                                                                                                                                                                          |
+| Create, edit or delete        | `example:attachment:create`, `example:attachment:update` or `example:attachment:delete`, respectively, plus the applicable Data Scope.                                                                                                                                                                                                 |
+| Read the record               | `example:attachment:read` and record Data Scope. Reading fields does not require file list access. The UI offers edit and delete from the record details.                                                                                                                                                                              |
+| List files and view details   | `GET /api/files` and `GET /api/files/{id}` require `system:file:list`. A linked file needs at least one readable record. Searches by number, totals, references and counts use only visible data. Only the uploader and Super Admin see unlinked files and files pending cleanup. File management offers details only for these files. |
+| Download a saved attachment   | `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/download-url` requires `system:file:download`, a readable record and an actual link to the named field. The generic download route also requires a readable reference.                                                                                                       |
+
+Either read or create access opens the example. Opening a record by number requires read access. List access alone cannot expose hidden links as unlinked files. Revoking download access leaves metadata visible to record readers. After losing read access, even the uploader cannot request new URLs by ID for files linked only to that record. Previously issued URLs keep their original expiration. Date filters convert days in the current Time Zone to UTC, with inclusive `startAt` at midnight and exclusive `endBefore` at the next midnight.
+
+## Add attachments to a business module
+
+### 1. Define fields and visible records
+
+See `ATTACHMENT_EXAMPLE_FIELDS` in `packages/shared/src/schemas/attachment-example.ts`. Both clients and the API use `maxFiles`, `maxSizeBytes` and `allowedExtensions`. Fields can only narrow the global 20 MiB limit and extension/MIME rules.
+
+| Field                              | Count | Per file | Extensions                                                |
+| ---------------------------------- | ----- | -------- | --------------------------------------------------------- |
+| Main document `body`               | 0–1   | 5 MiB    | PDF, DOCX, TXT                                            |
+| Supporting documents `supplements` | 0–5   | 10 MiB   | PDF, DOCX, XLSX, XLS, PNG, JPG, JPEG, WEBP, GIF, TXT, CSV |
+
+Use `apps/api/src/modules/attachment-examples/definition.ts` as a template. Declare a stable `entityType`, `fields`, four record Permissions and a static `detailPath`. Check the action through `runtime.protect` and scope record queries through `inScope`, which calls `withDataScope`.
+
+- In `visibleRecords(db, actor)`, check read Permission and Data Scope before projecting the string primary key `entityId` and `recordNo`. Return the localized `entityName` and `fieldNames` with the original number from `summary(recordNo, locale)`.
+- Add the definition to `entities` in `apps/api/src/modules/attachments/references.ts`. File queries and downloads share `visibleAttachmentReferences`. Details use `attachmentReferenceSummary` to label visible records. Keep `detailPath` separate from `search={{ recordNo }}` to preserve strings such as `1e3`.
+
+### 2. Save links in the record transaction
+
+See `attachment-examples/route.ts`, `schema.ts` and `service.ts`. The browser submits record inputs and the final ordered file IDs for each field. Replace these sample IDs with IDs from upload confirmation. Duplicates within a field are invalid.
+
+| Request                                        | Body and result                                                                                                                                                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/attachment-examples`                | `{"recordNo":"HT-2026-0186","body":[11],"supplements":[12,13]}`. The main document is optional. Supporting documents are required as an array, which can be `[]`.                                           |
+| `PATCH /api/attachment-examples/HT-2026-0186`  | `{"supplements":[13,14]}` leaves the main document intact, removes 12 and keeps 13 followed by the new file 14. Send `{"supplements":[]}` to clear the field.                                               |
+| `GET /api/attachment-examples/HT-2026-0186`    | Select readable records first. Pass their keys to `readAttachments(db, entity, entityIds)` and group by record and field in returned order. Each file has `id`, `originalName`, `mimeType` and `sizeBytes`. |
+| `DELETE /api/attachment-examples/HT-2026-0186` | No body. Delete the record and detach every field.                                                                                                                                                          |
+
+Resolve the target on the server, then call `await syncAttachments(tx, attachmentExample, String(record.id), fields, actor)` in the same `db.transaction`. The primary key identifies the record. The number is for lookup.
+
+- On create, check the User's Department with `isDeptInDataScope` and insert the record to get its key. On update, lock the scoped record with `FOR UPDATE` and sync only submitted fields. On deletion, use a scoped `DELETE … RETURNING` to get the key and pass `[]` for every registered field.
+- A new link requires a confirmed, unexpired, unreferenced temporary attachment uploaded by the current User. Other editors can retain existing links in the same field. Any rejected file rolls back both the record and links. After commit, pass the previous values returned by the sync and the submitted values to `recordAuditDiff`.
+- Register the route contracts and factory in `apps/api/src/app-routes.ts`. Run `pnpm db:seed` after adding Permissions and `pnpm openapi:sync` after changing the API contract. Use the generated client in the admin app.
+
+Check read and download permissions on the record download route. Pass the server-defined entity, record number and field so that a readable link elsewhere cannot authorize the wrong field.
+
+```ts
+const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, actor, {
+  expectedBizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  attachment: { entityType: attachmentExample.entityType, recordNo, field },
+});
+```
+
+### 3. Bind the form and read-only details
+
+See `RecordDialog` in `apps/admin/src/components/attachment-example.tsx`. Call `useAttachmentField` once per field. When editing, pass the saved files and the record- and field-specific `downloadFor` callback. Omit `saved` on creation.
+
+```tsx
+const body = useAttachmentField({
+  ...ATTACHMENT_EXAMPLE_FIELDS.body,
+  saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
+});
+
+return <AttachmentField field={body} disabled={submitting} />;
+```
+
+Await each field's `prepare()` before submitting. It starts queued uploads and waits for completion. If any field returns `null`, stop and retry or remove failed files. Send only `changed` fields on update. Pending removals free slots. Remove a new selection before undoing a removal at capacity. Unmount the form on cancellation and reload the record when reopening it.
+
+Use `AttachmentList` with `label`, `files` and `requestDownload` for read-only details. Request short-lived URLs on click. The form, list and sheet share `FileTypeIcon`. It reads the final extension case-insensitively. The default `variant` is `inset`. Use `stacked` to put the label below the icon. This choice has no effect on validation.
+
+```tsx
+import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+
+<FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
+```
+
+### 4. Verify detachment and cleanup
+
+`sys_files` tracks object status. `sys_attachments` stores the record key, field and order. Saving clears the temporary deadline. Removing the last link sets `expires_at` to the removal time in the transaction. A reference on another record, even one hidden from the current User, keeps the file available to that record's authorized readers.
+
+Inspect metadata only in the isolated local database. Substitute the `id` values returned by confirmation. Its `expiresAt` is the temporary storage deadline. The presign response uses `expiresAt` for the upload URL deadline.
+
+```sql
+SELECT id, original_name, status, expires_at, object_key
+FROM sys_files
+WHERE id IN (11, 12, 13, 14)
+ORDER BY id;
+```
+
+As a User with permission to manage jobs, find `cleanup-expired-exports` at `/monitor/jobs` and choose **Run now**. Check the files that lost their last link, then run again after C expires. Inspect scanned, skipped, successful and failed counts at `/monitor/job-logs`. A cleaned file disappears from the list, has `sys_files.status` set to `cleaned` and is absent under its `object_key` in the RustFS console. A rejected download alone cannot prove deletion.
+
+Keep the admin app running and use a second terminal. `file-attachments.spec.ts` also links a temporary file to another record first. It checks that the failed save preserves the originals and that uploading again allows the edit to succeed. Set `E2E_BASE_URL`, `E2E_ADMIN_USERNAME` and `E2E_ADMIN_PASSWORD` if using a custom URL or seeded User. The last command reruns bucket initialization for the current Compose project. Run it only when the test target uses that isolated bucket.
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e e2e/file-attachments.spec.ts
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
+
+These Testcontainers tests cover revocation, shared references across Departments, transaction rollback, expiration boundaries, cleanup retries and Job Logs without a 24-hour wait.
+
+```bash
+pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storage.integration.test.ts src/exports-cleanup.integration.test.ts
+```
 
 ## Streaming Excel exports
 
@@ -38,6 +167,6 @@ After upload, publication and job completion commit together. SSE sends `export.
 
 ## Retention
 
-`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and unlinked temporary attachments. Existing permanent attachments remain intact.
+`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and temporary attachments, including files that lost their final link. It rechecks expiration and all references under lock before deletion. Existing permanent attachments remain intact.
 
 The job marks a file as `cleaned` only after the store confirms deletion or absence. Failed items remain eligible for retry. The associated Export Job becomes `expired` after successful cleanup. Job Logs report scanned, skipped, cleaned and failed counts. `{"dryRun":true}` previews counts without changing files.
