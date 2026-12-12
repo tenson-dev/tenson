@@ -59,6 +59,29 @@ afterEach(() => {
 });
 
 describe("Module Scaffolder programmatic interface", () => {
+  it("preserves enum values containing colons and applies field modifiers in order", () => {
+    const { context } = planModuleScaffold(
+      {
+        name: "alertRules",
+        label: "告警规则",
+        labelEn: "Alert rule",
+        labelJa: "アラートルール",
+        group: "monitor",
+        fields:
+          "state:enum(sync:all, queued|sync:all):required, note:text:search:sort, enabled:bool:required:optional",
+      },
+      { targetRoot: REPO_ROOT },
+    );
+
+    expect(context.tableName).toBe("sys_alert_rules");
+    expect(context.fields).toMatchObject([
+      { name: "state", enumValues: ["sync:all", "queued"], defaultValue: "sync:all" },
+      { name: "note", searchable: true, sortable: true },
+      { name: "enabled", required: false, defaultValue: false },
+    ]);
+    expect(context.filterableFieldNames).toEqual(["state", "enabled"]);
+  });
+
   it("generates a full Data-Scope module in-process, wires integration files idempotently, and emits zero forbidden UI elements", () => {
     const tmpRoot = createTempRepoFixture();
     const formatSpy = vi.fn();

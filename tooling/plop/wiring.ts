@@ -2,15 +2,18 @@ import type { Locale } from "@workspace/shared/i18n";
 import ts from "typescript";
 
 import { buildModuleLabels, type LocalizedLabels } from "./localization";
+import type { ModuleNaming } from "./naming";
 import { parseTsSource, unwrapExpression } from "./typescript-ast";
 
-export interface WiringContext {
-  readonly kebabSingular: string;
-  readonly kebabPlural: string;
-  readonly camelSingular: string;
-  readonly camelPlural: string;
-  readonly pascalSingular: string;
-  readonly pascalPlural: string;
+export interface WiringContext extends Pick<
+  ModuleNaming,
+  | "kebabSingular"
+  | "kebabPlural"
+  | "camelSingular"
+  | "camelPlural"
+  | "pascalSingular"
+  | "pascalPlural"
+> {
   readonly labels: LocalizedLabels;
   readonly group: string;
   readonly groupLabels: LocalizedLabels;

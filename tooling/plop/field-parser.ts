@@ -31,19 +31,13 @@ export const SYSTEM_COLUMN_NAMES: ReadonlySet<string> = new Set([
   "updatedAt",
 ]);
 
-export interface FieldDescriptorInput {
-  readonly name: string;
-  readonly columnName?: string;
-  readonly label?: string;
-  readonly kind: FieldKind;
-  readonly pgType: FieldDescriptor["pgType"];
-  readonly required: boolean;
-  readonly unique?: boolean;
-  readonly enumValues?: readonly string[];
-  readonly searchable?: boolean;
-  readonly filterable?: boolean;
-  readonly sortable?: boolean;
-}
+export type FieldDescriptorInput = Pick<FieldDescriptor, "name" | "kind" | "pgType" | "required"> &
+  Partial<
+    Pick<
+      FieldDescriptor,
+      "columnName" | "label" | "unique" | "enumValues" | "searchable" | "filterable" | "sortable"
+    >
+  >;
 
 /**
  * Normalizes a field specification (from either `--fields` DSL or Drizzle AST extraction)
@@ -78,64 +72,25 @@ export function buildFieldDescriptor(input: FieldDescriptorInput): FieldDescript
 
 const VALID_FIELD_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
-function splitTopLevelCommas(input: string): string[] {
+// 枚举中的逗号分隔候选值，冒号可以是值的一部分。只有括号外的分隔符属于字段语法。
+function splitOutsideParentheses(input: string, separator: "," | ":"): string[] {
   const parts: string[] = [];
-  let current = "";
   let depth = 0;
-
-  for (const ch of input) {
-    if (ch === "(") {
-      depth += 1;
-      current += ch;
-    } else if (ch === ")") {
-      depth = Math.max(0, depth - 1);
-      current += ch;
-    } else if (ch === "," && depth === 0) {
-      if (current.trim().length > 0) {
-        parts.push(current.trim());
-      }
-      current = "";
-    } else {
-      current += ch;
+  let start = 0;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === separator && depth === 0) {
+      parts.push(input.slice(start, i).trim());
+      start = i + 1;
     }
   }
-
-  if (current.trim().length > 0) {
-    parts.push(current.trim());
-  }
-
-  return parts;
+  parts.push(input.slice(start).trim());
+  return parts.filter(Boolean);
 }
 
-function splitFieldTokens(segment: string): string[] {
-  const tokens: string[] = [];
-  let current = "";
-  let depth = 0;
-
-  for (const ch of segment) {
-    if (ch === "(") {
-      depth += 1;
-      current += ch;
-    } else if (ch === ")") {
-      depth = Math.max(0, depth - 1);
-      current += ch;
-    } else if (ch === ":" && depth === 0) {
-      tokens.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-
-  tokens.push(current.trim());
-  return tokens.filter((token) => token.length > 0);
-}
-
-function parseTypeSpec(rawType: string): {
-  kind: FieldKind;
-  pgType: FieldDescriptor["pgType"];
-  enumValues: string[];
-} {
+function parseTypeSpec(rawType: string): Pick<FieldDescriptor, "kind" | "pgType" | "enumValues"> {
   const trimmed = rawType.trim();
   const lower = trimmed.toLowerCase();
 
@@ -177,19 +132,14 @@ function parseTypeSpec(rawType: string): {
 }
 
 export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
-  const effectiveDsl = dsl && dsl.trim().length > 0 ? dsl.trim() : DEFAULT_FIELDS_DSL;
-  const segments = splitTopLevelCommas(effectiveDsl);
+  const segments = splitOutsideParentheses(dsl?.trim() || DEFAULT_FIELDS_DSL, ",");
   if (segments.length === 0) {
     throw new Error("At least one field is required");
   }
 
   const seenNames = new Set<string>();
-  const fields: FieldDescriptor[] = [];
-
-  for (const segment of segments) {
-    const tokens = splitFieldTokens(segment);
-    const rawName = tokens[0];
-    const rawType = tokens[1];
+  return segments.map((segment) => {
+    const [rawName, rawType, ...modifiers] = splitOutsideParentheses(segment, ":");
 
     if (!rawName || !rawType) {
       throw new Error(
@@ -212,15 +162,13 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
     }
     seenNames.add(name);
 
-    const { kind, pgType, enumValues } = parseTypeSpec(rawType);
-    const modifiers = tokens.slice(2);
-
-    let required = kind === "boolean";
-    let unique = false;
-    let searchable = kind === "string";
-    let filterable = kind === "enum" || kind === "boolean";
-    let sortable = kind === "string" || kind === "number" || kind === "datetime";
-    let label = name;
+    const fieldType = parseTypeSpec(rawType);
+    let required = fieldType.kind === "boolean";
+    let unique: boolean | undefined;
+    let searchable: boolean | undefined;
+    let filterable: boolean | undefined;
+    let sortable: boolean | undefined;
+    let label: string | undefined;
 
     for (const modifier of modifiers) {
       const lowerMod = modifier.toLowerCase();
@@ -246,21 +194,15 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
       }
     }
 
-    fields.push(
-      buildFieldDescriptor({
-        name,
-        label,
-        kind,
-        pgType,
-        required,
-        unique,
-        enumValues,
-        searchable,
-        filterable,
-        sortable,
-      }),
-    );
-  }
-
-  return fields;
+    return buildFieldDescriptor({
+      name,
+      ...fieldType,
+      label,
+      required,
+      unique,
+      searchable,
+      filterable,
+      sortable,
+    });
+  });
 }

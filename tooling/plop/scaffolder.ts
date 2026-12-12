@@ -290,10 +290,9 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
   ];
   const defaultSortBy = hasUpdatedAt ? "updatedAt" : hasCreatedAt ? "createdAt" : "id";
 
-  const tablePrefix =
-    group === "system" || group === "log" || group === "monitor" ? "sys" : toCamelCase(group);
-  const tableSnakePrefix =
-    group === "system" || group === "log" || group === "monitor" ? "sys" : toSnakeCase(group);
+  const useSystemPrefix = group === "system" || group === "log" || group === "monitor";
+  const tablePrefix = useSystemPrefix ? "sys" : toCamelCase(group);
+  const tableSnakePrefix = useSystemPrefix ? "sys" : toSnakeCase(group);
 
   const tableExport = parsedTable ? parsedTable.exportName : `${tablePrefix}${naming.pascalPlural}`;
   const tableName = parsedTable

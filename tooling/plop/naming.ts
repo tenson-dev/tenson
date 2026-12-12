@@ -1,16 +1,4 @@
-export interface ModuleNaming {
-  readonly rawName: string;
-  readonly kebabSingular: string;
-  readonly kebabPlural: string;
-  readonly camelSingular: string;
-  readonly camelPlural: string;
-  readonly pascalSingular: string;
-  readonly pascalPlural: string;
-  readonly snakeSingular: string;
-  readonly snakePlural: string;
-  readonly upperSnakeSingular: string;
-  readonly upperSnakePlural: string;
-}
+export type ModuleNaming = ReturnType<typeof buildModuleNaming>;
 
 const INVARIANT_SINGULAR_SUFFIXES = ["ss", "us", "is"] as const;
 
@@ -29,16 +17,20 @@ export function splitIdentifierWords(raw: string): string[] {
   return normalized.split(/\s+/).map((word) => word.toLowerCase());
 }
 
+function capitalize(word: string) {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function joinCamel(words: readonly string[]) {
+  return words.map((word, index) => (index === 0 ? word : capitalize(word))).join("");
+}
+
 export function toCamelCase(raw: string): string {
-  const words = splitIdentifierWords(raw);
-  return words
-    .map((word, index) => (index === 0 ? word : `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}`))
-    .join("");
+  return joinCamel(splitIdentifierWords(raw));
 }
 
 export function toPascalCase(raw: string): string {
-  const words = splitIdentifierWords(raw);
-  return words.map((word) => `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}`).join("");
+  return capitalize(toCamelCase(raw));
 }
 
 export function toKebabCase(raw: string): string {
@@ -50,9 +42,7 @@ export function toSnakeCase(raw: string): string {
 }
 
 export function toUpperSnakeCase(raw: string): string {
-  return splitIdentifierWords(raw)
-    .map((word) => word.toUpperCase())
-    .join("_");
+  return toSnakeCase(raw).toUpperCase();
 }
 
 export function singularizeWord(word: string): string {
@@ -115,7 +105,7 @@ export function pluralizeWord(word: string): string {
   return `${lower}s`;
 }
 
-export function buildModuleNaming(rawName: string): ModuleNaming {
+export function buildModuleNaming(rawName: string) {
   const words = splitIdentifierWords(rawName);
   const lastWord = words[words.length - 1];
   if (!lastWord) {
@@ -128,24 +118,22 @@ export function buildModuleNaming(rawName: string): ModuleNaming {
   const singularWords = [...words.slice(0, -1), singularLast];
   const pluralWords = [...words.slice(0, -1), pluralLast];
 
-  const joinCamel = (parts: string[]) =>
-    parts
-      .map((part, idx) => (idx === 0 ? part : `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`))
-      .join("");
-  const joinPascal = (parts: string[]) =>
-    parts.map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`).join("");
+  const camelSingular = joinCamel(singularWords);
+  const camelPlural = joinCamel(pluralWords);
+  const snakeSingular = singularWords.join("_");
+  const snakePlural = pluralWords.join("_");
 
   return {
     rawName,
     kebabSingular: singularWords.join("-"),
     kebabPlural: pluralWords.join("-"),
-    camelSingular: joinCamel(singularWords),
-    camelPlural: joinCamel(pluralWords),
-    pascalSingular: joinPascal(singularWords),
-    pascalPlural: joinPascal(pluralWords),
-    snakeSingular: singularWords.join("_"),
-    snakePlural: pluralWords.join("_"),
-    upperSnakeSingular: singularWords.map((w) => w.toUpperCase()).join("_"),
-    upperSnakePlural: pluralWords.map((w) => w.toUpperCase()).join("_"),
-  };
+    camelSingular,
+    camelPlural,
+    pascalSingular: capitalize(camelSingular),
+    pascalPlural: capitalize(camelPlural),
+    snakeSingular,
+    snakePlural,
+    upperSnakeSingular: snakeSingular.toUpperCase(),
+    upperSnakePlural: snakePlural.toUpperCase(),
+  } as const;
 }
