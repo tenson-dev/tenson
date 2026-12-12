@@ -25,7 +25,15 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
-    check:
-      run: pnpm check
+    format-check:
+      run: pnpm format:check
+    lint-all:
+      run: pnpm lint
     openapi-check:
       run: pnpm openapi:check
+    typecheck:
+      run: pnpm typecheck
+    architecture:
+      run: pnpm --filter . --filter "./apps/*" exec vitest run tests/architecture
+    i18n-check:
+      run: pnpm i18n:check
