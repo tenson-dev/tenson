@@ -96,7 +96,7 @@ pnpm dev:web
 
 ## 4. 验证环境健康状态
 
-启动后可通过以下命令验证健康检查与全工作区工程门禁：
+启动后检查 API、代码质量、测试和 OpenAPI 契约。`pnpm test` 包含真实容器测试，需要 Docker。只运行普通组可用 `pnpm test:unit`，无需先构建应用。其他入口见 [API 契约、术语与门禁](/docs/api-and-conventions)。
 
 ```bash
 curl -s http://localhost:3001/api/health

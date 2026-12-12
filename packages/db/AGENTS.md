@@ -14,8 +14,14 @@
 - **偏好与译文**：`sys_users.locale` 与 `sys_users.timezone` 保持可空，`null` 表示未固定对应的账户偏好。动态 **Entity Translation** 统一存储在 `sys_translations`，实体类型、实体 ID 与 **Locale** 组成唯一键，主表保留 `zh-CN` 原文。实体和译文由 API 领域事务共同写入、删除。
 - **模糊查询安全**：对外导出的 `escapeLikePattern` / `toContainsLikePattern`（`src/like.ts`）须同时转义 `\`、`%`、`_`。
 
+## 测试归属
+
+- `tests/unit` 验证独立计算规则，`pnpm --filter @workspace/db test:unit` 无需 Docker。
+- `tests/integration` 验证真实 PostgreSQL、Redis 和迁移行为，运行 `pnpm --filter @workspace/db test:integration` 需要 Docker。
+- 跨包迁移测试通过 `@workspace/db/testing` 使用 `tests/support` 中的辅助能力，生产入口不导出测试代码。
+
 ## 完成标准
 
-- `./node_modules/.bin/oxlint --type-aware packages/db/src` 零警告零错误，且 `./node_modules/.bin/tsc -p packages/db/tsconfig.json --noEmit` 通过。
+- `./node_modules/.bin/oxlint --type-aware packages/db/src packages/db/tests` 零警告零错误，且 `./node_modules/.bin/tsc -p packages/db/tsconfig.json --noEmit` 通过。
 - 若修改了 `src/schema/*`，已通过 `pnpm db:generate` 生成对应迁移文件并验证可重复执行。
-- `packages/db` 单元测试与数据库集成测试全部通过。
+- `pnpm --filter @workspace/db test` 运行两组测试并全部通过。

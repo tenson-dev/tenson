@@ -9,7 +9,7 @@
       "production": "./dist/index.js",
       "default": "./src/index.ts"
     },
-    "./testing": "./src/testing.ts",
+    "./testing": "./tests/support/migrations.ts",
     "./schema": {
       "types": "./src/schema/index.ts",
       "production": "./dist/schema/index.js",
@@ -25,6 +25,8 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/migrate-cli.ts",
     "db:migrate:prod": "node --conditions=production --enable-source-maps dist/migrate-cli.js"

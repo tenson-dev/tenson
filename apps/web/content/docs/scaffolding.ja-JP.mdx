@@ -75,4 +75,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-CI では `pnpm test:scaffold-e2e` でサンプルを生成し、`openapi:sync`、`i18n:check`、`oxlint --type-aware`、`typecheck` を実行します。
+生成規則を検証するには `pnpm --filter @workspace/plop test` を使います。`pnpm test:scaffold-e2e` は作業ツリーを一時的に変更するため、単独で実行してください。注文とファイルの 2 モジュールを生成し、ルートを再生成して OpenAPI を同期します。再生成時の重複、データ範囲、翻訳、Lint、型を確認し、Shared、Admin、リポジトリのアーキテクチャテストを実行します。終了後に作業ツリーを復元します。

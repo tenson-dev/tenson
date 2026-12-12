@@ -54,6 +54,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "@workspace/tsconfig": "workspace:*",
     "esbuild": "catalog:",
     "typescript": "catalog:",

@@ -35,8 +35,14 @@
 
 - **留存 System Setting** 的留存范围、默认值和读取策略由 `@workspace/shared/settings` 的 `retention` 分组定义。日志清理使用 `SettingsReader.resolve` 直查 PostgreSQL 识别非法覆盖值，**Export Job** 复用带代际守卫的 Redis 读取。清理任务显式提供的留存天数优先于系统设置，日志保留天数为 0 时永久保留。
 
+## 测试归属与运行条件
+
+- 测试按行为放在包内 `tests`。独立规则归 `unit`，生产源码与进程入口约束归 `architecture`，真实应用请求和存储交互归 `integration`。同一业务的多个主题集中在模块目录，文件名只描述行为。
+- `pnpm --filter api test:unit` 同时运行普通测试和架构约束，无需 Docker。`pnpm --filter api test:integration` 单独运行集成测试。只有集成项目初始化 PostgreSQL 和 Redis，使用真实对象存储的场景按需启动 RustFS。
+- 容器、测试数据、内存存储和子进程入口归 `support`，不得从生产代码导入或导出测试实现。浏览器测试使用 `pnpm --filter api dev:e2e` 启动 `tests/support/start-e2e-api.ts`，配合 `pnpm --filter admin dev` 提供同源服务。
+
 ## 完成标准
 
 - 仅 `src/modules/sessions/` 的生产代码访问两张认证表的 `token_hash`。所有 `ilike(` 均经 `toContainsLikePattern` 转义。
-- `./node_modules/.bin/oxlint --type-aware apps/api/src` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit` 通过。
-- 受影响的 `src/*.integration.test.ts` 通过；若改动了路由路径或 Zod OpenAPI schema，`pnpm openapi:check` 零漂移。
+- `./node_modules/.bin/oxlint --type-aware apps/api/src apps/api/tests` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit` 通过。
+- `pnpm --filter api test` 同时运行普通、架构和集成测试。若改动了路由路径或 Zod OpenAPI schema，`pnpm openapi:check` 零漂移。

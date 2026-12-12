@@ -1,11 +1,4 @@
 {
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "types": ["node"],
-    "skipLibCheck": true,
-    "strict": true
-  },
-  "include": ["playwright.config.ts", "e2e/**/*.ts"]
+  "extends": "./tooling/tsconfig/node.json",
+  "include": ["vitest.config.ts", "tests/**/*.ts", "tooling/tests/**/*.ts"]
 }
