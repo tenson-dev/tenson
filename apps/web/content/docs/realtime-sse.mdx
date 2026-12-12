@@ -5,12 +5,12 @@ icon: Radio
 status: updated
 ---
 
-本页说明 TanStack Admin 基于 Redis Pub/Sub 构建的多副本 **SSE（Server-Sent Events）实时推送总线**，支撑在线会话强制下线即时感知、公告发布实时提醒与异步导出完成推送。
+本页说明 TanStack Admin 基于 Redis Pub/Sub 构建的多副本 **SSE（Server-Sent Events）实时推送总线**，支撑在线会话强制下线即时感知、公告发布和撤回提醒与异步导出完成推送。
 
 ## 多副本拓扑与无缓冲传输
 
 ```text
-API Replica A (业务触发：禁用 User / 强退 Session / 发布 Notice / 完成 Export Job)
+API Replica A (业务触发：禁用 User / 强退 Session / 发布或撤回 Notice / 完成 Export Job)
   └── Redis PUBLISH ──► rt:events:broadcast
                     ──► rt:events:user:{userId}
                     ──► rt:events:session:{sessionId}
@@ -33,9 +33,14 @@ API Replica B (RealtimeEventHub)
 | ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `connected`         | 当前 SSE 连接      | 建立流后立即下发握手帧（含 `sessionId`、`userId` 与服务端时间），验证实时通道可用                                                                            |
 | `session.revoked`   | `user` / `session` | 由 `sessions/service.ts` 统一扇出，覆盖单会话强退、全会话强退、禁用用户、删除用户（事务提交后延迟广播）及操作人 **Impersonation** 联动终止；前端弹窗强制下线 |
-| `notice.published`  | `broadcast`        | `notices/service.ts` 发布公告成功后全员广播；前端 `RealtimeProvider` 统一刷新 `INVALIDATE_SCOPES.notices` 并弹出 Toast，顶栏通知铃铛与工作台未读数同步更新   |
-| `notice.revoked`    | `broadcast`        | 刷新工作台和顶栏的公告列表与未读数，关闭被撤回公告的详情。                                                                                                   |
+| `notice.published`  | `broadcast`        | 首次发布和重新发布均提醒在线读者，刷新工作台与铃铛，关闭同一公告的旧版详情。                                                                                 |
+| `notice.revoked`    | `broadcast`        | 关闭被撤回轮次的详情，清除该轮正文缓存，刷新工作台与铃铛。                                                                                                   |
 | `export.completed`  | `user`             | 异步导出完成后下发通知（携带 `jobId`、`fileName` 与受控下载路径 `/api/exports/{id}/download`），前端弹出带一键下载操作的成功提示                             |
 
 - **强制下线弹窗防误跳**：当浏览器收到 `session.revoked` 时，`RealtimeProvider` 仅调用 `queryClient.cancelQueries()` 取消在途请求而不立即清空缓存观察者，避免 `AuthzProvider` 因后台 401 重定向提前卸载「当前会话已下线」不可关闭弹窗，确保用户清晰获知下线原因后点击「前往登录页」。
-- **收件箱统一阅读体验**：顶栏 `HeaderNoticeBell` 抽屉与工作台 `NoticeInboxCard` 共享 `NoticeInboxDetailDialog`、`useMarkNoticeRead` 与 `INVALIDATE_SCOPES.notices`（`apps/admin/src/lib/query-keys.ts`）。
+
+## 公告按发布序号同步
+
+发布和撤回事件都包含 `noticeId` 和 `publicationNumber`。只有状态变更成功提交后才发送事件。读者打开详情时，工作台与顶栏铃铛都会记住所选的公告和发布序号。即使第 2 次发布的事件先到，第 1 次发布的详情也会关闭。迟到的第 1 次撤回事件不会关闭第 2 次发布的详情，其他公告的详情也不受影响。
+
+打开详情不会标记已读。手动确认后，工作台和铃铛重新读取收件箱的 `unreadCount`。发布和撤回时也使用服务端返回的未读数，因此撤回已读公告不会扣减其他公告的未读数。撤回末页最后一条未读公告后，「仅看未读」会回到最后一个有效页。没有未读公告时显示空状态。

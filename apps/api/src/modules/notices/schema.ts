@@ -41,14 +41,22 @@ export const noticeItemSchema = z
     noticeType: z.enum(NOTICE_TYPE_VALUES),
     content: richTextDocSchema,
     status: z.enum(NOTICE_STATUS_VALUES),
+    publicationNumber: z.number().int().nonnegative(),
+    publishedBy: z.string().nullable(),
+    publishedByName: z.string().nullable(),
     publishedAt: z.string().nullable(),
+    revokedBy: z.string().nullable(),
+    revokedByName: z.string().nullable(),
+    revokedAt: z.string().nullable(),
     createdBy: z.string().nullable(),
     createdByName: z.string().nullable(),
-    readCount: z.number().int(),
+    readCount: z.number().int().nonnegative().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
   .openapi("NoticeItem");
+
+const publicationNumberSchema = z.number().int().positive();
 
 export const noticeInboxItemSchema = z
   .object({
@@ -56,8 +64,9 @@ export const noticeInboxItemSchema = z
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
     excerpt: z.string(),
+    publicationNumber: publicationNumberSchema,
     publishedAt: z.string().nullable(),
-    createdByName: z.string().nullable(),
+    publishedByName: z.string().nullable(),
     isRead: z.boolean(),
     readAt: z.string().nullable(),
   })
@@ -69,8 +78,9 @@ export const noticeInboxDetailSchema = z
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
     content: richTextDocSchema,
+    publicationNumber: publicationNumberSchema,
     publishedAt: z.string().nullable(),
-    createdByName: z.string().nullable(),
+    publishedByName: z.string().nullable(),
     isRead: z.boolean(),
     readAt: z.string().nullable(),
   })
@@ -94,6 +104,33 @@ export const listNoticesResponseSchema = z
     pageSize: z.number().int(),
   })
   .openapi("ListNoticesResponse");
+
+export const listNoticeReadersQuerySchema = z.object({
+  publicationNumber: z.coerce.number().int().positive(),
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+});
+
+export const noticeReaderSchema = z
+  .object({
+    userId: z.string(),
+    username: z.string().nullable(),
+    name: z.string(),
+    readAt: z.string(),
+  })
+  .openapi("NoticeReader");
+
+export const listNoticeReadersResponseSchema = z
+  .object({
+    publicationNumber: publicationNumberSchema,
+    readCount: z.number().int().nonnegative().describe("All readers of this publication"),
+    scopeLimited: z.boolean().describe("Whether User Data Scope limits the reader list"),
+    items: z.array(noticeReaderSchema),
+    total: z.number().int().nonnegative().describe("Readers visible to the requesting User"),
+    page: z.number().int(),
+    pageSize: z.number().int(),
+  })
+  .openapi("ListNoticeReadersResponse");
 
 export const listInboxNoticesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -147,9 +184,21 @@ export const noticeIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+export const markNoticeReadBodySchema = z
+  .object({ publicationNumber: publicationNumberSchema })
+  .openapi("MarkNoticeReadRequest");
+
+export const noticeWriteQuerySchema = z.object({
+  expectedUpdatedAt: z.iso.datetime({ precision: 3 }).openapi({
+    description:
+      "The exact updatedAt returned for the Notice being edited, published, revoked or deleted.",
+  }),
+});
+
 export const markNoticeReadResponseSchema = z
   .object({
     noticeId: z.number().int(),
+    publicationNumber: publicationNumberSchema,
     read: z.literal(true),
     readAt: z.string(),
     unreadCount: z.number().int(),
@@ -163,6 +212,9 @@ export const deleteNoticeResponseSchema = z
   })
   .openapi("DeleteNoticeResponse");
 
+export type ListNoticeReadersInput = z.infer<typeof listNoticeReadersQuerySchema>;
+export type ListNoticeReadersDto = z.infer<typeof listNoticeReadersResponseSchema>;
 export type NoticeItemDto = z.infer<typeof noticeItemSchema>;
 export type NoticeInboxItemDto = z.infer<typeof noticeInboxItemSchema>;
 export type NoticeInboxDetailDto = z.infer<typeof noticeInboxDetailSchema>;
+export type MarkNoticeReadDto = z.infer<typeof markNoticeReadResponseSchema>;

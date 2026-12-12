@@ -58,8 +58,13 @@ export function getBuiltinDictValues(code: string): readonly string[] | undefine
 export const NOTICE_STATUSES = {
   DRAFT: "draft",
   PUBLISHED: "published",
+  REVOKED: "revoked",
 } as const;
 
-export const NOTICE_STATUS_VALUES = [NOTICE_STATUSES.DRAFT, NOTICE_STATUSES.PUBLISHED] as const;
+export const NOTICE_STATUS_VALUES = [
+  NOTICE_STATUSES.DRAFT,
+  NOTICE_STATUSES.PUBLISHED,
+  NOTICE_STATUSES.REVOKED,
+] as const;
 
 export type NoticeStatus = (typeof NOTICE_STATUS_VALUES)[number];

@@ -8,6 +8,18 @@ export type ApiGetPath = {
 export type ApiQueryKey = readonly ["get", ApiGetPath, ...(readonly unknown[])];
 export type AppQueryKey = ApiQueryKey | readonly ["authz"];
 
+export const NOTICE_INBOX_QUERY_KEY = ["get", "/api/notices/inbox"] as const satisfies ApiQueryKey;
+export const NOTICE_INBOX_DETAIL_QUERY_KEY = [
+  "get",
+  "/api/notices/inbox/{id}",
+] as const satisfies ApiQueryKey;
+const noticeLists = [
+  ["get", "/api/notices"],
+  ["get", "/api/notices/{id}"],
+  ["get", "/api/notices/{id}/readers"],
+  NOTICE_INBOX_QUERY_KEY,
+] as const satisfies readonly ApiQueryKey[];
+
 export const AUTHZ_QUERY_KEY = ["authz"] as const satisfies AppQueryKey;
 export const DICT_LOOKUP_QUERY_KEY = [
   "get",
@@ -53,12 +65,8 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/configs"],
     ["get", "/api/configs/by-key/{key}"],
   ],
-  notices: [
-    ["get", "/api/notices"],
-    ["get", "/api/notices/{id}"],
-    ["get", "/api/notices/inbox"],
-    ["get", "/api/notices/inbox/{id}"],
-  ],
+  noticeLists,
+  notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],
@@ -98,10 +106,12 @@ export function invalidateQueryScope(
   return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
-export async function invalidateLocalizedQueries(queryClient: QueryClient): Promise<void> {
-  // An unfinished first fetch can otherwise be reused even when its headers carry the old Locale.
-  await Promise.all(
-    INVALIDATE_SCOPES.locale.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-  );
-  await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.locale);
+export async function restartQueryScope(queryClient: QueryClient, keys: readonly AppQueryKey[]) {
+  // Invalidation alone reuses a pending first fetch, even if it started before the change.
+  await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+  await invalidateQueryScope(queryClient, keys);
+}
+
+export function invalidateLocalizedQueries(queryClient: QueryClient) {
+  return restartQueryScope(queryClient, INVALIDATE_SCOPES.locale);
 }

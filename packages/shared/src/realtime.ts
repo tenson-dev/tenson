@@ -92,12 +92,16 @@ export const sessionRevokedPayloadSchema = sessionRevocationEnvelopePayloadSchem
 
 export const noticePublishedPayloadSchema = z.object({
   noticeId: z.number().int().positive(),
+  publicationNumber: z.number().int().positive(),
   title: nonEmptyStringSchema,
   noticeType: z.enum(NOTICE_TYPE_VALUES),
   publishedAt: nonEmptyStringSchema,
 });
 
-export const noticeRevokedPayloadSchema = noticePublishedPayloadSchema.pick({ noticeId: true });
+export const noticeRevokedPayloadSchema = noticePublishedPayloadSchema.pick({
+  noticeId: true,
+  publicationNumber: true,
+});
 
 export const exportCompletedPayloadSchema = z.object({
   jobId: nonEmptyStringSchema,

@@ -14,24 +14,22 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
-import { useAdminDateTime } from "../../lib/date";
+import type { NoticePublication } from "../../lib/notice-inbox";
 import { usePageBounds } from "../../lib/use-page-bounds";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
-import { preloadNoticePreview } from "../notice-preview-dialog";
+import { NoticeInboxAttribution, preloadNoticePreview } from "../notice-preview-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
 const INBOX_PAGE_SIZE = 6;
 type NoticeFilter = "all" | "unread";
 
 export function NoticeInboxCard() {
-  const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
   const tWorkbench = useTranslations("workbench");
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<NoticeFilter>("all");
-  const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [publication, setPublication] = useState<NoticePublication | null>(null);
 
   const unreadOnly = filter === "unread";
 
@@ -128,10 +126,7 @@ export function NoticeInboxCard() {
               >
                 <button
                   className="min-w-0 flex-1 space-y-1 text-left"
-                  onClick={() => {
-                    setActiveNoticeId(item.id);
-                    setPreviewOpen(true);
-                  }}
+                  onClick={() => setPublication(item)}
                   onFocus={preloadNoticePreview}
                   onPointerEnter={preloadNoticePreview}
                   type="button"
@@ -158,8 +153,7 @@ export function NoticeInboxCard() {
                     <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground tabular-nums">
-                    {item.createdByName ?? t("system")}
-                    {item.publishedAt ? ` · ${formatDateTime(item.publishedAt)}` : ""}
+                    <NoticeInboxAttribution notice={item} />
                   </p>
                 </button>
 
@@ -167,7 +161,7 @@ export function NoticeInboxCard() {
                   {!item.isRead ? (
                     <Button
                       disabled={markingRead}
-                      onClick={() => void markRead(item.id)}
+                      onClick={() => void markRead(item)}
                       size="xs"
                       type="button"
                       variant="outline"
@@ -218,13 +212,14 @@ export function NoticeInboxCard() {
         </div>
       )}
 
-      <NoticeInboxDetailDialog
-        markingRead={markingRead}
-        noticeId={activeNoticeId}
-        onMarkRead={(id) => void markRead(id)}
-        onOpenChange={setPreviewOpen}
-        open={previewOpen}
-      />
+      {publication && (
+        <NoticeInboxDetailDialog
+          markingRead={markingRead}
+          publication={publication}
+          onMarkRead={markRead}
+          onClose={() => setPublication(null)}
+        />
+      )}
     </section>
   );
 }

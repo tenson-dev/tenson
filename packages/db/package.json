@@ -9,6 +9,7 @@
       "production": "./dist/index.js",
       "default": "./src/index.ts"
     },
+    "./testing": "./src/testing.ts",
     "./schema": {
       "types": "./src/schema/index.ts",
       "production": "./dist/schema/index.js",

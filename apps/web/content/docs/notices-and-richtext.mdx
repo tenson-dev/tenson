@@ -11,7 +11,7 @@ status: updated
 
 平台不采用易受 HTML 解析器差异绕过的原始 HTML 字符串落库方案，而是端到端原生使用 **ProseMirror / Tiptap JSON**：
 
-1. **数据库存储**：`sys_notices.content` 为 PostgreSQL `jsonb` 列（默认空文档 `{"type":"doc","content":[{"type":"paragraph"}]}`），`sys_notice_reads` 使用 `(notice_id, user_id)` 联合主键记录已读回执。
+1. **数据库存储**：`sys_notices.content` 为 PostgreSQL `jsonb` 列（默认空文档 `{"type":"doc","content":[{"type":"paragraph"}]}`），`sys_notice_reads` 使用 `(notice_id, publication_number, user_id)` 联合主键记录已读回执。
 2. **共享 AST 校验器（`@workspace/shared`）**：写入前由 `validateAndSanitizeRichTextDoc` 递归校验节点白名单（`doc`、`paragraph`、`heading`、`bulletList`、`orderedList`、`listItem`、`taskList`、`taskItem`、`blockquote`、`codeBlock`、`horizontalRule`、`hardBreak`、`table`/`tableRow`/`tableHeader`/`tableCell`、`text`）与标记白名单（`bold`、`italic`、`underline`、`strike`、`code`、`link`）：
    - 拒绝任意未授权节点/标记类型、非 `http:`/`https:`/`mailto:` 协议链接（如 `javascript:`、`data:`、`//`）以及超出深度/节点数/字数上限的载荷（返回 `400 VALIDATION_ERROR`）。
    - 自动剥离未知属性（如 `onclick`、`style`），白名单放行安全的段落/标题 `textAlign`、任务项 `checked` 与受长度及非负整数校验的表格列宽 `colwidth`，对合法链接强制写入 `rel="noopener noreferrer"`，并将表格 `colspan`/`rowspan` 钳制在 `1..20`。
@@ -20,8 +20,44 @@ status: updated
    - **安全默认裁剪**：`RichTextEditor` 默认**不注册** `SafeImage` 与 `Video` 扩展（与 `@workspace/shared` 公告 AST 白名单严格对齐，防止浏览器端粘贴后在提交时被服务端拦截）；仅当调用方显式传入 `image` / `video` 配置时按需加载，且 `data:video/` 严格限定为 `mp4`/`webm`/`ogg` 白名单 MIME。
    - `<RichTextViewer/>` 通过 Tiptap 只读模式（`editable: false`）直接渲染 `RichTextDoc` JSON，全程零 `dangerouslySetInnerHTML`。
 
-## 权限分离与工作台未读公告中心
+## 公告状态与行内操作
 
-- **起草与发布分离**：创建草稿（`system:notice:create`）与发布/撤回（`system:notice:publish`）受独立 **Permission** 控制；空正文草稿无法发布，已发布公告不允许改为空正文。
-- **收件箱草稿隔离**：`GET /api/notices/inbox`、`GET /api/notices/inbox/{id}` 与 `POST /api/notices/inbox/{id}/read` 对所有已登录 **User** 开放，但草稿与已撤回公告严格返回 `404 Not Found`。
-- **单句幂等已读与审计 Diff**：标记已读通过 `ON CONFLICT DO NOTHING RETURNING readAt` 在一次数据库写操作中完成幂等已读回执与首次/重复状态判定（省去额外 `SELECT`），并记录精简的 `recordAuditDiff` 变更摘要；工作台 `/` 的「通知公告中心」与顶栏铃铛实时联动。
+在「系统管理 → 通知公告」中，点击标题可预览正文，也可按发布状态筛选通知和公告。操作入口按当前 **User** 的 **Permission** 显示。
+
+| 状态                  | 行内操作       | 收件箱           |
+| --------------------- | -------------- | ---------------- |
+| 草稿（`draft`）       | 编辑、发布     | 不可见           |
+| 已发布（`published`） | 查看、撤回     | 所有登录用户可见 |
+| 已撤回（`revoked`）   | 编辑、重新发布 | 不可见           |
+
+起草需要 `system:notice:create`，保存后为草稿。发布、撤回和重新发布共用 `system:notice:publish`。确认框会显示标题和影响，取消不会改变状态。首次发布和重新发布都需要有效正文。
+
+已发布的公告须先撤回才能更正。撤回保留最近一次发布时间。编辑需要 `system:notice:update`，保存后状态不变，读者不会收到通知。具有 `system:notice:delete` 的用户可在草稿和已撤回公告的更多菜单中确认删除，关联回执一并删除，已有审计日志保留。
+
+调用编辑、发布、撤回、删除接口时，在查询参数 `expectedUpdatedAt` 中原样传入当前公告的 `updatedAt`。页面数据过期或状态不允许操作时，接口返回 `409 Conflict`。请查看最新内容后再操作。
+
+## 追溯发布与撤回
+
+管理列表和预览分别显示创建人和最近一轮的发布人。撤回后还会显示撤回人和撤回时间。更正内容时，这些记录保持不变。重新发布后，收件箱和管理端都显示新一轮的实际发布人和发布时间，上一轮的撤回记录只在审计日志中保留。页面按查看者的时区显示时间。
+
+在审计日志中选择通知公告模块，查看变更前后的公告标识 `id`、发布序号 `publicationNumber` 和状态 `status`，即可核对各轮操作人和操作时间。删除公告及回执后，日志仍按原有留存规则保存。
+
+升级时，只有公告标识、发布时间和状态变化与一条成功的审计记录唯一匹配时，才会恢复相应操作人。无法确认的人员或时间显示「无记录」。
+
+## 工作台与收件箱
+
+`GET /api/notices/inbox` 只列出已发布公告。对草稿或已撤回公告请求详情或标记已读时，接口返回 `404 Not Found`。
+
+## 按发布轮次统计已读
+
+同一条公告每次发布时，`publicationNumber` 都会递增。撤回保留已有回执。即使原文重发，所有读者也需要重新确认，管理端已读人数从 0 开始。草稿和已撤回公告不显示已读人数。
+
+打开详情不会自动标记已读。工作台和顶栏铃铛共用个人已读状态。手动确认时，`POST /api/notices/inbox/{id}/read` 的 JSON 请求体必须带上列表或详情中显示的发布序号，例如 `{"publicationNumber": 2}`。重复确认同一轮只保留首次已读时间。公告重新发布后，旧页面提交的上次序号会返回 `409 Conflict`，读者需要查看最新内容再确认。
+
+升级时，已发布公告和对应回执归入第 1 轮，保留原发布时间和首次已读时间，不发送通知。存量草稿及其遗留回执归入第 0 轮，后续首次发布从第 1 轮开始。
+
+## 查看本次发布的已读详情
+
+拥有公告列表权限（`system:notice:list`）的管理员可点击已发布公告的已读人数，或在更多菜单中选择「已读详情」。列表人数统计全员。弹窗按查看者的 **Data Scope** 分页显示姓名、登录用户名和首次已读时间，时间使用查看者的时区。可见人员受限时，弹窗会同时说明全员已读人数和可见人数。
+
+`GET /api/notices/{id}/readers` 的每页请求都要传入管理列表中的 `publicationNumber`，可用 `page` 和 `pageSize` 指定页码和每页人数。响应中的 `readCount` 是本轮全员已读人数，`total` 只统计可见人员。无列表权限时返回 403，草稿和已撤回公告返回 404，重新发布后请求旧序号返回 409。此时请从列表重新打开已读详情。

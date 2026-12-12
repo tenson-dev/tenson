@@ -4,7 +4,16 @@ import {
   NOTICE_TYPE_VALUES,
   type RichTextDoc,
 } from "@workspace/shared";
-import { bigint, index, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 
@@ -16,7 +25,11 @@ export const sysNotices = pgTable(
     noticeType: text("notice_type", { enum: NOTICE_TYPE_VALUES }).notNull().default("notice"),
     content: jsonb("content").$type<RichTextDoc>().notNull().default(EMPTY_RICH_TEXT_DOC),
     status: text("status", { enum: NOTICE_STATUS_VALUES }).notNull().default("draft"),
+    publicationNumber: integer("publication_number").notNull().default(0),
+    publishedBy: text("published_by").references(() => sysUsers.id, { onDelete: "set null" }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    revokedBy: text("revoked_by").references(() => sysUsers.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdBy: text("created_by").references(() => sysUsers.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -30,13 +43,14 @@ export const sysNoticeReads = pgTable(
     noticeId: bigint("notice_id", { mode: "number" })
       .notNull()
       .references(() => sysNotices.id, { onDelete: "cascade" }),
+    publicationNumber: integer("publication_number").notNull(),
     userId: text("user_id")
       .notNull()
       .references(() => sysUsers.id, { onDelete: "cascade" }),
     readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    primaryKey({ columns: [table.noticeId, table.userId] }),
+    primaryKey({ columns: [table.noticeId, table.publicationNumber, table.userId] }),
     index("sys_notice_reads_user_id_idx").on(table.userId),
   ],
 );

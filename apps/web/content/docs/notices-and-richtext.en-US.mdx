@@ -7,14 +7,50 @@ status: updated
 
 ## Tiptap JSON and PostgreSQL jsonb
 
-Manage Notices at `/system/notices`. `sys_notices.content` stores ProseMirror JSON as `jsonb`. The empty document is `{"type":"doc","content":[{"type":"paragraph"}]}`. Read receipts use `(notice_id, user_id)` as the primary key of `sys_notice_reads`.
+Manage Notices at `/system/notices`. `sys_notices.content` stores ProseMirror JSON as `jsonb`. The empty document is `{"type":"doc","content":[{"type":"paragraph"}]}`. Read receipts use `(notice_id, publication_number, user_id)` as the primary key of `sys_notice_reads`.
 
 - `validateAndSanitizeRichTextDoc` in `@workspace/shared` checks document structure, paragraphs, headings, lists, tasks, quotes, code blocks, rules, breaks, tables and text. Allowed marks are `bold`, `italic`, `underline`, `strike`, `code` and `link`. Unknown types, depth, node or text limits and links outside HTTP, HTTPS or mailto cause `400 VALIDATION_ERROR`.
 - Unknown attributes are removed. The validator checks `textAlign`, `checked` and `colwidth`, limits `colspan` and `rowspan` to 1–20 and sets `rel="noopener noreferrer"`.
 - `@workspace/ui/blocks/rich-text-editor` exports `RichTextEditor` and `RichTextViewer` with Tiptap 3.35.1 and `immediatelyRender: false` for SSR. The viewer uses `editable: false`. Media requires explicit `image` or `video` options. Inline video supports MP4, WebM and Ogg.
 
-## Publishing and inbox
+## Publishing and withdrawal
 
-Drafts require `system:notice:create`. Publishing and withdrawal require `system:notice:publish`. Published content cannot be empty. Signed-in Users can read `GET /api/notices/inbox` and `GET /api/notices/inbox/{id}`. Draft and withdrawn items return 404.
+Select a title to preview the Notice or filter the list by status. A User sees only actions allowed by their Permissions.
 
-`POST /api/notices/inbox/{id}/read` uses `ON CONFLICT DO NOTHING RETURNING readAt` to distinguish first and repeated reads. `recordAuditDiff` records the change. The home inbox and header bell update together.
+| Status                  | Row actions     | Inbox                          |
+| ----------------------- | --------------- | ------------------------------ |
+| Draft (`draft`)         | Edit, Publish   | Hidden                         |
+| Published (`published`) | View, Withdraw  | Visible to all signed-in Users |
+| Withdrawn (`revoked`)   | Edit, Republish | Hidden                         |
+
+Creating a draft requires `system:notice:create`. Publish, Withdraw and Republish share `system:notice:publish`. Review the title and the effect of the action before confirming. Cancel leaves the Notice unchanged. Publishing and republishing require a nonempty body.
+
+Withdraw a published Notice before correcting it. Withdrawal preserves its last publication time. Saving edits requires `system:notice:update` and keeps the status unchanged without notifying readers. With `system:notice:delete`, use the row menu to delete a draft or withdrawn Notice and its receipts after confirmation. Existing Audit Logs remain available.
+
+For edits, publication, withdrawal and deletion, pass the exact `updatedAt` from the Notice as the `expectedUpdatedAt` query parameter. If the Notice changed or its current status disallows the action, the API returns `409 Conflict`. Review the latest version before trying again.
+
+## Publication and withdrawal history
+
+The management list and preview show the creator and the latest publisher separately. Withdrawing a Notice adds the User who withdrew it and the withdrawal time. Edits preserve these details. After republication, both the inbox and the management view show the new publisher and publication time. The previous withdrawal remains in the Audit Log. All times use the viewer’s Time Zone.
+
+In Audit Logs, select the Notices module and compare `id`, `publicationNumber` and `status` before and after each change to verify who acted and when. Audit Logs follow the existing retention policy even after the Notice and its receipts are deleted.
+
+The migration restores an actor only when one successful Audit Log entry matches the Notice ID, publication time and state transition. Unknown names and times appear as “No record”.
+
+## Inbox
+
+`GET /api/notices/inbox` lists only published Notices. Requests for details or read receipts on draft or withdrawn Notices return `404 Not Found`.
+
+## Read receipts by publication
+
+Each publication increments the Notice’s `publicationNumber`. Withdrawing a Notice retains its receipts. Republishing resets the reader count to zero and makes the Notice unread for everyone, even if its content is unchanged. Drafts and withdrawn Notices have no current reader count.
+
+Opening a Notice leaves its read status unchanged. The home inbox and the header bell share the same status. To mark a Notice as read, send the publication number shown in the inbox list or detail view in the JSON body of `POST /api/notices/inbox/{id}/read`, for example `{"publicationNumber": 2}`. Repeated confirmations preserve the first read time. After republication, a request with an old number returns `409 Conflict`. Review the latest content before confirming it.
+
+The migration assigns existing published Notices and their receipts to publication 1. It preserves publication and first read times without sending notifications. Drafts and any legacy receipts stay at 0, separate from the first subsequent publication.
+
+## View readers of the current publication
+
+With the `system:notice:list` Permission, click the reader count of a published Notice or select **Reader details** in its menu. The count includes everyone who confirmed the current publication. The dialog lists each visible User’s name, username and first read time in your Time Zone. When your Data Scope limits the list, the dialog shows both the overall count and the number of readers you can view.
+
+For each page of `GET /api/notices/{id}/readers`, pass the `publicationNumber` from the management list. Use `page` and `pageSize` to paginate. The response reports all readers in `readCount` and only visible readers in `total`. The endpoint returns 403 without the list Permission, 404 for drafts and withdrawn Notices, and 409 for an outdated publication number. After republication, reopen the reader list from Notices.

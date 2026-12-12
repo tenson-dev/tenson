@@ -317,3 +317,11 @@ export async function loginViaUI(
 export function isValidXlsxBuffer(buffer: Buffer): boolean {
   return buffer.byteLength > 0 && buffer[0] === 0x50 && buffer[1] === 0x4b;
 }
+
+export async function signIn(
+  request: APIRequestContext,
+  username = E2E_CONFIG.adminUsername,
+  password = E2E_CONFIG.adminPassword,
+) {
+  await expect(await request.post("/api/auth/sign-in", { data: { username, password } })).toBeOK();
+}

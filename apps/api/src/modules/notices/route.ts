@@ -8,18 +8,22 @@ import {
   requiredJsonBody,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
-import { requireAuthContext } from "../../middlewares/auth";
+import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import {
   createNoticeBodySchema,
   deleteNoticeResponseSchema,
   listInboxNoticesQuerySchema,
   listInboxNoticesResponseSchema,
+  listNoticeReadersQuerySchema,
+  listNoticeReadersResponseSchema,
   listNoticesQuerySchema,
   listNoticesResponseSchema,
+  markNoticeReadBodySchema,
   markNoticeReadResponseSchema,
   noticeIdParamSchema,
   noticeInboxDetailSchema,
   noticeItemSchema,
+  noticeWriteQuerySchema,
   updateNoticeBodySchema,
 } from "./schema";
 import { createNoticeService } from "./service";
@@ -40,7 +44,7 @@ const getInboxNoticeRoute = createRoute({
   method: "get",
   path: "/api/notices/inbox/{id}",
   tags: ["Notices"],
-  summary: "Read a published Notice detail (drafts return 404)",
+  summary: "Read a published Notice detail (draft and revoked Notices return 404)",
   request: { params: noticeIdParamSchema },
   responses: {
     200: jsonResponse("Published Notice detail", noticeInboxDetailSchema),
@@ -52,11 +56,11 @@ const markInboxNoticeReadRoute = createRoute({
   method: "post",
   path: "/api/notices/inbox/{id}/read",
   tags: ["Notices"],
-  summary: "Idempotently mark a published Notice as read for the authenticated User",
-  request: { params: noticeIdParamSchema },
+  summary: "Mark the displayed Notice publication as read for the authenticated User",
+  request: { params: noticeIdParamSchema, body: requiredJsonBody(markNoticeReadBodySchema) },
   responses: {
     200: jsonResponse("Notice read receipt and updated unread count", markNoticeReadResponseSchema),
-    ...errorResponses(401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -64,7 +68,7 @@ const listNoticesRoute = createRoute({
   method: "get",
   path: "/api/notices",
   tags: ["Notices"],
-  summary: "List all Notices (draft and published) for administration",
+  summary: "List all Notices (draft, published and revoked) for administration",
   request: { query: listNoticesQuerySchema },
   responses: {
     200: jsonResponse("Paginated Notices", listNoticesResponseSchema),
@@ -81,6 +85,18 @@ const getNoticeRoute = createRoute({
   responses: {
     200: jsonResponse("Notice detail", noticeItemSchema),
     ...errorResponses(401, 403, 404),
+  },
+});
+
+const listNoticeReadersRoute = createRoute({
+  method: "get",
+  path: "/api/notices/{id}/readers",
+  tags: ["Notices"],
+  summary: "List visible Users and their first read times for the current Notice publication",
+  request: { params: noticeIdParamSchema, query: listNoticeReadersQuerySchema },
+  responses: {
+    200: jsonResponse("Paginated readers within User Data Scope", listNoticeReadersResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -102,14 +118,15 @@ const updateNoticeRoute = createRoute({
   method: "patch",
   path: "/api/notices/{id}",
   tags: ["Notices"],
-  summary: "Update a Notice with strict Tiptap JSON AST validation",
+  summary: "Update a draft or revoked Notice with strict Tiptap JSON AST validation",
   request: {
     params: noticeIdParamSchema,
+    query: noticeWriteQuerySchema,
     body: requiredJsonBody(updateNoticeBodySchema),
   },
   responses: {
     200: jsonResponse("Updated Notice", noticeItemSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -117,11 +134,11 @@ const publishNoticeRoute = createRoute({
   method: "post",
   path: "/api/notices/{id}/publish",
   tags: ["Notices"],
-  summary: "Publish a draft Notice so all authenticated Users can read it",
-  request: { params: noticeIdParamSchema },
+  summary: "Publish a draft or republish a revoked Notice so all authenticated Users can read it",
+  request: { params: noticeIdParamSchema, query: noticeWriteQuerySchema },
   responses: {
     200: jsonResponse("Published Notice", noticeItemSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -129,11 +146,11 @@ const revokeNoticeRoute = createRoute({
   method: "post",
   path: "/api/notices/{id}/revoke",
   tags: ["Notices"],
-  summary: "Revoke a published Notice back to draft status",
-  request: { params: noticeIdParamSchema },
+  summary: "Revoke a published Notice and retain its publication time",
+  request: { params: noticeIdParamSchema, query: noticeWriteQuerySchema },
   responses: {
-    200: jsonResponse("Revoked draft Notice", noticeItemSchema),
-    ...errorResponses(401, 403, 404),
+    200: jsonResponse("Revoked Notice", noticeItemSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -141,11 +158,11 @@ const deleteNoticeRoute = createRoute({
   method: "delete",
   path: "/api/notices/{id}",
   tags: ["Notices"],
-  summary: "Delete a Notice and cascade its read receipts",
-  request: { params: noticeIdParamSchema },
+  summary: "Delete a draft or revoked Notice and cascade its read receipts",
+  request: { params: noticeIdParamSchema, query: noticeWriteQuerySchema },
   responses: {
     200: jsonResponse("Deleted Notice", deleteNoticeResponseSchema),
-    ...errorResponses(401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -155,6 +172,7 @@ export const noticesRouteContracts = [
   markInboxNoticeReadRoute,
   listNoticesRoute,
   getNoticeRoute,
+  listNoticeReadersRoute,
   createNoticeRoute,
   updateNoticeRoute,
   publishNoticeRoute,
@@ -194,7 +212,8 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = requireAuthContext(c).userId;
-      return c.json(await service.markInboxRead(userId, id), 200);
+      const { publicationNumber } = c.req.valid("json");
+      return c.json(await service.markInboxRead(userId, id, publicationNumber), 200);
     },
   );
 
@@ -222,10 +241,24 @@ export function createNoticesRoute(runtime: ApiRuntime) {
 
   router.openapi(
     {
+      ...listNoticeReadersRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_NOTICE_LIST }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      return c.json(
+        await service.listReaders(id, c.req.valid("query"), requireAuthzContext(c)),
+        200,
+      );
+    },
+  );
+
+  router.openapi(
+    {
       ...createNoticeRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_NOTICE_CREATE,
-        audit: "system:notice:create",
+        audit: { action: "system:notice:create", failClosedRequestFields: ["content"] },
       }),
     },
     async (c) => {
@@ -240,13 +273,14 @@ export function createNoticesRoute(runtime: ApiRuntime) {
       ...updateNoticeRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_NOTICE_UPDATE,
-        audit: "system:notice:update",
+        audit: { action: "system:notice:update", failClosedRequestFields: ["content"] },
       }),
     },
     async (c) => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      return c.json(await service.update(id, body), 200);
+      const { expectedUpdatedAt } = c.req.valid("query");
+      return c.json(await service.update(id, body, expectedUpdatedAt), 200);
     },
   );
 
@@ -260,7 +294,11 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      return c.json(await service.publish(id), 200);
+      const { expectedUpdatedAt } = c.req.valid("query");
+      return c.json(
+        await service.publish(id, expectedUpdatedAt, requireAuthContext(c).userId),
+        200,
+      );
     },
   );
 
@@ -274,7 +312,8 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      return c.json(await service.revoke(id), 200);
+      const { expectedUpdatedAt } = c.req.valid("query");
+      return c.json(await service.revoke(id, expectedUpdatedAt, requireAuthContext(c).userId), 200);
     },
   );
 
@@ -288,7 +327,8 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      return c.json(await service.remove(id), 200);
+      const { expectedUpdatedAt } = c.req.valid("query");
+      return c.json(await service.remove(id, expectedUpdatedAt), 200);
     },
   );
 

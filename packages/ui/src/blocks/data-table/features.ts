@@ -79,6 +79,8 @@ export interface DataTableColumnMeta {
    * Additional class name applied to this column's body cells (`<td>`).
    */
   cellClassName?: string;
+  /** Provide an accessible name when the cell contains only a control. */
+  getCellAriaLabel?: (value: unknown) => string | undefined;
   /**
    * Friendly label shown in the column visibility menu (`DataTableViewOptions`).
    */

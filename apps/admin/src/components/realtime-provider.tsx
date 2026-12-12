@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import {
   type ExportCompletedPayload,
   formatSessionRevocationMessage,
-  type NoticePublishedPayload,
+  type RealtimeEvent,
   REALTIME_EVENT_TYPES,
   type SessionRevokedPayload,
 } from "@workspace/shared";
@@ -20,10 +20,17 @@ import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../lib/api";
 import { openControlledDownloadUrl } from "../lib/file-transfer";
+import { syncNoticeInbox } from "../lib/notice-inbox";
 import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
+
+type NoticeEvent = Extract<
+  RealtimeEvent,
+  {
+    type: typeof REALTIME_EVENT_TYPES.NOTICE_PUBLISHED | typeof REALTIME_EVENT_TYPES.NOTICE_REVOKED;
+  }
+>;
 
 export interface RealtimeProviderProps {
   sessionId: string;
@@ -41,9 +48,17 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   const t = useTranslations();
 
   // Keep the subscription open across Locale changes. Event handlers use the current catalog.
-  const onNoticePublished = useEffectEvent((payload: NoticePublishedPayload) => {
-    void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
-    toast.info(t("notice.publishedToast", { title: payload.title }));
+  const onNoticeChange = useEffectEvent((event: NoticeEvent) => {
+    void syncNoticeInbox(queryClient, event.type, event.payload);
+
+    // 提交后的通知可能乱序。每条公告只缓存已收到的最高轮次，撤回也会阻止同轮发布再次提示。
+    const { noticeId, publicationNumber } = event.payload;
+    const key = ["notice-publication", noticeId];
+    if (publicationNumber <= (queryClient.getQueryData<number>(key) ?? 0)) return;
+    queryClient.setQueryData(key, publicationNumber);
+    if (event.type === REALTIME_EVENT_TYPES.NOTICE_PUBLISHED) {
+      toast.info(t("notice.publishedToast", { title: event.payload.title }));
+    }
   });
   const onExportCompleted = useEffectEvent((payload: ExportCompletedPayload) => {
     void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
@@ -73,19 +88,10 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           void queryClient.cancelQueries();
           setRevoked(payload);
         },
-        onNoticePublished: (payload) => onNoticePublished(payload),
-        onNoticeRevoked: ({ noticeId }) => {
-          // Close the matching reader and discard its cached body before refreshing the lists.
-          window.dispatchEvent(
-            new CustomEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED, { detail: noticeId }),
-          );
-          queryClient.removeQueries({
-            queryKey: $api.queryOptions("get", "/api/notices/inbox/{id}", {
-              params: { path: { id: noticeId } },
-            }).queryKey,
-          });
-          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
-        },
+        onNoticePublished: (payload) =>
+          onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED, payload }),
+        onNoticeRevoked: (payload) =>
+          onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_REVOKED, payload }),
         onExportCompleted: (payload) => onExportCompleted(payload),
       },
     });

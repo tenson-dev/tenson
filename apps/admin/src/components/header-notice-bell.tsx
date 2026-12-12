@@ -14,18 +14,16 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../lib/api";
-import { useAdminDateTime } from "../lib/date";
+import type { NoticePublication } from "../lib/notice-inbox";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
-import { preloadNoticePreview } from "./notice-preview-dialog";
+import { NoticeInboxAttribution, preloadNoticePreview } from "./notice-preview-dialog";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export function HeaderNoticeBell() {
-  const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [activeNoticeId, setActiveNoticeId] = useState<number | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [publication, setPublication] = useState<NoticePublication | null>(null);
 
   const inboxQuery = $api.useQuery(
     "get",
@@ -100,10 +98,7 @@ export function HeaderNoticeBell() {
                 <button
                   className="w-full rounded-lg border border-border/70 p-3 text-left transition-colors hover:bg-muted/50"
                   key={item.id}
-                  onClick={() => {
-                    setActiveNoticeId(item.id);
-                    setPreviewOpen(true);
-                  }}
+                  onClick={() => setPublication(item)}
                   onFocus={preloadNoticePreview}
                   onPointerEnter={preloadNoticePreview}
                   type="button"
@@ -128,7 +123,7 @@ export function HeaderNoticeBell() {
                     </p>
                   ) : null}
                   <div className="mt-1.5 text-[11px] text-muted-foreground">
-                    {formatDateTime(item.publishedAt)}
+                    <NoticeInboxAttribution notice={item} />
                   </div>
                 </button>
               ))
@@ -137,11 +132,9 @@ export function HeaderNoticeBell() {
         </SheetContent>
       </Sheet>
 
-      <NoticeInboxDetailDialog
-        noticeId={activeNoticeId}
-        onOpenChange={setPreviewOpen}
-        open={previewOpen}
-      />
+      {publication && (
+        <NoticeInboxDetailDialog publication={publication} onClose={() => setPublication(null)} />
+      )}
     </>
   );
 }
