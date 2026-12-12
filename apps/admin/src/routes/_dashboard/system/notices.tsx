@@ -26,6 +26,7 @@ import {
   type NoticeItem,
   preloadNoticeEditor,
 } from "../../../components/system/notice-modals";
+import { NoticeReadersDialog } from "../../../components/system/notice-readers-dialog";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
@@ -77,6 +78,7 @@ function NoticesPage() {
   const [editingNotice, setEditingNotice] = useState<NoticeItem | null>(null);
   const [previewTarget, setPreviewTarget] = useState<NoticeItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [readersTarget, setReadersTarget] = useState<NoticeItem | null>(null);
 
   const deleteConfirm = useConfirmAction<NoticeItem>();
   const publishAction = useApiAction();
@@ -157,13 +159,21 @@ function NoticesPage() {
       accessorKey: "readCount",
       header: tSystem("notices.readerCount"),
       enableSorting: false,
-      cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">
-          {row.original.readCount === null
-            ? "—"
-            : tSystem("notices.numberOfReaders", { count: row.original.readCount })}
-        </span>
-      ),
+      cell: ({ row }) =>
+        row.original.readCount === null ? (
+          "—"
+        ) : (
+          <Button
+            className="px-0"
+            onClick={() => setReadersTarget(row.original)}
+            size="sm"
+            title={tSystem("notices.readerDetails")}
+            type="button"
+            variant="link"
+          >
+            {tSystem("notices.numberOfReaders", { count: row.original.readCount })}
+          </Button>
+        ),
     },
     {
       accessorKey: "publishedAt",
@@ -217,6 +227,14 @@ function NoticesPage() {
             hidden: !canPublishNotice,
             disabled: publishAction.pending,
             onSelect: () => void handleTogglePublish(notice),
+          },
+          {
+            id: "reader-details",
+            label: tSystem("notices.readerDetails"),
+            menuIcon: rowActionIcons.readers,
+            inline: false,
+            hidden: !isPublished,
+            onSelect: () => setReadersTarget(notice),
           },
           { type: "separator" },
           {
@@ -287,6 +305,10 @@ function NoticesPage() {
       />
 
       <NoticeFormDialog editing={editingNotice} onOpenChange={setFormOpen} open={formOpen} />
+
+      {readersTarget ? (
+        <NoticeReadersDialog notice={readersTarget} onClose={() => setReadersTarget(null)} />
+      ) : null}
 
       <NoticePreviewDialog
         notice={previewTarget}

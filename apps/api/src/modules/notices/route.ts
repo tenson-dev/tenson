@@ -8,12 +8,14 @@ import {
   requiredJsonBody,
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
-import { requireAuthContext } from "../../middlewares/auth";
+import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import {
   createNoticeBodySchema,
   deleteNoticeResponseSchema,
   listInboxNoticesQuerySchema,
   listInboxNoticesResponseSchema,
+  listNoticeReadersQuerySchema,
+  listNoticeReadersResponseSchema,
   listNoticesQuerySchema,
   listNoticesResponseSchema,
   markNoticeReadBodySchema,
@@ -82,6 +84,18 @@ const getNoticeRoute = createRoute({
   responses: {
     200: jsonResponse("Notice detail", noticeItemSchema),
     ...errorResponses(401, 403, 404),
+  },
+});
+
+const listNoticeReadersRoute = createRoute({
+  method: "get",
+  path: "/api/notices/{id}/readers",
+  tags: ["Notices"],
+  summary: "List visible Users and their first read times for the current Notice publication",
+  request: { params: noticeIdParamSchema, query: listNoticeReadersQuerySchema },
+  responses: {
+    200: jsonResponse("Paginated readers within User Data Scope", listNoticeReadersResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -156,6 +170,7 @@ export const noticesRouteContracts = [
   markInboxNoticeReadRoute,
   listNoticesRoute,
   getNoticeRoute,
+  listNoticeReadersRoute,
   createNoticeRoute,
   updateNoticeRoute,
   publishNoticeRoute,
@@ -219,6 +234,20 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       return c.json(await service.getAdminById(id), 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...listNoticeReadersRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_NOTICE_LIST }),
+    },
+    async (c) => {
+      const { id } = c.req.valid("param");
+      return c.json(
+        await service.listReaders(id, c.req.valid("query"), requireAuthzContext(c)),
+        200,
+      );
     },
   );
 

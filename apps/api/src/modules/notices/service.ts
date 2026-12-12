@@ -1,5 +1,12 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import {
+  buildDataScopeFilter,
+  type Database,
+  schema,
+  toContainsLikePattern,
+  USER_DATA_SCOPE_COLS,
+} from "@workspace/db";
+import {
+  type AuthzSnapshot,
   extractRichTextPlainText,
   hasMeaningfulRichTextContent,
   NOTICE_STATUSES,
@@ -16,6 +23,8 @@ import { DomainError } from "../../lib/errors";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
 import type {
+  ListNoticeReadersDto,
+  ListNoticeReadersInput,
   MarkNoticeReadDto,
   NoticeInboxDetailDto,
   NoticeInboxItemDto,
@@ -239,6 +248,66 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         page: input.page,
         pageSize: input.pageSize,
       };
+    },
+
+    async listReaders(
+      id: number,
+      input: ListNoticeReadersInput,
+      actor: AuthzSnapshot,
+    ): Promise<ListNoticeReadersDto> {
+      const scope = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
+      // 并发确认或撤回时，发布序号、全员汇总和可见分页必须来自同一快照。
+      return db.transaction(
+        async (tx) => {
+          const [notice] = await tx
+            .select({
+              id: schema.sysNotices.id,
+              publicationNumber: schema.sysNotices.publicationNumber,
+              readCount: tx.$count(schema.sysNoticeReads, readsForPublication(schema.sysNotices)),
+            })
+            .from(schema.sysNotices)
+            .where(
+              and(
+                eq(schema.sysNotices.id, id),
+                eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+              ),
+            );
+          if (!notice) throw DomainError.notFound("errors.noticeUnpublished");
+          if (notice.publicationNumber !== input.publicationNumber) {
+            throw DomainError.conflict("errors.noticeReadersChanged");
+          }
+
+          const visibleReaders = tx
+            .select({
+              userId: schema.sysNoticeReads.userId,
+              username: schema.sysUsers.username,
+              name: schema.sysUsers.name,
+              readAt: schema.sysNoticeReads.readAt,
+            })
+            .from(schema.sysNoticeReads)
+            .innerJoin(schema.sysUsers, eq(schema.sysUsers.id, schema.sysNoticeReads.userId))
+            .where(and(readsForPublication(notice), scope))
+            .as("visible_readers");
+          const total = scope ? await tx.$count(visibleReaders) : notice.readCount;
+          const readers = await tx
+            .select()
+            .from(visibleReaders)
+            .orderBy(asc(visibleReaders.readAt), asc(visibleReaders.userId))
+            .limit(input.pageSize)
+            .offset((input.page - 1) * input.pageSize);
+
+          return {
+            publicationNumber: notice.publicationNumber,
+            readCount: notice.readCount,
+            scopeLimited: scope !== undefined,
+            items: readers.map((reader) => ({ ...reader, readAt: reader.readAt.toISOString() })),
+            total,
+            page: input.page,
+            pageSize: input.pageSize,
+          };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
     },
 
     async getAdminById(id: number): Promise<NoticeItemDto> {

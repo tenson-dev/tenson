@@ -100,6 +100,33 @@ export const listNoticesResponseSchema = z
   })
   .openapi("ListNoticesResponse");
 
+export const listNoticeReadersQuerySchema = z.object({
+  publicationNumber: z.coerce.number().int().positive(),
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+});
+
+export const noticeReaderSchema = z
+  .object({
+    userId: z.string(),
+    username: z.string().nullable(),
+    name: z.string(),
+    readAt: z.string(),
+  })
+  .openapi("NoticeReader");
+
+export const listNoticeReadersResponseSchema = z
+  .object({
+    publicationNumber: publicationNumberSchema,
+    readCount: z.number().int().nonnegative().describe("All readers of this publication"),
+    scopeLimited: z.boolean().describe("Whether User Data Scope limits the reader list"),
+    items: z.array(noticeReaderSchema),
+    total: z.number().int().nonnegative().describe("Readers visible to the requesting User"),
+    page: z.number().int(),
+    pageSize: z.number().int(),
+  })
+  .openapi("ListNoticeReadersResponse");
+
 export const listInboxNoticesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
@@ -173,6 +200,8 @@ export const deleteNoticeResponseSchema = z
   })
   .openapi("DeleteNoticeResponse");
 
+export type ListNoticeReadersInput = z.infer<typeof listNoticeReadersQuerySchema>;
+export type ListNoticeReadersDto = z.infer<typeof listNoticeReadersResponseSchema>;
 export type NoticeItemDto = z.infer<typeof noticeItemSchema>;
 export type NoticeInboxItemDto = z.infer<typeof noticeInboxItemSchema>;
 export type NoticeInboxDetailDto = z.infer<typeof noticeInboxDetailSchema>;

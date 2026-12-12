@@ -24,3 +24,9 @@ Each publication increments the Notice’s `publicationNumber`. Withdrawing a No
 Opening a Notice leaves its read status unchanged. The home inbox and the header bell share the same status. To mark a Notice as read, send the publication number shown in the inbox list or detail view in the JSON body of `POST /api/notices/inbox/{id}/read`, for example `{"publicationNumber": 2}`. Repeated confirmations preserve the first read time. After republication, a request with an old number returns `409 Conflict`. Review the latest content before confirming it.
 
 The migration assigns existing published Notices and their receipts to publication 1. It preserves publication and first read times without sending notifications. Drafts and any legacy receipts stay at 0, separate from the first subsequent publication.
+
+## View readers of the current publication
+
+With the `system:notice:list` Permission, click the reader count of a published Notice or select **Reader details** in its menu. The count includes everyone who confirmed the current publication. The dialog lists each visible User’s name, username and first read time in your Time Zone. When your Data Scope limits the list, the dialog shows both the overall count and the number of readers you can view.
+
+For each page of `GET /api/notices/{id}/readers`, pass the `publicationNumber` from the management list. Use `page` and `pageSize` to paginate. The response reports all readers in `readCount` and only visible readers in `total`. The endpoint returns 403 without the list Permission, 404 for drafts and withdrawn Notices, and 409 for an outdated publication number. After republication, reopen the reader list from Notices.

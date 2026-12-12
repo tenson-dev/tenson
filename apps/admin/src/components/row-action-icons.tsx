@@ -25,6 +25,7 @@ export const rowActionIcons = {
   enable: actionIcon(UserCheck01Icon),
   impersonate: actionIcon(UserSwitchIcon),
   publish: actionIcon(Sent02Icon),
+  readers: actionIcon(UserCheck01Icon),
   resetPassword: actionIcon(Key01Icon),
   revokeAll: actionIcon(Logout03Icon),
   viewLogs: actionIcon(FileClockIcon),
