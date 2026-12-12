@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
   computeBlindIndex,
   createFieldCryptoKeyRing,
@@ -7,8 +5,10 @@ import {
   encryptField,
   FieldCryptoError,
   parseLegacyEncryptionKeys,
-} from "./crypto";
-import { createEncryptedSearchableField, SearchableFieldValidationError } from "./searchable-field";
+  createEncryptedSearchableField,
+  SearchableFieldValidationError,
+} from "@workspace/db";
+import { describe, expect, it } from "vitest";
 
 const KEY_V1 = "1111111111111111111111111111111111111111111111111111111111111111";
 const KEY_V2 = "2222222222222222222222222222222222222222222222222222222222222222";

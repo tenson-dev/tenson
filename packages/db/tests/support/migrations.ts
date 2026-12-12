@@ -2,10 +2,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { type Database, resolveMigrationsFolder } from "@workspace/db";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-
-import type { Database } from "./client";
-import { resolveMigrationsFolder } from "./migrate";
 
 export async function migrateTestDatabaseThrough(db: Database, lastIndex: number) {
   const source = resolveMigrationsFolder();

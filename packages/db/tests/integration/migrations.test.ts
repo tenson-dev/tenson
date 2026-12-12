@@ -3,12 +3,10 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import { createDb, createDbPool, runDatabaseMigrations, schema } from "@workspace/db";
+import { migrateTestDatabaseThrough } from "@workspace/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { createDb, createDbPool, runDatabaseMigrations } from "./index";
-import * as schema from "./schema";
-import { migrateTestDatabaseThrough } from "./testing";
 
 function runNodeScript(
   args: string[],
@@ -253,7 +251,7 @@ describe("@workspace/db standalone production migration CLI", () => {
   });
 
   it("executes standalone migrate-cli without drizzle-kit and fails fast with exit code 1 when DATABASE_URL is missing", async () => {
-    const pkgDir = resolve(import.meta.dirname, "..");
+    const pkgDir = resolve(import.meta.dirname, "../..");
     const builtCli = resolve(pkgDir, "dist/migrate-cli.js");
     const tsxBin = resolve(pkgDir, "../../node_modules/tsx/dist/cli.mjs");
 

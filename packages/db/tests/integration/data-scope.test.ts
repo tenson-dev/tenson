@@ -1,21 +1,22 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
-import { and, eq } from "drizzle-orm";
-import Redis from "ioredis";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { createDb, createDbPool, type Database } from "./client";
 import {
+  createDb,
+  createDbPool,
+  type Database,
   buildDataScopeFilter,
   filterDeptIdsInDataScope,
   isDeptInDataScope,
   isSubtreeInDataScope,
   withDataScope,
-} from "./data-scope";
-import { migrateDatabase } from "./migrate";
-import * as schema from "./schema/index";
-import { seedRbacCore } from "./seed";
+  migrateDatabase,
+  schema,
+  seedRbacCore,
+} from "@workspace/db";
+import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
+import { and, eq } from "drizzle-orm";
+import Redis from "ioredis";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 interface DeptFixture {
   id: number;

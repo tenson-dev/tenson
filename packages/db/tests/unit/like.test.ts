@@ -1,6 +1,5 @@
+import { escapeLikePattern, toContainsLikePattern } from "@workspace/db";
 import { describe, expect, it } from "vitest";
-
-import { escapeLikePattern, toContainsLikePattern } from "./like";
 
 describe("PostgreSQL LIKE / ILIKE pattern escaping", () => {
   it("escapes %, _, and backslash literally", () => {

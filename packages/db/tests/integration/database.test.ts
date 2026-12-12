@@ -3,13 +3,6 @@ import { once } from "node:events";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
-import { systemSettings } from "@workspace/shared/settings";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { bigint, pgTable, text } from "drizzle-orm/pg-core";
-import { Redis } from "ioredis";
-import { Query } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
 import {
   checkDatabaseHealth,
   createDb,
@@ -18,7 +11,13 @@ import {
   migrateDatabase,
   schema,
   seedRbacCore,
-} from "./index";
+} from "@workspace/db";
+import { systemSettings } from "@workspace/shared/settings";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { bigint, pgTable, text } from "drizzle-orm/pg-core";
+import { Redis } from "ioredis";
+import { Query } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const sampleNodes = pgTable("test_ltree_nodes", {
   id: bigint("id", { mode: "number" }).primaryKey(),
