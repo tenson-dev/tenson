@@ -22,6 +22,7 @@ import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { useDepartmentTree } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage } from "../../../components/server-data-table";
 import {
   CreateDepartmentDialog,
@@ -197,6 +198,7 @@ function DepartmentsPage() {
           {
             id: "move",
             label: tSystem("departments.changeParent"),
+            menuIcon: rowActionIcons.changeParent,
             hidden: !canUpdateDept || isRoot,
             onSelect: () => setMoveTarget(dept),
           },
@@ -204,6 +206,7 @@ function DepartmentsPage() {
           {
             id: "delete",
             label: tSystem("common.delete"),
+            menuIcon: rowActionIcons.delete,
             hidden: !canDeleteDept || isRoot,
             destructive: true,
             onSelect: () => deleteConfirm.request(dept),

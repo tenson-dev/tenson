@@ -13,6 +13,7 @@ import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   ConfigFormDialog,
@@ -154,6 +155,7 @@ function SystemConfigsPage() {
         {
           id: "delete",
           label: tSystem("common.delete"),
+          menuIcon: rowActionIcons.delete,
           hidden: !canDeleteConfig,
           disabled: ({ original }) => original.isBuiltin || original.managedGroup !== null,
           destructive: true,

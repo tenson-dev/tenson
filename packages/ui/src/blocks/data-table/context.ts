@@ -2,7 +2,7 @@
 
 import type { RowData } from "@tanstack/react-table";
 import { createContext, createElement, useContext } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode, RefCallback } from "react";
 
 import type { DataTableInstance, DataTableRow } from "./features";
 import type { DataTableLabels } from "./labels";
@@ -10,6 +10,7 @@ import type { DataTableDensity } from "./types";
 
 export interface DataTableContextValue<TData extends RowData = RowData> {
   table: DataTableInstance<TData>;
+  registerActionContent?: RefCallback<HTMLElement>;
   density: DataTableDensity;
   defaultDensity: DataTableDensity;
   setDensity: (density: DataTableDensity) => void;

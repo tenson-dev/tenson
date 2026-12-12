@@ -19,6 +19,7 @@ import {
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
 import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
@@ -282,6 +283,7 @@ function ScheduledJobsPage() {
         {
           id: "logs",
           label: t("viewLogs"),
+          menuIcon: rowActionIcons.viewLogs,
           hidden: !canViewJobLogs,
           onSelect: (targetRow) => {
             void navigate({
@@ -293,6 +295,7 @@ function ScheduledJobsPage() {
         {
           id: "edit",
           label: t("edit"),
+          menuIcon: rowActionIcons.edit,
           hidden: !canUpdateJob,
           onSelect: (targetRow) => {
             setEditingJob(targetRow.original);
@@ -303,6 +306,7 @@ function ScheduledJobsPage() {
         {
           id: "delete",
           label: t("delete"),
+          menuIcon: rowActionIcons.delete,
           hidden: !canDeleteJob,
           destructive: true,
           onSelect: (targetRow) => jobConfirm.request({ kind: "delete", job: targetRow.original }),

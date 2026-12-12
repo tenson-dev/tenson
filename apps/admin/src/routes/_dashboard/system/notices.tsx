@@ -19,6 +19,7 @@ import {
   NoticePreviewDialog,
   preloadNoticePreview,
 } from "../../../components/notice-preview-dialog";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   NoticeFormDialog,
@@ -210,6 +211,7 @@ function NoticesPage() {
           {
             id: "toggle-publish",
             label: isPublished ? tSystem("notices.withdraw") : tSystem("notices.publish"),
+            menuIcon: isPublished ? rowActionIcons.withdraw : rowActionIcons.publish,
             hidden: !canPublishNotice,
             disabled: publishAction.pending,
             onSelect: () => void handleTogglePublish(notice),
@@ -218,6 +220,7 @@ function NoticesPage() {
           {
             id: "delete",
             label: tSystem("common.delete"),
+            menuIcon: rowActionIcons.delete,
             hidden: !canDeleteNotice,
             destructive: true,
             onSelect: () => deleteConfirm.request(notice),

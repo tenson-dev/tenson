@@ -18,8 +18,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { UiLocaleProvider, uiLanguage, useUiLocale } from "../lib/locale";
+import { useActionColumnSizing } from "./data-table/action-column-sizing";
 import { DataTableContent } from "./data-table/content";
-import { DataTableProvider } from "./data-table/context";
+import { DataTableProvider, type DataTableContextValue } from "./data-table/context";
 import { dataTableFeatures } from "./data-table/features";
 import type { DataTableFeatures, DataTableInstance } from "./data-table/features";
 import { DATA_TABLE_LABELS } from "./data-table/labels";
@@ -130,6 +131,7 @@ const DataTableAutoLayout = <TData extends RowData>({
 
 interface DataTableShellProps<TData extends RowData> {
   table: DataTableInstance<TData>;
+  registerActionContent?: DataTableContextValue["registerActionContent"];
   props: DataTableProps<TData>;
   defaultDensity: DataTableDensity;
   density: DataTableDensity;
@@ -141,6 +143,7 @@ const DataTableShell = <TData extends RowData>({
   defaultDensity,
   density,
   props,
+  registerActionContent,
   resetView,
   setDensity,
   table,
@@ -247,6 +250,7 @@ const DataTableShell = <TData extends RowData>({
       onRowClick,
       overscan,
       pageSizeOptions,
+      registerActionContent,
       renderSubComponent,
       resetView,
       setDensity,
@@ -270,6 +274,7 @@ const DataTableShell = <TData extends RowData>({
       onRowClick,
       overscan,
       pageSizeOptions,
+      registerActionContent,
       renderSubComponent,
       resetView,
       setDensity,
@@ -495,6 +500,7 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
     useDataTableViewState(props);
   const { handlers, initialState, state } = useDataTableStates(props, tableRef, defaults);
   const { columnOrder, columnSizing, columnVisibility, density } = current;
+  const { columns, register } = useActionColumnSizing(props.columns, density);
   const { getRowCanExpand, renderSubComponent } = props;
 
   const resolvedGetRowCanExpand = useMemo(() => {
@@ -509,7 +515,7 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
   const table = useTable<DataTableFeatures, TData>({
     ...props.tableOptions,
     columnResizeMode: props.columnResizeMode ?? "onChange",
-    columns: props.columns as TableOptions<DataTableFeatures, TData>["columns"],
+    columns: columns as TableOptions<DataTableFeatures, TData>["columns"],
     data: props.data as TData[],
     defaultColumn,
     enableColumnFilters: props.enableColumnFilters ?? true,
@@ -560,6 +566,7 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
       defaultDensity={defaults.density}
       density={density}
       props={props}
+      registerActionContent={props.enableColumnResizing || props.virtualized ? register : undefined}
       resetView={resetView}
       setDensity={setDensity}
       table={table}

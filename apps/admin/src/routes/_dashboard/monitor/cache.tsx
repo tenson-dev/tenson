@@ -26,6 +26,7 @@ import { useTranslations } from "use-intl";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
@@ -337,6 +338,7 @@ function CacheMonitorPage() {
                             {
                               id: "delete",
                               label: t("delete"),
+                              menuIcon: rowActionIcons.delete,
                               hidden: !canDeleteCache || Boolean(activeNamespaceSpec?.readOnly),
                               destructive: true,
                               onSelect: (target) =>

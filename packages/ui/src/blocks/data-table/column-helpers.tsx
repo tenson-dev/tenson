@@ -631,6 +631,8 @@ export interface DataTableRowActionItem<
    * Optional leading icon.
    */
   icon?: ReactNode;
+  // 其他操作因权限隐藏后，此项可能移到行内。menuIcon 只替换菜单中的图标。
+  menuIcon?: ReactNode;
   /**
    * Optional keyboard shortcut hint displayed inside the overflow menu.
    */
@@ -873,14 +875,23 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
               className="size-4"
             />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align={align}>
+          <DropdownMenuContent
+            align={align}
+            className="w-max max-w-[min(20rem,var(--available-width))] min-w-32 p-1 text-start whitespace-normal"
+          >
             {menuEntries.map((entry) => {
               if (entry.kind === "separator") {
-                return <DropdownMenuSeparator key={entry.key} />;
+                return <DropdownMenuSeparator className="mx-1.5 my-1 bg-border" key={entry.key} />;
               }
 
               return (
                 <DropdownMenuItem
+                  className={cn(
+                    "min-h-8 cursor-pointer gap-2 px-2.5 py-1.5 pointer-coarse:min-h-10",
+                    "focus-visible:inset-ring-1 focus-visible:inset-ring-current/75",
+                    // 红色高亮底会降低文字对比度，混入前景色可随主题加深或提亮图文。
+                    "data-[variant=destructive]:focus:text-[color:color-mix(in_oklab,var(--destructive)_88%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-inherit",
+                  )}
                   variant={entry.item.destructive ? "destructive" : "default"}
                   disabled={entry.disabled}
                   key={entry.key}
@@ -888,10 +899,12 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
                     entry.item.onSelect(row);
                   }}
                 >
-                  {entry.item.icon}
-                  <span>{entry.item.label}</span>
+                  {entry.item.menuIcon ?? entry.item.icon}
+                  <span className="wrap-anywhere">{entry.item.label}</span>
                   {entry.item.shortcut ? (
-                    <DropdownMenuShortcut>{entry.item.shortcut}</DropdownMenuShortcut>
+                    <DropdownMenuShortcut className="whitespace-nowrap">
+                      {entry.item.shortcut}
+                    </DropdownMenuShortcut>
                   ) : null}
                 </DropdownMenuItem>
               );
@@ -915,7 +928,7 @@ export interface CreateActionsColumnOptions<TData extends RowData = RowData> {
    */
   header?: ReactNode;
   /**
-   * Column width in pixels. Defaults to `56` for menu-only mode or `160` when `maxInline > 0`.
+   * Base width in pixels. The column grows to fit the visible actions and cell padding.
    */
   size?: number;
   /**
@@ -952,12 +965,21 @@ export interface CreateActionsColumnOptions<TData extends RowData = RowData> {
   enableResizing?: boolean;
 }
 
-const ActionsHeaderCell = ({ header }: { header?: ReactNode }) => {
-  const { labels } = useDataTable();
-  if (header === null) {
-    return null;
-  }
-  return header ?? labels.actionsColumn;
+const ActionColumnContent = ({ id, children }: { id: string; children?: ReactNode }) => {
+  const { labels, registerActionContent } = useDataTable();
+  const content = children === undefined ? labels.actionsColumn : children;
+  if (!registerActionContent || content === null) return content;
+
+  // 测量内容的自然宽度，避免固定列宽反过来限制测量结果。
+  return (
+    <div
+      className="inline-flex w-max shrink-0 items-center align-middle"
+      data-action-column={id}
+      ref={registerActionContent}
+    >
+      {content}
+    </div>
+  );
 };
 
 /**
@@ -983,21 +1005,23 @@ export const createActionsColumn = <TData extends RowData>(
 
   return {
     cell: ({ row }) => (
-      <DataTableRowActions
-        actions={actions}
-        align={align}
-        emptyContent={emptyContent}
-        maxInline={maxInline}
-        row={row}
-        triggerLabel={triggerLabel}
-      />
+      <ActionColumnContent id={id}>
+        <DataTableRowActions
+          actions={actions}
+          align={align}
+          emptyContent={emptyContent}
+          maxInline={maxInline}
+          row={row}
+          triggerLabel={triggerLabel}
+        />
+      </ActionColumnContent>
     ),
     enableColumnFilter: false,
     enableGlobalFilter: false,
     enableHiding,
     enableResizing,
     enableSorting: false,
-    header: () => <ActionsHeaderCell header={header} />,
+    header: () => <ActionColumnContent id={id}>{header}</ActionColumnContent>,
     id,
     meta: {
       align: "right",

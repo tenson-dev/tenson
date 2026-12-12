@@ -26,6 +26,7 @@ import {
 } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { UserBatchStatusActions } from "../../../components/system/user-batch-status-actions";
 import { UserImportDialog } from "../../../components/system/user-import-dialog";
@@ -227,7 +228,6 @@ const UserList = memo(function UserList({
     },
     createActionsColumn<UserItem>({
       header: tSystem("common.actions"),
-      size: 160,
       maxInline: 1,
       emptyContent: (row) => {
         const user = row.original;
@@ -251,6 +251,7 @@ const UserList = memo(function UserList({
           {
             id: "toggle-status",
             label: user.banned ? tSystem("common.enableAction") : tSystem("common.disableAction"),
+            menuIcon: user.banned ? rowActionIcons.enable : rowActionIcons.disable,
             hidden: !canChangeStatus(user),
             destructive: !user.banned,
             onSelect: (targetRow) => onConfirm({ kind: "status", user: targetRow.original }),
@@ -258,12 +259,14 @@ const UserList = memo(function UserList({
           {
             id: "reset-password",
             label: tSystem("users.resetPassword"),
+            menuIcon: rowActionIcons.resetPassword,
             hidden: !canResetPassword,
             onSelect: (targetRow) => onResetPassword(targetRow.original),
           },
           {
             id: "impersonate",
             label: tSystem("users.impersonate"),
+            menuIcon: rowActionIcons.impersonate,
             hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
             onSelect: (targetRow) => onConfirm({ kind: "impersonate", user: targetRow.original }),
           },
@@ -271,6 +274,7 @@ const UserList = memo(function UserList({
           {
             id: "delete",
             label: tSystem("common.delete"),
+            menuIcon: rowActionIcons.delete,
             hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
             destructive: true,
             onSelect: (targetRow) => onConfirm({ kind: "delete", user: targetRow.original }),

@@ -14,6 +14,7 @@ import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { useDepartmentTree } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   type PermissionCatalogItem,
@@ -156,7 +157,6 @@ function RolesPage() {
     },
     createActionsColumn<RoleItem>({
       header: tSystem("common.actions"),
-      size: 160,
       maxInline: 1,
       emptyContent: (row) =>
         row.original.code === SUPER_ADMIN_ROLE_CODE ? (
@@ -180,6 +180,7 @@ function RolesPage() {
           {
             id: "delete",
             label: tSystem("common.delete"),
+            menuIcon: rowActionIcons.delete,
             hidden: !canDeleteRole,
             destructive: true,
             onSelect: (targetRow) => deleteConfirm.request(targetRow.original),

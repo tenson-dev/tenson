@@ -16,6 +16,7 @@ import {
   DepartmentFilterSidebar,
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
@@ -165,7 +166,6 @@ function OnlineSessionsPage() {
     },
     createActionsColumn<OnlineSessionItem>({
       header: t("actions"),
-      size: 160,
       maxInline: 1,
       emptyContent: (row) => {
         const item = row.original;
@@ -196,6 +196,7 @@ function OnlineSessionsPage() {
           {
             id: "revoke-user",
             label: t("revokeAll"),
+            menuIcon: rowActionIcons.revokeAll,
             hidden: !canRevokeOnline || isSelfUser,
             destructive: true,
             onSelect: (targetRow) =>

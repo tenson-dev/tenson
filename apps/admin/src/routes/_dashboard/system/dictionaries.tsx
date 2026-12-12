@@ -20,6 +20,7 @@ import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DictTag } from "../../../components/dict-tag";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage } from "../../../components/server-data-table";
 import {
   type DictDataItem,
@@ -419,6 +420,7 @@ function DictionariesPage() {
                                 {
                                   id: "delete",
                                   label: tSystem("common.delete"),
+                                  menuIcon: rowActionIcons.delete,
                                   hidden: !canDeleteDict,
                                   destructive: true,
                                   onSelect: (target) =>
