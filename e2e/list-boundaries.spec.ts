@@ -1,14 +1,13 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2E_ZH_CN, E2EAdminFixtures } from "./helpers/fixtures";
-
-async function signIn(
-  request: APIRequestContext,
-  username = E2E_CONFIG.adminUsername,
-  password = E2E_CONFIG.adminPassword,
-) {
-  await expect(await request.post("/api/auth/sign-in", { data: { username, password } })).toBeOK();
-}
+import {
+  createRunNamespace,
+  E2E_CONFIG,
+  E2E_ZH_CN,
+  E2EAdminFixtures,
+  signIn,
+} from "./helpers/fixtures";
+import { deleteTestNotice, noticeInbox } from "./helpers/notices";
 
 test("指定第二页的字典时只加载该字典，并在编辑时使用同一字典项", async ({ page }) => {
   await signIn(page.request);
@@ -109,23 +108,6 @@ test("新增和编辑用户都能选择第 101 个角色，保存后重新打开
     await fixtures.dispose();
   }
 });
-
-async function deleteTestNotice(request: APIRequestContext, id: number) {
-  const path = "/api/notices/" + id;
-  const current = await request.get(path);
-  await expect(current).toBeOK();
-  let notice = (await current.json()) as { status: string; updatedAt: string };
-  if (notice.status === "published") {
-    const revoked = await request.post(path + "/revoke", {
-      params: { expectedUpdatedAt: notice.updatedAt },
-    });
-    await expect(revoked).toBeOK();
-    notice = (await revoked.json()) as typeof notice;
-  }
-  await expect(
-    await request.delete(path, { params: { expectedUpdatedAt: notice.updatedAt } }),
-  ).toBeOK();
-}
 
 test("公告起草人只看到可用操作，过期编辑会提示并刷新列表", async ({ page, request }) => {
   const ns = createRunNamespace();
@@ -293,12 +275,9 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
     const connected = page.waitForResponse((r) => r.url().endsWith("/api/events/stream") && r.ok());
     await page.goto("/");
     await connected;
-    const card = page
-      .locator("section")
-      .filter({ has: page.getByRole("heading", { name: "通知公告中心" }) });
-    const badge = page.getByTestId("notice-unread-badge");
+    const { card, expectUnread } = noticeInbox(page);
     const total = initial.unreadCount + count;
-    await expect(card.getByText(total + " 条未读", { exact: true })).toBeVisible();
+    await expectUnread(total);
     await card.getByText("仅看未读", { exact: true }).click();
     for (let index = 1; index <= Math.floor(total / 6); index++) {
       await card.getByRole("button", { name: "下一页" }).click();
@@ -306,7 +285,7 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
     await expect(card.getByRole("listitem")).toHaveCount(1);
     await card.getByRole("button", { name: "标记已读" }).click();
     await expect(card.getByRole("listitem")).toHaveCount(6);
-    await expect(card.getByText(total - 1 + " 条未读", { exact: true })).toBeVisible();
+    await expectUnread(total - 1);
 
     await card.getByText("全部公告", { exact: true }).click();
     const title = ns.prefix + "_revoke";
@@ -323,8 +302,7 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
     await confirmation.getByRole("button", { name: "撤回", exact: true }).click();
     await expect(reader).toBeHidden();
     await expect(entry).toHaveCount(0);
-    await expect(card.getByText(total - 1 + " 条未读", { exact: true })).toBeVisible();
-    await expect(badge).toHaveText(total - 1 > 99 ? "99+" : String(total - 1));
+    await expectUnread(total - 1);
   } finally {
     for (const id of ids) await deleteTestNotice(request, id);
     await publisher.close();

@@ -1,11 +1,17 @@
 import { type APIResponse, expect, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2E_ZH_CN, E2EAdminFixtures } from "./helpers/fixtures";
+import {
+  createRunNamespace,
+  E2E_CONFIG,
+  E2E_ZH_CN,
+  E2EAdminFixtures,
+  signIn,
+} from "./helpers/fixtures";
+import { deleteTestNotice, noticeInbox } from "./helpers/notices";
 
 interface Notice {
   id: number;
   title: string;
-  status: string;
   updatedAt: string;
 }
 
@@ -19,11 +25,11 @@ test("撤回末页唯一未读公告时回到有效页，快速重发只显示�
   const fixtures = await E2EAdminFixtures.create(ns);
   const publisher = await browser.newPage({ baseURL: E2E_CONFIG.baseURL, ...E2E_ZH_CN });
   const request = publisher.request;
-  const notices = new Map<number, Notice>();
+  const ids = new Set<number>();
   const save = async (response: APIResponse) => {
     await expect(response).toBeOK();
     const notice = (await response.json()) as Notice;
-    notices.set(notice.id, notice);
+    ids.add(notice.id);
     return notice;
   };
   const change = async (notice: Notice, action: "publish" | "revoke") =>
@@ -40,13 +46,9 @@ test("撤回末页唯一未读公告时回到有效页，快速重发只显示�
     );
     return change(draft, "publish");
   };
-  const card = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "通知公告中心" }) });
+  const { card, expectUnread } = noticeInbox(page);
   const checkUnread = async (count: number) => {
-    await expect(
-      card.getByText(count ? count + " 条未读" : "全部已读", { exact: true }),
-    ).toBeVisible();
+    await expectUnread(count);
     await expect(
       page.getByRole("button", {
         name: count ? `通知公告（${count} 条未读）` : "通知公告",
@@ -55,22 +57,14 @@ test("撤回末页唯一未读公告时回到有效页，快速重发只显示�
     ).toBeVisible();
   };
   try {
-    await expect(
-      await request.post("/api/auth/sign-in", {
-        data: { username: E2E_CONFIG.adminUsername, password: E2E_CONFIG.adminPassword },
-      }),
-    ).toBeOK();
+    await signIn(request);
     await fixtures.provisionUser({
       username: ns.userAUsername,
       name: ns.userAName,
       email: ns.userAEmail,
       password: ns.userPassword,
     });
-    await expect(
-      await page.request.post("/api/auth/sign-in", {
-        data: { username: ns.userAUsername, password: ns.userPassword },
-      }),
-    ).toBeOK();
+    await signIn(page.request, ns.userAUsername, ns.userPassword);
     await publisher.goto("/system/notices?keyword=" + ns.prefix);
     // Give this temporary reader a clean unread page even when the test database contains other Notices.
     const unread = await page.request.get("/api/notices/inbox?unreadOnly=true&pageSize=100");
@@ -150,14 +144,7 @@ test("撤回末页唯一未读公告时回到有效页，快速重发只显示�
     await checkUnread(0);
     await expect(card.getByText("暂无未读通知公告")).toBeVisible();
   } finally {
-    for (const notice of notices.values()) {
-      const removable = notice.status === "published" ? await change(notice, "revoke") : notice;
-      await expect(
-        await request.delete("/api/notices/" + removable.id, {
-          params: { expectedUpdatedAt: removable.updatedAt },
-        }),
-      ).toBeOK();
-    }
+    for (const id of ids) await deleteTestNotice(request, id);
     await publisher.close();
     await fixtures.cleanup();
     await fixtures.dispose();
