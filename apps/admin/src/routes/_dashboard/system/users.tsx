@@ -1,6 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import {
+  DICT_CODES,
+  PERMISSIONS,
+  SUPER_ADMIN_ROLE_CODE,
+  USER_STATUS_VALUES,
+} from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -48,7 +53,7 @@ import {
 
 const EMPTY_ROLES: AssignableRole[] = [];
 
-const userStatusFilter = enumFilter(["active", "disabled"] as const);
+const userStatusFilter = enumFilter(USER_STATUS_VALUES);
 
 const usersTableSearch = defineTableSearch({
   sortBy: ["name", "username", "createdAt"] as const,

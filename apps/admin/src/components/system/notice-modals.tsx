@@ -4,6 +4,7 @@ import {
   DICT_CODES,
   EMPTY_RICH_TEXT_DOC,
   NOTICE_TYPES,
+  NOTICE_TYPE_VALUES,
   type NoticeType,
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
@@ -15,6 +16,7 @@ import { Suspense } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { useDict } from "../../lib/dict";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { DictSelect } from "../dict-tag";
@@ -36,7 +38,7 @@ const noticeFormSchema = z.object({
     .trim()
     .min(1, validationMessage("validation.noticeTitleRequired"))
     .max(200, validationMessage("validation.noticeTitleMax")),
-  noticeType: z.enum([NOTICE_TYPES.NOTICE, NOTICE_TYPES.ANNOUNCEMENT]),
+  noticeType: z.enum(NOTICE_TYPE_VALUES),
   content: z.custom<JSONContent>().superRefine((val, ctx) => {
     try {
       validateAndSanitizeRichTextDoc(val);
@@ -60,18 +62,31 @@ export interface NoticeFormDialogProps {
 }
 
 export function NoticeFormDialog(props: NoticeFormDialogProps) {
-  if (!props.open) return null;
-  return <NoticeFormDialogBody {...props} key={props.editing?.id ?? "create"} />;
+  const { items, isLoading } = useDict(DICT_CODES.NOTICE_TYPE);
+  if (!props.open || (!props.editing && isLoading)) return null;
+  const configured = items.find((item) => item.isDefault);
+  const defaultType = noticeFormSchema.shape.noticeType.safeParse(configured?.value);
+  return (
+    <NoticeFormDialogBody
+      {...props}
+      initialType={props.editing?.noticeType ?? defaultType.data ?? NOTICE_TYPES.NOTICE}
+    />
+  );
 }
 
-function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogProps) {
+function NoticeFormDialogBody({
+  open,
+  editing,
+  onOpenChange,
+  initialType,
+}: NoticeFormDialogProps & { initialType: NoticeType }) {
   const tSystem = useTranslations("system");
   const action = useDialogFormAction(() => onOpenChange(false));
 
   const form = useAdminForm({
     defaultValues: {
       title: editing?.title ?? "",
-      noticeType: (editing?.noticeType ?? NOTICE_TYPES.NOTICE) as NoticeType,
+      noticeType: initialType,
       content: (editing?.content ?? EMPTY_RICH_TEXT_DOC) as JSONContent,
     },
     ...formValidation(noticeFormSchema),
@@ -145,12 +160,8 @@ function NoticeFormDialogBody({ open, editing, onOpenChange }: NoticeFormDialogP
                     {...attrs}
                     code={DICT_CODES.NOTICE_TYPE}
                     onChange={(nextType) => {
-                      if (
-                        nextType === NOTICE_TYPES.NOTICE ||
-                        nextType === NOTICE_TYPES.ANNOUNCEMENT
-                      ) {
-                        field.handleChange(nextType);
-                      }
+                      const choice = noticeFormSchema.shape.noticeType.safeParse(nextType);
+                      if (choice.success) field.handleChange(choice.data);
                     }}
                     value={field.state.value}
                   />

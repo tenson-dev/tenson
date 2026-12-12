@@ -13,6 +13,8 @@ Deleting a nonempty Dictionary returns 409. Setting a default locks the parent w
 
 Signed-in Users can call `GET /api/dictionaries/by-code/{code}`. Redis stores active items under `dict:type:{code}` for 3,600 seconds, disabled Dictionaries for 300 seconds and no entry for invalid or unknown codes. Writes invalidate the key after commit. `POST /api/dictionaries/refresh-cache` requires `system:dict:refresh` and uses `SCAN` with batched `UNLINK`.
 
+Built-in Dictionaries accept only the codes defined by the business module. You can edit labels and translations. New Notices use the active default Notice type. Editing preserves the saved type. Other built-in defaults do not change states or filters.
+
 ### Names and labels
 
 Enter English and Japanese text in the editor. The base table holds Simplified Chinese. `sys_translations` stores one Entity Translation per type, ID and Locale in the same transaction. Missing values use the original. Queries return a localized `label` and all `labels`, cached together. Search spans codes, originals and translations. Sorting uses the effective name.

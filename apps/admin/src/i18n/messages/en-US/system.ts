@@ -288,6 +288,11 @@ export default {
     itemDescription: "Dictionary: {name} (<code>{value}</code>)",
     saveItem: "Save dictionary item",
     editItemTitle: "Edit dictionary item: {label}",
+    builtinValues: "Built-in codes are fixed to {values}. You can edit their labels.",
+    noticeDefault:
+      "An active default applies to new notices only. Existing notices keep their type.",
+    defaultHint:
+      "The default flag records a dictionary preference. It does not change business states or filters.",
     createItem: "Add dictionary item",
     labelExample: "E.g. Active",
     value: "Value",

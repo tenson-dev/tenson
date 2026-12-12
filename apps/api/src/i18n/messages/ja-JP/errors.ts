@@ -87,6 +87,7 @@ export default {
   dictionaryNotFound: "辞書が見つかりません。",
   dictionaryCodeExists: "辞書コード「{code}」は既に存在します。",
   dictionaryNotEmpty: "辞書を削除する前に、すべての辞書項目を削除してください。",
+  dictionaryValueUnsupported: "この組み込み辞書で使用できる値は {values} のみです。",
   dictionaryValueExists: "値「{value}」はこの辞書に既に存在します。",
   dictionaryItemNotFound: "辞書項目が見つかりません。",
   configKeyNotFound: "システム設定「{key}」が見つかりません。",

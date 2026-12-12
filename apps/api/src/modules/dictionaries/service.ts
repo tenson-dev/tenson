@@ -1,5 +1,5 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
-import type { DictTagVariant } from "@workspace/shared";
+import { type DictTagVariant, getBuiltinDictValues } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -25,6 +25,15 @@ import {
   type DictTranslations,
   type DictTypeItemDto,
 } from "./schema";
+
+function assertDictionaryValue(code: string, value: string) {
+  const allowed = getBuiltinDictValues(code);
+  if (allowed && !allowed.includes(value)) {
+    throw DomainError.badRequest("errors.dictionaryValueUnsupported", {
+      values: allowed.join(", "),
+    });
+  }
+}
 
 function toDictTypeAuditSnapshot(row: schema.DictTypeRow, translations: DictTranslations) {
   return {
@@ -231,7 +240,10 @@ export function createDictionaryService(db: Database, redis: Redis) {
       });
 
       // The cache is shared by all Locales and stores the full labels map.
-      return { code, items: items.map((item) => ({ ...item, label: item.labels[locale] })) };
+      // Older entries can still exist in storage or Redis. Only expose values the business accepts.
+      const allowed = getBuiltinDictValues(code);
+      const selectable = allowed ? items.filter((item) => allowed.includes(item.value)) : items;
+      return { code, items: selectable.map((item) => ({ ...item, label: item.labels[locale] })) };
     },
 
     async listTypes(input: ListDictTypesInput, locale: Locale) {
@@ -469,6 +481,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         }
 
         const normalizedValue = input.value.trim();
+        assertDictionaryValue(parent.code, normalizedValue);
         const [duplicate] = await tx
           .select({ id: schema.sysDictData.id })
           .from(schema.sysDictData)
@@ -564,7 +577,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
           throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
-        const normalizedValue = input.value !== undefined ? input.value.trim() : undefined;
+        const normalizedValue = input.value?.trim();
+        assertDictionaryValue(parent.code, normalizedValue ?? lockedItem.value);
         if (normalizedValue !== undefined && normalizedValue !== lockedItem.value) {
           const [duplicate] = await tx
             .select({ id: schema.sysDictData.id })

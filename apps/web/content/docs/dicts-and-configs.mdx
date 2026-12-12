@@ -19,6 +19,8 @@ status: updated
   - 只读查询 `GET /api/dictionaries/by-code/{code}` 对任意已登录 **User** 开放，按 `dict:type:{code}` 缓存启用字典项（TTL 3600s；停用字典短缓存 300s；非法或不存在的 `code` 不写入 Redis，防止低权限缓存穿透）。
   - 任意字典或字典项写变更在数据库事务 **commit 之后** 精准删除对应 `dict:type:{code}` 键；手动刷新接口 `POST /api/dictionaries/refresh-cache`（需 `system:dict:refresh`）通过渐进式 `SCAN` + 分批 `UNLINK` 清理，严禁 `KEYS *`。
 
+内置字典仅接受业务已定义的编码，可以调整显示文字和翻译。新建公告使用已启用的公告类型默认项，编辑时保留原类型。其他内置字典的默认标记不改变业务状态和筛选条件。
+
 ### 字典名称与标签翻译
 
 在 **Dictionary** 和 **Dictionary Item** 的编辑弹窗录入英文和日文译文。默认简体中文名称和标签仍由主表保存。其他语种的 **Entity Translation** 统一存入 `sys_translations`，按实体类型、实体 ID 与 **Locale** 唯一；译文缺失时返回主表原文。实体写入、译文更新与删除在同一事务内完成。

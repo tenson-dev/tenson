@@ -1,3 +1,5 @@
+import { JOB_LOG_STATUS_VALUES } from "./jobs";
+
 export const DICT_TAG_VARIANTS = {
   DEFAULT: "default",
   SECONDARY: "secondary",
@@ -36,6 +38,22 @@ export const NOTICE_TYPES = {
 export const NOTICE_TYPE_VALUES = [NOTICE_TYPES.NOTICE, NOTICE_TYPES.ANNOUNCEMENT] as const;
 
 export type NoticeType = (typeof NOTICE_TYPE_VALUES)[number];
+
+export const USER_STATUS_VALUES = ["active", "disabled"] as const;
+
+const BUILTIN_DICT_VALUES = {
+  [DICT_CODES.COMMON_STATUS]: ["active", "disabled"],
+  [DICT_CODES.USER_STATUS]: USER_STATUS_VALUES,
+  [DICT_CODES.NOTICE_TYPE]: NOTICE_TYPE_VALUES,
+  [DICT_CODES.JOB_STATUS]: JOB_LOG_STATUS_VALUES,
+  [DICT_CODES.LOGIN_STATUS]: ["success", "failure"],
+} as const satisfies Record<BuiltinDictCode, readonly string[]>;
+
+export function getBuiltinDictValues(code: string): readonly string[] | undefined {
+  return Object.hasOwn(BUILTIN_DICT_VALUES, code)
+    ? BUILTIN_DICT_VALUES[code as BuiltinDictCode]
+    : undefined;
+}
 
 export const NOTICE_STATUSES = {
   DRAFT: "draft",

@@ -8,6 +8,7 @@ import {
   newPasswordInputSchema,
   normalizePhoneNumber,
   optionalPhoneInputSchema,
+  USER_STATUS_VALUES,
   validationMessage,
 } from "@workspace/shared";
 
@@ -53,7 +54,7 @@ export const usernameFieldSchema = z
 
 export const emailFieldSchema = z.email(validationMessage("validation.emailInvalid"));
 
-export const userStatusFilterSchema = z.enum(["active", "disabled"]);
+export const userStatusFilterSchema = z.enum(USER_STATUS_VALUES);
 
 export const userItemSchema = z
   .object({

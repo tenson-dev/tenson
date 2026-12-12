@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import { DICT_CODES, getBuiltinDictValues, PERMISSIONS } from "@workspace/shared";
 import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
@@ -12,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
@@ -27,12 +28,12 @@ import {
   type DictTypeItem,
 } from "../../../components/system/dictionary-modals";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
+import { $api, apiFetchClient } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { getDictionaryText } from "../../../lib/dict";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { type ApiQueryKey, INVALIDATE_SCOPES } from "../../../lib/query-keys";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
 const EMPTY_ITEMS: DictDataItem[] = [];
@@ -66,18 +67,35 @@ function DictionariesPage() {
   const canUpdateDict = useHasPermission(PERMISSIONS.SYSTEM_DICT_UPDATE);
   const canDeleteDict = useHasPermission(PERMISSIONS.SYSTEM_DICT_DELETE);
 
-  const typesQuery = $api.useQuery("get", "/api/dictionaries", {
-    params: {
-      query: {
-        page: 1,
-        pageSize: 100,
-        ...(keyword ? { keyword } : {}),
-      },
+  const typesQuery = useQuery({
+    queryKey: ["get", "/api/dictionaries", "directory", keyword] satisfies ApiQueryKey,
+    queryFn: async ({ signal }) => {
+      const types: DictTypeItem[] = [];
+      for (let page = 1; ; page++) {
+        const { data, error } = await apiFetchClient.GET("/api/dictionaries", {
+          params: { query: { page, pageSize: 100, keyword: keyword || undefined } },
+          signal,
+        });
+        if (error) throw error;
+        types.push(...data.items);
+        if (page * data.pageSize >= data.total) return types;
+      }
     },
   });
 
-  const dictTypes = typesQuery.data?.items ?? EMPTY_TYPES;
-  const selectedType = dictTypes.find((item) => item.id === search.typeId) ?? dictTypes[0] ?? null;
+  const dictTypes = typesQuery.data ?? EMPTY_TYPES;
+  // An explicit deep link must never open another Dictionary for editing.
+  const selectedType =
+    search.typeId === undefined
+      ? dictTypes[0]
+      : dictTypes.find((item) => item.id === search.typeId);
+
+  const selectedButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (search.typeId === selectedType?.id && search.typeId !== undefined) {
+      selectedButton.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [search.typeId, selectedType?.id]);
 
   const itemsQuery = $api.useQuery(
     "get",
@@ -91,6 +109,11 @@ function DictionariesPage() {
   );
 
   const dictItems = selectedType ? (itemsQuery.data?.items ?? EMPTY_ITEMS) : EMPTY_ITEMS;
+
+  const builtinValues = selectedType && getBuiltinDictValues(selectedType.code);
+  const missingValues = builtinValues?.filter(
+    (value) => !dictItems.some((item) => item.value === value),
+  );
 
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
   const [editingType, setEditingType] = useState<DictTypeItem | null>(null);
@@ -198,6 +221,7 @@ function DictionariesPage() {
                   >
                     <button
                       aria-current={isSelected ? "true" : undefined}
+                      ref={isSelected ? selectedButton : undefined}
                       className="flex w-full items-start justify-between gap-2 text-left"
                       onClick={() => {
                         void navigate({
@@ -272,6 +296,11 @@ function DictionariesPage() {
                     </code>
                     <DictTag code={DICT_CODES.COMMON_STATUS} value={selectedType.status} />
                   </div>
+                  {builtinValues ? (
+                    <p className="text-xs text-muted-foreground">
+                      {tSystem("dictionaries.builtinValues", { values: builtinValues.join(", ") })}
+                    </p>
+                  ) : null}
                   {selectedType.remark ? (
                     <p className="text-xs text-muted-foreground">{selectedType.remark}</p>
                   ) : null}
@@ -279,6 +308,9 @@ function DictionariesPage() {
 
                 <Can permission={PERMISSIONS.SYSTEM_DICT_CREATE}>
                   <Button
+                    disabled={
+                      itemsQuery.isPending || itemsQuery.isError || missingValues?.length === 0
+                    }
                     onClick={() => {
                       setEditingItem(null);
                       setItemDialogOpen(true);
@@ -377,6 +409,7 @@ function DictionariesPage() {
                                   id: "edit",
                                   label: tSystem("common.edit"),
                                   hidden: !canUpdateDict,
+                                  disabled: builtinValues && !builtinValues.includes(item.value),
                                   onSelect: (target) => {
                                     setEditingItem(target);
                                     setItemDialogOpen(true);
@@ -422,7 +455,8 @@ function DictionariesPage() {
       />
 
       <DictItemFormDialog
-        dictType={selectedType}
+        dictType={selectedType ?? null}
+        missingValues={missingValues}
         editing={editingItem}
         onOpenChange={setItemDialogOpen}
         open={itemDialogOpen}

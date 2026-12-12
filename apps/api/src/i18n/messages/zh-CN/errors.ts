@@ -81,6 +81,7 @@ export default {
   dictionaryNotFound: "字典不存在",
   dictionaryCodeExists: "字典编码「{code}」已存在",
   dictionaryNotEmpty: "该字典下仍存在字典项，请先删除全部字典项后再删除",
+  dictionaryValueUnsupported: "此内置字典仅支持 {values}。",
   dictionaryValueExists: "字典值「{value}」在当前字典下已存在",
   dictionaryItemNotFound: "字典项不存在",
   configKeyNotFound: "系统参数「{key}」不存在",

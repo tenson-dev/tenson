@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { DICT_CODES, NOTICE_STATUSES, PERMISSIONS } from "@workspace/shared";
+import { DICT_CODES, NOTICE_STATUSES, NOTICE_TYPE_VALUES, PERMISSIONS } from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -34,7 +34,7 @@ import { useAdminDateTime } from "../../../lib/date";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
-const noticeTypeFilter = enumFilter(["notice", "announcement"] as const);
+const noticeTypeFilter = enumFilter(NOTICE_TYPE_VALUES);
 const noticeStatusFilter = enumFilter(["draft", "published"] as const);
 
 const noticesTableSearch = defineTableSearch({

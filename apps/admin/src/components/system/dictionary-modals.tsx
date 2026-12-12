@@ -259,6 +259,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
 export interface DictItemFormDialogProps {
   open: boolean;
   dictType: DictTypeItem | null;
+  missingValues?: readonly string[];
   editing: DictDataItem | null;
   onOpenChange: (open: boolean) => void;
 }
@@ -268,6 +269,7 @@ export function DictItemFormDialog(props: DictItemFormDialogProps) {
   return (
     <DictItemFormDialogBody
       dictType={props.dictType}
+      missingValues={props.missingValues}
       editing={props.editing}
       key={`${props.dictType.id}-${props.editing?.id ?? "create"}`}
       onOpenChange={props.onOpenChange}
@@ -279,11 +281,13 @@ export function DictItemFormDialog(props: DictItemFormDialogProps) {
 function DictItemFormDialogBody({
   open,
   dictType,
+  missingValues,
   editing,
   onOpenChange,
 }: {
   open: boolean;
   dictType: DictTypeItem;
+  missingValues?: readonly string[];
   editing: DictDataItem | null;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -303,7 +307,7 @@ function DictItemFormDialogBody({
         "en-US": editing?.translations["en-US"] ?? "",
         "ja-JP": editing?.translations["ja-JP"] ?? "",
       },
-      value: editing?.value ?? "",
+      value: editing?.value ?? missingValues?.[0] ?? "",
       tagVariant: (editing?.tagVariant ?? "default") as DictTagVariant,
       sortOrder: (editing?.sortOrder ?? 0) as number | null,
       isDefault: editing?.isDefault ?? false,
@@ -387,15 +391,24 @@ function DictItemFormDialogBody({
           </form.AppField>
 
           <form.AppField name="value">
-            {(field) => (
-              <field.Text
-                label={tSystem("dictionaries.value")}
-                required
-                className="font-mono"
-                id="dict-item-value"
-                placeholder={tSystem("dictionaries.valueExample")}
-              />
-            )}
+            {(field) =>
+              missingValues && !editing ? (
+                <field.Select
+                  id="dict-item-value"
+                  label={tSystem("dictionaries.value")}
+                  items={missingValues.map((value) => ({ value, label: value }))}
+                />
+              ) : (
+                <field.Text
+                  disabled={Boolean(missingValues)}
+                  label={tSystem("dictionaries.value")}
+                  required
+                  className="font-mono"
+                  id="dict-item-value"
+                  placeholder={tSystem("dictionaries.valueExample")}
+                />
+              )
+            }
           </form.AppField>
         </div>
 
@@ -448,6 +461,13 @@ function DictItemFormDialogBody({
           </form.Subscribe>
         </div>
 
+        <p className="text-xs text-muted-foreground">
+          {tSystem(
+            dictType.code === DICT_CODES.NOTICE_TYPE
+              ? "dictionaries.noticeDefault"
+              : "dictionaries.defaultHint",
+          )}
+        </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <form.AppField name="sortOrder">
             {(field) => (

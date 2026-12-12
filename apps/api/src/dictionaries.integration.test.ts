@@ -450,4 +450,37 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       ]),
     );
   });
+
+  it("restricts built-in values while retaining valid defaults and excluding unsupported stored items", async () => {
+    for (const [code, value] of [
+      [DICT_CODES.NOTICE_TYPE, "maintenance"],
+      [DICT_CODES.USER_STATUS, "pending"],
+    ] as const) {
+      const [type] = await harness.db
+        .select()
+        .from(schema.sysDictTypes)
+        .where(eq(schema.sysDictTypes.code, code));
+      const path = `/api/dictionaries/${type!.id}/items`;
+      const invalid = await admin.json(path, "POST", { value, label: "新增状态", isDefault: true });
+      expect(invalid.status).toBe(400);
+      const { items } = (await (await admin.request(path)).json()) as {
+        items: { id: number; value: string }[];
+      };
+      const changed = await admin.json(path + "/" + items[0]!.id, "PATCH", { value });
+      expect(changed.status).toBe(400);
+      await harness.db
+        .insert(schema.sysDictData)
+        .values({ dictTypeId: type!.id, value, label: "历史值" });
+      const valid = items[1]!;
+      expect((await admin.json(path + "/" + valid.id, "PATCH", { isDefault: true })).status).toBe(
+        200,
+      );
+      const lookup = await admin.request("/api/dictionaries/by-code/" + code);
+      const result = (await lookup.json()) as { items: { value: string; isDefault: boolean }[] };
+      expect(result.items.map((item) => item.value)).toEqual(items.map((item) => item.value));
+      expect(result.items.filter((item) => item.isDefault).map((item) => item.value)).toEqual([
+        valid.value,
+      ]);
+    }
+  });
 });
