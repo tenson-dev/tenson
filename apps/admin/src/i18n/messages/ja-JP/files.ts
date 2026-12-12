@@ -1,5 +1,4 @@
 export default {
-  filterUploadedAt: "アップロード日時で絞り込み",
   search: "ファイル名または伝票番号で検索",
   searchPlaceholder: "ファイル名・伝票番号で検索…",
   fileType: "ファイル形式",

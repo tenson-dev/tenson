@@ -179,12 +179,13 @@ export const DatePicker = ({
               aria-label={text.choose}
               align={align}
               anchor={anchorEl}
-              className={contentClassName}
+              className={cn("flex flex-col", contentClassName)}
               side={side}
               sideOffset={sideOffset}
             >
               <CalendarMonths
                 captionLayout={captionLayout}
+                className="overflow-y-auto overscroll-contain"
                 labels={calendarLabels}
                 locale={currentLocale}
                 months={resolvedMonths}
@@ -192,7 +193,7 @@ export const DatePicker = ({
               />
               {presets && presets.length > 0 ? (
                 <div
-                  className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-3"
+                  className="mt-3 flex shrink-0 flex-wrap items-center gap-1.5 border-t border-border/70 pt-3"
                   data-slot="date-picker-presets"
                 >
                   {presets.map((preset) => (
@@ -338,7 +339,7 @@ export const DatePickerContent = ({
       align={align}
       className={mergePartClassName<DatePickerContentState>(
         [
-          "z-50 w-fit origin-(--transform-origin) rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-hidden transition-[opacity,scale,translate] duration-100 motion-reduce:transition-none dark:ring-foreground/10",
+          "z-50 max-h-(--available-height) w-fit origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl bg-popover p-3 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-hidden transition-[opacity,scale,translate] duration-100 motion-reduce:transition-none dark:ring-foreground/10",
           "data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0",
           "data-[side=bottom]:data-starting-style:-translate-y-2 data-[side=left]:data-starting-style:translate-x-2 data-[side=right]:data-starting-style:-translate-x-2 data-[side=top]:data-starting-style:translate-y-2",
           "data-[presentation=sheet]:w-full data-[presentation=sheet]:rounded-t-xl data-[presentation=sheet]:rounded-b-none",

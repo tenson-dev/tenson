@@ -199,12 +199,10 @@ function FilesPage() {
       <ServerDataTable
         columns={columns}
         data={rows}
-        defaultDensity="comfortable"
         errorMessage={t("loadFailed")}
         filters={
           <>
             <DataTableFacetedFilter
-              className="border-solid"
               columnId="fileType"
               options={fileTypes}
               selectionMode="single"
@@ -212,7 +210,6 @@ function FilesPage() {
               title={t("fileType")}
             />
             <DataTableFacetedFilter
-              className="border-solid"
               columnId="associationStatus"
               options={FILE_ASSOCIATION_STATUS_VALUES.map((value) => ({
                 value,
@@ -226,7 +223,6 @@ function FilesPage() {
               endBefore={search.endBefore}
               onChange={(patch) => updateSearch({ page: 1, ...patch })}
               startAt={search.startAt}
-              trigger={{ label: t("uploadedAt"), ariaLabel: t("filterUploadedAt") }}
             />
           </>
         }

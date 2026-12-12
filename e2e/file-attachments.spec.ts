@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { createRunNamespace, signIn } from "./helpers/fixtures";
+import { createRunNamespace, signIn, waitForTableReady } from "./helpers/fixtures";
 
 async function openExample(page: Page) {
   const connected = page.waitForResponse(
@@ -28,6 +28,33 @@ async function expectDownload(field: Locator, file: Attachment) {
   expect(download.suggestedFilename()).toBe(file.name);
   expect(await readFile(await download.path())).toEqual(file.buffer);
 }
+
+test("文件管理在窄屏下可选取和清除上传日期范围", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page.request);
+  await page.goto("/system/files");
+  await waitForTableReady(page);
+  const main = page.getByRole("main");
+  for (const name of ["文件类型", "关联状态"]) {
+    await expect(main.getByRole("button", { name, exact: true })).toHaveCSS(
+      "border-top-style",
+      "dashed",
+    );
+  }
+  await main.getByRole("button", { name: "选择日期" }).click();
+  const calendar = page.getByRole("dialog", { name: "选择日期" });
+  await expect(calendar).toBeInViewport({ ratio: 1 });
+  const lastWeek = calendar.getByRole("button", { name: "近 7 天" });
+  await expect(lastWeek).toBeInViewport({ ratio: 1 });
+  await lastWeek.click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.has("startAt") && url.searchParams.has("endBefore"),
+  );
+  await main.getByRole("button", { name: "清除日期" }).click();
+  await expect(page).toHaveURL(
+    (url) => !url.searchParams.has("startAt") && !url.searchParams.has("endBefore"),
+  );
+});
 
 test("附件按字段保存并可从文件管理追溯，只有成功保存才会替换原文件", async ({ page }) => {
   test.setTimeout(90_000);
