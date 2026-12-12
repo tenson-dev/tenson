@@ -14,8 +14,11 @@
     "dev:web": "pnpm --filter web dev",
     "dev:all": "turbo run dev",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck && tsc -p e2e/tsconfig.json --noEmit",
-    "test": "turbo run test",
+    "typecheck": "turbo run typecheck && tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit",
+    "test": "turbo run test repo:check",
+    "test:unit": "turbo run test:unit admin#test web#test @workspace/shared#test @workspace/ui#test @workspace/plop#test repo:check",
+    "test:integration": "turbo run test:integration",
+    "test:build": "turbo run test:build",
     "test:e2e": "playwright test",
     "test:scaffold-e2e": "pnpm --filter @workspace/plop test:e2e",
     "gen:module": "node tooling/plop/bin.mjs",
@@ -30,6 +33,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm i18n:check",
+    "repo:check": "vitest run",
     "i18n:check": "tsx tooling/check-i18n.ts"
   },
   "devDependencies": {

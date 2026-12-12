@@ -1,0 +1,129 @@
+import type { Locale } from "@workspace/shared/i18n";
+import {
+  defineSetting,
+  defineSettingGroup,
+  defineSettingsRegistry,
+  passwordMinLengthSetting,
+  publicSettingsDefaults,
+  publicSettingsSchema,
+  siteNameSetting,
+} from "@workspace/shared/settings";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { z } from "zod";
+
+const metadata = {
+  group: "general",
+  name: "Test setting",
+  labelKey: "settings.fields.example.label",
+  descriptionKey: "settings.fields.example.description",
+};
+
+describe("System Setting registry", () => {
+  it("projects only the public setting aliases and keeps their inferred types", () => {
+    expectTypeOf(publicSettingsDefaults.siteName).toEqualTypeOf<string>();
+    expectTypeOf(publicSettingsDefaults.defaultLocale).toEqualTypeOf<Locale>();
+    expectTypeOf(publicSettingsDefaults.defaultTimezone).toEqualTypeOf<string>();
+    const settings = {
+      ...publicSettingsDefaults,
+      siteName: "Example",
+      defaultLocale: "en-US",
+      defaultTimezone: "Europe/Paris",
+    };
+    expect(publicSettingsSchema.parse({ ...settings, hidden: "omitted" })).toEqual(settings);
+    expect(siteNameSetting.parseStored("  Example   ")).toEqual({ success: true, data: "Example" });
+    expect(siteNameSetting.parseStored("   ").success).toBe(false);
+    expect(siteNameSetting.parseStored("x".repeat(61)).success).toBe(false);
+  });
+
+  it("publishes the numeric User password minimum within its allowed setting range", () => {
+    expectTypeOf(publicSettingsDefaults.passwordMinLength).toEqualTypeOf<number>();
+    expect(publicSettingsDefaults.passwordMinLength).toBe(8);
+    expect(passwordMinLengthSetting.parseStored("64")).toEqual({ success: true, data: 64 });
+    for (const invalid of ["7", "65", "10.5", "1e1"]) {
+      expect(passwordMinLengthSetting.parseStored(invalid).success).toBe(false);
+    }
+  });
+
+  it("rejects sensitive public declarations while applying registry and generic sensitivity", () => {
+    const confidential = defineSetting({
+      ...metadata,
+      key: "billing.connection",
+      type: "string",
+      schema: z.string().min(1),
+      defaultValue: "example",
+      sensitive: true,
+    });
+    const registry = defineSettingsRegistry([
+      defineSettingGroup({
+        id: "general",
+        labelKey: "settings.groups.general",
+        settings: [siteNameSetting, confidential],
+      }),
+    ]);
+
+    expect(registry.isSensitiveKey(confidential.key)).toBe(true);
+    expect(registry.isSensitiveKey("mailer.password")).toBe(true);
+    expect(registry.isSensitiveKey(siteNameSetting.key)).toBe(false);
+    expect(Object.keys(registry.publicDefaults)).toEqual(["siteName"]);
+    expect(() =>
+      defineSettingsRegistry([
+        {
+          ...registry.groups[0],
+          settings: [
+            // @ts-expect-error Runtime validation also covers declarations from untyped extensions.
+            { ...confidential, visibility: "public", publicName: "connection" },
+          ],
+        },
+      ]),
+    ).toThrow("Sensitive System Setting cannot be public");
+  });
+
+  it("rejects duplicate keys, even when both definitions are valid", () => {
+    expect(() =>
+      defineSettingsRegistry([
+        {
+          id: "general",
+          labelKey: "settings.groups.general",
+          settings: [siteNameSetting, siteNameSetting],
+        },
+      ]),
+    ).toThrow("Duplicate System Setting sys.name");
+  });
+
+  it("validates stored decimal integers, booleans, strings, and enums by their schemas", () => {
+    const integer = defineSetting({
+      ...metadata,
+      key: "example.integer",
+      type: "integer",
+      schema: z.int().min(0).max(5),
+      defaultValue: 0,
+    });
+    const boolean = defineSetting({
+      ...metadata,
+      key: "example.boolean",
+      type: "boolean",
+      schema: z.boolean(),
+      defaultValue: false,
+    });
+    const status = defineSetting({
+      ...metadata,
+      key: "example.status",
+      type: "enum",
+      schema: z.enum(["active", "paused"]),
+      options: [{ value: "active" }, { value: "paused" }],
+      defaultValue: "active",
+    });
+
+    expect(integer.parseStored(integer.serialize(5))).toEqual({ success: true, data: 5 });
+    for (const invalid of ["", " ", "2e0", "1.0", "1\n", "-0", "6"]) {
+      expect(integer.parseStored(invalid).success).toBe(false);
+    }
+    expect(boolean.parseStored(boolean.serialize(false))).toEqual({ success: true, data: false });
+    expect(boolean.parseStored("yes").success).toBe(false);
+    expect(status.parseStored(status.serialize("paused"))).toEqual({
+      success: true,
+      data: "paused",
+    });
+    expect(status.parseStored("missing").success).toBe(false);
+  });
+});

@@ -150,7 +150,7 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 次の Testcontainers による結合テストでは、24 時間待たずに権限の取り消し、部署をまたぐ参照、ロールバック、有効期限の境界、削除の再試行、ジョブログを確認できます。
 
 ```bash
-pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storage.integration.test.ts src/exports-cleanup.integration.test.ts
+pnpm --filter api test:integration tests/integration/attachments.test.ts tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
 ## Excel のストリーム出力

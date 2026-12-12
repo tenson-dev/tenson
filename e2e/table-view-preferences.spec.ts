@@ -1,6 +1,11 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures } from "./helpers/fixtures";
+import {
+  createRunNamespace,
+  E2E_CONFIG,
+  E2EAdminFixtures,
+  waitForTableReady,
+} from "./helpers/fixtures";
 
 const usersPath = "/system/users";
 const storagePrefix = "tanstack-admin:table-view:";
@@ -124,6 +129,7 @@ test.describe("表格视图偏好", () => {
       status: "active",
     });
     await page.goto(usersPath + "?" + search);
+    await waitForTableReady(page);
     const originalUrl = page.url();
     const table = mainTable(page);
     const headers = table.locator("thead th").filter({ hasNot: page.getByRole("checkbox") });
@@ -191,6 +197,7 @@ test.describe("表格视图偏好", () => {
     await expect.poll(() => readStoredViews(page)).not.toEqual(beforeResize);
 
     async function expectCustomizedView() {
+      await waitForTableReady(page);
       await expect(table.locator("thead th").first().getByRole("checkbox")).toBeVisible();
       await expect(userRow.getByRole("cell").first().getByRole("checkbox")).toBeVisible();
       await expect(table).toHaveAttribute("data-density", "comfortable");
@@ -238,6 +245,7 @@ test.describe("表格视图偏好", () => {
     await expect.poll(() => readStoredViews(page)).toEqual({});
 
     await page.reload();
+    await waitForTableReady(page);
     await expect(userRow).toBeVisible();
     await expect(table).toHaveAttribute("data-density", "default");
     await expect(headers).toHaveText(defaultHeaders);

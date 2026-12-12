@@ -94,7 +94,7 @@ pnpm dev:web
 
 ## 4. 動作確認
 
-API の稼働状態、コード品質、テスト、OpenAPI 契約を確認します。
+API の稼働状態、コード品質、テスト、OpenAPI 契約を確認します。`pnpm test` は結合テストを含むため Docker が必要です。`pnpm test:unit` は Docker やアプリの事前ビルドなしで実行できます。他のテストは [API 契約と開発規約](/ja-JP/docs/api-and-conventions)を参照してください。
 
 ```bash
 curl -s http://localhost:3001/api/health

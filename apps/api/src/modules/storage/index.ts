@@ -1,8 +1,3 @@
-export {
-  createInMemoryObjectStorageClient,
-  type InMemoryObjectStorageClient,
-  type StoredInMemoryObject,
-} from "./memory";
 export { createStorageRoute } from "./route";
 export {
   buildAttachmentContentDisposition,

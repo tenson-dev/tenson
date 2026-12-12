@@ -152,14 +152,24 @@ pnpm db:seed            # Seed system data and sync the Permission catalog
 # Quality Gates & Contract Checks
 pnpm check              # Check formatting, type-aware lint, TypeScript, and translations
 pnpm i18n:check         # Validate translation keys and ICU placeholders across all three locales
-pnpm test               # Run unit and Testcontainers integration tests
-pnpm test:e2e           # Run Playwright browser tests against a running E2E stack
-pnpm test:scaffold-e2e  # Verify that generated module code compiles
 pnpm openapi:sync       # Regenerate the OpenAPI 3.1 SDK
 pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 ```
 
-The browser tests use Chromium. See the [CI E2E configuration](./.github/workflows/ci.yml) for service startup and environment variables.
+### Choosing a test command
+
+| Command from the repository root | What it checks                                                                            | Prerequisites                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `pnpm test:unit`                 | Rules, components, app behavior, architecture, the catalog checker and the Plop generator | No Docker or prebuilt Admin or Web app required                                                |
+| `pnpm test:integration`          | API and DB behavior against real services                                                 | Docker. Testcontainers starts PostgreSQL, Redis and RustFS as needed                           |
+| `pnpm test`                      | Both the unit and integration suites, including repository and tooling checks             | Docker                                                                                         |
+| `pnpm test:build`                | Admin production server and client bundles, prerendered Web pages and the search index    | Run `pnpm build` first. Missing artifacts fail the checks                                      |
+| `pnpm test:e2e`                  | Playwright browser flows                                                                  | Chromium, same-origin API and Admin, a migrated and seeded database, Redis, RustFS and Mailpit |
+| `pnpm test:scaffold-e2e`         | Generate modules and check compilation, translations, tests and architecture              | Run in isolation. The generator temporarily changes the working tree and restores it afterward |
+
+Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
+
+Before running the browser suite, start the services separately with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
 
 To verify uploads to a fresh bucket, start the admin in an isolated local Compose environment. This test uploads two files, reruns `rustfs-init` for the current Compose project, uploads a third file and checks the downloaded bytes and anonymous access restrictions. Enable it only when the test target uses this project's private bucket.
 

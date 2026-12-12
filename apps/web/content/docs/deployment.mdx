@@ -150,9 +150,9 @@ pnpm prod:up
 
 每次提交 PR 或推送到 `main` 时，`.github/workflows/ci.yml` 会并行启动四个作业。构建和测试使用 Node.js 24。
 
-- `quality-gates` 依次检查格式、类型感知 Lint、OpenAPI 契约零漂移、全仓类型和多语言词条，并测试词条校验器。随后构建 Admin，运行 `pnpm test:scaffold-e2e` 验证 Plop 生成的模块。
-- `unit-and-integration-tests` 执行 `pnpm build` 构建全仓（含 Fumadocs 文档站），再用 `pnpm test --concurrency=1` 逐个工作区运行单元与集成测试。Testcontainers 启动 PostgreSQL 17、Redis 7 和 RustFS，测试覆盖 `SIGTERM` 优雅停机和独立迁移 CLI。
-- `e2e` 启动依赖服务，执行 `pnpm db:migrate` 与 `pnpm db:seed`，再运行 Playwright 同域回归与国际化测试。失败时归档跟踪记录和报告。
+- `quality-gates` 检查格式、类型感知 Lint、OpenAPI 契约、类型和三语词条，再独立运行 `pnpm test:scaffold-e2e` 验证生成后的模块。
+- `unit-and-integration-tests` 先运行 `pnpm build`，再执行 `pnpm test:build --concurrency=1` 验证 Admin 和 Web 产物。随后通过 `pnpm test --concurrency=1` 串行运行各工作区、仓库架构和工具测试，包含真实容器、优雅停机和迁移 CLI 验证。
+- `e2e` 准备 PostgreSQL、Redis、RustFS 和 Mailpit，执行 `pnpm db:migrate` 与 `pnpm db:seed`。随后用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务，健康检查通过后执行 `pnpm test:e2e`。失败时保留报告与跟踪记录。
 - `docker-images` 直接用 Docker Compose 校验生产配置，依次构建 API 和 Admin 镜像，验证两者都以非 root 用户运行，并检查迁移 CLI 和 Admin 服务入口。
 
 仅当推送到 `main`、四个作业全部通过且已配置 Sentry 凭据时，`sentry-source-maps` 才会重新构建 API 和 Admin 并上传该版本的 SourceMap。

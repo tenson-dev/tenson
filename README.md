@@ -152,14 +152,24 @@ pnpm db:seed            # 初始化系统数据并同步 Permission 目录
 # 质量门禁与契约校验
 pnpm check              # 格式、类型感知 Lint、TypeScript 和国际化检查
 pnpm i18n:check         # 单独校验三语词条 Key 与 ICU 占位符
-pnpm test               # 单元测试与 Testcontainers 集成测试
-pnpm test:e2e           # 对运行中的 E2E 服务栈执行 Playwright 浏览器测试
-pnpm test:scaffold-e2e  # 验证模块脚手架产物可编译
 pnpm openapi:sync       # 重新生成 OpenAPI 3.1 静态 SDK
 pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 ```
 
-浏览器测试使用 Chromium。服务启动和测试环境变量见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
+### 如何选择测试命令
+
+| 根目录命令               | 检查内容                                                 | 运行条件                                                                            |
+| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm test:unit`         | 独立规则、组件、应用行为、架构、词条检查器和 Plop 生成器 | 无需 Docker 或 Admin、Web 构建产物                                                  |
+| `pnpm test:integration`  | API 与 DB 的真实服务场景                                 | Docker 可用，Testcontainers 按需启动 PostgreSQL、Redis 和 RustFS                    |
+| `pnpm test`              | 普通组与集成组的并集，含仓库和工具检查                   | Docker 可用                                                                         |
+| `pnpm test:build`        | Admin 生产服务器与客户端产物、Web 预渲染页面和搜索索引   | 先运行 `pnpm build`。缺少必要产物时检查失败                                         |
+| `pnpm test:e2e`          | Playwright 浏览器业务流程                                | Chromium、同源 API 与 Admin、已迁移并写入种子数据的数据库、Redis、RustFS 和 Mailpit |
+| `pnpm test:scaffold-e2e` | 实际生成业务模块并复核编译、词条、测试和架构约束         | 单独运行。生成期间会临时改写当前工作树，结束后恢复                                  |
+
+各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
+
+运行浏览器测试前，用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
 
 在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
 

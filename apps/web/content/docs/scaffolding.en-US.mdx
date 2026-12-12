@@ -75,4 +75,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-CI runs `pnpm test:scaffold-e2e` to generate a sample module and verify `openapi:sync`, `i18n:check`, `oxlint --type-aware` and `typecheck`.
+Use `pnpm --filter @workspace/plop test` for generator rules. Run `pnpm test:scaffold-e2e` in isolation because it temporarily changes the working tree. It generates order and file modules, regenerates routes and syncs OpenAPI. It checks repeated generation, Data Scope, translations, lint and types, then runs Shared, Admin and repository architecture tests. The suite restores the working tree afterward.

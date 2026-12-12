@@ -158,7 +158,7 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 以下集成测试通过 Testcontainers 验证权限收回、跨部门共享引用、保存失败回滚、到期边界、清理重试和任务日志，无需手动等待 24 小时。
 
 ```bash
-pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storage.integration.test.ts src/exports-cleanup.integration.test.ts
+pnpm --filter api test:integration tests/integration/attachments.test.ts tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
 ## 声明式流式 Excel 导出与同步/异步分流

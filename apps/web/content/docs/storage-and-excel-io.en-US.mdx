@@ -150,7 +150,7 @@ E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
 These Testcontainers tests cover revocation, shared references across Departments, transaction rollback, expiration boundaries, cleanup retries and Job Logs without a 24-hour wait.
 
 ```bash
-pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storage.integration.test.ts src/exports-cleanup.integration.test.ts
+pnpm --filter api test:integration tests/integration/attachments.test.ts tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
 ```
 
 ## Streaming Excel exports

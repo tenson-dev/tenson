@@ -67,19 +67,33 @@ Use the repository's `GLOSSARY.md` for code, database tables, API contracts and 
 
 ## Tests and quality checks
 
-- **Integration tests** for `packages/db` and `apps/api` share PostgreSQL 17 with `ltree`, Redis 7 and RustFS via Testcontainers. They cover tree cycles, all five Data Scopes including batch `CUSTOM` validation, privilege escalation prevention, bans, Impersonation, Redis outages, Tiptap AST validation, audit diffs, encryption, blind indexes, rate limiting and idempotency.
+| Command from the repository root | What it checks                                                                            | Prerequisites                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `pnpm test:unit`                 | Rules, components, app behavior, architecture, the catalog checker and the Plop generator | No Docker or prebuilt Admin or Web app required                                                |
+| `pnpm test:integration`          | API and DB behavior against real services                                                 | Docker. Testcontainers starts PostgreSQL, Redis and RustFS as needed                           |
+| `pnpm test`                      | Both the unit and integration suites, including repository and tooling checks             | Docker                                                                                         |
+| `pnpm test:build`                | Admin production server and client bundles, prerendered Web pages and the search index    | Run `pnpm build` first. Missing artifacts fail the checks                                      |
+| `pnpm test:e2e`                  | Playwright browser flows                                                                  | Chromium, same-origin API and Admin, a migrated and seeded database, Redis, RustFS and Mailpit |
+| `pnpm test:scaffold-e2e`         | Generate modules and check compilation, translations, tests and architecture              | Run in isolation. The generator temporarily changes the working tree and restores it afterward |
+
+Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
+
+To narrow the scope, run `pnpm --filter api test:unit`, `pnpm --filter @workspace/db test:integration` or `pnpm --filter @workspace/ui test tests/blocks/data-table`. For Admin and Web, `test` runs the ordinary suite. Use each app’s `test:build` after building it.
+
+- `apps/api/tests/unit` covers standalone rules such as password validation. `packages/db/tests/unit` checks encryption and blind indexing. The `tests/integration` suites exercise migrations, the Department tree and Data Scope against real services. Only integration tests start PostgreSQL 17 with `ltree` and Redis 7 via Testcontainers. API storage tests also start RustFS as needed. The suites also cover all five Data Scopes (including batch `CUSTOM` validation), privilege escalation, Impersonation, Redis outages, audit diffs, rate limits and idempotency.
 - **Type-aware linting** runs `oxlint --type-aware` with `typescript/no-deprecated`, `no-floating-promises`, `no-misused-promises` and `await-thenable`. Admin also bans native form and table elements, `sonner` and `recharts`.
-- **Boundary tests** in `apps/admin/src/lib/architecture-boundary.test.ts` and `apps/web/src/lib/web-site.test.ts` check client bundles for server code, terminology, shared `catalog:` versions, development dependencies and ownership of `pg` and `drizzle-kit` by `packages/db`.
+- `tests/architecture` checks cross-workspace **Session** boundaries, shared dependency versions, development dependencies and database driver ownership. `apps/admin/tests/architecture` checks Admin source, the server entry point and domain terms. `apps/web/tests/architecture` checks website dependencies and source.
 - **Standard APIs** such as `Map.groupBy`, `URL.parse`, `Object.hasOwn`, `AbortSignal.timeout` and `Promise.withResolvers` take priority. See [Frontend and shared UI](/en-US/docs/frontend-and-ui).
 - Add shadcn/ui components with `pnpm dlx shadcn@latest add <component> -c packages/ui`. Keep `shadcn` in `devDependencies`. The docs site uses `fumadocs-ui` independently.
 
-Run the following before committing.
+Run these checks from the repository root before committing. `pnpm check` covers formatting, type-aware lint, types and translation catalogs. `pnpm openapi:check` verifies the generated client separately.
 
 ```bash
 pnpm check
+pnpm openapi:check
 pnpm test
 pnpm build
-pnpm openapi:check
+pnpm test:build
 ```
 
 The same-origin Playwright suite uses `zh-CN` and `Asia/Shanghai`. Run `pnpm test:e2e e2e/i18n.spec.ts` for first render, live switching, cross-browser preferences, Impersonation, Dictionary and error translations and calendar-day filters.

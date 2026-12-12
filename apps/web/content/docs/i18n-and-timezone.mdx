@@ -20,7 +20,7 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
 
 ### 官网与文档站翻译
 
-中文使用 `/` 和 `/docs`，英文和日文分别使用 `/en-US` 和 `/ja-JP` 前缀。与 `topic.mdx` 同目录维护 `topic.en-US.mdx`、`topic.ja-JP.mdx`，在 `meta.json`、`meta.en-US.json` 和 `meta.ja-JP.json` 中保持相同的页面顺序。同步图标、状态和分组，并将正文链接与标题锚点指向对应语言。首页与侧栏共用目录树。搜索、Markdown、`llms.txt` 和 `llms-full.txt` 均按地址中的语种输出。界面词条位于 `apps/web/src/i18n/`，修改后运行 `pnpm --filter web build` 和 `pnpm --filter web test`。
+中文使用 `/` 和 `/docs`，英文和日文分别使用 `/en-US` 和 `/ja-JP` 前缀。与 `topic.mdx` 同目录维护 `topic.en-US.mdx`、`topic.ja-JP.mdx`，在 `meta.json`、`meta.en-US.json` 和 `meta.ja-JP.json` 中保持相同的页面顺序。同步图标、状态和分组，并将正文链接与标题锚点指向对应语言。首页与侧栏共用目录树。搜索、Markdown、`llms.txt` 和 `llms-full.txt` 均按地址中的语种输出。界面词条位于 `apps/web/src/i18n/`，修改后先运行 `pnpm --filter web test` 检查文档和搜索，再运行 `pnpm --filter web build` 和 `pnpm --filter web test:build` 验证预渲染页面与搜索索引。
 
 ### 为什么选择 `use-intl`
 
@@ -93,4 +93,5 @@ TanStack Admin 为后台工作台与服务端接口提供统一的全栈国际�
   - 缺失 Key 或相对 `zh-CN` 多出的无效 Key；
   - 空白翻译字符串；
   - 非法 ICU 语法，或三语之间 ICU 占位符参数集合不一致。
+- 运行 `pnpm --filter @workspace/ui test tests/locale` 验证通用控件的三语标签与无障碍名称，运行 `pnpm --filter admin test tests/i18n` 验证后台地区偏好。
 - **端到端回归测试**：执行 `pnpm test:e2e e2e/i18n.spec.ts` 可验证三语首帧渲染、热切换、跨浏览器偏好、**Impersonation** 隔离、字典与错误翻译以及跨时区自然日筛选。

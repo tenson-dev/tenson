@@ -31,12 +31,12 @@
 
 ## 测试约定
 
-- **包内就近测试**：纯 `@workspace/ui` 原语（`src/components/`）与复合区块（`src/blocks/`）的单元测试均与源码同目录（如 `ui-primitives.test.tsx`、`date-components.test.tsx`、`segmented-control.test.tsx`、`data-table.test.tsx`、`dept-tree-select.test.tsx`、`phone-input.test.tsx`、`rich-text-editor.test.tsx`），使用本包 `vitest.config.ts`（`environment: "node"`）运行，不放到 `apps/admin`。
-- **导出自测与 SSR 契约**：测试优先通过包自引用路径（`@workspace/ui/components/*`、`@workspace/ui/blocks/*`）导入以同步校验 `package.json` `exports`；用 `react-dom/server` 的 `renderToStaticMarkup` 验证 SSR 渲染、无障碍属性（注意 React 19 输出驼峰属性如 `autoComplete`）与公开 Props 行为。
-- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。
+- **同包独立测试**：在本包 `tests` 下按 `components`（原语）、`blocks`（复合区块）和 `locale`（跨控件语种与无障碍）归档。一个模块有多个独立主题时按模块建目录，例如 `blocks/data-table` 分别验证渲染、筛选、行操作和视图状态。
+- **导出与运行环境**：通过包自引用路径（`@workspace/ui/components/*`、`@workspace/ui/blocks/*`、`@workspace/ui/lib/locale`）验证公开导出。默认在 Node 中使用 `renderToStaticMarkup` 验证 SSR、无障碍属性与公开 Props，注意 React 19 输出的驼峰属性（如 `autoComplete`）。需要 DOM 交互的测试在文件顶部标明 `// @vitest-environment happy-dom`。
+- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。通用表格和跨控件 **Locale** 行为可单独运行 `pnpm --filter @workspace/ui test tests/blocks/data-table tests/locale` 验证。
 
 ## 完成标准
 
-- `./node_modules/.bin/oxlint --type-aware packages/ui/src` 零警告零错误。
+- `./node_modules/.bin/oxlint --type-aware packages/ui/src packages/ui/tests` 零警告零错误。
 - `./node_modules/.bin/tsc -p packages/ui/tsconfig.json --noEmit` 通过。
 - `pnpm --filter @workspace/ui test`（或 `./node_modules/.bin/vitest run --root packages/ui`）全部通过。

@@ -67,18 +67,33 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 
 ## 测试与自动化质量门禁
 
-- **共享 Testcontainers 集成测试**：`packages/db` 与 `apps/api` 使用真实 PostgreSQL 17（启用 `ltree`）、Redis 7 与 RustFS 容器运行集成测试，覆盖组织树防循环移动、五级 Data Scope（含批量 `CUSTOM` 校验）、防提权、封禁与模拟登录、Redis fail-open 缓存、Tiptap JSON AST 白名单、双层审计 Diff、加密与盲索引以及限流/幂等防重等核心不变量。
+| 根目录命令               | 检查内容                                                 | 运行条件                                                                            |
+| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm test:unit`         | 独立规则、组件、应用行为、架构、词条检查器和 Plop 生成器 | 无需 Docker 或 Admin、Web 构建产物                                                  |
+| `pnpm test:integration`  | API 与 DB 的真实服务场景                                 | Docker 可用，Testcontainers 按需启动 PostgreSQL、Redis 和 RustFS                    |
+| `pnpm test`              | 普通组与集成组的并集，含仓库和工具检查                   | Docker 可用                                                                         |
+| `pnpm test:build`        | Admin 生产服务器与客户端产物、Web 预渲染页面和搜索索引   | 先运行 `pnpm build`。缺少必要产物时检查失败                                         |
+| `pnpm test:e2e`          | Playwright 浏览器业务流程                                | Chromium、同源 API 与 Admin、已迁移并写入种子数据的数据库、Redis、RustFS 和 Mailpit |
+| `pnpm test:scaffold-e2e` | 实际生成业务模块并复核编译、词条、测试和架构约束         | 单独运行。生成期间会临时改写当前工作树，结束后恢复                                  |
+
+各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
+
+按工作区或目录定向运行，例如 `pnpm --filter api test:unit`、`pnpm --filter @workspace/db test:integration` 和 `pnpm --filter @workspace/ui test tests/blocks/data-table`。Admin 与 Web 的 `test` 只运行普通组，构建后可用各自的 `test:build` 验证产物。
+
+- `apps/api/tests/unit` 验证密码等独立规则，`packages/db/tests/unit` 验证字段加密和盲索引。`tests/integration` 使用真实服务验证迁移、组织树和 **Data Scope** 等行为。只有集成组通过 Testcontainers 启动 PostgreSQL 17（启用 `ltree`）和 Redis 7，API 的对象存储用例另按需启动 RustFS。还会核对五级 **Data Scope**（含批量 `CUSTOM` 校验）、越权和 **Impersonation** 限制、Redis 不可用时的行为、审计差异、限流和幂等性。
 - **类型感知 Lint 与禁止回流**：全工作区 `oxlint --type-aware` 启用 `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises`、`await-thenable`，并在 `apps/admin` 硬禁原生表单/表格标签及退役库（`sonner`、`recharts`）。
-- **架构边界、术语与依赖卫生自动化守卫**：`apps/admin/src/lib/architecture-boundary.test.ts` 与 `apps/web/src/lib/web-site.test.ts` 自动扫描构建产物零服务端泄漏、全仓 `GLOSSARY.md` 规范词、全仓跨包 `catalog:` 版本收敛、`devDependencies` 分类隔离以及 `pg`/`drizzle-kit` 独占 `packages/db` 边界。
+- `tests/architecture` 检查跨包 **Session** 边界、共享版本、开发依赖分类和数据库驱动归属。`apps/admin/tests/architecture` 检查后台源码、服务器入口与领域术语，`apps/web/tests/architecture` 检查官网依赖和源码。
 - **标准库与既有生态优先**：工程基线优先采用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）减少冗余工具函数；后台组件与表单规范详见 [前端工程与共享组件](/docs/frontend-and-ui)。
 - **前端组件库维护**：新增 shadcn/ui 组件请针对 `packages/ui` 执行 `pnpm dlx shadcn@latest add <component> -c packages/ui`，`shadcn` 保留在 `devDependencies`；`apps/web` 独立使用 `fumadocs-ui`。
-- **提交前全量门禁**：
+
+提交前可在仓库根目录执行以下检查。`pnpm check` 包含格式、类型感知 Lint、类型检查和实际词条校验，`pnpm openapi:check` 单独核对生成的客户端。
 
 ```bash
-pnpm check          # 格式、类型感知 Lint、TypeScript 和三语 Key / ICU 占位符检查
-pnpm test           # 全工作区单元测试与集成测试
-pnpm build          # 全工作区构建（含 apps/web 静态预渲染）
-pnpm openapi:check  # OpenAPI 静态契约零漂移校验
+pnpm check
+pnpm openapi:check
+pnpm test
+pnpm build
+pnpm test:build
 ```
 
 Playwright 同源回归固定使用 `zh-CN` 和 `Asia/Shanghai`。独立国际化用例覆盖三语首帧、热切换、跨浏览器偏好、**Impersonation**、字典与错误翻译以及时区自然日筛选，可用 `pnpm test:e2e e2e/i18n.spec.ts` 运行。
