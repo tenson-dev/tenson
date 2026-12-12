@@ -140,11 +140,16 @@ describe("Standalone file upload and download", () => {
     expect(response.status).toBe(201);
     const { fileId, uploadUrl, headers } = (await response.json()) as PresignUploadResponseDto;
     const path = `/api/files/${fileId}`;
-    const confirm = () => admin.json(`${path}/confirm`, "POST");
-    expect((await confirm()).status).toBe(400);
-    for (const [type, body] of [
-      ["application/pdf", "too many bytes"],
-      ["text/plain", "abc"],
+    const expectRejection = async (messageKey: string) => {
+      const rejected = await admin.json(`${path}/confirm`, "POST");
+      expect(rejected.status).toBe(400);
+      expect(await rejected.json()).toMatchObject({ code: "VALIDATION_ERROR", messageKey });
+    };
+    await expectRejection("errors.uploadedFileMissing");
+    for (const [type, body, messageKey] of [
+      ["application/pdf", "", "errors.uploadedFileSizeLimit"],
+      ["application/pdf", "too many bytes", "errors.uploadedFileSizeMismatch"],
+      ["text/plain", "abc", "errors.uploadedFileTypeMismatch"],
     ] as const) {
       const put = await fetch(uploadUrl, {
         method: "PUT",
@@ -152,7 +157,7 @@ describe("Standalone file upload and download", () => {
         body,
       });
       expect(put.ok).toBe(true);
-      expect((await confirm()).status).toBe(400);
+      await expectRejection(messageKey);
       expect((await admin.request(path)).status).toBe(404);
     }
   });
