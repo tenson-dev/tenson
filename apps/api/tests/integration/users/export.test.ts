@@ -1,48 +1,13 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { desc, eq, sql } from "drizzle-orm";
-import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { XLSX_MIME_TYPE } from "../../../src/modules/excel";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
 import { createUserQueryRepo } from "../../../src/modules/users/query";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
-
-async function parseXlsxResponse(response: Response): Promise<{
-  sheetName: string;
-  headers: string[];
-  rows: string[][];
-}> {
-  const buffer = Buffer.from(await response.arrayBuffer());
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-  const sheet = workbook.worksheets[0];
-  if (!sheet) {
-    throw new Error("Expected at least one worksheet in exported .xlsx");
-  }
-
-  const allRows: string[][] = [];
-  sheet.eachRow((row) => {
-    const values: string[] = [];
-    for (let col = 1; col <= sheet.columnCount; col += 1) {
-      const val = row.getCell(col).value;
-      if (val === null || val === undefined) {
-        values.push("");
-      } else if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
-        values.push(String(val));
-      } else if (val instanceof Date) {
-        values.push(val.toISOString());
-      } else {
-        values.push(JSON.stringify(val));
-      }
-    }
-    allRows.push(values);
-  });
-
-  const [headers = [], ...rows] = allRows;
-  return { headers, rows, sheetName: sheet.name };
-}
+import { exportFilteredUsers, parseXlsxResponse } from "../../support/user-export";
 
 describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope, Dictionary labels, and phone masking", () => {
   let harness: ApiTestHarness;
@@ -53,6 +18,46 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
 
   afterAll(async () => {
     await harness?.dispose();
+  });
+
+  it("documents the JSON export request, binary workbook, queued job and structured errors", async () => {
+    const response = await harness.app.request("/doc");
+    const doc = (await response.json()) as { paths: Record<string, unknown> };
+    const endpoint = doc.paths["/api/users/export"];
+    expect(endpoint).not.toHaveProperty("get");
+    const error = {
+      content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+    };
+    expect(endpoint).toMatchObject({
+      post: {
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                required: expect.arrayContaining(["filters", "rows", "columns"]),
+                properties: {
+                  filters: { additionalProperties: false },
+                  rows: expect.any(Object),
+                  columns: expect.any(Object),
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { content: { [XLSX_MIME_TYPE]: { schema: { type: "string", format: "binary" } } } },
+          202: {
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/AcceptedExport" } },
+            },
+          },
+          400: error,
+          403: error,
+          409: error,
+        },
+      },
+    });
   });
 
   describe("User export ordering and creation times within one millisecond", () => {
@@ -107,6 +112,28 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
       },
     );
 
+    it("continues from the last username when an earlier row leaves the filter between batches", async () => {
+      const actor = await harness.authzService.getSnapshot(harness.seeded!.superAdminUserId);
+      const repo = createUserQueryRepo(harness.db, harness.fieldCryptoKeyRing);
+      const batches = repo.iterateExportBatches(
+        { keyword, status: "active", sortBy: "username", sortOrder: "asc" },
+        actor,
+        { batchSize: 2 },
+      );
+      const ids: string[] = [];
+      const first = eq(schema.sysUsers.id, "microtime0");
+      try {
+        for await (const batch of batches) {
+          ids.push(...batch.map((item) => item.id));
+          if (ids.length === 2)
+            await harness.db.update(schema.sysUsers).set({ banned: true }).where(first);
+        }
+      } finally {
+        await harness.db.update(schema.sysUsers).set({ banned: false }).where(first);
+      }
+      expect(ids).toEqual(["microtime0", "microtime1", "microtime2", "microtime3"]);
+    });
+
     it("keeps both endpoints of a microsecond filter inclusive in the list, count and workbook", async () => {
       const session = await harness.signIn("admin", "Admin123!");
       const query = new URLSearchParams({
@@ -119,10 +146,59 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
         total: 2,
         items: [{ id: "microtime1" }, { id: "microtime2" }],
       });
-      const response = await session.request("/api/users/export?" + query);
+      const response = await exportFilteredUsers(session, Object.fromEntries(query));
       expect(response.headers.get("x-export-total-rows")).toBe("2");
       const workbook = await parseXlsxResponse(response);
       expect(workbook.rows.map((row) => row[0])).toEqual(["microtime1", "microtime2"]);
+    });
+  });
+
+  it("rejects paging and illegal scopes and keeps raw input out of successful and failed Audit Logs", async () => {
+    const session = await harness.signIn("admin", "Admin123!");
+    const path = "/api/users/export";
+    expect((await session.request(path)).status).toBe(404);
+
+    const filters = { keyword: "13988881234" };
+    const valid = { filters, rows: { kind: "filtered" }, columns: { kind: "standard" } };
+    for (const invalid of [
+      { filters: { ...filters, page: 2 } },
+      { filters: { ...filters, pageSize: 1 } },
+      { filters: { ...filters, deptId: true } },
+      { rows: { kind: "filtered", ids: ["secret-id"] } },
+      { columns: { kind: "standard", ids: ["password"] } },
+      { rows: { kind: "unknown" } },
+      { columns: { kind: "unknown" } },
+    ]) {
+      const response = await session.json(path, "POST", { ...valid, ...invalid });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_ERROR",
+        messageKey: "errors.invalidInput",
+      });
+    }
+    const workbook = await session.json(path, "POST", valid);
+    expect(workbook.status).toBe(200);
+    await workbook.arrayBuffer();
+    const logs = await harness.db
+      .select({ status: schema.sysAuditLogs.statusCode, payload: schema.sysAuditLogs.payload })
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.action, "system:user:export"))
+      .orderBy(desc(schema.sysAuditLogs.id))
+      .limit(8);
+    expect(logs[0]).toMatchObject({
+      status: 200,
+      payload: { after: { mode: "sync", totalRows: 0, rows: "filtered", columns: "standard" } },
+    });
+    expect(logs.filter((log) => log.status === 400)).toHaveLength(7);
+    for (const log of logs) {
+      expect(log.payload ?? {}).not.toHaveProperty("request");
+      expect(JSON.stringify(log.payload)).not.toMatch(/13988881234|secret-id|password/);
+    }
+    const overLimit = await exportFilteredUsers(session, { keyword: "x".repeat(2 * 1024 * 1024) });
+    expect(overLimit.status).toBe(413);
+    expect(await overLimit.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      messageKey: "errors.bodyTooLarge",
     });
   });
 
@@ -153,7 +229,11 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
       code: "dept_exporter",
       name: "部门导出员",
       dataScope: DATA_SCOPES.DEPT,
-      permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_EXPORT],
+      permissionCodes: [
+        PERMISSIONS.SYSTEM_USER_LIST,
+        PERMISSIONS.SYSTEM_USER_EXPORT,
+        PERMISSIONS.SYSTEM_USER_VIEW_PHONE,
+      ],
     });
     expect(exporterRoleRes.status).toBe(201);
     const exporterRole = (await exporterRoleRes.json()) as { id: number };
@@ -211,14 +291,16 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
 
     // 1. User without `system:user:export` gets 403
     const noExportSession = await harness.signIn("exp_dept_b_staff", "Password123!");
-    const forbiddenRes = await noExportSession.request("/api/users/export");
+    const forbiddenRes = await exportFilteredUsers(noExportSession);
     expect(forbiddenRes.status).toBe(403);
+    expect(await forbiddenRes.json()).toMatchObject({ code: "FORBIDDEN" });
 
     // 2. Dept A exporter exports all users in scope -> receives ONLY Dept A users (2 rows), masked phones, Chinese Dictionary labels
     const exporterSession = await harness.signIn("exp_dept_a_lead", "Password123!");
-    const exportRes = await exporterSession.request(
-      "/api/users/export?sortBy=username&sortOrder=asc",
-    );
+    const exportRes = await exportFilteredUsers(exporterSession, {
+      sortBy: "username",
+      sortOrder: "asc",
+    });
     expect(exportRes.status).toBe(200);
     expect(exportRes.headers.get("content-type")).toBe(XLSX_MIME_TYPE);
     expect(exportRes.headers.get("content-disposition")).toContain("filename*=UTF-8''");
@@ -256,7 +338,7 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
     expect(serialized).not.toContain("exp_dept_b_staff");
 
     // 3. Filter parameter (`status=disabled`) restricts exported rows to matching user only
-    const filteredRes = await exporterSession.request("/api/users/export?status=disabled");
+    const filteredRes = await exportFilteredUsers(exporterSession, { status: "disabled" });
     expect(filteredRes.status).toBe(200);
     expect(filteredRes.headers.get("x-export-total-rows")).toBe("1");
     const filteredParsed = await parseXlsxResponse(filteredRes);
@@ -272,7 +354,7 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
     const dateQuery = new URLSearchParams({
       startAt: "2026-03-08T05:00:00.000Z",
       endAt: "2026-03-09T03:59:59.999Z",
-    }).toString();
+    });
     const list = await exporterSession.request("/api/users?" + dateQuery);
     expect(list.status).toBe(200);
     expect(await list.json()).toMatchObject({ total: 1, items: [{ id: expUserA.id }] });
@@ -280,8 +362,9 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
       ["en-US", "America/New_York", "Users", "Username", "Active", "03/08/2026, 23:59:59"],
       ["ja-JP", "Asia/Tokyo", "ユーザー一覧", "ユーザー名", "有効", "2026/03/09 12:59:59"],
     ] as const) {
-      const output = await exporterSession.request("/api/users/export?" + dateQuery, {
-        headers: { "Accept-Language": locale, "X-Timezone": timezone },
+      const output = await exportFilteredUsers(exporterSession, Object.fromEntries(dateQuery), {
+        "Accept-Language": locale,
+        "X-Timezone": timezone,
       });
       expect(output.status).toBe(200);
       expect(output.headers.get("x-export-total-rows")).toBe("1");

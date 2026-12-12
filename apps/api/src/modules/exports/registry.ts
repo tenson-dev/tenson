@@ -3,11 +3,20 @@ import type { RegionalPreferences } from "@workspace/shared/i18n";
 import type { z } from "zod";
 
 import type { ExcelColumnDef } from "../excel";
+import type { ExportRequest } from "./schema";
 
-export interface ExportDefinition<TFilters = Record<string, unknown>, TRow = unknown> {
+export interface ExportEndpoint<TFilters = Record<string, unknown>> {
+  readonly path: string;
+  readonly tag: string;
   readonly bizType: ExportBizType;
   readonly permission: PermissionCode;
-  readonly filterSchema: z.ZodType<TFilters>;
+  readonly requestSchema: z.ZodType<ExportRequest<TFilters>>;
+}
+
+export interface ExportDefinition<
+  TFilters = Record<string, unknown>,
+  TRow = unknown,
+> extends ExportEndpoint<TFilters> {
   readonly dictCodes: readonly string[];
   readonly presentation: (preferences: RegionalPreferences) => {
     readonly sheetName: string;
@@ -20,7 +29,6 @@ export interface ExportDefinition<TFilters = Record<string, unknown>, TRow = unk
     actor: AuthzSnapshot,
     options?: { readonly batchSize?: number },
   ) => AsyncGenerator<readonly TRow[]>;
-  readonly summarizeFiltersForAudit?: (filters: TFilters) => Record<string, unknown>;
 }
 
 export type AnyExportDefinition = ExportDefinition<Record<string, unknown>, unknown>;

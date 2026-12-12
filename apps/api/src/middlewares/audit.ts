@@ -31,6 +31,8 @@ export interface AuditDiffCapture {
 }
 
 export interface AuditRouteOptions {
+  /** 导出等批量请求只记录业务摘要，校验失败时也不复制原始内容。 */
+  omitRequestBody?: boolean;
   /**
    * Top-level request body fields that are redacted by default (fail-closed) unless the domain
    * module explicitly clears them via `redaction.allowRequestFields` (e.g. `configValue` on
@@ -211,7 +213,9 @@ export function createAuditMiddlewareFactory(
 
       const startedAt = Date.now();
       const actorBefore = c.get("auth");
-      const rawRequestBody = await safelyCaptureRequestBody(c);
+      const rawRequestBody = routeOptions?.omitRequestBody
+        ? undefined
+        : await safelyCaptureRequestBody(c);
       const diffBox: AuditDiffBox = { current: undefined };
 
       let persisted = false;

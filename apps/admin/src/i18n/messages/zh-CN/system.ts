@@ -134,7 +134,7 @@ export default {
     exportFileName: "用户列表.xlsx",
     exportFailed: "导出用户失败",
     exporting: "导出中...",
-    exportExcel: "导出 Excel",
+    exportFiltered: "导出筛选结果",
     import: "导入用户",
     create: "新增用户",
     username: "用户名",

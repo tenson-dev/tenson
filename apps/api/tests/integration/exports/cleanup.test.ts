@@ -20,6 +20,7 @@ import {
 import { uploadAttachment } from "../../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
+import { exportFilteredUsers } from "../../support/user-export";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -341,7 +342,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       const updateCfgRes = await admin.json("/api/settings/retention", "PATCH", { [key]: 2 });
       expect(updateCfgRes.status).toBe(200);
 
-      const freshExportRes = await admin.request("/api/users/export");
+      const freshExportRes = await exportFilteredUsers(admin);
       expect(freshExportRes.status).toBe(202);
       const freshAccepted = (await freshExportRes.json()) as { job: { id: number } };
 

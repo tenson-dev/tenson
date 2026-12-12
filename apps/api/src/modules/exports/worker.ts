@@ -79,8 +79,12 @@ export function createExportJobsWorker(
 
         // Revalidate the User and Authorization Snapshot when actual execution begins.
         const [creator] = await db
-          .select({ banned: schema.sysUsers.banned })
+          .select({
+            banned: schema.sysUsers.banned,
+            departmentStatus: schema.sysDepartments.status,
+          })
           .from(schema.sysUsers)
+          .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
           .where(eq(schema.sysUsers.id, row.createdBy))
           .limit(1);
         if (!creator || creator.banned) {
@@ -90,7 +94,7 @@ export function createExportJobsWorker(
 
         const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy);
         if (
-          !freshAuthz ||
+          creator.departmentStatus !== "active" ||
           freshAuthz.deptId === null ||
           !hasPermissions(freshAuthz.permissions, freshAuthz.isSuperAdmin, definition.permission)
         ) {
@@ -98,8 +102,8 @@ export function createExportJobsWorker(
           return;
         }
 
-        const parsedFilters = definition.filterSchema.safeParse(row.queryParams ?? {});
-        if (!parsedFilters.success) {
+        const request = definition.requestSchema.safeParse(row.queryParams);
+        if (!request.success) {
           await lifecycle.fail(row.id, t("excel.jobFiltersInvalid"));
           return;
         }
@@ -116,7 +120,7 @@ export function createExportJobsWorker(
           sheetName: presentation.sheetName,
           columns: presentation.columns,
           preferences,
-          batches: definition.iterateBatches(parsedFilters.data, freshAuthz),
+          batches: definition.iterateBatches(request.data.filters, freshAuthz),
           dictTranslator,
         });
 

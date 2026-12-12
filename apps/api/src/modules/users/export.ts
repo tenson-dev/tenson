@@ -5,8 +5,17 @@ import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { createApiTranslator } from "../../lib/i18n";
 import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";
 import { type AnyExportDefinition, defineExportDefinition } from "../exports/registry";
+import { exportRequestSchema } from "../exports/schema";
 import { createUserQueryRepo } from "./query";
 import { userExportQuerySchema, type UserItemDto } from "./schema";
+
+export const userExportEndpoint = {
+  path: "/api/users/export",
+  tag: "Users",
+  bizType: EXPORT_BIZ_TYPES.USERS,
+  permission: PERMISSIONS.SYSTEM_USER_EXPORT,
+  requestSchema: exportRequestSchema(userExportQuerySchema),
+} as const;
 
 const USER_EXPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
 
@@ -88,24 +97,11 @@ export function createUserExportDefinition(deps: {
   const userQuery = createUserQueryRepo(deps.db, deps.fieldCryptoKeyRing);
 
   return defineExportDefinition({
-    bizType: EXPORT_BIZ_TYPES.USERS,
-    permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-    filterSchema: userExportQuerySchema,
+    ...userExportEndpoint,
     dictCodes: USER_EXPORT_DICT_CODES,
     presentation: createUserExportPresentation,
     countRows: (filters, actor) => userQuery.countForExport(filters, actor),
     iterateBatches: (filters, actor, options) =>
       userQuery.iterateExportBatches(filters, actor, options),
-    summarizeFiltersForAudit: (filters) => ({
-      keyword: filters.keyword ?? null,
-      hasPhoneFilter: Boolean(filters.phone),
-      deptId: filters.deptId ?? null,
-      status: filters.status ?? null,
-      startAt: filters.startAt ?? null,
-      endAt: filters.endAt ?? null,
-      endBefore: filters.endBefore ?? null,
-      sortBy: filters.sortBy,
-      sortOrder: filters.sortOrder,
-    }),
   });
 }

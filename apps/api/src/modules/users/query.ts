@@ -234,14 +234,12 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
             : schema.sysUsers[input.sortBy],
       };
       let afterCursor: SQL | undefined;
-      let offset = 0;
 
       while (true) {
-        const query = selectUsers(fields)
+        const rows = await selectUsers(fields)
           .where(and(whereClause, afterCursor))
           .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(batchSize);
-        const rows = await (input.sortBy === "username" ? query.offset(offset) : query);
 
         if (rows.length === 0) {
           break;
@@ -251,10 +249,6 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
         if (rows.length < batchSize) {
           break;
-        }
-        if (input.sortBy === "username") {
-          offset += rows.length;
-          continue;
         }
 
         const last = rows[rows.length - 1]!;

@@ -14,6 +14,8 @@ export default {
   createdAt: "Created {date}",
   expiresIn: "Expires: {countdown}",
   users: "User list",
+  invalidRequest: "Check your export options and try again",
+  forbidden: "You do not have permission to export",
   pending: "Queued",
   processing: "Generating",
   completed: "Completed",
@@ -27,8 +29,6 @@ export default {
     "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}} left",
   remainingHours: "{hours, plural, one {# hour} other {# hours}} left",
   remainingMinutes: "{minutes, plural, one {# minute} other {# minutes}} left",
-  queued:
-    "This export will run in the background. We’ll notify you when it’s ready. You can also find it under My exports.",
   queuedWithCount:
     "This export has about {count, number} rows and will run in the background. We’ll notify you when it’s ready. You can also find it under My exports.",
   completedNotification: "Export “{fileName}” is ready",

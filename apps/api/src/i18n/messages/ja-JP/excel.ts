@@ -68,7 +68,7 @@ export default {
   jobTypeUnsupported: "サポートされていないエクスポート種別：{type}",
   jobUserUnavailable: "依頼ユーザーが存在しないか無効なため、エクスポートを中止しました。",
   jobPermissionRevoked:
-    "依頼ユーザーにエクスポート権限または所属部署がないため、エクスポートを中止しました。",
+    "依頼ユーザーにエクスポート権限がないか、所属部署が利用できないため、エクスポートを中止しました。",
   jobFiltersInvalid: "エクスポートの絞り込み条件が無効です",
   jobFailed: "エクスポートジョブが失敗しました",
 };

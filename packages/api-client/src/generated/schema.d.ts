@@ -7090,6 +7090,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export authorized records as an Excel workbook */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        filters: {
+                            keyword?: string;
+                            phone?: string;
+                            deptId?: number;
+                            /** @enum {string} */
+                            status?: "active" | "disabled";
+                            /** Format: date-time */
+                            startAt?: string;
+                            /** Format: date-time */
+                            endAt?: string;
+                            /** Format: date-time */
+                            endBefore?: string;
+                            /**
+                             * @default createdAt
+                             * @enum {string}
+                             */
+                            sortBy?: "createdAt" | "name" | "username";
+                            /**
+                             * @default desc
+                             * @enum {string}
+                             */
+                            sortOrder?: "asc" | "desc";
+                        };
+                        rows: {
+                            /** @enum {string} */
+                            kind: "filtered";
+                        };
+                        columns: {
+                            /** @enum {string} */
+                            kind: "standard";
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Excel workbook */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        "X-Export-Total-Rows"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    };
+                };
+                /** @description Export Job accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AcceptedExport"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/stream": {
         parameters: {
             query?: never;
@@ -8239,6 +8358,11 @@ export interface components {
             downloadUrl: string;
             expiresInSeconds: number;
             expiresAt: string;
+        };
+        AcceptedExport: {
+            /** @enum {string} */
+            mode: "async";
+            job: components["schemas"]["ExportJobItem"];
         };
     };
     responses: never;

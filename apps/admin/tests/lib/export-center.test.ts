@@ -2,6 +2,8 @@ import { EXPORT_BIZ_TYPES, EXPORT_JOB_STATUSES } from "@workspace/shared";
 import { createTranslator } from "use-intl/core";
 import { describe, expect, it } from "vitest";
 
+import en from "@/i18n/messages/en-US";
+import ja from "@/i18n/messages/ja-JP";
 import zh from "@/i18n/messages/zh-CN";
 import {
   EXPORT_POLL_CLOSED_ACTIVE_INTERVAL_MS,
@@ -13,6 +15,25 @@ import {
 const t = createTranslator({ locale: "zh-CN", messages: zh, namespace: "exports" });
 
 describe("export-center projection and polling rules", () => {
+  it.each([
+    ["zh-CN", zh, "用户列表"],
+    ["en-US", en, "User list"],
+    ["ja-JP", ja, "ユーザー一覧"],
+  ] as const)("renders the User export name in %s", (locale, messages, expected) => {
+    const translate = createTranslator({ locale, messages, namespace: "exports" });
+    expect(
+      resolveExportJobViewState(
+        {
+          bizType: EXPORT_BIZ_TYPES.USERS,
+          status: EXPORT_JOB_STATUSES.PENDING,
+          fileId: null,
+          expiresAt: null,
+        },
+        translate,
+      ).bizTypeLabel,
+    ).toBe(expected);
+  });
+
   it("projects completed-but-expired jobs to expired badge and non-downloadable state", () => {
     const now = Date.parse("2026-06-10T00:00:00.000Z");
 

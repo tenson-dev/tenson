@@ -1,6 +1,16 @@
 import { z } from "@hono/zod-openapi";
 import { EXPORT_BIZ_TYPE_VALUES, EXPORT_JOB_STATUS_VALUES } from "@workspace/shared";
 
+export function exportRequestSchema<TFilters>(filters: z.ZodType<TFilters>) {
+  return z.strictObject({
+    filters,
+    rows: z.strictObject({ kind: z.literal("filtered") }),
+    columns: z.strictObject({ kind: z.literal("standard") }),
+  });
+}
+
+export type ExportRequest<TFilters> = z.output<ReturnType<typeof exportRequestSchema<TFilters>>>;
+
 export const exportJobIdParamSchema = z.object({
   id: z.coerce
     .number()
@@ -32,6 +42,10 @@ export const exportJobItemSchema = z
     finishedAt: z.string().nullable(),
   })
   .openapi("ExportJobItem");
+
+export const acceptedExportSchema = z
+  .object({ mode: z.literal("async"), job: exportJobItemSchema })
+  .openapi("AcceptedExport");
 
 export const listExportJobsResponseSchema = z
   .object({

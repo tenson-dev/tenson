@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import {
@@ -10,7 +8,9 @@ import {
   isValidXlsxBuffer,
   loginViaUI,
   openLoginPage,
+  waitForTableReady,
 } from "../helpers/fixtures";
+import { readExportWorkbook } from "../helpers/workbook";
 
 async function toggleRolePermissionCheckbox(
   dialog: Locator,
@@ -368,33 +368,71 @@ test.describe.serial("Core E2E Regression Suite", () => {
 
       const syncDownloadPromise = page.waitForEvent("download");
       const syncExportResPromise = page.waitForResponse(
-        (res) => res.url().includes("/api/users/export") && res.request().method() === "GET",
+        (res) => res.url().endsWith("/api/users/export") && res.request().method() === "POST",
       );
-      await page.getByRole("button", { name: "导出 Excel", exact: true }).click();
+      await page.getByRole("button", { name: "导出筛选结果", exact: true }).click();
       const [syncDownload, syncExportRes] = await Promise.all([
         syncDownloadPromise,
         syncExportResPromise,
       ]);
 
       expect(syncExportRes.status()).toBe(200);
-      expect(syncDownload.suggestedFilename()).toMatch(/\.xlsx$/);
-      const syncPath = await syncDownload.path();
-      if (!syncPath) {
-        throw new Error("Expected synchronous .xlsx download path");
-      }
-      const syncBuffer = await readFile(syncPath);
-      expect(isValidXlsxBuffer(syncBuffer)).toBe(true);
+      expect(syncExportRes.request().postDataJSON()).toEqual({
+        filters: { keyword: ns.userAUsername, sortBy: "createdAt", sortOrder: "desc" },
+        rows: { kind: "filtered" },
+        columns: { kind: "standard" },
+      });
+      expect(syncExportRes.request().headers()).not.toHaveProperty("idempotency-key");
+      expect(syncDownload.suggestedFilename()).toMatch(/^用户列表_\d{8}_\d{6}\.xlsx$/u);
+      const syncWorkbook = await readExportWorkbook(syncDownload);
+      expect(syncWorkbook.sheetName).toBe("用户列表");
+      expect(syncWorkbook.headers).toEqual([
+        "用户名",
+        "姓名",
+        "邮箱",
+        "手机号",
+        "所属部门",
+        "角色",
+        "状态",
+        "创建时间",
+      ]);
+      expect(syncWorkbook.rows).toEqual([
+        [
+          ns.userAUsername,
+          ns.userAName,
+          ns.userAEmail,
+          "",
+          ns.deptAName,
+          ns.roleName,
+          "正常",
+          expect.any(String),
+        ],
+      ]);
 
-      // 4b. Unfiltered export (>= 3 Users > SYNC_EXPORT_MAX_ROWS=1) -> async Export Job -> SSE -> Export Center download.
-      await page.getByRole("button", { name: "清除搜索", exact: true }).click();
-      await expect(page).toHaveURL((url) => !url.searchParams.has("keyword"));
-      await expect(page.locator("tbody")).toContainText(ns.userBUsername);
+      // 从第二页导出，勾选范围和可见列不应改变标准列筛选结果。
+      await page.goto(
+        `/system/users?keyword=${ns.prefix}&page=2&pageSize=1&sortBy=username&sortOrder=asc`,
+      );
+      await waitForTableReady(page);
+      const selected = page.getByRole("checkbox", { name: `选择用户「${ns.userBUsername}」` });
+      await selected.click();
+      await expect(selected).toBeChecked();
+      await page.getByRole("button", { name: "视图设置", exact: true }).click();
+      const options = page.getByRole("dialog", { name: "视图设置", exact: true });
+      await options.getByRole("checkbox", { name: "用户名", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("columnheader", { name: /用户名/ })).toHaveCount(0);
 
       const asyncExportResPromise = page.waitForResponse(
-        (res) => res.url().includes("/api/users/export") && res.request().method() === "GET",
+        (res) => res.url().endsWith("/api/users/export") && res.request().method() === "POST",
       );
-      await page.getByRole("button", { name: "导出 Excel", exact: true }).click();
+      await page.getByRole("button", { name: "导出筛选结果", exact: true }).click();
       const asyncExportRes = await asyncExportResPromise;
+      expect(asyncExportRes.request().postDataJSON()).toEqual({
+        filters: { keyword: ns.prefix, sortBy: "username", sortOrder: "asc" },
+        rows: { kind: "filtered" },
+        columns: { kind: "standard" },
+      });
 
       expect(
         asyncExportRes.status(),

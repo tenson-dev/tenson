@@ -15,6 +15,8 @@ export default {
   createdAt: "作成日時 {date}",
   expiresIn: "有効期限：{countdown}",
   users: "ユーザー一覧",
+  invalidRequest: "エクスポート条件を確認して再度お試しください",
+  forbidden: "エクスポート権限がありません",
   pending: "待機中",
   processing: "作成中",
   completed: "完了",
@@ -26,8 +28,6 @@ export default {
   remainingHoursMinutes: "残り {hours, number} 時間 {minutes, number} 分",
   remainingHours: "残り {hours, number} 時間",
   remainingMinutes: "残り {minutes, number} 分",
-  queued:
-    "エクスポートをバックグラウンドで実行します。完了時にお知らせします。ファイルは「自分のエクスポート履歴」からもダウンロードできます。",
   queuedWithCount:
     "約 {count, number} 行をバックグラウンドでエクスポートします。完了時にお知らせします。ファイルは「自分のエクスポート履歴」からもダウンロードできます。",
   completedNotification: "「{fileName}」のエクスポートが完了しました",

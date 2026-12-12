@@ -3,6 +3,8 @@ import type { ApiComponents } from "@workspace/api-client";
 import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  ERROR_CODES,
+  type ErrorResponse,
   FILE_BIZ_TYPES,
   type TranslateValidation,
   validateUploadFileMeta,
@@ -89,23 +91,41 @@ export interface FileTransferPorts {
   readonly invalidateQueryKeys?: (keys: readonly AppQueryKey[]) => Promise<void>;
 }
 
-export interface ExecuteBinaryDownloadOptions {
+export type ExecuteBinaryDownloadOptions = {
   readonly url: string;
-  readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>;
   readonly fallbackFileName: string;
   readonly errorPrefix: string;
   readonly successMessage?: (fileName: string) => string;
-  /**
-   * When enabled, handles HTTP `202 Accepted` async Export Job handoffs by invalidating
-   * `INVALIDATE_SCOPES.exports` and showing an informational notification.
-   */
-  readonly supportAsyncExport?: boolean;
-  readonly asyncInvalidateKeys?: readonly AppQueryKey[];
+} & (
+  | {
+      readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>;
+      readonly exportBody?: never;
+    }
+  | { readonly query?: never; readonly exportBody: Readonly<Record<string, unknown>> }
+);
+
+function exportErrorMessage(status: number, error: ErrorResponse) {
+  const { translate: t } = getBrowserPresentation();
+  if (
+    status === 400 &&
+    error.code === ERROR_CODES.VALIDATION_ERROR &&
+    error.messageKey === "errors.invalidInput"
+  ) {
+    return t("exports.invalidRequest");
+  }
+  if (
+    status === 403 &&
+    error.code === ERROR_CODES.FORBIDDEN &&
+    error.messageKey === "errors.forbidden"
+  ) {
+    return t("exports.forbidden");
+  }
+  return undefined;
 }
 
 export type BinaryDownloadOutcome =
   | { readonly kind: "downloaded"; readonly fileName: string }
-  | { readonly kind: "async"; readonly totalRows?: number; readonly fileName?: string }
+  | { readonly kind: "async"; readonly totalRows: number; readonly fileName: string }
   | { readonly kind: "failed"; readonly message: string };
 
 /**
@@ -130,47 +150,35 @@ export async function executeBinaryDownload(
     : options.url;
 
   try {
+    // 导出与模板共用身份和地区偏好。导出可能直接返回二进制流，不能附加普通写请求的幂等键。
+    const headers = new Headers(getBrowserApiHeaders());
+    if (options.exportBody) headers.set("content-type", "application/json");
     const response = await fetchFn(requestUrl, {
-      method: "GET",
+      method: options.exportBody ? "POST" : "GET",
       credentials: "include",
-      headers: getBrowserApiHeaders(),
+      headers,
+      body: options.exportBody ? JSON.stringify(options.exportBody) : undefined,
     });
 
     if (!response.ok) {
-      const errorMsg = await readResponseErrorMessage(response, options.errorPrefix);
+      const errorMsg = await readResponseErrorMessage(
+        response,
+        options.errorPrefix,
+        options.exportBody ? exportErrorMessage : undefined,
+      );
       notifyError(errorMsg);
       return { kind: "failed", message: errorMsg };
     }
 
-    if (options.supportAsyncExport && response.status === 202) {
-      let totalRows: number | undefined;
-      let fileName: string | undefined;
+    if (options.exportBody && response.status === 202) {
+      const { job } = (await response.json()) as ApiComponents["schemas"]["AcceptedExport"];
+      const { totalRows, fileName } = job;
       try {
-        const payload = (await response.json()) as {
-          job?: { totalRows?: unknown; fileName?: unknown };
-        };
-        if (typeof payload?.job?.totalRows === "number") {
-          totalRows = payload.job.totalRows;
-        }
-        if (typeof payload?.job?.fileName === "string") {
-          fileName = payload.job.fileName;
-        }
+        await ports?.invalidateQueryKeys?.(INVALIDATE_SCOPES.exports);
       } catch {
-        // Ignore malformed JSON body.
+        // 202 已表示任务持久化成功，导出中心刷新失败不能改变受理结果。
       }
-      const invalidateKeys = options.asyncInvalidateKeys ?? INVALIDATE_SCOPES.exports;
-      if (ports?.invalidateQueryKeys && invalidateKeys.length > 0) {
-        try {
-          await ports.invalidateQueryKeys(invalidateKeys);
-        } catch {
-          // Export job already queued (HTTP 202); avoid misreporting failure on query refetch error.
-        }
-      }
-      notifyInfo(
-        totalRows === undefined
-          ? t("exports.queued")
-          : t("exports.queuedWithCount", { count: totalRows }),
-      );
+      notifyInfo(t("exports.queuedWithCount", { count: totalRows }));
       return { kind: "async", totalRows, fileName };
     }
 

@@ -1,16 +1,49 @@
-import { createRoute } from "@hono/zod-openapi";
-import { ERROR_CODES } from "@workspace/shared";
+import { Readable } from "node:stream";
+
+import { createRoute, z } from "@hono/zod-openapi";
+import { ERROR_CODES, XLSX_MIME_TYPE } from "@workspace/shared";
 
 import { jsonHttpError } from "../../lib/errors";
-import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
+import { getRequestPreferences } from "../../lib/i18n";
+import {
+  errorResponses,
+  createOpenAPIApp,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { buildAttachmentContentDisposition } from "../storage";
+import type { ExportEndpoint } from "./registry";
 import {
+  acceptedExportSchema,
   exportDownloadUrlResponseSchema,
   exportJobIdParamSchema,
   listExportJobsQuerySchema,
   listExportJobsResponseSchema,
 } from "./schema";
+
+export function createExportContract(endpoint: ExportEndpoint) {
+  return createRoute({
+    method: "post",
+    path: endpoint.path,
+    tags: [endpoint.tag],
+    summary: "Export authorized records as an Excel workbook",
+    request: { body: requiredJsonBody(endpoint.requestSchema) },
+    responses: {
+      200: {
+        description: "Excel workbook",
+        content: { [XLSX_MIME_TYPE]: { schema: z.string().openapi({ format: "binary" }) } },
+        headers: {
+          "Content-Disposition": { schema: { type: "string" } },
+          "X-Export-Total-Rows": { schema: { type: "integer" } },
+        },
+      },
+      202: jsonResponse("Export Job accepted", acceptedExportSchema),
+      ...errorResponses(400, 401, 403, 409),
+    },
+  });
+}
 
 const listMyExportsRoute = createRoute({
   method: "get",
@@ -46,6 +79,33 @@ export const exportsRouteContracts = [listMyExportsRoute, getExportDownloadUrlRo
 
 export function createExportsRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
+
+  for (const definition of runtime.exportsModule.registry.list()) {
+    router.openapi(
+      {
+        ...createExportContract(definition),
+        middleware: runtime.protect({
+          permission: definition.permission,
+          audit: { action: definition.permission, omitRequestBody: true },
+        }),
+      },
+      async (c) => {
+        const result = await runtime.exportsModule.service.executeExport(
+          definition.bizType,
+          c.req.valid("json"),
+          requireAuthzContext(c),
+          getRequestPreferences(c),
+        );
+        if (result.mode === "async") return c.json(result, 202);
+        return c.newResponse(Readable.toWeb(result.stream) as ReadableStream<Uint8Array>, 200, {
+          "Content-Type": XLSX_MIME_TYPE,
+          "Content-Disposition": buildAttachmentContentDisposition(result.fileName),
+          "Cache-Control": "no-store",
+          "X-Export-Total-Rows": String(result.totalRows),
+        });
+      },
+    );
+  }
 
   router.openapi(
     { ...listMyExportsRoute, middleware: runtime.protect({ rateTier: "general" }) },
