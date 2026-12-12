@@ -14,3 +14,8 @@ services:
     ports:
       - "127.0.0.1:${RUSTFS_API_PORT:-9000}:9000"
       - "127.0.0.1:${RUSTFS_CONSOLE_PORT:-9001}:9001"
+
+  # Only the local bucket is managed here. Production controls its own CORS rules.
+  rustfs-init:
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}

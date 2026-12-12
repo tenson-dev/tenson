@@ -164,6 +164,10 @@ export default {
   exportFileExpired: "The export file has expired and cannot be downloaded.",
   exportFileNotFound: "The exported file was not found.",
   uploadDepartmentRequired: "You must belong to a department to upload files.",
+  invalidAttachmentSelection:
+    "Check the attachment count and select each file only once per field.",
+  attachmentFormat: "This field does not support the selected file format.",
+  attachmentUnavailable: "An attachment is unavailable. Upload it again before saving.",
   fileRecordNotFound: "File record not found.",
   confirmOwnUpload: "You can only confirm your own file uploads.",
   uploadRecordRemoved: "The file record has been removed and the upload cannot be confirmed.",
@@ -172,6 +176,7 @@ export default {
   uploadedFileSizeMismatch:
     "The uploaded file size ({actual} bytes) does not match the expected size ({expected} bytes).",
   downloadOwnerOnly: "Only the user who requested the export or import can download this file.",
+  temporaryDownloadOwnerOnly: "Only the uploader can download a temporary attachment.",
   fileOutsideDataScope: "Your Data Scope does not allow you to download this file.",
   fileUploadUnconfirmed: "The upload must be confirmed before the file can be downloaded.",
   fileExpired: "The file has expired or been removed.",

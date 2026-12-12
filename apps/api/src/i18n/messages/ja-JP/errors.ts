@@ -161,6 +161,11 @@ export default {
   exportFileExpired: "エクスポートファイルの有効期限が切れたため、ダウンロードできません。",
   exportFileNotFound: "エクスポートファイルが見つかりません。",
   uploadDepartmentRequired: "ファイルをアップロードするには部門への所属が必要です。",
+  invalidAttachmentSelection:
+    "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
+  attachmentFormat: "この項目では選択したファイル形式を使用できません。",
+  attachmentUnavailable:
+    "利用できない添付ファイルがあります。再度アップロードしてから保存してください。",
   fileRecordNotFound: "ファイルの記録が見つかりません。",
   confirmOwnUpload: "自分が開始したファイルのアップロードだけを確認できます。",
   uploadRecordRemoved: "ファイルの記録が削除されたため、アップロードを確認できません。",
@@ -171,6 +176,8 @@ export default {
   downloadOwnerOnly:
     "このファイルをダウンロードできるのは、エクスポートまたはインポートを実行したユーザーだけです。",
   fileOutsideDataScope: "このファイルはダウンロード可能なデータ範囲外です。",
+  temporaryDownloadOwnerOnly:
+    "一時保存した添付ファイルをダウンロードできるのはアップロードしたユーザーだけです。",
   fileUploadUnconfirmed: "ダウンロードする前にアップロードを確認してください。",
   fileExpired: "ファイルの有効期限が切れているか、削除済みです。",
   importConflict:

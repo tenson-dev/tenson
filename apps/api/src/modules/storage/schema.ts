@@ -1,11 +1,15 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
 import {
+  ALLOWED_UPLOAD_EXTENSIONS,
   CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES,
+  FILE_ASSOCIATION_STATUS_VALUES,
   FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES,
   FILE_STATUS_VALUES,
+  validationMessage,
 } from "@workspace/shared";
+
+import { ATTACHMENT_DETAIL_PATHS } from "../attachments/references";
 
 export const fileIdParamSchema = z.object({
   id: z.coerce
@@ -52,6 +56,61 @@ export const fileItemSchema = z
     createdAt: z.string(),
   })
   .openapi("FileItem");
+
+export const listFilesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+  keyword: z.string().trim().max(200).optional(),
+  fileType: z.enum(ALLOWED_UPLOAD_EXTENSIONS).optional(),
+  associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES).optional(),
+  startAt: z.iso.datetime({ offset: true }).optional(),
+  endBefore: z.iso.datetime({ offset: true }).optional(),
+  sortBy: z.literal("createdAt").default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+const managedFileSchema = z.object({
+  id: z.number().int().positive(),
+  originalName: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  uploaderName: z.string(),
+  createdAt: z.string(),
+  associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
+  canDownload: z.boolean(),
+});
+
+const fileReferenceSchema = z.object({ entityName: z.string(), recordNo: z.string() });
+
+export const fileListItemSchema = managedFileSchema
+  .extend({ reference: fileReferenceSchema.nullable() })
+  .openapi("FileListItem");
+
+export const fileDetailSchema = managedFileSchema
+  .extend({
+    mimeType: z.string(),
+    deptName: z.string(),
+    referenceCount: z.number().int().nonnegative(),
+    references: z.array(
+      fileReferenceSchema.extend({
+        fieldName: z.string(),
+        detailPath: z.enum(ATTACHMENT_DETAIL_PATHS),
+      }),
+    ),
+  })
+  .openapi("FileDetail");
+
+export const listFilesResponseSchema = z
+  .object({
+    items: z.array(fileListItemSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+  })
+  .openapi("ListFilesResponse");
+
+export type ListFilesQuery = z.infer<typeof listFilesQuerySchema>;
+export type ListFilesResponse = z.infer<typeof listFilesResponseSchema>;
+export type FileDetail = z.infer<typeof fileDetailSchema>;
 
 export const fileDownloadUrlResponseSchema = z
   .object({

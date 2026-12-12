@@ -1,0 +1,64 @@
+import { type DbSelectable, schema } from "@workspace/db";
+import type { AuthzSnapshot } from "@workspace/shared";
+import type { Locale } from "@workspace/shared/i18n";
+import { and, eq, exists, inArray } from "drizzle-orm";
+
+import { attachmentExample } from "../attachment-examples/definition";
+
+const { sysAttachments: links } = schema;
+
+// Register each business module once. Both SQL visibility and presentation use this declaration.
+const entities = [attachmentExample] as const;
+
+// Keep recordNo separate so the router can preserve numeric-looking strings in search.
+export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPath);
+
+/** Lifecycle decisions count all references, including those outside the current Data Scope. */
+export function hasAttachmentReference(db: DbSelectable) {
+  return exists(
+    db.select({ id: links.fileId }).from(links).where(eq(links.fileId, schema.sysFiles.id)),
+  );
+}
+
+export interface AttachmentTarget {
+  readonly entityType: string;
+  readonly recordNo: string;
+  readonly field: string;
+}
+
+/** The file manager and download checks must resolve the same visible business records. */
+export function visibleAttachmentReferences(db: DbSelectable, actor: AuthzSnapshot) {
+  return entities
+    .map((entity) => {
+      const records = entity.visibleRecords(db, actor);
+      return db
+        .select({
+          fileId: links.fileId,
+          entityType: links.entityType,
+          entityId: links.entityId,
+          recordNo: records.recordNo,
+          field: links.field,
+        })
+        .from(links)
+        .innerJoin(records, eq(records.entityId, links.entityId))
+        .where(
+          and(
+            eq(links.entityType, entity.entityType),
+            inArray(links.field, Object.keys(entity.fields)),
+          ),
+        )
+        .$dynamic();
+    })
+    .reduce((result, query) => result.unionAll(query))
+    .as("visible_attachments");
+}
+
+/** Accept rows from visibleAttachmentReferences only. */
+export function attachmentReferenceSummary(reference: AttachmentTarget, locale: Locale) {
+  const entity = entities.find(({ entityType }) => entityType === reference.entityType);
+  if (!entity || !Object.hasOwn(entity.fields, reference.field))
+    throw new Error("Unregistered attachment reference");
+  const { fieldNames, ...record } = entity.summary(reference.recordNo, locale);
+  const labels: Record<string, string> = fieldNames;
+  return { ...record, fieldName: labels[reference.field]!, detailPath: entity.detailPath };
+}

@@ -4,6 +4,7 @@ import account from "./account";
 import auth from "./auth";
 import dictionaryTranslations from "./dictionary-translations";
 import exports from "./exports";
+import files from "./files";
 import notice from "./notice";
 import operations from "./operations";
 import preferences from "./preferences";
@@ -21,6 +22,7 @@ export default {
   auth,
   dictionaryTranslations,
   exports,
+  files,
   notice,
   operations,
   preferences,

@@ -252,11 +252,15 @@ function ServerTableBody<TData extends object>({
         </DataTableToolbar>
 
         {selection ? <DataTableSelectionBar>{actions}</DataTableSelectionBar> : null}
-        <DataTableContent />
-        <DataTablePagination
-          pageSizeOptions={pageSizeOptions}
-          showSummary={!loading && !correcting}
-        />
+        {(!isError || Boolean(data?.length)) && (
+          <>
+            <DataTableContent />
+            <DataTablePagination
+              pageSizeOptions={pageSizeOptions}
+              showSummary={!loading && !correcting}
+            />
+          </>
+        )}
       </DataTable>
     </div>
   );

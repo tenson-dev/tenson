@@ -18,11 +18,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { apiFetchClient } from "../lib/api";
 import {
   type DirectUploadTransport,
   executeControlledUploadBatch,
   requestControlledDownloadUrl,
+  requestFileDownload,
   uploadControlledFile,
   type UploadControlledFileOptions,
   type UploadedFileItem,
@@ -110,11 +110,7 @@ export function ControlledFileUploader({
   };
 
   const handleDownload = async (file: UploadedFileItem) => {
-    await controlledDownload.download(file.id, () =>
-      apiFetchClient.GET("/api/files/{id}/download-url", {
-        params: { path: { id: file.id } },
-      }),
-    );
+    await controlledDownload.download(file.id, () => requestFileDownload(file.id));
   };
 
   const handleRemoveUploaded = (fileId: number) => {

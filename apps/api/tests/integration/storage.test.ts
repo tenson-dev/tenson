@@ -9,7 +9,8 @@ import {
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createFileStorageService } from "../../src/modules/storage";
+import { createFileStorageService, type PresignUploadResponseDto } from "../../src/modules/storage";
+import { uploadAttachment } from "../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness } from "../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../support/rustfs";
 
@@ -28,6 +29,22 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
   afterAll(async () => {
     await harness?.dispose();
     await rustfs?.stop();
+  });
+
+  it("rejects first and repeated confirmation after the attachment deadline", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    for (const alreadyConfirmed of [false, true]) {
+      const fileId = await uploadAttachment(admin, "temporary attachment", "temporary.txt", {
+        confirm: alreadyConfirmed,
+      });
+      await harness.db
+        .update(schema.sysFiles)
+        .set({ expiresAt: new Date() })
+        .where(eq(schema.sysFiles.id, fileId));
+      expect((await admin.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(404);
+      const download = await admin.request(`/api/files/${fileId}/download-url`);
+      expect(download.status).toBe(alreadyConfirmed ? 404 : 409);
+    }
   });
 
   async function createRoleAndUser(params: {
@@ -102,6 +119,8 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       sizeBytes: 1024,
     });
     expect(forbiddenRes.status).toBe(403);
+    const unauthorizedDownload = await noPermUser.session.request("/api/files/1/download-url");
+    expect(unauthorizedDownload.status).toBe(403);
 
     const badMimeRes = await adminSession.json("/api/files/presign-upload", "POST", {
       fileName: "run.sh",
@@ -125,7 +144,7 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     expect(oversizedRes.status).toBe(400);
   });
 
-  it("enforces HeadObject verification on confirm and completes end-to-end RustFS upload/download with Data Scope isolation", async () => {
+  it("keeps the original attachment deadline through confirmation and restricts temporary downloads to the uploader", async () => {
     const adminSession = await harness.signIn("admin", "Admin123!");
 
     const userA = await createRoleAndUser({
@@ -223,7 +242,16 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     });
     expect(directPut.ok).toBe(true);
 
-    // 6. Confirm succeeds and marks sys_files record ready
+    // Confirmation must not change the upload's existing deadline, even when retried.
+    const [pending] = await harness.db
+      .select({ expiresAt: schema.sysFiles.expiresAt })
+      .from(schema.sysFiles)
+      .where(eq(schema.sysFiles.id, presignData.fileId));
+    expect(pending?.expiresAt).toBeInstanceOf(Date);
+    const pendingDownload = await userA.session.request(
+      `/api/files/${presignData.fileId}/download-url`,
+    );
+    expect(pendingDownload.status).toBe(409);
     const confirmRes = await userA.session.json(`/api/files/${presignData.fileId}/confirm`, "POST");
     expect(confirmRes.status).toBe(200);
     const confirmedFile = (await confirmRes.json()) as {
@@ -231,23 +259,35 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       status: string;
       sizeBytes: number;
       originalName: string;
+      expiresAt: string;
     };
     expect(confirmedFile.status).toBe(FILE_STATUSES.READY);
     expect(confirmedFile.sizeBytes).toBe(payloadBytes.byteLength);
     expect(confirmedFile.originalName).toBe("产品说明.txt");
+    expect(confirmedFile.expiresAt).toBe(pending!.expiresAt!.toISOString());
+    const repeated = await userA.session.json(`/api/files/${presignData.fileId}/confirm`, "POST");
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toEqual(confirmedFile);
 
-    // 7. User B (different department) is blocked by Data Scope (403)
+    // A temporary file is private even within the uploader's Department.
     const crossScopeDownload = await userB.session.request(
       `/api/files/${presignData.fileId}/download-url`,
     );
     expect(crossScopeDownload.status).toBe(403);
 
-    // 8. Colleague in same department (DEPT scope) receives a valid presigned GET URL
     const colleagueDownload = await userAColleague.session.request(
       `/api/files/${presignData.fileId}/download-url`,
     );
-    expect(colleagueDownload.status).toBe(200);
-    const downloadBody = (await colleagueDownload.json()) as {
+    expect(colleagueDownload.status).toBe(403);
+    const adminDownload = await adminSession.request(
+      `/api/files/${presignData.fileId}/download-url`,
+    );
+    expect(adminDownload.status).toBe(403);
+    const ownerDownload = await userA.session.request(
+      `/api/files/${presignData.fileId}/download-url`,
+    );
+    expect(ownerDownload.status).toBe(200);
+    const downloadBody = (await ownerDownload.json()) as {
       downloadUrl: string;
       fileName: string;
     };
@@ -259,6 +299,46 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     expect(Buffer.from(await downloaded.arrayBuffer()).toString("utf8")).toBe(
       payloadBytes.toString("utf8"),
     );
+
+    // Existing permanent files still follow the uploader's Department scope.
+    await harness.db
+      .update(schema.sysFiles)
+      .set({ expiresAt: null })
+      .where(eq(schema.sysFiles.id, presignData.fileId));
+    const legacyPath = `/api/files/${presignData.fileId}/download-url`;
+    expect((await userAColleague.session.request(legacyPath)).status).toBe(200);
+    expect((await userB.session.request(legacyPath)).status).toBe(403);
+
+    const avatar = await userA.session.json("/api/files/presign-upload", "POST", {
+      fileName: "profile.png",
+      mimeType: "image/png",
+      sizeBytes: payloadBytes.length,
+      bizType: FILE_BIZ_TYPES.USER_AVATAR,
+    });
+    expect(avatar.status).toBe(201);
+    const avatarUpload = (await avatar.json()) as PresignUploadResponseDto;
+    expect(
+      (
+        await fetch(avatarUpload.uploadUrl, {
+          method: "PUT",
+          headers: avatarUpload.headers,
+          body: payloadBytes,
+        })
+      ).ok,
+    ).toBe(true);
+    const savedAvatar = await userA.session.json(
+      `/api/files/${avatarUpload.fileId}/confirm`,
+      "POST",
+    );
+    expect(savedAvatar.status).toBe(200);
+    expect(await savedAvatar.json()).toMatchObject({
+      status: FILE_STATUSES.READY,
+      expiresAt: null,
+    });
+    expect(
+      (await userAColleague.session.request(`/api/files/${avatarUpload.fileId}/download-url`))
+        .status,
+    ).toBe(200);
 
     // 9. Owner-only artifact (`export_artifact`) blocks even same-department colleagues
     const storageService = createFileStorageService({

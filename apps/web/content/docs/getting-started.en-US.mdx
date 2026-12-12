@@ -48,6 +48,8 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
+The local `rustfs-init` configures the private bucket to allow presigned `PUT` requests with `Content-Type` from the `APP_URL` origin. Open the admin at that address and make sure both the browser and the API can reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to update the local CORS rules while keeping existing files.
+
 `pnpm db:seed` is idempotent. It performs these steps in order.
 
 1. Create the root Department.

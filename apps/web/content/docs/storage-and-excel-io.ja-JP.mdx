@@ -1,6 +1,6 @@
 ---
 title: オブジェクトストレージと Excel
-description: 非公開 S3 ストレージ、ダウンロード制御、Excel のストリーム処理と保存期間を説明します。
+description: 業務フォームに添付ファイルを追加し、直接アップロード、権限、期限切れファイルの削除、Excel の入出力を確認します。
 icon: HardDrive
 status: new
 ---
@@ -11,9 +11,147 @@ AWS SDK v3 で非公開バケットに接続します。ローカルでは Compo
 
 1. `POST /api/files/presign-upload` は `system:file:upload`、拡張子、MIME、容量を検証し、`pending` 行と 5 分間有効な PUT URL を発行します。
 2. ブラウザーが直接送信します。サーバー側は `createManagedFileFromStream` を使い、`HeadObject` やメタデータ保存に失敗したら孤立オブジェクトを削除します。
-3. `POST /api/files/{id}/confirm` は存在とサイズを確認して `ready` に変更し、監査ログを残します。一括削除時は `output.Errors` の `NoSuchKey` 以外を失敗とし、未削除のファイルが `cleaned` にならないようにします。
+3. `POST /api/files/{id}/confirm` は存在とサイズを確認して `ready` に変更し、監査ログを残します。添付ファイルの一時保存期間はアップロード申請から 24 時間です。確認や再確認で期限は延長されず、期限を過ぎると確認できません。
 
-`GET /api/files/{id}/download-url` は添付ファイルとアバターのデータ範囲を検証します。出力ファイルとインポートレポートは作成者だけが取得できます。署名付き GET URL では `content-disposition` と RFC 5987 のファイル名を使います。
+`GET /api/files/{id}/download-url` には `system:file:download` が必要です。関連付け済みの添付ファイルには閲覧可能な関連伝票が必要です。一時保存した添付ファイルはアップロードした本人だけが取得できます。未確認、期限切れ、削除済みの場合は URL を発行しません。既存の無期限の添付ファイルとアバターには従来のデータ範囲が適用されます。出力ファイルとインポートレポートは作成者だけが取得できます。署名付き GET URL では `content-disposition` と RFC 5987 のファイル名を使います。
+
+## 添付ファイルのサンプルを試す
+
+アップロードの確認が終わると、ファイルは一時保存されます。伝票を保存すると、指定したフィールドにファイルが関連付けられ、一時保存の期限が解除されます。[クイックスタート](/ja-JP/docs/getting-started)に沿って Node.js、pnpm、Docker を準備します。新しく取得したリポジトリのルートで次のコマンドを実行し、PostgreSQL、Redis、非公開の RustFS バケット、API、管理画面を起動します。
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+`APP_URL`（既定は `http://localhost:3000`）で管理画面にログインします。ブラウザーと API の両方から `S3_ENDPOINT` に接続できるようにします。ローカルの `rustfs-init` は `APP_URL` のオリジンに対して CORS を設定します。アドレスを変えたら `pnpm infra:up` を再実行すると、既存のオブジェクトを保持したまま設定を更新できます。
+
+1. `/components` から「伝票の添付ファイル例」(`/examples/attachments`) を開きます。専用のメニューはありません。「伝票を作成」を選び、未使用の伝票番号（例 `HT-2026-0186`）を入力します。前後の空白を除き、半角英数字、アンダースコア、ハイフンを 1～64 文字で指定します。大文字と小文字は区別されます。
+2. 内容の異なる `A.txt`、`B.txt`、`C.txt` を用意します。本文に A、補足資料に B を指定し、それぞれ「アップロードを開始」を押します。ブラウザーのネットワークパネルでプリフライト、RustFS への直接の `PUT`、API での確認をチェックします。両方が「アップロード済み」になったら保存します。再読み込み後に伝票番号で開き、フィールド、サイズ、ダウンロードした内容を確認します。補足資料をもう 1 件追加し、上下の矢印で順番を変更します。保存して再読み込みし、変更した順番で表示されることを確認します。
+3. 「システム管理 → ファイル管理」(`/system/files`) で伝票番号を検索し、TXT、関連付け済み、アップロード日で絞り込みます。ファイルごとに 1 行だけ表示されます。A の「詳細」で所属部署、伝票番号、フィールドを確認します。Escape で閉じると元のボタンにフォーカスが戻り、表の幅、スクロール位置、ページ、フィルターが維持されます。詳細を開き直し、関連レコードから元の伝票に戻ります。
+4. 編集画面で B を削除し、「元に戻す」を押します。再び B を削除し、C が「アップロード済み」になってから編集をキャンセルします。再読み込み後も A と B はダウンロードできます。ファイル管理に戻り、検索条件と絞り込みをすべて解除してからファイル名で C を検索すると「未関連付け」と表示されます。改訂版をもう一度アップロードして保存すると、補足資料だけが変わります。`/logs/audit` で変更前後のファイル ID を確認します。キャンセル時は関連付け解除の記録が残りません。
+5. 伝票を削除します。最後の関連付けを失ったファイルは「削除待ち」となり、新しいダウンロード URL の発行が直ちに止まります。C の一時保存期限は変わりません。後述の手順でオブジェクトとジョブログを確認します。
+
+### 業務権限とファイル権限を分ける
+
+別々の部署に属する一般ユーザー 2 人に次の権限を付与し、データ範囲をそれぞれ自部署に限定します。一方が作成した伝票の番号をもう一方が検索しても、その伝票だけに関連付けられたファイルは検索結果や総件数に含まれません。詳細や元の伝票も表示されず、ダウンロードもできません。
+
+| 操作                                 | API の判定                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| アップロードの申請と確認             | `system:file:upload` が必要です。申請時に所属部署が必要です。本人またはスーパー管理者が確認できます。                                                                                                                                                                                                                               |
+| 作成、編集、削除                     | それぞれ `example:attachment:create`、`example:attachment:update`、`example:attachment:delete` と対象のデータ範囲を確認します。                                                                                                                                                                                                     |
+| 伝票の参照                           | `example:attachment:read` と伝票のデータ範囲を確認します。ファイル一覧の権限は不要です。編集と削除は伝票詳細から行います。                                                                                                                                                                                                          |
+| ファイル一覧と詳細                   | `GET /api/files` と `GET /api/files/{id}` には `system:file:list` が必要です。関連付け済みのファイルは、少なくとも 1 件の関連伝票を読める場合に表示します。番号検索、総件数、詳細の関連情報と件数は閲覧可能なデータに限ります。未関連付けと削除待ちのファイルは本人とスーパー管理者のみ閲覧でき、管理画面では詳細だけを表示します。 |
+| 保存済みの添付ファイルをダウンロード | `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/download-url` では `system:file:download`、伝票の参照権限とデータ範囲、対象フィールドとの関連付けを確認します。共通のダウンロード API でも閲覧可能な関連伝票が必要です。                                                                                                  |
+
+参照権限または作成権限があればサンプルを開けます。番号を指定して伝票を開くには参照権限が必要です。一覧権限だけでは、非公開の関連付けを「未関連付け」として見ることもできません。ダウンロード権限を外しても伝票を読める人には名前とサイズが表示されます。参照権限を失うと、その伝票だけに紐付くファイルは登録者も ID で新しい URL を取得できません。発行済みの URL は元の期限に従います。日付は現在のタイムゾーンの日付境界を UTC に変換し、`startAt` は当日 0 時を含み、`endBefore` は翌日 0 時を含みません。
+
+## 業務モジュールに添付ファイルを追加する
+
+### 1. フィールドと閲覧可能なレコードを定義する
+
+`packages/shared/src/schemas/attachment-example.ts` の `ATTACHMENT_EXAMPLE_FIELDS` を参照します。管理画面と API で `maxFiles`、`maxSizeBytes`、`allowedExtensions` を共有します。各フィールドでは全体の上限 20 MiB と拡張子・MIME の組み合わせをさらに制限できます。
+
+| フィールド             | 件数 | 1 ファイルの上限 | 拡張子                                                    |
+| ---------------------- | ---- | ---------------- | --------------------------------------------------------- |
+| 本文 `body`            | 0–1  | 5 MiB            | PDF、DOCX、TXT                                            |
+| 補足資料 `supplements` | 0–5  | 10 MiB           | PDF、DOCX、XLSX、XLS、PNG、JPG、JPEG、WEBP、GIF、TXT、CSV |
+
+`apps/api/src/modules/attachment-examples/definition.ts` を参考に、固定の `entityType`、`fields`、4 つの業務権限、静的な `detailPath` を定義します。`runtime.protect` で操作権限を検証し、`withDataScope` を呼ぶ `inScope` で対象を絞ります。
+
+- `visibleRecords(db, actor)` で参照権限とデータ範囲を確認した上で、閲覧可能なレコードの主キーを文字列にした `entityId` と伝票番号 `recordNo` を取得します。`summary(recordNo, locale)` は翻訳済みの `entityName`、`fieldNames` と元の番号を返します。
+- `apps/api/src/modules/attachments/references.ts` の `entities` に定義を追加します。ファイル検索とダウンロードは `visibleAttachmentReferences` を共有します。詳細では `attachmentReferenceSummary` で表示用の情報を作ります。`1e3` などの番号を文字列のまま扱えるように、リンクの `detailPath` と `search={{ recordNo }}` は分けて渡します。
+
+### 2. 業務レコードと同じトランザクションで保存する
+
+`attachment-examples/route.ts`、`schema.ts`、`service.ts` を参照します。ブラウザーからは業務項目と各フィールドに残すファイル ID の配列を表示順に送ります。例の ID はアップロード確認時に返された値に置き換えます。同じフィールド内では重複できません。
+
+| リクエスト                                     | 本文と結果                                                                                                                                                                                                  |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/attachment-examples`                | `{"recordNo":"HT-2026-0186","body":[11],"supplements":[12,13]}`。本文は省略できます。補足資料は配列が必須で、空の場合は `[]` を送ります。                                                                   |
+| `PATCH /api/attachment-examples/HT-2026-0186`  | `{"supplements":[13,14]}` は本文を保持し、12 を外して 13 の後に 14 を追加します。`{"supplements":[]}` で補足資料を空にします。                                                                              |
+| `GET /api/attachment-examples/HT-2026-0186`    | 閲覧可能なレコードの主キーを `readAttachments(db, entity, entityIds)` に渡し、取得順を保ってレコードとフィールド別にまとめます。各ファイルには `id`、`originalName`、`mimeType`、`sizeBytes` が含まれます。 |
+| `DELETE /api/attachment-examples/HT-2026-0186` | リクエスト本文は不要です。伝票を削除し、すべての関連付けを解除します。                                                                                                                                      |
+
+サーバーで対象のレコードを確定し、同じ `db.transaction` 内で `await syncAttachments(tx, attachmentExample, String(record.id), fields, actor)` を呼びます。レコードの識別には主キーを使い、伝票番号は検索に使います。
+
+- 作成時は `isDeptInDataScope` でユーザーの部署を検証し、レコードを挿入して主キーを取得します。更新時はデータ範囲内の対象を `FOR UPDATE` でロックし、送信されたフィールドだけを同期します。削除時は範囲条件付きの `DELETE … RETURNING` で主キーを取得し、登録済みの全フィールドに `[]` を渡します。
+- 新規の関連付けには、操作者本人がアップロードして確認済みで、期限内かつ未使用の一時添付ファイルを使います。同じフィールドに既にあるファイルは、別の編集者でも保持できます。1 件でも不正ならレコードと関連付けをまとめてロールバックします。コミット後、同期処理が返した変更前の値と送信した値を `recordAuditDiff` に渡します。
+- `apps/api/src/app-routes.ts` にルートの契約とファクトリーを登録します。権限を追加したら `pnpm db:seed`、API 契約を変更したら `pnpm openapi:sync` を実行し、管理画面から生成済みクライアントで呼び出します。
+
+業務のダウンロードルートで参照権限とダウンロード権限を確認してから、サーバーで定義したエンティティ、伝票番号、フィールドを渡します。他のレコードから閲覧できる場合でも、異なるフィールド経由での取得を防げます。
+
+```ts
+const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, actor, {
+  expectedBizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  attachment: { entityType: attachmentExample.entityType, recordNo, field },
+});
+```
+
+### 3. フォームと読み取り専用の詳細を接続する
+
+`apps/admin/src/components/attachment-example.tsx` の `RecordDialog` を参照します。各フィールドで `useAttachmentField` を 1 回ずつ呼びます。編集時は保存済みファイルと、伝票番号・フィールドを指定した `downloadFor` を渡します。新規作成時は `saved` を省略します。`useAdminForm` で各フィールドを `AttachmentValue` 型とし、保存済みファイル ID の配列を初期値に設定します。`form.AppField` と `field.Control` を使い、ラベル、フォーカスが外れたときの処理、検証エラーを関連付けます。
+
+```tsx
+const body = useAttachmentField({
+  ...ATTACHMENT_EXAMPLE_FIELDS.body,
+  onValueChange: (value) => form.setFieldValue("body", value),
+  saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
+});
+
+return (
+  <form.AppField name="body">
+    {(field) => (
+      <field.Control group label={t("body")}>
+        {() => <AttachmentField field={body} disabled={submitting} />}
+      </field.Control>
+    )}
+  </form.AppField>
+);
+```
+
+送信前に各フィールドの `prepare()` を待ちます。待機中のアップロードを開始し、完了まで待つ処理です。1 つでも `null` が返ったら送信を中止し、失敗した項目を再試行または削除します。失敗した項目は表示件数から除き、再試行用の枠を確保します。削除予定の項目は枠を使いません。上限に達していたら新しい選択を外してから元に戻します。保存済みのファイルと新しく選んだファイルをまとめて並べ替え、`changed` が真のフィールドだけを最終的な順番で送信します。キャンセル時はフォームをアンマウントします。編集のたびにレコードを取得し、取得できなければ編集画面を開きません。
+
+読み取り専用の詳細は `AttachmentList` に `label`、`files`、`requestDownload` を渡します。短期 URL はクリック時に取得します。フォーム、一覧、詳細パネルで共用する `FileTypeIcon` は最後の拡張子を大文字小文字の区別なく認識します。`variant` の既定値は内側に表示する `inset` です。`stacked` にすると形式のラベルが下に移ります。表示形式は入力検証に影響しません。
+
+```tsx
+import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+
+<FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
+```
+
+### 4. 関連付けの解除と削除を確認する
+
+`sys_files` はオブジェクトの状態を、`sys_attachments` はレコードの主キー、フィールド、順番を管理します。保存時に一時保存期限を解除し、最後の関連付けを外すときはトランザクション内で `expires_at` に解除時刻を設定します。別のレコードで使用中なら、そのレコードが操作者に見えない場合でも、閲覧権限のある人は引き続きダウンロードできます。
+
+メタデータは隔離したローカルデータベースで確認します。例の ID は確認応答の `id` に置き換えてください。確認応答の `expiresAt` は一時保存の期限で、署名付き URL の発行時に返る `expiresAt` はアップロード URL の期限です。
+
+```sql
+SELECT id, original_name, status, expires_at, object_key
+FROM sys_files
+WHERE id IN (11, 12, 13, 14)
+ORDER BY id;
+```
+
+ジョブを管理できるユーザーで `/monitor/jobs` を開き、 `cleanup-expired-exports` を探し、「今すぐ実行」を押します。最後の関連付けを外したファイルを確認し、C の期限後にもう一度実行します。`/monitor/job-logs` で対象、スキップ、成功、失敗の件数を確認します。削除が完了すると一覧から消え、`sys_files.status` が `cleaned` になり、RustFS コンソールで `object_key` に対応するオブジェクトが見つからなくなります。ダウンロードの失敗だけでは削除を確認できません。
+
+管理画面を起動したまま別の端末でブラウザーテストを実行します。`file-attachments.spec.ts` は一時ファイルを先に別の伝票に関連付け、保存失敗後も元の添付が変わらず、再アップロードすれば保存できることも確認します。既定の URL や初期ユーザーを変更した場合は `E2E_BASE_URL`、`E2E_ADMIN_USERNAME`、`E2E_ADMIN_PASSWORD` を設定します。最後のコマンドは現在の Compose プロジェクトのバケット初期化を再実行するため、テスト先がその隔離バケットを使っている場合に限り実行します。
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e e2e/file-attachments.spec.ts
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
+
+次の Testcontainers による結合テストでは、24 時間待たずに権限の取り消し、部署をまたぐ参照、ロールバック、有効期限の境界、削除の再試行、ジョブログを確認できます。
+
+```bash
+pnpm --filter api test:integration tests/integration/attachments.test.ts tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts
+```
 
 ## Excel のストリーム出力
 
@@ -38,4 +176,6 @@ AWS SDK v3 で非公開バケットに接続します。ローカルでは Compo
 
 ## 保存期間
 
-`cleanup-expired-exports` は毎日 UTC 03:00 に実行します。明示した `retentionDays` を `sys.export.retentionDays`（既定 7 日）より優先します。期限切れの出力、エラーレポート、未確定のアップロードを削除し、無期限の確定済み添付は残します。`sys_export_jobs.status` を `expired`、`sys_files.status` を `cleaned` に一括更新します。`{"dryRun":true}` なら削除せずジョブログに件数を記録します。
+`cleanup-expired-exports` は毎日 UTC 03:00 に実行します。明示した `retentionDays` を `sys.export.retentionDays`（既定 7 日）より優先します。出力の保存期間は添付ファイルの期限に影響しません。期限切れの出力、エラーレポート、未確定のアップロード、一時保存期限が切れた添付ファイル、最後の関連付けを解除した添付ファイルが削除対象です。削除前にロックを取得し、期限とすべての関連付けを再確認します。既存の無期限の添付ファイルは残します。
+
+削除済みまたは存在しないことを確認したファイルだけを `cleaned` に変更します。失敗したファイルは次回再試行し、削除に成功した出力のジョブを `expired` にします。ジョブログで対象、スキップ、成功、失敗の件数を確認できます。`{"dryRun":true}` では確認した件数、スキップした件数、削除対象の件数を分けて表示します。参照が残るファイルはスキップします。オブジェクトとファイルの状態は変更しません。

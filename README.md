@@ -109,6 +109,10 @@ pnpm db:seed
 pnpm dev
 ```
 
+`pnpm infra:up` 在本地 RustFS 创建私有桶，按 `APP_URL` 的来源写入预签名 `PUT` 所需的跨域规则。浏览器和 API 都要能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
+
+登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
+
 > [!TIP]
 > 如需单独启动文档站，运行 `pnpm dev:web`；如需一次性启动全部应用（Admin + API + Web），运行 `pnpm dev:all`。
 
@@ -166,6 +170,13 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 各工作区的 Vitest 用例放在与 `src` 同级的 `tests`，按业务归档。跨工作区约束在根目录 `tests/architecture`，浏览器流程在 `e2e`。例如，表格渲染归 `packages/ui/tests/blocks/data-table`，按 **User** 保存视图归 `apps/admin/tests/lib`，刷新恢复归 `e2e/table-view-preferences.spec.ts`。
 
 运行浏览器测试前，用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 分别启动两个服务。环境变量和服务准备步骤见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
+
+在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
+
+```bash
+pnpm exec playwright install chromium
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
 
 <details>
 <summary>添加 shadcn/ui 组件到 <code>@workspace/ui</code></summary>

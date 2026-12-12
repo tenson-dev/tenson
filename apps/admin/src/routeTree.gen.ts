@@ -18,6 +18,7 @@ import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardAccountRouteImport } from './routes/_dashboard/account'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
+import { Route as DashboardExamplesAttachmentsRouteImport } from './routes/_dashboard/examples/attachments'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
 import { Route as DashboardMonitorCacheRouteImport } from './routes/_dashboard/monitor/cache'
@@ -28,6 +29,7 @@ import { Route as DashboardMonitorServerRouteImport } from './routes/_dashboard/
 import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
+import { Route as DashboardSystemFilesRouteImport } from './routes/_dashboard/system/files'
 import { Route as DashboardSystemNoticesRouteImport } from './routes/_dashboard/system/notices'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 import { Route as DashboardSystemSettingsRouteImport } from './routes/_dashboard/system/settings'
@@ -76,6 +78,12 @@ const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
   path: '/components',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardExamplesAttachmentsRoute =
+  DashboardExamplesAttachmentsRouteImport.update({
+    id: '/examples/attachments',
+    path: '/examples/attachments',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardLogsAuditRoute = DashboardLogsAuditRouteImport.update({
   id: '/logs/audit',
   path: '/logs/audit',
@@ -128,6 +136,11 @@ const DashboardSystemDictionariesRoute =
     path: '/system/dictionaries',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSystemFilesRoute = DashboardSystemFilesRouteImport.update({
+  id: '/system/files',
+  path: '/system/files',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSystemNoticesRoute = DashboardSystemNoticesRouteImport.update({
   id: '/system/notices',
   path: '/system/notices',
@@ -157,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -167,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
+  '/system/files': typeof DashboardSystemFilesRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -180,6 +195,7 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -190,6 +206,7 @@ export interface FileRoutesByTo {
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
+  '/system/files': typeof DashboardSystemFilesRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -206,6 +223,7 @@ export interface FileRoutesById {
   '/_dashboard/account': typeof DashboardAccountRoute
   '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
+  '/_dashboard/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
   '/_dashboard/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -216,6 +234,7 @@ export interface FileRoutesById {
   '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
+  '/_dashboard/system/files': typeof DashboardSystemFilesRoute
   '/_dashboard/system/notices': typeof DashboardSystemNoticesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
   '/_dashboard/system/settings': typeof DashboardSystemSettingsRoute
@@ -231,6 +250,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
@@ -241,6 +261,7 @@ export interface FileRouteTypes {
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
+    | '/system/files'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -254,6 +275,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
@@ -264,6 +286,7 @@ export interface FileRouteTypes {
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
+    | '/system/files'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -279,6 +302,7 @@ export interface FileRouteTypes {
     | '/_dashboard/account'
     | '/_dashboard/components'
     | '/_dashboard/'
+    | '/_dashboard/examples/attachments'
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
     | '/_dashboard/monitor/cache'
@@ -289,6 +313,7 @@ export interface FileRouteTypes {
     | '/_dashboard/system/configs'
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
+    | '/_dashboard/system/files'
     | '/_dashboard/system/notices'
     | '/_dashboard/system/roles'
     | '/_dashboard/system/settings'
@@ -365,6 +390,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardComponentsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/examples/attachments': {
+      id: '/_dashboard/examples/attachments'
+      path: '/examples/attachments'
+      fullPath: '/examples/attachments'
+      preLoaderRoute: typeof DashboardExamplesAttachmentsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/logs/audit': {
       id: '/_dashboard/logs/audit'
       path: '/logs/audit'
@@ -435,6 +467,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemDictionariesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/files': {
+      id: '/_dashboard/system/files'
+      path: '/system/files'
+      fullPath: '/system/files'
+      preLoaderRoute: typeof DashboardSystemFilesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/notices': {
       id: '/_dashboard/system/notices'
       path: '/system/notices'
@@ -487,6 +526,7 @@ interface DashboardRouteRouteChildren {
   DashboardAccountRoute: typeof DashboardAccountRoute
   DashboardComponentsRoute: typeof DashboardComponentsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardExamplesAttachmentsRoute: typeof DashboardExamplesAttachmentsRoute
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
   DashboardLogsLoginRoute: typeof DashboardLogsLoginRoute
   DashboardMonitorCacheRoute: typeof DashboardMonitorCacheRoute
@@ -497,6 +537,7 @@ interface DashboardRouteRouteChildren {
   DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
+  DashboardSystemFilesRoute: typeof DashboardSystemFilesRoute
   DashboardSystemNoticesRoute: typeof DashboardSystemNoticesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
   DashboardSystemSettingsRoute: typeof DashboardSystemSettingsRoute
@@ -508,6 +549,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardAccountRoute: DashboardAccountRoute,
   DashboardComponentsRoute: DashboardComponentsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardExamplesAttachmentsRoute: DashboardExamplesAttachmentsRoute,
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,
   DashboardLogsLoginRoute: DashboardLogsLoginRoute,
   DashboardMonitorCacheRoute: DashboardMonitorCacheRoute,
@@ -518,6 +560,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
+  DashboardSystemFilesRoute: DashboardSystemFilesRoute,
   DashboardSystemNoticesRoute: DashboardSystemNoticesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
   DashboardSystemSettingsRoute: DashboardSystemSettingsRoute,

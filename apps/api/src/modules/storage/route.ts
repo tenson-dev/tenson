@@ -1,6 +1,7 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@workspace/shared";
 
+import { getRequestPreferences } from "../../lib/i18n";
 import {
   errorResponses,
   createOpenAPIApp,
@@ -9,13 +10,41 @@ import {
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { getFileDetail, listFiles } from "./management";
 import {
+  fileDetailSchema,
   fileDownloadUrlResponseSchema,
   fileIdParamSchema,
   fileItemSchema,
+  listFilesQuerySchema,
+  listFilesResponseSchema,
   presignUploadBodySchema,
   presignUploadResponseSchema,
 } from "./schema";
+
+const listFilesRoute = createRoute({
+  method: "get",
+  path: "/api/files",
+  tags: ["Files"],
+  summary: "List visible business attachments",
+  request: { query: listFilesQuerySchema },
+  responses: {
+    200: jsonResponse("Visible files and their business references", listFilesResponseSchema),
+    ...errorResponses(400, 401, 403),
+  },
+});
+
+const getFileDetailRoute = createRoute({
+  method: "get",
+  path: "/api/files/{id}",
+  tags: ["Files"],
+  summary: "Get file metadata and its visible business references",
+  request: { params: fileIdParamSchema },
+  responses: {
+    200: jsonResponse("File details and readable records", fileDetailSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
 
 const presignUploadRoute = createRoute({
   method: "post",
@@ -59,11 +88,51 @@ const getDownloadUrlRoute = createRoute({
   },
 });
 
-export const storageRouteContracts = [presignUploadRoute, confirmUploadRoute, getDownloadUrlRoute];
+export const storageRouteContracts = [
+  listFilesRoute,
+  getFileDetailRoute,
+  presignUploadRoute,
+  confirmUploadRoute,
+  getDownloadUrlRoute,
+];
 
 export function createStorageRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const service = runtime.fileStorage;
+
+  router.openapi(
+    {
+      ...listFilesRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_FILE_LIST }),
+    },
+    async (c) =>
+      c.json(
+        await listFiles(
+          runtime.db,
+          requireAuthzContext(c),
+          c.req.valid("query"),
+          getRequestPreferences(c).locale,
+        ),
+        200,
+      ),
+  );
+
+  router.openapi(
+    {
+      ...getFileDetailRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_FILE_LIST }),
+    },
+    async (c) =>
+      c.json(
+        await getFileDetail(
+          runtime.db,
+          requireAuthzContext(c),
+          c.req.valid("param").id,
+          getRequestPreferences(c).locale,
+        ),
+        200,
+      ),
+  );
 
   router.openapi(
     {

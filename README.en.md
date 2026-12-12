@@ -109,6 +109,10 @@ pnpm db:seed
 pnpm dev
 ```
 
+`pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned `PUT` requests from the `APP_URL` origin. Both the browser and the API must be able to reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
+
+After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
+
 > [!TIP]
 > Run `pnpm dev:web` to start the docs site on its own, or `pnpm dev:all` to launch Admin, API, and Web together.
 
@@ -166,6 +170,13 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 Keep Vitest tests in each workspace’s `tests` directory alongside `src`, grouped by feature. Cross-workspace checks live in `tests/architecture` at the repository root. Browser flows live in `e2e`. For example, table rendering belongs in `packages/ui/tests/blocks/data-table`, view storage for each **User** in `apps/admin/tests/lib`, and persistence across reloads in `e2e/table-view-preferences.spec.ts`.
 
 Before running the browser suite, start the services separately with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`. See the [CI E2E configuration](./.github/workflows/ci.yml) for environment variables and service setup.
+
+To verify uploads to a fresh bucket, start the admin in an isolated local Compose environment. This test uploads two files, reruns `rustfs-init` for the current Compose project, uploads a third file and checks the downloaded bytes and anonymous access restrictions. Enable it only when the test target uses this project's private bucket.
+
+```bash
+pnpm exec playwright install chromium
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
 
 <details>
 <summary>Adding shadcn/ui components to <code>@workspace/ui</code></summary>

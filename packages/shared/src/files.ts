@@ -12,6 +12,9 @@ export const FILE_STATUS_VALUES = [
 
 export type FileStatus = (typeof FILE_STATUS_VALUES)[number];
 
+export const FILE_ASSOCIATION_STATUS_VALUES = ["linked", "unlinked", "pending_cleanup"] as const;
+export type FileAssociationStatus = (typeof FILE_ASSOCIATION_STATUS_VALUES)[number];
+
 export const FILE_BIZ_TYPES = {
   GENERAL_ATTACHMENT: "general_attachment",
   USER_AVATAR: "user_avatar",
@@ -42,7 +45,7 @@ export type ClientUploadFileBizType = (typeof CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES
 export const DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_PRESIGNED_URL_TTL_SECONDS = 5 * 60;
 
-export const ALLOWED_UPLOAD_MIME_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
+export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "image/png": [".png"],
   "image/jpeg": [".jpg", ".jpeg"],
   "image/webp": [".webp"],
@@ -54,15 +57,15 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS: Readonly<Record<string, readonly st
   "application/vnd.ms-excel": [".xls"],
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
   "application/zip": [".zip"],
-};
+} as const;
 
 export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = Object.keys(
   ALLOWED_UPLOAD_MIME_EXTENSIONS,
 );
 
-export const ALLOWED_UPLOAD_EXTENSIONS: readonly string[] = Array.from(
-  new Set(Object.values(ALLOWED_UPLOAD_MIME_EXTENSIONS).flat()),
-);
+export const ALLOWED_UPLOAD_EXTENSIONS = Object.freeze([
+  ...new Set(Object.values(ALLOWED_UPLOAD_MIME_EXTENSIONS).flat()),
+]);
 
 export const FILE_UPLOAD_ACCEPT_ATTRIBUTE: string = [
   ...ALLOWED_UPLOAD_MIME_TYPES,
@@ -132,7 +135,8 @@ export function validateUploadFileMeta(input: {
   allowedMimeExtensions?: Readonly<Record<string, readonly string[]>>;
 }): UploadFileMetaValidationResult {
   const maxSizeBytes = input.maxSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
-  const allowlist = input.allowedMimeExtensions ?? ALLOWED_UPLOAD_MIME_EXTENSIONS;
+  const allowlist: Readonly<Record<string, readonly string[]>> =
+    input.allowedMimeExtensions ?? ALLOWED_UPLOAD_MIME_EXTENSIONS;
 
   const normalizedFileName = sanitizeFileName(input.fileName);
   const extension = extractFileExtension(normalizedFileName);

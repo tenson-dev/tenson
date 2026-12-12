@@ -80,11 +80,19 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rustfsadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-rustfsadmin_dev_password}
       S3_BUCKET: ${S3_BUCKET:-tanstack-admin-uploads}
-    entrypoint: >
-      /bin/sh -c "
-      rc alias set local http://rustfs:9000 $${S3_ACCESS_KEY} $${S3_SECRET_KEY} &&
-      rc mb --ignore-existing local/$${S3_BUCKET}
-      "
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        rc alias set local http://rustfs:9000 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY"
+        rc mb --ignore-existing "local/$$S3_BUCKET"
+        if [ -n "$$APP_URL" ]; then
+          jq -n '{rules: [{
+            allowedOrigins: [(env.APP_URL | split("/")[:3] | join("/"))],
+            allowedMethods: ["PUT"],
+            allowedHeaders: ["Content-Type"]
+          }]}' | rc bucket cors set "local/$$S3_BUCKET" -
+        fi
 
 volumes:
   pg_data:

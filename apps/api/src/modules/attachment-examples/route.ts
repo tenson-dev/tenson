@@ -1,0 +1,165 @@
+import { createRoute } from "@hono/zod-openapi";
+import { FILE_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+
+import {
+  createOpenAPIApp,
+  errorResponses,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/openapi";
+import type { ApiRuntime } from "../../lib/runtime";
+import { requireAuthzContext } from "../../middlewares/auth";
+import { fileDownloadUrlResponseSchema } from "../storage/schema";
+import { attachmentExample } from "./definition";
+import {
+  attachmentDownloadParamSchema,
+  attachmentExampleDetailSchema,
+  attachmentExampleSchema,
+  createAttachmentExampleSchema,
+  recordNoParamSchema,
+  updateAttachmentExampleSchema,
+} from "./schema";
+import { createAttachmentExampleService } from "./service";
+
+const createExampleRoute = createRoute({
+  method: "post",
+  path: "/api/attachment-examples",
+  tags: ["Attachment examples"],
+  summary: "Create an example record and save its attachments",
+  request: { body: requiredJsonBody(createAttachmentExampleSchema) },
+  responses: {
+    201: jsonResponse("Example record", attachmentExampleSchema),
+    ...errorResponses(400, 401, 403, 409),
+  },
+});
+
+const getExampleRoute = createRoute({
+  method: "get",
+  path: "/api/attachment-examples/{recordNo}",
+  tags: ["Attachment examples"],
+  summary: "Read an example record and its ordered attachments by record number",
+  request: { params: recordNoParamSchema },
+  responses: {
+    200: jsonResponse("Example record with attachments", attachmentExampleDetailSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const updateExampleRoute = createRoute({
+  method: "patch",
+  path: "/api/attachment-examples/{recordNo}",
+  tags: ["Attachment examples"],
+  summary: "Replace submitted fields only. An empty array clears a field.",
+  request: { params: recordNoParamSchema, body: requiredJsonBody(updateAttachmentExampleSchema) },
+  responses: {
+    200: jsonResponse("Updated example record", attachmentExampleSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const deleteExampleRoute = createRoute({
+  method: "delete",
+  path: "/api/attachment-examples/{recordNo}",
+  tags: ["Attachment examples"],
+  summary: "Delete an example record and detach all its files",
+  request: { params: recordNoParamSchema },
+  responses: {
+    200: jsonResponse("Deleted example record", attachmentExampleSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const downloadRoute = createRoute({
+  method: "get",
+  path: "/api/attachment-examples/{recordNo}/{field}/{fileId}/download-url",
+  tags: ["Attachment examples"],
+  summary: "Download an attachment of a readable example record",
+  request: { params: attachmentDownloadParamSchema },
+  responses: {
+    200: jsonResponse("Controlled short-lived download URL", fileDownloadUrlResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+export const attachmentExampleRouteContracts = [
+  createExampleRoute,
+  getExampleRoute,
+  updateExampleRoute,
+  deleteExampleRoute,
+  downloadRoute,
+];
+
+export function createAttachmentExampleRoute(runtime: ApiRuntime) {
+  const router = createOpenAPIApp();
+  const service = createAttachmentExampleService(runtime.db);
+  router.openapi(
+    {
+      ...createExampleRoute,
+      middleware: runtime.protect({
+        permission: attachmentExample.createPermission,
+        audit: "example:attachment:create",
+      }),
+    },
+    async (c) => c.json(await service.create(c.req.valid("json"), requireAuthzContext(c)), 201),
+  );
+  router.openapi(
+    {
+      ...getExampleRoute,
+      middleware: runtime.protect({ permission: attachmentExample.readPermission }),
+    },
+    async (c) =>
+      c.json(await service.get(c.req.valid("param").recordNo, requireAuthzContext(c)), 200),
+  );
+  router.openapi(
+    {
+      ...updateExampleRoute,
+      middleware: runtime.protect({
+        permission: attachmentExample.updatePermission,
+        audit: "example:attachment:update",
+      }),
+    },
+    async (c) =>
+      c.json(
+        await service.update(
+          c.req.valid("param").recordNo,
+          c.req.valid("json"),
+          requireAuthzContext(c),
+        ),
+        200,
+      ),
+  );
+  router.openapi(
+    {
+      ...deleteExampleRoute,
+      middleware: runtime.protect({
+        permission: attachmentExample.deletePermission,
+        audit: "example:attachment:delete",
+      }),
+    },
+    async (c) =>
+      c.json(await service.remove(c.req.valid("param").recordNo, requireAuthzContext(c)), 200),
+  );
+  router.openapi(
+    {
+      ...downloadRoute,
+      middleware: runtime.protect({
+        permission: [attachmentExample.readPermission, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+        audit: "system:file:download",
+        rateTier: "general",
+      }),
+    },
+    async (c) => {
+      const { recordNo, field, fileId } = c.req.valid("param");
+      const result = await runtime.fileStorage.createControlledDownloadUrl(
+        fileId,
+        requireAuthzContext(c),
+        {
+          expectedBizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+          attachment: { entityType: attachmentExample.entityType, recordNo, field },
+        },
+      );
+      return c.json(result, 200);
+    },
+  );
+  return router;
+}

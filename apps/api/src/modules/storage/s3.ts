@@ -60,6 +60,14 @@ export interface UploadStreamRequest {
   readonly contentType: string;
 }
 
+export const DELETE_OBJECTS_BATCH_SIZE = 1000;
+
+export interface ObjectDeletionResult {
+  /** Keys outside this set have no deletion acknowledgement and must remain eligible for retry. */
+  readonly confirmedKeys: ReadonlySet<string>;
+  readonly deletedCount: number;
+}
+
 export interface ObjectStorageClient {
   readonly isConfigured: boolean;
   readonly bucket: string;
@@ -78,7 +86,7 @@ export interface ObjectStorageClient {
     keys: readonly string[],
     signal?: AbortSignal,
     onProgress?: (deletedCount: number) => void,
-  ) => Promise<number>;
+  ) => Promise<ObjectDeletionResult>;
   close: () => void;
 }
 
@@ -264,37 +272,41 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
       keys: readonly string[],
       signal?: AbortSignal,
       onProgress?: (deletedCount: number) => void,
-    ): Promise<number> {
-      if (keys.length === 0) {
-        return 0;
-      }
-      let deleted = 0;
-      const chunkSize = 1000;
-      for (let i = 0; i < keys.length; i += chunkSize) {
+    ): Promise<ObjectDeletionResult> {
+      const confirmedKeys = new Set<string>();
+      let deletedCount = 0;
+      for (let i = 0; i < keys.length; i += DELETE_OBJECTS_BATCH_SIZE) {
         signal?.throwIfAborted();
-        const batch = keys.slice(i, i + chunkSize);
-        const output = await client.send(
-          new DeleteObjectsCommand({
-            Bucket: bucket,
-            Delete: {
-              Objects: batch.map((Key) => ({ Key })),
-              Quiet: false,
-            },
-          }),
-          { abortSignal: signal },
-        );
-        const realErrors = (output.Errors ?? []).filter((err) => err.Code !== "NoSuchKey");
-        if (realErrors.length > 0) {
-          const sample = realErrors
-            .slice(0, 5)
-            .map((err) => `${err.Key ?? "<unknown>"} (${err.Code ?? "Unknown"})`)
-            .join(", ");
-          throw new Error(`S3 DeleteObjects failed for ${realErrors.length} object(s): ${sample}`);
+        let output;
+        try {
+          output = await client.send(
+            new DeleteObjectsCommand({
+              Bucket: bucket,
+              Delete: {
+                Objects: keys.slice(i, i + DELETE_OBJECTS_BATCH_SIZE).map((Key) => ({ Key })),
+                Quiet: false,
+              },
+            }),
+            { abortSignal: signal },
+          );
+        } catch {
+          // Without a per-key acknowledgement the entire batch is counted as failed.
+          // Propagate cancellation so the Scheduled Job retains its timeout semantics.
+          signal?.throwIfAborted();
+          continue;
         }
-        deleted += output.Deleted?.length ?? 0;
-        onProgress?.(deleted);
+        for (const { Key } of output.Deleted ?? []) {
+          if (Key) {
+            confirmedKeys.add(Key);
+            deletedCount++;
+          }
+        }
+        for (const { Key, Code } of output.Errors ?? []) {
+          if (Key && Code === "NoSuchKey") confirmedKeys.add(Key);
+        }
+        onProgress?.(deletedCount);
       }
-      return deleted;
+      return { confirmedKeys, deletedCount };
     },
 
     close(): void {

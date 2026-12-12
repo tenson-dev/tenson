@@ -1,4 +1,9 @@
 export default {
+  attachmentExample: {
+    name: "Attachment example",
+    body: "Main document",
+    supplements: "Supporting materials",
+  },
   cacheNamespaces: {
     authz: {
       label: "Authorization Snapshot",
@@ -30,11 +35,11 @@ export default {
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
     exportCleanup: {
       preview:
-        "[dryRun] Export cleanup preview (retention: {days} days, source={source}). Found {scannedExportJobCount} expired Export Jobs and {scannedFileCount} files eligible for cleanup.",
+        "[dryRun] Export cleanup preview ({days} days of retention, source={source}). Found {scannedExportJobCount} expired Export Jobs. Scanned {scannedFileCount} files and skipped {skippedFileCount}. {eligibleFileCount} files are eligible for cleanup.",
       completed:
-        "Expired Export Jobs and temporary files cleaned up (retention: {days} days, source={source}). Scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned.",
+        "Export Job and temporary file cleanup (retention: {days} days, source={source}). Scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned. Skipped {skippedFileCount} files, failed to delete {failedFileCount}.",
       timeoutProgress:
-        "Confirmed before timeout: scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned. In-flight operations may still finish.",
+        "Confirmed before timeout: scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned. Skipped {skippedFileCount} files, failed to delete {failedFileCount}. In-flight operations may still finish.",
     },
     logCleanup: {
       audit: "Audit Logs",
