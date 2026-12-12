@@ -6223,6 +6223,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List visible business attachments */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
+                    associationStatus?: "linked" | "unlinked" | "pending_cleanup";
+                    startAt?: string;
+                    endBefore?: string;
+                    sortBy?: "createdAt";
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Visible files and their business references */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListFilesResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/presign-upload": {
         parameters: {
             query?: never;
@@ -7842,6 +7915,26 @@ export interface components {
         };
         JobLogDetail: components["schemas"]["JobLogItem"] & {
             errorStack: string | null;
+        };
+        ListFilesResponse: {
+            items: components["schemas"]["FileListItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FileListItem: {
+            id: number;
+            originalName: string;
+            sizeBytes: number;
+            uploaderName: string;
+            createdAt: string;
+            /** @enum {string} */
+            associationStatus: "linked" | "unlinked" | "pending_cleanup";
+            reference: {
+                entityName: string;
+                recordNo: string;
+            } | null;
+            canDownload: boolean;
         };
         PresignUploadResponse: {
             fileId: number;

@@ -57,6 +57,7 @@ export const PERMISSIONS = {
   SYSTEM_NOTICE_DELETE: "system:notice:delete",
   SYSTEM_NOTICE_PUBLISH: "system:notice:publish",
 
+  SYSTEM_FILE_LIST: "system:file:list",
   SYSTEM_FILE_UPLOAD: "system:file:upload",
   SYSTEM_FILE_DOWNLOAD: "system:file:download",
 
@@ -405,6 +406,15 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     routeKey: null,
     icon: null,
     sortOrder: 40,
+  },
+  {
+    code: PERMISSIONS.SYSTEM_FILE_LIST,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "文件管理",
+    type: PERMISSION_TYPES.MENU,
+    routeKey: "/system/files",
+    icon: "folder",
+    sortOrder: 65,
   },
   {
     code: PERMISSIONS.SYSTEM_FILE_UPLOAD,

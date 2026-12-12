@@ -40,6 +40,7 @@ export default {
     [PERMISSIONS.SYSTEM_NOTICE_PUBLISH]: "Publish and withdraw notices",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_READ]: "View attachment example records",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE]: "Create attachment example records",
+    [PERMISSIONS.SYSTEM_FILE_LIST]: "File management",
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "Upload managed files",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "Download managed files",
     [PERMISSIONS.LOG]: "Logs",

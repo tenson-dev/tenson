@@ -1,10 +1,12 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
 import {
+  ALLOWED_UPLOAD_EXTENSIONS,
   CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES,
+  FILE_ASSOCIATION_STATUS_VALUES,
   FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES,
   FILE_STATUS_VALUES,
+  validationMessage,
 } from "@workspace/shared";
 
 export const fileIdParamSchema = z.object({
@@ -52,6 +54,43 @@ export const fileItemSchema = z
     createdAt: z.string(),
   })
   .openapi("FileItem");
+
+export const listFilesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+  keyword: z.string().trim().max(200).optional(),
+  fileType: z.enum(ALLOWED_UPLOAD_EXTENSIONS).optional(),
+  associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES).optional(),
+  startAt: z.iso.datetime({ offset: true }).optional(),
+  endBefore: z.iso.datetime({ offset: true }).optional(),
+  sortBy: z.literal("createdAt").default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+});
+
+export const fileListItemSchema = z
+  .object({
+    id: z.number().int().positive(),
+    originalName: z.string(),
+    sizeBytes: z.number().int().nonnegative(),
+    uploaderName: z.string(),
+    createdAt: z.string(),
+    associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
+    reference: z.object({ entityName: z.string(), recordNo: z.string() }).nullable(),
+    canDownload: z.boolean(),
+  })
+  .openapi("FileListItem");
+
+export const listFilesResponseSchema = z
+  .object({
+    items: z.array(fileListItemSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+  })
+  .openapi("ListFilesResponse");
+
+export type ListFilesQuery = z.infer<typeof listFilesQuerySchema>;
+export type ListFilesResponse = z.infer<typeof listFilesResponseSchema>;
 
 export const fileDownloadUrlResponseSchema = z
   .object({

@@ -48,7 +48,7 @@ export function useAttachmentField({
   maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
 }: AttachmentOptions) {
   const sizeLimit = Math.min(maxSizeBytes, DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES);
-  const extensions = ALLOWED_UPLOAD_EXTENSIONS.filter(
+  const extensions: readonly string[] = ALLOWED_UPLOAD_EXTENSIONS.filter(
     (ext) => !allowedExtensions || allowedExtensions.includes(ext),
   );
   const t = useTranslations("transfer");
