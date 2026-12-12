@@ -476,11 +476,7 @@ export async function readExcelRowsStream(
   return { headers, rows };
 }
 
-/**
- * Generates a styled two-sheet `.xlsx` import template buffer:
- * - Sheet 1 (`dataSheetName`): standard headers + one realistic example row
- * - Sheet 2 (`填写说明`): field instructions, live Dictionary allowed labels, and optional hints
- */
+// Every non-empty data row is imported. Keep examples exclusively on the instructions sheet.
 export async function buildExcelImportTemplateBuffer(options: {
   readonly dataSheetName: string;
   readonly columns: readonly ExcelImportColumnSpec[];
@@ -516,17 +512,6 @@ export async function buildExcelImportTemplateBuffer(options: {
     };
     cell.fill = HEADER_FILL;
     cell.alignment = { vertical: "middle", horizontal: "center" };
-    cell.border = THIN_BORDER;
-  });
-
-  const exampleRow = dataSheet.addRow(options.columns.map((col) => col.example));
-  exampleRow.height = 20;
-  exampleRow.eachCell((cell, colNumber) => {
-    const colSpec = options.columns[colNumber - 1];
-    if (colSpec?.textFormat) {
-      cell.numFmt = "@";
-    }
-    cell.font = { size: 10, color: { argb: "FF4B5563" } };
     cell.border = THIN_BORDER;
   });
 

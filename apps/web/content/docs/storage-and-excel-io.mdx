@@ -42,7 +42,7 @@ status: new
 
 「用户管理」页面集成「导入用户」弹窗（受 `system:user:import` **Permission** 控制），完整链路包含：
 
-1. **双工作表标准模板（`GET /api/users/import/template`）**：生成包含「用户导入数据」（规范列头 + 示例行）与「填写说明」（实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。模板与错误报告均采用发起请求的 **Locale**。
+1. **双工作表标准模板**。`GET /api/users/import/template` 生成包含「用户导入数据」（仅规范列头）与「填写说明」（各列示例、实时 **Dictionary** 可选值、当前操作者 **Data Scope** 内可选部门与角色示例）的 `.xlsx` 模板。模板与错误报告均采用发起请求的 **Locale**。
 2. **解压前 Zip Bomb 与上限拦截（`POST /api/users/import`）**：校验 `.xlsx` 后缀、MIME 与 ZIP 魔数，基于 `fflate` 在解压前检查中央目录条目数与总字节上限，并在流式逐行读取时施加行数上限（5,000 行）与单格/全表字符上限。
 3. **批量预检**。预加载 **Dictionary**、**Department**、**Role** 和重名检查所需数据，在整个批次复用同一 **Department** 与 **Role** 的校验结果。行数据无效时整批拒绝，并将脱敏的 `.xlsx` 错误报告存入私有桶。仅发起人可经 `GET /api/users/import/error-reports/{fileId}/download-url` 下载。
 4. **事务落库**。单条创建与 Excel 导入共用 **User** 创建模块。它在写入事务内复核 **Department** 和 **Role**，分批写入 `sys_users` 与 `sys_user_roles`，并记录脱敏的 **Audit Log**。Argon2id 密码摘要和手机号加密在事务开始前准备。

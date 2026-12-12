@@ -29,7 +29,7 @@ After upload, publication and job completion commit together. SSE sends `export.
 
 ## Atomic imports
 
-1. With `system:user:import`, download `GET /api/users/import/template`. The localized workbook includes example data and instructions with current Dictionary values, permitted Departments and Roles.
+1. With `system:user:import`, download `GET /api/users/import/template`. The data sheet contains only headers. The instructions sheet gives examples, current Dictionary values, permitted Departments and Roles.
 2. `POST /api/users/import` checks XLSX extension, MIME and ZIP signature. `fflate` checks directory entries and byte limits before extraction. Streaming checks the 5,000-row limit and cell and workbook text limits.
 3. Bulk checks reuse Dictionary, Department, Role and duplicate lookups. A bad row rejects the batch. Only the initiator can retrieve the redacted report at `GET /api/users/import/error-reports/{fileId}/download-url`.
 4. Prepare Argon2id digests and encrypted phones first. The User creation service rechecks Departments and Roles inside the transaction, then writes `sys_users`, `sys_user_roles` and an Audit Log.

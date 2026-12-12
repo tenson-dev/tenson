@@ -27,6 +27,7 @@ async function parseXlsxBuffer(buffer: Buffer): Promise<{
   sheetNames: string[];
   firstSheetRows: string[][];
   secondSheetText: string;
+  examples: string[];
 }> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as unknown as ArrayBuffer);
@@ -55,6 +56,9 @@ async function parseXlsxBuffer(buffer: Buffer): Promise<{
   return {
     sheetNames,
     firstSheetRows,
+    examples: (firstSheetRows[0] ?? []).map((_, index) =>
+      extractExcelCellText(secondSheet?.getRow(index + 2).getCell(5).value),
+    ),
     secondSheetText: secondSheetChunks.join("\n"),
   };
 }
@@ -215,7 +219,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     const tplParsed = await parseXlsxBuffer(Buffer.from(await tplRes.arrayBuffer()));
     expect(tplParsed.sheetNames).toEqual(["用户导入数据", "填写说明"]);
     expect(tplParsed.firstSheetRows[0]).toEqual([...IMPORT_HEADERS]);
-    expect(tplParsed.firstSheetRows.length).toBeGreaterThanOrEqual(2);
+    expect(tplParsed.firstSheetRows).toHaveLength(1);
     expect(tplParsed.secondSheetText).toContain("active / 正常 / Active / 有効");
     expect(tplParsed.secondSheetText).toContain("disabled / 停用 / Disabled / 無効");
     expect(tplParsed.secondSheetText).toContain(deptA.name);
@@ -449,7 +453,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
       expect(workbook.sheetNames).toEqual([dataSheet, guide]);
       expect(workbook.firstSheetRows[0]?.[0]).toBe(firstHeader);
       expect(workbook.secondSheetText).toContain(statusLabel);
-      expect(workbook.firstSheetRows[1]?.at(-1)).toBe("active");
+      expect(workbook.examples.at(-1)).toBe("active");
     }
 
     const dept = String(harness.seeded!.rootDepartment.id);
@@ -573,7 +577,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(report.firstSheetRows[1]?.at(-1)).toContain("Invalid user status");
     expect(JSON.stringify(report)).not.toContain("Import321!");
   });
-  it("imports the template example as active when its translated status label equals another code", async () => {
+  it("rejects an untouched template and imports explicitly entered example values using the status code", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const [activeStatus] = await harness.db
       .select({ id: schema.sysDictData.id, typeId: schema.sysDictTypes.id })
@@ -598,21 +602,29 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(response.status).toBe(200);
     const template = Buffer.from(await response.arrayBuffer());
     const workbook = await parseXlsxBuffer(template);
-    expect(workbook.firstSheetRows[1]?.at(-1)).toBe("active");
+    expect(workbook.examples.at(-1)).toBe("active");
     expect(workbook.secondSheetText).toContain("the code takes precedence");
     expect(workbook.secondSheetText).toContain("active / 正常 / disabled / 有効");
 
-    const imported = await admin.request("/api/users/import", {
+    const untouched = await admin.request("/api/users/import", {
       method: "POST",
       headers,
       body: buildMultipartUpload("template.xlsx", template),
+    });
+    expect(untouched.status).toBe(400);
+    expect(await untouched.json()).toMatchObject({ messageKey: "errors.excelNoData" });
+    const filled = await createXlsxBuffer(workbook.firstSheetRows[0]!, [workbook.examples]);
+    const imported = await admin.request("/api/users/import", {
+      method: "POST",
+      headers,
+      body: buildMultipartUpload("filled.xlsx", filled),
     });
     expect(imported.status, await imported.clone().text()).toBe(200);
     expect(await imported.json()).toMatchObject({ importedCount: 1 });
     const [user] = await harness.db
       .select({ banned: schema.sysUsers.banned })
       .from(schema.sysUsers)
-      .where(eq(schema.sysUsers.username, workbook.firstSheetRows[1]![0]!));
+      .where(eq(schema.sysUsers.username, workbook.examples[0]!));
     expect(user?.banned).toBe(false);
   });
   it("checks Department state again when committing a valid Excel batch", async () => {
@@ -722,13 +734,13 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         headers: { "Accept-Language": locale },
       });
       expect(template.status).toBe(200);
-      const { firstSheetRows, secondSheetText } = await parseXlsxBuffer(
+      const { firstSheetRows, secondSheetText, examples } = await parseXlsxBuffer(
         Buffer.from(await template.arrayBuffer()),
       );
       expect(secondSheetText).toContain(guidance);
-      const [head, example] = firstSheetRows;
-      expect(example?.[4]).toHaveLength(min);
-      const exportedExample = [...example!];
+      const [head] = firstSheetRows;
+      expect(examples[4]).toHaveLength(min);
+      const exportedExample = [...examples];
       exportedExample[0] = `policy_${locale.toLowerCase()}`;
       exportedExample[2] = `${exportedExample[0]}@example.com`;
       const reimport = await createXlsxBuffer(head!, [exportedExample]);

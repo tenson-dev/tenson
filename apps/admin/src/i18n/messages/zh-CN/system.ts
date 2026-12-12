@@ -217,7 +217,7 @@ export default {
     validating: "校验与导入中...",
     title: "批量导入用户",
     stepDownload: "步骤 1：下载标准导入模板",
-    templateHelp: "模板包含标准列头、示例数据，以及当前有效的部门、角色与字典可选值说明。",
+    templateHelp: "请在数据表中填写用户。填写说明页列出了示例和可选的部门、角色与字典值。",
     downloading: "下载中...",
     download: "下载导入模板",
     stepUpload: "步骤 2：上传填写完成的 .xlsx 文件",

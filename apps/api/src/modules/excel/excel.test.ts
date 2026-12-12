@@ -246,8 +246,18 @@ describe("declarative ExcelJS streaming engine and bidirectional Dictionary tran
       buffer: templateBuf,
     });
 
+    await expect(
+      readExcelRowsStream({
+        buffer: templateBuf,
+        requiredHeaders: ["用户名"],
+      }),
+    ).rejects.toMatchObject({ messageKey: "errors.excelNoData" });
+
+    const filled = new ExcelJS.Workbook();
+    await filled.xlsx.load(templateBuf as unknown as ArrayBuffer);
+    filled.worksheets[0]!.addRow(["alice", "正常"]);
     const parsed = await readExcelRowsStream({
-      buffer: templateBuf,
+      buffer: Buffer.from(await filled.xlsx.writeBuffer()),
       requiredHeaders: ["用户名"],
     });
     expect(parsed.headers).toEqual(["用户名", "状态"]);

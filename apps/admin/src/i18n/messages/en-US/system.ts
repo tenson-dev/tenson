@@ -230,7 +230,7 @@ export default {
     title: "Import users",
     stepDownload: "1. Download the import template",
     templateHelp:
-      "The template includes column headers, an example row, and available values for departments, roles, and dictionaries.",
+      "Enter users on the data sheet. The instructions sheet lists examples and available departments, roles, and dictionary values.",
     downloading: "Downloading…",
     download: "Download import template",
     stepUpload: "2. Upload the completed .xlsx file",

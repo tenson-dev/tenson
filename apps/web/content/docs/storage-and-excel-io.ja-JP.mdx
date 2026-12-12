@@ -29,7 +29,7 @@ AWS SDK v3 で非公開バケットに接続します。ローカルでは Compo
 
 ## 一括インポート
 
-1. `system:user:import` 権限で `GET /api/users/import/template` を取得します。現在の言語でサンプル行と、辞書の値、利用可能な部門とロールの説明が入った 2 シートが生成されます。
+1. `system:user:import` 権限で `GET /api/users/import/template` を取得します。データシートには列の見出しだけが入ります。入力例、辞書の値、利用可能な部門とロールは説明シートに表示されます。
 2. `POST /api/users/import` で XLSX の拡張子、MIME、ZIP 署名を検証します。展開前に `fflate` でエントリー数とバイト数、読取中に 5000 行の上限とセル・全体の文字数を確認します。
 3. 辞書、部門、ロール、重複の照合結果を一括で再利用します。エラーが 1 行でもあれば全体を拒否します。マスク済みレポートは実行者だけが `GET /api/users/import/error-reports/{fileId}/download-url` で取得できます。
 4. Argon2id と電話番号の暗号化を先に済ませます。ユーザー作成サービスがトランザクション内で部門とロールを再確認し、`sys_users`、`sys_user_roles`、監査ログを書き込みます。
