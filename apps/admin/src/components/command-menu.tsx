@@ -1,4 +1,10 @@
-import { Search01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown02Icon,
+  ArrowUp02Icon,
+  CornerDownLeftIcon,
+  Search01Icon,
+  SearchRemoveIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "@tanstack/react-router";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
@@ -14,7 +20,8 @@ import {
   CommandList,
   CommandShortcut,
 } from "@workspace/ui/components/command";
-import { Kbd } from "@workspace/ui/components/kbd";
+import { Kbd, KbdGroup } from "@workspace/ui/components/kbd";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -28,6 +35,40 @@ import {
   flattenAuthorizedMenus,
 } from "../lib/menu";
 import { captureAdminException } from "../lib/sentry";
+
+function CommandMenuHints() {
+  const t = useTranslations("shell");
+  return (
+    <div className="hidden shrink-0 items-center gap-4 border-t bg-muted/30 px-5 py-2.5 text-xs text-foreground/65 **:data-[slot=kbd]:border **:data-[slot=kbd]:bg-popover **:data-[slot=kbd]:text-foreground sm:flex">
+      <div className="flex items-center gap-4 group-not-focus-within/palette:hidden group-has-data-empty/palette:hidden">
+        <span className="flex items-center gap-1.5">
+          <KbdGroup>
+            <Kbd>
+              <HugeiconsIcon icon={ArrowUp02Icon} strokeWidth={2} />
+            </Kbd>
+            <Kbd>
+              <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={2} />
+            </Kbd>
+          </KbdGroup>
+          {t("commandNavigate")}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Kbd>Enter</Kbd>
+          {t("commandOpen")}
+        </span>
+      </div>
+      <span className="ml-auto flex items-center gap-1.5">
+        <Kbd>Esc</Kbd>
+        <span className="group-has-[input:focus:not(:placeholder-shown)]/palette:hidden">
+          {t("commandClose")}
+        </span>
+        <span className="hidden group-has-[input:focus:not(:placeholder-shown)]/palette:inline">
+          {t("commandClear")}
+        </span>
+      </span>
+    </div>
+  );
+}
 
 export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }) {
   const t = useTranslations("shell");
@@ -112,18 +153,30 @@ export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }
       </Button>
 
       <CommandDialog
+        className="top-4 w-lg sm:top-[clamp(1rem,50dvh-17rem,20dvh)] sm:max-w-lg"
         description={t("commandDescription")}
         onOpenChange={setOpen}
         open={open}
+        showCloseButton
         title={t("commandTitle")}
       >
-        <Command>
-          <CommandInput placeholder={t("commandPlaceholder")} />
-          <CommandList>
+        <Command className="group/palette h-auto p-0">
+          <div className="h-16 content-center border-b pr-14 pl-1 *:pt-0 **:data-[slot=input-group]:bg-transparent [&_svg]:size-5 [&_svg]:opacity-100">
+            <CommandInput
+              className="min-w-0 text-base placeholder:text-muted-foreground"
+              placeholder={t("commandPlaceholder")}
+            />
+          </div>
+          {/* 方向键由搜索框处理，列表共用滚动视口且不参与 Tab 顺序。 */}
+          <ScrollArea
+            className="max-h-[min(24.5rem,100dvh-6rem)] **:data-[slot=scroll-area-scrollbar]:w-2 sm:max-h-[min(25.5rem,100dvh-9rem)]"
+            viewportRender={<CommandList className="overscroll-contain py-1" tabIndex={-1} />}
+          >
             {grouped.map(([groupName, groupItems]) => (
-              <CommandGroup heading={groupName} key={groupItems[0]?.id}>
+              <CommandGroup className="px-2 py-1" heading={groupName} key={groupName}>
                 {groupItems.map((item) => (
                   <CommandItem
+                    className="h-11 cursor-pointer gap-3 data-highlighted:bg-primary/10 sm:h-10"
                     key={item.id}
                     keywords={[item.to, ...(searchTerms.get(item.id) ?? [])]}
                     label={item.label}
@@ -133,21 +186,33 @@ export function CommandMenu({ menuTree }: { menuTree: readonly AdminMenuItem[] }
                     {item.icon ? (
                       <HugeiconsIcon
                         aria-hidden
-                        className="size-4 text-muted-foreground"
+                        className="size-4.5 text-muted-foreground"
                         icon={item.icon}
                         strokeWidth={2}
                       />
                     ) : null}
-                    <span>{item.label}</span>
-                    <CommandShortcut className="font-mono tracking-normal">
-                      {item.to}
+                    <span className="truncate">{item.label}</span>
+                    <CommandShortcut
+                      aria-hidden
+                      className="hidden group-data-highlighted/command-item:flex"
+                    >
+                      <HugeiconsIcon className="size-4" icon={CornerDownLeftIcon} strokeWidth={2} />
                     </CommandShortcut>
                   </CommandItem>
                 ))}
               </CommandGroup>
             ))}
-          </CommandList>
-          <CommandEmpty>{t("commandEmpty")}</CommandEmpty>
+          </ScrollArea>
+          <CommandEmpty className="flex flex-col items-center gap-3 py-10">
+            <HugeiconsIcon
+              aria-hidden
+              className="size-7"
+              icon={SearchRemoveIcon}
+              strokeWidth={1.5}
+            />
+            {t("commandEmpty")}
+          </CommandEmpty>
+          <CommandMenuHints />
         </Command>
       </CommandDialog>
     </>
