@@ -1,5 +1,4 @@
 export default {
-  popupBlocked: "Your browser blocked the download window. Allow pop-ups and try again.",
   httpError: "{message} (HTTP {status})",
   tryAgain: "{message}. Try again in a moment.",
   downloadStarted: "Downloading “{fileName}”",

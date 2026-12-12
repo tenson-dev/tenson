@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { captureDownloads } from "../../test-utils/downloads";
 import { bindTestRegionalPreferences } from "../../test-utils/regional-preferences";
 import { loadAdminMessages } from "../i18n/messages";
 import { AuthzProvider, type AuthzMe } from "../lib/authz";
@@ -148,7 +149,7 @@ it("shows saved files in field order with format and size but no actions for a r
 });
 
 it("requests the selected file only when the reader clicks download", async () => {
-  const open = vi.spyOn(window, "open").mockReturnValue(window);
+  const links = captureDownloads();
   const requestDownload = await renderList([PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   expect(requestDownload).not.toHaveBeenCalled();
   const agent = createAgent();
@@ -159,12 +160,12 @@ it("requests the selected file only when the reader clicks download", async () =
     expect(result.ok, result.error?.message).toBe(true);
   });
   expect(requestDownload).toHaveBeenCalledExactlyOnceWith(2);
-  expect(open.mock.calls[0]?.[0]).toBe("https://storage.example/order");
+  expect(links.map((link) => link.href)).toEqual(["https://storage.example/order"]);
 });
 
 it("opens the record by number without file management permission and downloads through its own field", async () => {
   const requests: string[] = [];
-  const open = vi.spyOn(window, "open").mockReturnValue(window);
+  const links = captureDownloads();
   fetchRequest.mockImplementation(async (request) => {
     const path = new URL((request as Request).url).pathname;
     requests.push(path);
@@ -193,7 +194,7 @@ it("opens the record by number without file management permission and downloads 
     host.querySelector<HTMLButtonElement>('button[aria-label*="offer.txt"]')!.click(),
   );
   expect(requests.at(-1)).toBe("/api/attachment-examples/HT-17/supplements/32/download-url");
-  expect(open.mock.calls[0]?.[0]).toBe("https://storage.example/offer");
+  expect(links.map((link) => link.href)).toEqual(["https://storage.example/offer"]);
 });
 
 it("validates a record number before lookup and shows an empty field for a record without attachments", async () => {
