@@ -115,7 +115,7 @@ export default {
   xlsxExtension: "Upload an Excel .xlsx file.",
   xlsxMime: "The file type {mime} is not supported. Upload an .xlsx file.",
   xlsxEmpty: "The Excel file is empty.",
-  xlsxSizeLimit: "The file must be at most {maxMb} MB.",
+  xlsxSizeLimit: "The file must be at most {maxMb} MiB.",
   xlsxSelect: "Select an .xlsx file to import.",
   richMarksArray: "The rich text formatting marks must be an array.",
   richMarkInvalid: "The rich text formatting mark is invalid.",

@@ -1,0 +1,295 @@
+import { Download04Icon, FileExportIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  DEFAULT_MAX_IMPORT_ROWS,
+  MAX_IMPORT_ROW_POSITIONS,
+  XLSX_ACCEPT_ATTRIBUTE,
+} from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { Button } from "@workspace/ui/components/button";
+import {
+  FileInput,
+  FileInputDropzone,
+  FileInputItem,
+  FileInputItemRemove,
+  FileInputList,
+  FileInputTrigger,
+} from "@workspace/ui/components/file-input";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/ui/components/table";
+import { toast } from "@workspace/ui/components/toast";
+import { useTranslations } from "use-intl";
+
+import {
+  type ControlledDownloadResult,
+  useBinaryDownload,
+  useControlledDownload,
+} from "../lib/file-transfer";
+import { useAdminFormat } from "../lib/format";
+import { useImportController } from "../lib/import-controller";
+import type { AppQueryKey } from "../lib/query-keys";
+import { FormDialog } from "./form-dialog";
+
+const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)));
+
+export interface ImportDialogProps {
+  readonly path: string;
+  readonly title: string;
+  readonly description: string;
+  readonly templateHelp: string;
+  readonly templateFileName: string;
+  readonly requestReport: (fileId: number) => Promise<ControlledDownloadResult>;
+  readonly invalidateKeys: readonly AppQueryKey[];
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+export function ImportDialog(props: ImportDialogProps) {
+  if (!props.open) return null;
+  return <ImportDialogBody {...props} />;
+}
+
+function ImportDialogBody({
+  open,
+  onOpenChange,
+  path,
+  title,
+  description,
+  templateHelp,
+  templateFileName,
+  requestReport,
+  invalidateKeys,
+}: ImportDialogProps) {
+  const tSystem = useTranslations("system");
+  const { formatBytes } = useAdminFormat();
+  const controller = useImportController({ path, invalidateKeys });
+  const templateDownload = useBinaryDownload();
+  const errorReportDownload = useControlledDownload<number>();
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && !controller.canClose()) return;
+    if (!nextOpen) {
+      controller.reset();
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleDownloadTemplate = async () => {
+    await templateDownload.download({
+      url: path + "/template",
+      fallbackFileName: templateFileName,
+      errorPrefix: tSystem("imports.templateFailed"),
+      successMessage: (fileName) => tSystem("imports.templateDownloaded", { fileName }),
+    });
+  };
+
+  const handleDownloadErrorReport = async (fileId: number) => {
+    await errorReportDownload.download(fileId, () => requestReport(fileId), {
+      fallbackError: tSystem("imports.reportLinkFailed"),
+    });
+  };
+
+  const failure = controller.failure;
+
+  return (
+    <FormDialog
+      contentClassName="sm:max-w-2xl"
+      description={description}
+      cancelLabel={controller.success ? tSystem("imports.close") : undefined}
+      onOpenChange={handleOpenChange}
+      onSubmit={() => {
+        void controller.submit();
+      }}
+      open={open}
+      pending={controller.submitting}
+      submitDisabled={controller.files.length === 0}
+      submitLabel={tSystem("imports.start")}
+      submitPendingLabel={tSystem("imports.validating")}
+      title={title}
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-xs">
+          <div className="space-y-0.5">
+            <div className="font-medium text-foreground">{tSystem("imports.stepDownload")}</div>
+            <div className="text-muted-foreground">{templateHelp}</div>
+          </div>
+          <Button
+            disabled={templateDownload.pending}
+            onClick={() => {
+              void handleDownloadTemplate();
+            }}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            <HugeiconsIcon
+              aria-hidden
+              className="mr-1 size-3.5"
+              icon={Download04Icon}
+              strokeWidth={2}
+            />
+            {templateDownload.pending
+              ? tSystem("imports.downloading")
+              : tSystem("imports.download")}
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-foreground">{tSystem("imports.stepUpload")}</div>
+          <FileInput
+            accept={XLSX_ACCEPT_ATTRIBUTE}
+            disabled={controller.submitting}
+            maxFiles={1}
+            maxSize={DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES}
+            multiple={false}
+            onReject={() => {
+              toast.error(tSystem("imports.invalidFile", { maxMb: MAX_IMPORT_MB }));
+            }}
+            onValueChange={(nextFiles) => {
+              controller.selectFiles(nextFiles);
+            }}
+            value={[...controller.files]}
+          >
+            <FileInputDropzone className="min-h-28 flex-col gap-2 py-5 text-center">
+              <HugeiconsIcon
+                aria-hidden
+                className="size-6 text-muted-foreground"
+                icon={FileExportIcon}
+                strokeWidth={1.8}
+              />
+              <div className="space-y-0.5 text-xs">
+                <p className="font-medium text-foreground">{tSystem("imports.dropzone")}</p>
+                <p className="text-muted-foreground">
+                  {tSystem("imports.fileLimits", {
+                    maxRows: DEFAULT_MAX_IMPORT_ROWS,
+                    lastRow: MAX_IMPORT_ROW_POSITIONS + 1,
+                    maxMb: MAX_IMPORT_MB,
+                  })}
+                </p>
+              </div>
+              <FileInputTrigger>{tSystem("imports.chooseFile")}</FileInputTrigger>
+            </FileInputDropzone>
+
+            <FileInputList aria-label={tSystem("imports.selectedFiles")} className="mt-2">
+              <FileInputItem>
+                {({ file }) => (
+                  <>
+                    <span className="min-w-0 flex-1 truncate" title={file.name}>
+                      {file.name}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {formatBytes(file.size)}
+                    </span>
+                    <FileInputItemRemove
+                      aria-label={tSystem("imports.removeFile", { fileName: file.name })}
+                    />
+                  </>
+                )}
+              </FileInputItem>
+            </FileInputList>
+          </FileInput>
+        </div>
+
+        {controller.success ? (
+          <output className="text-sm font-medium">
+            {tSystem("imports.success", controller.success)}
+          </output>
+        ) : null}
+
+        {failure ? (
+          <div className="space-y-2.5 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <DictBadge variant="destructive">{tSystem("imports.validationFailed")}</DictBadge>
+                <span className="font-medium text-foreground">
+                  {tSystem("imports.validationSummary", {
+                    totalRows: failure.totalRows,
+                    failedRows: failure.failedRowCount,
+                    errorCount: failure.errorCount,
+                  })}
+                </span>
+              </div>
+
+              {failure.errorReportFileId !== null ? (
+                <Button
+                  disabled={errorReportDownload.pending}
+                  onClick={() => {
+                    void handleDownloadErrorReport(failure.errorReportFileId!);
+                  }}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  <HugeiconsIcon
+                    aria-hidden
+                    className="mr-1 size-3.5"
+                    icon={Download04Icon}
+                    strokeWidth={2}
+                  />
+                  {errorReportDownload.pending
+                    ? tSystem("imports.preparingReport")
+                    : tSystem("imports.downloadReport")}
+                </Button>
+              ) : null}
+            </div>
+
+            {failure.errors.length > 0 ? (
+              <ScrollArea className="max-h-56 rounded-lg border bg-background">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="h-9 px-2.5 text-xs">
+                        {tSystem("imports.rowNumber")}
+                      </TableHead>
+                      <TableHead className="h-9 px-2.5 text-xs">
+                        {tSystem("imports.field")}
+                      </TableHead>
+                      <TableHead className="h-9 px-2.5 text-xs">
+                        {tSystem("imports.value")}
+                      </TableHead>
+                      <TableHead className="h-9 px-2.5 text-xs">
+                        {tSystem("imports.reason")}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {failure.errors.map((err, idx) => (
+                      <TableRow key={`${err.rowNumber}-${err.field}-${idx}`}>
+                        <TableCell className="px-2.5 py-1.5 font-mono text-xs">
+                          {tSystem("imports.row", { row: err.rowNumber })}
+                        </TableCell>
+                        <TableCell className="px-2.5 py-1.5 text-xs font-medium">
+                          {err.fieldLabel}
+                        </TableCell>
+                        <TableCell className="max-w-36 truncate px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
+                          {err.value || "-"}
+                        </TableCell>
+                        <TableCell className="px-2.5 py-1.5 text-xs whitespace-normal text-destructive">
+                          {err.message}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            ) : null}
+
+            {failure.errorsTruncated ? (
+              <p className="text-[11px] text-muted-foreground">
+                {tSystem("imports.truncated", { count: failure.errors.length })}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </FormDialog>
+  );
+}

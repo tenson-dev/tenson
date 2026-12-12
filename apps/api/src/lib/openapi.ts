@@ -21,7 +21,7 @@ export function jsonResponse<Schema extends z.ZodType>(description: string, sche
   return { description, content: { "application/json": { schema } } };
 }
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 503;
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 503;
 
 const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   400: "Validation or domain rule error",
@@ -29,6 +29,7 @@ const STANDARD_ERROR_DESCRIPTIONS: Record<ApiErrorStatus, string> = {
   403: "Forbidden",
   404: "Resource not found",
   409: "Conflict",
+  413: "Payload too large",
   429: "Rate limit exceeded",
   503: "Service unavailable",
 };

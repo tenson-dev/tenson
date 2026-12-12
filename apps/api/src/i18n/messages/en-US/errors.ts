@@ -8,7 +8,8 @@ export default {
   signInUnavailable: "Sign-in is temporarily unavailable. Try again later.",
   passwordRecoveryUnavailable: "Password recovery is temporarily unavailable. Try again later.",
   exportJobIdInvalid: "The export job ID is invalid.",
-  importBodyTooLarge: "The Excel file exceeds the upload size limit.",
+  importBodyTooLarge:
+    "The upload request cannot exceed {maxMb} MiB. Reduce the file size and try again.",
   cacheOpaqueHandleRequired: "A system-issued handle is required to access this cache key.",
   badRequest: "The request is invalid.",
   invalidInput: "Some request parameters are invalid.",
@@ -183,6 +184,7 @@ export default {
   importConflict: "A username or email was taken during import. No users were imported. Try again.",
   importDepartmentRequired: "You must belong to a department to import users.",
   importMultipartRequired: "Upload the .xlsx file using multipart/form-data.",
+  importPolicyUnsupported: "This import does not support the selected conflict policy.",
   importFileRequired: "Select an .xlsx file to import (field name: file).",
   importReportNotFound: "The import error report was not found.",
   excelArchiveIncomplete: "The Excel file is incomplete.",
@@ -190,6 +192,8 @@ export default {
   excelUnzipFailed: "The Excel file could not be opened and may be damaged.",
   excelNoHeaders: "No valid headers were found in the Excel workbook.",
   excelNoData: "The Excel file does not contain any rows to import.",
+  excelRowPositionExceeded:
+    "Remove all rows after row {lastRow}, including empty rows with formatting.",
   excelRowsExceeded: "The file exceeds the limit of {maxRows} rows. Split it and try again.",
   excelArchiveEntriesExceeded: "The workbook contains more than {maxEntries} internal files.",
   excelHeadersRequired: "Enter column headers in the first row of the import file.",

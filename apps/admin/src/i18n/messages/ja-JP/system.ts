@@ -222,12 +222,12 @@ export default {
     disable: "ユーザーを無効にする",
   },
   imports: {
-    fileTemplate: "ユーザーインポートのテンプレート.xlsx",
+    fileTemplate: "ユーザーインポート用テンプレート.xlsx",
     templateFailed: "インポート用テンプレートをダウンロードできませんでした。",
     templateDownloaded: "テンプレート「{fileName}」をダウンロードしました。",
     reportLinkFailed: "エラーレポートのダウンロードを開始できませんでした。再試行してください。",
     description:
-      "テンプレートをダウンロードし、入力手順に従ってください。1 行でもエラーがあるとユーザーは取り込まれません。エラーレポートをダウンロードできます。",
+      "ユーザーの新規追加のみ可能です。ユーザー名やメールアドレスの重複、または入力エラーが 1 行でもある場合、全件の登録を中止します。",
     start: "インポートを開始",
     validating: "検証・インポート中…",
     title: "ユーザーを一括インポート",
@@ -237,13 +237,14 @@ export default {
     downloading: "ダウンロード中…",
     download: "インポート用テンプレートをダウンロード",
     stepUpload: "2. 入力済みの .xlsx ファイルをアップロード",
-    invalidFile: "{maxMb, number} MB 以下の .xlsx ファイルを選択してください。",
+    invalidFile: "{maxMb, number} MiB 以下の .xlsx ファイルを選択してください。",
     dropzone: ".xlsx ファイルをここにドラッグするか、クリックして選択してください。",
-    fileLimits: ".xlsx のみ。1 ファイルにつき {maxRows, number} 行、{maxMb, number} MB まで。",
+    fileLimits:
+      ".xlsx のみ。{maxMb, number} MiB 以下、データは {maxRows, number} 行まで。{lastRow, number} 行目より後の行はすべて削除してください。",
     chooseFile: ".xlsx ファイルを選択",
     selectedFiles: "インポート対象ファイル",
     removeFile: "「{fileName}」をインポート対象から外す",
-    validationFailed: "検証に失敗しました。ユーザーは取り込まれていません。",
+    validationFailed: "検証に失敗しました。データは取り込まれていません。",
     validationSummary:
       "{totalRows, number} 行中 {failedRows, number} 行にエラーがあります（{errorCount, number} 件）。",
     preparingReport: "ダウンロードを準備中…",
@@ -255,11 +256,14 @@ export default {
     row: "{row, number} 行目",
     truncated:
       "先頭の {count, number} 件を表示しています。すべてのエラーはエラーレポートで確認できます。",
-    success: "ユーザーを {count, number} 件インポートしました。",
+    success:
+      "新規追加 {createdCount, number} 件、更新 {updatedCount, number} 件、スキップ {skippedCount, number} 件。",
     unreadableResult: "検証結果を読み取れませんでした。再試行してください。",
-    validationFailure: "インポートデータにエラーがあります。ユーザーは取り込まれていません。",
-    failed: "ユーザーをインポートできませんでした。",
-    retryFailed: "ユーザーをインポートできませんでした。しばらくしてから再試行してください。",
+    unreadableSuccess:
+      "インポートは完了しましたが、件数を取得できませんでした。一覧を更新してご確認ください。",
+    close: "閉じる",
+    failed: "インポートに失敗しました。",
+    retryFailed: "インポートに失敗しました。しばらくしてから再試行してください。",
   },
   dictionaries: {
     title: "データ辞書",

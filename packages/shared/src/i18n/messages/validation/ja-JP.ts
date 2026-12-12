@@ -115,7 +115,7 @@ export default {
   xlsxMime:
     "ファイル形式「{mime}」はサポートされていません。.xlsx ファイルをアップロードしてください。",
   xlsxEmpty: "Excel ファイルが空です。",
-  xlsxSizeLimit: "ファイルサイズは {maxMb} MB 以下にしてください。",
+  xlsxSizeLimit: "ファイルサイズは {maxMb} MiB 以下にしてください。",
   xlsxSelect: "インポートする .xlsx ファイルを選択してください。",
   richMarksArray: "リッチテキストの書式マークは配列である必要があります。",
   richMarkInvalid: "リッチテキストの書式マークが無効です。",
