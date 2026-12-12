@@ -9,6 +9,7 @@ import { ui } from "@/i18n/ui";
 import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
+import { expectSearchIndex } from "../support/search";
 
 const PUBLIC_OUTPUT_DIR = path.join(WEB_ROOT, ".output/public");
 
@@ -57,7 +58,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     },
   );
 
-  it("renders the Chinese sidebar groups and static search index when built", () => {
+  it("renders the Chinese sidebar groups and static search index when built", async () => {
     const docsHomeHtml = readOutput("docs/index.html");
     expect(docsHomeHtml).toContain("快速上手");
     expect(docsHomeHtml).toContain("身份、权限与安全");
@@ -67,8 +68,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(docsHomeHtml).not.toContain(">Copy Markdown<");
     expect(docsHomeHtml).not.toContain(">Skip to Content<");
 
-    const searchIndex = JSON.parse(readOutput("api/search")) as { type: string };
-    expect(searchIndex.type).toBe("advanced");
+    await expectSearchIndex(readOutput("api/search"));
   });
 
   it("prerenders article metadata, fenced code languages, and Markdown navigation", () => {

@@ -23,9 +23,13 @@ export function docUrls(locale: Locale) {
 }
 
 export function useDocsSource() {
+  return useDocsModule<typeof sourceModule>("src/lib/source.ts");
+}
+
+export function useDocsModule<T>(entry: string) {
   let viteServer: ViteDevServer | undefined;
   let moduleRunner: ReturnType<typeof createServerModuleRunner> | undefined;
-  let loadedSource: typeof sourceModule;
+  let loadedModule: T;
 
   beforeAll(async () => {
     viteServer = await createServer({
@@ -40,9 +44,7 @@ export function useDocsSource() {
       appType: "custom",
     });
     moduleRunner = createServerModuleRunner(viteServer.environments.ssr);
-    loadedSource = await moduleRunner.import<typeof sourceModule>(
-      path.join(WEB_ROOT, "src/lib/source.ts"),
-    );
+    loadedModule = await moduleRunner.import<T>(path.join(WEB_ROOT, entry));
   });
 
   afterAll(async () => {
@@ -53,5 +55,5 @@ export function useDocsSource() {
     }
   });
 
-  return () => loadedSource;
+  return () => loadedModule;
 }

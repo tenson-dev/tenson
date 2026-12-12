@@ -6,6 +6,7 @@ import {
   E2EAdminFixtures,
   loginViaUI,
   signIn,
+  waitForTableReady,
 } from "../helpers/fixtures";
 import { deleteTestNotice } from "../helpers/notices";
 
@@ -140,7 +141,7 @@ test("新建公告使用公告类型字典的有效默认项", async ({ page }) 
     await route.fulfill({ response, json: data });
   });
   await page.goto("/system/notices");
-  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await waitForTableReady(page);
   await page.getByRole("button", { name: "新增公告", exact: true }).click();
   const type = page.locator("#notice-type");
   await expect(type).toHaveText("公告");

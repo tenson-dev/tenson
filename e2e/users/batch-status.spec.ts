@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures } from "../helpers/fixtures";
+import {
+  createRunNamespace,
+  E2E_CONFIG,
+  E2EAdminFixtures,
+  waitForTableReady,
+} from "../helpers/fixtures";
 
 test("用户管理按跨页勾选的有效目标批量启停，取消和失败保留选择", async ({ page }) => {
   test.setTimeout(90_000);
@@ -41,6 +46,7 @@ test("用户管理按跨页勾选的有效目标批量启停，取消和失败�
     const route =
       "/system/users?keyword=" + ns.prefix + "&pageSize=2&sortBy=username&sortOrder=asc";
     await page.goto("/system/users?keyword=" + E2E_CONFIG.adminUsername);
+    await waitForTableReady(page);
     await expect(checkbox(`选择用户「${E2E_CONFIG.adminUsername}」`)).toBeDisabled();
     await page.goto(route);
     await row("a").press("Space");
@@ -134,6 +140,7 @@ test("用户管理按跨页勾选的有效目标批量启停，取消和失败�
     await expect(clear).toBeHidden();
     await row("b").click();
     await page.reload();
+    await waitForTableReady(page);
     await expect(row("b")).not.toBeChecked();
     await expect(clear).toBeHidden();
     expect(requests).toHaveLength(3);
@@ -205,8 +212,10 @@ test("普通管理员全选本页时跳过本人和受保护的超级管理员",
       page.getByRole("checkbox", { name: `选择用户「${username}」`, exact: true });
     const header = page.getByRole("checkbox", { name: "全选本页可选行" });
     await page.goto("/system/users?keyword=" + E2E_CONFIG.adminUsername);
+    await waitForTableReady(page);
     await expect(row(E2E_CONFIG.adminUsername)).toBeDisabled();
     await page.goto("/system/users?keyword=" + ns.prefix);
+    await waitForTableReady(page);
     await expect(row(ns.userAUsername)).toBeDisabled();
     await expect(row(ns.userBUsername)).toBeEnabled();
     await header.click();

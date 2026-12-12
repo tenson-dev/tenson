@@ -47,39 +47,27 @@ describe("Workspace dependency conventions", () => {
         devDependencies?: Record<string, string>;
       };
 
-      for (const [dep, specifier] of Object.entries(pkg.dependencies ?? {})) {
-        expect(specifier, `Forbidden "latest" in ${relPath} dependencies.${dep}`).not.toBe(
-          "latest",
-        );
-        expect(
-          devOnlyPackages.has(dep),
-          `Build/test tool "${dep}" must be in devDependencies, not dependencies (${relPath})`,
-        ).toBe(false);
-        if (dbExclusivePackages.has(dep)) {
-          expect(relPath, `DB driver "${dep}" must belong exclusively to packages/db`).toBe(
-            "packages/db/package.json",
-          );
-        }
-        if (!specifier.startsWith("workspace:")) {
-          const list = usageByPackage.get(dep) ?? [];
-          list.push({ manifest: relPath, specifier });
-          usageByPackage.set(dep, list);
-        }
-      }
-
-      for (const [dep, specifier] of Object.entries(pkg.devDependencies ?? {})) {
-        expect(specifier, `Forbidden "latest" in ${relPath} devDependencies.${dep}`).not.toBe(
-          "latest",
-        );
-        if (dbExclusivePackages.has(dep)) {
-          expect(relPath, `DB tool "${dep}" must belong exclusively to packages/db`).toBe(
-            "packages/db/package.json",
-          );
-        }
-        if (!specifier.startsWith("workspace:")) {
-          const list = usageByPackage.get(dep) ?? [];
-          list.push({ manifest: relPath, specifier });
-          usageByPackage.set(dep, list);
+      for (const section of ["dependencies", "devDependencies"] as const) {
+        for (const [dep, specifier] of Object.entries(pkg[section] ?? {})) {
+          const location = `${relPath} ${section}.${dep}`;
+          expect(specifier, `Forbidden "latest" in ${location}`).not.toBe("latest");
+          if (section === "dependencies") {
+            expect(
+              devOnlyPackages.has(dep),
+              `Build/test tool must be in devDependencies (${location})`,
+            ).toBe(false);
+          }
+          if (dbExclusivePackages.has(dep)) {
+            expect(
+              relPath,
+              `DB dependency must belong exclusively to packages/db (${location})`,
+            ).toBe("packages/db/package.json");
+          }
+          if (!specifier.startsWith("workspace:")) {
+            const list = usageByPackage.get(dep) ?? [];
+            list.push({ manifest: relPath, specifier });
+            usageByPackage.set(dep, list);
+          }
         }
       }
     }

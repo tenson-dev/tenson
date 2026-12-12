@@ -34,3 +34,9 @@ Sentry 的禁用行为和请求上下文测试留在普通组。应用错误处�
 - 首次运行 `pnpm --filter api test:integration` 时 166 项通过，2 项子进程启动超时。保留原有就绪条件和超时值，单独重跑这两项均通过，验证了生产入口、SSE 和关闭信号。
 - 整包运行 `pnpm --filter api test --maxWorkers=3` 通过 248 项，包含全部 168 项集成用例，零失败、零跳过。
 - Admin 架构测试 8 项和 `pnpm check` 通过。
+
+### 审查复验
+
+原 51 个文件拆为 53 个，248 个用例不变。独立的 **User** 导入行校验从 `unit/excel/streaming.test.ts` 移到 `unit/users/import-row.test.ts`。内存存储的上传、查询与删除从 `unit/exports/registry.test.ts` 移到 `unit/storage/in-memory-object-storage.test.ts`。普通组现有 Excel 7 项、导出 2 项、存储 4 项、User 1 项，其他分组不变。
+
+两项迁移及注册表留下的两项只调整父级标题，具体用例名、参数与断言不变。`pnpm --filter api test:unit tests/unit/users tests/unit/storage` 选中并通过 5 项。普通与架构整组 80 项也通过。

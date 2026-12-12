@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "../helpers/fixtures";
+import { signIn, waitForTableReady } from "../helpers/fixtures";
 
 test("定时任务的操作列在各档密度下都保留按钮两侧的内边距", async ({ page }) => {
   await signIn(page.request);
@@ -20,6 +20,7 @@ test("定时任务的操作列在各档密度下都保留按钮两侧的内边�
     route.fulfill({ json: { items, total: items.length } }),
   );
   await page.goto("/monitor/jobs");
+  await waitForTableReady(page);
   const table = page.getByRole("main").getByRole("table");
   const cells = table
     .locator("tbody td:last-child")
@@ -72,12 +73,12 @@ test("任务分组和日志筛选使用完整的定时任务选项", async ({ pa
   }));
   await page.route("**/api/monitor/jobs/options", (route) => route.fulfill({ json: { items } }));
   await page.goto("/monitor/jobs");
-  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await waitForTableReady(page);
   await page.getByRole("button", { name: "分组", exact: true }).click();
   await expect(page.getByRole("menuitemradio", { name: "验收" })).toBeVisible();
   await expect(page.getByRole("menuitemradio", { name: "default" })).toHaveCount(0);
   await page.goto("/monitor/job-logs");
-  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await waitForTableReady(page);
   await page.locator("main").getByRole("button", { name: "定时任务", exact: true }).click();
   await page.getByPlaceholder("定时任务", { exact: true }).fill("模拟任务002");
   const filtered = page.waitForResponse((response) => {

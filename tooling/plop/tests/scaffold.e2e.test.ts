@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  globSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -30,6 +31,8 @@ const WIRED_FILES = [
   "apps/admin/src/lib/menu.ts",
   "apps/admin/src/lib/query-keys.ts",
   "apps/admin/src/routeTree.gen.ts",
+  // tsr generate 也会补全空白路由或改写已有路由的路径。
+  ...globSync("apps/admin/src/routes/**/*.{tsx,ts,jsx,js,vue}", { cwd: REPO_ROOT }),
   "apps/api/dist/openapi.json",
   "packages/api-client/src/generated/schema.d.ts",
 ] as const;
@@ -175,7 +178,7 @@ describe("Plop full-repo scaffold E2E", () => {
           if (existsSync(absPath)) {
             rmSync(absPath, { force: true });
           }
-        } else {
+        } else if (!existsSync(absPath) || readFileSync(absPath, "utf8") !== original) {
           writeFileSync(absPath, original, "utf8");
         }
       }

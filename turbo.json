@@ -61,6 +61,10 @@
       "dependsOn": ["^build"],
       "cache": false
     },
+    "@workspace/plop#test": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
     "test:unit": {
       "dependsOn": ["^build"]
     },

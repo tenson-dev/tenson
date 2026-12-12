@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers/fixtures";
+import { signIn, waitForTableReady } from "./helpers/fixtures";
 
 test("操作审计支持筛选 202 已受理", async ({ page }) => {
   await signIn(page.request);
   await page.goto("/logs/audit");
-  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await waitForTableReady(page);
   await page.getByRole("button", { name: "状态码", exact: true }).first().click();
   const filtered = page.waitForResponse((r) => {
     const url = new URL(r.url());

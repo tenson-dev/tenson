@@ -1,5 +1,3 @@
-import { Readable } from "node:stream";
-
 import type { Database } from "@workspace/db";
 import { type AuthzSnapshot, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
@@ -12,7 +10,6 @@ import {
   defineExportDefinition,
 } from "../../../src/modules/exports/registry";
 import { createExportJobsService } from "../../../src/modules/exports/service";
-import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
 
 const fakeActor: AuthzSnapshot = {
   userId: "u-actor",
@@ -26,7 +23,7 @@ const fakeActor: AuthzSnapshot = {
   dataScopes: [],
 };
 
-describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
+describe("ExportDefinitionRegistry", () => {
   it("registers, looks up, and guards against duplicate ExportDefinitions", () => {
     const registry = createExportDefinitionRegistry();
     const def = defineExportDefinition({
@@ -51,31 +48,6 @@ describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
       registry.get(EXPORT_BIZ_TYPES.USERS)?.presentation(DEFAULT_REGIONAL_PREFERENCES).sheetName,
     ).toBe("用户列表");
     expect(() => registry.register(def)).toThrow(/already registered/);
-  });
-
-  it("supports full put/head/delete lifecycle in createInMemoryObjectStorageClient without S3", async () => {
-    const storage = createInMemoryObjectStorageClient({ bucket: "mem-test" });
-    expect(storage.isConfigured).toBe(true);
-
-    const stream = Readable.from([Buffer.from("hello "), Buffer.from("world")]);
-    await storage.uploadStream({
-      key: "exports/2026/a.xlsx",
-      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      body: stream,
-    });
-
-    const head = await storage.headObject("exports/2026/a.xlsx");
-    expect(head.exists).toBe(true);
-    if (head.exists) {
-      expect(head.sizeBytes).toBe(11);
-    }
-    expect(storage.getStoredObject("exports/2026/a.xlsx")?.body.toString("utf8")).toBe(
-      "hello world",
-    );
-
-    const deleted = await storage.deleteObjects(["exports/2026/a.xlsx", "exports/missing.xlsx"]);
-    expect(deleted).toBe(1);
-    expect((await storage.headObject("exports/2026/a.xlsx")).exists).toBe(false);
   });
 
   it("branches sync vs async export through ExportDefinitionRegistry without DB/Users coupling", async () => {
