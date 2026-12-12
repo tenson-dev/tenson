@@ -321,10 +321,6 @@ export async function loginViaUI(
   await expect(page.getByRole("heading", { name: "当前会话与权限快照" })).toBeVisible();
 }
 
-export function isValidXlsxBuffer(buffer: Buffer): boolean {
-  return buffer.byteLength > 0 && buffer[0] === 0x50 && buffer[1] === 0x4b;
-}
-
 export async function signIn(
   request: APIRequestContext,
   username = E2E_CONFIG.adminUsername,

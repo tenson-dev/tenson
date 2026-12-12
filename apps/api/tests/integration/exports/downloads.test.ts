@@ -23,6 +23,7 @@ import {
   waitForCondition,
 } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
+import { exportFilteredUsers } from "../../support/user-export";
 
 async function expectDenied(session: TestSession, jobId: number, status: number) {
   for (const endpoint of ["download-url", "download"]) {
@@ -260,9 +261,11 @@ describe("Export Center and completion notification downloads", () => {
     const started = await operator.json(`/api/users/${target.id}/impersonate`, "POST");
     expect(started.status).toBe(200);
     operator.applyResponse(started);
-    const accepted = await operator.request("/api/users/export?sortBy=createdAt&sortOrder=desc", {
-      headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
-    });
+    const accepted = await exportFilteredUsers(
+      operator,
+      { sortBy: "createdAt", sortOrder: "desc" },
+      { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
+    );
     expect(accepted.status).toBe(202);
     const {
       job: { id },
