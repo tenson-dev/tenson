@@ -24,6 +24,7 @@ import { z } from "zod";
 import { $api, apiFetchClient } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
 import { formatApiErrorMessage } from "../lib/api-error";
+import { useAttachmentQueryOptions } from "../lib/attachment-query";
 import { useHasPermission } from "../lib/authz";
 import { useConfirmAction } from "../lib/confirm-action";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
@@ -233,8 +234,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
     "get",
     "/api/attachment-examples/{recordNo}",
     { params: { path: { recordNo } } },
-    // 再次打开时重新校验记录权限和数据范围，避免先显示上次缓存的附件。
-    { gcTime: 0, staleTime: 0, retry: false },
+    useAttachmentQueryOptions(),
   );
   if (query.isError) {
     return (
@@ -244,7 +244,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
       />
     );
   }
-  if (query.isPending) {
+  if (query.isPending || (!editing && query.fetchStatus !== "idle")) {
     return <output className="text-sm text-muted-foreground">{t("loading")}</output>;
   }
   return (
@@ -255,10 +255,18 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
         </CardTitle>
         <CardAction className="flex gap-2">
           <Can permission={PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE}>
-            <Button variant="outline" size="sm" onClick={() => setEditing(query.data)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                // 提交的是整个字段的最终顺序。每次编辑前重读，避免用旧列表覆盖他人新增的附件。
+                const latest = await query.refetch();
+                if (latest.isSuccess) setEditing(latest.data);
+              }}
+            >
               {common("edit")}
             </Button>
-            {editing && (
+            {editing?.recordNo === recordNo && (
               <RecordDialog
                 record={editing}
                 onOpenChange={() => setEditing(undefined)}

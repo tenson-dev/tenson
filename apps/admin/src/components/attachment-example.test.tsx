@@ -356,6 +356,67 @@ it("keeps the confirmed file after a duplicate record number and opens the corre
   expect(host.textContent).toContain("5 B");
 });
 
+it("reopens the latest record after cancel so removing an original file retains a concurrent addition", async () => {
+  const original = { id: 21, originalName: "original.txt", sizeBytes: 4, mimeType: "text/plain" };
+  const added = { ...original, id: 22, originalName: "added.txt" };
+  let supplements = [original];
+  const updates: unknown[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method === "PATCH") {
+      updates.push(await request.json());
+      supplements = [added];
+      return Response.json({ id: 17, recordNo: "HT-EDIT" });
+    }
+    return Response.json({ id: 17, recordNo: "HT-EDIT", body: [], supplements });
+  });
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE],
+    <Example initial="HT-EDIT" />,
+  );
+  const dialog = () => document.querySelector('[role="dialog"]');
+  await waitForView(() => expect(host.textContent).toContain("original.txt"));
+  await press("编辑");
+  await waitForView(() => expect(dialog()?.textContent).toContain("original.txt"));
+  await press("取消");
+  supplements = [original, added];
+  await press("编辑");
+  await waitForView(() => expect(dialog()?.textContent).toContain("added.txt"));
+  await act(async () =>
+    dialog()!.querySelector<HTMLButtonElement>('button[aria-label="移除 original.txt"]')!.click(),
+  );
+  await press("保存修改");
+  await waitForView(() => expect(updates).toEqual([{ supplements: [22] }]));
+  await waitForView(() => expect(dialog()).toBeNull());
+  expect(host.textContent).toContain("added.txt");
+});
+
+it("keeps stale attachments out of the editor while access is rechecked and after it is denied", async () => {
+  const next = Promise.withResolvers<Response>();
+  fetchRequest
+    .mockResolvedValueOnce(
+      Response.json({
+        id: 17,
+        recordNo: "HT-EDIT",
+        body: [{ id: 21, originalName: "main.txt", sizeBytes: 4, mimeType: "text/plain" }],
+        supplements: [],
+      }),
+    )
+    .mockReturnValueOnce(next.promise);
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE],
+    <Example initial="HT-EDIT" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("main.txt"));
+  await press("编辑");
+  await waitForView(() => expect(document.body.textContent).not.toContain("main.txt"));
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  next.resolve(Response.json({ code: "FORBIDDEN", message: "无权查看记录" }, { status: 403 }));
+  await waitForView(() => expect(host.textContent).toContain("无权查看记录"));
+  expect(document.body.textContent).not.toContain("main.txt");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
 it("cancels an edit without a write and submits only the cleared field again after a failed save", async () => {
   const requests: unknown[] = [];
   const original = { id: 21, originalName: "main.txt", sizeBytes: 4, mimeType: "text/plain" };
@@ -435,7 +496,7 @@ it.each([
 ] as const)(
   "shows removal and undo in the current Locale (%s)",
   async (locale, edit, remove, pending, undo, saved) => {
-    fetchRequest.mockResolvedValueOnce(
+    fetchRequest.mockImplementation(async () =>
       Response.json({
         id: 41,
         recordNo: "HT-I18N",
