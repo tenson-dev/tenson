@@ -12,7 +12,7 @@ export default {
   maxSize: "Maximum file size: {size, number} MB",
   chooseFiles: "Choose files",
   pickFile: "Choose from file management",
-  searchFiles: "Search by file name",
+  searchFiles: "Search files",
   confirmSelection: "Confirm selection",
   picked: "Selected",
   restrictedField: "Some attachments are hidden. This field is read-only.",

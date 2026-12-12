@@ -168,7 +168,7 @@ function FilesPage() {
       accessorKey: "bizType",
       header: t("source"),
       enableSorting: false,
-      size: 136,
+      size: 132,
       meta: { cellClassName: "whitespace-normal text-balance" },
       cell: ({ row }) => t(`sources.${row.original.bizType}`),
     },
