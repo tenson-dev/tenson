@@ -9,6 +9,8 @@ import {
   validationMessage,
 } from "@workspace/shared";
 
+import { ATTACHMENT_DETAIL_PATHS } from "../attachments/references";
+
 export const fileIdParamSchema = z.object({
   id: z.coerce
     .number()
@@ -67,18 +69,35 @@ export const listFilesQuerySchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 
-export const fileListItemSchema = z
-  .object({
-    id: z.number().int().positive(),
-    originalName: z.string(),
-    sizeBytes: z.number().int().nonnegative(),
-    uploaderName: z.string(),
-    createdAt: z.string(),
-    associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
-    reference: z.object({ entityName: z.string(), recordNo: z.string() }).nullable(),
-    canDownload: z.boolean(),
-  })
+const managedFileSchema = z.object({
+  id: z.number().int().positive(),
+  originalName: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  uploaderName: z.string(),
+  createdAt: z.string(),
+  associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
+  canDownload: z.boolean(),
+});
+
+const fileReferenceSchema = z.object({ entityName: z.string(), recordNo: z.string() });
+
+export const fileListItemSchema = managedFileSchema
+  .extend({ reference: fileReferenceSchema.nullable() })
   .openapi("FileListItem");
+
+export const fileDetailSchema = managedFileSchema
+  .extend({
+    mimeType: z.string(),
+    deptName: z.string(),
+    referenceCount: z.number().int().nonnegative(),
+    references: z.array(
+      fileReferenceSchema.extend({
+        fieldName: z.string(),
+        detailPath: z.enum(ATTACHMENT_DETAIL_PATHS),
+      }),
+    ),
+  })
+  .openapi("FileDetail");
 
 export const listFilesResponseSchema = z
   .object({
@@ -91,6 +110,7 @@ export const listFilesResponseSchema = z
 
 export type ListFilesQuery = z.infer<typeof listFilesQuerySchema>;
 export type ListFilesResponse = z.infer<typeof listFilesResponseSchema>;
+export type FileDetail = z.infer<typeof fileDetailSchema>;
 
 export const fileDownloadUrlResponseSchema = z
   .object({
