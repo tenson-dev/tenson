@@ -164,6 +164,10 @@ export default {
   exportFileExpired: "The export file has expired and cannot be downloaded.",
   exportFileNotFound: "The exported file was not found.",
   uploadDepartmentRequired: "You must belong to a department to upload files.",
+  invalidAttachmentSelection:
+    "Check the attachment count and select each file only once per field.",
+  attachmentFormat: "This field does not support the selected file format.",
+  attachmentUnavailable: "An attachment is unavailable. Upload it again before saving.",
   fileRecordNotFound: "File record not found.",
   confirmOwnUpload: "You can only confirm your own file uploads.",
   uploadRecordRemoved: "The file record has been removed and the upload cannot be confirmed.",

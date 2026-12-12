@@ -96,6 +96,8 @@ export default {
   captchaRequired: "人間認証を完了してください。",
   captchaSecurityRequired: "人間認証を完了してください。",
   resetLinkInvalid: "再設定リンクが無効です。もう一度リクエストしてください。",
+  attachmentExampleRecordNo:
+    "伝票番号は半角英数字、アンダースコア、ハイフンで 1～64 文字にしてください。",
   fileNameRequired: "ファイル名を入力してください。",
   mimeRequired: "ファイルの種類を指定してください。",
   fileNonempty: "空のファイルは指定できません。",

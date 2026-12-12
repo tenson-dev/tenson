@@ -1,4 +1,5 @@
 export default {
+  attachmentExample: { name: "附件示例", supplements: "补充材料" },
   cacheNamespaces: {
     authz: {
       label: "权限快照",

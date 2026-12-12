@@ -4,6 +4,10 @@ import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import {
+  attachmentExampleRouteContracts,
+  createAttachmentExampleRoute,
+} from "./modules/attachment-examples/route";
+import {
   createAuthConfigRoute,
   authConfigRouteContracts,
   type PublicCaptchaConfig,
@@ -81,6 +85,7 @@ const routeGroups = [
   { contracts: serverMonitorRouteContracts, bind: (runtime) => createServerMonitorRoute(runtime) },
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
+  { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
   { contracts: exportsRouteContracts, bind: createExportsRoute },
   {
     contracts: eventsRouteContracts,
