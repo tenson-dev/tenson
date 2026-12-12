@@ -1,10 +1,17 @@
 import {
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   extractFileExtension,
+  PERMISSION_CATALOG,
+  PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
+
+it("keeps deletion outside the file list subtree when granting file management access", () => {
+  const remove = PERMISSION_CATALOG.find((item) => item.code === "system:file:delete");
+  expect(remove?.parentCode).toBe(PERMISSIONS.SYSTEM);
+});
 
 describe("shared file upload validation and filename sanitization", () => {
   it("accepts allowlisted MIME types with matching extensions", () => {

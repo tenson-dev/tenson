@@ -462,7 +462,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     return { admin, run, runWithDeniedDeletes };
   }
 
-  it("cleans abandoned uploads and detached files, retrying only failed RustFS deletions", async () => {
+  it("cleans abandoned uploads, detached attachments and deleted standalone files, retrying only failed RustFS deletions", async () => {
     const { admin, run, runWithDeniedDeletes } = await prepareCleanup();
     const readFile = async (id: number) => {
       const [file] = await harness.db
@@ -539,9 +539,30 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(expiry).toBeLessThanOrEqual(Date.now());
       expect(await exists(detached)).toBe(true);
 
+      const standalone = async (name: string) =>
+        readFile(await uploadAttachment(admin, "original", name, { bizType: "standalone" }));
+      const kept = await standalone("keep.txt");
+      const removed = await standalone("remove.txt");
+      const gone = await standalone("already-gone.txt");
+      const denied = await standalone("retry.txt");
+      for (const file of [removed, gone, denied]) {
+        expect((await admin.json(`/api/files/${file.id}`, "DELETE")).status).toBe(202);
+      }
+      const deletionPreview = await run(true);
+      expect(deletionPreview.resultSummary).toContain("待清理文件对象 7 个");
+      for (const file of [kept, removed, gone, denied]) {
+        expect(await exists(file)).toBe(true);
+        expect((await readFile(file.id)).status).toBe(FILE_STATUSES.READY);
+      }
+
       // Force a real mixed response from RustFS without replacing the storage adapter.
       await rustfs.storage.deleteObject(missing.objectKey);
-      const partial = await runWithDeniedDeletes([abandoned.objectKey, detached.objectKey]);
+      await rustfs.storage.deleteObject(gone.objectKey);
+      const partial = await runWithDeniedDeletes([
+        abandoned.objectKey,
+        detached.objectKey,
+        denied.objectKey,
+      ]);
       expect(partial.status).toBe(JOB_LOG_STATUSES.FAILED);
       expect(await exists(pending)).toBe(false);
       expect(await exists(abandoned)).toBe(true);
@@ -551,23 +572,44 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(await exists(detached)).toBe(true);
       expect((await admin.request(`/api/files/${detached.id}/download-url`)).status).toBe(404);
       expect(await (await admin.request(path)).json()).toMatchObject({ body: [] });
-      expect(partial.resultSummary).toContain("扫描文件 4 个");
+      for (const file of [removed, gone]) {
+        expect(await exists(file)).toBe(false);
+        expect((await readFile(file.id)).status).toBe(FILE_STATUSES.CLEANED);
+        expect((await admin.request(`/api/files/${file.id}`)).status).toBe(404);
+        expect((await admin.json(`/api/files/${file.id}`, "DELETE")).status).toBe(404);
+      }
+      expect(await exists(denied)).toBe(true);
+      expect(await (await admin.request(`/api/files/${denied.id}`)).json()).toMatchObject({
+        associationStatus: "pending_cleanup",
+        canDownload: false,
+        canDelete: false,
+      });
+      expect(partial.resultSummary).toContain("扫描文件 7 个");
       expect(partial.resultSummary).toContain("跳过 0 个");
-      expect(partial.resultSummary).toContain("标记文件已清理 2 条");
-      expect(partial.resultSummary).toContain("失败 2 个");
+      expect(partial.resultSummary).toContain("标记文件已清理 4 条");
+      expect(partial.resultSummary).toContain("失败 3 个");
       expect(partial.resultSummary).not.toContain(abandoned.objectKey);
+      expect(partial.resultSummary).not.toContain(denied.objectKey);
 
       const retried = await run();
       expect(retried.status).toBe(JOB_LOG_STATUSES.SUCCESS);
-      expect(retried.resultSummary).toContain("扫描文件 2 个");
+      expect(retried.resultSummary).toContain("扫描文件 3 个");
       expect(retried.resultSummary).toContain("失败 0 个");
       expect((await readFile(abandoned.id)).status).toBe(FILE_STATUSES.CLEANED);
       expect(await exists(abandoned)).toBe(false);
       expect(await exists(detached)).toBe(false);
       expect((await readFile(detached.id)).status).toBe(FILE_STATUSES.CLEANED);
+      expect(await exists(denied)).toBe(false);
+      expect((await readFile(denied.id)).status).toBe(FILE_STATUSES.CLEANED);
+      expect(await (await admin.request("/api/files?keyword=retry.txt")).json()).toMatchObject({
+        total: 0,
+        items: [],
+      });
       const download = await admin.request(`/api/files/${abandoned.id}/download-url`);
       expect(download.status).toBe(404);
       expect((await run()).resultSummary).toContain("扫描文件 0 个");
+      expect(await exists(kept)).toBe(true);
+      expect((await admin.request(`/api/files/${kept.id}/download-url`)).status).toBe(200);
     } finally {
       await worker.close();
     }

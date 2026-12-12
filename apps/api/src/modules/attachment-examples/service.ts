@@ -1,25 +1,58 @@
-import { type Database, isDeptInDataScope, schema } from "@workspace/db";
-import type { AuthzSnapshot } from "@workspace/shared";
+import { type Database, type DbSelectable, isDeptInDataScope, schema } from "@workspace/db";
+import { type AuthzSnapshot, hasPermissions } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import { listFileCandidates } from "../attachments/candidates";
 import { readAttachments, syncAttachments } from "../attachments/service";
 import { attachmentExample } from "./definition";
-import type { CreateAttachmentExample, UpdateAttachmentExample } from "./schema";
+import type {
+  CreateAttachmentExample,
+  ExampleCandidateQuery,
+  UpdateAttachmentExample,
+} from "./schema";
 
 const records = schema.attachmentExamples;
 const summary = { id: records.id, recordNo: records.recordNo };
 
+async function creationDepartment(db: DbSelectable, actor: AuthzSnapshot) {
+  const { deptId } = actor;
+  if (deptId === null) throw DomainError.forbidden("errors.recordDepartmentRequired");
+  if (!(await isDeptInDataScope(db, actor, deptId, { allowOwnDeptForSelf: true }))) {
+    throw DomainError.forbidden("errors.recordOutsideDataScope");
+  }
+  return deptId;
+}
+
 export function createAttachmentExampleService(db: Database) {
   return {
+    async candidates(
+      field: keyof typeof attachmentExample.fields,
+      { recordNo, ...query }: ExampleCandidateQuery,
+      actor: AuthzSnapshot,
+    ) {
+      const permission = recordNo
+        ? attachmentExample.updatePermission
+        : attachmentExample.createPermission;
+      if (!hasPermissions(actor.permissions, actor.isSuperAdmin, permission)) {
+        throw DomainError.forbidden("errors.forbidden");
+      }
+      if (recordNo) {
+        const [record] = await db
+          .select(summary)
+          .from(records)
+          .where(attachmentExample.inScope(actor, eq(records.recordNo, recordNo)));
+        if (!record) throw DomainError.notFound("errors.notFound");
+      } else {
+        await creationDepartment(db, actor);
+      }
+      return listFileCandidates(db, actor, attachmentExample.fields[field], query);
+    },
+
     async create({ recordNo, ...fields }: CreateAttachmentExample, actor: AuthzSnapshot) {
-      const { deptId } = actor;
-      if (deptId === null) throw DomainError.forbidden("errors.recordDepartmentRequired");
       const { record, before } = await db.transaction(async (tx) => {
-        if (!(await isDeptInDataScope(tx, actor, deptId, { allowOwnDeptForSelf: true }))) {
-          throw DomainError.forbidden("errors.recordOutsideDataScope");
-        }
+        const deptId = await creationDepartment(tx, actor);
         const [record] = await tx
           .insert(records)
           .values({ recordNo, deptId, createdBy: actor.userId })
@@ -75,6 +108,7 @@ export function createAttachmentExampleService(db: Database) {
           String(record.id),
           emptyFields,
           actor,
+          "deleteRecord",
         );
         return { record, before };
       });
@@ -88,12 +122,17 @@ export function createAttachmentExampleService(db: Database) {
         .from(records)
         .where(attachmentExample.inScope(actor, eq(records.recordNo, recordNo)));
       if (!record) throw DomainError.notFound("errors.notFound");
-      const attachments = await readAttachments(db, attachmentExample, [String(record.id)]);
+      const attachments = await readAttachments(db, attachmentExample, [String(record.id)], actor);
       const byField = Object.groupBy(attachments, (link) => link.field);
+      const fields = Object.keys(
+        attachmentExample.fields,
+      ) as (keyof typeof attachmentExample.fields)[];
+      const restrictedFields = fields.filter((field) => byField[field]?.some(({ file }) => !file));
       return {
         ...record,
-        body: byField.body?.map(({ file }) => file) ?? [],
-        supplements: byField.supplements?.map(({ file }) => file) ?? [],
+        ...(restrictedFields.length && { restrictedFields }),
+        body: byField.body?.flatMap(({ file }) => file ?? []) ?? [],
+        supplements: byField.supplements?.flatMap(({ file }) => file ?? []) ?? [],
       };
     },
   };

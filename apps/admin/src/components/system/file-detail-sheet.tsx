@@ -7,7 +7,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { extractFileExtension, PERMISSIONS } from "@workspace/shared";
+import { extractFileExtension, FILE_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Badge } from "@workspace/ui/components/badge";
@@ -129,6 +129,8 @@ function FileDetailBody({
             </div>
           </div>
           <dl className="grid grid-cols-[minmax(6rem,0.9fr)_2fr] items-center gap-4 [&>dt]:text-base">
+            <dt className="text-muted-foreground">{t("source")}</dt>
+            <dd>{t(`sources.${file.bizType}`)}</dd>
             <dt className="text-muted-foreground">{t("associationStatus")}</dt>
             <dd>
               <FileAssociationBadge status={file.associationStatus} className="px-3 py-1 text-sm" />
@@ -164,15 +166,24 @@ function FileDetailBody({
 function FileReferences({ file }: { file: FileDetail }) {
   const t = useTranslations("files");
   const { formatNumber } = useAdminFormat();
+  const formatDateTime = useAdminDateTime();
+  // 关联状态覆盖全部引用，计数只包含可读记录。零条可见引用不能解释成文件未被使用。
+  const linked = file.associationStatus === "linked";
+  const hasVisibleReferences = file.referenceCount > 0;
   return (
     <section className="space-y-6 border-t pt-5">
       <h3 className="flex items-center gap-2 text-xl font-semibold">
         {t("references")}
-        <Badge variant="secondary" className="h-6 text-sm">
-          {formatNumber(file.referenceCount)}
-        </Badge>
+        {(!linked || hasVisibleReferences) && (
+          <Badge variant="secondary" className="h-6 text-sm">
+            {formatNumber(file.referenceCount)}
+          </Badge>
+        )}
       </h3>
-      {file.associationStatus === "linked" ? (
+      {linked && file.bizType === FILE_BIZ_TYPES.STANDALONE && (
+        <p className="text-muted-foreground">{t("inUseHint")}</p>
+      )}
+      {hasVisibleReferences && (
         <>
           <ul className="divide-y">
             {file.references.map(({ detailPath, entityName, fieldName, recordNo }) => (
@@ -220,9 +231,16 @@ function FileReferences({ file }: { file: FileDetail }) {
             {t("manageInRecord")}
           </p>
         </>
-      ) : (
+      )}
+      {!linked && (
         <p className="text-muted-foreground">
-          {t(file.associationStatus === "unlinked" ? "unlinkedHint" : "cleanupHint")}
+          {file.associationStatus === "pending_cleanup"
+            ? t("cleanupHint")
+            : file.bizType === FILE_BIZ_TYPES.STANDALONE
+              ? t("standaloneHint")
+              : t("unlinkedHint", {
+                  expiresAt: formatDateTime(file.expiresAt, t("detailsDatePattern")),
+                })}
         </p>
       )}
     </section>

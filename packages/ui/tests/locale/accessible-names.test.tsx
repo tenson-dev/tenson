@@ -107,6 +107,28 @@ const localeExamples = [
 const noop = () => {};
 
 describe("Design system Locale and accessible names", () => {
+  it("marks only the destructive confirmation button with the caller's localized consequence", () => {
+    const render = (variant: "default" | "destructive") =>
+      renderToStaticMarkup(
+        <ConfirmDialog
+          open
+          locale="ja-JP"
+          title="削除しますか？"
+          description="削除後は元に戻せません。"
+          confirmText="削除する"
+          variant={variant}
+          onConfirm={noop}
+          onOpenChange={noop}
+        />,
+      );
+    const destructive = render("destructive");
+    expect(destructive.match(/data-agent-confirm=/g)).toHaveLength(1);
+    expect(destructive).toMatch(
+      /<button[^>]*data-agent-confirm="削除後は元に戻せません。"[^>]*>削除する<\/button>/,
+    );
+    expect(render("default")).not.toContain("data-agent-confirm");
+  });
+
   it.each(localeExamples)(
     "renders the $locale document and its controls on the server",
     (example) => {

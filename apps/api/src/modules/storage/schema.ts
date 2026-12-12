@@ -6,6 +6,7 @@ import {
   FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES,
   FILE_STATUS_VALUES,
+  MANAGED_FILE_BIZ_TYPE_VALUES,
   validationMessage,
 } from "@workspace/shared";
 
@@ -61,6 +62,7 @@ export const listFilesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
   keyword: z.string().trim().max(200).optional(),
+  bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES).optional(),
   fileType: z.enum(ALLOWED_UPLOAD_EXTENSIONS).optional(),
   associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES).optional(),
   startAt: z.iso.datetime({ offset: true }).optional(),
@@ -71,13 +73,20 @@ export const listFilesQuerySchema = z.object({
 
 const managedFileSchema = z.object({
   id: z.number().int().positive(),
+  bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES),
+  expiresAt: z.string().nullable(),
   originalName: z.string(),
   sizeBytes: z.number().int().nonnegative(),
   uploaderName: z.string(),
   createdAt: z.string(),
   associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
   canDownload: z.boolean(),
+  canDelete: z.boolean(),
 });
+
+export const fileDeletionSchema = z
+  .object({ id: z.number().int().positive(), associationStatus: z.literal("pending_cleanup") })
+  .openapi("FileDeletion");
 
 const fileReferenceSchema = z.object({ entityName: z.string(), recordNo: z.string() });
 

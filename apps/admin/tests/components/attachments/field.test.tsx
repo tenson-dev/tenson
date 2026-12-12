@@ -2,18 +2,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createAgent } from "@ui-sdk/react/agent";
 import { PERMISSIONS } from "@workspace/shared";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AttachmentField, useAttachmentField } from "@/components/attachment-field";
+import { FileUploadAction } from "@/components/system/file-upload-action";
 import messages from "@/i18n/messages/zh-CN";
 import { AuthzProvider, type AuthzMe } from "@/lib/authz";
 
 import { captureDownloads } from "../../support/downloads";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
+const agent = createAgent();
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let field: ReturnType<typeof useAttachmentField>;
@@ -29,6 +31,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -47,6 +50,10 @@ async function renderField(
       </>
     );
   }
+  await render(<Example />, permissions);
+}
+
+async function render(children: ReactNode, permissions: AuthzMe["permissions"]) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -63,7 +70,7 @@ async function renderField(
           }}
         >
           <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
-            <Example />
+            {children}
           </IntlProvider>
         </AuthzProvider>
       </QueryClientProvider>,
@@ -72,7 +79,7 @@ async function renderField(
 }
 
 async function select(...files: File[]) {
-  const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
+  const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
   const data = new DataTransfer();
   for (const file of files) data.items.add(file);
   await act(async () => {
@@ -85,6 +92,206 @@ function textFile(name: string) {
   return new File(["text"], name, { type: "text/plain" });
 }
 
+async function waitForStatus(row: Element, status: string) {
+  await vi.waitFor(async () => {
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(row.textContent).toContain(status);
+  });
+}
+
+async function openStandaloneUpload(
+  confirm: (id: number, name: string) => Response | Promise<Response> = confirmed,
+) {
+  const presigned: { fileName: string; bizType: string }[] = [];
+  const transfers: { file: File; request: XMLHttpRequest }[] = [];
+  vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (
+    this: XMLHttpRequest,
+    file,
+  ) {
+    transfers.push({ file: file as File, request: this });
+  });
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/api/files/presign-upload") {
+      const fileId = presigned.push(await request.json());
+      return Response.json({
+        fileId,
+        uploadUrl: "https://storage.example/" + fileId,
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
+    const id = Number(path.match(/^\/api\/files\/(\d+)\/confirm$/)![1]);
+    return confirm(id, presigned[id - 1]!.fileName);
+  });
+  const press = async (ref: string) => {
+    await act(async () => {
+      const result = await agent.act({ steps: [{ ref, action: "press" }] });
+      expect(result.ok, result.error?.message).toBe(true);
+    });
+  };
+  await render(<FileUploadAction />, [
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_UPLOAD,
+  ]);
+  await press("上传文件");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const finish = (request: XMLHttpRequest, status: number) => {
+    Object.defineProperty(request, "status", { value: status });
+    request.dispatchEvent(new Event("load"));
+  };
+  return { presigned, transfers, press, dialog, finish };
+}
+
+it("shows standalone upload progress per file and retries a failed PUT without repeating a successful upload", async () => {
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload();
+  await select(textFile("A.txt"), textFile("B.txt"));
+  expect(dialog.textContent).toMatch(/A\.txt.*B\.txt/);
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(2));
+  const requestA = transfers.find(({ file }) => file.name === "A.txt")!.request;
+  const requestB = transfers.find(({ file }) => file.name === "B.txt")!.request;
+  await act(async () => {
+    requestA.upload.dispatchEvent(
+      new ProgressEvent("progress", { loaded: 2, total: 4, lengthComputable: true }),
+    );
+  });
+  const rows = dialog.querySelectorAll("li");
+  expect(rows[0]!.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
+  expect(rows[1]!.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("0");
+  await act(async () => {
+    finish(requestA, 200);
+    requestB.dispatchEvent(new Event("error"));
+  });
+  await waitForStatus(rows[0]!, "已上传");
+  expect(rows[1]!.textContent).toContain("上传失败");
+  expect(rows[1]!.querySelector('[role="alert"]')?.textContent).toContain("检查网络后重试");
+  await press("重试上传 B.txt");
+  await vi.waitFor(() => expect(transfers).toHaveLength(3));
+  await act(async () => finish(transfers[2]!.request, 200));
+  await waitForStatus(rows[1]!, "已上传");
+  expect(dialog.textContent).not.toContain("重试");
+  expect(dialog.textContent).not.toContain("移除");
+  expect(transfers.map(({ file }) => file.name).sort()).toEqual(["A.txt", "B.txt", "B.txt"]);
+  expect(presigned.map(({ bizType }) => bizType)).toEqual([
+    "standalone",
+    "standalone",
+    "standalone",
+  ]);
+});
+
+it("shows confirmation only once storage accepts the PUT, even if all bytes were sent", async () => {
+  const confirmation = Promise.withResolvers<Response>();
+  const { transfers, press, dialog, finish } = await openStandaloneUpload(
+    () => confirmation.promise,
+  );
+  await select(textFile("original.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  const { request } = transfers[0]!;
+  await act(async () => {
+    request.upload.dispatchEvent(
+      new ProgressEvent("progress", { loaded: 4, total: 4, lengthComputable: true }),
+    );
+  });
+  expect(dialog.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("100");
+  expect(dialog.textContent).toContain("正在上传");
+  expect(dialog.textContent).not.toContain("正在确认");
+  await act(async () => finish(request, 200));
+  await waitForStatus(dialog, "正在确认");
+  confirmation.resolve(confirmed(1, "original.txt"));
+  await waitForStatus(dialog, "已上传");
+});
+
+it.each([
+  "errors.uploadedFileMissing",
+  "errors.uploadedFileSizeMismatch",
+  "errors.uploadedFileSizeLimit",
+  "errors.uploadedFileTypeMismatch",
+])("reuploads only the rejected standalone file after %s", async (messageKey) => {
+  const confirmations: number[] = [];
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload((id, name) => {
+    confirmations.push(id);
+    return name === "B.txt" && id <= 2
+      ? Response.json(
+          { code: "VALIDATION_ERROR", messageKey, message: "文件校验失败" },
+          { status: 400 },
+        )
+      : confirmed(id, name);
+  });
+  await select(textFile("A.txt"), textFile("B.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(2));
+  await act(async () => {
+    for (const { request } of transfers) finish(request, 200);
+  });
+  const [a, b] = dialog.querySelectorAll("li");
+  await waitForStatus(a!, "已上传");
+  await waitForStatus(b!, "文件校验失败");
+  await press("重试上传 B.txt");
+  await vi.waitFor(() => expect(transfers).toHaveLength(3));
+  await act(async () => finish(transfers[2]!.request, 200));
+  await waitForStatus(b!, "已上传");
+  expect(presigned.map(({ fileName }) => fileName).sort()).toEqual(["A.txt", "B.txt", "B.txt"]);
+  expect(transfers.map(({ file }) => file.name).sort()).toEqual(["A.txt", "B.txt", "B.txt"]);
+  expect(confirmations.sort((a, b) => a - b)).toEqual([1, 2, 3]);
+});
+
+it("retries standalone confirmation with the same file ID after losing the response", async () => {
+  const confirmations: number[] = [];
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload((id, name) => {
+    confirmations.push(id);
+    if (confirmations.length === 1) throw new TypeError("Connection lost");
+    return confirmed(id, name);
+  });
+  await select(textFile("original.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  await act(async () => finish(transfers[0]!.request, 200));
+  await waitForStatus(dialog, "确认失败");
+  await press("重试确认 original.txt");
+  await waitForStatus(dialog, "已上传");
+  expect(confirmations).toEqual([1, 1]);
+  expect(transfers).toHaveLength(1);
+  expect(presigned).toHaveLength(1);
+});
+
+it("does not create a replacement original if an uncertain confirmation is retried after deletion", async () => {
+  const confirmations: number[] = [];
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload((id) => {
+    confirmations.push(id);
+    if (confirmations.length === 1) return new Response(null, { status: 503 });
+    return Response.json(
+      { code: "NOT_FOUND", messageKey: "errors.fileExpired", message: "文件已失效" },
+      { status: 404 },
+    );
+  });
+  await select(textFile("retired.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  await act(async () => finish(transfers[0]!.request, 200));
+  await waitForStatus(dialog, "确认失败");
+  await press("重试确认 retired.txt");
+  await waitForStatus(dialog, "文件已失效");
+  expect(confirmations).toEqual([1, 1]);
+  expect(transfers).toHaveLength(1);
+  expect(presigned).toHaveLength(1);
+  expect(dialog.querySelector('[aria-label="重试上传 retired.txt"]')).toBeNull();
+});
+
+it("keeps a confirmed upload successful when refreshing the file list fails", async () => {
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload();
+  await select(textFile("retained.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  vi.spyOn(QueryClient.prototype, "invalidateQueries").mockRejectedValueOnce(new Error("offline"));
+  await act(async () => finish(transfers[0]!.request, 200));
+  await waitForStatus(dialog, "已上传");
+  expect(dialog.querySelector('[role="alert"]')).toBeNull();
+  expect(dialog.textContent).not.toContain("重试");
+  expect(presigned).toHaveLength(1);
+  expect(transfers).toHaveLength(1);
+});
+
 it("can discard a queued file without starting a transfer", async () => {
   const requests = vi.fn();
   vi.stubGlobal("fetch", requests);
@@ -92,10 +299,12 @@ it("can discard a queued file without starting a transfer", async () => {
   await select(textFile("报价.修订版.TXT"));
   expect(host.textContent).toContain("待上传");
   expect(host.textContent).toContain("报价.修订版.TXT");
-  const agent = createAgent();
   const remove = agent
     .snapshot()
-    .find((item) => item.label?.includes("移除") && item.label.includes("报价.修订版.TXT"));
+    .find(
+      (item) =>
+        !item.offPage && item.label?.includes("移除") && item.label.includes("报价.修订版.TXT"),
+    );
   expect(remove).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: remove!.ref, action: "press" }] });
@@ -318,8 +527,44 @@ it("replaces a single candidate without discarding it on a rejected selection", 
   expect(names).toEqual(["original.txt", "replacement.txt"]);
 });
 
-it("does not let a User without upload permission queue a candidate", async () => {
-  await renderField({ maxFiles: 1 }, [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+it("applies a narrower field rule to existing files before confirming a selection", async () => {
+  const original = { id: 31, originalName: "valid.txt", sizeBytes: 5, mimeType: "text/plain" };
+  const items = [
+    original,
+    { ...original, id: 32, originalName: "large.txt", sizeBytes: 6 },
+    { ...original, id: 33, originalName: "archive.zip", mimeType: "application/zip" },
+  ].map((file) => ({ ...file, uploaderName: "Alex", createdAt: "2026-12-11T00:00:00.000Z" }));
+  function Example() {
+    field = useAttachmentField({ maxFiles: 2, maxSizeBytes: 5, allowedExtensions: [".txt"] });
+    return (
+      <AttachmentField
+        field={field}
+        queryCandidates={() => ({
+          queryKey: ["documents"],
+          queryFn: async () => ({ page: 1, pageSize: 10, items, total: 3 }),
+        })}
+      />
+    );
+  }
+  await render(<Example />, [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await click("从文件管理选择");
+  await waitForStatus(document.body, "valid.txt");
+  const choices = document.querySelectorAll<HTMLButtonElement>('tbody [role="checkbox"]');
+  expect(Array.from(choices, (item) => item.disabled)).toEqual([false, true, true]);
+  await act(async () => choices[0]!.click());
+  const confirm = Array.from(document.querySelectorAll("button")).find(
+    (button) => button.textContent === "确认选择",
+  );
+  await act(async () => confirm!.click());
+  expect(await prepare()).toEqual([31]);
+});
+
+it("offers no file selection for a local-only field even with file management Permissions", async () => {
+  await renderField({ maxFiles: 1 }, [
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  expect(host.textContent).not.toContain("从文件管理选择");
   expect(host.querySelector("input[type=file]")).toBeNull();
   expect(host.textContent).not.toContain("选择文件");
 });

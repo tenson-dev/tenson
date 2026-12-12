@@ -1,10 +1,17 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
+import {
+  type Database,
+  FILE_DATA_SCOPE_COLS,
+  schema,
+  toContainsLikePattern,
+  withDataScope,
+} from "@workspace/db";
 import {
   type AuthzSnapshot,
   type FileAssociationStatus,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   hasPermissions,
+  type MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
@@ -36,8 +43,12 @@ import type { FileDetail, ListFilesQuery, ListFilesResponse } from "./schema";
 
 const { sysFiles: files, sysUsers: users, sysDepartments: departments } = schema;
 
-function managedFile(db: Database, actor: AuthzSnapshot, linked: SQL) {
-  const active = gt(files.expiresAt, new Date());
+function managedFile(db: Database, actor: AuthzSnapshot, readableReference: SQL) {
+  const standalone = eq(files.bizType, FILE_BIZ_TYPES.STANDALONE);
+  // A standalone file stays visible within its own Data Scope even when every
+  // business reference is private. Only global absence means "unlinked".
+  const linked = hasAttachmentReference(db);
+  const active = or(isNull(files.expiresAt), and(not(standalone), gt(files.expiresAt, new Date())));
   const status = sql<FileAssociationStatus>`case
     when ${linked} then 'linked'
     when ${active} then 'unlinked'
@@ -47,30 +58,45 @@ function managedFile(db: Database, actor: AuthzSnapshot, linked: SQL) {
     actor.isSuperAdmin,
     PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
   );
+  const canDelete = hasPermissions(
+    actor.permissions,
+    actor.isSuperAdmin,
+    PERMISSIONS.SYSTEM_FILE_DELETE,
+  );
   return {
     status,
     columns: {
       id: files.id,
+      bizType: sql<(typeof MANAGED_FILE_BIZ_TYPE_VALUES)[number]>`${files.bizType}`.as("biz_type"),
+      expiresAt: files.expiresAt,
       originalName: files.originalName,
       sizeBytes: files.sizeBytes,
       uploaderName: users.name,
       createdAt: files.createdAt,
       associationStatus: status.as("association_status"),
+      canDelete:
+        sql<boolean>`${canDelete} and ${standalone} and ${isNull(files.expiresAt)} and not ${linked}`.as(
+          "can_delete",
+        ),
       canDownload:
-        sql<boolean>`${canDownload} and ${linked} and (${isNull(files.expiresAt)} or ${active})`.as(
+        sql<boolean>`${canDownload} and ${or(standalone, readableReference)} and ${active}`.as(
           "can_download",
         ),
     },
     visible: and(
       eq(files.status, FILE_STATUSES.READY),
-      eq(files.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
       or(
-        linked,
-        // A missing visible record can also mean every reference is private.
+        withDataScope(FILE_DATA_SCOPE_COLS, actor, standalone),
         and(
-          actor.isSuperAdmin ? undefined : eq(files.createdBy, actor.userId),
-          isNotNull(files.expiresAt),
-          not(hasAttachmentReference(db)),
+          eq(files.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+          or(
+            readableReference,
+            and(
+              actor.isSuperAdmin ? undefined : eq(files.createdBy, actor.userId),
+              isNotNull(files.expiresAt),
+              not(linked),
+            ),
+          ),
         ),
       ),
     ),
@@ -83,7 +109,8 @@ export async function listFiles(
   input: ListFilesQuery,
   locale: Locale,
 ): Promise<ListFilesResponse> {
-  const { page, pageSize, keyword, fileType, associationStatus, startAt, endBefore } = input;
+  const { page, pageSize, keyword, bizType, fileType, associationStatus, startAt, endBefore } =
+    input;
   const pattern = keyword && toContainsLikePattern(keyword);
   const visible = visibleAttachmentReferences(db, actor);
   // Pick one readable record per file before pagination. A matching record number
@@ -121,6 +148,7 @@ export async function listFiles(
     .where(
       and(
         file.visible,
+        bizType && eq(files.bizType, bizType),
         pattern
           ? or(ilike(files.originalName, pattern), ilike(reference.recordNo, pattern))
           : undefined,
@@ -146,6 +174,7 @@ export async function listFiles(
       const summary = reference && attachmentReferenceSummary(reference, locale);
       return {
         ...row,
+        expiresAt: row.expiresAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         reference: summary && { entityName: summary.entityName, recordNo: summary.recordNo },
       };
@@ -183,6 +212,7 @@ export async function getFileDetail(
   );
   return {
     ...first.metadata,
+    expiresAt: first.metadata.expiresAt?.toISOString() ?? null,
     createdAt: first.metadata.createdAt.toISOString(),
     references,
     referenceCount: references.length,

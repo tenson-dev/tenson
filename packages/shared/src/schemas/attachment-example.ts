@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { AttachmentFieldRule } from "../files";
 import { validationMessage } from "../validation";
 
 export const attachmentExampleRecordNoSchema = z
@@ -9,11 +10,13 @@ export const attachmentExampleRecordNoSchema = z
 
 export const ATTACHMENT_EXAMPLE_FIELDS = {
   body: {
+    allowFileSelection: true,
     maxFiles: 1,
     maxSizeBytes: 5 * 1024 * 1024,
     allowedExtensions: [".pdf", ".docx", ".txt"],
   },
   supplements: {
+    allowFileSelection: true,
     maxFiles: 5,
     maxSizeBytes: 10 * 1024 * 1024,
     allowedExtensions: [
@@ -30,4 +33,4 @@ export const ATTACHMENT_EXAMPLE_FIELDS = {
       ".csv",
     ],
   },
-} as const;
+} as const satisfies Record<string, AttachmentFieldRule>;

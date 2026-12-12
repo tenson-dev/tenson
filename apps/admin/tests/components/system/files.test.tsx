@@ -36,7 +36,8 @@ const fetchRequest = vi.hoisted(() => {
 });
 
 const root = createRootRoute();
-const agent = createAgent();
+let approveDeletion = false;
+const agent = createAgent({ allow: (step) => !step.confirm || approveDeletion });
 const dashboard = createRoute({ getParentRoute: () => root, id: "_dashboard" });
 const files = Route.update({
   path: "/system/files",
@@ -53,6 +54,7 @@ let mount: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  approveDeletion = false;
   vi.stubGlobal("fetch", fetchRequest.mockReset());
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
@@ -133,6 +135,8 @@ it("redirects a User without list permission to /403 before requesting any files
 
 const example: ApiComponents["schemas"]["FileListItem"] = {
   id: 7,
+  bizType: "general_attachment",
+  expiresAt: null,
   originalName: "设备报价单.xlsx",
   sizeBytes: 1536,
   uploaderName: "林悦",
@@ -140,6 +144,7 @@ const example: ApiComponents["schemas"]["FileListItem"] = {
   associationStatus: "linked",
   reference: { entityName: "示例单据", recordNo: "HT-2026-0186" },
   canDownload: false,
+  canDelete: false,
 };
 
 function list(items = [example]) {
@@ -167,6 +172,7 @@ it("lists ten files per page, newest first, with only the visible record and loc
       {
         ...example,
         id: 8,
+        bizType: "standalone",
         originalName: "补充.pdf",
         associationStatus: "unlinked",
         reference: null,
@@ -193,20 +199,23 @@ it("lists ten files per page, newest first, with only the visible record and loc
     sortOrder: "desc",
   });
   expect(host.querySelector("h1")?.textContent).toBe("文件管理");
+  expect(host.textContent).not.toContain("上传文件");
   expect(host.querySelector('th[aria-sort="descending"]')?.textContent).toContain("上传时间");
   const rows = Array.from(host.querySelectorAll("tbody tr")).map((row) =>
     Array.from(row.querySelectorAll("td"), (cell) => cell.textContent),
   );
-  expect(rows[0]?.slice(0, 5)).toEqual([
+  expect(host.querySelector("thead")?.textContent).toContain("文件来源");
+  expect(rows[0]?.slice(0, 6)).toEqual([
     "设备报价单.xlsx1.50 KB",
+    "业务附件",
     "示例单据HT-2026-0186",
     "已关联",
     "林悦",
     expect.stringContaining("08:33"),
   ]);
   expect(host.querySelector("tbody")?.textContent).not.toContain("下载");
-  expect(rows[1]?.slice(1, 3)).toEqual(["—", "未关联"]);
-  expect(rows[2]?.slice(1, 3)).toEqual(["—", "待清理"]);
+  expect(rows[1]?.slice(1, 4)).toEqual(["独立上传", "—", "未关联"]);
+  expect(rows[2]?.slice(1, 4)).toEqual(["业务附件", "—", "待清理"]);
 });
 
 it("requests the original only when Download is pressed on an authorized linked row", async () => {
@@ -268,7 +277,7 @@ it("requests the original only when Download is pressed on an authorized linked 
   expect(links[0]?.relList.contains("noreferrer")).toBe(true);
 });
 
-it("preserves the selected file type, status and day boundaries when searching by record number", async () => {
+it("restores a page with a file source, type, status and local dates and preserves them when searching by record number", async () => {
   const requested: URLSearchParams[] = [];
   fetchRequest.mockImplementation(async (request) => {
     const { searchParams } = new URL((request as Request).url);
@@ -280,16 +289,24 @@ it("preserves the selected file type, status and day boundaries when searching b
       items: [example],
     });
   });
-  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ], {
-    locale: "ja-JP",
-    timezone: "America/New_York",
-    search:
-      "?page=2&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
-  });
+  const { router } = await renderFiles(
+    [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    {
+      locale: "ja-JP",
+      timezone: "America/New_York",
+      search:
+        "?page=2&bizType=general_attachment&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
+    },
+  );
   await waitForView(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   expect(host.textContent).toContain("ファイル管理");
+  expect(Object.fromEntries(requested[0]!)).toMatchObject({
+    page: "2",
+    bizType: "general_attachment",
+  });
+  expect(host.textContent).toContain("ファイルの登録元業務添付ファイル");
   expect(host.textContent).toContain("XLSX");
   expect(host.textContent).toContain("関連付け済み");
   const input = agent
@@ -301,8 +318,14 @@ it("preserves the selected file type, status and day boundaries when searching b
   await act(async () => {
     change = agent.act({ steps: [{ ref: input!.ref, action: "setValue", args: ["HT-2026"] }] });
   });
-  const result = await change;
-  expect(result.ok, result.error?.message).toBe(true);
+  // 输入回读完成时搜索还在防抖，等路由收到关键词后再检查列表请求。
+  await act(async () => {
+    const result = await change;
+    expect(result.ok, result.error?.message).toBe(true);
+    await vi.waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ keyword: "HT-2026" }),
+    );
+  });
   await waitForView(() =>
     expect(Object.fromEntries(requested.at(-1)!)).toEqual({
       page: "1",
@@ -310,6 +333,7 @@ it("preserves the selected file type, status and day boundaries when searching b
       sortBy: "createdAt",
       sortOrder: "desc",
       keyword: "HT-2026",
+      bizType: "general_attachment",
       fileType: ".xlsx",
       associationStatus: "linked",
       startAt: "2026-03-08T05:00:00.000Z",
@@ -318,19 +342,36 @@ it("preserves the selected file type, status and day boundaries when searching b
   );
 });
 
-it("filters Today from local midnight to the next midnight across the spring Time Zone change", async () => {
+it("keeps the selected file source when filtering Today across the spring Time Zone change", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-03-09T02:00:00Z"));
   const requested: URLSearchParams[] = [];
   fetchRequest.mockImplementation(async (request) => {
     requested.push(new URL((request as Request).url).searchParams);
-    return list();
+    return list([{ ...example, bizType: "standalone" }]);
   });
-  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ], {
-    timezone: "America/New_York",
-  });
+  const { router } = await renderFiles(
+    [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    {
+      timezone: "America/New_York",
+    },
+  );
   await waitForView(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+  );
+  const source = agent.snapshot().find((item) => !item.offPage && item.label === "文件来源");
+  expect(source).toBeDefined();
+  await act(async () => {
+    const result = await agent.act({ steps: [{ ref: source!.ref, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  const standalone = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ).find((item) => item.textContent === "独立上传");
+  expect(standalone).toBeDefined();
+  await act(async () => standalone!.click());
+  await waitForView(() =>
+    expect(router.state.location.search).toMatchObject({ bizType: "standalone" }),
   );
   expect(host.querySelector('input[aria-label="开始日期"]')).not.toBeNull();
   expect(host.querySelector('input[aria-label="结束日期"]')).not.toBeNull();
@@ -344,6 +385,7 @@ it("filters Today from local midnight to the next midnight across the spring Tim
   await act(async () => today!.click());
   await waitForView(() =>
     expect(Object.fromEntries(requested.at(-1)!)).toMatchObject({
+      bizType: "standalone",
       startAt: "2026-03-08T05:00:00.000Z",
       endBefore: "2026-03-09T04:00:00.000Z",
     }),
@@ -376,7 +418,7 @@ it("hides cached files and totals until the same search has been authorized agai
   expect(host.textContent).not.toContain("HT-2026-0186");
   expect(host.textContent).not.toContain(example.originalName);
   expect(host.textContent).not.toContain("共 1 条");
-  next.resolve(list([]));
+  await act(async () => next.resolve(list([])));
   await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
 });
 
@@ -459,6 +501,8 @@ it("refreshes the file list when returning immediately after deleting the last l
 
 const details: ApiComponents["schemas"]["FileDetail"] = {
   id: 7,
+  bizType: "general_attachment",
+  expiresAt: null,
   originalName: example.originalName,
   sizeBytes: 1536,
   mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -467,6 +511,7 @@ const details: ApiComponents["schemas"]["FileDetail"] = {
   uploaderName: example.uploaderName,
   deptName: "供应链部",
   canDownload: false,
+  canDelete: false,
   referenceCount: 1,
   references: [
     {
@@ -481,6 +526,97 @@ const details: ApiComponents["schemas"]["FileDetail"] = {
 function dialog() {
   return document.querySelector('[role="dialog"]');
 }
+
+it("refreshes the selected file search after standalone upload and keeps the original available without a record", async () => {
+  const file = {
+    ...example,
+    bizType: "standalone",
+    originalName: "guide.txt",
+    sizeBytes: 5,
+    canDownload: true,
+    associationStatus: "unlinked",
+    reference: null,
+  } as const;
+  let uploaded = false;
+  const queries: URLSearchParams[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const url = new URL((input as Request).url);
+    if (url.pathname === "/api/files") {
+      queries.push(url.searchParams);
+      return list(uploaded ? [file] : []);
+    }
+    if (url.pathname === "/api/files/presign-upload") {
+      return Response.json({ fileId: 7, uploadUrl: "https://storage.example/7", headers: {} });
+    }
+    if (url.pathname === "/api/files/7/confirm") {
+      uploaded = true;
+      return Response.json({ ...file, status: "ready", mimeType: "text/plain" });
+    }
+    return Response.json({
+      ...details,
+      ...file,
+      mimeType: "text/plain",
+      referenceCount: 0,
+      references: [],
+    });
+  });
+  vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+    Object.defineProperty(this, "status", { value: 200 });
+    this.dispatchEvent(new Event("load"));
+  });
+  const { router } = await renderFiles(
+    [
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    ],
+    { search: "?keyword=guide&fileType=.txt&associationStatus=unlinked" },
+  );
+  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
+  const search = router.state.location.href;
+  await press("上传文件");
+  const input = dialog()!.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const selection = new DataTransfer();
+  selection.items.add(new File(["guide"], file.originalName, { type: "text/plain" }));
+  await act(async () => {
+    input.files = selection.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await press("开始上传（1）");
+  await waitForView(() => expect(dialog()?.textContent).toContain("已上传"));
+  await press("关闭");
+  await waitForView(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(file.originalName),
+  );
+  expect(router.state.location.href).toBe(search);
+  expect(Object.fromEntries(queries.at(-1)!)).toMatchObject({
+    keyword: "guide",
+    fileType: ".txt",
+    associationStatus: "unlinked",
+  });
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("长期保留"));
+  expect(dialog()?.textContent).toContain("下载文件");
+  expect(dialog()?.textContent).not.toContain("暂存");
+});
+
+it("shows a linked standalone file without a record count or link when no reference is readable", async () => {
+  const file = { ...example, bizType: "standalone", reference: null, canDownload: true } as const;
+  fetchRequest.mockImplementation(async (input) =>
+    new URL((input as Request).url).pathname === "/api/files"
+      ? list([file])
+      : Response.json({ ...details, ...file, references: [], referenceCount: 0 }),
+  );
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("已关联"));
+  expect(dialog()?.textContent).toContain("文件来源独立上传");
+  expect(dialog()?.textContent).toContain("文件仍在使用，解除所有关联后才能删除");
+  expect(dialog()?.textContent).toContain("下载文件");
+  expect(dialog()?.textContent).not.toMatch(/关联记录\d|原业务记录|未关联|关联字段/);
+  expect(dialog()?.querySelector("a")).toBeNull();
+});
 
 it("reauthorizes both the visible list and open Sheet when only Data Scope changes", async () => {
   const permissions = [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ];
@@ -653,15 +789,49 @@ it("requests a download only from the authorized Sheet action and restores row f
 });
 
 it.each([
+  ["zh-CN", "America/New_York", "详情", "业务附件", "2026-12-12 19:33"],
+  ["en-US", "America/Los_Angeles", "Details", "Business attachment", "Dec 12, 2026, 4:33 PM"],
+  ["ja-JP", "Asia/Tokyo", "詳細", "業務添付ファイル", "2026年12月13日 09:33"],
+] as const)(
+  "displays the temporary attachment deadline in %s and the selected Time Zone",
+  async (locale, timezone, label, source, deadline) => {
+    const file = {
+      ...example,
+      associationStatus: "unlinked",
+      expiresAt: "2026-12-13T00:33:00.000Z",
+      reference: null,
+    } as const;
+    fetchRequest.mockImplementation(async (input) =>
+      new URL((input as Request).url).pathname === "/api/files"
+        ? list([file])
+        : Response.json({ ...details, ...file, references: [], referenceCount: 0 }),
+    );
+    await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST], { locale, timezone });
+    await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain(source));
+    await press(label);
+    await waitForView(() => expect(dialog()?.textContent).toContain(example.originalName));
+    expect(dialog()?.textContent).toContain(source);
+    expect(dialog()?.textContent).toContain(deadline);
+  },
+);
+
+it.each([
   ["unlinked", "尚未关联"],
   ["pending_cleanup", "等待清理"],
 ] as const)(
   "explains %s files without a record link or download",
   async (associationStatus, reason) => {
+    const expiresAt = "2026-12-13T00:33:00.000Z";
     fetchRequest.mockImplementation(async (input) =>
       new URL((input as Request).url).pathname === "/api/files"
-        ? list([{ ...example, associationStatus, reference: null }])
-        : Response.json({ ...details, associationStatus, references: [], referenceCount: 0 }),
+        ? list([{ ...example, associationStatus, expiresAt, reference: null }])
+        : Response.json({
+            ...details,
+            associationStatus,
+            expiresAt,
+            references: [],
+            referenceCount: 0,
+          }),
     );
     await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
     await waitForView(() =>
@@ -746,4 +916,136 @@ it("keeps other row downloads disabled while a Sheet download is pending, withou
   pending.resolve(Response.json({ code: "FORBIDDEN", message: "无权下载" }, { status: 403 }));
   await waitForView(() => expect(other()?.disabled).toBe(false));
   expect(document.activeElement === button).toBe(true);
+});
+
+const standalone = {
+  ...example,
+  bizType: "standalone",
+  associationStatus: "unlinked",
+  reference: null,
+  canDelete: true,
+} as const;
+
+it("keeps deletion in the row menu without download Permission and retires only the confirmed file", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const requests: Request[] = [];
+  let retired = false;
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method === "DELETE") {
+      requests.push(request);
+      const response = await pending.promise;
+      retired = true;
+      return response;
+    }
+    return list([
+      { ...example, id: 8, originalName: "附件.xlsx" },
+      {
+        ...standalone,
+        id: 9,
+        originalName: "使用中.xlsx",
+        associationStatus: "linked",
+        canDelete: false,
+      },
+      retired
+        ? {
+            ...standalone,
+            associationStatus: "pending_cleanup",
+            canDelete: false,
+            expiresAt: example.createdAt,
+          }
+        : standalone,
+    ]);
+  });
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
+  const more = () => host.querySelectorAll<HTMLButtonElement>('tbody button[aria-haspopup="menu"]');
+  await waitForView(() => expect(more()).toHaveLength(1));
+  const trigger = more()[0]!;
+  expect(trigger.closest("tr")?.textContent).toContain(standalone.originalName);
+  expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
+  const open = async () => {
+    trigger.focus();
+    await act(async () => trigger.click());
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toBe("删除");
+    const menu = agent
+      .snapshot()
+      .find((entry) => entry.component === "menu" && entry.label === "行操作");
+    await act(async () => {
+      const result = await agent.act({
+        steps: [{ ref: menu!.ref, action: "press", args: ["删除"] }],
+      });
+      expect(result.ok, result.error?.message).toBe(true);
+    });
+    await waitForView(() =>
+      expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+        standalone.originalName,
+      ),
+    );
+  };
+  await open();
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("无法撤销");
+  await press("取消");
+  await waitForView(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  expect(requests).toHaveLength(0);
+  await open();
+  await press("确认删除");
+  await waitForView(() => expect(requests).toHaveLength(1));
+  expect(new URL(requests[0]!.url).pathname).toBe("/api/files/7");
+  expect(requests[0]!.headers.has("Idempotency-Key")).toBe(true);
+  const buttons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+  );
+  expect(buttons).toHaveLength(2);
+  expect(buttons.every((button) => button.disabled)).toBe(true);
+  pending.resolve(Response.json({ id: 7, associationStatus: "pending_cleanup" }, { status: 202 }));
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(more()).toHaveLength(0);
+  expect(requests).toHaveLength(1);
+});
+
+it("does not offer deletion when the current User lacks the delete Permission", async () => {
+  fetchRequest.mockImplementation(async () => list([{ ...standalone, canDownload: true }]));
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("下载"));
+  expect(host.querySelector('tbody button[aria-haspopup="menu"]')).toBeNull();
+  expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
+});
+
+it("requires a person's approval before an agent can confirm deletion of the named original", async () => {
+  const deletions: string[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method !== "DELETE") return list(deletions.length ? [] : [standalone]);
+    deletions.push(new URL(request.url).pathname);
+    return Response.json(
+      { id: standalone.id, associationStatus: "pending_cleanup" },
+      { status: 202 },
+    );
+  });
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
+  const menu = () => host.querySelector<HTMLButtonElement>('tbody button[aria-haspopup="menu"]');
+  await waitForView(() => expect(menu()).toBeTruthy());
+  await act(async () => menu()!.click());
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+  await waitForView(() =>
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      standalone.originalName,
+    ),
+  );
+  const confirm = async (allowed: boolean) => {
+    approveDeletion = allowed;
+    await act(async () => {
+      const result = await agent.act({ steps: [{ ref: "确认删除", action: "press" }] });
+      expect(result.ok, result.error?.message).toBe(allowed);
+    });
+  };
+  await confirm(false);
+  expect(deletions).toEqual([]);
+  const action = agent.snapshot().find((entry) => !entry.offPage && entry.label === "确认删除");
+  expect(action?.confirm).toContain(standalone.originalName);
+  expect(action?.confirm).toContain("无法撤销");
+  await confirm(true);
+  await waitForView(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  expect(deletions).toEqual(["/api/files/7"]);
 });

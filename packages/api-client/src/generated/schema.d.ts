@@ -6384,13 +6384,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List visible business attachments */
+        /** List visible standalone files and business attachments */
         get: {
             parameters: {
                 query?: {
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
+                    bizType?: "general_attachment" | "standalone";
                     fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
                     associationStatus?: "linked" | "unlinked" | "pending_cleanup";
                     startAt?: string;
@@ -6518,7 +6519,74 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** Schedule an unreferenced standalone file for cleanup */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description File pending cleanup */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileDeletion"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -6740,6 +6808,86 @@ export interface paths {
                 };
                 /** @description Conflict */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachment-examples/{field}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List eligible standalone files for creation or for editing the supplied recordNo */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
+                    recordNo?: string;
+                };
+                header?: never;
+                path: {
+                    field: "body" | "supplements";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Files available for this field */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileCandidates"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8427,6 +8575,9 @@ export interface components {
         };
         FileListItem: {
             id: number;
+            /** @enum {string} */
+            bizType: "general_attachment" | "standalone";
+            expiresAt: string | null;
             originalName: string;
             sizeBytes: number;
             uploaderName: string;
@@ -8434,6 +8585,7 @@ export interface components {
             /** @enum {string} */
             associationStatus: "linked" | "unlinked" | "pending_cleanup";
             canDownload: boolean;
+            canDelete: boolean;
             reference: {
                 entityName: string;
                 recordNo: string;
@@ -8441,6 +8593,9 @@ export interface components {
         };
         FileDetail: {
             id: number;
+            /** @enum {string} */
+            bizType: "general_attachment" | "standalone";
+            expiresAt: string | null;
             originalName: string;
             sizeBytes: number;
             uploaderName: string;
@@ -8448,6 +8603,7 @@ export interface components {
             /** @enum {string} */
             associationStatus: "linked" | "unlinked" | "pending_cleanup";
             canDownload: boolean;
+            canDelete: boolean;
             mimeType: string;
             deptName: string;
             referenceCount: number;
@@ -8458,6 +8614,11 @@ export interface components {
                 /** @enum {string} */
                 detailPath: "/examples/attachments";
             }[];
+        };
+        FileDeletion: {
+            id: number;
+            /** @enum {string} */
+            associationStatus: "pending_cleanup";
         };
         PresignUploadResponse: {
             fileId: number;
@@ -8479,7 +8640,7 @@ export interface components {
              * @default general_attachment
              * @enum {string}
              */
-            bizType: "general_attachment" | "user_avatar";
+            bizType: "general_attachment" | "standalone" | "user_avatar";
         };
         FileItem: {
             id: number;
@@ -8487,13 +8648,29 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             /** @enum {string} */
-            bizType: "general_attachment" | "user_avatar" | "export_artifact" | "import_error_report";
+            bizType: "general_attachment" | "standalone" | "user_avatar" | "export_artifact" | "import_error_report";
             /** @enum {string} */
             status: "pending" | "ready" | "cleaned";
             deptId: number;
             createdBy: string;
             expiresAt: string | null;
             createdAt: string;
+        };
+        FileCandidates: {
+            items: components["schemas"]["FileCandidate"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FileCandidate: components["schemas"]["AttachmentItem"] & {
+            uploaderName: string;
+            createdAt: string;
+        };
+        AttachmentItem: {
+            id: number;
+            originalName: string;
+            mimeType: string;
+            sizeBytes: number;
         };
         AttachmentExample: {
             id: number;
@@ -8505,14 +8682,10 @@ export interface components {
             recordNo: string;
         };
         AttachmentExampleDetail: components["schemas"]["AttachmentExample"] & {
+            /** @description Fields with incomplete results. Omit them when updating the record. */
+            restrictedFields?: ("body" | "supplements")[];
             body: components["schemas"]["AttachmentItem"][];
             supplements: components["schemas"]["AttachmentItem"][];
-        };
-        AttachmentItem: {
-            id: number;
-            originalName: string;
-            mimeType: string;
-            sizeBytes: number;
         };
         UpdateAttachmentExampleRequest: {
             body?: number[];

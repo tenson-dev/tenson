@@ -6,6 +6,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import {
   ATTACHMENT_EXAMPLE_FIELDS,
   attachmentExampleRecordNoSchema,
+  FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   validationMessage,
 } from "@workspace/shared";
@@ -115,6 +116,7 @@ function RecordDialog({
   const t = useTranslations("showcase.attachmentExample");
   const common = useTranslations();
   const canUpload = useHasPermission(PERMISSIONS.SYSTEM_FILE_UPLOAD);
+  const canSelect = useHasPermission(FILE_SELECTION_PERMISSIONS);
   const action = useApiAction();
   const initial = (name: FieldName): AttachmentValue => record?.[name].map(({ id }) => id) ?? [];
   const form = useAdminForm({
@@ -182,6 +184,17 @@ function RecordDialog({
         </form.AppField>
         {fieldNames.map((name) => {
           const attachment = fields[name];
+          if (record?.restrictedFields?.includes(name)) {
+            return (
+              <AttachmentList
+                key={name}
+                label={t(name)}
+                files={record[name]}
+                restricted
+                requestDownload={downloadFor(record.recordNo, name)}
+              />
+            );
+          }
           return (
             <form.AppField key={name} name={name}>
               {(field) => (
@@ -201,13 +214,33 @@ function RecordDialog({
                     </span>
                   }
                 >
-                  {() => <AttachmentField field={attachment} disabled={submitting} />}
+                  {() => (
+                    <AttachmentField
+                      field={attachment}
+                      disabled={submitting}
+                      queryCandidates={
+                        ATTACHMENT_EXAMPLE_FIELDS[name].allowFileSelection
+                          ? (query) =>
+                              $api.queryOptions(
+                                "get",
+                                "/api/attachment-examples/{field}/candidates",
+                                {
+                                  params: {
+                                    path: { field: name },
+                                    query: { ...query, recordNo: record?.recordNo },
+                                  },
+                                },
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
                 </field.Control>
               )}
             </form.AppField>
           );
         })}
-        {!canUpload && (
+        {!canUpload && !canSelect && (
           <p className="text-sm text-muted-foreground">{common("showcase.cannotUpload")}</p>
         )}
       </form.Dialog>
@@ -335,6 +368,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
             key={name}
             label={t(name)}
             files={query.data[name]}
+            restricted={query.data.restrictedFields?.includes(name)}
             requestDownload={downloadFor(recordNo, name)}
           />
         ))}

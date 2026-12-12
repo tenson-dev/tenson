@@ -3,6 +3,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   FILE_ASSOCIATION_STATUS_VALUES,
+  MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
 } from "@workspace/shared";
 import {
@@ -15,19 +16,24 @@ import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   FileAssociationBadge,
   FileDetailSheet,
 } from "../../../components/system/file-detail-sheet";
+import { FileUploadAction } from "../../../components/system/file-upload-action";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
 import { requestFileDownload, useControlledDownload } from "../../../lib/file-transfer";
 import { useAdminFormat } from "../../../lib/format";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
   enumFilter,
@@ -40,9 +46,10 @@ type FileRow = ApiComponents["schemas"]["FileListItem"] & { downloadPending: boo
 const filesTableSearch = defineTableSearch({
   defaultPageSize: 10,
   sortBy: ["createdAt"],
-  columnFilters: ["fileType", "associationStatus"],
+  columnFilters: ["bizType", "fileType", "associationStatus"],
   filters: {
     keyword: stringFilter,
+    bizType: enumFilter(MANAGED_FILE_BIZ_TYPE_VALUES),
     fileType: enumFilter(ALLOWED_UPLOAD_EXTENSIONS),
     associationStatus: enumFilter(FILE_ASSOCIATION_STATUS_VALUES),
     startAt: isoDateFilter,
@@ -69,7 +76,14 @@ function FilesPage() {
   const [fileId, setFileId] = useState<number>();
   const permissions = useTranslations("permissions");
   const transfer = useTranslations("transfer");
+  const common = useTranslations("system.common");
   const canDownload = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
+  const canDelete = useHasPermission([
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DELETE,
+  ]);
+  const deleteConfirm = useConfirmAction<FileRow>();
+  const requestDelete = deleteConfirm.request;
   const { download, pending } = useControlledDownload();
   const formatDateTime = useAdminDateTime();
   const { formatBytes } = useAdminFormat();
@@ -116,9 +130,18 @@ function FilesPage() {
             disabled: ({ original }) => original.downloadPending,
             onSelect: ({ original }) => downloadFile(original.id),
           },
+          {
+            id: "delete",
+            label: common("delete"),
+            menuIcon: rowActionIcons.delete,
+            inline: false,
+            destructive: true,
+            hidden: ({ original }) => !canDelete || !original.canDelete,
+            onSelect: ({ original }) => requestDelete(original),
+          },
         ],
       }),
-    [canDownload, downloadFile, t, transfer],
+    [canDelete, canDownload, common, downloadFile, requestDelete, t, transfer],
   );
   if (files.error?.code === "FORBIDDEN") return <Navigate to="/403" replace />;
 
@@ -128,7 +151,7 @@ function FilesPage() {
       accessorKey: "originalName",
       header: t("name"),
       enableSorting: false,
-      size: 252,
+      size: 176,
       cell: ({ row: { original: file } }) => (
         <div className="flex items-center gap-3">
           <FileTypeIcon fileName={file.originalName} size={32} />
@@ -142,10 +165,18 @@ function FilesPage() {
       ),
     },
     {
+      accessorKey: "bizType",
+      header: t("source"),
+      enableSorting: false,
+      size: 132,
+      meta: { cellClassName: "whitespace-normal text-balance" },
+      cell: ({ row }) => t(`sources.${row.original.bizType}`),
+    },
+    {
       accessorKey: "reference",
       header: t("reference"),
       enableSorting: false,
-      size: 168,
+      size: 108,
       cell: ({ row }) => {
         const { reference } = row.original;
         if (!reference) return "—";
@@ -165,14 +196,14 @@ function FilesPage() {
       accessorKey: "associationStatus",
       header: t("status"),
       enableSorting: false,
-      size: 160,
+      size: 140,
       cell: ({ row }) => <FileAssociationBadge status={row.original.associationStatus} />,
     },
     {
       accessorKey: "uploaderName",
       header: t("uploader"),
       enableSorting: false,
-      size: 108,
+      size: 96,
       cell: ({ row }) => (
         <div className="truncate" title={row.original.uploaderName}>
           {row.original.uploaderName}
@@ -184,7 +215,7 @@ function FilesPage() {
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("uploadedAt")} />,
       meta: { label: t("uploadedAt") },
       sortDescFirst: true,
-      size: 172,
+      size: 144,
       cell: ({ row }) => (
         <span className="whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt, t("uploadDatePattern"))}
@@ -195,13 +226,27 @@ function FilesPage() {
   ];
 
   return (
-    <AdminPage description={t("description")} title={permissions(PERMISSIONS.SYSTEM_FILE_LIST)}>
+    <AdminPage
+      actions={<FileUploadAction />}
+      description={t("description")}
+      title={permissions(PERMISSIONS.SYSTEM_FILE_LIST)}
+    >
       <ServerDataTable
         columns={columns}
         data={rows}
         errorMessage={t("loadFailed")}
         filters={
           <>
+            <DataTableFacetedFilter
+              columnId="bizType"
+              options={MANAGED_FILE_BIZ_TYPE_VALUES.map((value) => ({
+                value,
+                label: t(`sources.${value}`),
+              }))}
+              selectionMode="single"
+              showCounts={false}
+              title={t("source")}
+            />
             <DataTableFacetedFilter
               columnId="fileType"
               options={fileTypes}
@@ -241,6 +286,21 @@ function FilesPage() {
         onDownload={downloadFile}
         downloadPending={pending}
       />
+      <div className="contents wrap-anywhere">
+        <ConfirmActionDialog
+          controller={deleteConfirm}
+          title={t("deleteFile")}
+          description={(file) => t("deleteDescription", { name: file.originalName })}
+          confirmText={common("deleteConfirm")}
+          onConfirm={({ id }, run) =>
+            run((api) => api.DELETE("/api/files/{id}", { params: { path: { id } } }), {
+              fallbackError: t("deleteFailed"),
+              successMessage: t("pendingCleanup"),
+              invalidateKeys: INVALIDATE_SCOPES.files,
+            })
+          }
+        />
+      </div>
     </AdminPage>
   );
 }

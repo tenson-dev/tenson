@@ -25,10 +25,14 @@ const fetchRequest = vi.hoisted(() => {
   return fetch;
 });
 
+const agent = createAgent();
 let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  // Without the browser top layer, happy-dom moves every dialog to body and hides nested form bugs.
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
   vi.stubGlobal("fetch", fetchRequest.mockReset());
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
@@ -107,12 +111,15 @@ function Example({ initial }: { initial?: string }) {
 }
 
 async function waitForView(assertion: () => void) {
-  await vi.waitFor(async () => {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    assertion();
-  });
+  await vi.waitFor(
+    async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      });
+      assertion();
+    },
+    { interval: 0 },
+  );
 }
 
 async function press(label: string) {
@@ -123,6 +130,24 @@ async function press(label: string) {
   await act(async () => button!.click());
 }
 
+function fileTrigger(label: string, action = "从文件管理选择") {
+  const group = attachmentGroup(label);
+  const trigger = Array.from(group.querySelectorAll("button")).find(
+    (button) => button.textContent === action,
+  );
+  expect(trigger, label).toBeDefined();
+  return trigger!;
+}
+
+function attachmentGroup(label: string) {
+  const group = Array.from(document.querySelectorAll('[role="group"][aria-labelledby]')).find(
+    (element) =>
+      document.getElementById(element.getAttribute("aria-labelledby")!)?.textContent === label,
+  );
+  expect(group, label).toBeDefined();
+  return group!;
+}
+
 async function typeNumber(scope: ParentNode, value: string) {
   const input = scope.querySelector<HTMLInputElement>('input[name="recordNo"]')!;
   await act(async () => {
@@ -131,12 +156,10 @@ async function typeNumber(scope: ParentNode, value: string) {
   });
 }
 
-async function selectFile() {
-  const input = document.querySelectorAll<HTMLInputElement>(
-    '[role="dialog"] input[type="file"]',
-  )[1]!;
+async function selectFile(fileName = "quote.txt") {
+  const input = attachmentGroup("补充材料").querySelector<HTMLInputElement>("input[type=file]")!;
   const files = new DataTransfer();
-  files.items.add(new File(["quote"], "quote.txt", { type: "text/plain" }));
+  files.items.add(new File(["quote"], fileName, { type: "text/plain" }));
   await act(async () => {
     input.files = files.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -155,8 +178,9 @@ it("requests the selected file only when the reader clicks download", async () =
   const links = captureDownloads();
   const requestDownload = await renderList([PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   expect(requestDownload).not.toHaveBeenCalled();
-  const agent = createAgent();
-  const button = agent.snapshot().find((item) => item.label?.includes("発注書.PDF"));
+  const button = agent
+    .snapshot()
+    .find((item) => !item.offPage && item.label?.includes("発注書.PDF"));
   expect(button).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: button!.ref, action: "press" }] });
@@ -256,6 +280,8 @@ it("does not read a record after a create-only User saves it without upload perm
   await press("新建记录");
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.querySelector('input[type="file"]')).toBeNull();
+  expect(dialog.textContent).toContain("您没有上传文件的权限。");
+  expect(dialog.textContent).not.toContain("从文件管理选择");
   await press("保存");
   expect(dialog.querySelector('input[aria-invalid="true"]')).not.toBeNull();
   expect(fetchRequest).not.toHaveBeenCalled();
@@ -560,3 +586,500 @@ it.each([
     expect(dialog.textContent).not.toContain(pending);
   },
 );
+
+it("selects a standalone main document without upload Permission and discards unconfirmed choices", async () => {
+  const writes: unknown[] = [];
+  const searches: URL[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/api/attachment-examples") {
+      writes.push(await request.json());
+      return Response.json({ id: 15, recordNo: "HT-PICK" }, { status: 201 });
+    }
+    searches.push(url);
+    return Response.json({
+      total: 1,
+      page: 1,
+      pageSize: 10,
+      items: [
+        {
+          id: 66,
+          originalName: "手册.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 1024,
+          uploaderName: "李明",
+          createdAt: "2026-12-10T10:00:00.000Z",
+        },
+      ],
+    });
+  });
+  await render(
+    [
+      PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+    ],
+    <Example />,
+  );
+  await press("新建记录");
+  const form = document.querySelector('[role="dialog"]')!;
+  await typeNumber(form, "HT-PICK");
+  expect(form.querySelector('input[type="file"]')).toBeNull();
+  expect(form.textContent).not.toContain("您没有上传文件的权限。");
+  const trigger = fileTrigger("正文");
+  async function open() {
+    await act(async () => trigger.click());
+    await waitForView(() => expect(pickerDialog()?.textContent).toContain("手册.pdf"));
+    expect(pickerDialog()?.textContent).toMatch(/PDF.*1.00 KB.*李明/);
+    expect(pickerDialog()?.textContent).toContain("5.00 MB");
+    const searchInput = pickerDialog()?.querySelector<HTMLInputElement>(
+      'input[placeholder="搜索文件名"]',
+    );
+    expect(searchInput?.form).toBeNull();
+    expect(pickerDialog()?.querySelector('[role="radio"]')?.getAttribute("aria-checked")).toBe(
+      "false",
+    );
+  }
+  const check = async () =>
+    act(async () => pickerDialog()!.querySelector<HTMLElement>('[role="radio"]')!.click());
+  await open();
+  await check();
+  await act(async () => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
+  await waitForView(() => expect(pickerDialog()).toBeUndefined());
+  expect(document.activeElement).toBe(trigger);
+  expect(form.textContent).not.toContain("手册.pdf");
+  await open();
+  await check();
+  const cancel = Array.from(pickerDialog()!.querySelectorAll("button")).find(
+    (button) => button.textContent === "取消",
+  );
+  await act(async () => cancel!.click());
+  await waitForView(() => expect(document.activeElement).toBe(trigger));
+  expect(form.textContent).not.toContain("手册.pdf");
+  await open();
+  const search = agent.snapshot().find((entry) => !entry.offPage && entry.label === "搜索文件名");
+  expect(search).toBeDefined();
+  // Let React commit the controlled search input before the agent reads it back.
+  let change!: ReturnType<typeof agent.act>;
+  await act(async () => {
+    change = agent.act({ steps: [{ ref: search!.ref, action: "setValue", args: ["手册"] }] });
+  });
+  const result = await change;
+  expect(result.ok, result.error?.message).toBe(true);
+  await waitForView(() => expect(searches.at(-1)?.searchParams.get("keyword")).toBe("手册"));
+  await waitForView(() => expect(pickerDialog()?.textContent).toContain("手册.pdf"));
+  await check();
+  await press("确认选择");
+  await waitForView(() => expect(pickerDialog()).toBeUndefined());
+  expect(document.activeElement).toBe(trigger);
+  expect(form.textContent).toContain("手册.pdf");
+  expect(writes).toEqual([]);
+  await press("保存");
+  await waitForView(() =>
+    expect(writes).toEqual([{ recordNo: "HT-PICK", body: [66], supplements: [] }]),
+  );
+  for (const url of searches) {
+    expect(url.pathname).toBe("/api/attachment-examples/body/candidates");
+    expect(url.searchParams.has("recordNo")).toBe(false);
+  }
+});
+
+function csvCandidate(id: number, originalName = "报价.csv") {
+  return {
+    id,
+    originalName,
+    mimeType: "text/csv",
+    sizeBytes: 100 + id,
+    uploaderName: `User ${id}`,
+    createdAt: "2026-12-11T00:00:00.000Z",
+  };
+}
+
+const pickerDialog = () => document.querySelectorAll('[role="dialog"]')[1];
+
+function candidateCheckbox(name: string) {
+  const row = Array.from(pickerDialog()!.querySelectorAll("tr")).find((item) =>
+    Array.from(item.cells).some((cell) => cell.textContent === name),
+  );
+  const checkbox = row?.querySelector<HTMLButtonElement>('[role="checkbox"]');
+  expect(checkbox, name).toBeTruthy();
+  return checkbox!;
+}
+
+it.each([
+  ["zh-CN", "新建记录", "补充材料", "从文件管理选择", "还可选择 4 个文件", "取消"],
+  [
+    "en-US",
+    "New record",
+    "Supporting documents",
+    "Choose from file management",
+    "4 files remaining",
+    "Cancel",
+  ],
+  [
+    "ja-JP",
+    "伝票を作成",
+    "補足資料",
+    "ファイル管理から選択",
+    "あと 4 件選択できます",
+    "キャンセル",
+  ],
+] as const)(
+  "discards a supporting document selection and restores focus in %s",
+  async (locale, create, label, choose, remaining, cancel) => {
+    fetchRequest.mockImplementation(async () =>
+      Response.json({ page: 1, pageSize: 10, total: 1, items: [csvCandidate(1)] }),
+    );
+    await render(
+      [
+        PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+        PERMISSIONS.SYSTEM_FILE_LIST,
+        PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      ],
+      <Example />,
+      locale,
+    );
+    await press(create);
+    const trigger = fileTrigger(label, choose);
+    for (const dismiss of ["Escape", "cancel"]) {
+      await act(async () => trigger.click());
+      await waitForView(() => expect(pickerDialog()?.textContent).toContain("报价.csv"));
+      const dialog = pickerDialog()!;
+      expect(dialog.textContent).toContain(".csv");
+      expect(dialog.textContent).toContain("10.00 MB");
+      expect(dialog.querySelector<HTMLInputElement>("input[placeholder]")?.form).toBeNull();
+      const first = candidateCheckbox("User 1");
+      expect(first.getAttribute("aria-checked")).toBe("false");
+      await act(async () => {
+        first.focus();
+        first.click();
+      });
+      expect(first.getAttribute("aria-checked")).toBe("true");
+      expect(document.activeElement === candidateCheckbox("User 1")).toBe(true);
+      expect(dialog.textContent).toContain(remaining);
+      await act(async () => {
+        if (dismiss === "Escape") {
+          document.activeElement!.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+          );
+        } else {
+          Array.from(dialog.querySelectorAll("button"))
+            .find((button) => button.textContent === cancel)!
+            .click();
+        }
+      });
+      await waitForView(() => expect(document.activeElement).toBe(trigger));
+      expect(document.body.textContent).not.toContain("报价.csv");
+    }
+    for (const [request] of fetchRequest.mock.calls) {
+      expect(new URL((request as Request).url).pathname).toBe(
+        "/api/attachment-examples/supplements/candidates",
+      );
+    }
+  },
+);
+
+it("keeps same-name selections across pages, keyword and type without duplicates or uploads", async () => {
+  const writes: unknown[] = [];
+  const queries: URLSearchParams[] = [];
+  const candidates = Array.from({ length: 11 }, (_, i) =>
+    csvCandidate(i + 1, i === 0 || i === 10 ? "报价.csv" : `材料${i}.csv`),
+  );
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    const { pathname, searchParams } = new URL(request.url);
+    if (pathname === "/api/attachment-examples" && request.method === "POST") {
+      writes.push(await request.json());
+      return Response.json({ id: 1, recordNo: "HT-PAGES" }, { status: 201 });
+    }
+    expect(pathname).toBe("/api/attachment-examples/supplements/candidates");
+    queries.push(searchParams);
+    const page = Number(searchParams.get("page"));
+    const matching = candidates.filter((file) =>
+      file.originalName.includes(searchParams.get("keyword") ?? ""),
+    );
+    return Response.json({
+      page,
+      pageSize: 10,
+      total: matching.length,
+      items: matching.slice((page - 1) * 10, page * 10),
+    });
+  });
+  await render(
+    [
+      PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    ],
+    <Example />,
+  );
+  await press("新建记录");
+  const form = document.querySelector('[role="dialog"]')!;
+  await typeNumber(form, "HT-PAGES");
+  const trigger = fileTrigger("补充材料");
+  const open = async () => {
+    await act(async () => trigger.click());
+    await waitForView(() => expect(pickerDialog()?.textContent).toContain("材料9.csv"));
+  };
+  const choose = async (name: string) => act(async () => candidateCheckbox(name).click());
+  await open();
+  await choose("User 1");
+  await act(async () =>
+    pickerDialog()!.querySelector<HTMLButtonElement>('[aria-label="下一页"]')!.click(),
+  );
+  await waitForView(() => expect(pickerDialog()?.textContent).toContain("User 11"));
+  await choose("User 11");
+  const search = pickerDialog()!.querySelector<HTMLInputElement>(
+    'input[placeholder="搜索文件名"]',
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "报价");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    search.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+  });
+  await waitForView(() => expect(queries.at(-1)?.get("keyword")).toBe("报价"));
+  await press("文件类型");
+  const csv = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    (option) => option.textContent === "CSV",
+  );
+  await act(async () => csv!.click());
+  await waitForView(() => {
+    expect(Object.fromEntries(queries.at(-1)!)).toEqual({
+      keyword: "报价",
+      fileType: ".csv",
+      page: "1",
+      pageSize: "10",
+    });
+    expect(candidateCheckbox("User 1").getAttribute("aria-checked")).toBe("true");
+    expect(candidateCheckbox("User 11").getAttribute("aria-checked")).toBe("true");
+  });
+  expect(writes).toEqual([]);
+  await choose("User 1");
+  await choose("User 1");
+  await press("确认选择");
+  await waitForView(() => expect(document.activeElement).toBe(trigger));
+  expect(form.textContent).toContain("2 / 5");
+  await open();
+  expect(candidateCheckbox("User 1").disabled).toBe(true);
+  expect(pickerDialog()?.textContent).toContain("还可选择 3 个文件");
+  await choose("User 2");
+  await choose("User 3");
+  await choose("User 4");
+  expect(pickerDialog()?.textContent).toContain("还可选择 0 个文件");
+  expect(candidateCheckbox("User 5").disabled).toBe(true);
+  await choose("User 3");
+  expect(candidateCheckbox("User 5").disabled).toBe(false);
+  await choose("User 5");
+  await press("确认选择");
+  await press("保存");
+  await waitForView(() =>
+    expect(writes).toEqual([{ recordNo: "HT-PAGES", body: [], supplements: [11, 1, 2, 4, 5] }]),
+  );
+});
+
+it("retries a mixed edit without replacing saved attachments, re-uploading confirmed files or losing order", async () => {
+  const links = captureDownloads();
+  const saved = csvCandidate(21, "原件.csv");
+  const original = csvCandidate(22, "保留.csv");
+  const chosen = csvCandidate(31, "报价.csv");
+  const expired = csvCandidate(32, "失效.csv");
+  const replacement = csvCandidate(33, "新版.csv");
+  const local = { id: 47, originalName: "quote.txt", sizeBytes: 5, mimeType: "text/plain" };
+  const writes: unknown[] = [];
+  const uploads: string[] = [];
+  let attempts = 0;
+  fetchRequest.mockImplementation(async (input, init) => {
+    if (init?.method === "PUT") {
+      uploads.push((init.body as File).name);
+      return new Response();
+    }
+    const request = input as Request;
+    const url = new URL(request.url);
+    switch (url.pathname) {
+      case "/api/attachment-examples/HT-RETRY":
+        if (request.method === "PATCH") {
+          writes.push(await request.json());
+          if (writes.length === 1)
+            return Response.json(
+              {
+                code: "VALIDATION_ERROR",
+                message: "附件已不可用或您无权使用，请重新选择后再保存。",
+              },
+              { status: 400 },
+            );
+          return Response.json({ id: 9, recordNo: "HT-RETRY" });
+        }
+        return Response.json({
+          id: 9,
+          recordNo: "HT-RETRY",
+          body: [],
+          supplements:
+            writes.length === 2 ? [original, chosen, local, replacement] : [saved, original],
+        });
+      case "/api/attachment-examples/HT-RETRY/supplements/21/download-url":
+        return Response.json({ downloadUrl: "https://storage.example/original" });
+      case "/api/attachment-examples/supplements/candidates": {
+        expect(url.searchParams.get("recordNo")).toBe("HT-RETRY");
+        const items = [saved, original, chosen, replacement, ...(writes.length ? [] : [expired])];
+        return Response.json({ page: 1, pageSize: 10, total: items.length, items });
+      }
+      case "/api/files/presign-upload":
+        if (++attempts === 1)
+          return Response.json(
+            { code: "BAD_REQUEST", message: "上传失败，请重试" },
+            { status: 400 },
+          );
+        return Response.json({ fileId: 47, uploadUrl: "https://storage.example/47", headers: {} });
+      case "/api/files/47/confirm":
+        return Response.json({ ...local, status: "ready" });
+      default:
+        throw new Error(url.pathname);
+    }
+  });
+  await render(
+    [
+      PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+    ],
+    <Example initial="HT-RETRY" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("原件.csv"));
+  await press("编辑");
+  await waitForView(() =>
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("保留.csv"),
+  );
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const trigger = fileTrigger("补充材料");
+  const open = async (remaining: number) => {
+    await act(async () => trigger.click());
+    await waitForView(() => expect(pickerDialog()?.textContent).toContain("新版.csv"));
+    expect(pickerDialog()?.textContent).toContain(`还可选择 ${remaining} 个文件`);
+  };
+  const click = async (label: string) =>
+    act(async () =>
+      dialog.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click(),
+    );
+  await selectFile();
+  await open(2);
+  expect(candidateCheckbox("User 21").disabled).toBe(true);
+  await act(async () => candidateCheckbox("User 31").click());
+  await act(async () => candidateCheckbox("User 32").click());
+  expect(candidateCheckbox("User 33").disabled).toBe(true);
+  await press("确认选择");
+  await selectFile("overflow.txt");
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("最多可选择 5 个文件");
+  await click("移除 原件.csv");
+  await click("撤销移除 原件.csv");
+  await click("上移 报价.csv");
+  expect(dialog.textContent).toMatch(/原件\.csv.*保留\.csv.*报价\.csv.*quote\.txt.*失效\.csv/);
+  await press("保存修改");
+  await waitForView(() => expect(dialog.textContent).toContain("上传失败，请重试"));
+  expect(writes).toEqual([]);
+  await open(0);
+  expect(candidateCheckbox("User 33").disabled).toBe(true);
+  await act(async () =>
+    Array.from(pickerDialog()!.querySelectorAll("button"))
+      .find((button) => button.textContent === "取消")!
+      .click(),
+  );
+  await click("重试上传 quote.txt");
+  await waitForView(() => expect(dialog.textContent).toContain("已上传"));
+  await press("保存修改");
+  await waitForView(() => expect(document.body.textContent).toContain("请重新选择后再保存"));
+  expect(writes).toEqual([{ supplements: [21, 22, 31, 47, 32] }]);
+  await click("移除 原件.csv");
+  await click("移除 失效.csv");
+  await open(2);
+  await act(async () => candidateCheckbox("User 21").click());
+  await act(async () => candidateCheckbox("User 33").click());
+  await press("确认选择");
+  expect(dialog.textContent).toMatch(/原件\.csv.*保留\.csv.*报价\.csv.*quote\.txt.*新版\.csv/);
+  await click("下载 原件.csv");
+  expect(links.map((link) => link.href)).toEqual(["https://storage.example/original"]);
+  await click("移除 原件.csv");
+  await press("保存修改");
+  await waitForView(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  expect(writes[1]).toEqual({ supplements: [22, 31, 47, 33] });
+  expect(uploads).toEqual(["quote.txt"]);
+  expect(host.textContent).toMatch(/保留\.csv.*报价\.csv.*quote\.txt.*新版\.csv/);
+  expect(host.textContent).not.toContain("原件.csv");
+});
+
+it("keeps partially visible fields read-only while replacing the main document", async () => {
+  const writes: unknown[] = [];
+  const searches: URL[] = [];
+  const original = {
+    id: 10,
+    originalName: "original.pdf",
+    sizeBytes: 77,
+    mimeType: "application/pdf",
+  };
+  const visible = { ...original, id: 20, originalName: "visible.pdf" };
+  const replacement = { ...original, id: 11, originalName: "revision.pdf" };
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    const url = new URL(request.url);
+    if (request.method === "PATCH") {
+      writes.push(await request.json());
+      return Response.json({ id: 9, recordNo: "HT-MIXED" });
+    }
+    if (url.pathname.endsWith("/candidates")) {
+      searches.push(url);
+      return Response.json({
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        items: [{ ...replacement, uploaderName: "Emma", createdAt: "2026-12-11T00:00:00.000Z" }],
+      });
+    }
+    return Response.json({
+      id: 9,
+      recordNo: "HT-MIXED",
+      body: [writes.length ? replacement : original],
+      supplements: [visible],
+      restrictedFields: ["supplements"],
+    });
+  });
+  await render(
+    [
+      PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+    ],
+    <Example initial="HT-MIXED" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("visible.pdf"));
+  expect(host.textContent).toContain("此字段包含您无权查看的附件");
+  await press("编辑");
+  await waitForView(() =>
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("original.pdf"),
+  );
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("visible.pdf");
+  expect(dialog.querySelector('[aria-label="移除 visible.pdf"]')).toBeNull();
+  expect(dialog.querySelectorAll('input[type="file"]')).toHaveLength(1);
+  await act(async () => fileTrigger("正文").click());
+  await waitForView(() => expect(document.body.textContent).toContain("revision.pdf"));
+  expect(searches.at(-1)?.searchParams.get("recordNo")).toBe("HT-MIXED");
+  await act(async () => document.querySelector<HTMLElement>('[role="radio"]')!.click());
+  await press("确认选择");
+  await waitForView(() => expect(dialog.textContent).toContain("待移除"));
+  expect(dialog.textContent).toContain("revision.pdf");
+  await press("保存修改");
+  await waitForView(() => expect(writes).toEqual([{ body: [11] }]));
+  await waitForView(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  expect(host.textContent).toContain("visible.pdf");
+  expect(host.textContent).toContain("revision.pdf");
+});

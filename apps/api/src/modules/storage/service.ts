@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import {
   buildDataScopeFilter,
   type Database,
+  type DbSelectable,
   FILE_DATA_SCOPE_COLS,
   schema,
   withDataScope,
@@ -15,10 +16,27 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   type FileBizType,
+  hasPermissions,
+  MANAGED_FILE_BIZ_TYPE_VALUES,
+  PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, count, eq, exists, gt, inArray, isNull, lte, ne, not, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  not,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -109,9 +127,30 @@ function toFileAuditSnapshot(row: schema.FileRow) {
   };
 }
 
-function isManagedBizType(bizType: FileBizType): boolean {
+function isExcelArtifact(bizType: FileBizType): boolean {
   return (
     bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT || bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT
+  );
+}
+
+// Both routes require upload permission. Only standalone uploads also need
+// access to file management, including on a retried confirmation.
+function requireUploadAccess(bizType: FileBizType, actor: AuthzSnapshot) {
+  if (
+    bizType === FILE_BIZ_TYPES.STANDALONE &&
+    !hasPermissions(actor.permissions, actor.isSuperAdmin, PERMISSIONS.SYSTEM_FILE_LIST)
+  ) {
+    throw DomainError.forbidden("errors.forbidden");
+  }
+}
+
+function hasFileExpired(file: schema.FileRow) {
+  // A confirmed standalone file has no TTL. A deadline on it is a deletion
+  // request and must take effect even if this server's clock is behind.
+  return (
+    file.expiresAt !== null &&
+    ((file.bizType === FILE_BIZ_TYPES.STANDALONE && file.status === FILE_STATUSES.READY) ||
+      file.expiresAt.getTime() <= Date.now())
   );
 }
 
@@ -119,7 +158,7 @@ function assertConfirmable(file: schema.FileRow) {
   if (file.status === FILE_STATUSES.CLEANED) {
     throw DomainError.conflict("errors.uploadRecordRemoved");
   }
-  if (file.expiresAt !== null && file.expiresAt.getTime() <= Date.now()) {
+  if (hasFileExpired(file)) {
     throw DomainError.notFound("errors.fileExpired");
   }
 }
@@ -131,6 +170,80 @@ export interface ControlledDownloadOptions {
   readonly notFoundMessageKey?: ErrorMessageKey;
   /** Set `true` when an outer domain caller records its own richer Audit Log diff. */
   readonly skipAudit?: boolean;
+}
+
+async function readDownloadFile(
+  db: DbSelectable,
+  fileId: number,
+  actor: AuthzSnapshot,
+  downloadOptions: ControlledDownloadOptions,
+) {
+  const { sysFiles } = schema;
+  const target = downloadOptions.attachment;
+  const visible = visibleAttachmentReferences(db, actor);
+  // Read the lifecycle and both reference checks in one snapshot. An unreadable
+  // attachment must never be treated as an unlinked historical file.
+  const [result] = await db
+    .select({
+      file: sysFiles,
+      inScope: buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor) ?? sql<boolean>`true`,
+      linked: hasAttachmentReference(db),
+      readable: exists(
+        db
+          .select({ id: visible.fileId })
+          .from(visible)
+          .where(
+            and(
+              eq(visible.fileId, sysFiles.id),
+              target && eq(visible.entityType, target.entityType),
+              target && eq(visible.field, target.field),
+              target && eq(visible.recordNo, target.recordNo),
+            ),
+          ),
+      ),
+    })
+    .from(sysFiles)
+    .where(eq(sysFiles.id, fileId));
+  const row = result?.file;
+  // Only a business route can authorize an Excel artifact and specify its expected purpose.
+  const { expectedBizType } = downloadOptions;
+  if (
+    !row ||
+    (expectedBizType === undefined
+      ? isExcelArtifact(row.bizType)
+      : row.bizType !== expectedBizType) ||
+    (row.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT &&
+      (!row.importModule ||
+        row.importModule !== downloadOptions.expectedImportModule ||
+        row.expiresAt === null)) ||
+    (target &&
+      (!result.readable || !MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === row.bizType)))
+  ) {
+    throw DomainError.notFound(downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound");
+  }
+
+  if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.linked) {
+    if (!result.readable) throw DomainError.forbidden("errors.fileOutsideDataScope");
+  } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
+    if (row.createdBy !== actor.userId) {
+      throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
+    }
+  } else if (isExcelArtifact(row.bizType)) {
+    if (row.createdBy !== actor.userId) {
+      throw DomainError.forbidden("errors.downloadOwnerOnly");
+    }
+  } else if (!result.inScope) {
+    throw DomainError.forbidden("errors.fileOutsideDataScope");
+  }
+
+  if (row.status === FILE_STATUSES.PENDING) {
+    throw DomainError.conflict("errors.fileUploadUnconfirmed");
+  }
+
+  if (row.status !== FILE_STATUSES.READY || hasFileExpired(row)) {
+    throw DomainError.notFound("errors.fileExpired");
+  }
+  return row;
 }
 
 export interface PurgeExpiredFilesInput {
@@ -164,6 +277,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       input: CreatePresignedUploadInput,
       actor: AuthzSnapshot,
     ): Promise<PresignUploadResponseDto> {
+      requireUploadAccess(input.bizType, actor);
       const validation = validateUploadFileMeta({
         fileName: input.fileName,
         mimeType: input.mimeType,
@@ -231,10 +345,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .where(eq(schema.sysFiles.id, fileId))
         .limit(1);
 
-      if (!existing || isManagedBizType(existing.bizType)) {
+      if (!existing || isExcelArtifact(existing.bizType)) {
         throw DomainError.notFound("errors.fileRecordNotFound");
       }
 
+      requireUploadAccess(existing.bizType, actor);
       if (existing.createdBy !== actor.userId && !actor.isSuperAdmin) {
         throw DomainError.forbidden("errors.confirmOwnUpload");
       }
@@ -262,6 +377,14 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         });
       }
 
+      if (
+        existing.bizType === FILE_BIZ_TYPES.STANDALONE &&
+        head.contentType !== existing.mimeType
+      ) {
+        await storage.deleteObject(existing.objectKey).catch(() => undefined);
+        throw DomainError.badRequest("errors.uploadedFileTypeMismatch");
+      }
+
       let beforeSnapshot: ReturnType<typeof toFileAuditSnapshot> | null = null;
       const updated = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -287,7 +410,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .set({
             status: FILE_STATUSES.READY,
             sizeBytes: head.sizeBytes,
-            // Confirmation verifies the bytes. Only a business save makes an attachment permanent.
+            // Standalone files are permanent on confirmation. Local business
+            // attachments retain their original deadline until a record is saved.
             expiresAt:
               locked.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT ? locked.expiresAt : null,
           })
@@ -307,97 +431,67 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       return toFileItemDto(updated);
     },
 
+    async deleteStandaloneFile(fileId: number, actor: AuthzSnapshot) {
+      const files = schema.sysFiles;
+      const diff = await db.transaction(async (tx) => {
+        const [file] = await tx
+          .select()
+          .from(files)
+          .where(
+            withDataScope(
+              FILE_DATA_SCOPE_COLS,
+              actor,
+              eq(files.id, fileId),
+              eq(files.bizType, FILE_BIZ_TYPES.STANDALONE),
+              eq(files.status, FILE_STATUSES.READY),
+            ),
+          )
+          .for("update");
+        if (!file) throw DomainError.notFound("errors.fileRecordNotFound");
+        if (file.expiresAt !== null) throw DomainError.conflict("errors.filePendingCleanup");
+
+        // A save can commit a new reference while this request waits on the file.
+        // Check all references in a fresh statement after locking the file.
+        const [retired] = await tx
+          .update(files)
+          .set({ expiresAt: new Date() })
+          .where(and(eq(files.id, fileId), not(hasAttachmentReference(tx))))
+          .returning();
+        if (!retired) throw DomainError.conflict("errors.fileInUse");
+        return { before: toFileAuditSnapshot(file), after: toFileAuditSnapshot(retired) };
+      });
+      recordAuditDiff(diff);
+      return { id: fileId, associationStatus: "pending_cleanup" as const };
+    },
+
     async createControlledDownloadUrl(
       fileId: number,
       actor: AuthzSnapshot,
       downloadOptions: ControlledDownloadOptions = {},
     ): Promise<FileDownloadUrlResponseDto> {
-      const { sysFiles } = schema;
       const target = downloadOptions.attachment;
-      const visible = visibleAttachmentReferences(db, actor);
-      // Read the lifecycle and both reference checks in one snapshot. An unreadable
-      // attachment must never be treated as an unlinked historical file.
-      const [result] = await db
-        .select({
-          file: sysFiles,
-          linked: hasAttachmentReference(db),
-          readable: exists(
-            db
-              .select({ id: visible.fileId })
-              .from(visible)
-              .where(
-                and(
-                  eq(visible.fileId, sysFiles.id),
-                  target && eq(visible.entityType, target.entityType),
-                  target && eq(visible.field, target.field),
-                  target && eq(visible.recordNo, target.recordNo),
-                ),
-              ),
-          ),
-        })
-        .from(sysFiles)
-        .where(eq(sysFiles.id, fileId));
-      const row = result?.file;
-      // Only a business route can authorize a managed file and specify its expected purpose.
-      const { expectedBizType } = downloadOptions;
-      if (
-        !row ||
-        (expectedBizType === undefined
-          ? isManagedBizType(row.bizType)
-          : row.bizType !== expectedBizType) ||
-        (row.bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT &&
-          (!row.importModule ||
-            row.importModule !== downloadOptions.expectedImportModule ||
-            row.expiresAt === null)) ||
-        (target && !result.readable)
-      ) {
-        throw DomainError.notFound(
-          downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound",
-        );
-      }
-
-      if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.linked) {
-        if (!result.readable) throw DomainError.forbidden("errors.fileOutsideDataScope");
-      } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
-        if (row.createdBy !== actor.userId) {
-          throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
-        }
-      } else if (isManagedBizType(row.bizType)) {
-        if (row.createdBy !== actor.userId) {
-          throw DomainError.forbidden("errors.downloadOwnerOnly");
-        }
-      } else {
-        const scopeFilter = buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor);
-        if (scopeFilter) {
-          const [scopedMatch] = await db
-            .select({ id: schema.sysFiles.id })
-            .from(schema.sysFiles)
-            .where(withDataScope(FILE_DATA_SCOPE_COLS, actor, eq(schema.sysFiles.id, fileId)))
-            .limit(1);
-
-          if (!scopedMatch) {
-            throw DomainError.forbidden("errors.fileOutsideDataScope");
-          }
-        }
-      }
-
-      if (row.status === FILE_STATUSES.PENDING) {
-        throw DomainError.conflict("errors.fileUploadUnconfirmed");
-      }
-
-      if (
-        row.status !== FILE_STATUSES.READY ||
-        (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
-      ) {
-        throw DomainError.notFound("errors.fileExpired");
-      }
-
-      const downloadUrl = await storage.createPresignedDownloadUrl({
-        key: row.objectKey,
-        fileName: row.originalName,
-        contentType: row.mimeType,
-        expiresInSeconds: presignedUrlTtlSeconds,
-      });
+      const sign = (row: schema.FileRow) =>
+        storage.createPresignedDownloadUrl({
+          key: row.objectKey,
+          fileName: row.originalName,
+          contentType: row.mimeType,
+          expiresInSeconds: presignedUrlTtlSeconds,
+        });
+      const candidate = await readDownloadFile(db, fileId, actor, downloadOptions);
+      const { row, downloadUrl } =
+        candidate.bizType === FILE_BIZ_TYPES.STANDALONE
+          ? await db.transaction(async (tx) => {
+              // Deletion takes FOR UPDATE. Recheck scope and references in a fresh
+              // snapshot after waiting, then hold the shared lock through signing.
+              await tx
+                .select({ id: schema.sysFiles.id })
+                .from(schema.sysFiles)
+                .where(eq(schema.sysFiles.id, fileId))
+                .for("key share");
+              const row = await readDownloadFile(tx, fileId, actor, downloadOptions);
+              return { row, downloadUrl: await sign(row) };
+            })
+          : { row: candidate, downloadUrl: await sign(candidate) };
 
       if (!downloadOptions.skipAudit) {
         recordAuditDiff({
@@ -407,6 +501,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             originalName: row.originalName,
             bizType: row.bizType,
             sizeBytes: row.sizeBytes,
+            ...(target && { attachment: target }),
           },
         });
       }
@@ -519,6 +614,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             ),
           ),
           and(
+            eq(files.bizType, FILE_BIZ_TYPES.STANDALONE),
+            eq(files.status, FILE_STATUSES.READY),
+            isNotNull(files.expiresAt),
+          ),
+          and(
             inArray(files.bizType, [
               FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
               FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
@@ -574,15 +674,13 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         input.onProgress?.(progress);
         const deletedBefore = progress.deletedObjectCount;
         const batch = await db.transaction(async (tx) => {
-          // Recheck eligibility under the same row lock as confirmation and business saves.
-          // Hold it through deletion so a file cannot become permanent during the S3 call.
-          const locked = await tx
-            .select({ id: files.id, objectKey: files.objectKey })
+          // Acquire file locks in the same order as business saves and hold them through deletion.
+          const lockedIds = await tx
+            .select({ id: files.id })
             .from(files)
             .where(
               and(
                 eligible,
-                not(hasAttachmentReference(tx)),
                 inArray(
                   files.id,
                   candidates.map(({ id }) => id),
@@ -591,6 +689,20 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             )
             .orderBy(files.id)
             .for("update", { skipLocked: true });
+          if (!lockedIds.length) return { attempted: 0, updated: 0 };
+          // A reference can commit after the lock statement's snapshot but before it locks a row.
+          const locked = await tx
+            .select({ id: files.id, objectKey: files.objectKey })
+            .from(files)
+            .where(
+              and(
+                inArray(
+                  files.id,
+                  lockedIds.map(({ id }) => id),
+                ),
+                not(hasAttachmentReference(tx)),
+              ),
+            );
           input.signal?.throwIfAborted();
           if (!locked.length) return { attempted: 0, updated: 0 };
           const { confirmedKeys, deletedCount } = await storage.deleteObjects(
