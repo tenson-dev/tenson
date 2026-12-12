@@ -16,7 +16,7 @@ export const ATTACHMENT_EXAMPLE_FIELDS = {
     allowedExtensions: [".pdf", ".docx", ".txt"],
   },
   supplements: {
-    allowFileSelection: false,
+    allowFileSelection: true,
     maxFiles: 5,
     maxSizeBytes: 10 * 1024 * 1024,
     allowedExtensions: [

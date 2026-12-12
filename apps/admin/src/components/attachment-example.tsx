@@ -6,6 +6,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import {
   ATTACHMENT_EXAMPLE_FIELDS,
   attachmentExampleRecordNoSchema,
+  FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   validationMessage,
 } from "@workspace/shared";
@@ -115,6 +116,7 @@ function RecordDialog({
   const t = useTranslations("showcase.attachmentExample");
   const common = useTranslations();
   const canUpload = useHasPermission(PERMISSIONS.SYSTEM_FILE_UPLOAD);
+  const canSelect = useHasPermission(FILE_SELECTION_PERMISSIONS);
   const action = useApiAction();
   const initial = (name: FieldName): AttachmentValue => record?.[name].map(({ id }) => id) ?? [];
   const form = useAdminForm({
@@ -238,7 +240,7 @@ function RecordDialog({
             </form.AppField>
           );
         })}
-        {!canUpload && (
+        {!canUpload && !canSelect && (
           <p className="text-sm text-muted-foreground">{common("showcase.cannotUpload")}</p>
         )}
       </form.Dialog>
