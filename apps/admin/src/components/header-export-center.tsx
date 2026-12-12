@@ -1,13 +1,14 @@
 import { Download04Icon, FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { DEFAULT_SYNC_EXPORT_MAX_ROWS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
+  SheetFooter,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
 import { useEffect, useState } from "react";
@@ -23,14 +24,18 @@ import {
   resolveExportPollInterval,
 } from "../lib/export-center";
 import { useControlledDownload } from "../lib/file-transfer";
+import { usePageBounds } from "../lib/use-page-bounds";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export { formatExportExpiryCountdown, getExportStatusBadge, isExportJobDownloadable };
+
+const EXPORT_PAGE_SIZE = 20;
 
 export function HeaderExportCenter() {
   const formatDateTime = useAdminDateTime();
   const t = useTranslations("exports");
   const tTransfer = useTranslations("transfer");
+  const [page, setPage] = useState(1);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const controlledDownload = useControlledDownload<number>();
@@ -41,8 +46,8 @@ export function HeaderExportCenter() {
     {
       params: {
         query: {
-          page: 1,
-          pageSize: sheetOpen ? 20 : 1,
+          page: sheetOpen ? page : 1,
+          pageSize: sheetOpen ? EXPORT_PAGE_SIZE : 1,
         },
       },
     },
@@ -66,11 +71,18 @@ export function HeaderExportCenter() {
 
   const handleSheetOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
+      setPage(1);
       setNowMs(Date.now());
     }
     setSheetOpen(nextOpen);
   };
 
+  const { correcting, totalPages } = usePageBounds(
+    page,
+    EXPORT_PAGE_SIZE,
+    sheetOpen ? exportsQuery.data?.total : undefined,
+    setPage,
+  );
   const items = exportsQuery.data?.items ?? [];
   const activeCount = exportsQuery.data?.activeCount ?? 0;
 
@@ -104,7 +116,7 @@ export function HeaderExportCenter() {
       </Button>
 
       <Sheet onOpenChange={handleSheetOpenChange} open={sheetOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md" side="right">
+        <SheetContent className="w-full sm:max-w-md" side="right">
           <SheetHeader className="border-b border-border/70 pb-4">
             <div className="flex items-center justify-between gap-2 pr-6">
               <div className="flex items-center gap-2">
@@ -134,88 +146,117 @@ export function HeaderExportCenter() {
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
 
-          <div className="space-y-2.5 p-4">
-            {exportsQuery.isPending ? (
-              <div className="space-y-2">
-                <div className="h-20 animate-pulse rounded-lg bg-muted" />
-                <div className="h-20 animate-pulse rounded-lg bg-muted" />
-              </div>
-            ) : exportsQuery.isError ? (
-              <QueryErrorAlert
-                className="px-3 py-2.5 text-sm"
-                message={t("loadFailed")}
-                onRetry={() => void exportsQuery.refetch()}
-              />
-            ) : items.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                {t("empty", { count: DEFAULT_SYNC_EXPORT_MAX_ROWS })}
-              </div>
-            ) : (
-              items.map((job) => {
-                const view = resolveExportJobViewState(job, t, nowMs);
+          <ScrollArea className="min-h-0 flex-1" key={page}>
+            <div className="space-y-2.5 p-4">
+              {exportsQuery.isPending || correcting ? (
+                <div className="space-y-2">
+                  <div className="h-20 animate-pulse rounded-lg bg-muted" />
+                  <div className="h-20 animate-pulse rounded-lg bg-muted" />
+                </div>
+              ) : exportsQuery.isError ? (
+                <QueryErrorAlert
+                  className="px-3 py-2.5 text-sm"
+                  message={t("loadFailed")}
+                  onRetry={() => void exportsQuery.refetch()}
+                />
+              ) : items.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  {t("empty", { count: exportsQuery.data.syncExportMaxRows })}
+                </div>
+              ) : (
+                items.map((job) => {
+                  const view = resolveExportJobViewState(job, t, nowMs);
 
-                return (
-                  <div
-                    className="space-y-2 rounded-lg border border-border/70 p-3 text-xs"
-                    data-testid={`export-job-${job.id}`}
-                    key={job.id}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-0.5">
-                        <div
-                          className="truncate text-sm font-medium text-foreground"
-                          title={job.fileName}
-                        >
-                          {job.fileName}
+                  return (
+                    <div
+                      className="space-y-2 rounded-lg border border-border/70 p-3 text-xs"
+                      data-testid={`export-job-${job.id}`}
+                      key={job.id}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div
+                            className="truncate text-sm font-medium text-foreground"
+                            title={job.fileName}
+                          >
+                            {job.fileName}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {t("rowCount", { type: view.bizTypeLabel, count: job.totalRows })}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {t("rowCount", { type: view.bizTypeLabel, count: job.totalRows })}
+                        <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
+                      </div>
+
+                      {job.errorMessage ? (
+                        <div className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+                          {job.errorMessage}
                         </div>
-                      </div>
-                      <DictBadge variant={view.badge.variant}>{view.badge.label}</DictBadge>
-                    </div>
+                      ) : null}
 
-                    {job.errorMessage ? (
-                      <div className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
-                        {job.errorMessage}
-                      </div>
-                    ) : null}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted-foreground">
+                        <div className="space-y-0.5">
+                          <div>{t("createdAt", { date: formatDateTime(job.createdAt) })}</div>
+                          {job.expiresAt ? (
+                            <div>{t("expiresIn", { countdown: view.countdown })}</div>
+                          ) : null}
+                        </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-muted-foreground">
-                      <div className="space-y-0.5">
-                        <div>{t("createdAt", { date: formatDateTime(job.createdAt) })}</div>
-                        {job.expiresAt ? (
-                          <div>{t("expiresIn", { countdown: view.countdown })}</div>
+                        {view.downloadable ? (
+                          <Button
+                            disabled={controlledDownload.pending}
+                            onClick={() => {
+                              void handleDownload(job.id);
+                            }}
+                            size="xs"
+                            type="button"
+                            variant="outline"
+                          >
+                            <HugeiconsIcon
+                              aria-hidden
+                              className="mr-1 size-3.5"
+                              icon={Download04Icon}
+                              strokeWidth={2}
+                            />
+                            {controlledDownload.isDownloading(job.id)
+                              ? tTransfer("gettingDownloadLink")
+                              : tTransfer("controlledDownload")}
+                          </Button>
                         ) : null}
                       </div>
-
-                      {view.downloadable ? (
-                        <Button
-                          disabled={controlledDownload.pending}
-                          onClick={() => {
-                            void handleDownload(job.id);
-                          }}
-                          size="xs"
-                          type="button"
-                          variant="outline"
-                        >
-                          <HugeiconsIcon
-                            aria-hidden
-                            className="mr-1 size-3.5"
-                            icon={Download04Icon}
-                            strokeWidth={2}
-                          />
-                          {controlledDownload.isDownloading(job.id)
-                            ? tTransfer("gettingDownloadLink")
-                            : tTransfer("controlledDownload")}
-                        </Button>
-                      ) : null}
                     </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                  );
+                })
+              )}
+            </div>
+          </ScrollArea>
+          {totalPages > 1 && !correcting ? (
+            <SheetFooter className="flex-row items-center justify-between border-t p-4">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {t("pagination", { page, totalPages })}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  disabled={page === 1 || exportsQuery.isFetching}
+                  onClick={() => setPage(page - 1)}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  {t("previous")}
+                </Button>
+                <Button
+                  disabled={page === totalPages || exportsQuery.isFetching}
+                  onClick={() => setPage(page + 1)}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  {t("next")}
+                </Button>
+              </div>
+            </SheetFooter>
+          ) : null}
         </SheetContent>
       </Sheet>
     </>

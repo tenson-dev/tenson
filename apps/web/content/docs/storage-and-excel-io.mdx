@@ -27,16 +27,18 @@ status: new
 
 - **声明式列映射与多级表头**：通过 `ExcelColumnDef<TRow>` 声明列宽、对齐、分组多级表头、`dictCode` 字典翻译与脱敏回调（如 `maskPhoneCell`），并自动对 `=` / `+` / `-` / `@` / Tab / CR 开头（含前导空白或控制字符）的内容进行 Excel 公式注入中和。
 - **双向 Dictionary 翻译器**：导出按有效 **Locale** 生成字典标签、文件名、工作表名、表头与布尔文本，时间按有效 **Time Zone** 格式化。导入识别中英日三语表头、字典标签及原始编码。
-- **5,000 行智能分流（`GET /api/users/export`）**：
-  - 匹配行数 `<= 5,000`：后端按游标分批查询（`(createdAt, id)` / `(name, id)` Keyset Pagination）并经 `PassThrough` 直接流式响应 `200` `.xlsx` 文件；
-  - 匹配行数 `> 5,000` 时，先在 PostgreSQL 保存待处理的 **Export Job** 及请求偏好，再返回 `202 Accepted` 和任务信息。Worker 用固定的 **Export Job** ID 投递 BullMQ。
+- **`GET /api/users/export` 按同步导出上限分流，默认上限为 5,000 行。**
+  - 匹配行数不超过上限时，后端按游标分批查询（`(createdAt, id)` / `(name, id)` Keyset Pagination）并经 `PassThrough` 直接流式响应 `200` `.xlsx` 文件。
+  - 匹配行数超过上限时，先在 PostgreSQL 保存待处理的 **Export Job** 及请求偏好，再返回 `202 Accepted` 和任务信息。Worker 用固定的 **Export Job** ID 投递 BullMQ。
+
+导出记录按页展示。空列表提示中的同步导出上限由 `GET /api/exports` 返回，与 `SYNC_EXPORT_MAX_ROWS` 一致。
 
 ## 异步 Export Job、权限二次校验与实时中心
 
 - **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
 - **持久投递及重试**。**Export Job** 保存发起请求的 **Locale** 与 **Time Zone**。Worker 重启后可重新检查待投递任务，生成工作簿时按已保存的偏好格式化。BullMQ 重试耗尽后，Worker 将未结算的任务收敛为 `failed`，任务从活跃计数移除。
 - **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人用户状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
-- **文件发布与完成推送**。导出产物先登记为待发布文件，再流式上传至私有桶。文件发布与 **Export Job** 完成在同一个 PostgreSQL 事务内提交，随后通过 SSE 推送 `export.completed`。过期时间由 **System Setting** `sys.export.retentionDays` 决定。「我的导出记录」按发起 **User** 隔离，完成态产物经 `/api/exports/:id/download` 受控下载。
+- **文件发布与完成推送**。导出产物先登记为待发布文件，再流式上传至私有桶。文件发布与 **Export Job** 完成在同一个 PostgreSQL 事务内提交，随后通过 SSE 推送 `export.completed`。过期时间由 **System Setting** `sys.export.retentionDays` 决定。「我的导出记录」按发起 **User** 隔离，抽屉通过 `GET /api/exports/{id}/download-url` 获取已完成文件的短期下载地址。
 
 ## 流式 Excel 批量导入（Zip Bomb 防护与原子校验）
 

@@ -7,6 +7,9 @@ export default {
   loadFailed: "Could not load exports",
   empty:
     "No background exports yet. Exports with more than {count, number} rows run in the background and appear here.",
+  pagination: "Page {page, number} of {totalPages, number}",
+  previous: "Previous",
+  next: "Next",
   rowCount: "{type} · {count, plural, one {# row} other {# rows}}",
   createdAt: "Created {date}",
   expiresIn: "Expires: {countdown}",

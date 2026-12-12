@@ -38,6 +38,7 @@ export const listExportJobsResponseSchema = z
     items: z.array(exportJobItemSchema),
     total: z.number().int().nonnegative(),
     activeCount: z.number().int().nonnegative(),
+    syncExportMaxRows: z.number().int().positive(),
     page: z.number().int().positive(),
     pageSize: z.number().int().positive(),
   })

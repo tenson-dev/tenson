@@ -7356,6 +7356,7 @@ export interface components {
             items: components["schemas"]["ExportJobItem"][];
             total: number;
             activeCount: number;
+            syncExportMaxRows: number;
             page: number;
             pageSize: number;
         };

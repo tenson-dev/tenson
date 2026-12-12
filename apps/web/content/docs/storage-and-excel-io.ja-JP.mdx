@@ -19,13 +19,15 @@ AWS SDK v3 で非公開バケットに接続します。ローカルでは Compo
 
 `ExcelColumnDef<TRow>` で列幅、配置、複数段の見出し、`dictCode`、`maskPhoneCell` などを定義します。ExcelJS の `WorkbookWriter` は行ごとに出力し、空白や制御文字に続く数式の開始文字も無効化します。ファイル名、シート、見出し、辞書ラベル、真偽値は現在の言語、日時は現在のタイムゾーンを使います。
 
-`GET /api/users/export` は 5000 行まで `(createdAt, id)` または `(name, id)` のカーソルで読み、`PassThrough` で 200 を返します。超過時はジョブと設定を PostgreSQL に保存して 202 を返します。
+`GET /api/users/export` は同期処理の上限（既定は 5000 行）まで `(createdAt, id)` または `(name, id)` のカーソルで読み、`PassThrough` で 200 を返します。超過時はジョブと設定を PostgreSQL に保存して 202 を返します。
+
+エクスポート履歴はページごとに表示します。履歴が空の場合、`GET /api/exports` が返す `SYNC_EXPORT_MAX_ROWS` の上限を表示します。
 
 ## 非同期エクスポート
 
 `pnpm --filter api worker` に S3 と鍵を設定します。`export-jobs` は `/api/monitor/queues` で確認できます。ワーカーは再起動後に未投入分を再確認し、固定 ID を使い、再試行後も未完了なら `failed` にします。実行前に PostgreSQL からユーザーと認可スナップショットを再取得し、削除、無効化、`system:user:export` の取り消し時は処理を中止します。
 
-アップロード後、ファイル公開とジョブ完了を一括コミットし、SSE で `export.completed` を送信します。履歴は本人分だけを表示し、`/api/exports/:id/download` で取得します。
+アップロード後、ファイル公開とジョブ完了を一括コミットし、SSE で `export.completed` を送信します。履歴は本人分だけを表示し、`GET /api/exports/{id}/download-url` で有効期限付きのダウンロード先を取得します。
 
 ## 一括インポート
 

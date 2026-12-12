@@ -8,6 +8,9 @@ export default {
   loadFailed: "エクスポート履歴を読み込めませんでした",
   empty:
     "バックグラウンドでのエクスポート履歴はありません。{count, number} 行を超えるエクスポートはバックグラウンドで実行され、ここに表示されます。",
+  pagination: "全 {totalPages, number} ページ中 {page, number} ページ",
+  previous: "前へ",
+  next: "次へ",
   rowCount: "{type} · 全 {count, number} 行",
   createdAt: "作成日時 {date}",
   expiresIn: "有効期限：{countdown}",

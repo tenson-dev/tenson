@@ -433,6 +433,7 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         );
         expect(await (await admin.request("/api/exports")).json()).toMatchObject({
           activeCount: 0,
+          syncExportMaxRows: 1,
         });
       } finally {
         registry.mockRestore();

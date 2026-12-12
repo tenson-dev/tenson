@@ -19,13 +19,15 @@ AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S
 
 `ExcelColumnDef<TRow>` defines widths, alignment, grouped headers, `dictCode` and masking such as `maskPhoneCell`. ExcelJS `WorkbookWriter` streams rows and neutralizes formula prefixes, including those after whitespace and control characters. Filenames, sheets, headers, Dictionary labels and booleans use the effective Locale. Timestamps use the effective Time Zone.
 
-`GET /api/users/export` streams up to 5,000 rows through `PassThrough` with status 200, using `(createdAt, id)` or `(name, id)` cursors. Larger requests persist an Export Job and preferences in PostgreSQL and return 202.
+`GET /api/users/export` streams up to the configured limit (5,000 rows by default) through `PassThrough` with status 200, using `(createdAt, id)` or `(name, id)` cursors. Larger requests persist an Export Job and preferences in PostgreSQL and return 202.
+
+My exports supports paging. The empty view shows the limit returned by `GET /api/exports`, matching `SYNC_EXPORT_MAX_ROWS`.
 
 ## Export Jobs
 
 Configure S3 and the encryption key ring for `pnpm --filter api worker`. `export-jobs` is visible in `/api/monitor/queues`. The worker rechecks pending submissions after restart, uses stable job IDs and marks unresolved jobs `failed` after retries. Before execution it reloads the User and Authorization Snapshot from PostgreSQL. Deletion, disabling or loss of `system:user:export` stops the job.
 
-After upload, publication and job completion commit together. SSE sends `export.completed`. Each User sees their own history and downloads via `/api/exports/:id/download`.
+After upload, publication and job completion commit together. SSE sends `export.completed`. Each User sees their own history and can request a short-lived link from `GET /api/exports/{id}/download-url`.
 
 ## Atomic imports
 

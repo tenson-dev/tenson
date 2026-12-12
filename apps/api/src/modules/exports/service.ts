@@ -197,6 +197,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         items: rows.map(toExportJobItemDto),
         total: Number(totalResult[0]?.total ?? 0),
         activeCount: Number(activeResult[0]?.activeCount ?? 0),
+        syncExportMaxRows,
         page: input.page,
         pageSize: input.pageSize,
       };
