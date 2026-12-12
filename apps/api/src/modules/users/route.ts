@@ -29,6 +29,8 @@ import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import { createUserCreation } from "./creation";
 import { createUserImportService } from "./import";
 import {
+  batchUserStatusBodySchema,
+  batchUserStatusResponseSchema,
   createUserBodySchema,
   deleteUserResponseSchema,
   resetUserPasswordBodySchema,
@@ -125,6 +127,18 @@ const updateUserStatusRoute = createRoute({
   },
 });
 
+const batchUserStatusRoute = createRoute({
+  method: "post",
+  path: "/api/users/status",
+  tags: ["Users"],
+  summary: "Atomically enable or disable selected Users and revoke disabled Users' Sessions",
+  request: { body: requiredJsonBody(batchUserStatusBodySchema) },
+  responses: {
+    200: jsonResponse("Number of Users whose status changed", batchUserStatusResponseSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 const resetUserPasswordRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/reset-password",
@@ -187,6 +201,7 @@ export const usersRouteContracts = [
   createUserRoute,
   updateUserRoute,
   updateUserStatusRoute,
+  batchUserStatusRoute,
   resetUserPasswordRoute,
   impersonateUserRoute,
   deleteUserRoute,
@@ -429,22 +444,22 @@ export function createUsersRoute(runtime: ApiRuntime) {
     },
   );
 
-  router.openapi(
-    {
-      ...updateUserStatusRoute,
-      middleware: runtime.protect({
-        permission: PERMISSIONS.SYSTEM_USER_UPDATE,
-        audit: "system:user:status",
-      }),
-    },
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const body = c.req.valid("json");
-      const actor = requireAuthzContext(c);
-      const updated = await service.updateStatus({ id, ...body }, actor);
-      return c.json(updated, 200);
-    },
-  );
+  const statusMiddleware = runtime.protect({
+    permission: PERMISSIONS.SYSTEM_USER_UPDATE,
+    audit: "system:user:status",
+  });
+  router.openapi({ ...batchUserStatusRoute, middleware: statusMiddleware }, async (c) => {
+    const result = await service.batchUpdateStatus(c.req.valid("json"), requireAuthzContext(c));
+    return c.json(result, 200);
+  });
+
+  router.openapi({ ...updateUserStatusRoute, middleware: statusMiddleware }, async (c) => {
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const actor = requireAuthzContext(c);
+    const updated = await service.updateStatus({ id, ...body }, actor);
+    return c.json(updated, 200);
+  });
 
   router.openapi(
     {

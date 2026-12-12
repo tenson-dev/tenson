@@ -52,6 +52,8 @@ SSR 和客户端首帧都使用默认视图。挂载后按当前列定义校验�
 
 表头只切换本页可选行。翻页、调整每页条数或排序会保留勾选，变更搜索、部门等筛选条件会清空勾选。勾选只保存在当前表格的内存中，切换用户或模拟身份后清空。
 
+用户管理沿用 `system:user:update` 权限。混选时，按钮分别显示可启用和可停用的人数。确认后，`POST /api/users/status` 只接收本次操作的用户 ID 和目标状态。服务端逐人校验权限和数据范围，任一用户未通过校验时整批不写入。已达到目标状态的用户会跳过。停用会立即结束相关会话。成功后刷新列表并清空勾选，取消或失败时保留勾选。
+
 ### 4. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
 
 - **Slot 状态函数合并（`mergePartClassName`）**：针对 `@ui-sdk/react` 支持 `(state) => string` 回调的槽位组件（`Button`、`Input`、`Checkbox`、`Tabs`、`Popover` 等），统一通过 `mergePartClassName` 合并默认类名与外部类名，防止将函数传入 `cn()` 造成样式丢失；同时在 Tailwind v4 中严格使用 `has-data-disabled:*` 属性选择语法。

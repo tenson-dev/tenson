@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import { type Database, schema } from "@workspace/db";
-import { asc, eq, or, type SQL, sql } from "drizzle-orm";
+import { asc, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { parse, serialize } from "hono/utils/cookie";
 
@@ -96,8 +96,11 @@ export type RevocableSession = Pick<
   keyof typeof revocableSession
 >;
 
-export function sessionsRelatedTo(userId: string) {
-  return or(eq(schema.sysSessions.userId, userId), eq(schema.sysSessions.impersonatedBy, userId))!;
+export function sessionsRelatedTo(...userIds: string[]) {
+  return or(
+    inArray(schema.sysSessions.userId, userIds),
+    inArray(schema.sysSessions.impersonatedBy, userIds),
+  )!;
 }
 
 /** Locks parent Sessions before their Impersonation children, as restoration and FK cascades do. */

@@ -207,6 +207,16 @@ export default {
     impersonateDescription: "Start impersonating {name}?",
     enableDescription: "Enable {name} again?",
     disableDescription: "Disable {name} and end their active sessions now?",
+    selectRow: "Select user {name}",
+    batchEnable: "Enable selected ({count})",
+    batchDisable: "Disable selected ({count})",
+    batchEnableDescription:
+      "Of the {total} selected across pages, {count, plural, one {# disabled user will be enabled} other {# disabled users will be enabled}}.",
+    batchDisableDescription:
+      "Of the {total} selected across pages, {count, plural, one {# active user will be disabled} other {# active users will be disabled}}. Their active sessions will end immediately.",
+    batchEnabled: "{count, plural, one {# user enabled} other {# users enabled}}.",
+    batchDisabled:
+      "{count, plural, one {# user disabled} other {# users disabled}}. Their active sessions have ended.",
     statusFailed: "Could not update the user’s status.",
     statusDisabled: "{name} was disabled and all of their active sessions were ended.",
     statusEnabled: "User {name} enabled.",

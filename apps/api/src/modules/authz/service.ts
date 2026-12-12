@@ -2,6 +2,7 @@ import {
   buildDataScopeFilter,
   type Database,
   type DbSelectable,
+  filterDeptIdsInDataScope,
   schema,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
@@ -22,7 +23,7 @@ import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { type AuditDiffCapture, recordCommittedAuditDiff } from "../../middlewares/audit";
 import {
-  assertCanGovernTargetUser,
+  assertCanGovernTargetUsers,
   assertDataScopeWithinActorScope,
   assertPermissionsWithinActorScope,
   type TargetScopeAnchor,
@@ -147,6 +148,15 @@ export async function loadUserRecord(
   userId: string,
   options: { actor?: AuthzSnapshot; lock?: boolean } = {},
 ) {
+  const [user] = await loadUserRecords(db, [userId], options);
+  return user!;
+}
+
+async function loadUserRecords(
+  db: DbSelectable,
+  userIds: readonly string[],
+  options: { actor?: AuthzSnapshot; lock?: boolean },
+) {
   const scope = options.actor && buildDataScopeFilter(USER_DATA_SCOPE_COLS, options.actor);
   const query = db
     .select({
@@ -158,11 +168,14 @@ export async function loadUserRecord(
     })
     .from(users)
     .leftJoin(departments, eq(users.deptId, departments.id))
-    .where(eq(users.id, userId));
-  const [user] = options.lock ? await query.for("update", { of: users }) : await query;
-  if (!user) throw DomainError.notFound("errors.userNotFound");
-  if (!user.inScope) throw DomainError.forbidden("errors.userOutsideDataScope");
-  return user;
+    .where(inArray(users.id, userIds))
+    // 与 Impersonation 一样按 ID 顺序锁定 User，避免重叠批次按勾选顺序互相等待。
+    .orderBy(users.id);
+  const records = options.lock ? await query.for("update", { of: users }) : await query;
+  if (records.length !== userIds.length) throw DomainError.notFound("errors.userNotFound");
+  if (records.some((user) => !user.inScope))
+    throw DomainError.forbidden("errors.userOutsideDataScope");
+  return records;
 }
 
 export async function loadAssignedRoles(db: DbSelectable, userIds: readonly string[]) {
@@ -191,15 +204,27 @@ export async function loadUserAuthzSnapshot(
     .from(users)
     .leftJoin(departments, eq(users.deptId, departments.id))
     .where(eq(users.id, userId));
-  return buildUserAuthzSnapshot(db, userId, user, await loadAssignedRoles(db, [userId]));
+  const roles = await loadAssignedRoles(db, [userId]);
+  return buildUserAuthzSnapshot(userId, user, roles, await loadActiveRoleBindings(db, roles));
 }
 
-async function buildUserAuthzSnapshot(
-  db: DbSelectable,
+type AssignedRoles = Awaited<ReturnType<typeof loadAssignedRoles>>;
+
+function loadActiveRoleBindings(db: DbSelectable, roles: AssignedRoles) {
+  return loadRoleBindingsByRoleId(
+    db,
+    roles
+      .filter((role) => role.status === "active" && role.code !== SUPER_ADMIN_ROLE_CODE)
+      .map((role) => role.id),
+  );
+}
+
+function buildUserAuthzSnapshot(
   userId: string,
   department: Pick<AuthzSnapshot, "deptId" | "deptPath" | "deptName"> | undefined,
-  roles: Awaited<ReturnType<typeof loadAssignedRoles>>,
-): Promise<AuthzSnapshot> {
+  roles: AssignedRoles,
+  bindingsByRole: ReadonlyMap<number, RoleBindingsDetail>,
+): AuthzSnapshot {
   const { deptId = null, deptPath = null, deptName = null } = department ?? {};
   const activeRoles = roles.filter((role) => role.status === "active");
   const roleIds = activeRoles.map((role) => role.id);
@@ -241,7 +266,6 @@ async function buildUserAuthzSnapshot(
     };
   }
 
-  const bindingsByRole = await loadRoleBindingsByRoleId(db, roleIds);
   const permissionSet = new Set<PermissionCode>();
   const validCodeSet = new Set<string>(ALL_PERMISSION_CODES);
 
@@ -341,11 +365,33 @@ export async function verifyTargetUserGovernable(
   actor: AuthzSnapshot,
   options: { isImpersonation?: boolean; lock?: boolean } = {},
 ) {
-  const user = await loadUserRecord(db, targetUserId, { actor, lock: options.lock });
-  const roles = await loadAssignedRoles(db, [user.id]);
-  const snapshot = await buildUserAuthzSnapshot(db, user.id, user, roles);
-  await assertCanGovernTargetUser(db, actor, snapshot, options);
-  return { ...user, snapshot, roles };
+  const [target] = await verifyTargetUsersGovernable(db, [targetUserId], actor, options);
+  return target!;
+}
+
+export async function verifyTargetUsersGovernable(
+  db: DbSelectable,
+  targetUserIds: readonly string[],
+  actor: AuthzSnapshot,
+  options: { isImpersonation?: boolean; lock?: boolean },
+) {
+  const ids = [...new Set(targetUserIds)];
+  const records = await loadUserRecords(db, ids, { actor, lock: options.lock });
+  const assigned = await loadAssignedRoles(db, ids);
+  const rolesByUser = Map.groupBy(assigned, (role) => role.userId);
+  const bindings = await loadActiveRoleBindings(db, assigned);
+  const targets = records.map((user) => {
+    const roles = rolesByUser.get(user.id) ?? [];
+    const snapshot = buildUserAuthzSnapshot(user.id, user, roles, bindings);
+    return { ...user, roles, snapshot };
+  });
+  await assertCanGovernTargetUsers(
+    db,
+    actor,
+    targets.map(({ snapshot }) => snapshot),
+    options,
+  );
+  return targets;
 }
 
 /**
@@ -366,7 +412,7 @@ export async function assertCanGovernImpersonators(
   await Promise.all(
     uniqueIds.map(async (operatorId) => {
       const operatorSnapshot = await loadUserAuthzSnapshot(db, operatorId);
-      await assertCanGovernTargetUser(db, actor, operatorSnapshot);
+      await assertCanGovernTargetUsers(db, actor, [operatorSnapshot]);
     }),
   );
 }
@@ -407,7 +453,13 @@ export async function assertRoleGovernableByActor(
     const departments =
       scope.dataScope === DATA_SCOPES.CUSTOM ? (scope.bindings?.customDeptIds ?? []) : [];
     assertPermissionsWithinActorScope(actor, permissions);
-    await assertDataScopeWithinActorScope(db, actor, scope.dataScope, departments, options.anchor);
+    const deptId = options.anchor?.targetDeptId;
+    const allowed = await filterDeptIdsInDataScope(
+      db,
+      actor,
+      deptId == null ? departments : [...departments, deptId],
+    );
+    assertDataScopeWithinActorScope(allowed, actor, scope.dataScope, departments, options.anchor);
   }
 }
 

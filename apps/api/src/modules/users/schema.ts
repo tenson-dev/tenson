@@ -144,6 +144,19 @@ export const updateUserStatusBodySchema = z
   })
   .openapi("UpdateUserStatusBody");
 
+export const batchUserStatusBodySchema = z
+  .object({
+    userIds: z.array(userIdParamSchema.shape.id).min(1),
+    banned: z.boolean(),
+  })
+  .openapi("BatchUserStatusBody");
+
+export const batchUserStatusResponseSchema = z
+  .object({ updatedCount: z.number().int().nonnegative() })
+  .openapi("BatchUserStatusResponse");
+
+export type BatchUserStatusInput = z.infer<typeof batchUserStatusBodySchema>;
+
 export const resetUserPasswordBodySchema = z
   .object({
     newPassword: newPasswordInputSchema,

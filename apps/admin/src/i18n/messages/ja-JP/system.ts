@@ -204,6 +204,15 @@ export default {
     impersonateDescription: "「{name}」として代理ログインを開始しますか？",
     enableDescription: "ユーザー「{name}」を再度有効にしますか？",
     disableDescription: "ユーザー「{name}」を無効にし、有効なセッションをすぐに終了しますか？",
+    selectRow: "ユーザー「{name}」を選択",
+    batchEnable: "一括有効化（{count} 人）",
+    batchDisable: "一括無効化（{count} 人）",
+    batchEnableDescription:
+      "全ページで選択した {total} 人のうち、無効な {count} 人を有効にします。",
+    batchDisableDescription:
+      "全ページで選択した {total} 人のうち、有効な {count} 人を無効にし、アクティブなセッションをすぐに終了します。",
+    batchEnabled: "{count} 人のユーザーを有効にしました。",
+    batchDisabled: "{count} 人のユーザーを無効にし、アクティブなセッションを終了しました。",
     statusFailed: "ユーザーの状態を更新できませんでした。",
     statusDisabled: "ユーザー「{name}」を無効にし、すべての有効なセッションを終了しました。",
     statusEnabled: "ユーザー「{name}」を有効にしました。",

@@ -1,9 +1,4 @@
-import {
-  type DbSelectable,
-  filterDeptIdsInDataScope,
-  isDeptInDataScope,
-  isSubtreeInDataScope,
-} from "@workspace/db";
+import { type DbSelectable, filterDeptIdsInDataScope, isSubtreeInDataScope } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
@@ -59,13 +54,13 @@ export function assertPermissionsWithinActorScope(
  * operator holding `DEPT_AND_CHILD` at a leaf + `CUSTOM([Root])` cannot escalate by assigning
  * a `DEPT_AND_CHILD` Role to a User placed in `Root`.
  */
-export async function assertDataScopeWithinActorScope(
-  db: DbSelectable,
+export function assertDataScopeWithinActorScope(
+  allowedDeptIds: ReadonlySet<number>,
   actor: AuthzSnapshot,
   targetScope: DataScope,
   targetCustomDeptIds: readonly number[] = [],
   anchor?: TargetScopeAnchor,
-): Promise<void> {
+): void {
   if (actor.isSuperAdmin) {
     return;
   }
@@ -91,10 +86,7 @@ export async function assertDataScopeWithinActorScope(
       return;
     case DATA_SCOPES.DEPT:
       if (anchor?.targetDeptId !== undefined) {
-        if (
-          anchor.targetDeptId === null ||
-          !(await isDeptInDataScope(db, actor, anchor.targetDeptId))
-        ) {
+        if (anchor.targetDeptId === null || !allowedDeptIds.has(anchor.targetDeptId)) {
           throw DomainError.forbidden("errors.scopeOutsideDepartment");
         }
         return;
@@ -104,8 +96,7 @@ export async function assertDataScopeWithinActorScope(
       }
       return;
     case DATA_SCOPES.CUSTOM: {
-      const allowed = await filterDeptIdsInDataScope(db, actor, targetCustomDeptIds);
-      const outOfScopeDeptId = targetCustomDeptIds.find((id) => !allowed.has(id));
+      const outOfScopeDeptId = targetCustomDeptIds.find((id) => !allowedDeptIds.has(id));
       if (outOfScopeDeptId !== undefined) {
         throw DomainError.forbidden("errors.scopeCustomDepartment", {
           departmentId: outOfScopeDeptId,
@@ -121,7 +112,7 @@ export async function assertDataScopeWithinActorScope(
         const hasDeptAuthority =
           anchor.targetDeptId !== undefined &&
           anchor.targetDeptId !== null &&
-          (await isDeptInDataScope(db, actor, anchor.targetDeptId));
+          allowedDeptIds.has(anchor.targetDeptId);
         if (!hasDeptAuthority) {
           throw DomainError.forbidden("errors.scopeOtherUser");
         }
@@ -135,25 +126,31 @@ export async function assertDataScopeWithinActorScope(
  * `resetPassword`, `impersonate`, `remove`): ensures `actor` cannot govern a target User
  * holding Super Admin status, broader Permissions, or broader effective Data Scope than `actor`.
  */
-export async function assertCanGovernTargetUser(
+export async function assertCanGovernTargetUsers(
   db: DbSelectable,
   actor: AuthzSnapshot,
-  target: AuthzSnapshot,
+  targets: readonly AuthzSnapshot[],
   options: { isImpersonation?: boolean } = {},
 ): Promise<void> {
-  assertCanMutateTargetUser(actor, target.isSuperAdmin, options);
-
-  if (actor.isSuperAdmin) {
-    return;
+  const deptIds = new Set<number>();
+  for (const target of targets) {
+    assertCanMutateTargetUser(actor, target.isSuperAdmin, options);
+    assertPermissionsWithinActorScope(actor, target.permissions);
+    if (target.deptId !== null) deptIds.add(target.deptId);
+    for (const rule of target.dataScopes) {
+      for (const id of rule.customDeptIds) deptIds.add(id);
+    }
   }
 
-  assertPermissionsWithinActorScope(actor, target.permissions);
-
-  for (const rule of target.dataScopes) {
-    await assertDataScopeWithinActorScope(db, actor, rule.dataScope, rule.customDeptIds, {
-      targetDeptId: target.deptId,
-      targetDeptPath: target.deptPath,
-      targetUserId: target.userId,
-    });
+  // 只合并 Department 查询。每个 User 的 Data Scope 仍以自身的组织位置和身份为准。
+  const allowed = await filterDeptIdsInDataScope(db, actor, [...deptIds]);
+  for (const target of targets) {
+    for (const rule of target.dataScopes) {
+      assertDataScopeWithinActorScope(allowed, actor, rule.dataScope, rule.customDeptIds, {
+        targetDeptId: target.deptId,
+        targetDeptPath: target.deptPath,
+        targetUserId: target.userId,
+      });
+    }
   }
 }

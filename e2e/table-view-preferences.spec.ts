@@ -126,11 +126,11 @@ test.describe("表格视图偏好", () => {
     await page.goto(usersPath + "?" + search);
     const originalUrl = page.url();
     const table = mainTable(page);
-    const headers = table.locator("thead th");
+    const headers = table.locator("thead th").filter({ hasNot: page.getByRole("checkbox") });
     const userRow = table.locator("tbody tr").filter({
       has: page.getByText(namespace.userAUsername, { exact: true }),
     });
-    const cells = userRow.getByRole("cell");
+    const cells = userRow.getByRole("cell").filter({ hasNot: page.getByRole("checkbox") });
     await expect(userRow).toBeVisible();
     await expect(headers).toHaveText(defaultHeaders);
     const handle = page.getByRole("button", { name: "调整「用户名」列宽", exact: true });
@@ -191,6 +191,8 @@ test.describe("表格视图偏好", () => {
     await expect.poll(() => readStoredViews(page)).not.toEqual(beforeResize);
 
     async function expectCustomizedView() {
+      await expect(table.locator("thead th").first().getByRole("checkbox")).toBeVisible();
+      await expect(userRow.getByRole("cell").first().getByRole("checkbox")).toBeVisible();
       await expect(table).toHaveAttribute("data-density", "comfortable");
       await expect(headers).toHaveText(customizedHeaders);
       await expect(cells).toHaveCount(customizedHeaders.length);
@@ -280,6 +282,8 @@ test.describe("表格视图偏好", () => {
     await signIn(page, targetCredentials);
     await page.goto(usersPath);
     await expect(table).toHaveAttribute("data-density", "default");
+    await expect(table.getByText(namespace.userBUsername, { exact: true })).toBeVisible();
+    await expect(table.getByRole("checkbox")).toHaveCount(0);
     await densityOption(await openViewOptions(page), "紧凑").click();
     await expect(table).toHaveAttribute("data-density", "compact");
 
@@ -325,7 +329,7 @@ test.describe("表格视图偏好", () => {
     const search = new URLSearchParams({ keyword: E2E_CONFIG.adminUsername });
     await page.goto(usersPath + "?" + search);
     const table = mainTable(page);
-    const headers = table.locator("thead th");
+    const headers = table.locator("thead th").filter({ hasNot: page.getByRole("checkbox") });
     await densityOption(await openViewOptions(page), "宽松").click();
     await expect.poll(async () => Object.keys(await readStoredViews(page))).toHaveLength(1);
     const [key] = Object.keys(await readStoredViews(page));
@@ -369,6 +373,7 @@ test.describe("表格视图偏好", () => {
     }
     await expect(options.getByRole("checkbox", { name: "姓名", exact: true })).toBeDisabled();
     await expect(headers).toHaveText(["姓名", "操作"]);
+    await expect(table.locator("thead th").first().getByRole("checkbox")).toBeVisible();
     expect(errors).toEqual([]);
   });
 

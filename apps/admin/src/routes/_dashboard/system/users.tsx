@@ -27,6 +27,7 @@ import {
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { UserBatchStatusActions } from "../../../components/system/user-batch-status-actions";
 import { UserImportDialog } from "../../../components/system/user-import-dialog";
 import {
   type AssignableRole,
@@ -109,6 +110,9 @@ const UserList = memo(function UserList({
   const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
   const canImpersonate = useHasPermission(PERMISSIONS.SYSTEM_USER_IMPERSONATE);
   const canDeleteUser = useHasPermission(PERMISSIONS.SYSTEM_USER_DELETE);
+  const canMutate = (user: UserItem) => !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
+  const canChangeStatus = (user: UserItem) =>
+    canUpdateUser && canMutate(user) && authz?.userId !== user.id;
   const { search, query, tableState, updateSearch } = controls;
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: { query },
@@ -227,15 +231,13 @@ const UserList = memo(function UserList({
       maxInline: 1,
       emptyContent: (row) => {
         const user = row.original;
-        const canMutate = !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
-        return !canMutate ? (
+        return !canMutate(user) ? (
           <span className="text-xs text-muted-foreground">{tSystem("common.protected")}</span>
         ) : null;
       },
       actions: (row) => {
         const user = row.original;
-        const canMutate = !user.isSuperAdmin || Boolean(authz?.isSuperAdmin);
-        if (!canMutate) {
+        if (!canMutate(user)) {
           return [];
         }
         const isSelf = authz?.userId === user.id;
@@ -249,7 +251,7 @@ const UserList = memo(function UserList({
           {
             id: "toggle-status",
             label: user.banned ? tSystem("common.enableAction") : tSystem("common.disableAction"),
-            hidden: !canUpdateUser || isSelf,
+            hidden: !canChangeStatus(user),
             destructive: !user.banned,
             onSelect: (targetRow) => onConfirm({ kind: "status", user: targetRow.original }),
           },
@@ -311,6 +313,16 @@ const UserList = memo(function UserList({
         onRetry={() => void usersQuery.refetch()}
         searchAriaLabel={tSystem("users.search")}
         searchPlaceholder={tSystem("users.searchPlaceholder")}
+        selection={
+          canUpdateUser
+            ? {
+                canSelect: canChangeStatus,
+                selectRowLabel: (user) =>
+                  tSystem("users.selectRow", { name: user.username ?? user.name }),
+                actions: (selection) => <UserBatchStatusActions {...selection} />,
+              }
+            : undefined
+        }
         tableState={tableState}
         total={usersQuery.data?.total}
       />

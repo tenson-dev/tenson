@@ -24,6 +24,7 @@ import {
   loadUserRecord,
   type TargetScopeAnchor,
   verifyTargetUserGovernable,
+  verifyTargetUsersGovernable,
 } from "../authz/service";
 import { validatePasswordForWrite } from "../sessions/password-policy";
 import type { SessionGovernanceService } from "../sessions/service";
@@ -35,7 +36,7 @@ import {
   type UserCreationInput,
 } from "./creation";
 import { createUserQueryRepo, type ListUsersInput, type UserFilterInput } from "./query";
-import type { UserItemDto } from "./schema";
+import type { BatchUserStatusInput, UserItemDto } from "./schema";
 
 export type { ListUsersInput, UserFilterInput };
 
@@ -139,6 +140,72 @@ export function createUserService(
 
   function createdUserDto({ row, department, roles }: CreatedUser): UserItemDto {
     return toUserDto({ ...row, deptName: department.name }, roles);
+  }
+
+  async function changeStatus(
+    input: UpdateUserStatusInput | BatchUserStatusInput,
+    actor: AuthzSnapshot,
+  ) {
+    const batch = "userIds" in input;
+    const ids = batch ? input.userIds : [input.id];
+    if (input.banned && ids.includes(actor.userId)) {
+      throw DomainError.badRequest("errors.disableSelf");
+    }
+
+    const banReason = !batch && input.banned ? input.banReason || null : null;
+    const result = await authzService.withTransaction(
+      async (tx, invalidate) => {
+        const verified = await verifyTargetUsersGovernable(tx, ids, actor, { lock: true });
+        // 跨页勾选后状态可能已变。批量操作只改变状态不同的 User，保留已有停用原因。
+        const targets = batch ? verified.filter((user) => user.banned !== input.banned) : verified;
+        const changedIds = targets.map(({ id }) => id);
+        if (!changedIds.length) return { before: [], after: [], revoked: [], updatedCount: 0 };
+        const users = schema.sysUsers;
+        const saved = await tx
+          .update(users)
+          .set({ banned: input.banned, banReason, updatedAt: new Date() })
+          .where(withDataScope(USER_DATA_SCOPE_COLS, actor, inArray(users.id, changedIds)))
+          .returning({
+            id: users.id,
+            banned: users.banned,
+            banReason: users.banReason,
+            updatedAt: users.updatedAt,
+          });
+        if (saved.length !== targets.length)
+          throw DomainError.forbidden("errors.userOutsideDataScope");
+        const revoked = input.banned
+          ? await sessionGovernance.revokeSessionsForUsers(tx, changedIds)
+          : [];
+        invalidate.users(changedIds);
+        if (batch) {
+          // 批量审计按 ID 对齐前后状态，不展开手机号等无关的个人资料。
+          const byId = new Map(
+            saved.map(({ id, banned, banReason }) => [id, { id, banned, banReason }]),
+          );
+          return {
+            before: targets.map(({ id, banned, banReason }) => ({ id, banned, banReason })),
+            after: changedIds.map((id) => byId.get(id)!),
+            revoked,
+            updatedCount: saved.length,
+          };
+        }
+        const target = targets[0]!;
+        const updated = toUserDto({ ...target, ...saved[0]! }, target.roles);
+        return { before: toUserDto(target, target.roles), after: updated, revoked, updated };
+      },
+      { audit: ({ before, after }) => ({ before, after }) },
+    );
+
+    await sessionGovernance.publishSessionRevocations(result.revoked, {
+      reason: SESSION_REVOKE_REASONS.USER_BANNED,
+      copy: banReason
+        ? {
+            messageKey: "sessionRevocation.bannedWithReason",
+            messageParams: { reason: banReason },
+          }
+        : { messageKey: "sessionRevocation.banned" },
+    });
+    return result;
   }
 
   return {
@@ -271,42 +338,13 @@ export function createUserService(
     },
 
     async updateStatus(input: UpdateUserStatusInput, actor: AuthzSnapshot): Promise<UserItemDto> {
-      if (input.id === actor.userId && input.banned) {
-        throw DomainError.badRequest("errors.disableSelf");
-      }
+      const { updated } = await changeStatus(input, actor);
+      return updated!;
+    },
 
-      const { updated, revoked } = await authzService.withTransaction(
-        async (tx, invalidate) => {
-          const target = await verifyTargetUserGovernable(tx, input.id, actor, { lock: true });
-          const banReason = input.banned ? input.banReason || null : null;
-          const [saved] = await tx
-            .update(schema.sysUsers)
-            .set({ banned: input.banned, banReason, updatedAt: new Date() })
-            .where(withDataScope(USER_DATA_SCOPE_COLS, actor, eq(schema.sysUsers.id, target.id)))
-            .returning();
-          if (!saved) throw DomainError.forbidden("errors.userOutsideDataScope");
-          const revoked = input.banned
-            ? await sessionGovernance.revokeSessionsForUser(tx, target.id)
-            : [];
-          const updated = toUserDto({ ...target, ...saved }, target.roles);
-          invalidate.user(target.id);
-          return { before: toUserDto(target, target.roles), updated, revoked };
-        },
-        {
-          audit: ({ before, updated }) => ({ before, after: updated }),
-        },
-      );
-
-      await sessionGovernance.publishSessionRevocations(revoked, {
-        reason: SESSION_REVOKE_REASONS.USER_BANNED,
-        copy: input.banReason
-          ? {
-              messageKey: "sessionRevocation.bannedWithReason",
-              messageParams: { reason: input.banReason },
-            }
-          : { messageKey: "sessionRevocation.banned" },
-      });
-      return updated;
+    async batchUpdateStatus(input: BatchUserStatusInput, actor: AuthzSnapshot) {
+      const { updatedCount } = await changeStatus(input, actor);
+      return { updatedCount: updatedCount! };
     },
 
     async resetPassword(
@@ -353,7 +391,7 @@ export function createUserService(
           const governableTarget = await verifyTargetUserGovernable(tx, input.targetId, actor, {
             lock: true,
           });
-          const revoked = await sessionGovernance.revokeSessionsForUser(tx, governableTarget.id);
+          const revoked = await sessionGovernance.revokeSessionsForUsers(tx, [governableTarget.id]);
           const [deleted] = await tx
             .delete(schema.sysUsers)
             .where(

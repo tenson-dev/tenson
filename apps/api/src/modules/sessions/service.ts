@@ -284,8 +284,8 @@ export function createSessionGovernanceService(options: {
       });
     },
 
-    revokeSessionsForUser(tx: DatabaseTransaction, userId: string) {
-      return deleteSessions(tx, sessionsRelatedTo(userId));
+    revokeSessionsForUsers(tx: DatabaseTransaction, userIds: readonly string[]) {
+      return deleteSessions(tx, sessionsRelatedTo(...userIds));
     },
 
     async revokeActiveSessionById(input: RevokeActiveSessionByIdInput) {

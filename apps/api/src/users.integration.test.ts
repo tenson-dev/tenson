@@ -211,6 +211,14 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
 
     // Cross-department horizontal escalation blocked on read, edit, ban, reset-password, and create-in-west
     expect((await eastMgrSession.request(`/api/users/${westUser.id}`)).status).toBe(403);
+    const outside = await eastMgrSession.json("/api/users/status", "POST", {
+      userIds: [eastDev.id, westUser.id],
+      banned: true,
+    });
+    expect(outside.status).toBe(403);
+    expect(await (await admin.request(`/api/users/${eastDev.id}`)).json()).toMatchObject({
+      banned: false,
+    });
     expect(
       (await eastMgrSession.json(`/api/users/${westUser.id}`, "PATCH", { name: "越权改名" }))
         .status,
@@ -426,6 +434,20 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
     const globalAdminSession = await harness.signIn("globaladmin", "Password123!");
     const eastOpsSession = await harness.signIn("eastops", "Password123!");
 
+    for (const [actor, protectedId] of [
+      [eastOpsSession, globalAdmin.id],
+      [globalAdminSession, superAdminUserId],
+    ] as const) {
+      const rejected = await actor.json("/api/users/status", "POST", {
+        userIds: [eastVictim.id, protectedId],
+        banned: true,
+      });
+      expect(rejected.status).toBe(403);
+      expect(await (await admin.request(`/api/users/${eastVictim.id}`)).json()).toMatchObject({
+        banned: false,
+      });
+    }
+
     // 1. Co-located target-authority protection (Blocker #1):
     //    eastOps (DEPT scope) shares eastDeptId with globalAdmin (ALL scope) -> ALL mutations MUST 403!
     expect(
@@ -585,5 +607,77 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
 
     // Deleted user's active session is immediately rejected (401)
     expect((await victimSession.request("/api/me")).status).toBe(401);
+  });
+
+  it("checks every selected User before changing status, revokes Sessions and audits only changed IDs", async () => {
+    const create = async (username: string) => {
+      const response = await admin.json("/api/users", "POST", {
+        username,
+        name: username,
+        email: `${username}@example.com`,
+        deptId: westDeptId,
+        password: "Password123!",
+        roleIds: [],
+      });
+      expect(response.status).toBe(201);
+      return ((await response.json()) as { id: string }).id;
+    };
+    const first = await create("batch_first");
+    const second = await create("batch_second");
+    const unchanged = await create("batch_unchanged");
+    const firstSession = await harness.signIn("batch_first", "Password123!");
+    const secondSession = await harness.signIn("batch_second", "Password123!");
+    const path = "/api/users/status";
+    const disable = (userIds: string[], actor = admin) =>
+      actor.json(path, "POST", { userIds, banned: true });
+    expect((await disable([])).status).toBe(400);
+    expect((await disable([second], firstSession)).status).toBe(403);
+    expect((await disable([first, superAdminUserId])).status).toBe(400);
+    expect((await disable([second, "nonexistent-user"])).status).toBe(404);
+    for (const session of [firstSession, secondSession]) {
+      expect((await session.request("/api/me")).status).toBe(200);
+    }
+    expect(
+      (
+        await admin.json(`/api/users/${unchanged}/status`, "POST", {
+          banned: true,
+          banReason: "保留原有原因",
+        })
+      ).status,
+    ).toBe(200);
+
+    const result = await disable([first, unchanged, second, first]);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ updatedCount: 2 });
+    for (const session of [firstSession, secondSession]) {
+      expect((await session.request("/api/me")).status).toBe(401);
+    }
+    expect(await (await admin.request(`/api/users/${unchanged}`)).json()).toMatchObject({
+      banned: true,
+      banReason: "保留原有原因",
+    });
+    const { rows } = await harness.pool.query(
+      `SELECT user_id, payload FROM sys_audit_logs
+       WHERE path = $1 AND status_code = 200 AND action = 'system:user:status'`,
+      [path],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].user_id).toBe(superAdminUserId);
+    for (const phase of ["before", "after"]) {
+      expect(rows[0].payload[phase]).toHaveLength(2);
+      for (const id of [first, second]) {
+        expect(rows[0].payload[phase]).toContainEqual(
+          expect.objectContaining({ id, banned: phase === "after" }),
+        );
+      }
+    }
+    expect(await (await disable([first, second])).json()).toEqual({ updatedCount: 0 });
+    const enabled = await admin.json(path, "POST", { userIds: [first, second], banned: false });
+    expect(await enabled.json()).toEqual({ updatedCount: 2 });
+    for (const id of [first, second]) {
+      expect(await (await admin.request(`/api/users/${id}`)).json()).toMatchObject({
+        banned: false,
+      });
+    }
   });
 });
