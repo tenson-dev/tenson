@@ -74,7 +74,13 @@ async function renderFiles(
     locale = "zh-CN",
     timezone = "Asia/Shanghai",
     search = "",
-  }: { locale?: Locale; timezone?: string; search?: string } = {},
+    dataScopes = [],
+  }: {
+    locale?: Locale;
+    timezone?: string;
+    search?: string;
+    dataScopes?: AuthzMe["dataScopes"];
+  } = {},
 ) {
   const authz: AuthzMe = {
     userId: "reader",
@@ -83,7 +89,7 @@ async function renderFiles(
     deptPath: "1",
     roleCodes: [],
     permissions,
-    dataScopes: [],
+    dataScopes,
     isSuperAdmin: false,
   };
   const messages = await loadAdminMessages(locale);
@@ -99,21 +105,23 @@ async function renderFiles(
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   await router.load();
-  await act(async () =>
-    mount.render(
-      <QueryClientProvider client={client}>
-        <AuthzProvider initialAuthz={authz}>
-          <UiLocaleProvider locale={locale}>
-            <IntlProvider locale={locale} messages={messages} timeZone={timezone}>
-              <RouterProvider router={router} />
-              <Toaster />
-            </IntlProvider>
-          </UiLocaleProvider>
-        </AuthzProvider>
-      </QueryClientProvider>,
-    ),
-  );
-  return router;
+  const show = (snapshot: AuthzMe) =>
+    act(async () =>
+      mount.render(
+        <QueryClientProvider client={client}>
+          <AuthzProvider initialAuthz={snapshot}>
+            <UiLocaleProvider locale={locale}>
+              <IntlProvider locale={locale} messages={messages} timeZone={timezone}>
+                <RouterProvider router={router} />
+                <Toaster />
+              </IntlProvider>
+            </UiLocaleProvider>
+          </AuthzProvider>
+        </QueryClientProvider>,
+      ),
+    );
+  await show(authz);
+  return { router, refresh: (snapshot: Partial<AuthzMe>) => show({ ...authz, ...snapshot }) };
 }
 
 it("redirects a User without list permission to /403 before requesting any files", async () => {
@@ -347,6 +355,28 @@ it("shows access denied when the server has already revoked a previously granted
   await waitForView(() => expect(host.textContent).toBe("403"));
 });
 
+it("hides cached files and totals until the same search has been authorized again", async () => {
+  const next = Promise.withResolvers<Response>();
+  fetchRequest.mockResolvedValueOnce(list()).mockReturnValueOnce(next.promise);
+  const { router } = await renderFiles(
+    [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    { search: "?keyword=HT" },
+  );
+  await waitForView(() => expect(host.textContent).toContain("HT-2026-0186"));
+  expect(host.textContent).toContain("共 1 条");
+  await act(async () => {
+    await router.navigate({ to: "/examples/attachments" });
+  });
+  await act(async () => {
+    await router.navigate({ to: "/system/files", search: { keyword: "HT" } });
+  });
+  expect(host.textContent).not.toContain("HT-2026-0186");
+  expect(host.textContent).not.toContain(example.originalName);
+  expect(host.textContent).not.toContain("共 1 条");
+  next.resolve(list([]));
+  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
+});
+
 it("reports a failed query separately from an empty result after retrying", async () => {
   fetchRequest
     .mockImplementationOnce(async () =>
@@ -404,7 +434,7 @@ it("refreshes the file list when returning immediately after deleting the last l
       ],
     });
   });
-  const router = await renderFiles([
+  const { router } = await renderFiles([
     PERMISSIONS.SYSTEM_FILE_LIST,
     PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
     PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE,
@@ -448,6 +478,31 @@ const details: ApiComponents["schemas"]["FileDetail"] = {
 function dialog() {
   return document.querySelector('[role="dialog"]');
 }
+
+it("reauthorizes both the visible list and open Sheet when only Data Scope changes", async () => {
+  const permissions = [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ];
+  const role = { roleId: 1, roleCode: "reader", customDeptIds: [] };
+  let narrowed = false;
+  fetchRequest.mockImplementation(async (input) => {
+    const path = new URL((input as Request).url).pathname;
+    if (path === "/api/files") return list(narrowed ? [] : [example]);
+    return narrowed
+      ? Response.json({ code: "NOT_FOUND", message: "找不到文件" }, { status: 404 })
+      : Response.json(details);
+  });
+  const { refresh } = await renderFiles(permissions, {
+    dataScopes: [{ ...role, dataScope: "ALL" }],
+  });
+  await waitForView(() => expect(host.textContent).toContain("HT-2026-0186"));
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
+  narrowed = true;
+  await refresh({ dataScopes: [{ ...role, dataScope: "SELF" }] });
+  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
+  await waitForView(() => expect(dialog()?.textContent).toContain("找不到文件"));
+  expect(document.body.textContent).not.toContain("HT-2026-0186");
+  expect(document.body.textContent).not.toContain(example.originalName);
+});
 
 it("opens the selected file in a Sheet with the file Department and the User’s local upload time", async () => {
   const paths: string[] = [];
@@ -533,7 +588,7 @@ it("returns focus to Details after closing and reads the next file without chang
       path === "/api/files/7" ? details : { ...details, id: 8, originalName: next.originalName },
     );
   });
-  const router = await renderFiles(
+  const { router } = await renderFiles(
     [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
     {
       search: "?keyword=HT&fileType=.xlsx&associationStatus=linked&sortOrder=asc",

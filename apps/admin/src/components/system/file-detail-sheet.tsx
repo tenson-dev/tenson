@@ -7,7 +7,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { extractFileExtension } from "@workspace/shared";
+import { extractFileExtension, PERMISSIONS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Badge } from "@workspace/ui/components/badge";
@@ -24,8 +24,10 @@ import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { formatApiErrorMessage } from "../../lib/api-error";
+import { useAttachmentQueryOptions } from "../../lib/attachment-query";
 import { useAdminDateTime } from "../../lib/date";
 import { useAdminFormat } from "../../lib/format";
+import { Can } from "../can";
 import { QueryErrorAlert } from "../query-error-alert";
 
 type FileDetail = ApiComponents["schemas"]["FileDetail"];
@@ -52,7 +54,7 @@ export function FileAssociationBadge({
 }
 
 interface FileDownloadProps {
-  onDownload?: (id: number) => Promise<boolean>;
+  onDownload: (id: number) => Promise<boolean>;
   downloadPending: boolean;
 }
 
@@ -97,8 +99,7 @@ function FileDetailBody({
     "get",
     "/api/files/{id}",
     { params: { path: { id: fileId } } },
-    // 每次打开都重新校验可见关联，权限变化后不能短暂展示上次的记录。
-    { gcTime: 0, staleTime: 0, retry: false },
+    useAttachmentQueryOptions(),
   );
   if (query.isError) {
     return (
@@ -109,7 +110,7 @@ function FileDetailBody({
       />
     );
   }
-  if (query.isPending || query.isFetching) {
+  if (query.isPending || query.fetchStatus !== "idle") {
     return <output className="p-6 text-muted-foreground">{t("loading")}</output>;
   }
   const file = query.data;
@@ -142,17 +143,19 @@ function FileDetailBody({
           <FileReferences file={file} />
         </div>
       </ScrollArea>
-      {file.canDownload && onDownload && (
-        <SheetFooter className="shrink-0 border-t p-5 sm:p-6.5">
-          <Button
-            className="h-12 gap-2 text-lg sm:h-13"
-            disabled={downloadPending}
-            onClick={() => onDownload(file.id)}
-          >
-            <HugeiconsIcon icon={Download04Icon} className="size-5" aria-hidden="true" />
-            {t("downloadFile")}
-          </Button>
-        </SheetFooter>
+      {file.canDownload && (
+        <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
+          <SheetFooter className="shrink-0 border-t p-5 sm:p-6.5">
+            <Button
+              className="h-12 gap-2 text-lg sm:h-13"
+              disabled={downloadPending}
+              onClick={() => onDownload(file.id)}
+            >
+              <HugeiconsIcon icon={Download04Icon} className="size-5" aria-hidden="true" />
+              {t("downloadFile")}
+            </Button>
+          </SheetFooter>
+        </Can>
       )}
     </>
   );

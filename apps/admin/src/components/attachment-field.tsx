@@ -21,7 +21,7 @@ import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
 import {
-  requestControlledDownloadUrl,
+  requestFileDownload,
   uploadControlledFile,
   useControlledDownload,
   type ControlledDownloadResult,
@@ -341,10 +341,7 @@ export function AttachmentField({
                 )}
               </div>
               {item.status === "uploaded" && (
-                <AttachmentDownload
-                  file={item.confirmed}
-                  requestDownload={async (id) => ({ data: await requestControlledDownloadUrl(id) })}
-                />
+                <AttachmentDownload file={item.confirmed} requestDownload={requestFileDownload} />
               )}
               {item.status === "failed" && (
                 <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
