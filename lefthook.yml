@@ -25,11 +25,7 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
-    format-check:
-      run: pnpm format:check
-    lint-all:
-      run: pnpm lint
+    check:
+      run: pnpm check
     openapi-check:
       run: pnpm openapi:check
-    typecheck:
-      run: pnpm typecheck

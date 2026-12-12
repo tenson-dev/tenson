@@ -12,12 +12,11 @@ import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import type { AuditDiffCapture } from "../../middlewares/audit";
+import { insertUserRoleBindings, loadRoleBindingsByRoleId } from "../authz/bindings";
 import {
   assertRoleGovernableByActor,
   type AuthzService,
   type DatabaseTransaction,
-  insertUserRoleBindings,
-  loadRoleBindingsByRoleId,
   type RoleGovernanceTarget,
 } from "../authz/service";
 import { prepareUserInserts } from "../sessions/credentials";

@@ -41,6 +41,8 @@ The colleague can also see their original without being able to read the record.
 
 ## Redis Authorization Snapshots
 
+The API uses `modules/authz/bindings.ts` to read and write User assignments, Role Permissions and custom Departments. The calling module passes its transaction to the binding functions so changes to a User or Role and its bindings commit or roll back together.
+
 Redis stores each User’s effective Permissions, Roles and Department path at `authz:user:{userId}`. The default `AUTHZ_SNAPSHOT_TTL_SECONDS` is 3600.
 
 When assignments, Permissions or subtrees change, `AuthzInvalidationQueue` collects affected `userId`, `roleId` and `deptPath` values. It deletes keys after commit so a rollback does not invalidate good data. The next request rebuilds the snapshot from PostgreSQL without ending the Session.

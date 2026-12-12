@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { loadAssignedRoles, loadUserRecord } from "../authz/service";
+import { loadAssignedRoles } from "../authz/bindings";
+import { loadUserRecord } from "../authz/service";
 import { createUserQueryRepo } from "../users/query";
 
 export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCryptoKeyRing) {

@@ -46,6 +46,8 @@ icon: ShieldCheck
 
 ## Redis 权限快照（Authorization Snapshot）
 
+API 通过 `modules/authz/bindings.ts` 读写用户角色、角色权限和角色自定义部门三类绑定。修改用户或角色时，业务模块将当前事务传给绑定函数，确保主体记录与绑定一起提交或回滚。
+
 为避免每次 API 请求都多次联表查询角色、权限与部门路径，服务端将每个用户的有效授权信息聚合为 **Authorization Snapshot** 并缓存在 Redis：
 
 - **Key 规则**：`authz:user:{userId}`，默认 TTL `3600` 秒（`AUTHZ_SNAPSHOT_TTL_SECONDS`）。

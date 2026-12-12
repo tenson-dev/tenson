@@ -15,13 +15,19 @@ import {
   type PermissionCode,
   SUPER_ADMIN_ROLE_CODE,
 } from "@workspace/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { type AuditDiffCapture, recordCommittedAuditDiff } from "../../middlewares/audit";
+import {
+  findUsersBoundToRole,
+  loadAssignedRoles,
+  loadRoleBindingsByRoleId,
+  type RoleBindingsDetail,
+} from "./bindings";
 import {
   assertCanGovernTargetUsers,
   assertDataScopeWithinActorScope,
@@ -35,21 +41,6 @@ export const AUTHZ_SNAPSHOT_TTL_SECONDS = 3600;
 const AUTHZ_KEY_PREFIX = REDIS_KEY_PREFIXES.authz;
 
 export type DatabaseTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
-
-export interface RoleBindingsDetail {
-  permissionCodes: string[];
-  customDeptIds: number[];
-}
-
-export async function insertUserRoleBindings(
-  tx: DatabaseTransaction,
-  bindings: readonly (typeof schema.sysUserRoles.$inferInsert)[],
-): Promise<void> {
-  const batchSize = 500;
-  for (let offset = 0; offset < bindings.length; offset += batchSize) {
-    await tx.insert(schema.sysUserRoles).values(bindings.slice(offset, offset + batchSize));
-  }
-}
 
 export interface AuthzInvalidationQueue {
   user: (userId: string) => void;
@@ -65,51 +56,6 @@ interface AuthzTransactionOptions<T> {
 
 export function authzSnapshotKey(userId: string): string {
   return `${AUTHZ_KEY_PREFIX}${userId}`;
-}
-
-/**
- * Batch-loads Permission codes and CUSTOM Department IDs grouped by `roleId`, shared across
- * Authorization Snapshot loading, Role hydration/validation, and User role-assignment governance.
- */
-export async function loadRoleBindingsByRoleId(
-  db: DbSelectable,
-  roleIds: readonly number[],
-): Promise<Map<number, RoleBindingsDetail>> {
-  const result = new Map<number, RoleBindingsDetail>();
-  if (roleIds.length === 0) return result;
-
-  const uniqueRoleIds = Array.from(new Set(roleIds));
-  // A caller may be using a single transaction connection for its authorization checks.
-  const permRows = await db
-    .select({
-      roleId: schema.sysRolePermissions.roleId,
-      code: schema.sysPermissions.code,
-    })
-    .from(schema.sysRolePermissions)
-    .innerJoin(
-      schema.sysPermissions,
-      eq(schema.sysRolePermissions.permissionId, schema.sysPermissions.id),
-    )
-    .where(inArray(schema.sysRolePermissions.roleId, uniqueRoleIds));
-  const deptRows = await db
-    .select({
-      roleId: schema.sysRoleDepartments.roleId,
-      deptId: schema.sysRoleDepartments.deptId,
-    })
-    .from(schema.sysRoleDepartments)
-    .where(inArray(schema.sysRoleDepartments.roleId, uniqueRoleIds));
-
-  for (const roleId of uniqueRoleIds) {
-    result.set(roleId, { permissionCodes: [], customDeptIds: [] });
-  }
-  for (const row of permRows) {
-    result.get(row.roleId)?.permissionCodes.push(row.code);
-  }
-  for (const row of deptRows) {
-    result.get(row.roleId)?.customDeptIds.push(row.deptId);
-  }
-
-  return result;
 }
 
 function isValidSnapshot(value: unknown, expectedUserId: string): value is AuthzSnapshot {
@@ -176,22 +122,6 @@ async function loadUserRecords(
   if (records.some((user) => !user.inScope))
     throw DomainError.forbidden("errors.userOutsideDataScope");
   return records;
-}
-
-export async function loadAssignedRoles(db: DbSelectable, userIds: readonly string[]) {
-  if (userIds.length === 0) return [];
-  return db
-    .select({
-      userId: schema.sysUserRoles.userId,
-      id: schema.sysRoles.id,
-      code: schema.sysRoles.code,
-      name: schema.sysRoles.name,
-      dataScope: schema.sysRoles.dataScope,
-      status: schema.sysRoles.status,
-    })
-    .from(schema.sysUserRoles)
-    .innerJoin(schema.sysRoles, eq(schema.sysUserRoles.roleId, schema.sysRoles.id))
-    .where(inArray(schema.sysUserRoles.userId, userIds));
 }
 
 /** Loads the authoritative Authorization Snapshot from PostgreSQL, outside the Redis cache. */
@@ -322,48 +252,6 @@ async function findUserIdsInDeptSubtree(
     .from(schema.sysUsers)
     .innerJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
     .where(sql`${schema.sysDepartments.path} <@ ${deptPath}::ltree`);
-}
-
-/**
- * Returns the subset of `userIds` that currently hold an active Super Admin Role.
- */
-export async function findActiveSuperAdminUserIds(
-  db: DbSelectable,
-  userIds: readonly string[],
-): Promise<Set<string>> {
-  if (userIds.length === 0) return new Set();
-  const rows = await db
-    .select({ userId: schema.sysUserRoles.userId })
-    .from(schema.sysUserRoles)
-    .innerJoin(schema.sysRoles, eq(schema.sysUserRoles.roleId, schema.sysRoles.id))
-    .where(
-      and(
-        inArray(schema.sysUserRoles.userId, Array.from(new Set(userIds))),
-        eq(schema.sysRoles.code, SUPER_ADMIN_ROLE_CODE),
-        eq(schema.sysRoles.status, "active"),
-      ),
-    );
-  return new Set(rows.map((row) => row.userId));
-}
-
-/**
- * Returns all User IDs bound to Roles whose CUSTOM Data Scope references `deptId`.
- * Intended to be called before deleting a Department so affected Authorization Snapshots
- * can be invalidated after `ON DELETE CASCADE` removes `sys_role_departments` rows.
- */
-export async function findUserIdsBoundToDeptCustomRoles(
-  db: DbSelectable,
-  deptId: number,
-): Promise<string[]> {
-  const rows = await db
-    .select({ userId: schema.sysUserRoles.userId })
-    .from(schema.sysRoleDepartments)
-    .innerJoin(
-      schema.sysUserRoles,
-      eq(schema.sysRoleDepartments.roleId, schema.sysUserRoles.roleId),
-    )
-    .where(eq(schema.sysRoleDepartments.deptId, deptId));
-  return rows.map((row) => row.userId);
 }
 
 /** Checks existence, Data Scope and authority with one target User lookup. */
@@ -551,10 +439,7 @@ export function createAuthzService(
             for (const id of ids) queued.add(id);
           },
           async role(roleId) {
-            const rows = await tx
-              .select({ userId: schema.sysUserRoles.userId })
-              .from(schema.sysUserRoles)
-              .where(eq(schema.sysUserRoles.roleId, roleId));
+            const rows = await findUsersBoundToRole(tx, roleId);
             for (const { userId } of rows) queued.add(userId);
             return rows.length;
           },

@@ -41,6 +41,8 @@ icon: ShieldCheck
 
 ## Redis の認可スナップショット
 
+API は `modules/authz/bindings.ts` を通じて、ユーザーへのロールの割り当て、ロールの権限、カスタム範囲の部門を読み書きします。呼び出し元が現在のトランザクションを渡すため、ユーザーやロールの変更と関連付けの変更はまとめてコミットまたはロールバックされます。
+
 Redis の `authz:user:{userId}` に有効な権限、ロール、部門パスを保持します。`AUTHZ_SNAPSHOT_TTL_SECONDS` の既定値は 3600 秒です。
 
 ロールの割り当て、権限、部分木の変更時には `AuthzInvalidationQueue` が対象の `userId`、`roleId`、`deptPath` を集めます。ロールバック時の誤削除を防ぐため、コミット後にキーを削除します。セッションを維持したまま次のリクエストで PostgreSQL から再構築します。

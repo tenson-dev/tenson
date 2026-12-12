@@ -4,6 +4,7 @@ import { type Database, schema, seedRbacCore, type SeedRbacCoreResult } from "@w
 import { eq, or } from "drizzle-orm";
 
 import { DEFAULT_DEV_SEED_SUPER_ADMIN_PASSWORD } from "../env";
+import { seedUserRoleBinding } from "../modules/authz/bindings";
 import { prepareUserInsert } from "../modules/sessions/credentials";
 
 export interface SeedSuperAdminOptions {
@@ -75,10 +76,7 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
       await tx.update(users).set({ deptId: core.rootDepartment.id }).where(eq(users.id, user.id));
     }
 
-    await tx
-      .insert(schema.sysUserRoles)
-      .values({ userId: user.id, roleId: core.superAdminRole.id })
-      .onConflictDoNothing();
+    await seedUserRoleBinding(tx, { userId: user.id, roleId: core.superAdminRole.id });
     return { superAdminUserId: user.id, createdSuperAdmin };
   });
 

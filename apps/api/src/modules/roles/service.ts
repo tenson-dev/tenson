@@ -1,15 +1,17 @@
 import { type Database, type DbSelectable, schema, matchesKeyword } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES } from "@workspace/shared";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
-  assertRoleGovernableByActor,
-  type AuthzService,
+  countUsersByRoleId,
+  hasUsersBoundToRole,
   loadRoleBindingsByRoleId,
-} from "../authz/service";
+  writeRoleBindings,
+} from "../authz/bindings";
+import { assertRoleGovernableByActor, type AuthzService } from "../authz/service";
 import type {
   roleListQuerySchema,
   createRoleBodySchema,
@@ -61,22 +63,10 @@ export function createRoleService(db: Database, authzService: AuthzService) {
     if (roleRows.length === 0) return [];
     const roleIds = roleRows.map((row) => row.id);
 
-    const [bindingsByRole, userCountRows] = await Promise.all([
+    const [bindingsByRole, userCountByRole] = await Promise.all([
       loadRoleBindingsByRoleId(db, roleIds),
-      db
-        .select({
-          roleId: schema.sysUserRoles.roleId,
-          userCount: count(schema.sysUserRoles.userId),
-        })
-        .from(schema.sysUserRoles)
-        .where(inArray(schema.sysUserRoles.roleId, roleIds))
-        .groupBy(schema.sysUserRoles.roleId),
+      countUsersByRoleId(db, roleIds),
     ]);
-
-    const userCountByRole = new Map<number, number>();
-    for (const row of userCountRows) {
-      userCountByRole.set(row.roleId, row.userCount);
-    }
 
     return roleRows.map((role) => {
       const detail = bindingsByRole.get(role.id);
@@ -234,23 +224,11 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           throw new Error("Failed to insert role");
         }
 
-        if (permissionIds.length > 0) {
-          await tx.insert(schema.sysRolePermissions).values(
-            permissionIds.map((permissionId) => ({
-              roleId: role.id,
-              permissionId,
-            })),
-          );
-        }
-
-        if (validDeptIds.length > 0) {
-          await tx.insert(schema.sysRoleDepartments).values(
-            validDeptIds.map((deptId) => ({
-              roleId: role.id,
-              deptId,
-            })),
-          );
-        }
+        await writeRoleBindings(tx, role.id, {
+          mode: "create",
+          permissionIds,
+          customDeptIds: validDeptIds,
+        });
 
         return toRoleDto(role, uniquePermCodes, validDeptIds, 0);
       });
@@ -305,11 +283,11 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           const permissionIds =
             input.permissionCodes !== undefined
               ? await resolvePermissionIds(tx, nextPermCodes)
-              : null;
+              : undefined;
           const validDeptIds =
             input.dataScope !== undefined || input.customDeptIds !== undefined
               ? await validateCustomDepartmentIds(tx, nextCustomDeptIds)
-              : null;
+              : undefined;
 
           const [updated] = await tx
             .update(schema.sysRoles)
@@ -322,33 +300,11 @@ export function createRoleService(db: Database, authzService: AuthzService) {
             .where(eq(schema.sysRoles.id, lockedRole.id))
             .returning();
 
-          if (permissionIds !== null) {
-            await tx
-              .delete(schema.sysRolePermissions)
-              .where(eq(schema.sysRolePermissions.roleId, lockedRole.id));
-            if (permissionIds.length > 0) {
-              await tx.insert(schema.sysRolePermissions).values(
-                permissionIds.map((permissionId) => ({
-                  roleId: lockedRole.id,
-                  permissionId,
-                })),
-              );
-            }
-          }
-
-          if (validDeptIds !== null) {
-            await tx
-              .delete(schema.sysRoleDepartments)
-              .where(eq(schema.sysRoleDepartments.roleId, lockedRole.id));
-            if (validDeptIds.length > 0) {
-              await tx.insert(schema.sysRoleDepartments).values(
-                validDeptIds.map((deptId) => ({
-                  roleId: lockedRole.id,
-                  deptId,
-                })),
-              );
-            }
-          }
+          await writeRoleBindings(tx, lockedRole.id, {
+            mode: "replace",
+            permissionIds,
+            customDeptIds: validDeptIds,
+          });
 
           if (!updated) throw DomainError.notFound("errors.roleNotFound");
           const userCount = await invalidate.role(lockedRole.id);
@@ -386,13 +342,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           lockedRole.dataScope === DATA_SCOPES.CUSTOM ? (bindings?.customDeptIds ?? []) : [];
         await assertRoleGovernableByActor(tx, actor, lockedRole, bindings, { changingRole: true });
 
-        const [boundUser] = await tx
-          .select({ userId: schema.sysUserRoles.userId })
-          .from(schema.sysUserRoles)
-          .where(eq(schema.sysUserRoles.roleId, lockedRole.id))
-          .limit(1);
-
-        if (boundUser) {
+        if (await hasUsersBoundToRole(tx, lockedRole.id)) {
           throw DomainError.conflict("errors.roleAssigned");
         }
 

@@ -3,7 +3,7 @@
 ## 模块表与 Schema 归属（单点真相）
 
 - **`modules/sessions`**：负责原生 **Session**、密码与找回凭证，维护 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。仅该模块读写 `sys_sessions.token_hash` 与 `sys_password_reset_tokens.token_hash`。其他模块通过 `sessionGovernance` 撤销会话。初次鉴权、在线监控和过期清理共用 `activeSession()`，治理写入先锁 **User** 再锁 **Session**。Argon2id 在事务外计算，自助改密在锁内校验密码摘要未改变。
-- **`modules/authz`**：独占 `sys_user_roles`、`sys_role_permissions`、`sys_role_departments` 聚合查询与越权校验（`loadUserAuthzSnapshot`、`loadRoleBindingsByRoleId`、`findActiveSuperAdminUserIds`、`findUserIdsBoundToDeptCustomRoles`、`verifyTargetUserGovernable`）。其他模块复用这些导出函数，禁止跨模块直连 RBAC 关联表。
+- **`modules/authz`**：独占 RBAC 关联表的读写与越权校验。`bindings.ts` 集中处理 **User** 与 **Role**、**Role** 与 **Permission**、**Role** 与 **Department** 的绑定。业务模块将当前事务传给写入函数，确保实体和绑定一起提交或回滚。`pnpm check` 通过 `tests/architecture` 检查模块边界。
 - **`modules/events`**：独占 Redis Pub/Sub 实时 SSE 推送（`eventHub`）。
 
 ## 路由、鉴权与查询规范

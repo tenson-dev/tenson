@@ -12,11 +12,8 @@ import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
 import { recordCommittedAuditDiff } from "../../../middlewares/audit";
-import {
-  assertCanGovernImpersonators,
-  findActiveSuperAdminUserIds,
-  verifyTargetUserGovernable,
-} from "../../authz/service";
+import { findActiveSuperAdminUserIds } from "../../authz/bindings";
+import { assertCanGovernImpersonators, verifyTargetUserGovernable } from "../../authz/service";
 import { activeSession, type SessionGovernanceService } from "../../sessions/service";
 import type {
   onlineSessionListQuerySchema,

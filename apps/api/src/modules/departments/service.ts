@@ -12,11 +12,8 @@ import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
-import {
-  type AuthzService,
-  type DatabaseTransaction,
-  findUserIdsBoundToDeptCustomRoles,
-} from "../authz/service";
+import { findUserIdsBoundToDeptCustomRoles } from "../authz/bindings";
+import type { AuthzService, DatabaseTransaction } from "../authz/service";
 import type {
   departmentListQuerySchema,
   createDepartmentBodySchema,

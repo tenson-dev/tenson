@@ -32,7 +32,7 @@
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm i18n:check",
+    "check": "pnpm format:check && pnpm lint && pnpm --filter . --filter \"./apps/*\" exec vitest run tests/architecture && pnpm typecheck && pnpm i18n:check",
     "repo:check": "vitest run",
     "i18n:check": "tsx tooling/check-i18n.ts"
   },

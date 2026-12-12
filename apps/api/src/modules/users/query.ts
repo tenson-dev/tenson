@@ -14,7 +14,8 @@ import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
 import { timestampParam, timestampRange } from "../../lib/timestamp";
-import { loadAssignedRoles, type loadUserRecord, userRecordFields } from "../authz/service";
+import { loadAssignedRoles } from "../authz/bindings";
+import { type loadUserRecord, userRecordFields } from "../authz/service";
 import {
   createUserPhoneField,
   type UserItemDto,

@@ -6,9 +6,10 @@ import {
   PERMISSION_CATALOG,
   PERMISSIONS,
 } from "@workspace/shared";
-import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { roleItemSchema } from "../../../src/modules/roles/schema";
+import { userItemSchema } from "../../../src/modules/users/schema";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../../support/harness";
 
 describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & delete guards (Testcontainers PG 17 + Redis 7)", () => {
@@ -29,7 +30,6 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
   });
 
   it("exposes permission catalog and updates bound Users' live permissions immediately without ending Sessions", async () => {
-    const { db } = harness;
     const permsRes = await admin.request("/api/permissions");
     expect(permsRes.status).toBe(200);
     const permsData = (await permsRes.json()) as { items: Array<{ code: string }> };
@@ -44,26 +44,25 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
       customDeptIds: [rootDeptId],
     });
     expect(createRes.status).toBe(201);
-    const createdRole = (await createRes.json()) as {
-      id: number;
-      permissionCodes: string[];
-      customDeptIds: number[];
-    };
+    const createdRole = roleItemSchema.parse(await createRes.json());
     expect(createdRole.permissionCodes).toEqual([PERMISSIONS.SYSTEM_DEPT_LIST]);
     expect(createdRole.customDeptIds).toEqual([rootDeptId]);
 
     // Bind a regular user to this role and sign in
-    const regularUser = await harness.createUser({
+    const userRes = await admin.json("/api/users", "POST", {
       email: "deptop@example.com",
       password: "Password123!",
       name: "Dept Operator",
       username: "deptop",
       deptId: rootDeptId,
+      roleIds: [createdRole.id],
     });
-    await db.insert(schema.sysUserRoles).values({
-      userId: regularUser.id,
-      roleId: createdRole.id,
-    });
+    expect(userRes.status).toBe(201);
+    const regularUser = userItemSchema.parse(await userRes.json());
+    const userPath = `/api/users/${regularUser.id}`;
+    expect((await admin.json(userPath, "PATCH", { name: "Department Operator" })).status).toBe(200);
+    const listed = await admin.request("/api/roles?keyword=dept_operator");
+    expect(await listed.json()).toMatchObject({ items: [{ id: createdRole.id, userCount: 1 }] });
 
     const userSession = await harness.signIn("deptop", "Password123!");
 
@@ -84,7 +83,7 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
       permissionCodes: [PERMISSIONS.SYSTEM_DEPT_LIST, PERMISSIONS.SYSTEM_DEPT_CREATE],
     });
     expect(patchRes.status).toBe(200);
-    expect(((await patchRes.json()) as { customDeptIds: number[] }).customDeptIds).toEqual([]);
+    expect(await patchRes.json()).toMatchObject({ customDeptIds: [], userCount: 1 });
 
     const allowedCreate = await userSession.json("/api/departments", "POST", {
       parentId: rootDeptId,
@@ -108,16 +107,36 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     expect(errorResponseSchema.parse(await delAssigned.json()).code).toBe(ERROR_CODES.CONFLICT);
 
     // After unbinding the user, deleting the role succeeds (200)
-    await db
-      .delete(schema.sysUserRoles)
-      .where(
-        and(
-          eq(schema.sysUserRoles.userId, regularUser.id),
-          eq(schema.sysUserRoles.roleId, createdRole.id),
-        ),
-      );
+    expect((await admin.json(userPath, "PATCH", { roleIds: [] })).status).toBe(200);
+    const detail = await admin.request(`/api/roles/${createdRole.id}`);
+    expect(await detail.json()).toMatchObject({ userCount: 0 });
     const delUnassigned = await admin.json(`/api/roles/${createdRole.id}`, "DELETE");
     expect(delUnassigned.status).toBe(200);
+  });
+
+  it("clears only the Role bindings explicitly replaced with an empty list", async () => {
+    const created = await admin.json("/api/roles", "POST", {
+      code: "custom_bindings",
+      name: "自定义部门角色",
+      dataScope: DATA_SCOPES.CUSTOM,
+      permissionCodes: [PERMISSIONS.SYSTEM_DEPT_LIST],
+      customDeptIds: [rootDeptId],
+    });
+    const { id } = roleItemSchema.parse(await created.json());
+    const path = `/api/roles/${id}`;
+    expect((await admin.json(path, "PATCH", { permissionCodes: [] })).status).toBe(200);
+    expect(await (await admin.request(path)).json()).toMatchObject({
+      permissionCodes: [],
+      customDeptIds: [rootDeptId],
+    });
+
+    const permissionCodes = [PERMISSIONS.SYSTEM_USER_LIST];
+    expect((await admin.json(path, "PATCH", { permissionCodes })).status).toBe(200);
+    expect((await admin.json(path, "PATCH", { customDeptIds: [] })).status).toBe(200);
+    expect(await (await admin.request(path)).json()).toMatchObject({
+      permissionCodes,
+      customDeptIds: [],
+    });
   });
 
   it("blocks non-Super-Admin privilege escalation and protects built-in super_admin Role", async () => {

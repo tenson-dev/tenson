@@ -17,11 +17,13 @@ import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import {
-  assertRoleGovernableByActor,
-  type AuthzService,
-  insertUserRoleBindings,
   loadAssignedRoles,
   loadRoleBindingsByRoleId,
+  replaceUserRoleBindings,
+} from "../authz/bindings";
+import {
+  assertRoleGovernableByActor,
+  type AuthzService,
   loadUserRecord,
   type TargetScopeAnchor,
   verifyTargetUserGovernable,
@@ -315,11 +317,7 @@ export function createUserService(
           }
 
           if (input.roleIds !== undefined) {
-            await tx.delete(schema.sysUserRoles).where(eq(schema.sysUserRoles.userId, target.id));
-            await insertUserRoleBindings(
-              tx,
-              roles.map((role) => ({ userId: target.id, roleId: role.id })),
-            );
+            await replaceUserRoleBindings(tx, target.id, roles);
           }
 
           invalidate.user(target.id);
