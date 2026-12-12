@@ -111,6 +111,8 @@ pnpm dev
 
 `pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned `PUT` requests from the `APP_URL` origin. Both the browser and the API must be able to reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
 
+After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
+
 > [!TIP]
 > Run `pnpm dev:web` to start the docs site on its own, or `pnpm dev:all` to launch Admin, API, and Web together.
 

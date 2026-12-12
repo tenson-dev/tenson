@@ -1,11 +1,11 @@
 ---
 title: 对象存储与 Excel IO
-description: 私有对象存储（RustFS / S3 / OSS / R2）预签名直传与受控下载、声明式流式 Excel 导出（同步/异步分流）、原子化批量导入与过期自动清理。
+description: 从业务表单示例接入附件，配置私有直传、记录权限、受控下载和到期回收，了解 Excel 导入导出。
 icon: HardDrive
 status: new
 ---
 
-本页说明 TanStack Admin 基于 S3 协议对象存储与 ExcelJS 流式引擎构建的受控文件存储、**Export Job** 异步导出与流式批量导入架构。
+上传确认后，文件先暂存。保存业务记录时，系统才把文件关联到指定字段。可以先用[业务附件示例](#运行业务附件示例)试一次保存、替换和取消，再接入自己的表单。
 
 ## 私有对象存储与安全直传协议
 
@@ -19,8 +19,138 @@ status: new
   3. `POST /api/files/{id}/confirm` 核对真实对象存在且字节大小一致后置为 `ready` 并记录 **Audit Log**。普通附件自申请上传起暂存 24 小时，确认和重复确认均不延长该期限。到期后无法再次确认。
 - **受控下载隔离**：`GET /api/files/{id}/download-url` 按业务类型强制二次校验：
   - 暂存的普通附件（`general_attachment`）仅供持有 `system:file:download` 的上传者下载。未确认、已到期和已清理的文件无法获取下载地址。
+  - 已关联的普通附件需要 `system:file:download`，并且当前 **User** 能读取至少一条关联记录。
   - 历史永久附件和头像（`user_avatar`）沿用原有的五级 **Data Scope**。
   - 导出产物（`export_artifact`）与导入错误报告（`import_error_report`）强制仅允许发起人本人（`created_by === actor.userId`）下载，校验通过后经标准 `content-disposition` 构造带 RFC 5987 文件名头的短期预签名 `GET` URL。
+
+## 运行业务附件示例
+
+在全新的本地目录里按[快速开始](/docs/getting-started)准备 Node.js、pnpm 和 Docker。从仓库根目录运行以下命令，启动 PostgreSQL、Redis、私有 RustFS 桶、API 和后台。
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+从 `APP_URL` 登录后台，默认是 `http://localhost:3000`。浏览器和 API 都要能访问 `S3_ENDPOINT`。本地 `rustfs-init` 为 `APP_URL` 的来源配置跨域规则。改地址后重新运行 `pnpm infra:up` 会更新规则并保留对象。
+
+1. 从「组件展示」(`/components`) 打开「业务附件示例」(`/examples/attachments`)。示例没有独立菜单。点「新建记录」，输入一个未使用的单号，如 `HT-2026-0186`。单号区分大小写，去除首尾空格后允许 1 至 64 位英文字母、数字、下划线和连字符。
+2. 准备内容不同的 `A.txt`、`B.txt`、`C.txt`。正文选 A，补充材料选 B，分别点「开始上传」。在浏览器网络面板核对跨域预检、直达 RustFS 的 `PUT` 和 API 确认请求。等两项都显示「已上传」后保存，刷新并按单号打开记录，核对字段、大小和下载内容。再加一份补充材料即可验证顺序。
+3. 在「系统管理 → 文件管理」(`/system/files`) 按单号搜索，组合 TXT、已关联和上传日期筛选。每个文件只占一行。点 A 的「详情」，核对所属部门、关联单号和字段。按 Escape，焦点应回到原按钮，列表宽度、位置、分页和筛选保持不变。重新打开详情，点关联记录回到原表单。
+4. 编辑时移除 B 再撤销。再次移除 B，上传 C，等到「已上传」再取消。刷新后仍能下载 A、B。回到文件管理，清除单号和所有筛选条件，按文件名查 C，应显示「未关联」。重新上传修订版并保存，只有补充材料变化。到 `/logs/audit` 核对变更前后的文件 ID，取消编辑不产生解绑记录。
+5. 删除示例记录。失去最后引用的文件进入「待清理」，立即停止签发下载链接。C 保留原暂存期限。按下文的清理步骤核对对象和任务日志。
+
+### 分开授予业务权限和文件权限
+
+选择不同 **Department** 的两名普通 **User**，分别授予表中的权限，并将 **Data Scope** 限为本部门。一人创建记录后，两人按同一单号查询。另一人应查不到该记录，列表总数不计入其独占文件，详情、原记录和下载请求也不能取得这些数据。
+
+| 操作             | API 校验                                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 申请直传、确认   | `system:file:upload`。申请时须有所属部门，确认人须为上传者或 **Super Admin**。                                                                                                                                             |
+| 创建、编辑、删除 | 分别检查 `example:attachment:create`、`example:attachment:update`、`example:attachment:delete` 和对应的 **Data Scope**。                                                                                                   |
+| 读取业务记录     | `example:attachment:read` 和记录的 **Data Scope**。可直接查看字段，不要求文件列表权限。页面上的编辑和删除从详情进入。                                                                                                      |
+| 列表与详情       | `GET /api/files`、`GET /api/files/{id}` 需要 `system:file:list`。已关联文件至少有一条可读记录才可见。单号匹配、总数、详情中的关联及数量只计可见数据。未关联和待清理文件仅上传者及 **Super Admin** 可见，管理页只提供详情。 |
+| 下载已保存附件   | `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/download-url` 要求 `system:file:download`、目标记录可读且字段确实引用该文件。通用下载接口也要求至少一个可读引用。                                                |
+
+持有读取或创建权限之一即可进入示例，带单号打开记录需要读取权限。只有列表权限时，隐藏关联不会变成「未关联」。撤回下载权限后，仍能读记录的人可见文件名和大小，无法申请新链接。撤回记录读取权限后，上传者也不能凭文件 ID 下载该记录独占的附件。已签发链接按原有效期到期。上传日期按当前 **Time Zone** 的自然日筛选，`startAt` 含当天零点，`endBefore` 不含下一天零点，传给 API 时都转为 UTC。
+
+## 在业务模块接入附件
+
+### 1. 声明字段和可见记录
+
+在 `packages/shared/src/schemas/attachment-example.ts` 查看 `ATTACHMENT_EXAMPLE_FIELDS`。前后端共用 `maxFiles`、`maxSizeBytes` 和 `allowedExtensions`。字段只能收紧全局 20 MiB 上限及扩展名与 MIME 对应规则。
+
+| 字段                   | 数量 | 每个文件上限 | 允许的扩展名                                              |
+| ---------------------- | ---- | ------------ | --------------------------------------------------------- |
+| 正文 `body`            | 0–1  | 5 MiB        | PDF、DOCX、TXT                                            |
+| 补充材料 `supplements` | 0–5  | 10 MiB       | PDF、DOCX、XLSX、XLS、PNG、JPG、JPEG、WEBP、GIF、TXT、CSV |
+
+以 `apps/api/src/modules/attachment-examples/definition.ts` 为模板。声明稳定的 `entityType`、`fields`、四个业务权限和静态 `detailPath`。用 `runtime.protect` 校验操作权限，用 `inScope` 包装 `withDataScope` 限定目标记录。
+
+- `visibleRecords(db, actor)` 同时校验读权限和 **Data Scope**，只选出可读记录的字符串主键 `entityId` 和业务单号 `recordNo`。在 `summary(recordNo, locale)` 返回本地化的 `entityName`、`fieldNames` 和原单号。
+- 把定义加入 `apps/api/src/modules/attachments/references.ts` 的 `entities`。文件查询和下载通过 `visibleAttachmentReferences` 复用该范围。详情用 `attachmentReferenceSummary` 生成可见摘要。原记录链接将 `detailPath` 与 `search={{ recordNo }}` 分开，保留 `1e3` 这样的字符串单号。
+
+### 2. 与业务记录一起提交
+
+对照 `attachment-examples/route.ts`、`schema.ts` 和 `service.ts`。浏览器只提交业务参数和各字段最终保留的有序文件 ID。把以下示例数字替换为上传确认返回的 ID，同字段不可重复。
+
+| 请求                                           | 请求体与结果                                                                                                                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/attachment-examples`                | `{"recordNo":"HT-2026-0186","body":[11],"supplements":[12,13]}`。正文可省略，补充材料必传，允许 `[]`。                                                               |
+| `PATCH /api/attachment-examples/HT-2026-0186`  | `{"supplements":[13,14]}` 保留正文，移除 12，按顺序保留 13 和新增 14。传 `{"supplements":[]}` 清空补充材料。                                                         |
+| `GET /api/attachment-examples/HT-2026-0186`    | 先查可读记录，再将其主键传给 `readAttachments(db, entity, entityIds)` 批量读取。按记录和字段分组，保留排序。每项包含 `id`、`originalName`、`mimeType`、`sizeBytes`。 |
+| `DELETE /api/attachment-examples/HT-2026-0186` | 无请求体。删除记录并解除全部关联。                                                                                                                                   |
+
+在同一个 `db.transaction` 中，服务端确定目标记录后调用 `await syncAttachments(tx, attachmentExample, String(record.id), fields, actor)`。用业务主键标识记录，单号只负责查找。
+
+- 新建时用 `isDeptInDataScope` 校验当前 **User** 的 **Department**，插入记录并取回主键。更新时在范围内用 `FOR UPDATE` 锁定记录，只同步请求中出现的字段。删除时用带范围条件的 `DELETE … RETURNING` 取回主键，向每个已登记字段传 `[]`。
+- 新关联只接受当前操作者上传、已确认、未过期且没有引用的普通暂存附件。其他编辑者也可以保留原字段已有的文件。任一文件不合规，业务和关联一起回滚。提交后将同步返回的旧值和提交的新值交给 `recordAuditDiff`。
+- 在 `apps/api/src/app-routes.ts` 注册路由契约和工厂。新增权限后运行 `pnpm db:seed`。API 契约变更后运行 `pnpm openapi:sync`，后台通过生成的客户端调用。
+
+业务下载路由先校验读取和下载权限，再传入服务端声明的实体、单号和字段。这样即使其他记录可读，也无法从错误的字段下载同一文件。
+
+```ts
+const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, actor, {
+  expectedBizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  attachment: { entityType: attachmentExample.entityType, recordNo, field },
+});
+```
+
+### 3. 绑定表单和只读详情
+
+参考 `apps/admin/src/components/attachment-example.tsx` 的 `RecordDialog`。每个字段各调用一次 `useAttachmentField`。编辑时传入已保存文件和按记录、字段申请下载的 `downloadFor`，新建时省略 `saved`。
+
+```tsx
+const body = useAttachmentField({
+  ...ATTACHMENT_EXAMPLE_FIELDS.body,
+  saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
+});
+
+return <AttachmentField field={body} disabled={submitting} />;
+```
+
+提交前等待各字段的 `prepare()`。它会启动排队项并等待上传。任何字段返回 `null` 就停止本次提交，重试或移除失败项。更新只发送 `changed` 的字段。待移除项不占名额，撤销时若已满，先移除新选项。取消时卸载表单，重新打开时读取服务端记录。
+
+只读详情用 `AttachmentList`，传入 `label`、`files`、`requestDownload`。只在点击下载时申请短期地址。表单、列表和 Sheet 共用 `FileTypeIcon`，按最后一个扩展名识别，忽略大小写。省略 `variant` 为内嵌式 `inset`，改成 `stacked` 将格式标记移到下方。图标不影响字段校验。
+
+```tsx
+import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+
+<FileTypeIcon fileName="quote.v2.PDF" variant="stacked" size={32} />;
+```
+
+### 4. 验证解绑和回收
+
+`sys_files` 管理对象状态，`sys_attachments` 记录业务主键、字段及顺序。保存后清空暂存期限。最后一个引用解除时，事务把 `expires_at` 设为解绑时间。只要其他记录仍在引用，即使当前 **User** 看不到那条记录，文件也保留，授权读者仍能下载。
+
+只在隔离的本地库中核对元数据。把示例 ID 替换为确认响应中的 `id`。该响应的 `expiresAt` 是暂存截止时间，预签名响应的 `expiresAt` 是上传链接的截止时间。
+
+```sql
+SELECT id, original_name, status, expires_at, object_key
+FROM sys_files
+WHERE id IN (11, 12, 13, 14)
+ORDER BY id;
+```
+
+用有权管理任务的 **User** 打开 `/monitor/jobs`，找到 `cleanup-expired-exports` 并点「立即执行」。第一次可核对最后解绑的对象，C 到期后再执行一次。到 `/monitor/job-logs` 检查扫描、跳过、成功和失败数。核对已清理文件从列表消失、`sys_files.status` 为 `cleaned`，并按 `object_key` 在 RustFS 控制台确认对象已不存在。只看下载失败无法判断对象是否已删除。
+
+保持后台运行，在另一个终端执行浏览器测试。`file-attachments.spec.ts` 还会让另一条记录先占用暂存文件，核对保存失败时原附件不变，并重新上传后提交。自定义地址或种子用户时设置 `E2E_BASE_URL`、`E2E_ADMIN_USERNAME` 和 `E2E_ADMIN_PASSWORD`。最后一条会重跑当前 Compose 项目的桶初始化，仅在测试目标使用该隔离桶时执行。
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e e2e/file-attachments.spec.ts
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
+
+以下集成测试通过 Testcontainers 验证权限收回、跨部门共享引用、保存失败回滚、到期边界、清理重试和任务日志，无需手动等待 24 小时。
+
+```bash
+pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storage.integration.test.ts src/exports-cleanup.integration.test.ts
+```
 
 ## 声明式流式 Excel 导出与同步/异步分流
 
@@ -53,7 +183,7 @@ status: new
 ## 过期清理定时任务与 System Config 联动
 
 - **导出留存设置**。管理员可在「系统设置 → 数据留存」调整 `sys.export.retentionDays`。保存的值用于新生成的 **Export Job** 过期时间与定时清理扫描窗口。缺少覆盖值时使用注册表默认的 7 天。
-- **每日内置定时任务**：`seedRbacCore` 幂等写入默认启用的每日 **Scheduled Job**（`cleanup-expired-exports`，Cron `0 3 * * *`），优先按任务参数 `retentionDays`（可选覆盖）、其次按 `sys.export.retentionDays`、兜底 7 天执行清理：
-  - 扫描已过期的 **Export Job** 产物和导入错误报告，以及超期未确认的上传和到期的未关联暂存附件。导出留存天数不影响附件期限。永久附件不会因缺少关联被清理。
+- **每日内置定时任务** `cleanup-expired-exports` 默认启用，每日 03:00 UTC 执行。任务参数 `retentionDays` 可覆盖导出留存设置。
+  - 扫描已过期的 **Export Job** 产物和导入错误报告，以及超期未确认的上传、暂存到期或已解除最后引用的普通附件。删除前会在锁内复查到期条件及全部引用。导出留存天数不影响附件期限。永久附件不会因缺少关联被清理。
   - 逐项核对批量删除结果。只对已删除或已确认不存在的对象标记 `cleaned`。失败项留待下次任务重试，对应的导出任务在清理成功后标记为 `expired`。
   - 「系统监控 → 任务日志」记录扫描、跳过、成功和失败数量。`{"dryRun": true}` 只预览待清理数量，不删除对象或变更文件状态。
