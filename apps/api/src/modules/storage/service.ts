@@ -10,7 +10,6 @@ import {
 } from "@workspace/db";
 import {
   type AuthzSnapshot,
-  type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   DEFAULT_PRESIGNED_URL_TTL_SECONDS,
   FILE_BIZ_TYPES,
@@ -52,7 +51,12 @@ import {
   type ObjectStorageClient,
   type UploadStreamRequest,
 } from "./s3";
-import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
+import type {
+  FileDownloadUrlResponseDto,
+  FileItemDto,
+  PresignUploadBody,
+  PresignUploadResponseDto,
+} from "./schema";
 
 const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -71,12 +75,7 @@ async function uploadManagedObject(storage: ObjectStorageClient, request: Upload
   }
 }
 
-export interface CreatePresignedUploadInput {
-  readonly fileName: string;
-  readonly mimeType: string;
-  readonly sizeBytes: number;
-  readonly bizType: ClientUploadFileBizType;
-}
+export type CreatePresignedUploadInput = Readonly<PresignUploadBody>;
 
 export type CreateManagedFileFromStreamInput = {
   readonly originalName: string;

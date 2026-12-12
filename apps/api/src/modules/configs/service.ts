@@ -2,22 +2,22 @@ import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
 import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
 import { createConfigWriter, lockSettingsGroup, validateConfigValue } from "./mutations";
-import type { SystemConfigItemDto, SystemConfigValueDto } from "./schema";
+import type {
+  listConfigsQuerySchema,
+  createConfigBodySchema,
+  updateConfigBodySchema,
+  SystemConfigItemDto,
+  SystemConfigValueDto,
+} from "./schema";
 import type { ConfigValues } from "./values";
 
-function toConfigAuditSnapshot(row: {
-  id: number;
-  configKey: string;
-  name: string;
-  configValue: string;
-  isBuiltin: boolean;
-  remark: string | null;
-}) {
+function toConfigAuditSnapshot(row: schema.SystemConfigRow) {
   return {
     id: row.id,
     configKey: row.configKey,
@@ -28,7 +28,7 @@ function toConfigAuditSnapshot(row: {
   };
 }
 
-function toConfigManagementFields(row: { configKey: string; configValue: string }) {
+function toConfigManagementFields(row: Pick<schema.SystemConfigRow, "configKey" | "configValue">) {
   const isSensitive = isSensitiveConfigKey(row.configKey);
   return {
     configValue: isSensitive ? REDACTED_VALUE : row.configValue,
@@ -43,30 +43,11 @@ function recordConfigRequestFields(sensitive: boolean) {
   recordAuditDiff({ redaction: { allowRequestFields: fields } });
 }
 
-export interface ListConfigsInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
+export type ListConfigsInput = Omit<z.infer<typeof listConfigsQuerySchema>, "isBuiltin"> & {
   isBuiltin?: boolean;
-  sortBy: "id" | "configKey" | "name" | "updatedAt";
-  sortOrder: "asc" | "desc";
-}
-
-export interface CreateConfigInput {
-  configKey: string;
-  name: string;
-  configValue: string;
-  isBuiltin: boolean;
-  remark?: string | null;
-}
-
-export interface UpdateConfigInput {
-  configKey?: string;
-  name?: string;
-  configValue?: string;
-  isBuiltin?: boolean;
-  remark?: string | null;
-}
+};
+export type CreateConfigInput = z.infer<typeof createConfigBodySchema>;
+export type UpdateConfigInput = z.infer<typeof updateConfigBodySchema>;
 
 export function createConfigService(db: Database, values: ConfigValues) {
   const write = createConfigWriter(values);

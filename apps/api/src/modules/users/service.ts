@@ -13,6 +13,7 @@ import {
   SESSION_REVOKE_REASONS,
 } from "@workspace/shared";
 import { eq, inArray, or } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import {
@@ -36,31 +37,23 @@ import {
   type UserCreationInput,
 } from "./creation";
 import { createUserQueryRepo, type ListUsersInput, type UserFilterInput } from "./query";
-import type { BatchUserStatusInput, UserItemDto } from "./schema";
+import type {
+  userIdParamSchema,
+  updateUserBodySchema,
+  updateUserStatusBodySchema,
+  resetUserPasswordBodySchema,
+  BatchUserStatusInput,
+  UserItemDto,
+} from "./schema";
 
 export type { ListUsersInput, UserFilterInput };
 
 export type CreateUserInput = Omit<UserCreationInput, "banned">;
 
-export interface UpdateUserInput {
-  id: string;
-  name?: string;
-  email?: string;
-  phone?: string | null;
-  deptId?: number;
-  roleIds?: number[];
-}
-
-export interface UpdateUserStatusInput {
-  id: string;
-  banned: boolean;
-  banReason?: string;
-}
-
-export interface ResetPasswordInput {
-  id: string;
-  newPassword: string;
-}
+type UserIdParams = z.infer<typeof userIdParamSchema>;
+export type UpdateUserInput = UserIdParams & z.infer<typeof updateUserBodySchema>;
+export type UpdateUserStatusInput = UserIdParams & z.infer<typeof updateUserStatusBodySchema>;
+export type ResetPasswordInput = UserIdParams & z.infer<typeof resetUserPasswordBodySchema>;
 
 export interface ImpersonateUserRequest {
   targetId: string;

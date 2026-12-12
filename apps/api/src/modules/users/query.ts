@@ -14,7 +14,7 @@ import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
 import { timestampParam, timestampRange } from "../../lib/timestamp";
-import { loadAssignedRoles, userRecordFields } from "../authz/service";
+import { loadAssignedRoles, type loadUserRecord, userRecordFields } from "../authz/service";
 import {
   createUserPhoneField,
   type UserItemDto,
@@ -27,21 +27,10 @@ export const DEFAULT_USER_EXPORT_BATCH_SIZE = 1_000;
 export type UserFilterInput = z.infer<typeof userExportQuerySchema>;
 export type ListUsersInput = z.infer<typeof userListQuerySchema>;
 
-export interface RawUserRecord {
-  readonly id: string;
-  readonly username: string;
-  readonly name: string;
-  readonly email: string;
-  readonly phoneEncrypted: string | null;
-  readonly deptId: number | null;
-  readonly deptName: string | null;
-  readonly deptPath?: string | null;
-  readonly banned: boolean;
-  readonly banReason: string | null;
-  readonly createdBy: string | null;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-}
+type UserRecord = Awaited<ReturnType<typeof loadUserRecord>>;
+export type RawUserRecord = Readonly<
+  Pick<UserRecord, keyof typeof userRecordFields> & Partial<Pick<UserRecord, "deptPath">>
+>;
 
 /**
  * Read-only User query & export batching repository decoupled from Session writes so both
@@ -71,7 +60,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
   function toUserDto(
     row: RawUserRecord,
-    assignedRoles: readonly { id: number; code: string; name: string }[],
+    assignedRoles: readonly Pick<schema.RoleRow, "id" | "code" | "name">[],
   ): UserItemDto {
     return {
       id: row.id,

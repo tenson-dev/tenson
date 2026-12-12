@@ -10,8 +10,6 @@ import {
   extractRichTextPlainText,
   hasMeaningfulRichTextContent,
   NOTICE_STATUSES,
-  type NoticeStatus,
-  type NoticeType,
   REALTIME_EVENT_TYPES,
   type RichTextDoc,
   RichTextValidationError,
@@ -29,12 +27,17 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
 import type {
+  listNoticesQuerySchema,
+  listInboxNoticesQuerySchema,
+  createNoticeBodySchema,
+  updateNoticeBodySchema,
   ListNoticeReadersDto,
   ListNoticeReadersInput,
   MarkNoticeReadDto,
@@ -83,35 +86,15 @@ function toNoticeAuditSnapshot(row: schema.NoticeRow) {
   return { ...noticeMetadata(row), excerpt: buildExcerpt(row.content) };
 }
 
-export interface ListNoticesInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  noticeType?: NoticeType;
-  status?: NoticeStatus;
-  sortBy: "id" | "title" | "publishedAt" | "createdAt" | "updatedAt";
-  sortOrder: "asc" | "desc";
-}
-
-export interface ListInboxNoticesInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  noticeType?: NoticeType;
+export type ListNoticesInput = z.infer<typeof listNoticesQuerySchema>;
+export type ListInboxNoticesInput = Omit<
+  z.infer<typeof listInboxNoticesQuerySchema>,
+  "unreadOnly"
+> & {
   unreadOnly?: boolean;
-}
-
-export interface CreateNoticeInput {
-  title: string;
-  noticeType: NoticeType;
-  content: RichTextDoc;
-}
-
-export interface UpdateNoticeInput {
-  title?: string;
-  noticeType?: NoticeType;
-  content?: RichTextDoc;
-}
+};
+export type CreateNoticeInput = z.infer<typeof createNoticeBodySchema>;
+export type UpdateNoticeInput = z.infer<typeof updateNoticeBodySchema>;
 
 async function lockNoticeForWrite(tx: DatabaseTransaction, id: number, expectedUpdatedAt: string) {
   const [notice] = await tx

@@ -7,10 +7,10 @@ import { DomainError } from "../../lib/errors";
 import { timestampRange } from "../../lib/timestamp";
 import type {
   AuditLogDetailDto,
-  AuditLogItemDto,
+  listAuditLogsResponseSchema,
   listAuditLogsQuerySchema,
   listLoginLogsQuerySchema,
-  LoginLogItemDto,
+  listLoginLogsResponseSchema,
 } from "./schema";
 
 export type ListAuditLogsInput = Omit<
@@ -61,12 +61,9 @@ export function createLogsService(db: Database) {
   }
 
   return {
-    async listAuditLogs(input: ListAuditLogsInput): Promise<{
-      items: AuditLogItemDto[];
-      total: number;
-      page: number;
-      pageSize: number;
-    }> {
+    async listAuditLogs(
+      input: ListAuditLogsInput,
+    ): Promise<z.infer<typeof listAuditLogsResponseSchema>> {
       const pattern = input.keyword?.trim() && toContainsLikePattern(input.keyword);
       const userId = input.userId?.trim();
       const whereClause = and(
@@ -118,12 +115,9 @@ export function createLogsService(db: Database) {
       return { ...row, createdAt: row.createdAt.toISOString() };
     },
 
-    async listLoginLogs(input: ListLoginLogsInput): Promise<{
-      items: LoginLogItemDto[];
-      total: number;
-      page: number;
-      pageSize: number;
-    }> {
+    async listLoginLogs(
+      input: ListLoginLogsInput,
+    ): Promise<z.infer<typeof listLoginLogsResponseSchema>> {
       const pattern = input.keyword?.trim() && toContainsLikePattern(input.keyword);
       const whereClause = and(
         pattern

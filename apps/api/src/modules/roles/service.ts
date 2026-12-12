@@ -1,6 +1,7 @@
 import { type Database, type DbSelectable, schema, toContainsLikePattern } from "@workspace/db";
-import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@workspace/shared";
+import { type AuthzSnapshot, DATA_SCOPES } from "@workspace/shared";
 import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -9,34 +10,19 @@ import {
   type AuthzService,
   loadRoleBindingsByRoleId,
 } from "../authz/service";
-import type { PermissionCatalogItemDto, RoleItemDto } from "./schema";
+import type {
+  roleListQuerySchema,
+  createRoleBodySchema,
+  updateRoleBodySchema,
+  roleIdParamSchema,
+  PermissionCatalogItemDto,
+  RoleItemDto,
+} from "./schema";
 
-export interface ListRolesInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  status?: "active" | "disabled";
-  sortBy: "createdAt" | "name" | "code" | "id";
-  sortOrder: "asc" | "desc";
-}
-
-export interface CreateRoleInput {
-  code: string;
-  name: string;
-  dataScope: DataScope;
-  status: "active" | "disabled";
-  permissionCodes: string[];
-  customDeptIds: number[];
-}
-
-export interface UpdateRoleInput {
-  id: number;
-  name?: string;
-  dataScope?: DataScope;
-  status?: "active" | "disabled";
-  permissionCodes?: string[];
-  customDeptIds?: number[];
-}
+export type ListRolesInput = z.infer<typeof roleListQuerySchema>;
+export type CreateRoleInput = z.infer<typeof createRoleBodySchema>;
+export type UpdateRoleInput = z.infer<typeof roleIdParamSchema> &
+  z.infer<typeof updateRoleBodySchema>;
 
 function toRoleDto(
   role: schema.RoleRow,

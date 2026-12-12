@@ -8,6 +8,7 @@ import {
 } from "@workspace/db";
 import type { AuthzSnapshot } from "@workspace/shared";
 import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -16,7 +17,14 @@ import {
   type DatabaseTransaction,
   findUserIdsBoundToDeptCustomRoles,
 } from "../authz/service";
-import type { DepartmentItemDto } from "./schema";
+import type {
+  departmentListQuerySchema,
+  createDepartmentBodySchema,
+  updateDepartmentBodySchema,
+  departmentIdParamSchema,
+  moveDepartmentBodySchema,
+  DepartmentItemDto,
+} from "./schema";
 
 function toDepartmentDto(row: schema.DepartmentRow): DepartmentItemDto {
   return {
@@ -31,29 +39,11 @@ function toDepartmentDto(row: schema.DepartmentRow): DepartmentItemDto {
   };
 }
 
-export interface ListDepartmentsInput {
-  keyword?: string;
-  status?: "active" | "disabled";
-}
-
-export interface CreateDepartmentInput {
-  parentId: number;
-  name: string;
-  sortOrder: number;
-  status: "active" | "disabled";
-}
-
-export interface UpdateDepartmentInput {
-  id: number;
-  name?: string;
-  sortOrder?: number;
-  status?: "active" | "disabled";
-}
-
-export interface MoveDepartmentInput {
-  id: number;
-  targetParentId: number;
-}
+type DepartmentIdParams = z.infer<typeof departmentIdParamSchema>;
+export type ListDepartmentsInput = z.infer<typeof departmentListQuerySchema>;
+export type CreateDepartmentInput = z.infer<typeof createDepartmentBodySchema>;
+export type UpdateDepartmentInput = DepartmentIdParams & z.infer<typeof updateDepartmentBodySchema>;
+export type MoveDepartmentInput = DepartmentIdParams & z.infer<typeof moveDepartmentBodySchema>;
 
 function lockDepartmentTree(tx: DatabaseTransaction) {
   return tx.execute(sql`SELECT pg_advisory_xact_lock(${DEPT_TREE_ADVISORY_LOCK_KEY})`);

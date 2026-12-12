@@ -16,12 +16,9 @@ import { createConfigWriter, lockSettingsGroup } from "../configs/mutations";
 import type { ConfigValues } from "../configs/values";
 import type { SettingGroupDto, SettingItemDto } from "./schema";
 
-interface SettingRow {
-  configKey: string;
-  configValue: string;
-  updatedAt: Date;
+type SettingRow = Pick<schema.SystemConfigRow, "configKey" | "configValue" | "updatedAt"> & {
   updatedByName: string | null;
-}
+};
 
 const configs = schema.sysConfigs;
 

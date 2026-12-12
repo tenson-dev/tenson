@@ -8,6 +8,7 @@ import {
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, or, type SQL } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
 import { recordCommittedAuditDiff } from "../../../middlewares/audit";
@@ -17,17 +18,18 @@ import {
   verifyTargetUserGovernable,
 } from "../../authz/service";
 import { activeSession, type SessionGovernanceService } from "../../sessions/service";
-import type { OnlineSessionItemDto } from "./schema";
+import type {
+  onlineSessionListQuerySchema,
+  onlineSessionListResponseSchema,
+  OnlineSessionItemDto,
+} from "./schema";
 
-export interface ListOnlineSessionsInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  deptId?: number;
+export type ListOnlineSessionsInput = Omit<
+  z.infer<typeof onlineSessionListQuerySchema>,
+  "impersonatedOnly"
+> & {
   impersonatedOnly?: boolean;
-  sortBy: "createdAt" | "expiresAt" | "updatedAt";
-  sortOrder: "asc" | "desc";
-}
+};
 
 export function createOnlineMonitorService(
   db: Database,
@@ -38,7 +40,7 @@ export function createOnlineMonitorService(
       input: ListOnlineSessionsInput,
       actor: AuthzSnapshot,
       currentSessionId: string,
-    ): Promise<{ items: OnlineSessionItemDto[]; total: number; page: number; pageSize: number }> {
+    ): Promise<z.infer<typeof onlineSessionListResponseSchema>> {
       const conditions: SQL[] = [activeSession()];
 
       const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);

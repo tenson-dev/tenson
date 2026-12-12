@@ -8,6 +8,7 @@ import {
 } from "@workspace/db";
 import type { AuthzSnapshot } from "@workspace/shared";
 import { asc, inArray } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import type { AuditDiffCapture } from "../../middlewares/audit";
@@ -20,18 +21,13 @@ import {
   type RoleGovernanceTarget,
 } from "../authz/service";
 import { prepareUserInserts } from "../sessions/credentials";
-import { createUserPhoneField } from "./schema";
+import { createUserPhoneField, type createUserBodySchema } from "./schema";
 
-export interface UserCreationInput {
-  readonly username: string;
-  readonly name: string;
-  readonly email: string;
-  readonly phone?: string | null;
-  readonly password: string;
-  readonly deptId: number;
-  readonly roleIds: readonly number[];
+type CreateUserBody = z.infer<typeof createUserBodySchema>;
+export type UserCreationInput = Readonly<Omit<CreateUserBody, "roleIds">> & {
+  readonly roleIds: Readonly<CreateUserBody["roleIds"]>;
   readonly banned?: boolean;
-}
+};
 
 type Department = Pick<schema.DepartmentRow, "id" | "name" | "path" | "status">;
 
