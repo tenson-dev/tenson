@@ -65,4 +65,4 @@ pnpm openapi:sync
 pnpm check
 ```
 
-仓库内置 `pnpm test:scaffold-e2e` 自动化回归测试，每次 CI 均真实生成一个示例模块并跑完 `openapi:sync`、`i18n:check`、`oxlint --type-aware` 与 `typecheck`。
+只验证生成规则时运行 `pnpm --filter @workspace/plop test`。`pnpm test:scaffold-e2e` 会在当前工作树生成订单和文件两个模块，重新生成路由并同步 OpenAPI，随后检查重复生成、Data Scope、三语词条、Lint 和类型，再运行 Shared、Admin 和仓库架构测试。请单独运行，避免其他任务读到临时变更。测试结束后会恢复工作树。

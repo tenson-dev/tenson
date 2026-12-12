@@ -32,7 +32,7 @@
 ## 测试边界
 
 - 在 `tests/components` 按业务主题验证表单绑定、`ServerDataTable`、`DictTag` 和 `LogDateRangeFilter` 等消费端行为。一个模块同时覆盖交互与 SSR 时，在该模块目录内分文件验证。通用控件、跨控件 **Locale** 与无障碍行为由 `packages/ui` 验证。
-- `tests/lib` 验证请求、状态、**Permission** 守卫与按 **User** 持久化表格视图等规则，`tests/i18n` 验证词条和地区偏好。真实浏览器刷新与重新登录后的视图恢复由 Playwright 验证。
+- `tests/lib` 验证请求、状态、**Permission** 守卫与按 **User** 持久化表格视图等规则，`tests/i18n` 验证词条和地区偏好。真实浏览器刷新与重新登录后的视图恢复由 `e2e/table-view-preferences.spec.ts` 验证，可在同源服务就绪后执行 `pnpm test:e2e e2e/table-view-preferences.spec.ts`。
 - 测试通过 `@/` 引用 `src` 的业务模块，多个场景复用的准备逻辑归入 `tests/support`。Vitest 默认使用 Node，依赖 DOM 的交互测试在文件顶部标明 `// @vitest-environment happy-dom`。
 - `tests/server` 使用临时静态资源验证请求、缓存和关闭流程。`tests/build` 读取当前构建的 `dist/client` 并通过 `server.mjs` 启动 `dist/server/server.js`。缺少客户端脚本或 SSR 入口时，构建检查失败。
 

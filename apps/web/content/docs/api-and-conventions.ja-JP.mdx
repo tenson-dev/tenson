@@ -67,19 +67,33 @@ API のエラー応答には `X-Request-Id` ヘッダーと JSON ボディが含
 
 ## テストと品質チェック
 
-- **結合テスト**では `packages/db` と `apps/api` が Testcontainers の PostgreSQL 17（`ltree` 有効）、Redis 7、RustFS を共有します。ツリーの循環防止、5 種類のデータ範囲（`CUSTOM` の一括検証を含む）、権限昇格の防止、利用停止、代理ログイン、Redis 障害、Tiptap AST、監査差分、暗号化、ブラインドインデックス、レート制限、冪等性を確認します。
+| ルートで実行するコマンド | 検証対象                                                                                  | 実行条件                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `pnpm test:unit`         | 単体のルール、コンポーネント、アプリの動作、アーキテクチャ、翻訳検証ツール、Plop 生成規則 | Docker や Admin・Web の事前ビルドは不要                                                        |
+| `pnpm test:integration`  | 実際のサービスを使った API と DB の結合テスト                                             | Docker が必要。Testcontainers が必要に応じて PostgreSQL、Redis、RustFS を起動                  |
+| `pnpm test`              | リポジトリとツールの検査を含む通常テストと結合テストの両方                                | Docker が必要                                                                                  |
+| `pnpm test:build`        | Admin の本番サーバーとクライアント成果物、Web のプリレンダリング結果と検索インデックス    | 先に `pnpm build` を実行。必須の成果物が欠けていると失敗                                       |
+| `pnpm test:e2e`          | Playwright によるブラウザー操作                                                           | Chromium、同一オリジンの API と Admin、移行と初期データ投入が済んだ DB、Redis、RustFS、Mailpit |
+| `pnpm test:scaffold-e2e` | モジュール生成後のコンパイル、翻訳、テスト、アーキテクチャ                                | 単独で実行。作業ツリーを一時的に変更し、終了後に復元                                           |
+
+Vitest のテストは各ワークスペースで `src` と同じ階層の `tests` に機能別に配置します。ワークスペース間の制約はルートの `tests/architecture`、ブラウザー操作は `e2e` で検証します。たとえば、テーブルの描画は `packages/ui/tests/blocks/data-table`、ユーザー別の表示設定の保存は `apps/admin/tests/lib`、再読み込み後の復元は `e2e/table-view-preferences.spec.ts` で確認します。
+
+対象を絞るには `pnpm --filter api test:unit`、`pnpm --filter @workspace/db test:integration`、`pnpm --filter @workspace/ui test tests/blocks/data-table` などを実行します。Admin と Web では `test` で通常テストを実行し、ビルド後に各アプリの `test:build` で成果物を検証します。
+
+- `apps/api/tests/unit` はパスワードなどの規則を、`packages/db/tests/unit` は暗号化やブラインドインデックスを検証します。`tests/integration` では実際のサービスを使い、マイグレーション、部門ツリー、データ範囲などを確認します。Testcontainers で PostgreSQL 17（`ltree` 有効）と Redis 7 を起動するのは結合テストだけです。API のストレージ検証では必要に応じて RustFS も起動します。5 種類のデータ範囲（`CUSTOM` の一括検証を含む）、権限昇格の防止、代理ログイン、Redis 障害、監査差分、レート制限、冪等性も確認します。
 - **型を考慮した Lint** では `oxlint --type-aware` で `typescript/no-deprecated`、`no-floating-promises`、`no-misused-promises`、`await-thenable` を有効にします。Admin では HTML のフォームやテーブル要素の直接使用、`sonner`、`recharts` も禁止します。
-- **境界テスト**は `apps/admin/src/lib/architecture-boundary.test.ts` と `apps/web/src/lib/web-site.test.ts` で、クライアントへのサーバーコードの混入、用語、`catalog:` の共通バージョン、開発依存、`pg` と `drizzle-kit` の `packages/db` への集約を検査します。
+- `tests/architecture` ではワークスペース間のセッション処理の境界、共通バージョン、開発依存、DB ドライバーの配置を検査します。`apps/admin/tests/architecture` は管理画面のソース、サーバーの起動ファイル、用語を、`apps/web/tests/architecture` はサイトの依存関係とソースを検査します。
 - **標準 API** の `Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers` などを優先します。[フロントエンドと共有 UI](/ja-JP/docs/frontend-and-ui)も参照してください。
 - shadcn/ui の追加は `pnpm dlx shadcn@latest add <component> -c packages/ui` で行い、`shadcn` は `devDependencies` に置きます。ドキュメントサイトは独立して `fumadocs-ui` を使用します。
 
-コミット前に以下を実行します。
+コミット前にリポジトリのルートで次のコマンドを実行します。`pnpm check` は書式、型情報を使った Lint、型、翻訳を確認し、`pnpm openapi:check` は生成済みクライアントの差分を確認します。
 
 ```bash
 pnpm check
+pnpm openapi:check
 pnpm test
 pnpm build
-pnpm openapi:check
+pnpm test:build
 ```
 
 同一オリジンの Playwright テストは `zh-CN` と `Asia/Shanghai` で実行します。`pnpm test:e2e e2e/i18n.spec.ts` では初期表示、言語切替、ブラウザー間の設定、代理ログイン、辞書とエラーの翻訳、タイムゾーン別の日付絞り込みを確認します。

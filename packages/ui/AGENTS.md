@@ -33,7 +33,7 @@
 
 - **同包独立测试**：在本包 `tests` 下按 `components`（原语）、`blocks`（复合区块）和 `locale`（跨控件语种与无障碍）归档。一个模块有多个独立主题时按模块建目录，例如 `blocks/data-table` 分别验证渲染、筛选、行操作和视图状态。
 - **导出与运行环境**：通过包自引用路径（`@workspace/ui/components/*`、`@workspace/ui/blocks/*`、`@workspace/ui/lib/locale`）验证公开导出。默认在 Node 中使用 `renderToStaticMarkup` 验证 SSR、无障碍属性与公开 Props，注意 React 19 输出的驼峰属性（如 `autoComplete`）。需要 DOM 交互的测试在文件顶部标明 `// @vitest-environment happy-dom`。
-- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。
+- **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。通用表格和跨控件 **Locale** 行为可单独运行 `pnpm --filter @workspace/ui test tests/blocks/data-table tests/locale` 验证。
 
 ## 完成标准
 
