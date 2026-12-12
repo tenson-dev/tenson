@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures } from "./helpers/fixtures";
+import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures } from "../helpers/fixtures";
 
 test("用户管理按跨页勾选的有效目标批量启停，取消和失败保留选择", async ({ page }) => {
   test.setTimeout(90_000);

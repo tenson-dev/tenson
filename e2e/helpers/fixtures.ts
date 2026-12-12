@@ -278,6 +278,11 @@ export class E2EAdminFixtures {
   }
 }
 
+export async function waitForTableReady(page: Page): Promise<void> {
+  // SSR 先渲染骨架行，分页摘要只在列表加载完成且页码校正结束后显示。
+  await page.locator('[data-slot="data-table-pagination-summary"]').waitFor({ state: "visible" });
+}
+
 export async function openMenu(trigger: Locator): Promise<void> {
   // SSR exposes the trigger before React connects its handlers.
   await expect(async () => {

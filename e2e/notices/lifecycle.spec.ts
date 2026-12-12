@@ -6,8 +6,8 @@ import {
   E2E_ZH_CN,
   E2EAdminFixtures,
   signIn,
-} from "./helpers/fixtures";
-import { deleteTestNotice, noticeInbox } from "./helpers/notices";
+} from "../helpers/fixtures";
+import { deleteTestNotice, noticeInbox } from "../helpers/notices";
 
 test("公告更正前先撤回，重发后原读者须重新确认", async ({ browser, page }) => {
   test.setTimeout(90_000);

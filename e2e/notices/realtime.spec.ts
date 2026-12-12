@@ -6,8 +6,8 @@ import {
   E2E_ZH_CN,
   E2EAdminFixtures,
   signIn,
-} from "./helpers/fixtures";
-import { deleteTestNotice, noticeInbox } from "./helpers/notices";
+} from "../helpers/fixtures";
+import { deleteTestNotice, noticeInbox } from "../helpers/notices";
 
 interface Notice {
   id: number;

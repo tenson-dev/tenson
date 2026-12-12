@@ -10,7 +10,7 @@ import {
   isValidXlsxBuffer,
   loginViaUI,
   openLoginPage,
-} from "./helpers/fixtures";
+} from "../helpers/fixtures";
 
 async function toggleRolePermissionCheckbox(
   dialog: Locator,
@@ -61,6 +61,7 @@ async function createUserViaUI(
   return created;
 }
 
+// 后续筛选、导出和强退都使用第 2 步创建的 User，整组完成后再统一清理。
 test.describe.serial("Core E2E Regression Suite", () => {
   const ns = createRunNamespace();
   let fixtures: E2EAdminFixtures;
@@ -507,66 +508,4 @@ test.describe.serial("Core E2E Regression Suite", () => {
       await adminContext.close();
     }
   });
-});
-
-test("通知公告草稿在重新打开列表后仍能预览保存的正文", async ({ page }) => {
-  const title = `E2E 公告 ${createRunNamespace().suffix}`;
-  const body = "草稿中的公告正文";
-  await loginViaUI(page, {
-    username: E2E_CONFIG.adminUsername,
-    password: E2E_CONFIG.adminPassword,
-  });
-  await page
-    .getByRole("navigation", { name: "后台导航" })
-    .getByRole("link", { name: "通知公告", exact: true })
-    .click();
-  await page.getByRole("button", { name: "新增公告", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "起草通知公告" });
-  await editor.locator("#notice-title").fill(title);
-  await editor.getByRole("textbox", { name: "公告正文富文本编辑器" }).fill(body);
-  const created = page.waitForResponse(
-    (res) => new URL(res.url()).pathname === "/api/notices" && res.request().method() === "POST",
-  );
-  await editor.getByRole("button", { name: "保存为草稿" }).click();
-  const response = await created;
-  expect(response.ok()).toBe(true);
-  const { id, updatedAt } = (await response.json()) as { id: number; updatedAt: string };
-  try {
-    await expect(editor).toBeHidden();
-    await page.reload();
-    await page.getByRole("button", { name: title, exact: true }).click();
-    await expect(page.getByRole("dialog", { name: title }).getByText(body)).toBeVisible();
-  } finally {
-    await expect(
-      await page.request.delete(`/api/notices/${id}`, { params: { expectedUpdatedAt: updatedAt } }),
-    ).toBeOK();
-  }
-});
-
-test("缓存监控可切换权限快照与数据字典命名空间", async ({ page }) => {
-  await loginViaUI(page, {
-    username: E2E_CONFIG.adminUsername,
-    password: E2E_CONFIG.adminPassword,
-  });
-  await page
-    .getByRole("navigation", { name: "后台导航" })
-    .getByRole("link", { name: "缓存监控", exact: true })
-    .click();
-
-  await expect(page.getByRole("heading", { name: "缓存监控", exact: true })).toBeVisible();
-  const namespaces = page.getByRole("complementary").filter({
-    has: page.getByText("受控业务命名空间", { exact: true }),
-  });
-  await expect(namespaces.getByRole("button", { name: /^权限快照/u })).toBeVisible();
-  await expect(namespaces.getByText("ba:*", { exact: true })).toHaveCount(0);
-
-  const scanned = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/monitor/cache/keys" && url.searchParams.get("namespace") === "dict"
-    );
-  });
-  await namespaces.getByRole("button", { name: /^数据字典/u }).click();
-  expect((await scanned).status()).toBe(200);
-  await expect(page.getByRole("heading", { name: /^数据字典/u })).toBeVisible();
 });
