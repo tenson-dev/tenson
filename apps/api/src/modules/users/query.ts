@@ -23,8 +23,11 @@ import {
   lt,
   or,
   type SQL,
+  sql,
 } from "drizzle-orm";
+import type { SelectedFields } from "drizzle-orm/pg-core";
 
+import { timestampParam } from "../../lib/timestamp";
 import { loadAssignedRoles, userRecordFields } from "../authz/service";
 import { createUserPhoneField, type UserItemDto } from "./schema";
 
@@ -70,9 +73,9 @@ export interface RawUserRecord {
 export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCryptoKeyRing) {
   const phoneField = createUserPhoneField(fieldCryptoKeyRing);
 
-  function selectUsers() {
+  function selectUsers<T extends SelectedFields>(fields: T) {
     return db
-      .select(userRecordFields)
+      .select(fields)
       .from(schema.sysUsers)
       .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id));
   }
@@ -166,10 +169,10 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     }
 
     if (input.startAt) {
-      conditions.push(gte(schema.sysUsers.createdAt, new Date(input.startAt)));
+      conditions.push(gte(schema.sysUsers.createdAt, timestampParam(input.startAt)));
     }
     if (input.endAt) {
-      conditions.push(lte(schema.sysUsers.createdAt, new Date(input.endAt)));
+      conditions.push(lte(schema.sysUsers.createdAt, timestampParam(input.endAt)));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -199,7 +202,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
       const [totalResult, rows] = await Promise.all([
         db.select({ total: count() }).from(schema.sysUsers).where(whereClause),
-        selectUsers()
+        selectUsers(userRecordFields)
           .where(whereClause)
           .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(input.pageSize)
@@ -241,46 +244,24 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
         Math.min(options.batchSize ?? DEFAULT_USER_EXPORT_BATCH_SIZE, 2000),
       );
       const { whereClause, orderExpr } = resolved;
-      const useKeyset = input.sortBy === "createdAt" || input.sortBy === "name";
-      let cursor: { sortValue: Date | string; id: string } | null = null;
+      // Keep the exact PostgreSQL sort key separate from the millisecond Date used by the DTO.
+      // A rounded cursor repeats rows in ascending order and skips them in descending order.
+      const fields = {
+        ...userRecordFields,
+        cursorValue:
+          input.sortBy === "createdAt"
+            ? sql<string>`${schema.sysUsers.createdAt}::text`
+            : schema.sysUsers[input.sortBy],
+      };
+      let afterCursor: SQL | undefined;
       let offset = 0;
 
-      const fetchBatch = async (batchWhere: SQL | undefined, batchOffset: number | null) => {
-        const query = selectUsers()
-          .where(batchWhere)
+      while (true) {
+        const query = selectUsers(fields)
+          .where(and(whereClause, afterCursor))
           .orderBy(orderExpr, asc(schema.sysUsers.id))
           .limit(batchSize);
-
-        return batchOffset === null ? query : query.offset(batchOffset);
-      };
-
-      while (true) {
-        let batchWhere: SQL | undefined = whereClause;
-        if (useKeyset && cursor !== null) {
-          const cursorCond: SQL | undefined =
-            input.sortBy === "name"
-              ? or(
-                  input.sortOrder === "asc"
-                    ? gt(schema.sysUsers.name, cursor.sortValue as string)
-                    : lt(schema.sysUsers.name, cursor.sortValue as string),
-                  and(
-                    eq(schema.sysUsers.name, cursor.sortValue as string),
-                    gt(schema.sysUsers.id, cursor.id),
-                  ),
-                )
-              : or(
-                  input.sortOrder === "asc"
-                    ? gt(schema.sysUsers.createdAt, cursor.sortValue as Date)
-                    : lt(schema.sysUsers.createdAt, cursor.sortValue as Date),
-                  and(
-                    eq(schema.sysUsers.createdAt, cursor.sortValue as Date),
-                    gt(schema.sysUsers.id, cursor.id),
-                  ),
-                );
-          batchWhere = whereClause ? and(whereClause, cursorCond) : cursorCond;
-        }
-
-        const rows = await fetchBatch(batchWhere, useKeyset ? null : offset);
+        const rows = await (input.sortBy === "username" ? query.offset(offset) : query);
 
         if (rows.length === 0) {
           break;
@@ -288,19 +269,25 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
         yield await hydrateUsers(rows);
 
-        if (useKeyset) {
-          const last = rows[rows.length - 1]!;
-          cursor = {
-            sortValue: input.sortBy === "name" ? last.name : last.createdAt,
-            id: last.id,
-          };
-        } else {
-          offset += rows.length;
-        }
-
         if (rows.length < batchSize) {
           break;
         }
+        if (input.sortBy === "username") {
+          offset += rows.length;
+          continue;
+        }
+
+        const last = rows[rows.length - 1]!;
+        const column = schema.sysUsers[input.sortBy];
+        const value =
+          input.sortBy === "createdAt"
+            ? timestampParam(last.cursorValue)
+            : sql`${last.cursorValue}`;
+        const compare = input.sortOrder === "asc" ? gt : lt;
+        afterCursor = or(
+          compare(column, value),
+          and(eq(column, value), gt(schema.sysUsers.id, last.id)),
+        );
       }
     },
   };

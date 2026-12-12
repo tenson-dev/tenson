@@ -1,6 +1,6 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { logger } from "./lib/observability";
@@ -17,6 +17,33 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
 
   afterAll(async () => {
     await harness?.dispose();
+  });
+
+  it("filters Audit Logs and Login Logs at the requested microsecond and UTC offset", async () => {
+    const session = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
+    const createdAt = sql`'2026-03-08T05:00:00.123456Z'::timestamptz`;
+    await harness.db.insert(schema.sysAuditLogs).values({
+      action: "test:microtime",
+      method: "POST",
+      path: "/test",
+      durationMs: 1,
+      statusCode: 200,
+      createdAt,
+    });
+    await harness.db.insert(schema.sysLoginLogs).values({
+      username: "microtime",
+      status: "success",
+      createdAt,
+    });
+
+    const query = new URLSearchParams({
+      startAt: "2026-03-08T13:00:00.123456+08:00",
+      endAt: "2026-03-08T05:00:00.123456Z",
+    });
+    for (const path of ["/api/logs/audit", "/api/logs/login"]) {
+      const response = await session.request(path + "?" + query);
+      expect(await response.json()).toMatchObject({ total: 1 });
+    }
   });
 
   it("captures mutations with redacted request/Diff payloads and never stores plaintext passwords or secrets", async () => {

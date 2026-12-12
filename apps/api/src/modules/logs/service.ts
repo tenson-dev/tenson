@@ -16,6 +16,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
+import { timestampParam } from "../../lib/timestamp";
 import type { AuditLogDetailDto, AuditLogItemDto, LoginLogItemDto } from "./schema";
 
 export interface ListAuditLogsInput {
@@ -92,11 +93,11 @@ export function createLogsService(db: Database) {
       }
 
       if (input.startAt) {
-        conditions.push(gte(schema.sysAuditLogs.createdAt, new Date(input.startAt)));
+        conditions.push(gte(schema.sysAuditLogs.createdAt, timestampParam(input.startAt)));
       }
 
       if (input.endAt) {
-        conditions.push(lte(schema.sysAuditLogs.createdAt, new Date(input.endAt)));
+        conditions.push(lte(schema.sysAuditLogs.createdAt, timestampParam(input.endAt)));
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -243,11 +244,11 @@ export function createLogsService(db: Database) {
       }
 
       if (input.startAt) {
-        conditions.push(gte(schema.sysLoginLogs.createdAt, new Date(input.startAt)));
+        conditions.push(gte(schema.sysLoginLogs.createdAt, timestampParam(input.startAt)));
       }
 
       if (input.endAt) {
-        conditions.push(lte(schema.sysLoginLogs.createdAt, new Date(input.endAt)));
+        conditions.push(lte(schema.sysLoginLogs.createdAt, timestampParam(input.endAt)));
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

@@ -91,13 +91,14 @@ function executeWithSlowQueryTiming(
   if (typeof lastArg === "function") {
     const callback = lastArg as (...cbArgs: unknown[]) => unknown;
     const patchedArgs = [...args];
-    patchedArgs[patchedArgs.length - 1] = function wrappedQueryCallback(
+    // A reused socket can complete this query in the context that opened the connection.
+    patchedArgs[patchedArgs.length - 1] = AsyncLocalStorage.bind(function wrappedQueryCallback(
       this: unknown,
       ...cbArgs: unknown[]
     ) {
       reportIfSlow();
       return callback.apply(this, cbArgs);
-    };
+    });
     try {
       return originalQuery.apply(target, patchedArgs);
     } catch (error) {
@@ -115,8 +116,9 @@ function executeWithSlowQueryTiming(
   }
 
   if (isSubmittable(args[0]) && isEventEmitterLike(result)) {
-    result.once("end", reportIfSlow);
-    result.once("error", reportIfSlow);
+    const report = AsyncLocalStorage.bind(reportIfSlow);
+    result.once("end", report);
+    result.once("error", report);
     return result;
   }
 
@@ -199,12 +201,13 @@ function attachSlowQueryHook(
       return result;
     };
 
+  // Suppress duplicate timing only while pg dispatches to its client. Queries started by
+  // the caller's completion callback are independent and must be timed again.
+  const dispatch = (...args: unknown[]) => poolQueryScope.run(true, originalPoolQuery, ...args);
   (pool as unknown as { query: (...args: unknown[]) => unknown }).query = function wrappedPoolQuery(
     ...args: unknown[]
   ) {
-    return poolQueryScope.run(true, () =>
-      executeWithSlowQueryTiming(pool, originalPoolQuery, args, thresholdMs, onSlowQuery),
-    );
+    return executeWithSlowQueryTiming(pool, dispatch, args, thresholdMs, onSlowQuery);
   };
 }
 

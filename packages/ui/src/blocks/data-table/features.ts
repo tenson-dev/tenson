@@ -91,21 +91,21 @@ export function isDataTableToolColumn(meta?: DataTableColumnMeta): boolean {
   return meta?.toolColumn === true;
 }
 
-/**
- * Built-in multi-value faceted filter function supporting both scalar cell values
- * (e.g. `status: "active"`) and array cell values (e.g. `tags: ["web", "ai"]`).
- */
+// Single selection stores a string and multiple selection stores an array. Keep that
+// public filter state intact and normalize only for local row matching.
+function resolveFacetSelection(value: unknown) {
+  if (typeof value === "string" && value.length > 0) return new Set([value]);
+  return Array.isArray(value) ? new Set(value.map(String)) : null;
+}
+
 export const filterFn_inArray = constructFilterFn({
-  autoRemove: (filterValue: unknown) => !Array.isArray(filterValue) || filterValue.length === 0,
-  resolveFilterValue: (filterValue: unknown) =>
-    Array.isArray(filterValue) ? new Set(filterValue.map(String)) : null,
+  autoRemove: (filterValue: unknown) => !resolveFacetSelection(filterValue)?.size,
+  resolveFilterValue: resolveFacetSelection,
   filter: (dataValue: unknown, filterValue: unknown) => {
     const allowed =
       filterValue instanceof Set
         ? (filterValue as Set<string>)
-        : Array.isArray(filterValue)
-          ? new Set(filterValue.map(String))
-          : null;
+        : resolveFacetSelection(filterValue);
     if (!allowed || allowed.size === 0) {
       return true;
     }

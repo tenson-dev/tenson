@@ -23,6 +23,22 @@ describe("shared file upload validation and filename sanitization", () => {
     });
   });
 
+  it("keeps the final extension and whole Unicode characters when shortening an upload name", () => {
+    const stem = "a".repeat(195);
+    const result = validateUploadFileMeta({
+      fileName: stem + "📄.draft.PDF",
+      mimeType: "application/pdf",
+      sizeBytes: 4096,
+    });
+    expect(result).toEqual({
+      ok: true,
+      normalizedFileName: stem + ".PDF",
+      normalizedMimeType: "application/pdf",
+      extension: ".pdf",
+    });
+    expect(extractFileExtension("a".repeat(200) + ".xlsx")).toBe(".xlsx");
+  });
+
   it("rejects disallowed MIME types, mismatched extensions, and oversized files", () => {
     expect(
       validateUploadFileMeta({

@@ -71,6 +71,7 @@ export const FILE_UPLOAD_ACCEPT_ATTRIBUTE: string = [
 
 const CONTROL_CHARS_RE = /[\p{Cc}\p{Cf}]/gu;
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]+/g;
+const MAX_FILE_NAME_LENGTH = 200;
 
 /**
  * Extracts a safe basename suitable for metadata storage and RFC 5987 `Content-Disposition` headers.
@@ -87,7 +88,15 @@ export function sanitizeFileName(rawName: string): string {
     return "file";
   }
 
-  return cleaned.length > 200 ? cleaned.slice(0, 200) : cleaned;
+  if (cleaned.length <= MAX_FILE_NAME_LENGTH) return cleaned;
+
+  // Keep the final extension for both upload validation and download. A UTF-16 cut
+  // through a surrogate pair would also make the attachment header unencodable.
+  const dot = cleaned.lastIndexOf(".");
+  const extension =
+    dot > 0 && cleaned.length - dot < MAX_FILE_NAME_LENGTH ? cleaned.slice(dot) : "";
+  const stem = cleaned.slice(0, MAX_FILE_NAME_LENGTH - extension.length);
+  return stem.replace(/\p{Surrogate}$/u, "") + extension;
 }
 
 /**

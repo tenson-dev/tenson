@@ -1,9 +1,13 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { once } from "node:events";
+
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import { systemSettings } from "@workspace/shared/settings";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { bigint, pgTable, text } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
+import { Query } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -67,6 +71,49 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     const pong = await redis.ping();
     expect(pong).toBe("PONG");
+  });
+
+  it("attributes slow queries on a reused connection to their caller and reports each once", async () => {
+    const request = new AsyncLocalStorage<string>();
+    const reports: Array<[string | undefined, string]> = [];
+    const measured = createDbPool(pgContainer.getConnectionUri(), {
+      max: 1,
+      slowQueryThresholdMs: 1,
+      onSlowQuery: ({ sql }) => reports.push([request.getStore(), sql]),
+    });
+
+    async function queryFromCallback() {
+      const client = await measured.connect();
+      try {
+        await client.query("SELECT pg_sleep(0.01) AS nested");
+        const query = new Query("SELECT pg_sleep(0.01) AS streamed");
+        const end = once(query, "end");
+        client.query(query);
+        await end;
+      } finally {
+        client.release();
+      }
+    }
+
+    try {
+      await request.run("first", () => measured.query("SELECT pg_sleep(0.01) AS first"));
+      await request.run("second", () => {
+        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        measured.query("SELECT pg_sleep(0.01) AS second", (error) => {
+          if (error) reject(error);
+          else resolve(queryFromCallback());
+        });
+        return promise;
+      });
+      expect(reports).toEqual([
+        ["first", "SELECT pg_sleep(0.01) AS first"],
+        ["second", "SELECT pg_sleep(0.01) AS second"],
+        ["second", "SELECT pg_sleep(0.01) AS nested"],
+        ["second", "SELECT pg_sleep(0.01) AS streamed"],
+      ]);
+    } finally {
+      await measured.end();
+    }
   });
 
   it("reports unhealthy when probing an unreachable database pool", async () => {

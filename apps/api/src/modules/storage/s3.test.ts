@@ -1,4 +1,5 @@
 import { FILE_BIZ_TYPES } from "@workspace/shared";
+import { parse as parseContentDisposition } from "content-disposition";
 import { describe, expect, it } from "vitest";
 
 import { buildAttachmentContentDisposition, generateObjectKey } from "./s3";
@@ -28,5 +29,10 @@ describe("S3 object key generation and Content-Disposition formatting", () => {
     expect(header).toContain(
       "filename*=UTF-8''%E5%AD%A3%E5%BA%A6%E6%8A%A5%E5%91%8A%20%281%29.xlsx",
     );
+  });
+
+  it("keeps a usable extension in the download header when an emoji crosses the length limit", () => {
+    const header = buildAttachmentContentDisposition("a".repeat(199) + "📄.pdf");
+    expect(parseContentDisposition(header).parameters.filename).toBe("a".repeat(196) + ".pdf");
   });
 });

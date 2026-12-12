@@ -1,10 +1,12 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { XLSX_MIME_TYPE } from "./modules/excel";
+import { prepareUserInsert } from "./modules/sessions/credentials";
+import { createUserQueryRepo } from "./modules/users/query";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 
 async function parseXlsxResponse(response: Response): Promise<{
@@ -51,6 +53,77 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
 
   afterAll(async () => {
     await harness?.dispose();
+  });
+
+  describe("User export ordering and creation times within one millisecond", () => {
+    const keyword = "microtime";
+    const fixtures = [
+      ["Chen", "2026-03-08T05:00:00.123100Z"],
+      ["Bai", "2026-03-08T05:00:00.123500Z"],
+      ["Bai", "2026-03-08T05:00:00.123500Z"],
+      ["An", "2026-03-08T05:00:00.123900Z"],
+    ] as const;
+
+    beforeAll(async () => {
+      const users = await Promise.all(
+        fixtures.map(async ([name, timestamp], index) => {
+          const id = keyword + index;
+          const user = await prepareUserInsert({
+            id,
+            username: id,
+            name,
+            email: id + "@example.test",
+            password: "UnusedFixture123!",
+            deptId: harness.seeded!.rootDepartment.id,
+          });
+          // A JS Date would discard the microseconds before the fixture reaches PostgreSQL.
+          return { ...user, createdAt: sql`${timestamp}::timestamptz` };
+        }),
+      );
+      await harness.db.insert(schema.sysUsers).values(users);
+    });
+
+    it.each([
+      ["createdAt", "asc", ["microtime0", "microtime1", "microtime2", "microtime3"]],
+      ["createdAt", "desc", ["microtime3", "microtime1", "microtime2", "microtime0"]],
+      ["name", "asc", ["microtime3", "microtime1", "microtime2", "microtime0"]],
+      ["username", "desc", ["microtime3", "microtime2", "microtime1", "microtime0"]],
+    ] as const)(
+      "exports each User once in %s %s order across batch boundaries",
+      async (sortBy, sortOrder, expected) => {
+        const actor = await harness.authzService.getSnapshot(harness.seeded!.superAdminUserId);
+        const repo = createUserQueryRepo(harness.db, harness.fieldCryptoKeyRing);
+        const batches = repo.iterateExportBatches({ keyword, sortBy, sortOrder }, actor, {
+          batchSize: 2,
+        });
+        let index = 0;
+        for await (const batch of batches) {
+          for (const user of batch) {
+            expect(user.id).toBe(expected[index]);
+            index += 1;
+          }
+        }
+        expect(index).toBe(expected.length);
+      },
+    );
+
+    it("keeps both endpoints of a microsecond filter inclusive in the list, count and workbook", async () => {
+      const session = await harness.signIn("admin", "Admin123!");
+      const query = new URLSearchParams({
+        keyword,
+        startAt: "2026-03-08T05:00:00.123500Z",
+        endAt: "2026-03-08T05:00:00.123500Z",
+      });
+      const list = await session.request("/api/users?" + query);
+      expect(await list.json()).toMatchObject({
+        total: 2,
+        items: [{ id: "microtime1" }, { id: "microtime2" }],
+      });
+      const response = await session.request("/api/users/export?" + query);
+      expect(response.headers.get("x-export-total-rows")).toBe("2");
+      const workbook = await parseXlsxResponse(response);
+      expect(workbook.rows.map((row) => row[0])).toEqual(["microtime1", "microtime2"]);
+    });
   });
 
   it("enforces Permission, Data Scope, filters, Dictionary status translation, masked phone, and Audit Log", async () => {

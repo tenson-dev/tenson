@@ -336,6 +336,19 @@ function groupFacetedOptions(options: readonly DataTableFacetedFilterOption[]) {
   return { entries: [...groups.entries()], hasGroups };
 }
 
+function countFacetOptions(facets: ReadonlyMap<unknown, number>) {
+  const counts = new Map<string, number>();
+  for (const [value, count] of facets) {
+    if (value === null || value === undefined) continue;
+    // Options use string IDs. An array cell contributes at most one match per option.
+    const ids = (Array.isArray(value) ? value : [value]).map(String);
+    for (const id of ids.length > 1 ? new Set(ids) : ids) {
+      counts.set(id, (counts.get(id) ?? 0) + count);
+    }
+  }
+  return counts;
+}
+
 export const DataTableFacetedFilter = ({
   className,
   columnId,
@@ -355,7 +368,7 @@ export const DataTableFacetedFilter = ({
     return null;
   }
 
-  const facets = showCounts ? column.getFacetedUniqueValues() : undefined;
+  const facets = showCounts ? countFacetOptions(column.getFacetedUniqueValues()) : undefined;
   const rawFilterValue = column.getFilterValue();
   const singleSelection = selectionMode === "single";
   const selectedValue = typeof rawFilterValue === "string" ? rawFilterValue : undefined;

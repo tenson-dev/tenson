@@ -89,6 +89,58 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
     return container.querySelector<HTMLButtonElement>("button[aria-haspopup]")!;
   }
 
+  it.each([false, true])(
+    "counts and filters numeric IDs with a single facet (searchable=%s)",
+    async (searchable) => {
+      const options = SAMPLE_ROWS.map(({ jobId, jobName }) => ({
+        label: jobName,
+        value: String(jobId),
+      }));
+      await act(async () => {
+        root.render(
+          <DataTable
+            columns={[
+              { accessorKey: "jobId", header: "ID", filterFn: "inArray" },
+              { accessorKey: "jobName", header: "Name" },
+            ]}
+            data={SAMPLE_ROWS}
+            locale="en"
+            toolbar={
+              <DataTableFacetedFilter
+                columnId="jobId"
+                options={options}
+                searchable={searchable}
+                selectionMode="single"
+                title="Scheduled jobs"
+              />
+            }
+          />,
+        );
+      });
+      const visibleNames = () =>
+        Array.from(
+          container.querySelectorAll("tbody tr"),
+          (row) => row.lastElementChild?.textContent,
+        );
+      expect(visibleNames()).toEqual(["Health Check", "Session Cleanup", "Invoice Sync"]);
+      await act(async () => triggerButton().click());
+      const role = searchable ? "option" : "menuitemradio";
+      const item = Array.from(document.querySelectorAll<HTMLElement>(`[role="${role}"]`)).find(
+        (option) => option.textContent?.includes("Session Cleanup"),
+      )!;
+      expect.soft(item.textContent).toMatch(/Session Cleanup\s*1$/);
+      await act(async () => item.click());
+      expect(visibleNames()).toEqual(["Session Cleanup"]);
+
+      await act(async () => triggerButton().click());
+      const clear = Array.from(
+        document.querySelectorAll<HTMLElement>('button, [role="menuitem"]'),
+      ).find((option) => option.textContent?.includes("Clear filters"))!;
+      await act(async () => clear.click());
+      expect(visibleNames()).toEqual(["Health Check", "Session Cleanup", "Invoice Sync"]);
+    },
+  );
+
   it("renders grouped options in DropdownMenu, displays label for ID key, and clears selection", async () => {
     const options: DataTableFacetedFilterOption[] = [
       { value: "1", label: "Health Check", group: "system" },

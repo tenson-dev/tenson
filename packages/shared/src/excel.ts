@@ -63,7 +63,7 @@ export function validateXlsxFileMeta(input: {
   if (!trimmedName.toLowerCase().endsWith(".xlsx")) {
     return { ok: false, code: "INVALID_FILE", messageKey: "validation.xlsxExtension" };
   }
-  const normalizedMime = (input.mimeType ?? "").trim().toLowerCase().split(";")[0] ?? "";
+  const normalizedMime = input.mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (normalizedMime.length > 0 && !ALLOWED_XLSX_MIME_TYPES.has(normalizedMime)) {
     return {
       ok: false,
