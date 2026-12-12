@@ -23,7 +23,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { type UiLabelProps, useUiLabels } from "../lib/labels";
+import { useUiLabels, type UiLabelProps } from "../lib/labels";
 import { UiLocaleProvider, useUiLocale } from "../lib/locale";
 import { mergePartClassName } from "../lib/merge-part-class-name";
 import { CalendarMonths } from "./calendar";
@@ -33,17 +33,20 @@ export const datePickerFieldVariants = cva(
     "inline-flex max-w-full items-center overflow-hidden font-sans text-foreground",
     "transition-[color,background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none",
     "focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
+    "in-data-open:border-ring in-data-open:ring-2 in-data-open:ring-ring/30",
     "has-[[aria-invalid=true],[data-invalid]]:border-destructive has-[[aria-invalid=true],[data-invalid]]:focus-within:border-destructive has-[[aria-invalid=true],[data-invalid]]:focus-within:ring-destructive/20",
     "has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50",
   ],
   {
     variants: {
       variant: {
-        default: "border border-input bg-background shadow-xs",
-        filled: "border border-transparent bg-input/50 focus-within:bg-background",
+        default:
+          "border border-input bg-background shadow-xs not-has-data-disabled:hover:border-ring/70",
+        filled:
+          "border border-transparent bg-input/50 focus-within:bg-background in-data-open:bg-background",
       },
       size: {
-        sm: "h-8 rounded-md text-xs [&_[data-slot=date-picker-clear]]:size-6 [&_[data-slot=date-picker-input]]:px-2 [&_[data-slot=date-picker-input]]:text-xs [&_[data-slot=date-picker-trigger]]:size-6",
+        sm: "h-8 rounded-lg text-sm [&_[data-slot=date-picker-clear]]:size-6 [&_[data-slot=date-picker-input]]:px-2 [&_[data-slot=date-picker-input]]:text-sm [&_[data-slot=date-picker-trigger]]:size-6",
         md: "h-9 rounded-lg text-sm [&_[data-slot=date-picker-clear]]:size-7 [&_[data-slot=date-picker-input]]:px-2.5 [&_[data-slot=date-picker-input]]:text-sm [&_[data-slot=date-picker-trigger]]:size-7",
         lg: "h-10 rounded-lg text-sm [&_[data-slot=date-picker-clear]]:size-8 [&_[data-slot=date-picker-input]]:px-3 [&_[data-slot=date-picker-input]]:text-sm [&_[data-slot=date-picker-trigger]]:size-8",
       },
@@ -129,11 +132,17 @@ export const DatePicker = ({
   const resolvedMonths = months ?? (mode === "range" ? 2 : 1);
   const resolvedPlaceholder = placeholder ?? (mode === "range" ? text.start : text.choose);
   const resolvedInputAriaLabel = inputAriaLabel ?? (mode === "range" ? text.start : text.date);
+  const isRange = mode === "range";
+  // Keep range inputs compact for 10-char dates while still expanding when stretched by fieldClassName.
+  const inputClassName = isRange ? "w-[6.25em] flex-auto text-center" : "w-34 flex-1";
 
   return (
     <UiLocaleProvider locale={currentLocale}>
       <UiDatePicker
-        className={mergePartClassName<DatePickerState>("inline-flex flex-col gap-1", className)}
+        className={mergePartClassName<DatePickerState>(
+          "inline-flex flex-col gap-1 data-[mode=range]:max-w-full",
+          className,
+        )}
         locale={currentLocale}
         mode={mode}
         months={resolvedMonths}
@@ -143,34 +152,39 @@ export const DatePicker = ({
         {children ?? (
           <>
             <div
-              className={cn(datePickerFieldVariants({ size, variant }), fieldClassName)}
+              className={cn(
+                datePickerFieldVariants({ size, variant }),
+                isRange ? "w-fit px-1 [&_[data-slot=date-picker-input]]:px-0.5" : "pe-1",
+                fieldClassName,
+              )}
               data-slot="date-picker-field"
               ref={setAnchorEl}
             >
+              {isRange ? <DatePickerTrigger aria-label={triggerLabel ?? text.choose} /> : null}
               <DatePickerInput
                 aria-label={resolvedInputAriaLabel}
-                className={mode === "range" ? "w-27" : "w-34 flex-1"}
+                className={inputClassName}
                 placeholder={resolvedPlaceholder}
               />
-              {mode === "range" ? (
+              {isRange ? (
                 <>
                   <span
                     aria-hidden="true"
-                    className="shrink-0 text-muted-foreground select-none"
+                    className="shrink-0 px-0.5 leading-none text-muted-foreground/60 select-none"
                     data-slot="date-picker-separator"
                   >
                     {rangeSeparator}
                   </span>
                   <DatePickerInput
                     aria-label={endInputAriaLabel ?? text.end}
-                    className="w-27"
+                    className={inputClassName}
                     end
                     placeholder={endPlaceholder ?? text.end}
                   />
                 </>
               ) : null}
               {clearable ? <DatePickerClear aria-label={clearLabel ?? text.clear} /> : null}
-              <DatePickerTrigger aria-label={triggerLabel ?? text.choose} />
+              {isRange ? null : <DatePickerTrigger aria-label={triggerLabel ?? text.choose} />}
             </div>
             {showHint ? (
               <DatePickerHint>{({ example }) => text.hint(example)}</DatePickerHint>
@@ -258,7 +272,7 @@ export const DatePickerTrigger = ({
       aria-label={text.choose}
       className={mergePartClassName<DatePickerTriggerState>(
         [
-          "me-1 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground",
+          "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground",
           "transition-colors duration-150 ease-out motion-reduce:transition-none",
           "hover:bg-muted hover:text-foreground",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
