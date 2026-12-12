@@ -101,6 +101,7 @@ export default {
   builtinConfigFlagLocked: "組み込みシステム設定の組み込み状態は変更できません。",
   builtinConfigProtected: "組み込みのシステム設定は削除できません。",
   noticeNotFound: "お知らせが見つかりません。",
+  noticeReadersChanged: "お知らせが再公開されました。一覧から既読の詳細を開き直してください。",
   noticePublicationChanged:
     "このお知らせは再公開されました。最新の内容を確認してから既読にしてください。",
   noticeUnpublished: "お知らせが存在しないか、下書きまたは取り下げ済みです。",

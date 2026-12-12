@@ -56,6 +56,7 @@ export const INVALIDATE_SCOPES = {
   notices: [
     ["get", "/api/notices"],
     ["get", "/api/notices/{id}"],
+    ["get", "/api/notices/{id}/readers"],
     ["get", "/api/notices/inbox"],
     ["get", "/api/notices/inbox/{id}"],
   ],

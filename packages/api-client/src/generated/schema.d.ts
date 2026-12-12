@@ -3167,6 +3167,93 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/notices/{id}/readers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List visible Users and their first read times for the current Notice publication */
+        get: {
+            parameters: {
+                query: {
+                    publicationNumber: number;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated readers within User Data Scope */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListNoticeReadersResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notices/{id}/publish": {
         parameters: {
             query?: never;
@@ -6986,6 +7073,24 @@ export interface components {
             readCount: number | null;
             createdAt: string;
             updatedAt: string;
+        };
+        ListNoticeReadersResponse: {
+            publicationNumber: number;
+            /** @description All readers of this publication */
+            readCount: number;
+            /** @description Whether User Data Scope limits the reader list */
+            scopeLimited: boolean;
+            items: components["schemas"]["NoticeReader"][];
+            /** @description Readers visible to the requesting User */
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        NoticeReader: {
+            userId: string;
+            username: string | null;
+            name: string;
+            readAt: string;
         };
         CreateNoticeRequest: {
             title: string;

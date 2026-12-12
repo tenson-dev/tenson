@@ -104,6 +104,7 @@ export default {
   builtinConfigFlagLocked: "You cannot remove a built-in System Config’s built-in status.",
   builtinConfigProtected: "Built-in System Config entries cannot be deleted.",
   noticeNotFound: "Notice not found.",
+  noticeReadersChanged: "This notice was republished. Reopen the reader list from Notices.",
   noticePublicationChanged:
     "This notice was republished. Review the latest content before marking it as read.",
   noticeUnpublished: "The notice does not exist, is a draft or has been withdrawn.",
