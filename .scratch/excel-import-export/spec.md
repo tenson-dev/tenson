@@ -2,7 +2,7 @@
 
 **Status:** resolved
 **Depends on:** 08-object-storage-and-excel-io, file-attachments, i18n, table-view-preferences-persistence, system-settings
-**Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012
+**Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0013, ADR-0014
 
 ## Problem Statement
 

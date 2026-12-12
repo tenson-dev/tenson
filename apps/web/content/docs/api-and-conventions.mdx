@@ -65,6 +65,20 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 | **Login Log**              | 登录日志                 | Sign-in history / Access log       |
 | **Tenant**                 | 租户（多租户版预留）     | Workspace / Company                |
 
+### Excel 导入与导出
+
+| 规范术语                   | 含义                                                                                                                 | 应避免的混用词                    |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| **Import Definition**      | **导入定义**规定模块接受哪些列、如何校验和匹配每一行，以及允许写入哪些数据。                                         | Upload template / Import mapping  |
+| **Match Key**              | **匹配键**是模块用来定位一条已有记录的业务标识。其他唯一字段可以发现冲突，但不能据此选定更新对象。                   | Lookup column / Deduplication key |
+| **Import Conflict Policy** | **导入冲突策略**决定匹配到已有记录时是整批报错、跳过该行，还是更新允许修改的字段。可选策略取决于模块定义和用户权限。 | Overwrite mode / Duplicate flag   |
+| **Import Error Report**    | **导入错误报告**是按原表行号列出校验失败原因的工作簿。                                                               | Failed import / Error log         |
+| **Export Definition**      | **导出定义**规定用户可以导出的记录和列、记录顺序以及单元格的显示格式。                                               | Download template / Column preset |
+| **Export Job**             | **导出任务**在后台将数据流式写入私有存储，完成后通知发起人。                                                         | Download task / Report job        |
+| **Export Artifact**        | **导出产物**是导出任务生成并保存的工作簿，保留任务执行时发起人有权导出的数据。                                       | Export task / Attachment          |
+
+[Excel 接入指南](/docs/storage-and-excel-io#为业务列表接入-excel)用两个例子说明匹配键的作用。用户管理用邮箱检查重复，遇到重复就整批报错。项目示例用项目编码匹配已有记录，允许按权限跳过或更新。
+
 ## 测试与自动化质量门禁
 
 | 根目录命令               | 检查内容                                                 | 运行条件                                                                            |

@@ -80,7 +80,7 @@ flowchart LR
 | `packages/api-client` | —      | Statically generated `openapi-fetch` + React Query SDK from OpenAPI 3.1                                                    |
 | `packages/ui`         | —      | Shared shadcn/ui and Tiptap 3 component library for `apps/admin`                                                           |
 | `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                           |
-| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0011)                                                                        |
+| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0014)                                                                        |
 | `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                         |
 
 ## Quick Start
@@ -246,10 +246,16 @@ Sign in at `APP_URL` and check `/api/health` on the same origin to verify the AP
 - **Documentation Site**: Run `pnpm dev:web` and visit http://localhost:3002/docs for in-depth guides covering setup, auth & sessions, org tree & RBAC / Data Scope, system config & notices, and audit & API security.
 - **Domain Glossary**: [GLOSSARY.md](./GLOSSARY.md)
 - **Architecture Decision Records (ADRs)**:
-  - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md): Standalone API & Admin Same-Origin Boundary
-  - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md): OpenAPI Static Codegen over RPC
-  - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md): `ltree` Org Tree & Application-Layer Data Scope
-  - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md): Code-Owned Permissions & Static Routes
-  - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md): Single-Tenant First with Multi-Tenant Edition
-  - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md): Fumadocs Web & Documentation Site
-  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md): Native Cookie Sessions and Argon2id
+  - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · Standalone API & Admin Same-Origin Boundary
+  - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · OpenAPI Static Codegen over RPC
+  - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md) · `ltree` Org Tree & Application-Layer Data Scope
+  - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md) · Code-Owned Permissions & Static Routes
+  - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) · Single-Tenant First with Multi-Tenant Edition
+  - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md) · Fumadocs Web & Documentation Site
+  - [ADR-0008](./docs/adr/0008-preference-driven-fullstack-i18n.md) · Preference-Driven Full-Stack Localization
+  - [ADR-0009](./docs/adr/0009-user-timezone-preferences-and-cron-utc-boundary.md) · User Time Zones and UTC Scheduling
+  - [ADR-0010](./docs/adr/0010-polymorphic-entity-translations-for-dynamic-data.md) · Entity Translations for Dynamic Data
+  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md) · Native Cookie Sessions and Argon2id
+  - [ADR-0012](./docs/adr/0012-code-owned-system-settings-over-system-configs.md) · Code-Owned System Settings and Configuration Overrides
+  - [ADR-0013](./docs/adr/0013-module-defined-excel-imports-and-exports.md) · Module-Defined Excel Imports and Exports
+  - [ADR-0014](./docs/adr/0014-module-authorization-for-excel-files.md) · Module Authorization for Export Artifacts and Import Error Reports

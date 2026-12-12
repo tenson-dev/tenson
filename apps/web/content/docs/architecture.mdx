@@ -1,6 +1,6 @@
 ---
 title: 系统架构与 ADR
-description: 系统整体拓扑、同源代理策略以及 ADR-0001 至 ADR-0011 的核心架构决策汇总。
+description: 系统整体拓扑、同源代理策略以及仓库中记录的核心架构决策。
 icon: Layers
 ---
 
@@ -55,3 +55,6 @@ TanStack Admin 将每一项关键架构边界都记录在仓库根目录的 `doc
 | **ADR-0009** | 用户时区与 UTC 调度                               | 展示、自然日筛选与 Excel 使用有效 **Time Zone**，**Scheduled Job** 的 Cron 以 UTC 执行。                                       |
 | **ADR-0010** | 动态实体翻译                                      | **Entity Translation** 写入 `sys_translations`，主表保存默认语种原文。                                                         |
 | **ADR-0011** | 原生 Cookie Session 与 Argon2id                   | Hono OpenAPI 提供认证入口。PostgreSQL 保存会话与凭证摘要，自定义 RBAC 和 Data Scope 控制业务访问。                             |
+| **ADR-0012** | 系统设置与配置覆盖                                | 代码声明设置类型和默认值，系统配置只保存覆盖值。                                                                               |
+| **ADR-0013** | 模块化 Excel 导入与导出                           | <span id="adr-0013">模块独立声明导入和导出。整批校验后，在同一事务中复核授权并写入。同步与异步导出共用查询规则。</span>        |
+| **ADR-0014** | <span id="adr-0014">Excel 文件下载授权</span>     | 导出时按当前数据范围读取。每次签发下载链接都核对本人和来源模块的权限，通用文件接口不签发导出文件或导入错误报告的链接。         |

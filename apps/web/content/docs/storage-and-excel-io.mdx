@@ -219,7 +219,9 @@ pnpm --filter api test:integration tests/integration/attachments tests/integrati
 
 ## 为业务列表接入 Excel
 
-先选操作。只需补录数据时登记 `import`，只读报表登记 `export`，需要双向处理时登记两者。用户管理是正式模块。项目示例只在隔离的测试宿主运行，表、权限和文案由测试提供。前面的业务附件示例仍是正式功能。
+按业务需要登记导入定义（`import`）、导出定义（`export`）或两者。例如，新增用户时必须提供初始密码，导出时则要排除密码并对手机号脱敏。按 [ADR-0013](/docs/architecture#adr-0013)，模块独立声明读写规则。框架完成整批校验后，模块在同一事务内复核权限并写入。
+
+下表用用户管理和项目示例对照说明[匹配键与导入冲突策略](/docs/api-and-conventions#excel-导入与导出)。用户管理和前面的业务附件示例随应用提供。项目示例仅在隔离的测试环境中运行，表、权限和文案由测试提供。
 
 ### 1. 声明业务规则
 
@@ -329,6 +331,8 @@ pnpm check
 导出记录按页展示。空列表提示中的同步导出上限由 `GET /api/exports` 返回，与 `SYNC_EXPORT_MAX_ROWS` 一致。
 
 ## 异步 Export Job、权限二次校验与实时中心
+
+**Export Job** 是后台执行的导出任务，**Export Artifact** 是任务生成并保存的工作簿。根据 [ADR-0014](/docs/architecture#adr-0014)，只有文件所有者能申请下载链接。每次签发时，来源模块对导出产物检查当前导出权限，对导入错误报告检查当前导入权限。通用文件接口不为这两类文件签发链接。
 
 - **独立队列与队列看板**：`export-jobs` 队列复用 Spec 07 共享队列工厂并注册至 `QueueRegistry`，**Super Admin** 可在 `/api/monitor/queues` Bull Board 中实时查看积压、失败与重试状态；独立 Worker 进程（`pnpm --filter api worker`）配置 S3 与字段加密密钥环后即可独立消费异步导出。
 - **持久投递及重试**。**Export Job** 保存发起请求的 **Locale** 与 **Time Zone**。Worker 重启后可重新检查待投递任务，生成工作簿时按已保存的偏好格式化。BullMQ 重试耗尽后，Worker 将未结算的任务收敛为 `failed`，任务从活跃计数移除。

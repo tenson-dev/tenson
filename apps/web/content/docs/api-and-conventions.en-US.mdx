@@ -65,6 +65,20 @@ Use the repository's `GLOSSARY.md` for code, database tables, API contracts and 
 | Login Log              | Sign-in history / Access log       |
 | Tenant                 | Workspace / Company                |
 
+### Excel imports and exports
+
+| Term                   | Meaning                                                                                                                                                         | Avoid                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Import Definition      | The module's rules for accepted columns, row validation, matching and permitted writes.                                                                         | Upload template / Import mapping  |
+| Match Key              | A business identifier the module uses to find one existing record. Other unique fields can reveal conflicts without identifying the record to update.           | Lookup column / Deduplication key |
+| Import Conflict Policy | Determines whether a match rejects the batch, skips the row or updates permitted fields. The module and the User's Permissions determine the available options. | Overwrite mode / Duplicate flag   |
+| Import Error Report    | A workbook that lists validation errors by row number in the original sheet.                                                                                    | Failed import / Error log         |
+| Export Definition      | The module's rules for which records and columns a User can export, how to sort the records and how to format cell values.                                      | Download template / Column preset |
+| Export Job             | A background operation that streams data to private storage and notifies the requesting User on completion.                                                     | Download task / Report job        |
+| Export Artifact        | The workbook an Export Job saves. It preserves the data the requesting User could export when the job ran.                                                      | Export task / Attachment          |
+
+The [Excel integration guide](/en-US/docs/storage-and-excel-io#add-excel-to-a-business-list) illustrates when to use a Match Key. User management rejects the batch if an email address is already in use. The project example matches records by project code so authorized Users can skip or update them.
+
 ## Tests and quality checks
 
 | Command from the repository root | What it checks                                                                            | Prerequisites                                                                                  |

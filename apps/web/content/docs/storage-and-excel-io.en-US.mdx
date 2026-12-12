@@ -217,7 +217,9 @@ pnpm --filter api test:integration tests/integration/attachments tests/integrati
 
 ## Add Excel to a business list
 
-Register `import` for data entry, `export` for read-only reporting, or both. User management ships with the application. The project example runs only in a test host with its own table, permissions and messages. The attachment example above remains a registered application feature.
+Register an Import Definition (`import`), an Export Definition (`export`), or both. For example, creating a User requires an initial password. A User export omits passwords and masks phone numbers. Under [ADR-0013](/en-US/docs/architecture#adr-0013), the module defines reads and writes independently. The framework validates the entire batch before the module rechecks authorization and writes the records in a single transaction.
+
+The table below illustrates how the [Match Key and Import Conflict Policy](/en-US/docs/api-and-conventions#excel-imports-and-exports) work. User management and the attachment example above ship with the application. The project example runs only in a test host with its own table, permissions and messages.
 
 ### 1. Declare business rules
 
@@ -325,11 +327,13 @@ My exports supports paging. The empty view shows the limit returned by `GET /api
 
 ## Export Jobs
 
+An **Export Job** runs in the background and saves a workbook called an **Export Artifact**. Under [ADR-0014](/en-US/docs/architecture#adr-0014), only the owner can request a download link. The originating module checks the owner's current export Permission for an Export Artifact and import Permission for an Import Error Report. The general file API cannot issue either link.
+
 Configure S3 and the encryption key ring for `pnpm --filter api worker`. `export-jobs` is visible in `/api/monitor/queues`. The worker rechecks pending submissions after restart, uses stable job IDs and marks unresolved jobs `failed` after retries. Before execution it reloads the User and Authorization Snapshot from PostgreSQL. Deletion, disabling or loss of `system:user:export` stops the job.
 
 After upload, publication and job completion commit together. SSE sends `export.completed`. Each User sees their own history and can request a short-lived link from `GET /api/exports/{id}/download-url`.
 
-The notification uses `GET /api/exports/{id}/download`, which redirects with HTTP 302 and `Cache-Control: no-store`. Both endpoints require a completed job and a ready export artifact. Both must belong to the requesting User and remain unexpired. Each request checks the module's current export Permission. Narrowing Data Scope alone preserves access to the original file. Revoking the Permission stops new links. Existing links may work until they expire. During Impersonation the target User owns the job and file, while formatting follows the operator's Locale and Time Zone.
+The notification uses `GET /api/exports/{id}/download`, which redirects with HTTP 302 and `Cache-Control: no-store`. Both endpoints require a completed job and a ready Export Artifact. Both must belong to the requesting User and remain unexpired. Each request checks the module's current export Permission. Narrowing Data Scope alone preserves access to the original file. Revoking the Permission stops new links. Existing links may work until they expire. During Impersonation the target User owns the job and file, while formatting follows the operator's Locale and Time Zone.
 
 ## Atomic imports
 

@@ -80,7 +80,7 @@ flowchart LR
 | `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
 | `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
 | `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
-| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0011）                                                 |
+| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0014）                                                 |
 | `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
 
 ## 快速开始
@@ -246,10 +246,16 @@ pnpm prod:up
 - **完整文档站**：运行 `pnpm dev:web` 后访问 http://localhost:3002/docs，涵盖快速开始、认证与会话治理、组织树与 RBAC / Data Scope、系统配置与通知公告、审计与接口安全。
 - **领域术语表**：[GLOSSARY.md](./GLOSSARY.md)
 - **架构决策记录（ADR）**：
-  - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md)：独立 API 与 Admin 同源边界
-  - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md)：采用 OpenAPI 静态代码生成而非 RPC
-  - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md)：`ltree` 组织树与应用层 Data Scope
-  - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md)：代码归属的权限目录与静态路由
-  - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md)：单租户优先与多租户版本演进路线
-  - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md)：Fumadocs 官网与文档站方案
-  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md)：原生 Cookie Session 与 Argon2id
+  - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
+  - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · 采用 OpenAPI 静态代码生成而非 RPC
+  - [ADR-0004](./docs/adr/0004-ltree-org-tree-and-app-layer-datascope.md) · `ltree` 组织树与应用层 Data Scope
+  - [ADR-0005](./docs/adr/0005-code-owned-permissions-and-static-routes.md) · 代码归属的权限目录与静态路由
+  - [ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) · 单租户优先与多租户版本演进路线
+  - [ADR-0007](./docs/adr/0007-fumadocs-web-docs-site.md) · Fumadocs 官网与文档站方案
+  - [ADR-0008](./docs/adr/0008-preference-driven-fullstack-i18n.md) · 偏好驱动的全栈国际化
+  - [ADR-0009](./docs/adr/0009-user-timezone-preferences-and-cron-utc-boundary.md) · 用户时区与 UTC 调度
+  - [ADR-0010](./docs/adr/0010-polymorphic-entity-translations-for-dynamic-data.md) · 动态实体翻译
+  - [ADR-0011](./docs/adr/0011-native-cookie-session-authn-and-argon2id.md) · 原生 Cookie Session 与 Argon2id
+  - [ADR-0012](./docs/adr/0012-code-owned-system-settings-over-system-configs.md) · 代码声明的系统设置与配置覆盖
+  - [ADR-0013](./docs/adr/0013-module-defined-excel-imports-and-exports.md) · 业务模块独立声明 Excel 导入和导出
+  - [ADR-0014](./docs/adr/0014-module-authorization-for-excel-files.md) · 按来源模块授权下载导出文件和导入错误报告

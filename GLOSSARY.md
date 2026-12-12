@@ -86,9 +86,35 @@ _Avoid_: Cron, task, worker
 An execution record of a single **Scheduled Job** run capturing trigger source, outcome status, duration, redacted summary, and optional error stack until automated retention purge.
 _Avoid_: Task log, execution history, run log
 
+### Excel Import & Export
+
+**Import Definition**:
+A business module's rules for the columns it accepts, how it validates and matches rows, and which changes an import may make.
+_Avoid_: Upload template, import mapping
+
+**Match Key**:
+A business identifier that an **Import Definition** designates to link an incoming row to one existing record. Other unique fields can reveal conflicts without identifying the record to update.
+_Avoid_: Lookup column, deduplication key
+
+**Import Conflict Policy**:
+The rule for handling an incoming row that matches an existing record. Depending on the **Import Definition** and the **User**'s **Permissions**, the import can reject the batch, skip the record or update permitted fields.
+_Avoid_: Overwrite mode, duplicate flag
+
+**Import Error Report**:
+A workbook that identifies rejected rows by their original row numbers and lists the reasons each row failed validation.
+_Avoid_: Failed import, error log
+
+**Export Definition**:
+A business module's rules for which records and columns a **User** may export, how the records are ordered and how values appear in the workbook.
+_Avoid_: Download template, column preset
+
 **Export Job**:
 An asynchronous background transfer that streams large tabular datasets into managed file storage and notifies the requesting **User** upon completion.
 _Avoid_: Download task, report job
+
+**Export Artifact**:
+The stored workbook produced by an **Export Job**. It preserves the data the requesting **User** was entitled to export when the job ran.
+_Avoid_: Export task, attachment
 
 ### Localization & Preferences
 
