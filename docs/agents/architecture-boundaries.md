@@ -17,9 +17,14 @@
 ## 依赖卫生与驱动隔离
 
 - **共享版本收口**：被两个及以上工作区使用的第三方依赖统一声明在 `pnpm-workspace.yaml` `catalog:`，各包 `package.json` 仅写 `"catalog:"`。
-- **依赖分类卫生**：纯构建、样式与测试工具（如 `tailwindcss`、`shadcn`、`typescript`、`vitest`、`drizzle-kit`、`testcontainers`、`@testcontainers/*`）仅归入 `devDependencies`，不污染运行时 `dependencies`（由 `apps/admin/src/lib/architecture-boundary.test.ts` 自动守卫）。
+- **依赖分类卫生**：纯构建、样式与测试工具（如 `tailwindcss`、`shadcn`、`typescript`、`vitest`、`drizzle-kit`、`testcontainers`、`@testcontainers/*`）仅归入 `devDependencies`，不污染运行时 `dependencies`。
 - **生产数据驱动隔离与测试容器分工**：生产数据驱动与迁移工具（`pg`、`drizzle-kit`）仅归属 `packages/db`，`apps/api` 通过 `@workspace/db` 消费连接池与 `type DbPool`；容器测试工具（`testcontainers`、`@testcontainers/*`）不进入生产运行时，通过 `pnpm-workspace.yaml` `catalog:` 在需要运行集成测试的工作区（如 `packages/db`、`apps/api`）的 `devDependencies` 中按需声明。
 - **依赖变更同步**：增删依赖后同步更新 `pnpm-lock.yaml`，不得遗留未同步锁文件。
+
+## 架构检查
+
+- 在仓库根目录执行 `pnpm exec vitest run tests/architecture`。`dependencies.test.ts` 核对 Admin 依赖方向、共享版本、开发依赖归类与数据库驱动归属，`sessions.test.ts` 核对工作区间的认证依赖与 **Session** 边界。
+- `pnpm --filter admin test` 覆盖 `apps/admin/src`、`server.mjs` 与术语检查。构建后另行运行 `pnpm --filter admin test:build`，检查产物依赖并启动真实 SSR 入口。
 
 ## 国际化归属
 

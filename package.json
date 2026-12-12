@@ -14,7 +14,7 @@
     "dev:web": "pnpm --filter web dev",
     "dev:all": "turbo run dev",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck && tsc -p e2e/tsconfig.json --noEmit",
+    "typecheck": "turbo run typecheck && tsc --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "test": "turbo run test",
     "test:e2e": "playwright test",
     "test:scaffold-e2e": "pnpm --filter @workspace/plop test:e2e",

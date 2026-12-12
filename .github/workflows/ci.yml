@@ -50,12 +50,16 @@ jobs:
           pnpm i18n:check
           pnpm exec vitest run tooling/check-i18n.test.ts
 
-      # Plop reruns Admin tests that skip the SSR and bundle checks without dist.
-      - name: 6. Build Admin for production server and bundle checks
-        run: pnpm build --filter=admin
+      - name: 6. Check workspace architecture
+        run: pnpm exec vitest run tests/architecture
+
+      - name: 7. Verify Admin production server and bundles
+        run: |
+          pnpm build --filter=admin
+          pnpm --filter admin test:build
 
       # Generating modules temporarily rewrites routes and the OpenAPI client.
-      - name: 7. Verify Plop code generator end-to-end compile & lint
+      - name: 8. Verify Plop code generator end-to-end compile & lint
         run: pnpm test:scaffold-e2e --reporter=verbose
 
   unit-and-integration-tests:
