@@ -14,15 +14,13 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../lib/api";
-import { useAdminDateTime } from "../lib/date";
 import type { NoticePublication } from "../lib/notice-inbox";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
-import { preloadNoticePreview } from "./notice-preview-dialog";
+import { NoticeInboxAttribution, preloadNoticePreview } from "./notice-preview-dialog";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export function HeaderNoticeBell() {
-  const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [publication, setPublication] = useState<NoticePublication | null>(null);
@@ -125,9 +123,7 @@ export function HeaderNoticeBell() {
                     </p>
                   ) : null}
                   <div className="mt-1.5 text-[11px] text-muted-foreground">
-                    {item.publishedByName ?? t("noRecord")}
-                    {" · "}
-                    {item.publishedAt ? formatDateTime(item.publishedAt) : t("noRecord")}
+                    <NoticeInboxAttribution notice={item} />
                   </div>
                 </button>
               ))

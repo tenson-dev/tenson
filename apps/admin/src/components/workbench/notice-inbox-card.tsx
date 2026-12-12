@@ -14,19 +14,17 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
-import { useAdminDateTime } from "../../lib/date";
 import type { NoticePublication } from "../../lib/notice-inbox";
 import { usePageBounds } from "../../lib/use-page-bounds";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
-import { preloadNoticePreview } from "../notice-preview-dialog";
+import { NoticeInboxAttribution, preloadNoticePreview } from "../notice-preview-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
 const INBOX_PAGE_SIZE = 6;
 type NoticeFilter = "all" | "unread";
 
 export function NoticeInboxCard() {
-  const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
   const tWorkbench = useTranslations("workbench");
   const [page, setPage] = useState(1);
@@ -155,9 +153,7 @@ export function NoticeInboxCard() {
                     <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground tabular-nums">
-                    {item.publishedByName ?? t("noRecord")}
-                    {" · "}
-                    {item.publishedAt ? formatDateTime(item.publishedAt) : t("noRecord")}
+                    <NoticeInboxAttribution notice={item} />
                   </p>
                 </button>
 

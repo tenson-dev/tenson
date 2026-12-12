@@ -5,7 +5,7 @@ import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
 import { loadAdminMessages } from "../i18n/messages";
-import { NoticeAttribution } from "./notice-preview-dialog";
+import { NoticeAttribution, NoticeInboxAttribution } from "./notice-preview-dialog";
 
 const publication = {
   id: 1,
@@ -44,6 +44,26 @@ async function render(
 }
 
 describe("Notice attribution", () => {
+  it("displays the publisher and local time in inbox summaries, including incomplete history", async () => {
+    const html = renderToStaticMarkup(
+      <IntlProvider
+        locale="zh-CN"
+        messages={await loadAdminMessages("zh-CN")}
+        timeZone="America/New_York"
+      >
+        <p>
+          <NoticeInboxAttribution notice={inbox} />
+        </p>
+        <p>
+          <NoticeInboxAttribution notice={{ publishedByName: null, publishedAt: null }} />
+        </p>
+      </IntlProvider>,
+    );
+    expect(html).toContain("乙 · ");
+    expect(html).toContain("下午 7:30:01");
+    expect(html).toContain("无记录 · 无记录");
+  });
+
   it("shows all three Users on withdrawn Notices with the viewer's Time Zone and only the publisher to readers", async () => {
     const administration = await render(withdrawn);
     expect(administration).toContain("创建人：甲");

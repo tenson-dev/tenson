@@ -33,6 +33,23 @@ type NoticePreviewPayload =
   | ApiComponents["schemas"]["NoticeItem"]
   | ApiComponents["schemas"]["NoticeInboxDetail"];
 
+export function NoticeInboxAttribution({
+  notice,
+}: {
+  notice: Pick<ApiComponents["schemas"]["NoticeInboxItem"], "publishedByName" | "publishedAt">;
+}) {
+  const formatDateTime = useAdminDateTime();
+  const t = useTranslations("notice");
+  const noRecord = t("noRecord");
+  return (
+    <>
+      {notice.publishedByName ?? noRecord}
+      {" · "}
+      {notice.publishedAt ? formatDateTime(notice.publishedAt) : noRecord}
+    </>
+  );
+}
+
 export function NoticeAttribution({ notice }: { notice: NoticePreviewPayload }) {
   const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
