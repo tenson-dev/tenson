@@ -153,8 +153,8 @@ function noticeReadBy(userId: string) {
 }
 
 export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
-  function selectInbox(userId: string) {
-    return db
+  function selectInbox(userId: string, executor: Pick<Database, "select">) {
+    return executor
       .select({
         id: schema.sysNotices.id,
         title: schema.sysNotices.title,
@@ -170,9 +170,22 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       .leftJoin(schema.sysNoticeReads, noticeReadBy(userId));
   }
 
+  function inboxMetadata(row: Awaited<ReturnType<typeof selectInbox>>[number]) {
+    return {
+      id: row.id,
+      title: row.title,
+      noticeType: row.noticeType,
+      publicationNumber: row.publicationNumber,
+      publishedAt: row.publishedAt?.toISOString() ?? null,
+      publishedByName: row.publishedByName,
+      isRead: row.readAt !== null,
+      readAt: row.readAt?.toISOString() ?? null,
+    };
+  }
+
   async function countUnreadPublished(
     userId: string,
-    executor: Pick<Database, "select"> = db,
+    executor: Pick<Database, "select">,
   ): Promise<number> {
     const [result] = await executor
       .select({ total: count() })
@@ -520,43 +533,39 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
       const whereClause = and(...conditions);
 
-      const [totalResult, unreadCount, rows] = await Promise.all([
-        db
-          .select({ total: count() })
-          .from(schema.sysNotices)
-          .leftJoin(schema.sysNoticeReads, noticeReadBy(userId))
-          .where(whereClause),
-        countUnreadPublished(userId),
-        selectInbox(userId)
-          .where(whereClause)
-          .orderBy(desc(schema.sysNotices.publishedAt), desc(schema.sysNotices.id))
-          .limit(input.pageSize)
-          .offset((input.page - 1) * input.pageSize),
-      ]);
+      // 发布、撤回或确认已读可能发生在翻页期间。列表和两个计数必须反映同一时刻。
+      return db.transaction(
+        async (tx) => {
+          const [total] = await tx
+            .select({ total: count() })
+            .from(schema.sysNotices)
+            .leftJoin(schema.sysNoticeReads, noticeReadBy(userId))
+            .where(whereClause);
+          const unreadCount = await countUnreadPublished(userId, tx);
+          const rows = await selectInbox(userId, tx)
+            .where(whereClause)
+            .orderBy(desc(schema.sysNotices.publishedAt), desc(schema.sysNotices.id))
+            .limit(input.pageSize)
+            .offset((input.page - 1) * input.pageSize);
 
-      const items: NoticeInboxItemDto[] = rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        noticeType: row.noticeType,
-        excerpt: buildExcerpt(row.content),
-        publicationNumber: row.publicationNumber,
-        publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
-        publishedByName: row.publishedByName,
-        isRead: row.readAt !== null,
-        readAt: row.readAt ? row.readAt.toISOString() : null,
-      }));
-
-      return {
-        items,
-        total: Number(totalResult[0]?.total ?? 0),
-        unreadCount,
-        page: input.page,
-        pageSize: input.pageSize,
-      };
+          const items: NoticeInboxItemDto[] = rows.map((row) => ({
+            ...inboxMetadata(row),
+            excerpt: buildExcerpt(row.content),
+          }));
+          return {
+            items,
+            total: Number(total?.total ?? 0),
+            unreadCount,
+            page: input.page,
+            pageSize: input.pageSize,
+          };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
     },
 
     async getInboxById(userId: string, id: number): Promise<NoticeInboxDetailDto> {
-      const [row] = await selectInbox(userId)
+      const [row] = await selectInbox(userId, db)
         .where(
           and(
             eq(schema.sysNotices.id, id),
@@ -569,17 +578,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         throw DomainError.notFound("errors.noticeUnpublished");
       }
 
-      return {
-        id: row.id,
-        title: row.title,
-        noticeType: row.noticeType,
-        content: row.content,
-        publicationNumber: row.publicationNumber,
-        publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
-        publishedByName: row.publishedByName,
-        isRead: row.readAt !== null,
-        readAt: row.readAt ? row.readAt.toISOString() : null,
-      };
+      return { ...inboxMetadata(row), content: row.content };
     },
 
     async markInboxRead(

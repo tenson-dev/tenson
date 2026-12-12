@@ -1,15 +1,26 @@
 import { migrateDatabase, schema } from "@workspace/db";
 import { migrateTestDatabaseThrough } from "@workspace/db/testing";
-import { PERMISSIONS, REALTIME_EVENT_TYPES, REDACTED_VALUE } from "@workspace/shared";
+import {
+  PERMISSIONS,
+  REALTIME_EVENT_TYPES,
+  REDACTED_VALUE,
+  type RichTextDoc,
+} from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { seedSystem } from "./lib/seed";
 import { listAuditLogsResponseSchema } from "./modules/logs/schema";
 import { noticeItemSchema, type NoticeItemDto } from "./modules/notices/schema";
-import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
+import { createNoticeService } from "./modules/notices/service";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  type TestSession,
+  waitForCondition,
+} from "./test-utils/harness";
 
-function content(text: string) {
+function content(text: string): RichTextDoc {
   return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] };
 }
 
@@ -31,6 +42,50 @@ describe("Notice publication receipts", () => {
 
   afterEach(async () => {
     await harness?.dispose();
+  });
+
+  it("returns one consistent unread page while a Notice is withdrawn", async () => {
+    harness = await createApiTestHarness({ seed: true });
+    const userId = harness.seeded!.superAdminUserId;
+    const notices = createNoticeService(harness.db);
+    const draft = await notices.create(
+      { title: "放假安排", noticeType: "notice", content: content("放假安排") },
+      userId,
+    );
+    await notices.publish(draft.id, draft.updatedAt, userId);
+    const inbox = () => notices.listInbox(userId, { page: 1, pageSize: 10, unreadOnly: true });
+    const before = await inbox();
+    expect(before).toMatchObject({ total: 1, unreadCount: 1, items: [{ id: draft.id }] });
+    expect(before.items[0]).not.toHaveProperty("content");
+
+    // Hold the publisher lookup until the withdrawal commits, so a single page straddles both states.
+    const writer = await harness.pool.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query("LOCK TABLE sys_users IN ACCESS EXCLUSIVE MODE");
+      await writer.query("UPDATE sys_notices SET status = 'revoked' WHERE id = $1", [draft.id]);
+      const {
+        rows: [backend],
+      } = await writer.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const pending = inbox();
+      await waitForCondition(async () => {
+        const { rows } = await harness.pool.query<{ waiting: boolean }>(
+          "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))) AS waiting",
+          [backend!.pid],
+        );
+        return rows[0]?.waiting === true;
+      });
+      await writer.query("COMMIT");
+
+      const after = await inbox();
+      expect(after).toMatchObject({ total: 0, unreadCount: 0, items: [] });
+      expect([before, after]).toContainEqual(await pending);
+    } catch (error) {
+      await writer.query("ROLLBACK");
+      throw error;
+    } finally {
+      writer.release();
+    }
   });
 
   it.each(["1 月 1 日放假", "1 月 2 日放假"])(
