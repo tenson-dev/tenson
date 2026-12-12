@@ -60,6 +60,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelText ?? text.cancel}</AlertDialogCancel>
           <AlertDialogAction
+            data-agent-confirm={variant === "destructive" ? (description ?? title) : undefined}
             disabled={loading}
             onClick={() => {
               void onConfirm();

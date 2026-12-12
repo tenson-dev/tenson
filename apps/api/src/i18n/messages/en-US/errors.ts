@@ -167,12 +167,18 @@ export default {
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
   attachmentFormat: "This field does not support the selected file format.",
-  attachmentUnavailable: "An attachment is unavailable. Upload it again before saving.",
+  restrictedAttachmentField:
+    "Some attachments are hidden. Leave this field unchanged when editing the record.",
+  attachmentUnavailable:
+    "An attachment is unavailable or you no longer have access. Choose another file before saving.",
   fileRecordNotFound: "File record not found.",
+  fileInUse: "This file is still in use. Remove all references before deleting it.",
+  filePendingCleanup: "This file is already pending cleanup.",
   confirmOwnUpload: "You can only confirm your own file uploads.",
   uploadRecordRemoved: "The file record has been removed and the upload cannot be confirmed.",
   uploadedFileMissing: "Complete the file upload before confirming it.",
   uploadedFileSizeLimit: "The uploaded file exceeds the allowed size.",
+  uploadedFileTypeMismatch: "The file type differs from the upload request. Choose the file again.",
   uploadedFileSizeMismatch:
     "The uploaded file size ({actual} bytes) does not match the expected size ({expected} bytes).",
   downloadOwnerOnly: "Only the user who requested the export or import can download this file.",

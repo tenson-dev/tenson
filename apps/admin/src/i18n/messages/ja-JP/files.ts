@@ -2,8 +2,17 @@ export default {
   search: "ファイル名または伝票番号で検索",
   searchPlaceholder: "ファイル名・伝票番号で検索…",
   fileType: "ファイル形式",
+  source: "ファイルの登録元",
+  sources: {
+    standalone: "単独アップロード",
+    general_attachment: "業務添付ファイル",
+  },
   associationStatus: "関連付け状態",
-  description: "添付ファイルを検索し、関連する伝票や削除予定を確認できます。",
+  description:
+    "単独でアップロードしたファイルや添付ファイルを検索し、関連する伝票や削除予定を確認できます。",
+  upload: "ファイルをアップロード",
+  uploadHint:
+    "複数のファイルを選択できます。アップロードが完了したファイルは、レコードに関連付けなくても長期保存されます。",
   name: "ファイル名",
   reference: "関連レコード",
   status: "状態",
@@ -16,6 +25,11 @@ export default {
     pending_cleanup: "削除待ち",
   },
   loadFailed: "ファイル一覧を読み込めませんでした",
+  deleteFile: "ファイルを削除",
+  deleteDescription:
+    "「{name}」を削除すると、このファイルの選択や新しいダウンロードリンクの取得ができなくなります。元のファイルは後で完全に削除されます。この操作は取り消せません。",
+  deleteFailed: "ファイルを削除できませんでした。",
+  pendingCleanup: "ファイルは削除待ちになりました。",
   details: "詳細",
   title: "ファイルの詳細",
   department: "所属部署",
@@ -26,8 +40,10 @@ export default {
   manageInRecord: "添付ファイルは元のレコードで管理してください。",
   openRecord: "元のレコードを開く {entityName} · {recordNo}",
   downloadFile: "ファイルをダウンロード",
+  standaloneHint: "単独でアップロードしたファイルは、レコードに関連付けなくても長期保存されます。",
+  inUseHint: "このファイルは使用中です。削除するには、すべての関連付けを解除してください。",
   unlinkedHint:
-    "このファイルはどのレコードにも関連付けられていません。一時保存期間が終了すると自動的に削除されます。",
+    "このファイルの一時保存期限は{expiresAt}です。期限までにレコードに関連付けない場合は自動的に削除されます。",
   cleanupHint: "関連レコードがないため、ファイルは削除待ちです。",
   detailsFailed: "ファイルの詳細を読み込めませんでした",
 };

@@ -1,18 +1,28 @@
+import type { ClientUploadFileBizType, DataScope, PermissionCode } from "@workspace/shared";
 import { expect } from "vitest";
 
 import type { PresignUploadResponseDto } from "../../src/modules/storage";
-import type { TestSession } from "./harness";
+import type { ApiTestHarness, TestSession } from "./harness";
 
 export async function uploadAttachment(
   session: TestSession,
   contents: string,
   fileName = "材料.txt",
-  { mimeType = "text/plain", confirm = true }: { mimeType?: string; confirm?: boolean } = {},
+  {
+    mimeType = "text/plain",
+    confirm = true,
+    bizType,
+  }: {
+    mimeType?: string;
+    confirm?: boolean;
+    bizType?: ClientUploadFileBizType;
+  } = {},
 ) {
   const body = Buffer.from(contents);
   const presigned = await session.json("/api/files/presign-upload", "POST", {
     fileName,
     mimeType,
+    bizType,
     sizeBytes: body.length,
   });
   expect(presigned.status).toBe(201);
@@ -22,4 +32,36 @@ export async function uploadAttachment(
     expect((await session.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(200);
   }
   return fileId;
+}
+
+export function createAttachmentParticipantFactory(harness: ApiTestHarness, admin: TestSession) {
+  return async function participant(
+    username: string,
+    permissionCodes: PermissionCode[],
+    dataScope: DataScope = "SELF",
+    deptId = harness.seeded!.rootDepartment.id,
+    customDeptIds: number[] = [],
+  ) {
+    const role = await admin.json("/api/roles", "POST", {
+      code: username,
+      name: username,
+      permissionCodes,
+      dataScope,
+      customDeptIds,
+    });
+    expect(role.status).toBe(201);
+    const { id: roleId } = (await role.json()) as { id: number };
+    const password = "Password123!";
+    const user = await admin.json("/api/users", "POST", {
+      username,
+      name: username,
+      email: `${username}@example.com`,
+      password,
+      deptId,
+      roleIds: [roleId],
+    });
+    expect(user.status).toBe(201);
+    const { id } = (await user.json()) as { id: string };
+    return { id, roleId, session: await harness.signIn(username, password) };
+  };
 }

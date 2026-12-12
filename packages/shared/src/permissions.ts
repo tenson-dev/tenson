@@ -60,6 +60,7 @@ export const PERMISSIONS = {
   SYSTEM_FILE_LIST: "system:file:list",
   SYSTEM_FILE_UPLOAD: "system:file:upload",
   SYSTEM_FILE_DOWNLOAD: "system:file:download",
+  SYSTEM_FILE_DELETE: "system:file:delete",
 
   EXAMPLE_ATTACHMENT_READ: "example:attachment:read",
   EXAMPLE_ATTACHMENT_CREATE: "example:attachment:create",
@@ -435,6 +436,16 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     routeKey: null,
     icon: null,
     sortOrder: 80,
+  },
+  {
+    code: PERMISSIONS.SYSTEM_FILE_DELETE,
+    // Selecting a menu also grants its descendants. Listing files must not grant deletion.
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "删除独立文件",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 85,
   },
   {
     code: PERMISSIONS.EXAMPLE_ATTACHMENT_READ,

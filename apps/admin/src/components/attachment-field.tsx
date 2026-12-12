@@ -6,10 +6,12 @@ import {
   Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import type { QueryKey } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  FILE_BIZ_TYPES,
   PERMISSIONS,
   validateUploadFileMeta,
 } from "@workspace/shared";
@@ -22,19 +24,25 @@ import {
   FileInputTrigger,
   type FileRejection,
 } from "@workspace/ui/components/file-input";
+import { Progress, ProgressValue } from "@workspace/ui/components/progress";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
 import {
+  confirmControlledUpload,
+  progressUploadTransport,
   requestFileDownload,
+  UploadConfirmationError,
   uploadControlledFile,
   useControlledDownload,
   type ControlledDownloadResult,
+  type DirectUploadProgress,
   type UploadedFileItem,
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
 import { Can } from "./can";
+import { FilePicker, type FilePickerQuery } from "./file-picker";
 
 export type AttachmentValue = (number | File)[] | null;
 
@@ -56,17 +64,23 @@ type Saved = {
   requestDownload: NonNullable<AttachmentOptions["saved"]>["requestDownload"];
 };
 
+type Picked = Omit<Saved, "status"> & { status: "picked" };
+
 type Candidate = { id: string; file: File } & (
   | { status: "queued" }
-  | { status: "uploading"; pending: Promise<void> }
+  | { status: "uploading"; pending: Promise<void>; progress: DirectUploadProgress }
   | { status: "uploaded"; confirmed: UploadedFileItem }
-  | { status: "failed"; error: string }
+  | { status: "failed"; error: string; confirmationId?: number }
 );
 
-type Entry = Saved | Candidate;
+type Entry = Saved | Picked | Candidate;
 
 function isSaved(item: Entry): item is Saved {
   return item.status === "saved" || item.status === "pendingRemoval";
+}
+
+function isStored(item: Entry): item is Saved | Picked {
+  return isSaved(item) || item.status === "picked";
 }
 
 // 待上传的文件允许提交并等待确认。失败项必须显式重试或移除，不能静默当成清空字段。
@@ -75,20 +89,31 @@ function selection(items: Entry[]): AttachmentValue {
   for (const item of items) {
     if (item.status === "failed") return null;
     if (item.status === "pendingRemoval") continue;
-    if (isSaved(item)) value.push(item.file.id);
+    if (isStored(item)) value.push(item.file.id);
     else if (item.status === "uploaded") value.push(item.confirmed.id);
     else value.push(item.file);
   }
   return value;
 }
 
-export function useAttachmentField({
-  saved: initial,
-  onValueChange,
-  maxFiles,
-  allowedExtensions,
-  maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
-}: AttachmentOptions) {
+export function useAttachmentField(options: AttachmentOptions) {
+  return useFileQueue(options);
+}
+
+export function useStandaloneUploadQueue(onUploaded: () => void) {
+  return useFileQueue({ maxFiles: Infinity }, { onUploaded });
+}
+
+function useFileQueue(
+  {
+    saved: initial,
+    onValueChange,
+    maxFiles,
+    allowedExtensions,
+    maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  }: AttachmentOptions,
+  standalone?: { onUploaded: () => void },
+) {
   const sizeLimit = Math.min(maxSizeBytes, DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES);
   const extensions: readonly string[] = ALLOWED_UPLOAD_EXTENSIONS.filter(
     (ext) => !allowedExtensions || allowedExtensions.includes(ext),
@@ -107,8 +132,13 @@ export function useAttachmentField({
         requestDownload: saved.requestDownload,
       })) ?? [],
   );
-  const retained = items.filter((item) => item.status === "saved").length;
-  const candidates = items.filter((item) => !isSaved(item));
+  const retainedIds = new Set(
+    items.flatMap((item) =>
+      item.status === "saved" || item.status === "picked" ? [item.file.id] : [],
+    ),
+  );
+  const candidates = items.filter((item) => !isStored(item));
+  const remaining = maxFiles - retainedIds.size - candidates.length;
   const sortable = items.filter(
     (item) => item.status !== "pendingRemoval" && item.status !== "failed",
   );
@@ -133,7 +163,9 @@ export function useAttachmentField({
   function select(files: File[]) {
     // FileInput 只发布校验通过的选择。单文件替换时保留原件，直到保存或撤销。
     const next: Entry[] = live.current
-      .filter((item) => isSaved(item) || files.includes(item.file))
+      .filter((item) =>
+        isStored(item) ? item.status !== "picked" || maxFiles !== 1 : files.includes(item.file),
+      )
       .map((item) =>
         maxFiles === 1 && files.length && isSaved(item)
           ? { ...item, status: "pendingRemoval" }
@@ -142,6 +174,29 @@ export function useAttachmentField({
     for (const file of files) {
       if (!next.some((item) => item.file === file)) {
         next.push({ id: `upload-${nextId.current++}`, file, status: "queued" });
+      }
+    }
+    update(next);
+  }
+
+  function pick(files: ApiComponents["schemas"]["AttachmentItem"][]) {
+    const next: Entry[] =
+      maxFiles === 1
+        ? live.current.filter(isSaved).map((item) => ({ ...item, status: "pendingRemoval" }))
+        : live.current.slice();
+    for (const file of files) {
+      // 重新选回待移除的原件时沿用记录下载权限，并恢复到它在草稿中的位置。
+      const original = next.findIndex((item) => isStored(item) && item.file.id === file.id);
+      if (original !== -1) {
+        const item = next[original]!;
+        if (item.status === "pendingRemoval") next[original] = { ...item, status: "saved" };
+      } else {
+        next.push({
+          id: `picked-${file.id}`,
+          status: "picked",
+          file,
+          requestDownload: requestFileDownload,
+        });
       }
     }
     update(next);
@@ -174,22 +229,50 @@ export function useAttachmentField({
     if (mounted.current && index !== -1) update(live.current.with(index, next));
   }
 
-  function upload({ file, id }: Candidate): Candidate {
-    const pending = uploadControlledFile({
-      file,
-      translateValidation,
-      maxSizeBytes: sizeLimit,
-    }).then(
-      (confirmed) => finish({ file, id, status: "uploaded", confirmed }),
+  function upload(candidate: Candidate): Candidate {
+    const { file, id } = candidate;
+    const confirmationId = candidate.status === "failed" ? candidate.confirmationId : undefined;
+    const transport =
+      standalone &&
+      progressUploadTransport((progress) => {
+        const item = live.current.find((entry) => entry.id === id);
+        if (item?.status === "uploading" && item.progress !== progress)
+          finish({ ...item, progress });
+      });
+    // A lost response can hide a committed standalone file. Retrying the PUT
+    // with a new reservation would leave a second permanent original.
+    const transfer =
+      confirmationId !== undefined
+        ? confirmControlledUpload(confirmationId)
+        : uploadControlledFile({
+            file,
+            bizType: standalone ? FILE_BIZ_TYPES.STANDALONE : FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+            transport,
+            translateValidation,
+            maxSizeBytes: sizeLimit,
+          });
+    const pending = transfer.then(
+      (confirmed) => {
+        finish({ file, id, status: "uploaded", confirmed });
+        standalone?.onUploaded();
+      },
       (error) =>
         finish({
           file,
           id,
           status: "failed",
+          confirmationId:
+            standalone && error instanceof UploadConfirmationError ? error.fileId : undefined,
           error: formatApiErrorMessage(error, t("uploadFailedWithName", { fileName: file.name })),
         }),
     );
-    return { file, id, status: "uploading", pending };
+    return {
+      file,
+      id,
+      status: "uploading",
+      pending,
+      progress: confirmationId === undefined ? 0 : "accepted",
+    };
   }
 
   function start() {
@@ -227,13 +310,17 @@ export function useAttachmentField({
     if (!extensions.includes(result.extension)) return "file-type";
   }
   return {
+    standalone: !!standalone,
+    queued: items.filter((item) => item.status === "queued").length,
     // 失败项不计入保存数量，但仍为重试保留位置，避免撤销后超限。
     count: sortable.length,
-    atCapacity: retained + candidates.length >= maxFiles,
+    atCapacity: remaining === 0,
+    retainedIds,
+    remaining,
     changed: items.some(
       (entry, index) => entry.status !== "saved" || entry.file.id !== saved?.files[index]?.id,
     ),
-    candidateLimit: maxFiles === 1 ? 1 : maxFiles - retained,
+    candidateLimit: standalone ? undefined : maxFiles === 1 ? 1 : maxFiles - retainedIds.size,
     candidates,
     sortable,
     move,
@@ -244,6 +331,7 @@ export function useAttachmentField({
     sizeLimit,
     validate,
     select,
+    pick,
     start,
     retry,
     prepare,
@@ -277,6 +365,7 @@ export function AttachmentDownload({
 
 const statusVariants = {
   saved: "secondary",
+  picked: "info",
   pendingRemoval: "warning",
   queued: "secondary",
   uploading: "info",
@@ -284,12 +373,14 @@ const statusVariants = {
   failed: "destructive",
 } as const;
 
-export function AttachmentField({
+export function AttachmentField<TKey extends QueryKey>({
   field,
   disabled,
+  queryCandidates,
 }: {
   field: ReturnType<typeof useAttachmentField>;
   disabled?: boolean;
+  queryCandidates?: FilePickerQuery<TKey>;
 }) {
   const t = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
@@ -302,7 +393,7 @@ export function AttachmentField({
     if (reason === "too-many-files") return t("countLimit", { count: field.maxFiles });
     return reason;
   }
-  const queued = field.items.filter((item) => item.status === "queued").length;
+  const { queued, standalone } = field;
   return (
     <div className="min-w-0 space-y-2">
       <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
@@ -336,6 +427,21 @@ export function AttachmentField({
           </FileInputDropzone>
         </FileInput>
       </Can>
+      {queryCandidates && (
+        <FilePicker
+          queryOptions={queryCandidates}
+          disabled={disabled}
+          sizeLimit={field.sizeLimit}
+          extensions={field.extensions}
+          maxFiles={field.maxFiles}
+          retainedIds={field.retainedIds}
+          remaining={field.remaining}
+          onSelect={(files) => {
+            setRejected([]);
+            field.pick(files);
+          }}
+        />
+      )}
       {rejected.length > 0 && (
         <p className="text-xs wrap-anywhere whitespace-pre-line text-destructive" role="alert">
           {rejected
@@ -345,12 +451,18 @@ export function AttachmentField({
             .join("\n")}
         </p>
       )}
-      <ul aria-live="polite" aria-label={t("attachmentFiles")} className="divide-y">
+      <ul
+        aria-live="polite"
+        aria-label={t(standalone ? "queuedFiles" : "attachmentFiles")}
+        className="divide-y"
+      >
         {field.items.map((item) => {
           const { id, status } = item;
           const removing = status === "pendingRemoval";
-          const fileName = isSaved(item) ? item.file.originalName : item.file.name;
-          const bytes = isSaved(item) ? item.file.sizeBytes : item.file.size;
+          const confirmationFailed = item.status === "failed" && item.confirmationId !== undefined;
+          const confirming = item.status === "uploading" && item.progress === "accepted";
+          const fileName = isStored(item) ? item.file.originalName : item.file.name;
+          const bytes = isStored(item) ? item.file.sizeBytes : item.file.size;
           const atLimit = removing && field.atCapacity;
           const index = field.sortable.indexOf(item);
           return (
@@ -361,9 +473,26 @@ export function AttachmentField({
                   <span className="truncate font-medium" title={fileName}>
                     {removing ? <s className="text-muted-foreground">{fileName}</s> : fileName}
                   </span>
-                  <DictBadge variant={statusVariants[status]}>{t(status)}</DictBadge>
+                  <DictBadge variant={statusVariants[status]}>
+                    {t(
+                      confirming
+                        ? "confirming"
+                        : confirmationFailed
+                          ? "confirmationFailed"
+                          : status,
+                    )}
+                  </DictBadge>
                 </div>
                 <p className="text-xs text-muted-foreground">{formatBytes(bytes)}</p>
+                {standalone && item.status === "uploading" && (
+                  <Progress
+                    value={item.progress === "accepted" ? 100 : item.progress}
+                    aria-label={t("uploadProgress", { fileName })}
+                    className="mt-1 gap-1"
+                  >
+                    <ProgressValue className="text-xs" />
+                  </Progress>
+                )}
                 {item.status === "failed" && (
                   <p role="alert" className="text-xs wrap-anywhere text-destructive">
                     {item.error}
@@ -371,7 +500,7 @@ export function AttachmentField({
                 )}
               </div>
               <div className="ml-auto flex items-center gap-1">
-                {index !== -1 && field.sortable.length > 1 && (
+                {!standalone && index !== -1 && field.sortable.length > 1 && (
                   <>
                     <Button
                       type="button"
@@ -395,7 +524,7 @@ export function AttachmentField({
                     </Button>
                   </>
                 )}
-                {isSaved(item) && (
+                {isStored(item) && (
                   <AttachmentDownload file={item.file} requestDownload={item.requestDownload} />
                 )}
                 {item.status === "uploaded" && (
@@ -408,28 +537,32 @@ export function AttachmentField({
                       size="xs"
                       variant="outline"
                       disabled={disabled}
-                      aria-label={t("retryFile", { fileName })}
+                      aria-label={t(confirmationFailed ? "retryConfirmation" : "retryFile", {
+                        fileName,
+                      })}
                       onClick={() => field.retry(id)}
                     >
                       {t("retry")}
                     </Button>
                   </Can>
                 )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={disabled || atLimit}
-                  title={atLimit ? t("countLimit", { count: field.maxFiles }) : undefined}
-                  aria-label={t(removing ? "undoRemoval" : "removeFile", { fileName })}
-                  onClick={() => {
-                    setRejected([]);
-                    field.toggleRemoval(item);
-                  }}
-                >
-                  {removing && <HugeiconsIcon icon={Undo02Icon} size={14} aria-hidden="true" />}
-                  {t(removing ? "undo" : "remove")}
-                </Button>
+                {(!standalone || status === "queued" || status === "failed") && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={disabled || atLimit}
+                    title={atLimit ? t("countLimit", { count: field.maxFiles }) : undefined}
+                    aria-label={t(removing ? "undoRemoval" : "removeFile", { fileName })}
+                    onClick={() => {
+                      setRejected([]);
+                      field.toggleRemoval(item);
+                    }}
+                  >
+                    {removing && <HugeiconsIcon icon={Undo02Icon} size={14} aria-hidden="true" />}
+                    {t(removing ? "undo" : "remove")}
+                  </Button>
+                )}
               </div>
             </li>
           );
@@ -446,7 +579,7 @@ export function AttachmentField({
           {t("removalHint")}
         </output>
       )}
-      {queued > 0 && (
+      {!standalone && queued > 0 && (
         <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
           <div className="flex justify-end">
             <Button type="button" size="sm" disabled={disabled} onClick={field.start}>

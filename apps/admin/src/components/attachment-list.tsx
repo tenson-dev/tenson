@@ -10,11 +10,12 @@ import { AttachmentDownload } from "./attachment-field";
 
 interface AttachmentListProps {
   label: string;
+  restricted?: boolean;
   files: readonly ApiComponents["schemas"]["AttachmentItem"][];
   requestDownload: (fileId: number) => Promise<ControlledDownloadResult>;
 }
 
-export function AttachmentList({ label, files, requestDownload }: AttachmentListProps) {
+export function AttachmentList({ label, files, requestDownload, restricted }: AttachmentListProps) {
   const titleId = useId();
   const t = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
@@ -24,9 +25,11 @@ export function AttachmentList({ label, files, requestDownload }: AttachmentList
       <h3 id={titleId} className="text-sm font-medium">
         {label}
       </h3>
-      {files.length === 0 ? (
+      {restricted && <p className="text-sm text-muted-foreground">{t("restrictedField")}</p>}
+      {!restricted && files.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("noAttachments")}</p>
-      ) : (
+      )}
+      {files.length > 0 && (
         <ul aria-labelledby={titleId} className="divide-y">
           {files.map((file) => (
             <li key={file.id} className="flex items-center gap-3 py-2 text-sm">
