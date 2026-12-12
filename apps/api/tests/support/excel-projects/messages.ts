@@ -1,6 +1,8 @@
 import type { Locale } from "@workspace/shared/i18n";
 import { createTranslator } from "use-intl/core";
 
+import { projectNames } from "../../../../../tests/support/project-exports";
+
 const zh = {
   reference: "外部编号",
   source: "来源",
@@ -9,6 +11,7 @@ const zh = {
   invalidValue: "填写的值无效。",
   outsideScope: "所属部门超出操作范围。",
   title: "项目导入",
+  projects: projectNames["zh-CN"],
   template: "项目导入模板",
   report: "项目导入错误报告",
   code: "项目编码",
@@ -36,6 +39,7 @@ const en: typeof zh = {
   invalidValue: "Invalid value.",
   outsideScope: "The department is outside your scope.",
   title: "Project import",
+  projects: projectNames["en-US"],
   template: "Project import template",
   report: "Project import errors",
   code: "Project code",
@@ -64,6 +68,7 @@ const ja: typeof zh = {
   invalidValue: "無効な値です。",
   outsideScope: "所属部門が操作範囲外です。",
   title: "プロジェクトのインポート",
+  projects: projectNames["ja-JP"],
   template: "プロジェクトのインポート用テンプレート",
   report: "プロジェクトのインポートエラー",
   code: "プロジェクトコード",

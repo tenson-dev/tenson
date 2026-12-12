@@ -44,7 +44,9 @@ Enable selection on a `ServerDataTable` by passing a stable `getRowId` and `sele
 
 The header toggles eligible rows on the current page. Selection survives page, page size and sort changes. Changing a filter, including search or Department, clears it. Selection stays in memory and resets when the User or Impersonation changes.
 
-User management requires `system:user:update`. Each action shows how many selected Users would change. After confirmation, `POST /api/users/status` receives only those User IDs and the target status. The API verifies Permission and Data Scope for each User before writing. A failed check rejects the entire batch. Users already in the target state are skipped. Disabling a User ends their Sessions immediately. Success refreshes the list and clears the selection. Cancellation or failure preserves it.
+In User management, `system:user:export` makes every visible User selectable, including yourself and protected Super Admins. The toolbar exports filtered results. The selection bar exports the selected IDs across all pages. Both offer standard columns or visible business columns in display order. See [Excel integration](/en-US/docs/storage-and-excel-io#add-excel-to-a-business-list).
+
+Bulk status changes require `system:user:update`. With this Permission alone, only eligible Users can be selected. With both Permissions, export counts all selected Users. Enable and disable each count only the Users whose status can change. A successful single edit or deletion removes just that selection. After confirmation, `POST /api/users/status` receives only those User IDs and the target status. The API verifies Permission and Data Scope for each User before writing. A failed check rejects the entire batch. Users already in the target state are skipped. Disabling a User ends their Sessions immediately. Success refreshes the list and clears the selection. Cancellation or failure preserves it.
 
 ### SSR and component state
 

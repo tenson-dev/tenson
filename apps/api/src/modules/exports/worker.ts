@@ -3,6 +3,7 @@ import {
   EXPORT_JOB_ERROR_CODES,
   FILE_BIZ_TYPES,
   hasPermissions,
+  type PermissionCode,
   REALTIME_EVENT_TYPES,
 } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
@@ -44,6 +45,7 @@ export interface CreateExportJobsWorkerOptions {
   readonly fileStorage: FileStorageService;
   readonly eventHub: RealtimeEventHub;
   readonly registry: ExportDefinitionRegistry;
+  readonly permissionCodes?: readonly PermissionCode[];
   readonly settings: SettingsReader;
   readonly lifecycle: ExportJobLifecycle;
   readonly queueName?: string;
@@ -99,7 +101,7 @@ export function createExportJobsWorker(
           return;
         }
 
-        const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy);
+        const freshAuthz = await loadUserAuthzSnapshot(db, row.createdBy, options.permissionCodes);
         if (
           creator.departmentStatus !== "active" ||
           freshAuthz.deptId === null ||
