@@ -1,8 +1,10 @@
 # 测试文件归属与分层执行
 
-Status: ready-for-agent
+Status: resolved
 
 Related ADRs: ADR-0001, ADR-0002, ADR-0007, ADR-0008, ADR-0011
+
+用例迁移清单、各入口验证和 CI 记录见 [工单 11](issues/11-ci-docs-and-migration-acceptance.md)。
 
 ## Problem Statement
 

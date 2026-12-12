@@ -4,14 +4,14 @@
 
 **Blocked by:** [10 按业务组织 Playwright 回归并保留串行流程](10-playwright-business-flows.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 汇总前四批的用例映射。以实施开始时的实际清单为准，对照规格基线的 137 个文件和后续新增内容，逐项复核改名、拆分、跨包转移、参数和跳过状态。文件数量变化不代替用例与断言核对。
-- [ ] 确认生产源码中不再包含测试用例、测试启动入口或专用辅助实现。复核收集、类型检查、Lint、包导出和架构检查覆盖范围，未引入反向依赖或更改业务契约。
-- [ ] CI 明确执行常规测试、应用构建后的产物验证、同源浏览器回归和独立脚手架验证。核对实际执行日志，保证单次常规运行没有重复收集或遗漏，脚手架临时变更不影响其他任务。
-- [ ] 同步 API、Admin、UI 工作区规范、架构边界说明、中英文使用说明及官网中英日文档。说明测试归属、六个命令的前置条件和使用场景，清除失效的测试位置及命令引用。
-- [ ] 验证 `pnpm check`、`pnpm openapi:check`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test`，并在构建后验证 `pnpm test:build`。在独立适用环境验证 `pnpm test:e2e` 和 `pnpm test:scaffold-e2e`。
-- [ ] 记录本地检查与完整 CI 的实际结果，分别给出无 Docker 运行、容器隔离、缺失产物失败和构建后通过的证据。全部验收条件满足后再关闭本单。
+- [x] 汇总前四批的用例映射。以实施开始时的实际清单为准，对照规格基线的 137 个文件和后续新增内容，逐项复核改名、拆分、跨包转移、参数和跳过状态。文件数量变化不代替用例与断言核对。
+- [x] 确认生产源码中不再包含测试用例、测试启动入口或专用辅助实现。复核收集、类型检查、Lint、包导出和架构检查覆盖范围，未引入反向依赖或更改业务契约。
+- [x] CI 明确执行常规测试、应用构建后的产物验证、同源浏览器回归和独立脚手架验证。核对实际执行日志，保证单次常规运行没有重复收集或遗漏，脚手架临时变更不影响其他任务。
+- [x] 同步 API、Admin、UI 工作区规范、架构边界说明、中英文使用说明及官网中英日文档。说明测试归属、六个命令的前置条件和使用场景，清除失效的测试位置及命令引用。
+- [x] 验证 `pnpm check`、`pnpm openapi:check`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test`，并在构建后验证 `pnpm test:build`。在独立适用环境验证 `pnpm test:e2e` 和 `pnpm test:scaffold-e2e`。
+- [x] 记录本地检查与完整 CI 的实际结果，分别给出无 Docker 运行、容器隔离、缺失产物失败和构建后通过的证据。全部验收条件满足后再关闭本单。
 
 ## Comments
 
@@ -43,3 +43,9 @@
 - [工单 08](08-tooling-and-scaffold-verification.md) 独占工作树运行 `pnpm test:scaffold-e2e`，8 项通过。生成后复验 Shared、Admin 和仓库架构，成功和失败路径都已验证恢复。生成后的复验单独计入脚手架流程。
 - [工单 10](10-playwright-business-flows.md) 在独立同源服务栈运行 `pnpm test:e2e`。定向 10 项、整组 41 项通过，整组无重试或跳过。
 - 本单更新中英文 README、官网 5 个页面的三种语言版本和工作区指引。运行 `pnpm --filter web test` 通过 10 项，再执行 `pnpm --filter web build` 与 `pnpm --filter web test:build`，5 项产物检查通过。逐语种核对生成的 Markdown 中六个入口、CI 命令与同源服务启动命令。`pnpm check` 与 `pnpm openapi:check` 通过。
+
+### 按提交核对 CI 与本地复验
+
+- `1ce7e1b` 已包含测试迁移、命令编排和 Playwright 拆分。[PR #14 的完整 CI 记录](https://github.com/huanancaoo/tanstack-admin/actions/runs/48960899075) 显示四个主要作业均通过。常规与集成测试通过 627 项，产物检查通过 7 项，独立脚手架验证通过 8 项，Playwright 通过 41 项，无跳过或重试后才通过的场景。质量检查与 Docker 多阶段构建通过。Sentry 上传仅在符合条件的主分支推送中执行，本次 PR 按条件跳过。
+- `38bbfd6` 合入三语文档和工作区指引后，在集成工作树通过 `pnpm check`、`pnpm openapi:check`，禁用缓存运行 `pnpm test` 通过 627 项。执行 `pnpm build` 后，`pnpm test:build` 通过 7 项。
+- 后续提交的远端结果见 [PR #14 最新检查](https://github.com/huanancaoo/tanstack-admin/pull/14/checks)。
