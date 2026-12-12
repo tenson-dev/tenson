@@ -23,9 +23,10 @@ import {
 } from "../../../components/system/file-detail-sheet";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
+import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
-import { requestControlledDownloadUrl, useControlledDownload } from "../../../lib/file-transfer";
+import { requestFileDownload, useControlledDownload } from "../../../lib/file-transfer";
 import { useAdminFormat } from "../../../lib/format";
 import {
   defineTableSearch,
@@ -79,15 +80,23 @@ function FilesPage() {
       void navigate({ search: update, replace });
     },
   );
-  const files = $api.useQuery("get", "/api/files", { params: { query } });
+  const files = $api.useQuery(
+    "get",
+    "/api/files",
+    { params: { query } },
+    useAttachmentQueryOptions(),
+  );
+  // 重新授权期间及失败后，旧文件和分页总数都不能透露原记录的存在。
+  const loading = files.isPending || files.fetchStatus !== "idle";
+  const page = !loading && files.isSuccess ? files.data : undefined;
   const downloadFile = useCallback(
-    (id: number) => download(id, async () => ({ data: await requestControlledDownloadUrl(id) })),
+    (id: number) => download(id, () => requestFileDownload(id)),
     [download],
   );
   // 下载状态随行数据更新，保持操作列和原按钮稳定，Sheet 关闭时才能还原焦点。
   const rows = useMemo(
-    () => files.data?.items.map((file) => ({ ...file, downloadPending: pending })),
-    [files.data?.items, pending],
+    () => page?.items.map((file) => ({ ...file, downloadPending: pending })),
+    [page?.items, pending],
   );
   const actions = useMemo(
     () =>
@@ -223,17 +232,17 @@ function FilesPage() {
         }
         getRowId={(row) => String(row.id)}
         isError={files.isError}
-        loading={files.isPending}
+        loading={loading}
         onRetry={() => void files.refetch()}
         searchAriaLabel={t("search")}
         searchPlaceholder={t("searchPlaceholder")}
         tableState={tableState}
-        total={files.data?.total}
+        total={page?.total}
       />
       <FileDetailSheet
         fileId={fileId}
         onClose={() => setFileId(undefined)}
-        onDownload={canDownload ? downloadFile : undefined}
+        onDownload={downloadFile}
         downloadPending={pending}
       />
     </AdminPage>

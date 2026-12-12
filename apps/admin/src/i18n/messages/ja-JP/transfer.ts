@@ -15,6 +15,8 @@ export default {
   pendingRemoval: "削除予定",
   undo: "元に戻す",
   undoRemoval: "{fileName} の削除を取り消す",
+  moveUp: "{fileName} を上へ移動",
+  moveDown: "{fileName} を下へ移動",
   removalHint: "保存すると元の添付ファイルが削除されます。キャンセルすると保持されます。",
   queued: "アップロード待ち",
   failed: "アップロード失敗",

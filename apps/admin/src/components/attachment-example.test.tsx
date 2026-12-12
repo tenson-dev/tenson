@@ -287,6 +287,46 @@ it("discards the draft without uploading or creating a record on cancel", async 
   expect(fetchRequest).not.toHaveBeenCalled();
 });
 
+it("labels each attachment field and links a failed upload to its field error on blur", async () => {
+  fetchRequest.mockImplementation(async () =>
+    Response.json({ code: "BAD_REQUEST", message: "无法上传报价" }, { status: 400 }),
+  );
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE, PERMISSIONS.SYSTEM_FILE_UPLOAD],
+    <Example />,
+  );
+  await press("新建记录");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  await typeNumber(dialog, "HT-VALIDATE");
+  await selectFile();
+  await press("开始上传（1）");
+  await waitForView(() => expect(dialog.textContent).toContain("无法上传报价"));
+  const [body, supplements] = dialog.querySelectorAll<HTMLElement>(
+    '[role="group"][aria-labelledby]',
+  );
+  expect(body).toBeDefined();
+  expect(supplements).toBeDefined();
+  expect(document.getElementById(body!.getAttribute("aria-labelledby")!)?.textContent).toContain(
+    "正文",
+  );
+  expect(
+    document.getElementById(supplements!.getAttribute("aria-labelledby")!)?.textContent,
+  ).toContain("补充材料");
+  const retry = supplements!.querySelector<HTMLButtonElement>('button[aria-label*="重试"]')!;
+  await act(async () => {
+    retry.focus();
+    dialog.querySelector<HTMLInputElement>('[name="recordNo"]')!.focus();
+  });
+  await waitForView(() => expect(supplements!.getAttribute("aria-invalid")).toBe("true"));
+  expect(
+    document.getElementById(supplements!.getAttribute("aria-describedby")!)?.textContent,
+  ).toContain("重试");
+  expect(body!.getAttribute("aria-invalid")).toBeNull();
+  await press("移除");
+  await waitForView(() => expect(supplements!.getAttribute("aria-invalid")).toBeNull());
+  expect(supplements!.getAttribute("aria-describedby")).toBeNull();
+});
+
 it("keeps the confirmed file after a duplicate record number and opens the corrected record after save", async () => {
   const saved: unknown[] = [];
   const uploaded: Parameters<typeof fetch>[0][] = [];
@@ -354,6 +394,67 @@ it("keeps the confirmed file after a duplicate record number and opens the corre
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(host.textContent).toContain("quote.txt");
   expect(host.textContent).toContain("5 B");
+});
+
+it("reopens the latest record after cancel so removing an original file retains a concurrent addition", async () => {
+  const original = { id: 21, originalName: "original.txt", sizeBytes: 4, mimeType: "text/plain" };
+  const added = { ...original, id: 22, originalName: "added.txt" };
+  let supplements = [original];
+  const updates: unknown[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method === "PATCH") {
+      updates.push(await request.json());
+      supplements = [added];
+      return Response.json({ id: 17, recordNo: "HT-EDIT" });
+    }
+    return Response.json({ id: 17, recordNo: "HT-EDIT", body: [], supplements });
+  });
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE],
+    <Example initial="HT-EDIT" />,
+  );
+  const dialog = () => document.querySelector('[role="dialog"]');
+  await waitForView(() => expect(host.textContent).toContain("original.txt"));
+  await press("编辑");
+  await waitForView(() => expect(dialog()?.textContent).toContain("original.txt"));
+  await press("取消");
+  supplements = [original, added];
+  await press("编辑");
+  await waitForView(() => expect(dialog()?.textContent).toContain("added.txt"));
+  await act(async () =>
+    dialog()!.querySelector<HTMLButtonElement>('button[aria-label="移除 original.txt"]')!.click(),
+  );
+  await press("保存修改");
+  await waitForView(() => expect(updates).toEqual([{ supplements: [22] }]));
+  await waitForView(() => expect(dialog()).toBeNull());
+  expect(host.textContent).toContain("added.txt");
+});
+
+it("keeps stale attachments out of the editor while access is rechecked and after it is denied", async () => {
+  const next = Promise.withResolvers<Response>();
+  fetchRequest
+    .mockResolvedValueOnce(
+      Response.json({
+        id: 17,
+        recordNo: "HT-EDIT",
+        body: [{ id: 21, originalName: "main.txt", sizeBytes: 4, mimeType: "text/plain" }],
+        supplements: [],
+      }),
+    )
+    .mockReturnValueOnce(next.promise);
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE],
+    <Example initial="HT-EDIT" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("main.txt"));
+  await press("编辑");
+  await waitForView(() => expect(document.body.textContent).not.toContain("main.txt"));
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  next.resolve(Response.json({ code: "FORBIDDEN", message: "无权查看记录" }, { status: 403 }));
+  await waitForView(() => expect(host.textContent).toContain("无权查看记录"));
+  expect(document.body.textContent).not.toContain("main.txt");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
 it("cancels an edit without a write and submits only the cleared field again after a failed save", async () => {
@@ -435,7 +536,7 @@ it.each([
 ] as const)(
   "shows removal and undo in the current Locale (%s)",
   async (locale, edit, remove, pending, undo, saved) => {
-    fetchRequest.mockResolvedValueOnce(
+    fetchRequest.mockImplementation(async () =>
       Response.json({
         id: 41,
         recordNo: "HT-I18N",

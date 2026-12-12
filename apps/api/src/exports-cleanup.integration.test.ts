@@ -13,11 +13,8 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BUILTIN_JOB_HANDLER_KEYS } from "./modules/jobs/registry";
-import {
-  createFileStorageService,
-  createS3ObjectStorageClient,
-  type PresignUploadResponseDto,
-} from "./modules/storage";
+import { createFileStorageService, createS3ObjectStorageClient } from "./modules/storage";
+import { uploadAttachment } from "./test-utils/file-upload";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -428,21 +425,8 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         .where(eq(schema.sysFiles.id, id));
       return file!;
     };
-    const upload = async (confirm: boolean) => {
-      const bytes = Buffer.from("abandoned attachment");
-      const response = await admin.json("/api/files/presign-upload", "POST", {
-        fileName: "contract.txt",
-        mimeType: "text/plain",
-        sizeBytes: bytes.length,
-      });
-      expect(response.status).toBe(201);
-      const { fileId, uploadUrl, headers } = (await response.json()) as PresignUploadResponseDto;
-      expect((await fetch(uploadUrl, { method: "PUT", headers, body: bytes })).ok).toBe(true);
-      if (confirm) {
-        expect((await admin.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(200);
-      }
-      return readFile(fileId);
-    };
+    const upload = async (confirm: boolean) =>
+      readFile(await uploadAttachment(admin, "abandoned attachment", "contract.txt", { confirm }));
     const pending = await upload(false);
     const abandoned = await upload(true);
     const missing = await upload(true);
@@ -498,6 +482,17 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
           })
         ).status,
       ).toBe(201);
+      // The preview sees four expired files but the record still uses its main document.
+      await harness.db
+        .update(schema.sysFiles)
+        .set({ expiresAt: new Date() })
+        .where(eq(schema.sysFiles.id, detached.id));
+      const preview = await run(true);
+      expect(preview.resultSummary).toContain("扫描文件 4 个");
+      expect(preview.resultSummary).toContain("待清理文件对象 3 个");
+      expect(preview.resultSummary).toContain("跳过 1 个");
+      expect((await readFile(detached.id)).status).toBe(FILE_STATUSES.READY);
+      expect(await exists(detached)).toBe(true);
       const beforeDetach = Date.now();
       expect((await admin.json(path, "PATCH", { body: [] })).status).toBe(200);
       const expiry = (await readFile(detached.id)).expiresAt!.getTime();

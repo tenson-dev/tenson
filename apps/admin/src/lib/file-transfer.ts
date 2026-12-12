@@ -364,6 +364,10 @@ export async function requestControlledDownloadUrl(
   return result.data;
 }
 
+export async function requestFileDownload(fileId: number): Promise<ControlledDownloadResult> {
+  return { data: await requestControlledDownloadUrl(fileId) };
+}
+
 export interface UploadBatchResult {
   readonly uploaded: UploadedFileItem[];
   readonly remaining: File[];

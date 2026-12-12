@@ -15,6 +15,8 @@ export default {
   pendingRemoval: "待移除",
   undo: "撤销",
   undoRemoval: "撤销移除 {fileName}",
+  moveUp: "上移 {fileName}",
+  moveDown: "下移 {fileName}",
   removalHint: "保存后才会移除原附件，取消编辑可保留原附件。",
   queued: "待上传",
   failed: "上传失败",

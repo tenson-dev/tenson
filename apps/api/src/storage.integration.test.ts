@@ -10,6 +10,7 @@ import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createFileStorageService, type PresignUploadResponseDto } from "./modules/storage";
+import { uploadAttachment } from "./test-utils/file-upload";
 import { type ApiTestHarness, createApiTestHarness } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -33,22 +34,14 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
   it("rejects first and repeated confirmation after the attachment deadline", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     for (const alreadyConfirmed of [false, true]) {
-      const payload = Buffer.from("temporary attachment");
-      const presign = await admin.json("/api/files/presign-upload", "POST", {
-        fileName: "temporary.txt",
-        mimeType: "text/plain",
-        sizeBytes: payload.length,
+      const fileId = await uploadAttachment(admin, "temporary attachment", "temporary.txt", {
+        confirm: alreadyConfirmed,
       });
-      expect(presign.status).toBe(201);
-      const { fileId, uploadUrl, headers } = (await presign.json()) as PresignUploadResponseDto;
-      expect((await fetch(uploadUrl, { method: "PUT", headers, body: payload })).ok).toBe(true);
-      const confirm = () => admin.json(`/api/files/${fileId}/confirm`, "POST");
-      if (alreadyConfirmed) expect((await confirm()).status).toBe(200);
       await harness.db
         .update(schema.sysFiles)
         .set({ expiresAt: new Date() })
         .where(eq(schema.sysFiles.id, fileId));
-      expect((await confirm()).status).toBe(404);
+      expect((await admin.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(404);
       const download = await admin.request(`/api/files/${fileId}/download-url`);
       expect(download.status).toBe(alreadyConfirmed ? 404 : 409);
     }

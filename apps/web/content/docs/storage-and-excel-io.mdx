@@ -39,7 +39,7 @@ pnpm dev
 从 `APP_URL` 登录后台，默认是 `http://localhost:3000`。浏览器和 API 都要能访问 `S3_ENDPOINT`。本地 `rustfs-init` 为 `APP_URL` 的来源配置跨域规则。改地址后重新运行 `pnpm infra:up` 会更新规则并保留对象。
 
 1. 从「组件展示」(`/components`) 打开「业务附件示例」(`/examples/attachments`)。示例没有独立菜单。点「新建记录」，输入一个未使用的单号，如 `HT-2026-0186`。单号区分大小写，去除首尾空格后允许 1 至 64 位英文字母、数字、下划线和连字符。
-2. 准备内容不同的 `A.txt`、`B.txt`、`C.txt`。正文选 A，补充材料选 B，分别点「开始上传」。在浏览器网络面板核对跨域预检、直达 RustFS 的 `PUT` 和 API 确认请求。等两项都显示「已上传」后保存，刷新并按单号打开记录，核对字段、大小和下载内容。再加一份补充材料即可验证顺序。
+2. 准备内容不同的 `A.txt`、`B.txt`、`C.txt`。正文选 A，补充材料选 B，分别点「开始上传」。在浏览器网络面板核对跨域预检、直达 RustFS 的 `PUT` 和 API 确认请求。等两项都显示「已上传」后保存，刷新并按单号打开记录，核对字段、大小和下载内容。再加一份补充材料，用上下箭头调整顺序，保存并刷新，核对两份材料的顺序。
 3. 在「系统管理 → 文件管理」(`/system/files`) 按单号搜索，组合 TXT、已关联和上传日期筛选。每个文件只占一行。点 A 的「详情」，核对所属部门、关联单号和字段。按 Escape，焦点应回到原按钮，列表宽度、位置、分页和筛选保持不变。重新打开详情，点关联记录回到原表单。
 4. 编辑时移除 B 再撤销。再次移除 B，上传 C，等到「已上传」再取消。刷新后仍能下载 A、B。回到文件管理，清除单号和所有筛选条件，按文件名查 C，应显示「未关联」。重新上传修订版并保存，只有补充材料变化。到 `/logs/audit` 核对变更前后的文件 ID，取消编辑不产生解绑记录。
 5. 删除示例记录。失去最后引用的文件进入「待清理」，立即停止签发下载链接。C 保留原暂存期限。按下文的清理步骤核对对象和任务日志。
@@ -102,18 +102,27 @@ const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, act
 
 ### 3. 绑定表单和只读详情
 
-参考 `apps/admin/src/components/attachment-example.tsx` 的 `RecordDialog`。每个字段各调用一次 `useAttachmentField`。编辑时传入已保存文件和按记录、字段申请下载的 `downloadFor`，新建时省略 `saved`。
+参考 `apps/admin/src/components/attachment-example.tsx` 的 `RecordDialog`。每个字段各调用一次 `useAttachmentField`。编辑时传入已保存文件和按记录、字段申请下载的 `downloadFor`，新建时省略 `saved`。用 `useAdminForm` 将各字段的初始值设为已保存的文件 ID 数组，字段类型为 `AttachmentValue`。用 `form.AppField` 和 `field.Control` 绑定标签、失焦及校验错误。
 
 ```tsx
 const body = useAttachmentField({
   ...ATTACHMENT_EXAMPLE_FIELDS.body,
+  onValueChange: (value) => form.setFieldValue("body", value),
   saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
 });
 
-return <AttachmentField field={body} disabled={submitting} />;
+return (
+  <form.AppField name="body">
+    {(field) => (
+      <field.Control group label={t("body")}>
+        {() => <AttachmentField field={body} disabled={submitting} />}
+      </field.Control>
+    )}
+  </form.AppField>
+);
 ```
 
-提交前等待各字段的 `prepare()`。它会启动排队项并等待上传。任何字段返回 `null` 就停止本次提交，重试或移除失败项。更新只发送 `changed` 的字段。待移除项不占名额，撤销时若已满，先移除新选项。取消时卸载表单，重新打开时读取服务端记录。
+提交前等待各字段的 `prepare()`。它会启动排队项并等待上传。任何字段返回 `null` 就停止本次提交，重试或移除失败项。失败项不计入显示数量，但保留重试名额。待移除项不占名额，撤销时若已满，先移除新选项。多文件字段可混排已保存和新选文件，更新只发送 `changed` 的字段和最终顺序。取消时卸载表单。每次编辑前重读记录，读取失败时不打开旧副本。
 
 只读详情用 `AttachmentList`，传入 `label`、`files`、`requestDownload`。只在点击下载时申请短期地址。表单、列表和 Sheet 共用 `FileTypeIcon`，按最后一个扩展名识别，忽略大小写。省略 `variant` 为内嵌式 `inset`，改成 `stacked` 将格式标记移到下方。图标不影响字段校验。
 
@@ -186,4 +195,4 @@ pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storag
 - **每日内置定时任务** `cleanup-expired-exports` 默认启用，每日 03:00 UTC 执行。任务参数 `retentionDays` 可覆盖导出留存设置。
   - 扫描已过期的 **Export Job** 产物和导入错误报告，以及超期未确认的上传、暂存到期或已解除最后引用的普通附件。删除前会在锁内复查到期条件及全部引用。导出留存天数不影响附件期限。永久附件不会因缺少关联被清理。
   - 逐项核对批量删除结果。只对已删除或已确认不存在的对象标记 `cleaned`。失败项留待下次任务重试，对应的导出任务在清理成功后标记为 `expired`。
-  - 「系统监控 → 任务日志」记录扫描、跳过、成功和失败数量。`{"dryRun": true}` 只预览待清理数量，不删除对象或变更文件状态。
+  - 「系统监控 → 任务日志」记录扫描、跳过、成功和失败数量。`{"dryRun": true}` 分别列出扫描、跳过和待清理数量。仍有引用的文件计入跳过。预演不会删除对象或变更文件状态。

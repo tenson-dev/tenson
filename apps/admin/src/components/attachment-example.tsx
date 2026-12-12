@@ -7,6 +7,7 @@ import {
   ATTACHMENT_EXAMPLE_FIELDS,
   attachmentExampleRecordNoSchema,
   PERMISSIONS,
+  validationMessage,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -16,7 +17,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card";
-import { FieldLegend, FieldSet } from "@workspace/ui/components/field";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
@@ -24,11 +24,12 @@ import { z } from "zod";
 import { $api, apiFetchClient } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
 import { formatApiErrorMessage } from "../lib/api-error";
+import { useAttachmentQueryOptions } from "../lib/attachment-query";
 import { useHasPermission } from "../lib/authz";
 import { useConfirmAction } from "../lib/confirm-action";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { formValidation, useAdminForm } from "./admin-form";
-import { AttachmentField, useAttachmentField } from "./attachment-field";
+import { AttachmentField, type AttachmentValue, useAttachmentField } from "./attachment-field";
 import { AttachmentList } from "./attachment-list";
 import { Can } from "./can";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
@@ -52,6 +53,11 @@ function downloadFor(recordNo: string, field: FieldName) {
 }
 
 const recordSchema = z.object({ recordNo: attachmentExampleRecordNoSchema });
+const attachmentSchema = z
+  .array(z.union([z.number(), z.file()]))
+  .nullable()
+  .refine((value) => value !== null, validationMessage("validation.attachmentUploadFailed"));
+const editSchema = recordSchema.extend({ body: attachmentSchema, supplements: attachmentSchema });
 
 export function AttachmentExample({ recordNo, onOpen }: AttachmentExampleProps) {
   const t = useTranslations("showcase.attachmentExample");
@@ -85,9 +91,14 @@ export function AttachmentExample({ recordNo, onOpen }: AttachmentExampleProps) 
   );
 }
 
-function useExampleField(name: FieldName, record?: ExampleRecord) {
+function useExampleField(
+  name: FieldName,
+  record: ExampleRecord | undefined,
+  onValueChange: (value: AttachmentValue) => void,
+) {
   return useAttachmentField({
     ...ATTACHMENT_EXAMPLE_FIELDS[name],
+    onValueChange,
     saved: record && { files: record[name], requestDownload: downloadFor(record.recordNo, name) },
   });
 }
@@ -104,15 +115,16 @@ function RecordDialog({
   const t = useTranslations("showcase.attachmentExample");
   const common = useTranslations();
   const canUpload = useHasPermission(PERMISSIONS.SYSTEM_FILE_UPLOAD);
-  const fields = {
-    body: useExampleField("body", record),
-    supplements: useExampleField("supplements", record),
-  };
   const action = useApiAction();
+  const initial = (name: FieldName): AttachmentValue => record?.[name].map(({ id }) => id) ?? [];
   const form = useAdminForm({
-    defaultValues: { recordNo: record?.recordNo ?? "" },
-    ...formValidation(recordSchema),
-    onSubmit: async ({ value }) => {
+    defaultValues: {
+      recordNo: record?.recordNo ?? "",
+      body: initial("body"),
+      supplements: initial("supplements"),
+    },
+    ...formValidation(editSchema),
+    onSubmit: async ({ value }): Promise<void> => {
       const [body, supplements] = await Promise.all([
         fields.body.prepare(),
         fields.supplements.prepare(),
@@ -141,6 +153,12 @@ function RecordDialog({
       );
     },
   });
+  const fields = {
+    body: useExampleField("body", record, (value) => form.setFieldValue("body", value)),
+    supplements: useExampleField("supplements", record, (value) =>
+      form.setFieldValue("supplements", value),
+    ),
+  };
   const submitting = useSelector(form.store, (state) => state.isSubmitting);
   return (
     <form.AppForm>
@@ -165,18 +183,28 @@ function RecordDialog({
         {fieldNames.map((name) => {
           const attachment = fields[name];
           return (
-            <FieldSet key={name} className="min-w-0 gap-3 border-t pt-4">
-              <FieldLegend className="w-full">
-                <span className="flex items-center gap-2">
-                  <HugeiconsIcon icon={PaperclipIcon} size={18} aria-hidden="true" />
-                  {t(name)}
-                  <span className="ml-auto text-sm font-normal text-muted-foreground">
-                    {t("count", { count: attachment.count, max: attachment.maxFiles })}
-                  </span>
-                </span>
-              </FieldLegend>
-              <AttachmentField field={attachment} disabled={submitting} />
-            </FieldSet>
+            <form.AppField key={name} name={name}>
+              {(field) => (
+                <field.Control
+                  group
+                  fieldClassName="min-w-0 gap-3 border-t pt-4"
+                  labelClassName="text-base"
+                  label={
+                    <>
+                      <HugeiconsIcon icon={PaperclipIcon} size={18} aria-hidden="true" />
+                      {t(name)}
+                    </>
+                  }
+                  labelAction={
+                    <span className="text-sm text-muted-foreground">
+                      {t("count", { count: attachment.count, max: attachment.maxFiles })}
+                    </span>
+                  }
+                >
+                  {() => <AttachmentField field={attachment} disabled={submitting} />}
+                </field.Control>
+              )}
+            </form.AppField>
           );
         })}
         {!canUpload && (
@@ -233,8 +261,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
     "get",
     "/api/attachment-examples/{recordNo}",
     { params: { path: { recordNo } } },
-    // 再次打开时重新校验记录权限和数据范围，避免先显示上次缓存的附件。
-    { gcTime: 0, staleTime: 0, retry: false },
+    useAttachmentQueryOptions(),
   );
   if (query.isError) {
     return (
@@ -244,7 +271,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
       />
     );
   }
-  if (query.isPending) {
+  if (query.isPending || (!editing && query.fetchStatus !== "idle")) {
     return <output className="text-sm text-muted-foreground">{t("loading")}</output>;
   }
   return (
@@ -255,10 +282,18 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
         </CardTitle>
         <CardAction className="flex gap-2">
           <Can permission={PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE}>
-            <Button variant="outline" size="sm" onClick={() => setEditing(query.data)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                // 提交的是整个字段的最终顺序。每次编辑前重读，避免用旧列表覆盖他人新增的附件。
+                const latest = await query.refetch();
+                if (latest.isSuccess) setEditing(latest.data);
+              }}
+            >
               {common("edit")}
             </Button>
-            {editing && (
+            {editing?.recordNo === recordNo && (
               <RecordDialog
                 record={editing}
                 onOpenChange={() => setEditing(undefined)}

@@ -32,7 +32,7 @@ export default {
     timedOut: "定期ジョブがタイムアウトしました（{milliseconds} ms を超過）",
     exportCleanup: {
       preview:
-        "[dryRun] エクスポートのクリーンアップ試行が完了しました（保持期間 {days} 日、設定元={source}）。期限切れのエクスポートジョブ {scannedExportJobCount} 件、対象ファイル {scannedFileCount} 件。",
+        "[dryRun] エクスポートのクリーンアップ試行が完了しました（保持期間 {days} 日、設定元={source}）。期限切れのエクスポートジョブ {scannedExportJobCount} 件、確認したファイル {scannedFileCount} 件、スキップ {skippedFileCount} 件、クリーンアップ対象 {eligibleFileCount} 件。",
       completed:
         "期限切れのエクスポートジョブと一時ファイルのクリーンアップ結果（保持期間 {days} 日、設定元={source}）。ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認し、オブジェクト {deletedObjectCount} 件を削除しました。ジョブ {updatedExportJobCount} 件を期限切れにし、ファイル {updatedFileCount} 件をクリーンアップ済みにしました。スキップ {skippedFileCount} 件、削除失敗 {failedFileCount} 件。",
       timeoutProgress:

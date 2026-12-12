@@ -37,7 +37,14 @@ async function renderField(
 ) {
   function Example() {
     field = useAttachmentField(options);
-    return <AttachmentField field={field} />;
+    return (
+      <>
+        <output>
+          {field.count} / {field.maxFiles}
+        </output>
+        <AttachmentField field={field} />
+      </>
+    );
   }
   await act(async () => {
     root.render(
@@ -100,8 +107,12 @@ it("can discard a queued file without starting a transfer", async () => {
 
 function mockStorage(confirm: (id: number, name: string) => Promise<Response>) {
   const names: string[] = [];
+  const uploads: string[] = [];
   vi.stubGlobal("fetch", async (input: Request | string, init?: RequestInit) => {
-    if (init?.method === "PUT") return new Response();
+    if (init?.method === "PUT") {
+      uploads.push((init.body as File).name);
+      return new Response();
+    }
     const request = input as Request;
     const url = new URL(request.url);
     if (url.pathname === "/api/files/presign-upload") {
@@ -118,7 +129,7 @@ function mockStorage(confirm: (id: number, name: string) => Promise<Response>) {
     const id = Number(match[1]);
     return confirm(id, names[id - 1]!);
   });
-  return names;
+  return uploads;
 }
 
 function confirmed(id: number, originalName: string) {
@@ -175,10 +186,33 @@ it("keeps success and order on partial failure, blocks saving, and retries only 
   expect(rows[0]!.textContent).toContain("first.txt");
   expect(rows[0]!.textContent).toContain("确认失败");
   expect(rows[1]!.textContent).toContain("已上传");
+  expect(host.textContent).toContain("1 / 2");
   expect(await prepare()).toBeNull();
   await click("重试");
   expect(await prepare()).toEqual([31, 42]);
+  expect(host.textContent).toContain("2 / 2");
   expect(requests.sort()).toEqual(["first.txt", "first.txt", "second.txt"]);
+});
+
+it("reserves the failed replacement's slot for retry without counting it as a retained file", async () => {
+  mockStorage(async (id, name) =>
+    id === 1 ? Response.json({ message: "确认失败" }, { status: 409 }) : confirmed(id, name),
+  );
+  await renderField({
+    maxFiles: 1,
+    saved: {
+      files: [{ id: 31, originalName: "original.txt", sizeBytes: 2, mimeType: "text/plain" }],
+      requestDownload: vi.fn(),
+    },
+  });
+  await select(textFile("revision.txt"));
+  expect(await prepare()).toBeNull();
+  expect(host.textContent).toContain("0 / 1");
+  await click("撤销移除 original.txt");
+  expect(await prepare()).toBeNull();
+  await click("重试");
+  expect(await prepare()).toEqual([2]);
+  expect(host.textContent).toContain("1 / 1");
 });
 
 it("excludes a removed item even when confirmation arrives after a same-name replacement", async () => {
@@ -332,6 +366,33 @@ it("keeps saved files downloadable until save and undoes a removal in its origin
   await click("撤销移除 first.txt");
   expect(host.textContent).not.toContain("待移除");
   expect(await prepare()).toEqual([31, 42]);
+});
+
+it("reorders saved and new files together, including a move while a confirmation is pending", async () => {
+  const confirmation = Promise.withResolvers<Response>();
+  const uploads = mockStorage(() => confirmation.promise);
+  await renderField({
+    maxFiles: 3,
+    saved: {
+      files: [
+        { id: 31, originalName: "first.txt", sizeBytes: 3, mimeType: "text/plain" },
+        { id: 42, originalName: "second.txt", sizeBytes: 6, mimeType: "text/plain" },
+      ],
+      requestDownload: vi.fn(),
+    },
+  });
+  await click("下移 first.txt");
+  expect(await prepare()).toEqual([42, 31]);
+  await select(textFile("new.txt"));
+  await click("开始上传");
+  await click("上移 new.txt");
+  expect(host.textContent).toMatch(/second\.txt.*new\.txt.*first\.txt/);
+  await act(async () => confirmation.resolve(confirmed(1, "new.txt")));
+  expect(await prepare()).toEqual([42, 1, 31]);
+  await click("移除 new.txt");
+  await click("下移 second.txt");
+  expect(await prepare()).toEqual([31, 42]);
+  expect(uploads).toEqual(["new.txt"]);
 });
 
 it("replaces the single saved file only on valid selection and reserves its slot until the candidate is removed", async () => {

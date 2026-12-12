@@ -11,7 +11,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { withTimeout } from "./lib/async-utils";
 import type { AuditLogDetailDto, AuditLogItemDto } from "./modules/logs/schema";
-import { createFileStorageService, type PresignUploadResponseDto } from "./modules/storage";
+import {
+  createFileStorageService,
+  type FileDownloadUrlResponseDto,
+  type PresignUploadResponseDto,
+} from "./modules/storage";
+import { uploadAttachment as upload } from "./test-utils/file-upload";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -65,26 +70,6 @@ describe("Attachment example with private files", () => {
     expect(user.status).toBe(201);
     const { id } = (await user.json()) as { id: string };
     return { id, roleId, session: await harness.signIn(username, password) };
-  }
-
-  async function upload(
-    session: TestSession,
-    contents: string,
-    fileName = "材料.txt",
-    mimeType = "text/plain",
-  ) {
-    const body = Buffer.from(contents);
-    const presigned = await session.json("/api/files/presign-upload", "POST", {
-      fileName,
-      mimeType,
-      sizeBytes: body.length,
-    });
-    expect(presigned.status).toBe(201);
-    const { fileId, uploadUrl, headers } = (await presigned.json()) as PresignUploadResponseDto;
-    expect((await fetch(uploadUrl, { method: "PUT", headers, body })).ok).toBe(true);
-    const confirmed = await session.json(`/api/files/${fileId}/confirm`, "POST");
-    expect(confirmed.status).toBe(200);
-    return fileId;
   }
 
   it("keeps the file Department after a transfer and returns the localized field with the original record number", async () => {
@@ -417,7 +402,7 @@ describe("Attachment example with private files", () => {
     const first = await upload(admin, "first", "first.v2.TXT");
     const last = await upload(admin, "last", "last.txt");
     const next = await upload(admin, "next", "next.txt");
-    const pdf = await upload(admin, "pdf", "other.pdf", "application/pdf");
+    const pdf = await upload(admin, "pdf", "other.pdf", { mimeType: "application/pdf" });
     const temporary = await upload(admin, "draft", "RANGE_08.txt");
     const saved = await admin.json(records, "POST", {
       recordNo: "RANGE_08",
@@ -501,15 +486,55 @@ describe("Attachment example with private files", () => {
     const recordNo = "HT-DOWNLOAD";
     const created = await admin.json(records, "POST", { recordNo, supplements: [fileId] });
     expect(created.status).toBe(201);
-    const download = (no: string) =>
-      admin.request(`${records}/${no}/supplements/${fileId}/download-url`);
+    const download = (no: string, field = "supplements") =>
+      admin.request(`${records}/${no}/${field}/${fileId}/download-url`);
+    const start = Date.now();
     const signed = await download(recordNo);
     expect(signed.status).toBe(200);
-    const { downloadUrl } = (await signed.json()) as { downloadUrl: string };
+    const { downloadUrl, expiresAt, expiresInSeconds } =
+      (await signed.json()) as FileDownloadUrlResponseDto;
+    expect(expiresInSeconds).toBe(300);
+    expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(start + 300_000);
+    expect(Date.parse(expiresAt)).toBeLessThanOrEqual(Date.now() + 300_000);
+    expect(new URL(downloadUrl).searchParams.get("X-Amz-Expires")).toBe("300");
     expect(await (await fetch(downloadUrl)).text()).toBe("signed attachment");
+    expect((await download(recordNo, "body")).status).toBe(404);
     const other = await admin.json(records, "POST", { recordNo: "HT-OTHER", supplements: [] });
     expect(other.status).toBe(201);
     expect((await download("HT-OTHER")).status).toBe(404);
+  });
+
+  it.each([
+    ["zh-CN", "正文最多可添加 1 个附件。", "补充材料最多可添加 5 个附件。"],
+    [
+      "en-US",
+      "The main document allows up to 1 attachment.",
+      "Supporting documents allow up to 5 attachments.",
+    ],
+    [
+      "ja-JP",
+      "本文にはファイルを 1 件まで添付できます。",
+      "補足資料にはファイルを 5 件まで添付できます。",
+    ],
+  ] as const)("reports each field's attachment limit in %s", async (locale, body, supplements) => {
+    const res = await admin.json(
+      records,
+      "POST",
+      {
+        recordNo: "HT-LIMIT",
+        body: [1, 2],
+        supplements: [3, 4, 5, 6, 7, 8],
+      },
+      { "Accept-Language": locale },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      details: [
+        { path: ["body"], message: body },
+        { path: ["supplements"], message: supplements },
+      ],
+    });
   });
 
   it("rolls back the record and keeps the original deadline if any file is ineligible", async () => {
@@ -568,7 +593,7 @@ describe("Attachment example with private files", () => {
       Array.from({ length: 6 }, (_, index) => upload(admin, String(index))),
     );
     const good = files[0]!;
-    const zip = await upload(admin, "archive", "extra.zip", "application/zip");
+    const zip = await upload(admin, "archive", "extra.zip", { mimeType: "application/zip" });
     const oversized = await upload(admin, "x".repeat(10 * 1024 * 1024 + 1));
     const save = (supplements: number[]) => admin.json(records, "POST", { recordNo, supplements });
     for (const supplements of [[zip], [oversized], [good, good], files]) {
@@ -657,8 +682,22 @@ describe("Attachment example with private files", () => {
       .set({ expiresAt: now })
       .where(eq(schema.sysFiles.id, fileId));
     const storage = createFileStorageService({ db: harness.db, storage: rustfs.storage });
+    const preview = await storage.purgeExpiredFiles({
+      now,
+      exportCutoff: new Date(0),
+      dryRun: true,
+    });
+    expect(preview.scannedFileCount).toBeGreaterThan(0);
+    expect(preview).toMatchObject({
+      skippedFileCount: 1,
+      failedFileCount: 0,
+      deletedObjectCount: 0,
+      updatedFileCount: 0,
+    });
+    expect(await (await fetch(downloadUrl)).text()).toBe("still referenced");
     const result = await storage.purgeExpiredFiles({ now, exportCutoff: new Date(0) });
-    expect(result.skippedFileCount).toBeGreaterThan(0);
+    expect(result.scannedFileCount).toBe(preview.scannedFileCount);
+    expect(result.skippedFileCount).toBe(1);
     expect(await (await fetch(downloadUrl)).text()).toBe("still referenced");
   });
 
@@ -923,7 +962,7 @@ describe("Attachment example with private files", () => {
     expect((await admin.json(role, "PATCH", { dataScope: "ALL" })).status).toBe(200);
     const next = await upload(session, "revised");
     const oversized = await upload(session, "a".repeat(5 * 1024 * 1024 + 1));
-    const csv = await upload(session, "x,y", "data.csv", "text/csv");
+    const csv = await upload(session, "x,y", "data.csv", { mimeType: "text/csv" });
     const other = await upload(admin, "belongs to another User");
     for (const invalid of [[next, next], [csv], [oversized], [other], [c]]) {
       expect((await replace(invalid)).status).toBe(400);

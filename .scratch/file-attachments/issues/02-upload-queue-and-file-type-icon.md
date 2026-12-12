@@ -19,3 +19,4 @@
 - `useAttachmentField` 按字段接受 `maxFiles`、`allowedExtensions` 和 `maxSizeBytes`。`AttachmentField` 支持手动开始上传。表单提交时等待 `prepare()`，取得按选择顺序排列的已确认文件标识。若返回 `null`，停止提交，空数组代表没有保留的候选文件。
 - 通过 `pnpm check`、共享 UI 的 69 项测试及 Admin 的 242 项测试。Admin 首轮两个既有测试超时，使用 `pnpm --filter admin exec vitest run --maxWorkers=3` 按原超时限制重跑全套通过。
 - 11 项字段交互测试使用真实控件与上传客户端，在 HTTP 边界模拟上传接口和对象存储。18 项共享图标测试核对 Hugeicons 实际图形。真实浏览器与新桶直传由 01 验证，最小表单接入及真实存储联调由 04、05、08 验证。
+- 复核上传失败与重试。已确认 1 个、失败 1 个时显示 1 / 2，单文件替换失败时显示 0 / 1。失败项保留重试名额并阻止提交。测试按对象存储收到的实际 `PUT` 核对次数，等待确认不会重复上传，重试只上传失败项。
