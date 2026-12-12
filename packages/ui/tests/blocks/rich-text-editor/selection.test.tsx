@@ -6,8 +6,10 @@ import {
   useRichTextEditor,
 } from "@workspace/ui/blocks/rich-text-editor";
 import { act, useEffect } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Root } from "react-dom/client";
+import { beforeEach, expect, it } from "vitest";
+
+import { createTestRoot } from "../../support/dom";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -22,10 +24,7 @@ function EditorHandle() {
 }
 
 beforeEach(async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
+  ({ container, root } = createTestRoot());
   await act(async () => {
     root.render(
       <RichTextEditorRoot
@@ -46,12 +45,6 @@ beforeEach(async () => {
       </RichTextEditorRoot>,
     );
   });
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  vi.unstubAllGlobals();
 });
 
 async function openDialog(label: string) {

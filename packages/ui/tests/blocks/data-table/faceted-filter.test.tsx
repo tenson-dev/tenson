@@ -8,8 +8,10 @@ import {
   DataTableToolbar,
 } from "@workspace/ui/blocks/data-table";
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Root } from "react-dom/client";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { createTestRoot } from "../../support/dom";
 
 interface JobRow {
   jobId: number;
@@ -67,16 +69,7 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
   let root: Root;
 
   beforeEach(() => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    vi.unstubAllGlobals();
+    ({ container, root } = createTestRoot());
   });
 
   function filtersJson() {
