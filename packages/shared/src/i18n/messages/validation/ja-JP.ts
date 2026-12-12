@@ -100,6 +100,7 @@ export default {
     "伝票番号は半角英数字、アンダースコア、ハイフンで 1～64 文字にしてください。",
   attachmentExampleBodyMax: "本文にはファイルを 1 件まで添付できます。",
   attachmentExampleSupplementsMax: "補足資料にはファイルを 5 件まで添付できます。",
+  attachmentUploadFailed: "アップロードに失敗した添付ファイルを再試行するか、削除してください。",
   fileNameRequired: "ファイル名を入力してください。",
   mimeRequired: "ファイルの種類を指定してください。",
   fileNonempty: "空のファイルは指定できません。",

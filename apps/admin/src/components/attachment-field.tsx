@@ -36,7 +36,10 @@ import {
 import { useAdminFormat } from "../lib/format";
 import { Can } from "./can";
 
+export type AttachmentValue = (number | File)[] | null;
+
 interface AttachmentOptions {
+  readonly onValueChange?: (value: AttachmentValue) => void;
   readonly saved?: {
     readonly files: readonly ApiComponents["schemas"]["AttachmentItem"][];
     readonly requestDownload: (fileId: number) => Promise<ControlledDownloadResult>;
@@ -66,8 +69,22 @@ function isSaved(item: Entry): item is Saved {
   return item.status === "saved" || item.status === "pendingRemoval";
 }
 
+// 待上传的文件允许提交并等待确认。失败项必须显式重试或移除，不能静默当成清空字段。
+function selection(items: Entry[]): AttachmentValue {
+  const value: (number | File)[] = [];
+  for (const item of items) {
+    if (item.status === "failed") return null;
+    if (item.status === "pendingRemoval") continue;
+    if (isSaved(item)) value.push(item.file.id);
+    else if (item.status === "uploaded") value.push(item.confirmed.id);
+    else value.push(item.file);
+  }
+  return value;
+}
+
 export function useAttachmentField({
   saved: initial,
+  onValueChange,
   maxFiles,
   allowedExtensions,
   maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
@@ -110,6 +127,7 @@ export function useAttachmentField({
   function update(next: Entry[]) {
     live.current = next;
     setItems(next);
+    onValueChange?.(selection(next));
   }
 
   function select(files: File[]) {
@@ -194,13 +212,8 @@ export function useAttachmentField({
       live.current.filter((item) => item.status === "uploading").map((item) => item.pending),
     );
     if (!mounted.current) return null;
-    const ids: number[] = [];
-    for (const item of live.current) {
-      if (item.status === "saved") ids.push(item.file.id);
-      else if (item.status === "uploaded") ids.push(item.confirmed.id);
-      else if (item.status !== "pendingRemoval") return null;
-    }
-    return ids;
+    const value = selection(live.current);
+    return value?.every((entry) => typeof entry === "number") ? value : null;
   }
 
   function validate(file: File) {

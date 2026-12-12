@@ -287,6 +287,46 @@ it("discards the draft without uploading or creating a record on cancel", async 
   expect(fetchRequest).not.toHaveBeenCalled();
 });
 
+it("labels each attachment field and links a failed upload to its field error on blur", async () => {
+  fetchRequest.mockImplementation(async () =>
+    Response.json({ code: "BAD_REQUEST", message: "无法上传报价" }, { status: 400 }),
+  );
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE, PERMISSIONS.SYSTEM_FILE_UPLOAD],
+    <Example />,
+  );
+  await press("新建记录");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  await typeNumber(dialog, "HT-VALIDATE");
+  await selectFile();
+  await press("开始上传（1）");
+  await waitForView(() => expect(dialog.textContent).toContain("无法上传报价"));
+  const [body, supplements] = dialog.querySelectorAll<HTMLElement>(
+    '[role="group"][aria-labelledby]',
+  );
+  expect(body).toBeDefined();
+  expect(supplements).toBeDefined();
+  expect(document.getElementById(body!.getAttribute("aria-labelledby")!)?.textContent).toContain(
+    "正文",
+  );
+  expect(
+    document.getElementById(supplements!.getAttribute("aria-labelledby")!)?.textContent,
+  ).toContain("补充材料");
+  const retry = supplements!.querySelector<HTMLButtonElement>('button[aria-label*="重试"]')!;
+  await act(async () => {
+    retry.focus();
+    dialog.querySelector<HTMLInputElement>('[name="recordNo"]')!.focus();
+  });
+  await waitForView(() => expect(supplements!.getAttribute("aria-invalid")).toBe("true"));
+  expect(
+    document.getElementById(supplements!.getAttribute("aria-describedby")!)?.textContent,
+  ).toContain("重试");
+  expect(body!.getAttribute("aria-invalid")).toBeNull();
+  await press("移除");
+  await waitForView(() => expect(supplements!.getAttribute("aria-invalid")).toBeNull());
+  expect(supplements!.getAttribute("aria-describedby")).toBeNull();
+});
+
 it("keeps the confirmed file after a duplicate record number and opens the corrected record after save", async () => {
   const saved: unknown[] = [];
   const uploaded: Parameters<typeof fetch>[0][] = [];
