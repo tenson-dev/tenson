@@ -44,7 +44,6 @@ export default {
     optionalNotes: "備考（任意）",
     type: "種類",
     search: "検索",
-    preview: "プレビュー",
     close: "閉じる",
     copy: "コピー",
     createdAt: "作成日時",
@@ -57,8 +56,6 @@ export default {
     view: "表示",
     refreshing: "更新中…",
     refreshCache: "キャッシュを更新",
-    published: "公開済み",
-    draft: "下書き",
   },
   departments: {
     name: "部門名",
@@ -380,7 +377,7 @@ export default {
     updateFailed: "お知らせを更新できませんでした。",
     updated: "お知らせを保存しました。",
     draftFailed: "下書きを作成できませんでした。",
-    draftCreated: "下書きを作成しました。内容を確認して「公開」してください。",
+    draftCreated: "下書きを保存しました。",
     editorHelp:
       "エディターでは、見出し、リスト、太字、斜体、リンク、コードブロック、表を使用できます。",
     saveDraft: "下書きとして保存",
@@ -394,7 +391,7 @@ export default {
     contentPlaceholder: "本文を入力するか、/ キーで要素を挿入…",
     publishedAt: "公開日時",
     withdrawFailed: "お知らせを取り下げられませんでした。",
-    withdrawn: "「{title}」を下書きに戻しました。",
+    withdrawn: "「{title}」を取り下げました。",
     publishFailed: "お知らせを公開できませんでした。",
     published: "「{title}」を公開しました。ログイン中のユーザーに表示されます。",
     publicationStatus: "公開状態",
@@ -404,6 +401,12 @@ export default {
     createdBy: "作成者：{name}",
     withdraw: "取り下げ",
     publish: "公開",
+    republish: "再公開",
+    publishDescription:
+      "「{title}」を公開すると、ログインしたすべてのユーザーの受信箱に表示されます。",
+    withdrawDescription: "「{title}」を取り下げると、すべてのユーザーの受信箱から削除されます。",
+    republishDescription:
+      "「{title}」を再公開すると、既読のユーザーも含め、全員の受信箱に再び未読として表示されます。",
     create: "お知らせを追加",
     loadFailed: "お知らせを読み込めませんでした。しばらくしてから再試行してください。",
     search: "お知らせのタイトルで検索",

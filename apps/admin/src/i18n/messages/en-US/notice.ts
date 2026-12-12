@@ -23,6 +23,7 @@ export default {
   markedRead: "Marked as read",
   published: "Published",
   draft: "Draft",
+  revoked: "Withdrawn",
   details: "Notice details",
   author: "Published by: {name}",
   publishedAt: "Published at: {date}",

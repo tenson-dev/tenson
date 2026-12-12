@@ -13,8 +13,24 @@ Manage Notices at `/system/notices`. `sys_notices.content` stores ProseMirror JS
 - Unknown attributes are removed. The validator checks `textAlign`, `checked` and `colwidth`, limits `colspan` and `rowspan` to 1–20 and sets `rel="noopener noreferrer"`.
 - `@workspace/ui/blocks/rich-text-editor` exports `RichTextEditor` and `RichTextViewer` with Tiptap 3.35.1 and `immediatelyRender: false` for SSR. The viewer uses `editable: false`. Media requires explicit `image` or `video` options. Inline video supports MP4, WebM and Ogg.
 
-## Publishing and inbox
+## Publishing and withdrawal
 
-Drafts require `system:notice:create`. Publishing and withdrawal require `system:notice:publish`. Published content cannot be empty. Signed-in Users can read `GET /api/notices/inbox` and `GET /api/notices/inbox/{id}`. Draft and withdrawn items return 404.
+Select a title to preview the Notice or filter the list by status. A User sees only actions allowed by their Permissions.
+
+| Status                  | Row actions     | Inbox                          |
+| ----------------------- | --------------- | ------------------------------ |
+| Draft (`draft`)         | Edit, Publish   | Hidden                         |
+| Published (`published`) | View, Withdraw  | Visible to all signed-in Users |
+| Withdrawn (`revoked`)   | Edit, Republish | Hidden                         |
+
+Creating a draft requires `system:notice:create`. Publish, Withdraw and Republish share `system:notice:publish`. Review the title and the effect of the action before confirming. Cancel leaves the Notice unchanged. Publishing and republishing require a nonempty body.
+
+Withdraw a published Notice before correcting it. Withdrawal preserves its last publication time. Saving edits requires `system:notice:update` and keeps the status unchanged without notifying readers. With `system:notice:delete`, use the row menu to delete a draft or withdrawn Notice and its receipts after confirmation. Existing Audit Logs remain available.
+
+For edits, publication, withdrawal and deletion, pass the exact `updatedAt` from the Notice as the `expectedUpdatedAt` query parameter. If the Notice changed or its current status disallows the action, the API returns `409 Conflict`. Review the latest version before trying again.
+
+## Inbox
+
+`GET /api/notices/inbox` lists only published Notices. Requests for details or read receipts on draft or withdrawn Notices return `404 Not Found`.
 
 `POST /api/notices/inbox/{id}/read` uses `ON CONFLICT DO NOTHING RETURNING readAt` to distinguish first and repeated reads. `recordAuditDiff` records the change. The home inbox and header bell update together.

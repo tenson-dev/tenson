@@ -530,14 +530,16 @@ test("通知公告草稿在重新打开列表后仍能预览保存的正文", as
   await editor.getByRole("button", { name: "保存为草稿" }).click();
   const response = await created;
   expect(response.ok()).toBe(true);
-  const { id } = (await response.json()) as { id: number };
+  const { id, updatedAt } = (await response.json()) as { id: number; updatedAt: string };
   try {
     await expect(editor).toBeHidden();
     await page.reload();
     await page.getByRole("button", { name: title, exact: true }).click();
     await expect(page.getByRole("dialog", { name: title }).getByText(body)).toBeVisible();
   } finally {
-    await expect(await page.request.delete(`/api/notices/${id}`)).toBeOK();
+    await expect(
+      await page.request.delete(`/api/notices/${id}`, { params: { expectedUpdatedAt: updatedAt } }),
+    ).toBeOK();
   }
 });
 

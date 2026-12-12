@@ -20,8 +20,24 @@ status: updated
    - **安全默认裁剪**：`RichTextEditor` 默认**不注册** `SafeImage` 与 `Video` 扩展（与 `@workspace/shared` 公告 AST 白名单严格对齐，防止浏览器端粘贴后在提交时被服务端拦截）；仅当调用方显式传入 `image` / `video` 配置时按需加载，且 `data:video/` 严格限定为 `mp4`/`webm`/`ogg` 白名单 MIME。
    - `<RichTextViewer/>` 通过 Tiptap 只读模式（`editable: false`）直接渲染 `RichTextDoc` JSON，全程零 `dangerouslySetInnerHTML`。
 
-## 权限分离与工作台未读公告中心
+## 公告状态与行内操作
 
-- **起草与发布分离**：创建草稿（`system:notice:create`）与发布/撤回（`system:notice:publish`）受独立 **Permission** 控制；空正文草稿无法发布，已发布公告不允许改为空正文。
-- **收件箱草稿隔离**：`GET /api/notices/inbox`、`GET /api/notices/inbox/{id}` 与 `POST /api/notices/inbox/{id}/read` 对所有已登录 **User** 开放，但草稿与已撤回公告严格返回 `404 Not Found`。
+在「系统管理 → 通知公告」中，点击标题可预览正文，也可按发布状态筛选通知和公告。操作入口按当前 **User** 的 **Permission** 显示。
+
+| 状态                  | 行内操作       | 收件箱           |
+| --------------------- | -------------- | ---------------- |
+| 草稿（`draft`）       | 编辑、发布     | 不可见           |
+| 已发布（`published`） | 查看、撤回     | 所有登录用户可见 |
+| 已撤回（`revoked`）   | 编辑、重新发布 | 不可见           |
+
+起草需要 `system:notice:create`，保存后为草稿。发布、撤回和重新发布共用 `system:notice:publish`。确认框会显示标题和影响，取消不会改变状态。首次发布和重新发布都需要有效正文。
+
+已发布的公告须先撤回才能更正。撤回保留最近一次发布时间。编辑需要 `system:notice:update`，保存后状态不变，读者不会收到通知。具有 `system:notice:delete` 的用户可在草稿和已撤回公告的更多菜单中确认删除，关联回执一并删除，已有审计日志保留。
+
+调用编辑、发布、撤回、删除接口时，在查询参数 `expectedUpdatedAt` 中原样传入当前公告的 `updatedAt`。页面数据过期或状态不允许操作时，接口返回 `409 Conflict`。请查看最新内容后再操作。
+
+## 工作台与收件箱
+
+`GET /api/notices/inbox` 只列出已发布公告。对草稿或已撤回公告请求详情或标记已读时，接口返回 `404 Not Found`。
+
 - **单句幂等已读与审计 Diff**：标记已读通过 `ON CONFLICT DO NOTHING RETURNING readAt` 在一次数据库写操作中完成幂等已读回执与首次/重复状态判定（省去额外 `SELECT`），并记录精简的 `recordAuditDiff` 变更摘要；工作台 `/` 的「通知公告中心」与顶栏铃铛实时联动。

@@ -1,12 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { DICT_CODES, NOTICE_STATUSES, NOTICE_TYPE_VALUES, PERMISSIONS } from "@workspace/shared";
+import {
+  DICT_CODES,
+  NOTICE_STATUSES,
+  NOTICE_STATUS_VALUES,
+  NOTICE_TYPE_VALUES,
+  PERMISSIONS,
+} from "@workspace/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
 } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -19,6 +24,7 @@ import {
   NoticePreviewDialog,
   preloadNoticePreview,
 } from "../../../components/notice-preview-dialog";
+import { NoticeStatusBadge } from "../../../components/notice-status-badge";
 import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
@@ -28,15 +34,14 @@ import {
 } from "../../../components/system/notice-modals";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { noticeWriteParams, useNoticeWriteOptions } from "../../../lib/notice-write";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
 
 const noticeTypeFilter = enumFilter(NOTICE_TYPE_VALUES);
-const noticeStatusFilter = enumFilter(["draft", "published"] as const);
+const noticeStatusFilter = enumFilter(NOTICE_STATUS_VALUES);
 
 const noticesTableSearch = defineTableSearch({
   sortBy: ["title", "publishedAt", "createdAt", "updatedAt", "id"] as const,
@@ -59,6 +64,7 @@ export const Route = createFileRoute("/_dashboard/system/notices")({
 
 function NoticesPage() {
   const tSystem = useTranslations("system");
+  const tNotice = useTranslations("notice");
   const formatDateTime = useAdminDateTime();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -79,36 +85,20 @@ function NoticesPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const deleteConfirm = useConfirmAction<NoticeItem>();
-  const publishAction = useApiAction();
+  const publishConfirm = useConfirmAction<NoticeItem>();
+  const writeOptions = useNoticeWriteOptions();
 
-  const handleTogglePublish = async (notice: NoticeItem) => {
-    if (notice.status === NOTICE_STATUSES.PUBLISHED) {
-      await publishAction.run(
-        (api) =>
-          api.POST("/api/notices/{id}/revoke", {
-            params: { path: { id: notice.id } },
-          }),
-        {
-          fallbackError: tSystem("notices.withdrawFailed"),
-          successMessage: tSystem("notices.withdrawn", { title: notice.title }),
-          invalidateKeys: INVALIDATE_SCOPES.notices,
-        },
-      );
-      return;
-    }
+  const publicationActions = {
+    draft: { label: tSystem("notices.publish"), description: "notices.publishDescription" },
+    published: { label: tSystem("notices.withdraw"), description: "notices.withdrawDescription" },
+    revoked: { label: tSystem("notices.republish"), description: "notices.republishDescription" },
+  } as const;
+  const publicationLabel = (notice: NoticeItem) => publicationActions[notice.status].label;
 
-    await publishAction.run(
-      (api) =>
-        api.POST("/api/notices/{id}/publish", {
-          params: { path: { id: notice.id } },
-        }),
-      {
-        fallbackError: tSystem("notices.publishFailed"),
-        successMessage: tSystem("notices.published", { title: notice.title }),
-        invalidateKeys: INVALIDATE_SCOPES.notices,
-      },
-    );
-  };
+  function preview(notice: NoticeItem) {
+    setPreviewTarget(notice);
+    setPreviewOpen(true);
+  }
 
   const columns: DataTableColumnDefList<NoticeItem> = [
     {
@@ -120,10 +110,7 @@ function NoticesPage() {
       cell: ({ row }) => (
         <button
           className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
-          onClick={() => {
-            setPreviewTarget(row.original);
-            setPreviewOpen(true);
-          }}
+          onClick={() => preview(row.original)}
           onFocus={preloadNoticePreview}
           onPointerEnter={preloadNoticePreview}
           title={row.original.title}
@@ -143,15 +130,7 @@ function NoticesPage() {
       accessorKey: "status",
       header: tSystem("notices.publicationStatus"),
       enableSorting: false,
-      cell: ({ row }) => (
-        <DictBadge
-          variant={row.original.status === NOTICE_STATUSES.PUBLISHED ? "success" : "secondary"}
-        >
-          {row.original.status === NOTICE_STATUSES.PUBLISHED
-            ? tSystem("common.published")
-            : tSystem("common.draft")}
-        </DictBadge>
-      ),
+      cell: ({ row }) => <NoticeStatusBadge status={row.original.status} />,
     },
     {
       accessorKey: "readCount",
@@ -192,17 +171,15 @@ function NoticesPage() {
         const isPublished = notice.status === NOTICE_STATUSES.PUBLISHED;
         return [
           {
-            id: "preview",
-            label: tSystem("common.preview"),
-            onSelect: () => {
-              setPreviewTarget(notice);
-              setPreviewOpen(true);
-            },
+            id: "view",
+            label: tSystem("common.view"),
+            hidden: !isPublished,
+            onSelect: () => preview(notice),
           },
           {
             id: "edit",
             label: tSystem("common.edit"),
-            hidden: !canUpdateNotice,
+            hidden: isPublished || !canUpdateNotice,
             onSelect: () => {
               setEditingNotice(notice);
               setFormOpen(true);
@@ -210,18 +187,17 @@ function NoticesPage() {
           },
           {
             id: "toggle-publish",
-            label: isPublished ? tSystem("notices.withdraw") : tSystem("notices.publish"),
-            menuIcon: isPublished ? rowActionIcons.withdraw : rowActionIcons.publish,
+            label: publicationLabel(notice),
             hidden: !canPublishNotice,
-            disabled: publishAction.pending,
-            onSelect: () => void handleTogglePublish(notice),
+            disabled: publishConfirm.pending,
+            onSelect: () => publishConfirm.request(notice),
           },
-          { type: "separator" },
           {
             id: "delete",
             label: tSystem("common.delete"),
             menuIcon: rowActionIcons.delete,
-            hidden: !canDeleteNotice,
+            inline: false,
+            hidden: isPublished || !canDeleteNotice,
             destructive: true,
             onSelect: () => deleteConfirm.request(notice),
           },
@@ -264,10 +240,7 @@ function NoticesPage() {
             />
             <DataTableFacetedFilter
               columnId="status"
-              options={[
-                { label: tSystem("common.draft"), value: NOTICE_STATUSES.DRAFT },
-                { label: tSystem("common.published"), value: NOTICE_STATUSES.PUBLISHED },
-              ]}
+              options={NOTICE_STATUS_VALUES.map((value) => ({ value, label: tNotice(value) }))}
               selectionMode="single"
               showCounts={false}
               title={tSystem("notices.publicationStatus")}
@@ -293,6 +266,37 @@ function NoticesPage() {
       />
 
       <ConfirmActionDialog
+        controller={publishConfirm}
+        title={publicationLabel}
+        confirmText={publicationLabel}
+        description={(target) =>
+          tSystem(publicationActions[target.status].description, { title: target.title })
+        }
+        variant={(target) =>
+          target.status === NOTICE_STATUSES.PUBLISHED ? "destructive" : "default"
+        }
+        onConfirm={(target, run) => {
+          const withdrawing = target.status === NOTICE_STATUSES.PUBLISHED;
+          const params = noticeWriteParams(target);
+          return run(
+            (api) =>
+              withdrawing
+                ? api.POST("/api/notices/{id}/revoke", { params })
+                : api.POST("/api/notices/{id}/publish", { params }),
+            {
+              ...writeOptions,
+              fallbackError: tSystem(
+                withdrawing ? "notices.withdrawFailed" : "notices.publishFailed",
+              ),
+              successMessage: tSystem(withdrawing ? "notices.withdrawn" : "notices.published", {
+                title: target.title,
+              }),
+            },
+          );
+        }}
+      />
+
+      <ConfirmActionDialog
         confirmText={tSystem("common.deleteConfirm")}
         controller={deleteConfirm}
         description={(target) => tSystem("notices.deleteDescription", { title: target.title })}
@@ -300,12 +304,12 @@ function NoticesPage() {
           run(
             (api) =>
               api.DELETE("/api/notices/{id}", {
-                params: { path: { id: target.id } },
+                params: noticeWriteParams(target),
               }),
             {
               fallbackError: tSystem("notices.deleteFailed"),
               successMessage: tSystem("notices.deleted", { title: target.title }),
-              invalidateKeys: INVALIDATE_SCOPES.notices,
+              ...writeOptions,
             },
           )
         }

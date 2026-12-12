@@ -147,6 +147,13 @@ export const noticeIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+export const noticeWriteQuerySchema = z.object({
+  expectedUpdatedAt: z.iso.datetime({ precision: 3 }).openapi({
+    description:
+      "The exact updatedAt returned for the Notice being edited, published, revoked or deleted.",
+  }),
+});
+
 export const markNoticeReadResponseSchema = z
   .object({
     noticeId: z.number().int(),

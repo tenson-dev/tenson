@@ -22,6 +22,7 @@ export default {
   markedRead: "既読にしました",
   published: "公開済み",
   draft: "下書き",
+  revoked: "取り下げ済み",
   details: "お知らせの詳細",
   author: "公開者：{name}",
   publishedAt: "公開日時：{date}",
