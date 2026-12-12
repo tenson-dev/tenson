@@ -7,16 +7,20 @@ import {
   type PermissionCode,
 } from "@workspace/shared";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { withTimeout } from "../../src/lib/async-utils";
 import type { AuditLogDetailDto, AuditLogItemDto } from "../../src/modules/logs/schema";
 import {
   createFileStorageService,
+  createS3ObjectStorageClient,
   type FileDownloadUrlResponseDto,
   type PresignUploadResponseDto,
 } from "../../src/modules/storage";
-import { uploadAttachment as upload } from "../support/file-upload";
+import {
+  createAttachmentParticipantFactory,
+  uploadAttachment as upload,
+} from "../support/file-upload";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../support/rustfs";
 
@@ -26,51 +30,30 @@ describe("Attachment example with private files", () => {
   let rustfs: RustFsTestContainer;
   let harness: ApiTestHarness;
   let admin: TestSession;
+  let participant: ReturnType<typeof createAttachmentParticipantFactory>;
 
   beforeAll(async () => {
     rustfs = await startRustFsTestContainer();
+  });
+
+  // Keep each test's Session, rate limits and cleanup candidates independent.
+  // The container is shared, but the API closes its own S3 client on disposal.
+  beforeEach(async () => {
     harness = await createApiTestHarness({
       seed: true,
-      objectStorage: rustfs.storage,
-      rateLimit: { mutation: { windowMs: 60_000, max: 240 } },
+      objectStorage: createS3ObjectStorageClient(rustfs.config),
     });
     admin = await harness.signIn("admin", "Admin123!");
+    participant = createAttachmentParticipantFactory(harness, admin);
+  });
+
+  afterEach(async () => {
+    await harness?.dispose();
   });
 
   afterAll(async () => {
-    await harness?.dispose();
     await rustfs?.stop();
   });
-
-  async function participant(
-    username: string,
-    permissionCodes: PermissionCode[],
-    dataScope: DataScope = "SELF",
-    deptId = harness.seeded!.rootDepartment.id,
-    customDeptIds: number[] = [],
-  ) {
-    const role = await admin.json("/api/roles", "POST", {
-      code: username,
-      name: username,
-      permissionCodes,
-      dataScope,
-      customDeptIds,
-    });
-    expect(role.status).toBe(201);
-    const { id: roleId } = (await role.json()) as { id: number };
-    const password = "Password123!";
-    const user = await admin.json("/api/users", "POST", {
-      username,
-      name: username,
-      email: `${username}@example.com`,
-      password,
-      deptId,
-      roleIds: [roleId],
-    });
-    expect(user.status).toBe(201);
-    const { id } = (await user.json()) as { id: string };
-    return { id, roleId, session: await harness.signIn(username, password) };
-  }
 
   it("immediately retires a standalone file, preserving only existing download URLs until cleanup", async () => {
     const name = "retire-me.txt";
