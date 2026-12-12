@@ -8,13 +8,13 @@ import {
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
-import { unzipSync, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { logger } from "../../../src/lib/observability";
 import { extractExcelCellText, XLSX_MIME_TYPE } from "../../../src/modules/excel";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
 import { commitDuringImport } from "../../support/concurrent-import";
+import { sizedWorkbookUpload } from "../../support/excel-upload";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 
@@ -133,7 +133,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
   it("limits only registered import POSTs to 11 MiB, then the enclosed file to 10 MiB", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const mib = 1024 * 1024;
-    const entries = unzipSync(
+    const upload = sizedWorkbookUpload(
       await createXlsxBuffer(IMPORT_HEADERS, [
         [
           "body_limit",
@@ -145,23 +145,8 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         ],
       ]),
     );
-    const makeZip = (size: number) =>
-      zipSync({ ...entries, "padding.bin": new Uint8Array(size) }, { level: 0 });
-    const file = makeZip(10 * mib - makeZip(0).length);
-    expect(file.byteLength).toBe(10 * mib);
-    const boundary = "import-limits";
-    const send = (fileSize: number, bodySize: number) => {
-      const header = Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="limits.xlsx"\r\nContent-Type: ${XLSX_MIME_TYPE}\r\n\r\n`,
-      );
-      const footer = Buffer.from(`\r\n--${boundary}--\r\n`);
-      const body = Buffer.concat([header, Buffer.concat([file], fileSize), footer], bodySize);
-      return admin.request("/api/users/import", {
-        method: "POST",
-        headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
-        body: new Uint8Array(body),
-      });
-    };
+    const send = (fileSize: number, bodySize: number) =>
+      admin.request("/api/users/import", upload(fileSize, bodySize));
     for (const [bytes, messageKey] of [
       [11 * mib + 1, "errors.importBodyTooLarge"],
       [11 * mib, "validation.xlsxSizeLimit"],

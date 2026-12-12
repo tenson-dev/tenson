@@ -1,6 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { createDbPool } from "@workspace/db";
-import { ERROR_CODES, errorResponseSchema } from "@workspace/shared";
+import { createDbPool, schema } from "@workspace/db";
+import {
+  ALL_PERMISSION_CODES,
+  EXPORT_BIZ_TYPE_VALUES,
+  ERROR_CODES,
+  errorResponseSchema,
+} from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
@@ -17,7 +22,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
   let harness: ApiTestHarness;
 
   beforeAll(async () => {
-    harness = await createApiTestHarness();
+    harness = await createApiTestHarness({ seed: true });
   });
 
   afterAll(async () => {
@@ -169,10 +174,60 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     expect(doc.openapi).toMatch(/^3\.1\./);
     expect(doc.paths["/api/health"]).toBeDefined();
     expect(doc).toEqual(createOpenApiDocument());
+    expect(doc.paths["/api/attachment-examples"]).toBeDefined();
+    expect(Object.keys(doc.paths).filter((path) => path.startsWith("/api/projects/"))).toEqual([]);
+    expect(doc).toMatchObject({
+      components: {
+        schemas: {
+          ExportJobItem: { properties: { bizType: { enum: EXPORT_BIZ_TYPE_VALUES } } },
+        },
+      },
+      paths: {
+        "/api/users/import/template": {
+          get: {
+            responses: {
+              200: {
+                content: {
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                    schema: { format: "binary" },
+                  },
+                },
+              },
+            },
+          },
+        },
+        "/api/users/export": {
+          post: {
+            responses: {
+              200: {
+                content: {
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                    schema: { format: "binary" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
 
     const refRes = await harness.app.request("/reference");
     expect(refRes.status).toBe(200);
     const html = await refRes.text();
     expect(html.toLowerCase()).toContain("scalar");
+  });
+
+  it("migrates and seeds only production business modules, including the attachment example", async () => {
+    const relation = await harness.pool.query("SELECT to_regclass('test_excel_projects') AS name");
+    expect(relation.rows).toEqual([{ name: null }]);
+    const seeded = await harness.db
+      .select({ code: schema.sysPermissions.code })
+      .from(schema.sysPermissions);
+    for (const codes of [seeded.map(({ code }) => code), ALL_PERMISSION_CODES]) {
+      expect(codes).toContain("example:attachment:read");
+      expect(codes.some((code) => code.startsWith("example:project:"))).toBe(false);
+    }
+    expect(EXPORT_BIZ_TYPE_VALUES).not.toContain("projects");
   });
 });

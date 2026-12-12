@@ -42,7 +42,7 @@
 
 - **个人中心与地区偏好**支持编辑个人资料、修改密码和管理登录设备。后台和 API 支持简体中文、美国英语和日语。**User** 可保存 **Locale** 与 **Time Zone**，用于界面文案、日期筛选和导出格式化。
 - **表格视图**在当前浏览器按 **User** 和表格保存列显隐、列顺序、列宽与行密度。
-- **文件与 Excel** 支持通过 S3 预签名链接直传和下载、批量导入 **User**，以及流式 Excel 导出。大批量导出由 BullMQ **Export Job** 异步执行。
+- **文件与 Excel** 支持普通附件直传、整批校验后导入 **User**，以及按筛选结果或跨页勾选导出。大批量导出由 **Export Job** 异步执行。参见 [Excel 业务模块接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#为业务列表接入-excel)。
 - **定时任务与实时推送**支持配置和手动触发 **Scheduled Job**，并查看 **Job Log**。SSE 实时通知公告发布、导出完成和 **Session** 吊销。
 - **运维监控**展示在线 **Session**、服务器和 Redis 缓存状态。API 提供 Pino 结构化日志与 OpenTelemetry 追踪，前后台支持 Sentry 错误监控。
 

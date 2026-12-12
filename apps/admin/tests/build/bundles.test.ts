@@ -21,6 +21,9 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
     const forbiddenBundleToken = /drizzle-orm|pg-pool|ioredis/;
     for (const filePath of listFiles(distDir, /\.(js|mjs|cjs|css|html|json|map)$/)) {
       const content = readFileSync(filePath, "utf8");
+      expect(content, `Excel project fixture leaked into bundle ${filePath}`).not.toMatch(
+        /example:project:|\/api\/projects\/(?:import|export)|test_excel_projects/,
+      );
       expect(content, `Forbidden auth engine reference in bundle ${filePath}`).not.toMatch(
         forbiddenAuthReference,
       );

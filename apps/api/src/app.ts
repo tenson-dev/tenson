@@ -8,10 +8,11 @@ import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { Logger } from "pino";
 
-import { type ImportRouteGroup, importRoutes, mountOpenApiRoutes } from "./app-routes";
+import { mountOpenApiRoutes } from "./app-routes";
 import { resolveFieldCryptoKeyRing } from "./env";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
+import { productionExcel } from "./lib/excel-modules";
 import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/i18n";
 import { captureApiException } from "./lib/observability";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "./lib/openapi";
@@ -22,7 +23,6 @@ import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
 export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoKeyRing"> {
-  imports?: readonly ImportRouteGroup[];
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
@@ -54,7 +54,9 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   const db = deps.db ?? createDb(deps.pool);
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(deps.fieldCryptoKeyRing);
   const trustedProxies = deps.trustedProxies ?? [...DEFAULT_TRUSTED_PROXIES];
+  const excel = deps.excel ?? productionExcel;
   const runtime = createApiRuntime({
+    excel,
     db,
     redis: deps.redis,
     authSecret: deps.authSecret,
@@ -130,8 +132,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ),
   );
 
-  const imports = deps.imports ?? importRoutes;
-  const importPaths = new Set(imports.map(({ path }) => path));
   const limitImport = bodyLimit({
     maxSize: MAX_IMPORT_BODY_SIZE_BYTES,
     onError: (c) =>
@@ -144,15 +144,13 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
   });
   app.use("/api/*", (c, next) =>
-    c.req.method === "POST" && importPaths.has(c.req.path)
-      ? limitImport(c, next)
-      : limitStandard(c, next),
+    excel.isImport(c.req.method, c.req.path) ? limitImport(c, next) : limitStandard(c, next),
   );
 
   app.use("/api/auth-config", runtime.publicRateLimit);
 
   mountOpenApiRoutes(app, runtime, {
-    imports,
+    excel,
     healthDeps: {
       pool: deps.pool,
       redis: deps.redis,

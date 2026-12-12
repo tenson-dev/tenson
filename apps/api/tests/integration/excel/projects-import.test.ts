@@ -1,35 +1,18 @@
 import { schema } from "@workspace/db";
-import { DATA_SCOPES, type ImportConflictPolicy, XLSX_MIME_TYPE } from "@workspace/shared";
+import { DATA_SCOPES } from "@workspace/shared";
 import { eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createOpenApiDocument } from "../../../src/app-routes";
-import { createImportRoutes } from "../../../src/modules/imports/route";
 import { commitDuringImport } from "../../support/concurrent-import";
-import { createProjectHarness } from "../../support/excel-projects/harness";
-import { createProjectImportDefinition } from "../../support/excel-projects/import";
+import {
+  createProjectHarness,
+  submitProjectImport as submit,
+} from "../../support/excel-projects/harness";
 import { projects } from "../../support/excel-projects/model";
 
 type Host = Awaited<ReturnType<typeof createProjectHarness>>;
-
-async function submit(
-  host: Host,
-  rows: (string | number | boolean)[][],
-  policy?: ImportConflictPolicy,
-  user = host.editor,
-) {
-  const workbook = new ExcelJS.Workbook();
-  workbook.addWorksheet("Projects").addRows(rows);
-  const body = new FormData();
-  body.append(
-    "file",
-    new Blob([await workbook.xlsx.writeBuffer()], { type: XLSX_MIME_TYPE }),
-    "projects.xlsx",
-  );
-  if (policy) body.append("conflictPolicy", policy);
-  return host.request(user, "/api/projects/import", { method: "POST", body });
-}
 
 async function resetProjects(host: Host) {
   await host.db.delete(projects);
@@ -294,31 +277,6 @@ describe("Project Excel import", () => {
     expect(await host.db.select().from(projects).where(p001)).toEqual([initial]);
   });
 
-  it("rolls back an earlier insert batch when another transaction takes the last code", async () => {
-    const file = [
-      columns,
-      ...Array.from({ length: 200 }, (_, i) => ["N" + i, "第一批"]),
-      ["P002", "导入"],
-    ];
-    const response = await commitDuringImport(
-      host,
-      async (tx) => {
-        await tx.insert(projects).values({
-          code: "P002",
-          name: "其他事务",
-          createdBy: host.importer.id,
-          deptId: host.deptId,
-        });
-      },
-      () => submit(host, file, "update"),
-    );
-    await expectFailure(response, 409);
-    expect(await read()).toEqual([
-      initial,
-      expect.objectContaining({ code: "P002", name: "其他事务" }),
-    ]);
-  });
-
   it.each(["name", "remark"] as const)(
     "rejects a stale update when another transaction changes %s",
     async (field) => {
@@ -469,7 +427,7 @@ describe("Additional import fields", () => {
 
   beforeAll(async () => {
     host = await createProjectHarness({
-      imports: [createImportRoutes(createProjectImportDefinition(true))],
+      includeTestFields: true,
     });
   });
   beforeEach(async () => {

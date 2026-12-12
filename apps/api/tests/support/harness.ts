@@ -147,7 +147,7 @@ export function createTestSession(
   return session;
 }
 
-export interface ApiTestHarnessOptions extends Pick<AppDeps, "imports" | "permissionCodes"> {
+export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissionCodes"> {
   /** Whether to clone/apply DB migrations. Defaults to true. */
   migrate?: boolean;
   /** Whether to run `seedSystem()` after initialization. Defaults to false. */
@@ -361,7 +361,7 @@ export async function createApiTestHarness(
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,
       jobHandlerRegistry: options.jobHandlerRegistry,
-      imports: options.imports,
+      excel: options.excel,
       permissionCodes: options.permissionCodes,
       objectStorage: options.objectStorage,
       syncExportMaxRows: options.syncExportMaxRows,

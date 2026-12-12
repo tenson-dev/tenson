@@ -75,7 +75,7 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
     },
   });
   return {
-    path: submit.path,
+    submit,
     contracts: [template, submit, report],
     bind: (runtime: ApiRuntime) => {
       const router = createOpenAPIApp();

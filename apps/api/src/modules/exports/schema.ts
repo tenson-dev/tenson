@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import {
-  EXPORT_BIZ_TYPE_VALUES,
+  type ExportBizType,
   type ExportColumnMapping,
   EXPORT_JOB_STATUS_VALUES,
   MAX_EXPORT_SELECTED_IDS,
@@ -60,36 +60,40 @@ export const listExportJobsQuerySchema = z.object({
   status: z.enum(EXPORT_JOB_STATUS_VALUES).optional(),
 });
 
-export const exportJobItemSchema = z
-  .object({
-    id: z.number().int().positive(),
-    bizType: z.enum(EXPORT_BIZ_TYPE_VALUES),
-    fileName: z.string(),
-    status: z.enum(EXPORT_JOB_STATUS_VALUES),
-    totalRows: z.number().int().nonnegative(),
-    fileId: z.number().int().positive().nullable(),
-    errorCode: z.string().nullable(),
-    errorMessage: z.string().nullable(),
-    expiresAt: z.string().nullable(),
-    createdAt: z.string(),
-    finishedAt: z.string().nullable(),
-  })
-  .openapi("ExportJobItem");
+export function createExportSchemas(bizTypes: readonly ExportBizType[]) {
+  const exportJobItemSchema = z
+    .object({
+      id: z.number().int().positive(),
+      bizType: z.enum(bizTypes),
+      fileName: z.string(),
+      status: z.enum(EXPORT_JOB_STATUS_VALUES),
+      totalRows: z.number().int().nonnegative(),
+      fileId: z.number().int().positive().nullable(),
+      errorCode: z.string().nullable(),
+      errorMessage: z.string().nullable(),
+      expiresAt: z.string().nullable(),
+      createdAt: z.string(),
+      finishedAt: z.string().nullable(),
+    })
+    .openapi("ExportJobItem");
 
-export const acceptedExportSchema = z
-  .object({ mode: z.literal("async"), job: exportJobItemSchema })
-  .openapi("AcceptedExport");
+  const acceptedExportSchema = z
+    .object({ mode: z.literal("async"), job: exportJobItemSchema })
+    .openapi("AcceptedExport");
 
-export const listExportJobsResponseSchema = z
-  .object({
-    items: z.array(exportJobItemSchema),
-    total: z.number().int().nonnegative(),
-    activeCount: z.number().int().nonnegative(),
-    syncExportMaxRows: z.number().int().positive(),
-    page: z.number().int().positive(),
-    pageSize: z.number().int().positive(),
-  })
-  .openapi("ExportJobListResponse");
+  const listExportJobsResponseSchema = z
+    .object({
+      items: z.array(exportJobItemSchema),
+      total: z.number().int().nonnegative(),
+      activeCount: z.number().int().nonnegative(),
+      syncExportMaxRows: z.number().int().positive(),
+      page: z.number().int().positive(),
+      pageSize: z.number().int().positive(),
+    })
+    .openapi("ExportJobListResponse");
+
+  return { exportJobItemSchema, acceptedExportSchema, listExportJobsResponseSchema };
+}
 
 export const exportDownloadUrlResponseSchema = z
   .object({
@@ -102,6 +106,7 @@ export const exportDownloadUrlResponseSchema = z
   })
   .openapi("ExportDownloadUrlResponse");
 
-export type ExportJobItemDto = z.infer<typeof exportJobItemSchema>;
-export type ExportJobListResponseDto = z.infer<typeof listExportJobsResponseSchema>;
+type ExportSchemas = ReturnType<typeof createExportSchemas>;
+export type ExportJobItemDto = z.infer<ExportSchemas["exportJobItemSchema"]>;
+export type ExportJobListResponseDto = z.infer<ExportSchemas["listExportJobsResponseSchema"]>;
 export type ExportDownloadUrlResponseDto = z.infer<typeof exportDownloadUrlResponseSchema>;

@@ -63,7 +63,6 @@ export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
   appUrl: string;
   mail?: MailNotificationAdapter;
   rateLimit?: ApiRateLimitConfig;
-  permissionCodes?: readonly PermissionCode[];
 }
 
 export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {

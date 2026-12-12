@@ -236,5 +236,3 @@ export function createProjectImportDefinition(includeTestFields = false): Projec
     },
   };
 }
-
-export const projectImportDefinition = createProjectImportDefinition();

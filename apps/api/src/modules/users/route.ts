@@ -12,10 +12,8 @@ import {
 import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
-import { createImportRoutes } from "../imports/route";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { createUserCreation } from "./creation";
-import { userImportDefinition } from "./import";
 import {
   batchUserStatusBodySchema,
   batchUserStatusResponseSchema,
@@ -164,8 +162,6 @@ const deleteUserRoute = createRoute({
     ...errorResponses(400, 401, 403, 404),
   },
 });
-
-export const userImportRoutes = createImportRoutes(userImportDefinition);
 
 export const usersRouteContracts = [
   listUsersRoute,
