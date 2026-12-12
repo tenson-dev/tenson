@@ -10,14 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { noticeItemSchema, type NoticeItemDto } from "./modules/notices/schema";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
-
-function writeNoticeUrl(
-  notice: Pick<NoticeItemDto, "id" | "updatedAt">,
-  action?: "publish" | "revoke",
-) {
-  const path = "/api/notices/" + notice.id + (action ? "/" + action : "");
-  return path + "?" + new URLSearchParams({ expectedUpdatedAt: notice.updatedAt });
-}
+import { writeNoticeUrl } from "./test-utils/notices";
 
 async function savedNotice(response: Response) {
   expect(response.status).toBe(200);

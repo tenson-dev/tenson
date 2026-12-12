@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { noticeItemSchema, type NoticeItemDto } from "./modules/notices/schema";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
+import { writeNoticeUrl } from "./test-utils/notices";
 
 describe("Notice readers by publication", () => {
   let harness: ApiTestHarness;
@@ -28,10 +29,7 @@ describe("Notice readers by publication", () => {
   });
 
   async function changeStatus(notice: NoticeItemDto, action: "publish" | "revoke") {
-    const response = await admin.json(
-      `/api/notices/${notice.id}/${action}?expectedUpdatedAt=${encodeURIComponent(notice.updatedAt)}`,
-      "POST",
-    );
+    const response = await admin.json(writeNoticeUrl(notice, action), "POST");
     expect(response.status).toBe(200);
     return noticeItemSchema.parse(await response.json());
   }

@@ -19,13 +19,10 @@ import {
   type TestSession,
   waitForCondition,
 } from "./test-utils/harness";
+import { writeNoticeUrl } from "./test-utils/notices";
 
 function content(text: string): RichTextDoc {
   return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] };
-}
-
-function writePath(notice: NoticeItemDto, suffix = "") {
-  return `/api/notices/${notice.id}${suffix}?expectedUpdatedAt=${encodeURIComponent(notice.updatedAt)}`;
 }
 
 async function noticeResponse(response: Response) {
@@ -114,7 +111,8 @@ describe("Notice publication receipts", () => {
         session.json(`${detail}/read`, "POST", { publicationNumber });
       const unread = async () =>
         (await reader.request("/api/notices/inbox?unreadOnly=true")).json();
-      const publish = (notice: NoticeItemDto) => admin.json(writePath(notice, "/publish"), "POST");
+      const publish = (notice: NoticeItemDto) =>
+        admin.json(writeNoticeUrl(notice, "publish"), "POST");
 
       const concurrent = await Promise.all([publish(draft), publish(draft)]);
       expect(concurrent.some((response) => response.ok)).toBe(true);
@@ -148,7 +146,9 @@ describe("Notice publication receipts", () => {
       });
       expect(await adminNotice(admin, id)).toMatchObject({ readCount: 2 });
 
-      const revoked = await noticeResponse(await admin.json(writePath(first, "/revoke"), "POST"));
+      const revoked = await noticeResponse(
+        await admin.json(writeNoticeUrl(first, "revoke"), "POST"),
+      );
       expect(revoked).toMatchObject({ publicationNumber: 1, readCount: null });
       expect((await mark(reader, 1)).status).toBe(404);
       expect(await unread()).toMatchObject({ items: [], unreadCount: 0 });
@@ -156,7 +156,7 @@ describe("Notice publication receipts", () => {
         text === "1 月 1 日放假"
           ? revoked
           : await noticeResponse(
-              await admin.json(writePath(revoked), "PATCH", { content: content(text) }),
+              await admin.json(writeNoticeUrl(revoked), "PATCH", { content: content(text) }),
             );
       expect(ready).toMatchObject({ publicationNumber: 1, readCount: null });
       const second = await noticeResponse(await publish(ready));
@@ -270,7 +270,7 @@ describe("Notice publication receipts", () => {
       expect(detail).not.toHaveProperty("revokedBy");
     };
     const first = await noticeResponse(
-      await firstPublisher.session.json(writePath(draft, "/publish"), "POST"),
+      await firstPublisher.session.json(writeNoticeUrl(draft, "publish"), "POST"),
     );
     expect(Date.parse(first.publishedAt!)).toBeGreaterThanOrEqual(Date.parse(draft.createdAt));
     const firstPublication = {
@@ -288,12 +288,12 @@ describe("Notice publication receipts", () => {
         })
       ).status,
     ).toBe(200);
-    expect((await secondPublisher.session.json(writePath(draft, "/publish"), "POST")).status).toBe(
-      409,
-    );
+    expect(
+      (await secondPublisher.session.json(writeNoticeUrl(draft, "publish"), "POST")).status,
+    ).toBe(409);
 
     const revoked = await noticeResponse(
-      await secondPublisher.session.json(writePath(first, "/revoke"), "POST"),
+      await secondPublisher.session.json(writeNoticeUrl(first, "revoke"), "POST"),
     );
     expect(Date.parse(revoked.revokedAt!)).toBeGreaterThan(Date.parse(first.publishedAt!));
     const withdrawn = {
@@ -303,17 +303,17 @@ describe("Notice publication receipts", () => {
       revokedAt: revoked.revokedAt,
     };
     await checkAdmin(withdrawn);
-    expect((await firstPublisher.session.json(writePath(revoked, "/revoke"), "POST")).status).toBe(
-      409,
-    );
+    expect(
+      (await firstPublisher.session.json(writeNoticeUrl(revoked, "revoke"), "POST")).status,
+    ).toBe(409);
     const edited = await noticeResponse(
-      await admin.json(writePath(revoked), "PATCH", { content: content("1 月 2 日放假") }),
+      await admin.json(writeNoticeUrl(revoked), "PATCH", { content: content("1 月 2 日放假") }),
     );
     expect(edited).toMatchObject(withdrawn);
     await checkAdmin(withdrawn);
 
     const second = await noticeResponse(
-      await secondPublisher.session.json(writePath(edited, "/publish"), "POST"),
+      await secondPublisher.session.json(writeNoticeUrl(edited, "publish"), "POST"),
     );
     expect(Date.parse(second.publishedAt!)).toBeGreaterThan(Date.parse(revoked.revokedAt!));
     await checkAdmin({
@@ -325,10 +325,10 @@ describe("Notice publication receipts", () => {
     });
     await checkReader(secondPublisher.name, second.publishedAt);
     const final = await noticeResponse(
-      await firstPublisher.session.json(writePath(second, "/revoke"), "POST"),
+      await firstPublisher.session.json(writeNoticeUrl(second, "revoke"), "POST"),
     );
     expect(Date.parse(final.revokedAt!)).toBeGreaterThan(Date.parse(second.publishedAt!));
-    expect((await creator.session.json(writePath(final), "DELETE")).status).toBe(200);
+    expect((await creator.session.json(writeNoticeUrl(final), "DELETE")).status).toBe(200);
     expect((await admin.request("/api/notices/" + id)).status).toBe(404);
     expect(
       await harness.db.$count(schema.sysNoticeReads, eq(schema.sysNoticeReads.noticeId, id)),
@@ -563,7 +563,7 @@ describe("Notice publication receipts", () => {
 
       const draft = await adminNotice(admin, 43);
       const published = await noticeResponse(
-        await admin.json(writePath(draft, "/publish"), "POST"),
+        await admin.json(writeNoticeUrl(draft, "publish"), "POST"),
       );
       expect(published).toMatchObject({ publicationNumber: 1, readCount: 0 });
       expect(await events.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED)).toMatchObject({

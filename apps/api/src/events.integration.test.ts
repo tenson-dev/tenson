@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRedisClient } from "./lib/redis";
 import { noticeItemSchema, type NoticeItemDto } from "./modules/notices/schema";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
+import { writeNoticeUrl } from "./test-utils/notices";
 import { openTestSseStream } from "./test-utils/sse";
 
 describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycle", () => {
@@ -58,10 +59,8 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       expect(response.status).toBe(201);
       return noticeItemSchema.parse(await response.json());
     };
-    const change = (notice: NoticeItemDto, action: "publish" | "revoke") =>
-      `/api/notices/${notice.id}/${action}?expectedUpdatedAt=${encodeURIComponent(notice.updatedAt)}`;
     const submitTwice = async (notice: NoticeItemDto, action: "publish" | "revoke") => {
-      const url = change(notice, action);
+      const url = writeNoticeUrl(notice, action);
       const results = await Promise.all([admin.json(url, "POST"), admin.json(url, "POST")]);
       const saved = results.find((result) => result.ok);
       expect(saved).toBeDefined();
@@ -70,14 +69,14 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
     try {
       await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
       const first = await draft("放假安排");
-      expect((await reader.json(change(first, "publish"), "POST")).status).toBe(403);
+      expect((await reader.json(writeNoticeUrl(first, "publish"), "POST")).status).toBe(403);
       const published = await submitTwice(first, "publish");
       const withdrawn = await submitTwice(published, "revoke");
-      expect((await admin.json(change(withdrawn, "publish"), "POST")).status).toBe(200);
+      expect((await admin.json(writeNoticeUrl(withdrawn, "publish"), "POST")).status).toBe(200);
 
       // A different Notice delimits the stream without relying on a quiet period or skipping duplicates.
       const other = await draft("其他通知");
-      expect((await admin.json(change(other, "publish"), "POST")).status).toBe(200);
+      expect((await admin.json(writeNoticeUrl(other, "publish"), "POST")).status).toBe(200);
       const events = [];
       while (events.length < 4) {
         const { event, data } = await stream.nextChunk();
@@ -221,10 +220,7 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       expect(createNoticeRes.status).toBe(201);
       const createdNotice = (await createNoticeRes.json()) as { id: number; updatedAt: string };
 
-      const publishRes = await adminSession.json(
-        `/api/notices/${createdNotice.id}/publish?expectedUpdatedAt=${createdNotice.updatedAt}`,
-        "POST",
-      );
+      const publishRes = await adminSession.json(writeNoticeUrl(createdNotice, "publish"), "POST");
       expect(publishRes.status).toBe(200);
 
       const adminNoticeEvent = await adminStream.nextRealtimeEvent(
@@ -240,11 +236,8 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         },
       });
 
-      const published = (await publishRes.json()) as { updatedAt: string };
-      const revokeRes = await adminSession.json(
-        `/api/notices/${createdNotice.id}/revoke?expectedUpdatedAt=${published.updatedAt}`,
-        "POST",
-      );
+      const published = noticeItemSchema.parse(await publishRes.json());
+      const revokeRes = await adminSession.json(writeNoticeUrl(published, "revoke"), "POST");
       expect(revokeRes.status).toBe(200);
       expect(await targetStream.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED)).toEqual({
         type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
