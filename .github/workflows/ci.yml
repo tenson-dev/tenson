@@ -115,6 +115,7 @@ jobs:
       E2E_MAILPIT_URL: http://127.0.0.1:8025
       SYNC_EXPORT_MAX_ROWS: "1"
       E2E_BASE_URL: http://localhost:3000
+      E2E_RUSTFS_REINIT: "1"
       E2E_ADMIN_USERNAME: admin
       E2E_ADMIN_PASSWORD: Aa123456!
     steps:

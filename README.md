@@ -109,6 +109,8 @@ pnpm db:seed
 pnpm dev
 ```
 
+`pnpm infra:up` 在本地 RustFS 创建私有桶，按 `APP_URL` 的来源写入预签名 `PUT` 所需的跨域规则。浏览器和 API 都要能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
+
 > [!TIP]
 > 如需单独启动文档站，运行 `pnpm dev:web`；如需一次性启动全部应用（Admin + API + Web），运行 `pnpm dev:all`。
 
@@ -156,6 +158,13 @@ pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移
 ```
 
 浏览器测试使用 Chromium。服务启动和测试环境变量见 [CI 的 E2E 配置](./.github/workflows/ci.yml)。
+
+在独立的本地 Compose 环境启动后台后，可以验证新桶直传。测试会在上传两份文件后重跑当前项目的 `rustfs-init`，再上传一份文件，逐一核对下载内容和匿名访问限制。仅在测试目标使用当前 Compose 项目的私有桶时开启该测试。
+
+```bash
+pnpm exec playwright install chromium
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
 
 <details>
 <summary>添加 shadcn/ui 组件到 <code>@workspace/ui</code></summary>

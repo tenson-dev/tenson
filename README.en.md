@@ -109,6 +109,8 @@ pnpm db:seed
 pnpm dev
 ```
 
+`pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned `PUT` requests from the `APP_URL` origin. Both the browser and the API must be able to reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
+
 > [!TIP]
 > Run `pnpm dev:web` to start the docs site on its own, or `pnpm dev:all` to launch Admin, API, and Web together.
 
@@ -156,6 +158,13 @@ pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift
 ```
 
 The browser tests use Chromium. See the [CI E2E configuration](./.github/workflows/ci.yml) for service startup and environment variables.
+
+To verify uploads to a fresh bucket, start the admin in an isolated local Compose environment. This test uploads two files, reruns `rustfs-init` for the current Compose project, uploads a third file and checks the downloaded bytes and anonymous access restrictions. Enable it only when the test target uses this project's private bucket.
+
+```bash
+pnpm exec playwright install chromium
+E2E_RUSTFS_REINIT=1 pnpm test:e2e e2e/rustfs-upload.spec.ts
+```
 
 <details>
 <summary>Adding shadcn/ui components to <code>@workspace/ui</code></summary>
