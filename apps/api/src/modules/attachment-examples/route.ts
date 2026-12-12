@@ -17,6 +17,7 @@ import {
   attachmentExampleSchema,
   createAttachmentExampleSchema,
   recordNoParamSchema,
+  updateAttachmentExampleSchema,
 } from "./schema";
 import { createAttachmentExampleService } from "./service";
 
@@ -44,6 +45,30 @@ const getExampleRoute = createRoute({
   },
 });
 
+const updateExampleRoute = createRoute({
+  method: "patch",
+  path: "/api/attachment-examples/{recordNo}",
+  tags: ["Attachment examples"],
+  summary: "Replace submitted fields only. An empty array clears a field.",
+  request: { params: recordNoParamSchema, body: requiredJsonBody(updateAttachmentExampleSchema) },
+  responses: {
+    200: jsonResponse("Updated example record", attachmentExampleSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const deleteExampleRoute = createRoute({
+  method: "delete",
+  path: "/api/attachment-examples/{recordNo}",
+  tags: ["Attachment examples"],
+  summary: "Delete an example record and detach all its files",
+  request: { params: recordNoParamSchema },
+  responses: {
+    200: jsonResponse("Deleted example record", attachmentExampleSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 const downloadRoute = createRoute({
   method: "get",
   path: "/api/attachment-examples/{recordNo}/{field}/{fileId}/download-url",
@@ -56,7 +81,13 @@ const downloadRoute = createRoute({
   },
 });
 
-export const attachmentExampleRouteContracts = [createExampleRoute, getExampleRoute, downloadRoute];
+export const attachmentExampleRouteContracts = [
+  createExampleRoute,
+  getExampleRoute,
+  updateExampleRoute,
+  deleteExampleRoute,
+  downloadRoute,
+];
 
 export function createAttachmentExampleRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
@@ -78,6 +109,35 @@ export function createAttachmentExampleRoute(runtime: ApiRuntime) {
     },
     async (c) =>
       c.json(await service.get(c.req.valid("param").recordNo, requireAuthzContext(c)), 200),
+  );
+  router.openapi(
+    {
+      ...updateExampleRoute,
+      middleware: runtime.protect({
+        permission: attachmentExample.updatePermission,
+        audit: "example:attachment:update",
+      }),
+    },
+    async (c) =>
+      c.json(
+        await service.update(
+          c.req.valid("param").recordNo,
+          c.req.valid("json"),
+          requireAuthzContext(c),
+        ),
+        200,
+      ),
+  );
+  router.openapi(
+    {
+      ...deleteExampleRoute,
+      middleware: runtime.protect({
+        permission: attachmentExample.deletePermission,
+        audit: "example:attachment:delete",
+      }),
+    },
+    async (c) =>
+      c.json(await service.remove(c.req.valid("param").recordNo, requireAuthzContext(c)), 200),
   );
   router.openapi(
     {

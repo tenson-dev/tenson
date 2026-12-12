@@ -17,6 +17,8 @@ export const attachmentExample = {
   fields: ATTACHMENT_EXAMPLE_FIELDS,
   readPermission: PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
   createPermission: PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+  updatePermission: PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE,
+  deletePermission: PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE,
   inScope(actor: AuthzSnapshot, ...predicates: SQL[]) {
     return withDataScope(records, actor, ...predicates);
   },
@@ -36,10 +38,10 @@ export const attachmentExample = {
     return {
       entityName: t("attachmentExample.name"),
       recordNo,
-      fieldNames: { supplements: t("attachmentExample.supplements") } satisfies Record<
-        keyof typeof ATTACHMENT_EXAMPLE_FIELDS,
-        string
-      >,
+      fieldNames: {
+        body: t("attachmentExample.body"),
+        supplements: t("attachmentExample.supplements"),
+      } satisfies Record<keyof typeof ATTACHMENT_EXAMPLE_FIELDS, string>,
       detailPath: `/examples/attachments?recordNo=${encodeURIComponent(recordNo)}`,
     };
   },

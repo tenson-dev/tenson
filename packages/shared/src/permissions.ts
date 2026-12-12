@@ -62,6 +62,8 @@ export const PERMISSIONS = {
 
   EXAMPLE_ATTACHMENT_READ: "example:attachment:read",
   EXAMPLE_ATTACHMENT_CREATE: "example:attachment:create",
+  EXAMPLE_ATTACHMENT_UPDATE: "example:attachment:update",
+  EXAMPLE_ATTACHMENT_DELETE: "example:attachment:delete",
 
   LOG: "log",
   LOG_AUDIT_LIST: "log:audit:list",
@@ -441,6 +443,24 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     routeKey: null,
     icon: null,
     sortOrder: 100,
+  },
+  {
+    code: PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "编辑附件示例记录",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 110,
+  },
+  {
+    code: PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "删除附件示例记录",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 120,
   },
   {
     code: PERMISSIONS.LOG,
