@@ -10,8 +10,9 @@ import {
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
-import { listFiles } from "./management";
+import { getFileDetail, listFiles } from "./management";
 import {
+  fileDetailSchema,
   fileDownloadUrlResponseSchema,
   fileIdParamSchema,
   fileItemSchema,
@@ -30,6 +31,18 @@ const listFilesRoute = createRoute({
   responses: {
     200: jsonResponse("Visible files and their business references", listFilesResponseSchema),
     ...errorResponses(400, 401, 403),
+  },
+});
+
+const getFileDetailRoute = createRoute({
+  method: "get",
+  path: "/api/files/{id}",
+  tags: ["Files"],
+  summary: "Get file metadata and its visible business references",
+  request: { params: fileIdParamSchema },
+  responses: {
+    200: jsonResponse("File details and readable records", fileDetailSchema),
+    ...errorResponses(400, 401, 403, 404),
   },
 });
 
@@ -77,6 +90,7 @@ const getDownloadUrlRoute = createRoute({
 
 export const storageRouteContracts = [
   listFilesRoute,
+  getFileDetailRoute,
   presignUploadRoute,
   confirmUploadRoute,
   getDownloadUrlRoute,
@@ -97,6 +111,23 @@ export function createStorageRoute(runtime: ApiRuntime) {
           runtime.db,
           requireAuthzContext(c),
           c.req.valid("query"),
+          getRequestPreferences(c).locale,
+        ),
+        200,
+      ),
+  );
+
+  router.openapi(
+    {
+      ...getFileDetailRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_FILE_LIST }),
+    },
+    async (c) =>
+      c.json(
+        await getFileDetail(
+          runtime.db,
+          requireAuthzContext(c),
+          c.req.valid("param").id,
           getRequestPreferences(c).locale,
         ),
         200,

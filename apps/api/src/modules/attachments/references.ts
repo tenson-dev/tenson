@@ -10,6 +10,9 @@ const { sysAttachments: links } = schema;
 // Register each business module once. Both SQL visibility and presentation use this declaration.
 const entities = [attachmentExample] as const;
 
+// Keep recordNo separate so the router can preserve numeric-looking strings in search.
+export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPath);
+
 /** Lifecycle decisions count all references, including those outside the current Data Scope. */
 export function hasAttachmentReference(db: DbSelectable) {
   return exists(
@@ -57,5 +60,5 @@ export function attachmentReferenceSummary(reference: AttachmentTarget, locale: 
     throw new Error("Unregistered attachment reference");
   const { fieldNames, ...record } = entity.summary(reference.recordNo, locale);
   const labels: Record<string, string> = fieldNames;
-  return { ...record, fieldName: labels[reference.field]! };
+  return { ...record, fieldName: labels[reference.field]!, detailPath: entity.detailPath };
 }

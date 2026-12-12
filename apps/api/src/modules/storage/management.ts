@@ -8,17 +8,74 @@ import {
   PERMISSIONS,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, not, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  ilike,
+  isNotNull,
+  isNull,
+  lt,
+  not,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
+import { DomainError } from "../../lib/errors";
 import { timestampParam } from "../../lib/timestamp";
 import {
   attachmentReferenceSummary,
   hasAttachmentReference,
   visibleAttachmentReferences,
 } from "../attachments/references";
-import type { ListFilesQuery, ListFilesResponse } from "./schema";
+import type { FileDetail, ListFilesQuery, ListFilesResponse } from "./schema";
 
-const { sysFiles: files, sysUsers: users } = schema;
+const { sysFiles: files, sysUsers: users, sysDepartments: departments } = schema;
+
+function managedFile(db: Database, actor: AuthzSnapshot, linked: SQL) {
+  const active = gt(files.expiresAt, new Date());
+  const status = sql<FileAssociationStatus>`case
+    when ${linked} then 'linked'
+    when ${active} then 'unlinked'
+    else 'pending_cleanup' end`;
+  const canDownload = hasPermissions(
+    actor.permissions,
+    actor.isSuperAdmin,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  );
+  return {
+    status,
+    columns: {
+      id: files.id,
+      originalName: files.originalName,
+      sizeBytes: files.sizeBytes,
+      uploaderName: users.name,
+      createdAt: files.createdAt,
+      associationStatus: status.as("association_status"),
+      canDownload:
+        sql<boolean>`${canDownload} and ${linked} and (${isNull(files.expiresAt)} or ${active})`.as(
+          "can_download",
+        ),
+    },
+    visible: and(
+      eq(files.status, FILE_STATUSES.READY),
+      eq(files.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+      or(
+        linked,
+        // A missing visible record can also mean every reference is private.
+        and(
+          actor.isSuperAdmin ? undefined : eq(files.createdBy, actor.userId),
+          isNotNull(files.expiresAt),
+          not(hasAttachmentReference(db)),
+        ),
+      ),
+    ),
+  };
+}
 
 export async function listFiles(
   db: Database,
@@ -48,20 +105,10 @@ export async function listFiles(
     .limit(1)
     .as("file_reference");
 
-  const now = new Date();
-  const status = sql<FileAssociationStatus>`case
-    when ${isNotNull(reference.recordNo)} then 'linked'
-    when ${gt(files.expiresAt, now)} then 'unlinked'
-    else 'pending_cleanup' end`;
+  const file = managedFile(db, actor, isNotNull(reference.recordNo));
   const matches = db
     .select({
-      id: files.id,
-      originalName: files.originalName,
-      sizeBytes: files.sizeBytes,
-      uploaderName: users.name,
-      createdAt: files.createdAt,
-      associationStatus: status.as("association_status"),
-      expiresAt: files.expiresAt,
+      ...file.columns,
       reference: {
         entityType: reference.entityType,
         recordNo: reference.recordNo,
@@ -73,21 +120,11 @@ export async function listFiles(
     .leftJoinLateral(reference, sql`true`)
     .where(
       and(
-        eq(files.status, FILE_STATUSES.READY),
-        eq(files.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
-        or(
-          isNotNull(reference.recordNo),
-          // A missing visible record can also mean every reference is private.
-          and(
-            actor.isSuperAdmin ? undefined : eq(files.createdBy, actor.userId),
-            isNotNull(files.expiresAt),
-            not(hasAttachmentReference(db)),
-          ),
-        ),
+        file.visible,
         pattern
           ? or(ilike(files.originalName, pattern), ilike(reference.recordNo, pattern))
           : undefined,
-        associationStatus && eq(status, associationStatus),
+        associationStatus && eq(file.status, associationStatus),
         fileType && eq(sql`lower(right(${files.originalName}, ${fileType.length}))`, fileType),
         startAt ? gte(files.createdAt, timestampParam(startAt)) : undefined,
         endBefore ? lt(files.createdAt, timestampParam(endBefore)) : undefined,
@@ -101,23 +138,53 @@ export async function listFiles(
       .limit(pageSize)
       .offset((page - 1) * pageSize),
   ]);
-  const canDownload = hasPermissions(
-    actor.permissions,
-    actor.isSuperAdmin,
-    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
-  );
   return {
     page,
     pageSize,
     total,
-    items: rows.map(({ reference, expiresAt, ...row }) => {
+    items: rows.map(({ reference, ...row }) => {
       const summary = reference && attachmentReferenceSummary(reference, locale);
       return {
         ...row,
         createdAt: row.createdAt.toISOString(),
         reference: summary && { entityName: summary.entityName, recordNo: summary.recordNo },
-        canDownload: !!reference && canDownload && (expiresAt === null || expiresAt > now),
       };
     }),
+  };
+}
+
+export async function getFileDetail(
+  db: Database,
+  actor: AuthzSnapshot,
+  fileId: number,
+  locale: Locale,
+): Promise<FileDetail> {
+  const visible = visibleAttachmentReferences(db, actor);
+  const file = managedFile(db, actor, isNotNull(visible.recordNo));
+  const rows = await db
+    .select({
+      metadata: { ...file.columns, mimeType: files.mimeType, deptName: departments.name },
+      reference: {
+        entityType: visible.entityType,
+        recordNo: visible.recordNo,
+        field: visible.field,
+      },
+    })
+    .from(files)
+    .innerJoin(users, eq(files.createdBy, users.id))
+    .innerJoin(departments, eq(files.deptId, departments.id))
+    .leftJoin(visible, eq(visible.fileId, files.id))
+    .where(and(eq(files.id, fileId), file.visible))
+    .orderBy(visible.entityType, visible.recordNo, visible.field);
+  const first = rows[0];
+  if (!first) throw DomainError.notFound("errors.fileRecordNotFound");
+  const references = rows.flatMap(({ reference }) =>
+    reference ? [attachmentReferenceSummary(reference, locale)] : [],
+  );
+  return {
+    ...first.metadata,
+    createdAt: first.metadata.createdAt.toISOString(),
+    references,
+    referenceCount: references.length,
   };
 }

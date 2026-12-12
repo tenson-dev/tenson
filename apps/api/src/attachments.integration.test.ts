@@ -87,6 +87,51 @@ describe("Attachment example with private files", () => {
     return fileId;
   }
 
+  it("keeps the file Department after a transfer and returns the localized field with the original record number", async () => {
+    const { session, id } = await participant("detail_reader", [
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+    ]);
+    const fileId = await upload(session, "report", "report.txt");
+    const saved = await session.json(records, "POST", {
+      recordNo: "1e3",
+      body: [fileId],
+      supplements: [],
+    });
+    expect(saved.status).toBe(201);
+    // The file retains its Department when the uploader moves.
+    const department = await admin.json("/api/departments", "POST", {
+      parentId: harness.seeded!.rootDepartment.id,
+      name: "New department",
+      code: "new_department",
+      sortOrder: 8,
+    });
+    expect(department.status).toBe(201);
+    const { id: deptId } = (await department.json()) as { id: number };
+    expect((await admin.json(`/api/users/${id}`, "PATCH", { deptId })).status).toBe(200);
+    const response = await session.request(`/api/files/${fileId}`, {
+      headers: { "Accept-Language": "ja-JP" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      id: fileId,
+      deptName: harness.seeded!.rootDepartment.name,
+      canDownload: true,
+      referenceCount: 1,
+      references: [
+        {
+          entityName: "添付ファイルのサンプル",
+          recordNo: "1e3",
+          fieldName: "本文",
+          detailPath: "/examples/attachments",
+        },
+      ],
+    });
+  });
+
   it("requires a separate file list Permission and shows the uploader their own confirmed temporary file", async () => {
     const { session, roleId } = await participant("list_uploader", [
       PERMISSIONS.SYSTEM_FILE_UPLOAD,
@@ -120,7 +165,7 @@ describe("Attachment example with private files", () => {
     expect((await session.request(`/api/files/${fileId}/download-url`)).status).toBe(403);
   });
 
-  it("counts shared files once and searches only the file list references readable in the current Department", async () => {
+  it("counts a shared file once and only shows references readable in the current Department in search and detail", async () => {
     const root = harness.seeded!.rootDepartment.id;
     const dept = await admin.json("/api/departments", "POST", {
       parentId: root,
@@ -211,6 +256,48 @@ describe("Attachment example with private files", () => {
       total: 1,
       items: [{ id: shared, canDownload: true, reference: { recordNo: "LIST-PRIVATE" } }],
     });
+    const detail = `/api/files/${shared}`;
+    const response = await reader.session.request(detail, {
+      headers: { "Accept-Language": "en-US" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      id: shared,
+      originalName: "shared-note.txt",
+      sizeBytes: 12,
+      mimeType: "text/plain",
+      uploaderName: "list_writer",
+      deptName: "File list",
+      createdAt: expect.any(String),
+      associationStatus: "linked",
+      canDownload: false,
+      referenceCount: 1,
+      references: [
+        {
+          entityName: "Attachment example",
+          recordNo: "LIST-PUBLIC",
+          fieldName: "Supporting materials",
+          detailPath: "/examples/attachments",
+        },
+      ],
+    });
+    expect((await reader.session.request(`/api/files/${other}`)).status).toBe(404);
+    const all = await admin.request(detail, { headers: { "Accept-Language": "zh-CN" } });
+    const summary = {
+      entityName: "附件示例",
+      fieldName: "补充材料",
+      detailPath: "/examples/attachments",
+    };
+    expect(await all.json()).toMatchObject({
+      referenceCount: 2,
+      references: expect.arrayContaining([
+        { ...summary, recordNo: "LIST-PRIVATE" },
+        { ...summary, recordNo: "LIST-PUBLIC" },
+      ]),
+    });
+    const original = `${records}/LIST-PRIVATE`;
+    expect((await writer.session.request(original)).status).toBe(200);
+    expect((await writer.session.request(detail)).status).toBe(200);
     const download = `/api/files/${shared}/download-url`;
     expect((await reader.session.request(download)).status).toBe(403);
     const signed = await writer.session.request(download);
@@ -224,12 +311,16 @@ describe("Attachment example with private files", () => {
       (await revoke([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD])).status,
     ).toBe(200);
     expect(await list(writer.session, "")).toMatchObject({ total: 0, items: [] });
+    expect((await writer.session.request(detail)).status).toBe(404);
+    expect((await writer.session.request(original)).status).toBe(403);
     expect((await writer.session.request(download)).status).toBe(403);
     expect((await revoke([PERMISSIONS.EXAMPLE_ATTACHMENT_READ])).status).toBe(200);
     expect((await writer.session.request("/api/files")).status).toBe(403);
+    expect((await writer.session.request(detail)).status).toBe(403);
+    expect((await writer.session.request(original)).status).toBe(200);
   });
 
-  it("limits unreferenced file list entries to temporary and expired uploads of the User or Super Admin", async () => {
+  it("limits unreferenced file lists and details to temporary and expired uploads of the User or Super Admin", async () => {
     const owner = await participant("list_owner", [
       PERMISSIONS.SYSTEM_FILE_UPLOAD,
       PERMISSIONS.SYSTEM_FILE_LIST,
@@ -251,7 +342,7 @@ describe("Attachment example with private files", () => {
       status: FILE_STATUSES.READY,
       expiresAt: new Date(Date.now() + 60_000),
     };
-    const [unknown] = await harness.db
+    const excluded = await harness.db
       .insert(schema.sysFiles)
       .values([
         { ...file, objectKey: "unreadable-business" },
@@ -267,7 +358,7 @@ describe("Attachment example with private files", () => {
       entityType: "unknown",
       entityId: "42",
       field: "extra",
-      fileId: unknown!.id,
+      fileId: excluded[0]!.id,
       linkedBy: owner.id,
       sortOrder: 0,
     });
@@ -301,6 +392,24 @@ describe("Attachment example with private files", () => {
       total: 1,
       items: [active],
     });
+    for (const { id, associationStatus } of [active, pending]) {
+      const path = `/api/files/${id}`;
+      for (const user of [owner.session, admin]) {
+        const detail = await user.request(path);
+        expect(detail.status).toBe(200);
+        expect(await detail.json()).toMatchObject({
+          id,
+          associationStatus,
+          references: [],
+          referenceCount: 0,
+          canDownload: false,
+        });
+      }
+      expect((await coworker.session.request(path)).status).toBe(404);
+    }
+    for (const { id } of excluded) {
+      expect((await owner.session.request(`/api/files/${id}`)).status).toBe(404);
+    }
   });
 
   it("filters and sorts the file list across local midnights using an exclusive end, a literal keyword, format and status", async () => {
