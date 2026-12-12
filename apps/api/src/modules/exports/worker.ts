@@ -33,7 +33,7 @@ import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
-import type { ExportDefinitionRegistry } from "./registry";
+import { type ExportDefinitionRegistry, resolveExportPresentation } from "./registry";
 import { createExportReader } from "./rows";
 
 export type ExportJobsWorkerHandle = ManagedWorkerHandle<ExportJobQueuePayload>;
@@ -120,7 +120,11 @@ export function createExportJobsWorker(
 
         const retentionDays = await settings.get(exportRetentionDaysSetting);
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
-        const presentation = definition.presentation(preferences);
+        const presentation = resolveExportPresentation(
+          definition,
+          preferences,
+          request.data.columns,
+        );
         const dictTranslator = await loadExcelDictTranslatorFromDb(
           db,
           definition.dictCodes,

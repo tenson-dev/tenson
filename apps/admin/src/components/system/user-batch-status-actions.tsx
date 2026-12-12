@@ -16,13 +16,15 @@ interface StatusChange {
 export function UserBatchStatusActions({
   selectedRows,
   clearSelection,
-}: ServerTableSelection<UserItem>) {
+  canChangeStatus,
+}: ServerTableSelection<UserItem> & { canChangeStatus: (user: UserItem) => boolean }) {
   const t = useTranslations("system.users");
   const confirm = useConfirmAction<StatusChange>();
   const total = selectedRows.length;
   const enableIds: string[] = [];
   const disableIds: string[] = [];
   for (const user of selectedRows) {
+    if (!canChangeStatus(user)) continue;
     (user.banned ? enableIds : disableIds).push(user.id);
   }
 

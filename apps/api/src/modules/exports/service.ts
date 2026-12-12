@@ -18,7 +18,11 @@ import { recordAuditDiff } from "../../middlewares/audit";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
 import type { FileStorageService } from "../storage";
 import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
-import type { ExportDefinitionRegistry, ExportRow } from "./registry";
+import {
+  type ExportDefinitionRegistry,
+  type ExportRow,
+  resolveExportPresentation,
+} from "./registry";
 import { createExportReader } from "./rows";
 import type {
   ExportDownloadUrlResponseDto,
@@ -80,9 +84,9 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.badRequest("errors.exportTypeUnsupported", { type: bizType });
       }
 
+      const presentation = resolveExportPresentation(definition, preferences, request.columns);
       const reader = createExportReader(definition, request, actor);
       const total = await reader.count();
-      const presentation = definition.presentation(preferences);
       const fileName = presentation.buildFileName();
       const summary = { bizType, rows: request.rows.kind, columns: request.columns.kind };
 

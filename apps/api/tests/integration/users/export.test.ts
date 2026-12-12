@@ -85,7 +85,31 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
                       },
                     ],
                   },
-                  columns: expect.any(Object),
+                  columns: {
+                    oneOf: [
+                      { properties: { kind: { enum: ["standard"] } } },
+                      {
+                        required: expect.arrayContaining(["kind", "ids"]),
+                        properties: {
+                          kind: { enum: ["visible"] },
+                          ids: {
+                            minItems: 1,
+                            items: {
+                              enum: [
+                                "username",
+                                "name",
+                                "phoneMasked",
+                                "deptName",
+                                "roles",
+                                "status",
+                                "createdAt",
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
                 },
               },
             },
@@ -227,6 +251,28 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
       });
     }
     expect(await harness.db.$count(schema.sysExportJobs)).toBe(0);
+  });
+
+  it("rejects empty, non-business and unmapped visible User columns", async () => {
+    const session = await harness.signIn("admin", "Admin123!");
+    for (const ids of [
+      [],
+      ["unknown"],
+      ["username", "password"],
+      ["email"],
+      ["roleNames"],
+      ["actions"],
+      ["select"],
+      ["toString"],
+    ]) {
+      const response = await session.json("/api/users/export", "POST", {
+        filters: {},
+        rows: { kind: "filtered" },
+        columns: { kind: "visible", ids },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+    }
   });
 
   it("rejects paging and illegal scopes and keeps raw input out of successful and failed Audit Logs", async () => {
@@ -425,6 +471,20 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
     expect(rowOff?.[0]).toBe("exp_dept_a_off");
     expect(rowOff?.[3]).toBe("136****9999");
     expect(rowOff?.[6]).toBe("停用");
+
+    const visible = await adminSession.json("/api/users/export", "POST", {
+      filters: { sortBy: "username", sortOrder: "asc" },
+      rows: { kind: "selected", ids: [disabledUserA.id, expUserA.id] },
+      columns: { kind: "visible", ids: ["status", "username", "roles", "phoneMasked"] },
+    });
+    expect(visible.status).toBe(200);
+    expect(await parseXlsxResponse(visible)).toMatchObject({
+      headers: ["状态", "用户名", "邮箱", "角色", "手机号"],
+      rows: [
+        ["正常", "exp_dept_a_lead", "exp_a_lead@example.com", "部门导出员", "139****5678"],
+        ["停用", "exp_dept_a_off", "exp_a_off@example.com", "仅查看无导出", "136****9999"],
+      ],
+    });
 
     // Plaintext phone numbers must never appear anywhere in exported rows
     const serialized = JSON.stringify(parsed.rows);

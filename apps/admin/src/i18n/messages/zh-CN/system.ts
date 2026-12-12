@@ -133,8 +133,6 @@ export default {
     description: "在您的数据范围内管理用户。选择部门时包含其所有下属部门。",
     exportFileName: "用户列表.xlsx",
     exportFailed: "导出用户失败",
-    exporting: "导出中...",
-    exportFiltered: "导出筛选结果",
     import: "导入用户",
     create: "新增用户",
     username: "用户名",

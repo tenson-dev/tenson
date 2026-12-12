@@ -370,6 +370,10 @@ test.describe.serial("Core E2E Regression Suite", () => {
         (res) => res.url().endsWith("/api/users/export") && res.request().method() === "POST",
       );
       await page.getByRole("button", { name: "导出筛选结果", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "导出筛选结果" })
+        .getByRole("button", { name: "确认导出" })
+        .click();
       const [syncDownload, syncExportRes] = await Promise.all([
         syncDownloadPromise,
         syncExportResPromise,
@@ -426,6 +430,10 @@ test.describe.serial("Core E2E Regression Suite", () => {
         (res) => res.url().endsWith("/api/users/export") && res.request().method() === "POST",
       );
       await page.getByRole("button", { name: "导出筛选结果", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "导出筛选结果" })
+        .getByRole("button", { name: "确认导出" })
+        .click();
       const asyncExportRes = await asyncExportResPromise;
       expect(asyncExportRes.request().postDataJSON()).toEqual({
         filters: { keyword: ns.prefix, sortBy: "username", sortOrder: "asc" },

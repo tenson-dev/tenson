@@ -141,8 +141,6 @@ export default {
       "View and manage users within your Data Scope. Choosing a department includes its child departments.",
     exportFileName: "Users.xlsx",
     exportFailed: "Could not export users.",
-    exporting: "Exporting…",
-    exportFiltered: "Export filtered results",
     import: "Import users",
     create: "Add user",
     username: "Username",
