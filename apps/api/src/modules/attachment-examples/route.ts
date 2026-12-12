@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { FILE_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+import { FILE_SELECTION_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
 
 import {
   createOpenAPIApp,
@@ -9,17 +9,32 @@ import {
 } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { fileCandidatesSchema } from "../attachments/schema";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import { attachmentExample } from "./definition";
 import {
   attachmentDownloadParamSchema,
   attachmentExampleDetailSchema,
   attachmentExampleSchema,
+  candidateParamSchema,
   createAttachmentExampleSchema,
+  exampleCandidateQuerySchema,
   recordNoParamSchema,
   updateAttachmentExampleSchema,
 } from "./schema";
 import { createAttachmentExampleService } from "./service";
+
+const listCandidatesRoute = createRoute({
+  method: "get",
+  path: "/api/attachment-examples/{field}/candidates",
+  tags: ["Attachment examples"],
+  summary: "List eligible standalone files for creation or for editing the supplied recordNo",
+  request: { params: candidateParamSchema, query: exampleCandidateQuerySchema },
+  responses: {
+    200: jsonResponse("Files available for this field", fileCandidatesSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
 
 const createExampleRoute = createRoute({
   method: "post",
@@ -82,6 +97,7 @@ const downloadRoute = createRoute({
 });
 
 export const attachmentExampleRouteContracts = [
+  listCandidatesRoute,
   createExampleRoute,
   getExampleRoute,
   updateExampleRoute,
@@ -92,6 +108,21 @@ export const attachmentExampleRouteContracts = [
 export function createAttachmentExampleRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const service = createAttachmentExampleService(runtime.db);
+  router.openapi(
+    {
+      ...listCandidatesRoute,
+      middleware: runtime.protect({ permission: FILE_SELECTION_PERMISSIONS }),
+    },
+    async (c) =>
+      c.json(
+        await service.candidates(
+          c.req.valid("param").field,
+          c.req.valid("query"),
+          requireAuthzContext(c),
+        ),
+        200,
+      ),
+  );
   router.openapi(
     {
       ...createExampleRoute,
@@ -154,7 +185,6 @@ export function createAttachmentExampleRoute(runtime: ApiRuntime) {
         fileId,
         requireAuthzContext(c),
         {
-          expectedBizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
           attachment: { entityType: attachmentExample.entityType, recordNo, field },
         },
       );

@@ -182,6 +182,17 @@ function RecordDialog({
         </form.AppField>
         {fieldNames.map((name) => {
           const attachment = fields[name];
+          if (record?.restrictedFields?.includes(name)) {
+            return (
+              <AttachmentList
+                key={name}
+                label={t(name)}
+                files={record[name]}
+                restricted
+                requestDownload={downloadFor(record.recordNo, name)}
+              />
+            );
+          }
           return (
             <form.AppField key={name} name={name}>
               {(field) => (
@@ -201,7 +212,27 @@ function RecordDialog({
                     </span>
                   }
                 >
-                  {() => <AttachmentField field={attachment} disabled={submitting} />}
+                  {() => (
+                    <AttachmentField
+                      field={attachment}
+                      disabled={submitting}
+                      queryCandidates={
+                        ATTACHMENT_EXAMPLE_FIELDS[name].allowFileSelection
+                          ? (query) =>
+                              $api.queryOptions(
+                                "get",
+                                "/api/attachment-examples/{field}/candidates",
+                                {
+                                  params: {
+                                    path: { field: name },
+                                    query: { ...query, recordNo: record?.recordNo },
+                                  },
+                                },
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
                 </field.Control>
               )}
             </form.AppField>
@@ -335,6 +366,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
             key={name}
             label={t(name)}
             files={query.data[name]}
+            restricted={query.data.restrictedFields?.includes(name)}
             requestDownload={downloadFor(recordNo, name)}
           />
         ))}

@@ -1,3 +1,17 @@
+import { PERMISSIONS } from "./permissions";
+
+export const FILE_SELECTION_PERMISSIONS = [
+  PERMISSIONS.SYSTEM_FILE_LIST,
+  PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+] as const;
+
+export interface AttachmentFieldRule {
+  readonly maxFiles: number;
+  readonly maxSizeBytes: number;
+  readonly allowedExtensions: readonly string[];
+  readonly allowFileSelection?: boolean;
+}
+
 export const FILE_STATUSES = {
   PENDING: "pending",
   READY: "ready",

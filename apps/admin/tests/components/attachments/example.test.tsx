@@ -560,3 +560,173 @@ it.each([
     expect(dialog.textContent).not.toContain(pending);
   },
 );
+
+it("selects a standalone main document without upload Permission and discards unconfirmed choices", async () => {
+  const writes: unknown[] = [];
+  const searches: URL[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/api/attachment-examples") {
+      writes.push(await request.json());
+      return Response.json({ id: 15, recordNo: "HT-PICK" }, { status: 201 });
+    }
+    searches.push(url);
+    return Response.json({
+      total: 1,
+      page: 1,
+      pageSize: 10,
+      items: [
+        {
+          id: 66,
+          originalName: "手册.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 1024,
+          uploaderName: "李明",
+          createdAt: "2026-12-10T10:00:00.000Z",
+        },
+      ],
+    });
+  });
+  await render(
+    [
+      PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+    ],
+    <Example />,
+  );
+  await press("新建记录");
+  const form = document.querySelector('[role="dialog"]')!;
+  await typeNumber(form, "HT-PICK");
+  expect(form.querySelector('input[type="file"]')).toBeNull();
+  const triggers = Array.from(form.querySelectorAll("button")).filter(
+    (btn) => btn.textContent === "从文件管理选择",
+  );
+  expect(triggers).toHaveLength(1);
+  const trigger = triggers[0]!;
+  const picker = () => document.querySelectorAll('[role="dialog"]')[1];
+  const agent = createAgent();
+  async function open() {
+    await act(async () => trigger.click());
+    await waitForView(() => expect(picker()?.textContent).toContain("手册.pdf"));
+    expect(picker()?.textContent).toMatch(/PDF.*1.00 KB.*李明/);
+    expect(picker()?.textContent).toContain("5.00 MB");
+    expect(picker()?.querySelector('[role="radio"]')?.getAttribute("aria-checked")).toBe("false");
+  }
+  const check = async () =>
+    act(async () => picker()!.querySelector<HTMLElement>('[role="radio"]')!.click());
+  await open();
+  await check();
+  await act(async () => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
+  await waitForView(() => expect(picker()).toBeUndefined());
+  expect(document.activeElement).toBe(trigger);
+  expect(form.textContent).not.toContain("手册.pdf");
+  await open();
+  await check();
+  const cancel = Array.from(picker()!.querySelectorAll("button")).find(
+    (button) => button.textContent === "取消",
+  );
+  await act(async () => cancel!.click());
+  await waitForView(() => expect(document.activeElement).toBe(trigger));
+  expect(form.textContent).not.toContain("手册.pdf");
+  await open();
+  const search = agent.snapshot().find((entry) => !entry.offPage && entry.label === "搜索文件名");
+  expect(search).toBeDefined();
+  // Let React commit the controlled search input before the agent reads it back.
+  let change!: ReturnType<typeof agent.act>;
+  await act(async () => {
+    change = agent.act({ steps: [{ ref: search!.ref, action: "setValue", args: ["手册"] }] });
+  });
+  const result = await change;
+  expect(result.ok, result.error?.message).toBe(true);
+  await waitForView(() => expect(searches.at(-1)?.searchParams.get("keyword")).toBe("手册"));
+  await waitForView(() => expect(picker()?.textContent).toContain("手册.pdf"));
+  await check();
+  await press("确认选择");
+  await waitForView(() => expect(picker()).toBeUndefined());
+  expect(document.activeElement).toBe(trigger);
+  expect(form.textContent).toContain("手册.pdf");
+  expect(writes).toEqual([]);
+  await press("保存");
+  await waitForView(() =>
+    expect(writes).toEqual([{ recordNo: "HT-PICK", body: [66], supplements: [] }]),
+  );
+  for (const url of searches) {
+    expect(url.pathname).toBe("/api/attachment-examples/body/candidates");
+    expect(url.searchParams.has("recordNo")).toBe(false);
+  }
+});
+
+it("keeps partially visible fields read-only while replacing the main document", async () => {
+  const writes: unknown[] = [];
+  const searches: URL[] = [];
+  const original = {
+    id: 10,
+    originalName: "original.pdf",
+    sizeBytes: 77,
+    mimeType: "application/pdf",
+  };
+  const visible = { ...original, id: 20, originalName: "visible.pdf" };
+  const replacement = { ...original, id: 11, originalName: "revision.pdf" };
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    const url = new URL(request.url);
+    if (request.method === "PATCH") {
+      writes.push(await request.json());
+      return Response.json({ id: 9, recordNo: "HT-MIXED" });
+    }
+    if (url.pathname.endsWith("/candidates")) {
+      searches.push(url);
+      return Response.json({
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        items: [{ ...replacement, uploaderName: "Emma", createdAt: "2026-12-11T00:00:00.000Z" }],
+      });
+    }
+    return Response.json({
+      id: 9,
+      recordNo: "HT-MIXED",
+      body: [writes.length ? replacement : original],
+      supplements: [visible],
+      restrictedFields: ["supplements"],
+    });
+  });
+  await render(
+    [
+      PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+    ],
+    <Example initial="HT-MIXED" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("visible.pdf"));
+  expect(host.textContent).toContain("此字段包含您无权查看的附件");
+  await press("编辑");
+  await waitForView(() =>
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("original.pdf"),
+  );
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("visible.pdf");
+  expect(dialog.querySelector('[aria-label="移除 visible.pdf"]')).toBeNull();
+  expect(dialog.querySelectorAll('input[type="file"]')).toHaveLength(1);
+  await press("从文件管理选择");
+  await waitForView(() => expect(document.body.textContent).toContain("revision.pdf"));
+  expect(searches.at(-1)?.searchParams.get("recordNo")).toBe("HT-MIXED");
+  await act(async () => document.querySelector<HTMLElement>('[role="radio"]')!.click());
+  await press("确认选择");
+  await waitForView(() => expect(dialog.textContent).toContain("待移除"));
+  expect(dialog.textContent).toContain("revision.pdf");
+  await press("保存修改");
+  await waitForView(() => expect(writes).toEqual([{ body: [11] }]));
+  await waitForView(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  expect(host.textContent).toContain("visible.pdf");
+  expect(host.textContent).toContain("revision.pdf");
+});

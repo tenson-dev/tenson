@@ -6,6 +6,7 @@ import {
   Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import type { QueryKey } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
@@ -40,6 +41,7 @@ import {
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
 import { Can } from "./can";
+import { FilePicker, type FilePickerQuery } from "./file-picker";
 
 export type AttachmentValue = (number | File)[] | null;
 
@@ -61,6 +63,8 @@ type Saved = {
   requestDownload: NonNullable<AttachmentOptions["saved"]>["requestDownload"];
 };
 
+type Picked = Omit<Saved, "status"> & { status: "picked" };
+
 type Candidate = { id: string; file: File } & (
   | { status: "queued" }
   | { status: "uploading"; pending: Promise<void>; percent: number }
@@ -68,10 +72,14 @@ type Candidate = { id: string; file: File } & (
   | { status: "failed"; error: string; confirmationId?: number }
 );
 
-type Entry = Saved | Candidate;
+type Entry = Saved | Picked | Candidate;
 
 function isSaved(item: Entry): item is Saved {
   return item.status === "saved" || item.status === "pendingRemoval";
+}
+
+function isStored(item: Entry): item is Saved | Picked {
+  return isSaved(item) || item.status === "picked";
 }
 
 // 待上传的文件允许提交并等待确认。失败项必须显式重试或移除，不能静默当成清空字段。
@@ -80,7 +88,7 @@ function selection(items: Entry[]): AttachmentValue {
   for (const item of items) {
     if (item.status === "failed") return null;
     if (item.status === "pendingRemoval") continue;
-    if (isSaved(item)) value.push(item.file.id);
+    if (isStored(item)) value.push(item.file.id);
     else if (item.status === "uploaded") value.push(item.confirmed.id);
     else value.push(item.file);
   }
@@ -123,8 +131,10 @@ function useFileQueue(
         requestDownload: saved.requestDownload,
       })) ?? [],
   );
-  const retained = items.filter((item) => item.status === "saved").length;
-  const candidates = items.filter((item) => !isSaved(item));
+  const retained = items.filter(
+    (item) => item.status === "saved" || item.status === "picked",
+  ).length;
+  const candidates = items.filter((item) => !isStored(item));
   const sortable = items.filter(
     (item) => item.status !== "pendingRemoval" && item.status !== "failed",
   );
@@ -149,7 +159,9 @@ function useFileQueue(
   function select(files: File[]) {
     // FileInput 只发布校验通过的选择。单文件替换时保留原件，直到保存或撤销。
     const next: Entry[] = live.current
-      .filter((item) => isSaved(item) || files.includes(item.file))
+      .filter((item) =>
+        isStored(item) ? item.status !== "picked" || maxFiles !== 1 : files.includes(item.file),
+      )
       .map((item) =>
         maxFiles === 1 && files.length && isSaved(item)
           ? { ...item, status: "pendingRemoval" }
@@ -161,6 +173,20 @@ function useFileQueue(
       }
     }
     update(next);
+  }
+
+  function pick(file: ApiComponents["schemas"]["AttachmentItem"]) {
+    // Re-selecting the saved original cancels its removal and retains its
+    // record-scoped download. Only unsaved choices use the file endpoint.
+    const original = live.current.find(isSaved);
+    if (original?.file.id === file.id) {
+      update([{ ...original, status: "saved" }]);
+      return;
+    }
+    update([
+      ...(original ? [{ ...original, status: "pendingRemoval" as const }] : []),
+      { id: `picked-${file.id}`, status: "picked", file, requestDownload: requestFileDownload },
+    ]);
   }
 
   function toggleRemoval(entry: Entry) {
@@ -289,6 +315,7 @@ function useFileQueue(
     sizeLimit,
     validate,
     select,
+    pick,
     start,
     retry,
     prepare,
@@ -322,6 +349,7 @@ export function AttachmentDownload({
 
 const statusVariants = {
   saved: "secondary",
+  picked: "info",
   pendingRemoval: "warning",
   queued: "secondary",
   uploading: "info",
@@ -329,12 +357,14 @@ const statusVariants = {
   failed: "destructive",
 } as const;
 
-export function AttachmentField({
+export function AttachmentField<TKey extends QueryKey>({
   field,
   disabled,
+  queryCandidates,
 }: {
   field: ReturnType<typeof useAttachmentField>;
   disabled?: boolean;
+  queryCandidates?: FilePickerQuery<TKey>;
 }) {
   const t = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
@@ -381,6 +411,18 @@ export function AttachmentField({
           </FileInputDropzone>
         </FileInput>
       </Can>
+      {queryCandidates && (
+        <FilePicker
+          queryOptions={queryCandidates}
+          disabled={disabled}
+          sizeLimit={field.sizeLimit}
+          extensions={field.extensions}
+          onSelect={(file) => {
+            setRejected([]);
+            field.pick(file);
+          }}
+        />
+      )}
       {rejected.length > 0 && (
         <p className="text-xs wrap-anywhere whitespace-pre-line text-destructive" role="alert">
           {rejected
@@ -400,8 +442,8 @@ export function AttachmentField({
           const removing = status === "pendingRemoval";
           const confirmationFailed = item.status === "failed" && item.confirmationId !== undefined;
           const confirming = item.status === "uploading" && item.percent === 100;
-          const fileName = isSaved(item) ? item.file.originalName : item.file.name;
-          const bytes = isSaved(item) ? item.file.sizeBytes : item.file.size;
+          const fileName = isStored(item) ? item.file.originalName : item.file.name;
+          const bytes = isStored(item) ? item.file.sizeBytes : item.file.size;
           const atLimit = removing && field.atCapacity;
           const index = field.sortable.indexOf(item);
           return (
@@ -463,7 +505,7 @@ export function AttachmentField({
                     </Button>
                   </>
                 )}
-                {isSaved(item) && (
+                {isStored(item) && (
                   <AttachmentDownload file={item.file} requestDownload={item.requestDownload} />
                 )}
                 {item.status === "uploaded" && (

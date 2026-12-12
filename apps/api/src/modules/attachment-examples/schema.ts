@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { attachmentExampleRecordNoSchema, validationMessage } from "@workspace/shared";
 
-import { fileItemSchema } from "../storage/schema";
+import { attachmentItemSchema, candidateQuerySchema } from "../attachments/schema";
 import { attachmentExample } from "./definition";
 
 const fileIds = z.array(z.number().int().positive());
@@ -29,8 +29,17 @@ export const recordNoParamSchema = z.object({
   recordNo: attachmentExampleRecordNoSchema,
 });
 
+const field = z.enum(
+  Object.keys(attachmentExample.fields) as (keyof typeof attachmentExample.fields)[],
+);
+
+export const candidateParamSchema = z.object({ field });
+export const exampleCandidateQuerySchema = candidateQuerySchema.extend({
+  recordNo: attachmentExampleRecordNoSchema.optional(),
+});
+
 export const attachmentDownloadParamSchema = recordNoParamSchema.extend({
-  field: z.enum(Object.keys(attachmentExample.fields) as (keyof typeof attachmentExample.fields)[]),
+  field,
   fileId: z.coerce.number().int().positive(),
 });
 
@@ -41,17 +50,12 @@ export const attachmentExampleSchema = z
   })
   .openapi("AttachmentExample");
 
-const attachmentItemSchema = fileItemSchema
-  .pick({
-    id: true,
-    originalName: true,
-    mimeType: true,
-    sizeBytes: true,
-  })
-  .openapi("AttachmentItem");
-
 export const attachmentExampleDetailSchema = attachmentExampleSchema
   .extend({
+    restrictedFields: z
+      .array(field)
+      .optional()
+      .describe("Fields with incomplete results. Omit them when updating the record."),
     body: z.array(attachmentItemSchema),
     supplements: z.array(attachmentItemSchema),
   })
@@ -59,3 +63,4 @@ export const attachmentExampleDetailSchema = attachmentExampleSchema
 
 export type CreateAttachmentExample = z.infer<typeof createAttachmentExampleSchema>;
 export type UpdateAttachmentExample = z.infer<typeof updateAttachmentExampleSchema>;
+export type ExampleCandidateQuery = z.infer<typeof exampleCandidateQuerySchema>;
