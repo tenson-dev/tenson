@@ -21,11 +21,9 @@ import {
   desc,
   eq,
   gt,
-  gte,
   ilike,
   isNotNull,
   isNull,
-  lt,
   not,
   or,
   type SQL,
@@ -33,7 +31,7 @@ import {
 } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { timestampParam } from "../../lib/timestamp";
+import { timestampRange } from "../../lib/timestamp";
 import {
   attachmentReferenceSummary,
   hasAttachmentReference,
@@ -154,8 +152,7 @@ export async function listFiles(
           : undefined,
         associationStatus && eq(file.status, associationStatus),
         fileType && eq(sql`lower(right(${files.originalName}, ${fileType.length}))`, fileType),
-        startAt ? gte(files.createdAt, timestampParam(startAt)) : undefined,
-        endBefore ? lt(files.createdAt, timestampParam(endBefore)) : undefined,
+        timestampRange(files.createdAt, { startAt, endBefore }),
       ),
     );
   const order = input.sortOrder === "asc" ? asc : desc;

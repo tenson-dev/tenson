@@ -64,18 +64,8 @@ export function createLogsRoute(runtime: ApiRuntime) {
       const query = c.req.valid("query");
       return c.json(
         await service.listAuditLogs({
-          page: query.page,
-          pageSize: query.pageSize,
-          keyword: query.keyword,
-          action: query.action,
-          userId: query.userId,
-          statusCode: query.statusCode,
+          ...query,
           impersonatedOnly: query.impersonatedOnly === "true",
-          startAt: query.startAt,
-          endAt: query.endAt,
-          endBefore: query.endBefore,
-          sortBy: query.sortBy,
-          sortOrder: query.sortOrder,
         }),
         200,
       );

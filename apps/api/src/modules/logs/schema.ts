@@ -2,21 +2,29 @@ import { z } from "@hono/zod-openapi";
 
 const isoDateQuerySchema = z.union([z.iso.datetime({ offset: true }), z.iso.date()]);
 
+const logPageFields = {
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  keyword: z.string().trim().max(100).optional(),
+};
+
+const logTimeFields = {
+  startAt: isoDateQuerySchema.optional(),
+  endAt: isoDateQuerySchema.optional(),
+  endBefore: z.iso.datetime({ offset: true }).optional(),
+};
+
 export const auditLogIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
 export const listAuditLogsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  keyword: z.string().trim().max(100).optional(),
+  ...logPageFields,
   action: z.string().trim().max(120).optional(),
   userId: z.string().trim().max(128).optional(),
   statusCode: z.coerce.number().int().min(100).max(599).optional(),
   impersonatedOnly: z.enum(["true", "false"]).optional(),
-  startAt: isoDateQuerySchema.optional(),
-  endAt: isoDateQuerySchema.optional(),
-  endBefore: z.iso.datetime({ offset: true }).optional(),
+  ...logTimeFields,
   sortBy: z.enum(["createdAt", "durationMs", "statusCode"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
@@ -67,13 +75,9 @@ export const listAuditLogsResponseSchema = z
   .openapi("ListAuditLogsResponse");
 
 export const listLoginLogsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  keyword: z.string().trim().max(100).optional(),
+  ...logPageFields,
   status: z.enum(["success", "failure"]).optional(),
-  startAt: isoDateQuerySchema.optional(),
-  endAt: isoDateQuerySchema.optional(),
-  endBefore: z.iso.datetime({ offset: true }).optional(),
+  ...logTimeFields,
   sortBy: z.enum(["createdAt", "status"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });

@@ -1,46 +1,64 @@
-import { type AuditLogPayload, type Database, schema, toContainsLikePattern } from "@workspace/db";
-import { and, asc, desc, eq, gte, ilike, isNotNull, lt, lte, or, type SQL, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { type Database, schema, toContainsLikePattern } from "@workspace/db";
+import { and, asc, desc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
+import { alias, type SelectedFields } from "drizzle-orm/pg-core";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import { timestampParam } from "../../lib/timestamp";
-import type { AuditLogDetailDto, AuditLogItemDto, LoginLogItemDto } from "./schema";
+import { timestampRange } from "../../lib/timestamp";
+import type {
+  AuditLogDetailDto,
+  AuditLogItemDto,
+  listAuditLogsQuerySchema,
+  listLoginLogsQuerySchema,
+  LoginLogItemDto,
+} from "./schema";
 
-export interface ListAuditLogsInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  action?: string;
-  userId?: string;
-  statusCode?: number;
+export type ListAuditLogsInput = Omit<
+  z.infer<typeof listAuditLogsQuerySchema>,
+  "impersonatedOnly"
+> & {
   impersonatedOnly?: boolean;
-  startAt?: string;
-  endAt?: string;
-  endBefore?: string;
-  sortBy: "createdAt" | "durationMs" | "statusCode";
-  sortOrder: "asc" | "desc";
-}
+};
+export type ListLoginLogsInput = z.infer<typeof listLoginLogsQuerySchema>;
 
-export interface ListLoginLogsInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  status?: "success" | "failure";
-  startAt?: string;
-  endAt?: string;
-  endBefore?: string;
-  sortBy: "createdAt" | "status";
-  sortOrder: "asc" | "desc";
-}
+const { sysAuditLogs: audit, sysLoginLogs: login, sysUsers: users } = schema;
+const actor = alias(users, "audit_actor_user");
+const impersonator = alias(users, "audit_impersonator_user");
 
-function hasAuditDiff(payload: AuditLogPayload | null): boolean {
-  if (!payload || typeof payload !== "object") return false;
-  return "before" in payload || "after" in payload;
-}
+// List queries only need to know if a diff exists. Keep the payload exclusive to the detail query.
+const auditSummary = {
+  userId: audit.userId,
+  userName: actor.name,
+  username: actor.username,
+  impersonatedBy: audit.impersonatedBy,
+  impersonatedByName: impersonator.name,
+  impersonatedByUsername: impersonator.username,
+  sessionId: audit.sessionId,
+  action: audit.action,
+  method: audit.method,
+  path: audit.path,
+  durationMs: audit.durationMs,
+  statusCode: audit.statusCode,
+  ip: audit.ip,
+  hasDiff: sql<boolean>`COALESCE(${audit.payload} ?| ARRAY['before', 'after'], false)`,
+  createdAt: audit.createdAt,
+};
 
 export function createLogsService(db: Database) {
-  const actorUser = alias(schema.sysUsers, "audit_actor_user");
-  const impersonatorUser = alias(schema.sysUsers, "audit_impersonator_user");
+  function selectAuditLogs<T extends SelectedFields>(extraFields: T) {
+    return db
+      .select({ id: audit.id, ...extraFields })
+      .from(audit)
+      .leftJoin(actor, eq(audit.userId, actor.id))
+      .leftJoin(impersonator, eq(audit.impersonatedBy, impersonator.id));
+  }
+
+  function selectLoginLogs<T extends SelectedFields>(extraFields: T) {
+    return db
+      .select({ id: login.id, ...extraFields })
+      .from(login)
+      .leftJoin(users, eq(login.userId, users.id));
+  }
 
   return {
     async listAuditLogs(input: ListAuditLogsInput): Promise<{
@@ -49,114 +67,39 @@ export function createLogsService(db: Database) {
       page: number;
       pageSize: number;
     }> {
-      const conditions: SQL[] = [];
-
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        const keywordCond = or(
-          ilike(schema.sysAuditLogs.action, pattern),
-          ilike(schema.sysAuditLogs.path, pattern),
-          sql`host(${schema.sysAuditLogs.ip}) ILIKE ${pattern}`,
-          ilike(actorUser.username, pattern),
-          ilike(actorUser.name, pattern),
-          ilike(impersonatorUser.username, pattern),
-          ilike(impersonatorUser.name, pattern),
-        );
-        if (keywordCond) conditions.push(keywordCond);
-      }
-
-      if (input.action && input.action.trim().length > 0) {
-        conditions.push(ilike(schema.sysAuditLogs.action, toContainsLikePattern(input.action)));
-      }
-
-      if (input.userId && input.userId.trim().length > 0) {
-        conditions.push(eq(schema.sysAuditLogs.userId, input.userId.trim()));
-      }
-
-      if (input.statusCode !== undefined) {
-        conditions.push(eq(schema.sysAuditLogs.statusCode, input.statusCode));
-      }
-
-      if (input.impersonatedOnly) {
-        conditions.push(isNotNull(schema.sysAuditLogs.impersonatedBy));
-      }
-
-      if (input.startAt) {
-        conditions.push(gte(schema.sysAuditLogs.createdAt, timestampParam(input.startAt)));
-      }
-
-      if (input.endAt) {
-        conditions.push(lte(schema.sysAuditLogs.createdAt, timestampParam(input.endAt)));
-      }
-      if (input.endBefore) {
-        conditions.push(lt(schema.sysAuditLogs.createdAt, timestampParam(input.endBefore)));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn =
-        input.sortBy === "durationMs"
-          ? schema.sysAuditLogs.durationMs
-          : input.sortBy === "statusCode"
-            ? schema.sysAuditLogs.statusCode
-            : schema.sysAuditLogs.createdAt;
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
-
-      const matchingLogs = db
-        .select({ id: schema.sysAuditLogs.id })
-        .from(schema.sysAuditLogs)
-        .leftJoin(actorUser, eq(schema.sysAuditLogs.userId, actorUser.id))
-        .leftJoin(impersonatorUser, eq(schema.sysAuditLogs.impersonatedBy, impersonatorUser.id))
-        .where(whereClause)
-        .as("matching_audit_logs");
+      const pattern = input.keyword?.trim() && toContainsLikePattern(input.keyword);
+      const userId = input.userId?.trim();
+      const whereClause = and(
+        pattern
+          ? or(
+              ilike(audit.action, pattern),
+              ilike(audit.path, pattern),
+              sql`host(${audit.ip}) ILIKE ${pattern}`,
+              ilike(actor.username, pattern),
+              ilike(actor.name, pattern),
+              ilike(impersonator.username, pattern),
+              ilike(impersonator.name, pattern),
+            )
+          : undefined,
+        input.action?.trim() ? ilike(audit.action, toContainsLikePattern(input.action)) : undefined,
+        userId ? eq(audit.userId, userId) : undefined,
+        input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,
+        input.impersonatedOnly ? isNotNull(audit.impersonatedBy) : undefined,
+        timestampRange(audit.createdAt, input),
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
+      const matchingLogs = selectAuditLogs({}).where(whereClause).as("matching_audit_logs");
       const [total, rows] = await Promise.all([
         db.$count(matchingLogs),
-        db
-          .select({
-            id: schema.sysAuditLogs.id,
-            userId: schema.sysAuditLogs.userId,
-            userName: actorUser.name,
-            username: actorUser.username,
-            impersonatedBy: schema.sysAuditLogs.impersonatedBy,
-            impersonatedByName: impersonatorUser.name,
-            impersonatedByUsername: impersonatorUser.username,
-            sessionId: schema.sysAuditLogs.sessionId,
-            action: schema.sysAuditLogs.action,
-            method: schema.sysAuditLogs.method,
-            path: schema.sysAuditLogs.path,
-            durationMs: schema.sysAuditLogs.durationMs,
-            statusCode: schema.sysAuditLogs.statusCode,
-            hasDiff: sql<boolean>`COALESCE(${schema.sysAuditLogs.payload} ?| ARRAY['before', 'after'], false)`,
-            ip: schema.sysAuditLogs.ip,
-            createdAt: schema.sysAuditLogs.createdAt,
-          })
-          .from(schema.sysAuditLogs)
-          .leftJoin(actorUser, eq(schema.sysAuditLogs.userId, actorUser.id))
-          .leftJoin(impersonatorUser, eq(schema.sysAuditLogs.impersonatedBy, impersonatorUser.id))
+        selectAuditLogs(auditSummary)
           .where(whereClause)
-          .orderBy(orderExpr, desc(schema.sysAuditLogs.id))
+          .orderBy(order(audit[input.sortBy]), desc(audit.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
 
       return {
-        items: rows.map((row) => ({
-          id: row.id,
-          userId: row.userId,
-          userName: row.userName ?? null,
-          username: row.username ?? null,
-          impersonatedBy: row.impersonatedBy,
-          impersonatedByName: row.impersonatedByName ?? null,
-          impersonatedByUsername: row.impersonatedByUsername ?? null,
-          sessionId: row.sessionId,
-          action: row.action,
-          method: row.method,
-          path: row.path,
-          durationMs: row.durationMs,
-          statusCode: row.statusCode,
-          ip: row.ip,
-          hasDiff: Boolean(row.hasDiff),
-          createdAt: row.createdAt.toISOString(),
-        })),
+        items: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
         total,
         page: input.page,
         pageSize: input.pageSize,
@@ -164,54 +107,15 @@ export function createLogsService(db: Database) {
     },
 
     async getAuditLogById(id: number): Promise<AuditLogDetailDto> {
-      const [row] = await db
-        .select({
-          id: schema.sysAuditLogs.id,
-          userId: schema.sysAuditLogs.userId,
-          userName: actorUser.name,
-          username: actorUser.username,
-          impersonatedBy: schema.sysAuditLogs.impersonatedBy,
-          impersonatedByName: impersonatorUser.name,
-          impersonatedByUsername: impersonatorUser.username,
-          sessionId: schema.sysAuditLogs.sessionId,
-          action: schema.sysAuditLogs.action,
-          method: schema.sysAuditLogs.method,
-          path: schema.sysAuditLogs.path,
-          durationMs: schema.sysAuditLogs.durationMs,
-          statusCode: schema.sysAuditLogs.statusCode,
-          payload: schema.sysAuditLogs.payload,
-          ip: schema.sysAuditLogs.ip,
-          createdAt: schema.sysAuditLogs.createdAt,
-        })
-        .from(schema.sysAuditLogs)
-        .leftJoin(actorUser, eq(schema.sysAuditLogs.userId, actorUser.id))
-        .leftJoin(impersonatorUser, eq(schema.sysAuditLogs.impersonatedBy, impersonatorUser.id))
-        .where(eq(schema.sysAuditLogs.id, id))
+      const [row] = await selectAuditLogs({ ...auditSummary, payload: audit.payload })
+        .where(eq(audit.id, id))
         .limit(1);
 
       if (!row) {
         throw DomainError.notFound("errors.auditLogNotFound");
       }
 
-      return {
-        id: row.id,
-        userId: row.userId,
-        userName: row.userName ?? null,
-        username: row.username ?? null,
-        impersonatedBy: row.impersonatedBy,
-        impersonatedByName: row.impersonatedByName ?? null,
-        impersonatedByUsername: row.impersonatedByUsername ?? null,
-        sessionId: row.sessionId,
-        action: row.action,
-        method: row.method,
-        path: row.path,
-        durationMs: row.durationMs,
-        statusCode: row.statusCode,
-        ip: row.ip,
-        hasDiff: hasAuditDiff(row.payload),
-        payload: row.payload ?? null,
-        createdAt: row.createdAt.toISOString(),
-      };
+      return { ...row, createdAt: row.createdAt.toISOString() };
     },
 
     async listLoginLogs(input: ListLoginLogsInput): Promise<{
@@ -220,77 +124,43 @@ export function createLogsService(db: Database) {
       page: number;
       pageSize: number;
     }> {
-      const conditions: SQL[] = [];
-
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        const keywordCond = or(
-          ilike(schema.sysLoginLogs.username, pattern),
-          ilike(schema.sysLoginLogs.ip, pattern),
-          ilike(schema.sysLoginLogs.failReason, pattern),
-          ilike(schema.sysUsers.name, pattern),
-        );
-        if (keywordCond) conditions.push(keywordCond);
-      }
-
-      if (input.status) {
-        conditions.push(eq(schema.sysLoginLogs.status, input.status));
-      }
-
-      if (input.startAt) {
-        conditions.push(gte(schema.sysLoginLogs.createdAt, timestampParam(input.startAt)));
-      }
-
-      if (input.endAt) {
-        conditions.push(lte(schema.sysLoginLogs.createdAt, timestampParam(input.endAt)));
-      }
-      if (input.endBefore) {
-        conditions.push(lt(schema.sysLoginLogs.createdAt, timestampParam(input.endBefore)));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn =
-        input.sortBy === "status" ? schema.sysLoginLogs.status : schema.sysLoginLogs.createdAt;
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
-
-      const matchingLogs = db
-        .select({ id: schema.sysLoginLogs.id })
-        .from(schema.sysLoginLogs)
-        .leftJoin(schema.sysUsers, eq(schema.sysLoginLogs.userId, schema.sysUsers.id))
-        .where(whereClause)
-        .as("matching_login_logs");
+      const pattern = input.keyword?.trim() && toContainsLikePattern(input.keyword);
+      const whereClause = and(
+        pattern
+          ? or(
+              ilike(login.username, pattern),
+              ilike(login.ip, pattern),
+              ilike(login.failReason, pattern),
+              ilike(users.name, pattern),
+            )
+          : undefined,
+        input.status ? eq(login.status, input.status) : undefined,
+        timestampRange(login.createdAt, input),
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
+      const matchingLogs = selectLoginLogs({}).where(whereClause).as("matching_login_logs");
       const [total, rows] = await Promise.all([
         db.$count(matchingLogs),
-        db
-          .select({
-            id: schema.sysLoginLogs.id,
-            username: schema.sysLoginLogs.username,
-            userId: schema.sysLoginLogs.userId,
-            userName: schema.sysUsers.name,
-            status: schema.sysLoginLogs.status,
-            failReason: schema.sysLoginLogs.failReason,
-            ip: schema.sysLoginLogs.ip,
-            userAgent: schema.sysLoginLogs.userAgent,
-            createdAt: schema.sysLoginLogs.createdAt,
-          })
-          .from(schema.sysLoginLogs)
-          .leftJoin(schema.sysUsers, eq(schema.sysLoginLogs.userId, schema.sysUsers.id))
+        selectLoginLogs({
+          username: login.username,
+          userId: login.userId,
+          userName: users.name,
+          status: login.status,
+          failReason: login.failReason,
+          ip: login.ip,
+          userAgent: login.userAgent,
+          createdAt: login.createdAt,
+        })
           .where(whereClause)
-          .orderBy(orderExpr, desc(schema.sysLoginLogs.id))
+          .orderBy(order(login[input.sortBy]), desc(login.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
 
       return {
         items: rows.map((row) => ({
-          id: row.id,
-          username: row.username,
-          userId: row.userId,
-          userName: row.userName ?? null,
+          ...row,
           status: row.status === "failure" ? "failure" : "success",
-          failReason: row.failReason,
-          ip: row.ip,
-          userAgent: row.userAgent,
           createdAt: row.createdAt.toISOString(),
         })),
         total,

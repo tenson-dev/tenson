@@ -9,45 +9,23 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gte,
-  gt,
-  ilike,
-  inArray,
-  lte,
-  lt,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
+import type { z } from "zod";
 
-import { timestampParam } from "../../lib/timestamp";
+import { timestampParam, timestampRange } from "../../lib/timestamp";
 import { loadAssignedRoles, userRecordFields } from "../authz/service";
-import { createUserPhoneField, type UserItemDto } from "./schema";
+import {
+  createUserPhoneField,
+  type UserItemDto,
+  type userExportQuerySchema,
+  type userListQuerySchema,
+} from "./schema";
 
 export const DEFAULT_USER_EXPORT_BATCH_SIZE = 1_000;
 
-export interface UserFilterInput {
-  keyword?: string;
-  phone?: string;
-  deptId?: number;
-  status?: "active" | "disabled";
-  startAt?: string;
-  endAt?: string;
-  endBefore?: string;
-  sortBy: "createdAt" | "name" | "username";
-  sortOrder: "asc" | "desc";
-}
-
-export interface ListUsersInput extends UserFilterInput {
-  page: number;
-  pageSize: number;
-}
+export type UserFilterInput = z.infer<typeof userExportQuerySchema>;
+export type ListUsersInput = z.infer<typeof userListQuerySchema>;
 
 export interface RawUserRecord {
   readonly id: string;
@@ -138,7 +116,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       conditions.push(deptFilter);
     }
 
-    if (input.phone && input.phone.trim().length > 0) {
+    if (input.phone?.trim()) {
       const phoneHash = phoneField.blindIndex(input.phone);
       if (!phoneHash) {
         return { empty: true };
@@ -146,8 +124,8 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       conditions.push(eq(schema.sysUsers.phoneHash, phoneHash));
     }
 
-    if (input.keyword && input.keyword.trim().length > 0) {
-      const trimmedKeyword = input.keyword.trim();
+    const trimmedKeyword = input.keyword?.trim();
+    if (trimmedKeyword) {
       const pattern = toContainsLikePattern(trimmedKeyword);
       const keywordBranches: SQL[] = [
         ilike(schema.sysUsers.username, pattern),
@@ -168,23 +146,8 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       conditions.push(eq(schema.sysUsers.banned, input.status === "disabled"));
     }
 
-    if (input.startAt) {
-      conditions.push(gte(schema.sysUsers.createdAt, timestampParam(input.startAt)));
-    }
-    if (input.endAt) {
-      conditions.push(lte(schema.sysUsers.createdAt, timestampParam(input.endAt)));
-    }
-    if (input.endBefore) {
-      conditions.push(lt(schema.sysUsers.createdAt, timestampParam(input.endBefore)));
-    }
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-    const sortColumn =
-      input.sortBy === "name"
-        ? schema.sysUsers.name
-        : input.sortBy === "username"
-          ? schema.sysUsers.username
-          : schema.sysUsers.createdAt;
+    const whereClause = and(...conditions, timestampRange(schema.sysUsers.createdAt, input));
+    const sortColumn = schema.sysUsers[input.sortBy];
     const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
     return { empty: false, whereClause, orderExpr };

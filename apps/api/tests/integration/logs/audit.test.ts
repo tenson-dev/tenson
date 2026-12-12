@@ -164,6 +164,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
     const roleUpdateLog = listBody.items[0]!;
     expect(roleUpdateLog.hasDiff).toBe(true);
     expect(roleUpdateLog.statusCode).toBe(200);
+    expect(roleUpdateLog).not.toHaveProperty("payload");
 
     const detailRes = await adminSession.request(`/api/logs/audit/${roleUpdateLog.id}`);
     expect(detailRes.status).toBe(200);
@@ -173,6 +174,7 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
         after: { name: string; permissionCodes: string[] };
       };
     };
+    expect(detail).toMatchObject(roleUpdateLog);
     expect(detail.payload.before.name).toBe("审计测试角色");
     expect(detail.payload.after.name).toBe("审计测试角色-已改名");
     expect(detail.payload.after.permissionCodes).toContain(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
