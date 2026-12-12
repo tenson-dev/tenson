@@ -8,7 +8,11 @@ import { z } from "zod";
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
-import { recordAuditDiff } from "../../middlewares/audit";
+import {
+  type AuditDiffCapture,
+  recordAuditDiff,
+  recordCommittedAuditDiff,
+} from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
 import {
   applyTranslations,
@@ -165,6 +169,12 @@ export function createDictionaryService(db: Database, redis: Redis) {
     isValid: isValidCachedDictItems,
     label: "dictionaries",
   });
+
+  async function auditAndInvalidate(code: string, diff: AuditDiffCapture, statusCode?: number) {
+    // 事务已提交。即使 Redis 失效失败，审计也应反映这次写入的真实结果。
+    await recordCommittedAuditDiff(diff, statusCode);
+    await dictCache.invalidate(code);
+  }
 
   async function hydrateDictTypes(rows: schema.DictTypeRow[]): Promise<DictTypeItemDto[]> {
     if (rows.length === 0) return [];
@@ -335,8 +345,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { created, translations: after };
       });
 
-      recordAuditDiff({ before: null, after: toDictTypeAuditSnapshot(created, translations) });
-      await dictCache.invalidate(created.code);
+      await auditAndInvalidate(
+        created.code,
+        { before: null, after: toDictTypeAuditSnapshot(created, translations) },
+        201,
+      );
       return toDictTypeDto(created, translations, 0);
     },
 
@@ -377,11 +390,10 @@ export function createDictionaryService(db: Database, redis: Redis) {
         };
       });
 
-      recordAuditDiff({
+      await auditAndInvalidate(saved.code, {
         before,
         after: toDictTypeAuditSnapshot(saved, translations),
       });
-      await dictCache.invalidate(saved.code);
       return toDictTypeDto(saved, translations, itemCount);
     },
 
@@ -409,8 +421,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { code: locked.code, before };
       });
 
-      recordAuditDiff({ before, after: null });
-      await dictCache.invalidate(code);
+      await auditAndInvalidate(code, { before, after: null });
       return { deleted: true, id };
     },
 
@@ -483,12 +494,15 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { code: parent.code, item: inserted, translations: after };
       });
 
-      recordAuditDiff({
-        before: null,
-        after: toDictItemAuditSnapshot(result.item, result.translations),
-        meta: { dictCode: result.code },
-      });
-      await dictCache.invalidate(result.code);
+      await auditAndInvalidate(
+        result.code,
+        {
+          before: null,
+          after: toDictItemAuditSnapshot(result.item, result.translations),
+          meta: { dictCode: result.code },
+        },
+        201,
+      );
       return toDictItemDto(result.item, result.translations);
     },
 
@@ -551,12 +565,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
         };
       });
 
-      recordAuditDiff({
+      await auditAndInvalidate(result.code, {
         before: result.before,
         after: toDictItemAuditSnapshot(result.item, result.translations),
         meta: { dictCode: result.code },
       });
-      await dictCache.invalidate(result.code);
       return toDictItemDto(result.item, result.translations);
     },
 
@@ -584,12 +597,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
         return { code: parent.code, before };
       });
 
-      recordAuditDiff({
+      await auditAndInvalidate(code, {
         before,
         after: null,
         meta: { dictCode: code },
       });
-      await dictCache.invalidate(code);
       return { deleted: true, id: itemId };
     },
   };

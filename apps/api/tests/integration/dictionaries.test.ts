@@ -1,7 +1,7 @@
 import { schema, seedRbacCore } from "@workspace/db";
 import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { dictTypeCacheKey } from "../../src/modules/dictionaries/service";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
@@ -175,6 +175,80 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
         .status,
     ).toBe(200);
     expect((await admin.json(`/api/dictionaries/${createdType.id}`, "DELETE")).status).toBe(200);
+  });
+
+  it("audits each committed Dictionary and Dictionary Item change once before Redis invalidation fails", async () => {
+    const code = "audit_cache_outage";
+    const { sysAuditLogs: audit, sysDictTypes: types, sysDictData: items } = schema;
+    const readChanges = () =>
+      harness.db
+        .select({
+          id: audit.id,
+          action: audit.action,
+          statusCode: audit.statusCode,
+          payload: audit.payload,
+        })
+        .from(audit)
+        .where(
+          sql`coalesce(${audit.payload} #>> '{meta,dictCode}', ${audit.payload} #>> '{after,code}', ${audit.payload} #>> '{before,code}') = ${code}`,
+        )
+        .orderBy(audit.id);
+    const idsAtInvalidation: Array<number | undefined> = [];
+    const originalDel = harness.redis.del.bind(harness.redis);
+    const outage = vi.spyOn(harness.redis, "del").mockImplementation(async (...args) => {
+      const keys = args.flat();
+      if (!keys.includes(dictTypeCacheKey(code))) return originalDel(keys);
+      idsAtInvalidation.push((await readChanges()).at(-1)?.id);
+      throw new Error("Simulated Dictionary cache outage");
+    });
+
+    try {
+      const path = "/api/dictionaries";
+      expect((await admin.json(path, "POST", { code, name: "Before" })).status).toBe(500);
+      const [type] = await harness.db.select().from(types).where(eq(types.code, code));
+      expect(type?.name).toBe("Before");
+      const typePath = `${path}/${type!.id}`;
+      expect((await admin.json(typePath, "PATCH", { name: "After" })).status).toBe(500);
+
+      const item = { label: "Initial", value: "one" };
+      expect((await admin.json(`${typePath}/items`, "POST", item)).status).toBe(500);
+      const [created] = await harness.db.select().from(items).where(eq(items.dictTypeId, type!.id));
+      expect(created).toMatchObject(item);
+      const itemPath = `${typePath}/items/${created!.id}`;
+      expect((await admin.json(itemPath, "PATCH", { label: "Updated" })).status).toBe(500);
+      expect((await admin.json(itemPath, "DELETE")).status).toBe(500);
+      expect((await admin.json(typePath, "DELETE")).status).toBe(500);
+      expect(await harness.db.$count(types, eq(types.code, code))).toBe(0);
+    } finally {
+      outage.mockRestore();
+    }
+
+    const changes = await readChanges();
+    expect(changes).toMatchObject([
+      { action: "system:dict:create", statusCode: 201, payload: { after: { name: "Before" } } },
+      { action: "system:dict:update", statusCode: 200, payload: { after: { name: "After" } } },
+      {
+        action: "system:dict:item:create",
+        statusCode: 201,
+        payload: { after: { label: "Initial" } },
+      },
+      {
+        action: "system:dict:item:update",
+        statusCode: 200,
+        payload: { after: { label: "Updated" } },
+      },
+      {
+        action: "system:dict:item:delete",
+        statusCode: 200,
+        payload: { before: { label: "Updated" }, after: null },
+      },
+      {
+        action: "system:dict:delete",
+        statusCode: 200,
+        payload: { before: { name: "After" }, after: null },
+      },
+    ]);
+    expect(idsAtInvalidation).toEqual(changes.map(({ id }) => id));
   });
 
   it("allows any authenticated User to read /by-code/{code} while returning 403 on management endpoints without permissions", async () => {
