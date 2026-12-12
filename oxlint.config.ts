@@ -32,7 +32,7 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: ["apps/admin/src/**/*.{ts,tsx}"],
+      files: ["apps/admin/{src,tests}/**/*.{ts,tsx}"],
       rules: {
         "no-restricted-imports": [
           "error",
@@ -121,7 +121,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/admin/src/**/*.test.{ts,tsx}"],
+      files: ["apps/admin/tests/**/*.test.{ts,tsx}"],
       rules: {
         "react/forbid-elements": "off",
       },

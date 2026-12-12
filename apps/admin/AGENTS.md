@@ -31,10 +31,12 @@
 
 ## 测试边界
 
-- `apps/admin` 的 Vitest 套件仅覆盖消费端业务封装、页面/表单/状态逻辑及架构守卫（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`、视图偏好持久化与 `architecture-boundary.test.ts`）；纯 `@workspace/ui` 原语与复合区块的 SSR/无障碍测试统一归属 `packages/ui`（详见 `packages/ui/AGENTS.md`）。
+- 在 `tests/components` 按业务主题验证表单绑定、`ServerDataTable`、`DictTag` 和 `LogDateRangeFilter` 等消费端行为。一个模块同时覆盖交互与 SSR 时，在该模块目录内分文件验证。通用控件、跨控件 **Locale** 与无障碍行为由 `packages/ui` 验证。
+- `tests/lib` 验证请求、状态、**Permission** 守卫与按 **User** 持久化表格视图等规则，`tests/i18n` 验证词条和地区偏好。真实浏览器刷新与重新登录后的视图恢复由 Playwright 验证。
+- 测试通过 `@/` 引用 `src` 的业务模块，多个场景复用的准备逻辑归入 `tests/support`。Vitest 默认使用 Node，依赖 DOM 的交互测试在文件顶部标明 `// @vitest-environment happy-dom`。
 
 ## 完成标准
 
-- `rg -n "<(input|select|textarea|table)\b" apps/admin/src --glob "!*.test.*"` 在生产 JSX 中零命中。
-- `./node_modules/.bin/oxlint --type-aware apps/admin/src` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/admin/tsconfig.json --noEmit` 通过。
+- `rg -n "<(input|select|textarea|table)\b" apps/admin/src` 在生产 JSX 中零命中。
+- `./node_modules/.bin/oxlint --type-aware apps/admin/src apps/admin/tests` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/admin/tsconfig.json --noEmit` 通过。
 - `./node_modules/.bin/vitest run --root apps/admin` 全部通过（含 `architecture-boundary.test.ts`）。
