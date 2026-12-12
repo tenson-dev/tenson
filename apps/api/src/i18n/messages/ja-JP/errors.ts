@@ -182,8 +182,8 @@ export default {
   fileUploadUnconfirmed: "ダウンロードする前にアップロードを確認してください。",
   fileExpired: "ファイルの有効期限が切れているか、削除済みです。",
   importConflict:
-    "インポート中にユーザー名またはメールアドレスが登録されました。ユーザーは追加されていません。再試行してください。",
-  importDepartmentRequired: "ユーザーをインポートするには部門への所属が必要です。",
+    "インポート中に対象データが変更されたため、全件を取り消しました。内容を確認して再試行してください。",
+  importDepartmentRequired: "データをインポートするには部門への所属が必要です。",
   importMultipartRequired: ".xlsx ファイルは multipart/form-data 形式でアップロードしてください。",
   importPolicyUnsupported: "このインポートでは選択した重複時の処理方法は使えません。",
   importFileRequired: "インポートする .xlsx ファイルを選択してください（フィールド名: file）。",

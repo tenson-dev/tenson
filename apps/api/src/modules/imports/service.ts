@@ -1,6 +1,7 @@
 import {
   type AuthzSnapshot,
   FILE_BIZ_TYPES,
+  hasPermissions,
   type ImportConflictPolicy,
   type ImportRowError,
   type ImportSuccess,
@@ -28,6 +29,12 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
+import {
+  createImportMatcher,
+  type ImportTarget,
+  type MatchedImportRow,
+  prepareImportUpdate,
+} from "./matching";
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
@@ -57,19 +64,54 @@ export interface ImportBatch extends RequestContext {
   readonly dictionaries: ExcelDictTranslator;
 }
 
+type Report = (field: string, message: string) => void;
+
 type ValidateRow<Input> = (
   row: ParsedExcelRow,
-  report: (field: string, message: string) => void,
-) => Promise<Input | undefined>;
+  report: Report,
+) => Promise<Input | undefined> | Input | undefined;
 
-export interface ImportDefinition<Key extends string, Input> {
+interface Matching<Key extends string, Target extends ImportTarget<Key>> {
+  readonly keys: readonly [Key, ...Key[]];
+  load(context: ImportBatch, rows: readonly ParsedExcelRow[]): Promise<readonly Target[]>;
+}
+
+interface Update<Key extends string, Target extends ImportTarget<Key>> {
+  readonly permission: PermissionCode;
+  readonly fields: readonly Key[];
+  validate(
+    context: ImportBatch,
+    cells: Partial<Record<Key, string>>,
+    report: Report,
+  ): Partial<Pick<Target, Key>> | undefined;
+}
+
+interface ImportPlan<Key extends string, Input, Target extends ImportTarget<Key>> {
+  readonly creates: readonly Input[];
+  readonly matches: readonly MatchedImportRow<Key, Target>[];
+}
+
+// Only definitions with a declared identity may skip. Updating additionally needs a Permission
+// and an explicit list of editable fields, even when the uploaded file contains only new rows.
+type ConflictRules<Key extends string, Target extends ImportTarget<Key>> =
+  | { policies: readonly ["error"]; matching?: never }
+  | { policies: readonly ["error", "skip"]; matching: Matching<Key, Target> & { update?: never } }
+  | {
+      policies: readonly ["error", "update"] | readonly ["error", "skip", "update"];
+      matching: Matching<Key, Target> & { update: Update<Key, Target> };
+    };
+
+export type ImportDefinition<
+  Key extends string,
+  Input,
+  Target extends ImportTarget<Key> = never,
+> = ConflictRules<Key, Target> & {
   readonly module: string;
   readonly tag: string;
   readonly path: string;
   readonly permission: PermissionCode;
-  readonly policies: readonly ImportConflictPolicy[];
   columns(locale: Locale): readonly ImportColumn<Key>[];
-  template(context: RequestContext): Promise<{
+  template(context: RequestContext & { policies: readonly ImportConflictPolicy[] }): Promise<{
     fileName: string;
     dataSheetName: string;
     guidance: Record<Key, Guidance>;
@@ -77,12 +119,17 @@ export interface ImportDefinition<Key extends string, Input> {
   }>;
   reportName(locale: Locale): string;
   preload(context: ImportBatch, rows: readonly ParsedExcelRow[]): Promise<ValidateRow<Input>>;
-  commit(context: ImportBatch, inputs: readonly Input[], result: ImportSuccess): Promise<void>;
-}
+  commit(
+    context: ImportBatch,
+    plan: ImportPlan<Key, Input, Target>,
+    result: ImportSuccess,
+  ): Promise<void>;
+};
 
 async function readWorkbook(
   file: File,
   columns: readonly ImportColumn<string>[],
+  requiredHeaders: readonly string[],
   aliases: ReadonlyMap<string, string>,
   locale: Locale,
 ) {
@@ -91,7 +138,7 @@ async function readWorkbook(
     validateXlsxUploadBuffer({ fileName: file.name, mimeType: file.type, buffer });
     const workbook = await readExcelRowsStream({
       buffer,
-      requiredHeaders: columns.filter((column) => column.required).map(({ key }) => key),
+      requiredHeaders,
       headerAliases: aliases,
       headerLabels: new Map(columns.map(({ key, header }) => [key, header])),
       locale,
@@ -104,17 +151,25 @@ async function readWorkbook(
   }
 }
 
-async function validateBatch<Input>(
-  columns: readonly ImportColumn<string>[],
+async function validateBatch<Key extends string, Input, Target extends ImportTarget<Key>>(
+  definition: ImportDefinition<Key, Input, Target>,
+  batch: ImportBatch,
+  columns: readonly ImportColumn<Key>[],
   rows: readonly ParsedExcelRow[],
-  validate: ValidateRow<Input>,
 ) {
-  const fields = new Map(columns.map((column) => [column.key, column]));
+  const { matching } = definition;
+  const t = createApiTranslator(batch.locale);
+  const validate = await definition.preload(batch, rows);
+  const match = matching
+    ? createImportMatcher(columns, matching.keys, await matching.load(batch, rows))
+    : undefined;
+  const fields = new Map<string, ImportColumn<Key>>(columns.map((column) => [column.key, column]));
   const uniqueColumns = columns.flatMap(({ key, unique }) =>
     unique ? [{ key, unique, seen: new Map<string, number>() }] : [],
   );
   const errors: ImportRowError[] = [];
-  const inputs: Input[] = [];
+  const creates: Input[] = [];
+  const matches: MatchedImportRow<Key, Target>[] = [];
   for (const row of rows) {
     const { rowNumber, cells } = row;
     const report = (field: string, message: string) => {
@@ -136,10 +191,25 @@ async function validateBatch<Input>(
       if (first !== undefined) report(key, unique.repeated(first));
       else seen.set(value, rowNumber);
     }
-    const input = await validate(row, report);
-    if (input !== undefined) inputs.push(input);
+    const hit = match?.(cells);
+    if (!hit || hit.kind === "create") {
+      const input = await validate(row, report);
+      if (input !== undefined) creates.push(input);
+    } else if (hit.kind !== "matched") {
+      report(hit.key, t(hit.kind === "missing" ? "excel.matchRequired" : "excel.uniqueConflict"));
+    } else if (batch.policy === "error") {
+      report(matching!.keys[0], t("excel.uniqueConflict"));
+    } else if (batch.policy === "skip") {
+      matches.push({ kind: "skip", target: hit.target, values: {} });
+    } else {
+      const update = matching!.update!;
+      const prepared = prepareImportUpdate(hit.target, update.fields, cells, (values) =>
+        update.validate(batch, values, report),
+      );
+      if (prepared) matches.push(prepared);
+    }
   }
-  return { inputs, errors };
+  return { creates, matches, errors };
 }
 
 async function validationFailure(
@@ -223,10 +293,20 @@ async function validationFailure(
   };
 }
 
-export function createImportService<Key extends string, Input>(
-  definition: ImportDefinition<Key, Input>,
+export function createImportService<Key extends string, Input, Target extends ImportTarget<Key>>(
+  definition: ImportDefinition<Key, Input, Target>,
   runtime: ApiRuntime,
 ) {
+  const { matching } = definition;
+  if (matching?.update?.fields.some((field) => matching.keys.includes(field))) {
+    throw new Error("Import match keys cannot be editable");
+  }
+  const availablePolicies = (actor: AuthzSnapshot) =>
+    definition.policies.filter(
+      (policy) =>
+        policy !== "update" ||
+        hasPermissions(actor.permissions, actor.isSuperAdmin, matching!.update!.permission),
+    );
   const aliases = new Map<string, string>();
   for (const locale of SUPPORTED_LOCALES) {
     for (const { key, header } of definition.columns(locale)) {
@@ -246,7 +326,10 @@ export function createImportService<Key extends string, Input>(
     async generateTemplate(actor: AuthzSnapshot, locale: Locale) {
       const columns = definition.columns(locale);
       const [{ fileName, dataSheetName, guidance, extraNotes }, dictTranslator] = await Promise.all(
-        [definition.template({ runtime, actor, locale }), loadDictionaries(columns, locale)],
+        [
+          definition.template({ runtime, actor, locale, policies: availablePolicies(actor) }),
+          loadDictionaries(columns, locale),
+        ],
       );
       const buffer = await buildExcelImportTemplateBuffer({
         dataSheetName,
@@ -264,10 +347,16 @@ export function createImportService<Key extends string, Input>(
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
     ): Promise<ImportSuccess | ImportValidationFailure> {
+      if (!availablePolicies(actor).includes(policy))
+        throw DomainError.forbidden("errors.forbidden");
       if (actor.deptId === null) throw DomainError.forbidden("errors.importDepartmentRequired");
       const { locale } = preferences;
       const columns = definition.columns(locale);
-      const rows = await readWorkbook(file, columns, aliases, locale);
+      const required = new Set<string>(matching?.keys);
+      if (policy === "error") {
+        for (const column of columns) if (column.required) required.add(column.key);
+      }
+      const rows = await readWorkbook(file, columns, [...required], aliases, locale);
       const batch = {
         runtime,
         actor: { ...actor, deptId: actor.deptId },
@@ -275,8 +364,7 @@ export function createImportService<Key extends string, Input>(
         policy,
         dictionaries: await loadDictionaries(columns, locale),
       };
-      const validate = await definition.preload(batch, rows);
-      const { errors, inputs } = await validateBatch(columns, rows, validate);
+      const { errors, creates, matches } = await validateBatch(definition, batch, columns, rows);
       if (errors.length > 0) {
         return validationFailure(
           batch,
@@ -288,16 +376,17 @@ export function createImportService<Key extends string, Input>(
           definition.reportName(locale),
         );
       }
-      if (inputs.length !== rows.length)
+      if (creates.length + matches.length !== rows.length)
         throw new Error("An import row has neither a validated input nor an error");
+      const updatedCount = matches.filter(({ kind }) => kind === "update").length;
       const result = {
         totalRows: rows.length,
-        createdCount: inputs.length,
-        updatedCount: 0,
-        skippedCount: 0,
-        importedCount: inputs.length,
+        createdCount: creates.length,
+        updatedCount,
+        skippedCount: matches.length - updatedCount,
+        importedCount: creates.length + updatedCount,
       };
-      await definition.commit(batch, inputs, result);
+      await definition.commit(batch, { creates, matches }, result);
       return result;
     },
 

@@ -1,4 +1,6 @@
 export default {
+  matchRequired: "请填写匹配字段。",
+  uniqueConflict: "该值已存在或不在您的操作范围内。",
   exampleName: "张三",
   usersSheet: "用户列表",
   importSheet: "用户导入数据",

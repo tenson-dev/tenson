@@ -225,6 +225,16 @@ export default {
     enable: "Enable user",
     disable: "Disable user",
   },
+  importPolicy: {
+    title: "For existing records",
+    label: { error: "Reject", skip: "Skip", update: "Update" },
+    help: {
+      error: "Only create new records. A duplicate stops the entire import.",
+      skip: "Skip existing records and create unmatched records.",
+      update:
+        "Update only editable fields with values. Blanks keep their existing values. Create unmatched records.",
+    },
+  },
   imports: {
     fileTemplate: "User import template.xlsx",
     templateFailed: "Could not download the import template.",

@@ -8,7 +8,7 @@ import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { Logger } from "pino";
 
-import { importRoutes, mountOpenApiRoutes } from "./app-routes";
+import { type ImportRouteGroup, importRoutes, mountOpenApiRoutes } from "./app-routes";
 import { resolveFieldCryptoKeyRing } from "./env";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
@@ -22,6 +22,7 @@ import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
 export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoKeyRing"> {
+  imports?: readonly ImportRouteGroup[];
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
@@ -64,6 +65,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     syncExportMaxRows: deps.syncExportMaxRows,
     objectStorage: deps.objectStorage,
     rateLimit: deps.rateLimit,
+    permissionCodes: deps.permissionCodes,
   });
 
   const apiSecureHeaders = secureHeaders({
@@ -128,7 +130,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ),
   );
 
-  const importPaths = new Set(importRoutes.map(({ path }) => path));
+  const imports = deps.imports ?? importRoutes;
+  const importPaths = new Set(imports.map(({ path }) => path));
   const limitImport = bodyLimit({
     maxSize: MAX_IMPORT_BODY_SIZE_BYTES,
     onError: (c) =>
@@ -149,6 +152,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
   app.use("/api/auth-config", runtime.publicRateLimit);
 
   mountOpenApiRoutes(app, runtime, {
+    imports,
     healthDeps: {
       pool: deps.pool,
       redis: deps.redis,

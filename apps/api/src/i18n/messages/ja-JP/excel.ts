@@ -1,4 +1,6 @@
 export default {
+  matchRequired: "照合用の項目を入力してください。",
+  uniqueConflict: "この値は既に存在するか、操作範囲外です。",
   exampleName: "山田太郎",
   usersSheet: "ユーザー一覧",
   importSheet: "ユーザーインポート",

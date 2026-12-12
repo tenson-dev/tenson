@@ -181,8 +181,9 @@ export default {
   fileOutsideDataScope: "Your Data Scope does not allow you to download this file.",
   fileUploadUnconfirmed: "The upload must be confirmed before the file can be downloaded.",
   fileExpired: "The file has expired or been removed.",
-  importConflict: "A username or email was taken during import. No users were imported. Try again.",
-  importDepartmentRequired: "You must belong to a department to import users.",
+  importConflict:
+    "Records changed during import. No changes were saved. Check the data and try again.",
+  importDepartmentRequired: "You must belong to a department to import data.",
   importMultipartRequired: "Upload the .xlsx file using multipart/form-data.",
   importPolicyUnsupported: "This import does not support the selected conflict policy.",
   importFileRequired: "Select an .xlsx file to import (field name: file).",

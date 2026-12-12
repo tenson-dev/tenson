@@ -1,15 +1,15 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { unzipSync, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { DatabaseTransaction } from "../../../src/modules/authz/service";
 import { extractExcelCellText, XLSX_MIME_TYPE } from "../../../src/modules/excel";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
-import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import { commitDuringImport } from "../../support/concurrent-import";
+import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 
 async function createXlsxBuffer(
@@ -71,29 +71,6 @@ function buildMultipartUpload(fileName: string, buffer: Buffer): FormData {
   const blob = new Blob([new Uint8Array(buffer)], { type: XLSX_MIME_TYPE });
   formData.append("file", blob, fileName);
   return formData;
-}
-
-async function commitDuringImport(
-  harness: ApiTestHarness,
-  change: (tx: DatabaseTransaction) => Promise<void>,
-  submit: () => Promise<Response>,
-) {
-  const { pending } = await harness.db.transaction(async (tx) => {
-    // The importer initially reads the old committed state. Release the concurrent writer only after
-    // PostgreSQL confirms that the import is waiting for its row lock or unique constraint.
-    await change(tx);
-    const writer = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
-    const pending = submit();
-    await waitForCondition(async () => {
-      const blocked = await harness.pool.query(
-        "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))",
-        [writer.rows[0]!.pid],
-      );
-      return blocked.rows.length > 0;
-    }, 10_000);
-    return { pending };
-  });
-  return pending;
 }
 
 const IMPORT_HEADERS = [

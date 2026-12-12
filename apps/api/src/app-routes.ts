@@ -47,6 +47,7 @@ import { createStorageRoute, storageRouteContracts } from "./modules/storage/rou
 import { createUsersRoute, usersRouteContracts, userImportRoutes } from "./modules/users/route";
 
 interface MountOptions {
+  imports: readonly ImportRouteGroup[];
   healthDeps: HealthRouteDeps;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
@@ -59,10 +60,13 @@ interface RouteGroup {
   bind: (runtime: ApiRuntime, options: MountOptions) => ReturnType<typeof createOpenAPIApp>;
 }
 
-export const importRoutes = [userImportRoutes];
+export interface ImportRouteGroup extends RouteGroup {
+  readonly path: string;
+}
+
+export const importRoutes: readonly ImportRouteGroup[] = [userImportRoutes];
 
 const routeGroups = [
-  ...importRoutes,
   { contracts: healthRouteContracts, bind: (_, options) => createHealthRoute(options.healthDeps) },
   {
     contracts: authConfigRouteContracts,
@@ -101,13 +105,14 @@ export function mountOpenApiRoutes(
   runtime: ApiRuntime,
   options: MountOptions,
 ) {
-  for (const { bind } of routeGroups) app.route("/", bind(runtime, options));
+  for (const { bind } of [...options.imports, ...routeGroups])
+    app.route("/", bind(runtime, options));
 }
 
 export function createOpenApiDocument() {
   const app = createOpenAPIApp();
   // The CLI needs only schemas. Constructing routers here would also construct their services.
-  for (const { contracts } of routeGroups) {
+  for (const { contracts } of [...importRoutes, ...routeGroups]) {
     for (const contract of contracts) app.openAPIRegistry.registerPath(contract);
   }
   return app.getOpenAPI31Document(OPENAPI_DOCUMENT_CONFIG);

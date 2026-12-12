@@ -15,14 +15,15 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
+import type { ImportTarget } from "./matching";
 import { createImportService, type ImportDefinition } from "./service";
 
 const binary = z.string().openapi({ format: "binary" });
 const success = z.object(importSuccessSchema.shape).openapi("ImportSuccess");
 const failure = z.object(importValidationFailureSchema.shape).openapi("ImportValidationFailure");
 
-export function createImportRoutes<Key extends string, Input>(
-  definition: ImportDefinition<Key, Input>,
+export function createImportRoutes<Key extends string, Input, Target extends ImportTarget<Key>>(
+  definition: ImportDefinition<Key, Input, Target>,
 ) {
   const { path, tag, policies, permission } = definition;
   const conflictPolicy = z.enum(policies);

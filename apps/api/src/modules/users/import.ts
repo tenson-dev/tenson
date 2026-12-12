@@ -321,9 +321,9 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
     };
   },
 
-  async commit({ runtime, actor, policy }, users, result) {
+  async commit({ runtime, actor, policy }, { creates }, result) {
     const createUsers = createUserCreation(runtime.authzService, runtime.fieldCryptoKeyRing);
-    await createUsers(users, actor, {
+    await createUsers(creates, actor, {
       async onConflict() {
         throw DomainError.conflict("errors.importConflict");
       },
