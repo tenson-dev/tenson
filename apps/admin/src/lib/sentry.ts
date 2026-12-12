@@ -1,6 +1,11 @@
 import * as Sentry from "@sentry/react";
 import type { BrowserOptions, ErrorEvent } from "@sentry/react";
-import { createSentryClient, parseSampleRate, type SentryClientHandle } from "@workspace/shared";
+import {
+  createSentryClient,
+  parseSampleRate,
+  type SentryClient,
+  type SentryClientHandle,
+} from "@workspace/shared";
 
 export interface AdminSentryInitOptions {
   readonly dsn?: string;
@@ -22,24 +27,30 @@ export interface AdminSentryCaptureContext {
   readonly deduplicateObject?: boolean;
 }
 
-const adminSentryClient = createSentryClient<BrowserOptions, ErrorEvent>({
-  init: (options) => {
-    Sentry.init(options);
-  },
-  isEnabled: () => Sentry.isEnabled(),
-  withScope: (fn) => Sentry.withScope((scope) => fn(scope)),
-  captureException: (error) => Sentry.captureException(error),
-  flush: (timeoutMs) => Sentry.flush(timeoutMs),
-  close: (timeoutMs) => Sentry.close(timeoutMs),
-});
+let adminSentryClient: SentryClient<BrowserOptions> | undefined;
+
+function createAdminSentryClient() {
+  return createSentryClient<BrowserOptions, ErrorEvent>({
+    init: (options) => {
+      Sentry.init(options);
+    },
+    isEnabled: () => Sentry.isEnabled(),
+    withScope: (fn) => Sentry.withScope((scope) => fn(scope)),
+    captureException: (error) => Sentry.captureException(error),
+    flush: (timeoutMs) => Sentry.flush(timeoutMs),
+    close: (timeoutMs) => Sentry.close(timeoutMs),
+  });
+}
 
 export function initAdminSentry(options?: AdminSentryInitOptions): AdminSentryHandle {
+  adminSentryClient ??= createAdminSentryClient();
+  const client = adminSentryClient;
   // Repeated default startup calls (e.g. multiple router instantiations) remain idempotent.
-  if (options === undefined && adminSentryClient.isEnabled()) {
+  if (options === undefined && client.isEnabled()) {
     return {
       enabled: true,
-      flush: (timeoutMs) => adminSentryClient.flush(timeoutMs),
-      close: (timeoutMs) => adminSentryClient.close(timeoutMs),
+      flush: (timeoutMs) => client.flush(timeoutMs),
+      close: (timeoutMs) => client.close(timeoutMs),
     };
   }
 
@@ -52,7 +63,7 @@ export function initAdminSentry(options?: AdminSentryInitOptions): AdminSentryHa
       ? options.tracesSampleRate
       : parseSampleRate(env.VITE_SENTRY_TRACES_SAMPLE_RATE);
 
-  return adminSentryClient.init({
+  return client.init({
     dsn,
     environment,
     release,
@@ -63,14 +74,14 @@ export function initAdminSentry(options?: AdminSentryInitOptions): AdminSentryHa
 }
 
 export function isAdminSentryEnabled(): boolean {
-  return adminSentryClient.isEnabled();
+  return adminSentryClient?.isEnabled() ?? false;
 }
 
 export function captureAdminException(
   error: unknown,
   captureContext?: AdminSentryCaptureContext,
 ): string | undefined {
-  return adminSentryClient.captureException(error, {
+  return adminSentryClient?.captureException(error, {
     release: captureContext?.release,
     scope: captureContext?.scope,
     deduplicateObject: captureContext?.deduplicateObject,
@@ -83,9 +94,9 @@ export function captureAdminException(
 }
 
 export function flushAdminSentry(timeoutMs = 2_000): Promise<boolean> {
-  return adminSentryClient.flush(timeoutMs);
+  return adminSentryClient?.flush(timeoutMs) ?? Promise.resolve(true);
 }
 
 export function closeAdminSentry(timeoutMs = 2_000): Promise<boolean> {
-  return adminSentryClient.close(timeoutMs);
+  return adminSentryClient?.close(timeoutMs) ?? Promise.resolve(true);
 }

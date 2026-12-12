@@ -104,7 +104,13 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
 
     const desktopViewport = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole("banner").getByText(siteName, { exact: true })).toBeVisible();
+    const currentPage = page
+      .getByRole("banner")
+      .getByRole("navigation", { name: "面包屑导航" })
+      .getByRole("link", { name: "系统设置", exact: true });
+    await expect(currentPage).toBeVisible();
+    await expect(currentPage).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveTitle("系统设置 - " + siteName);
     await expect(page.locator("aside")).toBeHidden();
     await page.setViewportSize(desktopViewport);
 

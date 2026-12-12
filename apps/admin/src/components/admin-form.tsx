@@ -5,9 +5,10 @@ import {
   useSelector,
   type ValidationLogicFn,
 } from "@tanstack/react-form";
+import { lazyRouteComponent } from "@tanstack/react-router";
 import { formatFieldValidation } from "@workspace/shared";
 import { DeptTreeSelect, type DeptTreeSelectProps } from "@workspace/ui/blocks/dept-tree-select";
-import { PhoneInput, type PhoneInputProps } from "@workspace/ui/blocks/phone-input";
+import type { PhoneInputProps } from "@workspace/ui/blocks/phone-input";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   Field,
@@ -36,10 +37,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Switch } from "@workspace/ui/components/switch";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { cn } from "@workspace/ui/lib/utils";
-import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from "react";
+import { type ComponentProps, type ReactNode, Suspense, useEffect, useId, useRef } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
 import {
@@ -290,6 +292,16 @@ function Password({
   );
 }
 
+// 登录表单也会注册 Phone，区号和号码规则延迟到用户准备填写手机号时加载。
+const PhoneInput = lazyRouteComponent(
+  () => import("@workspace/ui/blocks/phone-input"),
+  "PhoneInput",
+);
+
+export function preloadPhoneInput() {
+  void PhoneInput.preload?.();
+}
+
 function Phone({
   defaultCountry = "CN",
   disabled,
@@ -302,18 +314,20 @@ function Phone({
   return (
     <Control {...presentation}>
       {(attrs) => (
-        <PhoneInput
-          {...attrs}
-          autoComplete="tel"
-          defaultCountry={defaultCountry}
-          disabled={disabled}
-          name={field.name}
-          onValueChange={(next) => field.handleChange(next ?? "")}
-          placeholder={placeholder}
-          required={presentation.required}
-          showFlags={showFlags}
-          value={field.state.value || null}
-        />
+        <Suspense fallback={<Skeleton className="h-9 w-full" />}>
+          <PhoneInput
+            {...attrs}
+            autoComplete="tel"
+            defaultCountry={defaultCountry}
+            disabled={disabled}
+            name={field.name}
+            onValueChange={(next) => field.handleChange(next ?? "")}
+            placeholder={placeholder}
+            required={presentation.required}
+            showFlags={showFlags}
+            value={field.state.value || null}
+          />
+        </Suspense>
       )}
     </Control>
   );

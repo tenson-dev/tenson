@@ -6,10 +6,12 @@ import {
   DataTableColumnHeader,
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
+import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { Button } from "@workspace/ui/components/button";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { preloadPhoneInput } from "../../../components/admin-form";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
@@ -76,73 +78,35 @@ export const Route = createFileRoute("/_dashboard/system/users")({
   component: UsersPage,
 });
 
-function UsersPage() {
-  const { publicSettings } = Route.useRouteContext();
+interface UserListProps {
+  controls: ReturnType<typeof usersTableSearch.createControls>;
+  deptTreeOptions: readonly DeptTreeNode[];
+  onEdit: (user: UserItem) => void;
+  onResetPassword: (user: UserItem) => void;
+  onRevealPhone: (user: UserItem) => void;
+  onConfirm: (action: UserConfirmAction) => void;
+}
+
+// 弹窗开关不应重绘所有行。列表自己订阅查询与权限，保存或权限变更后仍会刷新。
+const UserList = memo(function UserList({
+  controls,
+  deptTreeOptions,
+  onEdit,
+  onResetPassword,
+  onRevealPhone,
+  onConfirm,
+}: UserListProps) {
   const tSystem = useTranslations("system");
   const formatDateTime = useAdminDateTime();
-  const rawSearch = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
-  const router = useRouter();
-  const queryClient = useQueryClient();
   const authz = useAuthz();
   const canUpdateUser = useHasPermission(PERMISSIONS.SYSTEM_USER_UPDATE);
   const canResetPassword = useHasPermission(PERMISSIONS.SYSTEM_USER_RESET_PASSWORD);
   const canImpersonate = useHasPermission(PERMISSIONS.SYSTEM_USER_IMPERSONATE);
   const canDeleteUser = useHasPermission(PERMISSIONS.SYSTEM_USER_DELETE);
-  const { search, query, tableState, updateSearch } = usersTableSearch.createControls(
-    rawSearch,
-    (update) => {
-      void navigate({ search: update });
-    },
-  );
-
+  const { search, query, tableState, updateSearch } = controls;
   const usersQuery = $api.useQuery("get", "/api/users", {
     params: { query },
   });
-
-  const { departments, tree: deptTreeOptions } = useDepartmentTree();
-  const rolesQuery = $api.useQuery("get", "/api/roles", {
-    params: { query: { page: 1, pageSize: 100 } },
-  });
-
-  const roles = rolesQuery.data?.items ?? EMPTY_ROLES;
-  const assignableRoles = useMemo(
-    () => roles.filter((role) => authz?.isSuperAdmin || role.code !== SUPER_ADMIN_ROLE_CODE),
-    [roles, authz?.isSuperAdmin],
-  );
-
-  const [createOpen, setCreateOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const exportDownload = useBinaryDownload();
-  const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
-  const [editTarget, setEditTarget] = useState<UserItem | null>(null);
-  const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
-  const [revealPhoneTarget, setRevealPhoneTarget] = useState<UserItem | null>(null);
-  const userConfirm = useConfirmAction<UserConfirmAction>();
-
-  const openCreateModal = () => {
-    setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
-    setCreateOpen(true);
-  };
-
-  const handleExportUsers = async () => {
-    await exportDownload.download({
-      url: "/api/users/export",
-      query: {
-        keyword: query.keyword,
-        phone: query.phone,
-        deptId: query.deptId,
-        status: query.status,
-        startAt: query.startAt,
-        endAt: query.endAt,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-      },
-      fallbackFileName: tSystem("users.exportFileName"),
-      errorPrefix: tSystem("users.exportFailed"),
-      supportAsyncExport: true,
-    });
-  };
 
   const columns: DataTableColumnDefList<UserItem> = [
     {
@@ -186,7 +150,7 @@ function UsersPage() {
             <span className="font-mono text-xs">{masked}</span>
             <Can permission={PERMISSIONS.SYSTEM_USER_VIEW_PHONE}>
               <Button
-                onClick={() => setRevealPhoneTarget(row.original)}
+                onClick={() => onRevealPhone(row.original)}
                 size="xs"
                 type="button"
                 variant="ghost"
@@ -274,28 +238,26 @@ function UsersPage() {
             id: "edit",
             label: tSystem("common.edit"),
             hidden: !canUpdateUser,
-            onSelect: (targetRow) => setEditTarget(targetRow.original),
+            onSelect: (targetRow) => onEdit(targetRow.original),
           },
           {
             id: "toggle-status",
             label: user.banned ? tSystem("common.enableAction") : tSystem("common.disableAction"),
             hidden: !canUpdateUser || isSelf,
             destructive: !user.banned,
-            onSelect: (targetRow) =>
-              userConfirm.request({ kind: "status", user: targetRow.original }),
+            onSelect: (targetRow) => onConfirm({ kind: "status", user: targetRow.original }),
           },
           {
             id: "reset-password",
             label: tSystem("users.resetPassword"),
             hidden: !canResetPassword,
-            onSelect: (targetRow) => setResetTarget(targetRow.original),
+            onSelect: (targetRow) => onResetPassword(targetRow.original),
           },
           {
             id: "impersonate",
             label: tSystem("users.impersonate"),
             hidden: !canImpersonate || user.isSuperAdmin || user.banned || isSelf,
-            onSelect: (targetRow) =>
-              userConfirm.request({ kind: "impersonate", user: targetRow.original }),
+            onSelect: (targetRow) => onConfirm({ kind: "impersonate", user: targetRow.original }),
           },
           { type: "separator" },
           {
@@ -303,13 +265,112 @@ function UsersPage() {
             label: tSystem("common.delete"),
             hidden: !canDeleteUser || user.isSuperAdmin || isSelf,
             destructive: true,
-            onSelect: (targetRow) =>
-              userConfirm.request({ kind: "delete", user: targetRow.original }),
+            onSelect: (targetRow) => onConfirm({ kind: "delete", user: targetRow.original }),
           },
         ];
       },
     }),
   ];
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <DepartmentFilterSidebar
+        nodes={deptTreeOptions}
+        onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
+        value={search.deptId ?? null}
+      />
+
+      <ServerDataTable
+        columns={columns}
+        data={usersQuery.data?.items}
+        errorMessage={tSystem("users.loadFailed")}
+        filters={
+          <>
+            <DataTableDictionaryFilter
+              code={DICT_CODES.USER_STATUS}
+              columnId="status"
+              title={tSystem("common.status")}
+            />
+            <LogDateRangeFilter
+              startAt={search.startAt}
+              endAt={search.endAt}
+              onChange={(patch) => updateSearch({ ...patch, page: 1 })}
+            />
+          </>
+        }
+        getRowId={(row) => row.id}
+        isError={usersQuery.isError}
+        loading={usersQuery.isPending}
+        onRetry={() => void usersQuery.refetch()}
+        searchAriaLabel={tSystem("users.search")}
+        searchPlaceholder={tSystem("users.searchPlaceholder")}
+        tableState={tableState}
+        total={usersQuery.data?.total}
+      />
+    </div>
+  );
+});
+
+function UsersPage() {
+  const { publicSettings } = Route.useRouteContext();
+  const tSystem = useTranslations("system");
+  const rawSearch = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const authz = useAuthz();
+  const controls = useMemo(
+    () =>
+      usersTableSearch.createControls(rawSearch, (update) => {
+        void navigate({ search: update });
+      }),
+    [rawSearch, navigate],
+  );
+  const { search, query } = controls;
+
+  const { departments, tree: deptTreeOptions } = useDepartmentTree();
+  const rolesQuery = $api.useQuery("get", "/api/roles", {
+    params: { query: { page: 1, pageSize: 100 } },
+  });
+
+  const roles = rolesQuery.data?.items ?? EMPTY_ROLES;
+  const assignableRoles = useMemo(
+    () => roles.filter((role) => authz?.isSuperAdmin || role.code !== SUPER_ADMIN_ROLE_CODE),
+    [roles, authz?.isSuperAdmin],
+  );
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const exportDownload = useBinaryDownload();
+  const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
+  const [editTarget, setEditTarget] = useState<UserItem | null>(null);
+  const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
+  const [revealPhoneTarget, setRevealPhoneTarget] = useState<UserItem | null>(null);
+  const userConfirm = useConfirmAction<UserConfirmAction>();
+
+  const openCreateModal = () => {
+    setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
+    setCreateOpen(true);
+  };
+
+  const handleExportUsers = async () => {
+    await exportDownload.download({
+      url: "/api/users/export",
+      query: {
+        keyword: query.keyword,
+        phone: query.phone,
+        deptId: query.deptId,
+        status: query.status,
+        startAt: query.startAt,
+        endAt: query.endAt,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
+      },
+      fallbackFileName: tSystem("users.exportFileName"),
+      errorPrefix: tSystem("users.exportFailed"),
+      supportAsyncExport: true,
+    });
+  };
 
   return (
     <AdminPage
@@ -334,7 +395,13 @@ function UsersPage() {
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>
-            <Button onClick={openCreateModal} size="sm" type="button">
+            <Button
+              onClick={openCreateModal}
+              onFocus={preloadPhoneInput}
+              onPointerEnter={preloadPhoneInput}
+              size="sm"
+              type="button"
+            >
               {tSystem("users.create")}
             </Button>
           </Can>
@@ -343,41 +410,14 @@ function UsersPage() {
       description={tSystem("users.description")}
       title={tSystem("users.title")}
     >
-      <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <DepartmentFilterSidebar
-          nodes={deptTreeOptions}
-          onChange={(deptId) => updateSearch({ page: 1, deptId: deptId ?? undefined })}
-          value={search.deptId ?? null}
-        />
-
-        <ServerDataTable
-          columns={columns}
-          data={usersQuery.data?.items}
-          errorMessage={tSystem("users.loadFailed")}
-          filters={
-            <>
-              <DataTableDictionaryFilter
-                code={DICT_CODES.USER_STATUS}
-                columnId="status"
-                title={tSystem("common.status")}
-              />
-              <LogDateRangeFilter
-                startAt={search.startAt}
-                endAt={search.endAt}
-                onChange={(patch) => updateSearch({ ...patch, page: 1 })}
-              />
-            </>
-          }
-          getRowId={(row) => row.id}
-          isError={usersQuery.isError}
-          loading={usersQuery.isPending}
-          onRetry={() => void usersQuery.refetch()}
-          searchAriaLabel={tSystem("users.search")}
-          searchPlaceholder={tSystem("users.searchPlaceholder")}
-          tableState={tableState}
-          total={usersQuery.data?.total}
-        />
-      </div>
+      <UserList
+        controls={controls}
+        deptTreeOptions={deptTreeOptions}
+        onEdit={setEditTarget}
+        onResetPassword={setResetTarget}
+        onRevealPhone={setRevealPhoneTarget}
+        onConfirm={userConfirm.request}
+      />
 
       <CreateUserDialog
         assignableRoles={assignableRoles}

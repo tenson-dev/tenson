@@ -43,6 +43,7 @@ async function createUserViaUI(
   await dialog.locator("#user-create-name").fill(input.name);
   await dialog.locator("#user-create-email").fill(input.email);
   await dialog.locator("#user-create-password").fill(input.password);
+  await expect(dialog.getByRole("textbox", { name: "手机号（可选）", exact: true })).toBeEditable();
   await dialog.getByRole("button", { name: input.deptName, exact: true }).click();
   await dialog.locator("label", { hasText: input.roleName }).click();
 
@@ -95,8 +96,18 @@ test.describe.serial("Core E2E Regression Suite", () => {
     const sidebarNav = page.getByRole("navigation", { name: "后台导航" });
     await expect(sidebarNav.getByRole("link", { name: "部门管理" })).toBeVisible();
     await expect(sidebarNav.getByRole("link", { name: "角色管理" })).toBeVisible();
-    await expect(sidebarNav.getByRole("link", { name: "用户管理" })).toBeVisible();
+    const users = sidebarNav.getByRole("link", { name: "用户管理" });
+    await expect(users).toBeVisible();
     await expect(sidebarNav.getByRole("link", { name: "在线用户" })).toBeVisible();
+
+    await expect(users).toHaveAccessibleDescription("");
+    await page.getByRole("button", { name: "收起侧边栏" }).click();
+    await users.hover();
+    await expect(page.getByRole("tooltip", { name: "用户管理" })).toBeVisible();
+    await users.press("ControlOrMeta+b");
+    await expect(page.getByRole("button", { name: "收起侧边栏" })).toBeVisible();
+    await expect(users).toBeFocused();
+    await expect(users).toHaveAccessibleDescription("");
 
     await page.getByRole("button", { name: "用户菜单" }).click();
     const signOutResponse = page.waitForResponse(
@@ -496,6 +507,38 @@ test.describe.serial("Core E2E Regression Suite", () => {
       await adminContext.close();
     }
   });
+});
+
+test("通知公告草稿在重新打开列表后仍能预览保存的正文", async ({ page }) => {
+  const title = `E2E 公告 ${createRunNamespace().suffix}`;
+  const body = "草稿中的公告正文";
+  await loginViaUI(page, {
+    username: E2E_CONFIG.adminUsername,
+    password: E2E_CONFIG.adminPassword,
+  });
+  await page
+    .getByRole("navigation", { name: "后台导航" })
+    .getByRole("link", { name: "通知公告", exact: true })
+    .click();
+  await page.getByRole("button", { name: "新增公告", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "起草通知公告" });
+  await editor.locator("#notice-title").fill(title);
+  await editor.getByRole("textbox", { name: "公告正文富文本编辑器" }).fill(body);
+  const created = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === "/api/notices" && res.request().method() === "POST",
+  );
+  await editor.getByRole("button", { name: "保存为草稿" }).click();
+  const response = await created;
+  expect(response.ok()).toBe(true);
+  const { id } = (await response.json()) as { id: number };
+  try {
+    await expect(editor).toBeHidden();
+    await page.reload();
+    await page.getByRole("button", { name: title, exact: true }).click();
+    await expect(page.getByRole("dialog", { name: title }).getByText(body)).toBeVisible();
+  } finally {
+    await expect(await page.request.delete(`/api/notices/${id}`)).toBeOK();
+  }
 });
 
 test("缓存监控可切换权限快照与数据字典命名空间", async ({ page }) => {

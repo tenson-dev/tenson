@@ -14,7 +14,7 @@ function TooltipTrigger({
   return <TooltipPrimitive.TooltipTrigger {...props} />;
 }
 
-function TooltipContent({
+function TooltipContent<Payload = unknown>({
   className,
   side = "top",
   sideOffset = 4,
@@ -22,11 +22,9 @@ function TooltipContent({
   alignOffset = 0,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof TooltipPrimitive.TooltipContent>, "children"> & {
-  children?: React.ReactNode;
-}) {
+}: React.ComponentProps<typeof TooltipPrimitive.TooltipContent<Payload>>) {
   return (
-    <TooltipPrimitive.TooltipContent
+    <TooltipPrimitive.TooltipContent<Payload>
       side={side}
       sideOffset={sideOffset}
       align={align}
@@ -39,10 +37,15 @@ function TooltipContent({
       )}
       {...props}
     >
-      {children}
-      <TooltipPrimitive.TooltipArrow className="size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:translate-x-[-1.5px] data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:translate-x-[1.5px] data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
+      {(state) => (
+        <>
+          {typeof children === "function" ? children(state) : children}
+          <TooltipPrimitive.TooltipArrow className="size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:translate-x-[-1.5px] data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:translate-x-[1.5px] data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
+        </>
+      )}
     </TooltipPrimitive.TooltipContent>
   );
 }
 
+export { createTooltipController, type TooltipController } from "@ui-sdk/react/tooltip";
 export { Tooltip, TooltipContent, TooltipTrigger };

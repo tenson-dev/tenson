@@ -29,7 +29,13 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@workspace/ui/components/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
+import {
+  createTooltipController,
+  Tooltip,
+  TooltipContent,
+  type TooltipController,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile";
 import { cn } from "@workspace/ui/lib/utils";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
@@ -133,10 +139,12 @@ function DashboardLayoutWrapper() {
 function SidebarNav({
   items,
   collapsed = false,
+  tooltip,
   onNavigate,
 }: {
   items: readonly AdminMenuItem[];
   collapsed?: boolean;
+  tooltip?: TooltipController<string>;
   onNavigate?: () => void;
 }) {
   const t = useTranslations("shell");
@@ -174,44 +182,39 @@ function SidebarNav({
 
     if (!item.to) return null;
 
-    return (
-      <Tooltip disabled={!collapsed} key={item.id}>
-        <TooltipTrigger
-          render={
-            <Link
-              activeOptions={{ exact: item.to === "/" }}
-              activeProps={{
-                className:
-                  "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg bg-primary/10 px-3 text-sm font-medium text-primary transition-colors",
-              }}
-              inactiveProps={{
-                className:
-                  "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              }}
-              onClick={onNavigate}
-              to={item.to}
-            />
-          }
+    const link = (
+      <Link
+        key={item.id}
+        activeOptions={{ exact: item.to === "/" }}
+        activeProps={{
+          className:
+            "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg bg-primary/10 px-3 text-sm font-medium text-primary transition-colors",
+        }}
+        inactiveProps={{
+          className:
+            "flex h-9 w-full items-center gap-2.5 overflow-hidden rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        }}
+        onClick={onNavigate}
+        to={item.to}
+      >
+        {item.icon ? (
+          <HugeiconsIcon aria-hidden className="size-4 shrink-0" icon={item.icon} strokeWidth={2} />
+        ) : null}
+        <span
+          className={cn(
+            "min-w-0 truncate whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
+            collapsed ? "opacity-0" : "opacity-100",
+          )}
         >
-          {item.icon ? (
-            <HugeiconsIcon
-              aria-hidden
-              className="size-4 shrink-0"
-              icon={item.icon}
-              strokeWidth={2}
-            />
-          ) : null}
-          <span
-            className={cn(
-              "min-w-0 truncate whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
-              collapsed ? "opacity-0" : "opacity-100",
-            )}
-          >
-            {item.label}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="right">{item.label}</TooltipContent>
-      </Tooltip>
+          {item.label}
+        </span>
+      </Link>
+    );
+
+    return tooltip ? (
+      <TooltipTrigger controller={tooltip} key={item.id} payload={item.label} render={link} />
+    ) : (
+      link
     );
   };
 
@@ -301,6 +304,8 @@ function DashboardShell() {
     () => false,
   );
   const sidebarShortcutHint = useShortcutHint("mod+b");
+  // 导航共用一个常驻提示框。切换时卸载它会重建触发链接，导致快捷键操作丢失焦点。
+  const [sidebarTooltip] = useState(() => createTooltipController<string>());
 
   const toggleSidebar = useCallback(() => {
     writeSidebarCollapsed(!readSidebarCollapsed());
@@ -385,37 +390,45 @@ function DashboardShell() {
           data-collapsed={sidebarCollapsed ? "true" : "false"}
         >
           <div className="flex h-14 shrink-0 items-center overflow-hidden border-b px-4">
-            <Tooltip disabled={!sidebarCollapsed}>
-              <TooltipTrigger
-                render={
-                  <Link
-                    aria-label={publicSettings.siteName}
-                    className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg transition-opacity hover:opacity-90"
-                    to="/"
-                  />
-                }
+            <TooltipTrigger
+              controller={sidebarTooltip}
+              payload={publicSettings.siteName}
+              render={
+                <Link
+                  aria-label={publicSettings.siteName}
+                  className="flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg transition-opacity hover:opacity-90"
+                  to="/"
+                />
+              }
+            >
+              <span
+                aria-hidden
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
               >
-                <span
-                  aria-hidden
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
-                >
-                  {siteMonogram}
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
-                    sidebarCollapsed ? "opacity-0" : "opacity-100",
-                  )}
-                >
-                  {publicSettings.siteName}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="right">{publicSettings.siteName}</TooltipContent>
-            </Tooltip>
+                {siteMonogram}
+              </span>
+              <span
+                className={cn(
+                  "min-w-0 truncate text-sm font-semibold tracking-tight whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none",
+                  sidebarCollapsed ? "opacity-0" : "opacity-100",
+                )}
+              >
+                {publicSettings.siteName}
+              </span>
+            </TooltipTrigger>
           </div>
           <ScrollArea className="min-h-0 flex-1">
-            <SidebarNav collapsed={sidebarCollapsed} items={visibleMenus} />
+            <SidebarNav
+              collapsed={sidebarCollapsed}
+              items={visibleMenus}
+              tooltip={sidebarTooltip}
+            />
           </ScrollArea>
+          <Tooltip controller={sidebarTooltip} disabled={!sidebarCollapsed}>
+            <TooltipContent<string> side="right">
+              {({ payload }) => (sidebarCollapsed ? payload : null)}
+            </TooltipContent>
+          </Tooltip>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">

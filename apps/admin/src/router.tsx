@@ -46,7 +46,8 @@ function AdminDefaultErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export function getRouter() {
-  if (typeof window !== "undefined") {
+  // 在构建期判定是否启用上报，让未配置 DSN 的浏览器产物移除整个 SDK。
+  if (typeof window !== "undefined" && import.meta.env.VITE_SENTRY_DSN) {
     initAdminSentry();
   }
 

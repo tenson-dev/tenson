@@ -15,11 +15,15 @@ import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";
+import {
+  NoticePreviewDialog,
+  preloadNoticePreview,
+} from "../../../components/notice-preview-dialog";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   NoticeFormDialog,
   type NoticeItem,
-  NoticePreviewDialog,
+  preloadNoticeEditor,
 } from "../../../components/system/notice-modals";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
@@ -119,6 +123,8 @@ function NoticesPage() {
             setPreviewTarget(row.original);
             setPreviewOpen(true);
           }}
+          onFocus={preloadNoticePreview}
+          onPointerEnter={preloadNoticePreview}
           title={row.original.title}
           type="button"
         >
@@ -230,6 +236,8 @@ function NoticesPage() {
               setEditingNotice(null);
               setFormOpen(true);
             }}
+            onFocus={preloadNoticeEditor}
+            onPointerEnter={preloadNoticeEditor}
             size="sm"
             type="button"
           >

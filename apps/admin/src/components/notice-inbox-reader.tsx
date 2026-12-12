@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
 import { INVALIDATE_SCOPES } from "../lib/query-keys";
-import { NoticePreviewDialog } from "./system/notice-modals";
+import { NoticePreviewDialog } from "./notice-preview-dialog";
 
 /**
  * Shared action hook for marking a published Notice as read and refreshing all Notice queries.

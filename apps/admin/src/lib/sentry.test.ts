@@ -7,6 +7,7 @@ import { reportRouterError } from "../router";
 import {
   captureAdminException,
   closeAdminSentry,
+  flushAdminSentry,
   initAdminSentry,
   isAdminSentryEnabled,
 } from "./sentry";
@@ -41,6 +42,13 @@ function createInMemoryAdminSentryTransport() {
 describe("Spec 09-02 — Admin Sentry adapter & router error capture", () => {
   afterEach(async () => {
     await closeAdminSentry();
+  });
+
+  it("allows router errors and shutdown before initialization", async () => {
+    expect(isAdminSentryEnabled()).toBe(false);
+    expect(reportRouterError(new Error("ignored"), "router:onCatch")).toBeUndefined();
+    expect(await flushAdminSentry()).toBe(true);
+    expect(await closeAdminSentry()).toBe(true);
   });
 
   it("silently no-ops when VITE_SENTRY_DSN is unset", async () => {

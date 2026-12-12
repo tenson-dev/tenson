@@ -31,6 +31,8 @@ if (sentryAuthToken && sentryOrg && sentryProject) {
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  // 两个包的入口会逐个导入全部图标和日期函数。构建期裁剪，避免 SSR 首次请求遍历数千个模块。
+  ssr: { noExternal: ["@hugeicons/core-free-icons", "date-fns"] },
   environments: { ssr: { build: { target: "node24" } } },
   build: {
     sourcemap: "hidden",

@@ -1,9 +1,10 @@
-import {
-  type ColumnFiltersState,
-  functionalUpdate,
-  type OnChangeFn,
-  type PaginationState,
-  type SortingState,
+// 每条路由初始化时都会注册 URL 校验器，不能让它提前加载表格视图。
+import { functionalUpdate } from "@tanstack/react-router";
+import type {
+  ColumnFiltersState,
+  OnChangeFn,
+  PaginationState,
+  SortingState,
 } from "@workspace/ui/blocks/data-table";
 import { isValid, parseISO } from "date-fns";
 

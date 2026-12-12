@@ -17,6 +17,7 @@ import { $api } from "../../lib/api";
 import { useAdminDateTime } from "../../lib/date";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
+import { preloadNoticePreview } from "../notice-preview-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 
 const INBOX_PAGE_SIZE = 6;
@@ -123,6 +124,8 @@ export function NoticeInboxCard() {
                     setActiveNoticeId(item.id);
                     setPreviewOpen(true);
                   }}
+                  onFocus={preloadNoticePreview}
+                  onPointerEnter={preloadNoticePreview}
                   type="button"
                 >
                   <div className="flex flex-wrap items-center gap-2">

@@ -17,6 +17,7 @@ import { $api } from "../lib/api";
 import { useAdminDateTime } from "../lib/date";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog } from "./notice-inbox-reader";
+import { preloadNoticePreview } from "./notice-preview-dialog";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export function HeaderNoticeBell() {
@@ -103,6 +104,8 @@ export function HeaderNoticeBell() {
                     setActiveNoticeId(item.id);
                     setPreviewOpen(true);
                   }}
+                  onFocus={preloadNoticePreview}
+                  onPointerEnter={preloadNoticePreview}
                   type="button"
                 >
                   <div className="flex items-start justify-between gap-2">

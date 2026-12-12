@@ -18,10 +18,38 @@ import {
 } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { Toaster } from "@workspace/ui/components/toast";
+import {
+  createTooltipController,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/tooltip";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 describe("@workspace/ui primitive defaults and accessibility contracts", () => {
+  it("keeps shared tooltip triggers independently named before the first open", () => {
+    const controller = createTooltipController<string>();
+    const html = renderToStaticMarkup(
+      <>
+        <TooltipTrigger controller={controller} payload="复制">
+          复制
+        </TooltipTrigger>
+        <TooltipTrigger controller={controller} payload="粘贴">
+          粘贴
+        </TooltipTrigger>
+        <Tooltip controller={controller}>
+          <TooltipContent<string>>{({ payload }) => payload ?? "操作提示"}</TooltipContent>
+        </Tooltip>
+      </>,
+    );
+
+    expect(html).toContain(">复制</button>");
+    expect(html).toContain(">粘贴</button>");
+    expect(html).not.toContain("aria-describedby");
+    expect(html).toContain("操作提示");
+  });
+
   it("renders required indicator on FieldLabel and FieldTitle when required is set", () => {
     const requiredLabel = renderToStaticMarkup(
       <FieldLabel htmlFor="demo" required>
