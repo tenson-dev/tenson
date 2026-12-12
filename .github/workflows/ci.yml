@@ -56,7 +56,7 @@ jobs:
 
       # Generating modules temporarily rewrites routes and the OpenAPI client.
       - name: 7. Verify Plop code generator end-to-end compile & lint
-        run: pnpm test:scaffold-e2e
+        run: pnpm test:scaffold-e2e --reporter=verbose
 
   unit-and-integration-tests:
     name: Workspace Build, Unit & Testcontainers Integration Tests

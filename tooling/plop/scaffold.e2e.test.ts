@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "no
 import { resolve } from "node:path";
 
 import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
-import { describe, expect, it } from "vitest";
+import { aroundAll, describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 const BIN_PATH = resolve(import.meta.dirname, "bin.mjs");
@@ -47,8 +47,10 @@ function removeDirIfEmpty(absDir: string) {
   }
 }
 
-describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + oxlint + tsc)", () => {
-  it("generates Data-Scope and existing-table modules and passes tsr, openapi:sync, oxlint, and tsc", () => {
+describe("Plop full-repo scaffold E2E", () => {
+  // Both modules rewrite shared files. Reuse one checkout for independently timed
+  // checks and restore it even if generation fails before the first test.
+  aroundAll(async (runSuite) => {
     const snapshots = new Map<string, string | null>();
     for (const relPath of WIRED_FILES) {
       const absPath = resolve(REPO_ROOT, relPath);
@@ -75,7 +77,6 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
     }
 
     try {
-      // 1. New Data-Scope module in new group ("biz") + idempotent re-run
       const orderArgs = [
         BIN_PATH,
         "--name",
@@ -103,33 +104,10 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
         "--runRouteGen",
         "false",
       ];
+      // A repeated invocation must not duplicate permissions or translations.
       runCmd("node", orderArgs);
       runCmd("node", orderArgs);
 
-      const permAfterRepeat = readFileSync(
-        resolve(REPO_ROOT, "packages/shared/src/permissions.ts"),
-        "utf8",
-      );
-      expect(permAfterRepeat.match(/BIZ_SCAFFOLD_ORDER_LIST:/g)?.length).toBe(1);
-      for (const locale of ["en-US", "ja-JP"]) {
-        const catalog = readFileSync(
-          resolve(REPO_ROOT, `packages/shared/src/i18n/messages/${locale}.ts`),
-          "utf8",
-        );
-        for (const action of ["LIST", "CREATE", "UPDATE", "DELETE"]) {
-          expect(catalog.split(`[PERMISSIONS.BIZ_SCAFFOLD_ORDER_${action}]`)).toHaveLength(2);
-        }
-        expect(catalog.split('"biz:scaffold-order:"')).toHaveLength(2);
-      }
-      for (const locale of SUPPORTED_LOCALES) {
-        const catalog = readFileSync(
-          resolve(REPO_ROOT, `apps/admin/src/i18n/messages/${locale}/index.ts`),
-          "utf8",
-        );
-        expect(catalog.split('from "./scaffold-orders"')).toHaveLength(2);
-      }
-
-      // 2. Existing-table derivation from packages/db/src/schema/files.ts (auto-detects Data Scope)
       runCmd("node", [
         BIN_PATH,
         "--name",
@@ -152,21 +130,9 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
         "false",
       ]);
 
-      const derivedService = readFileSync(
-        resolve(REPO_ROOT, "apps/api/src/modules/scaffold-files/service.ts"),
-        "utf8",
-      );
-      expect(derivedService).toContain("schema.sysFiles");
-      expect(derivedService).toContain("buildDataScopeFilter");
-
-      // 3. Route tree generation + OpenAPI sync + type-aware lint + full workspace typecheck + RBAC/boundary tests
       runCmd("pnpm", ["--filter", "admin", "generate-routes"]);
       runCmd("pnpm", ["openapi:sync"]);
-      runCmd("pnpm", ["i18n:check"]);
-      runCmd("pnpm", ["lint"]);
-      runCmd("pnpm", ["typecheck"]);
-      runCmd("pnpm", ["--filter", "@workspace/shared", "test"]);
-      runCmd("pnpm", ["--filter", "admin", "test"]);
+      await runSuite();
     } finally {
       for (const relPath of createdPaths) {
         const absPath = resolve(REPO_ROOT, relPath);
@@ -189,5 +155,59 @@ describe("Plop full-repo scaffold E2E (Data Scope + existing table + OpenAPI + o
         }
       }
     }
+  });
+
+  it("registers permissions and translations only once when regenerating a module", () => {
+    const permAfterRepeat = readFileSync(
+      resolve(REPO_ROOT, "packages/shared/src/permissions.ts"),
+      "utf8",
+    );
+    expect(permAfterRepeat.match(/BIZ_SCAFFOLD_ORDER_LIST:/g)?.length).toBe(1);
+    for (const locale of ["en-US", "ja-JP"]) {
+      const catalog = readFileSync(
+        resolve(REPO_ROOT, `packages/shared/src/i18n/messages/${locale}.ts`),
+        "utf8",
+      );
+      for (const action of ["LIST", "CREATE", "UPDATE", "DELETE"]) {
+        expect(catalog.split(`[PERMISSIONS.BIZ_SCAFFOLD_ORDER_${action}]`)).toHaveLength(2);
+      }
+      expect(catalog.split('"biz:scaffold-order:"')).toHaveLength(2);
+    }
+    for (const locale of SUPPORTED_LOCALES) {
+      const catalog = readFileSync(
+        resolve(REPO_ROOT, `apps/admin/src/i18n/messages/${locale}/index.ts`),
+        "utf8",
+      );
+      expect(catalog.split('from "./scaffold-orders"')).toHaveLength(2);
+    }
+  });
+
+  it("derives Data Scope from the existing sysFiles table", () => {
+    const derivedService = readFileSync(
+      resolve(REPO_ROOT, "apps/api/src/modules/scaffold-files/service.ts"),
+      "utf8",
+    );
+    expect(derivedService).toContain("schema.sysFiles");
+    expect(derivedService).toContain("buildDataScopeFilter");
+  });
+
+  it("keeps all Locale catalogs consistent", () => {
+    runCmd("pnpm", ["i18n:check"]);
+  });
+
+  it("passes type-aware lint with both generated modules", () => {
+    runCmd("pnpm", ["lint"]);
+  });
+
+  it("typechecks the full workspace with the generated routes and OpenAPI client", () => {
+    runCmd("pnpm", ["typecheck"]);
+  });
+
+  it("passes the shared package tests with the generated permissions", () => {
+    runCmd("pnpm", ["--filter", "@workspace/shared", "test"]);
+  });
+
+  it("passes the Admin tests with both generated modules", () => {
+    runCmd("pnpm", ["--filter", "admin", "test"]);
   });
 });
