@@ -1,5 +1,6 @@
 ## 全局不变量
 
+- **Git 分支命名**：无论使用何种工具、处于哪个开发环境、工作树或分支，创建或重命名分支时一律禁止使用任何 Agent 的名称或标识作为前缀。工具自动添加的此类前缀也必须移除。任务分支按工作类型命名，格式为 `<类型>/<简短描述>`，例如 `refactor/remove-redundant-guards`。
 - **领域词汇**：所有命名、注释、接口与测试术语严格遵循 `GLOSSARY.md`（使用 **User**、**Session**、**Department**、**Data Scope**、**Authorization Snapshot** 等规范词，避免同义词漂移）。
 - **标准库与既有生态优先**：新增工具函数或通用能力前，优先使用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）及 `pnpm-workspace.yaml` 已选型生态依赖，避免同类库并存或手写协议/安全解析器。
 - **依赖版本**：跨包共享依赖统一写入 `pnpm-workspace.yaml` 的 `catalog:` 并在各包引用 `catalog:`，禁止写入 `"latest"`；构建、样式与测试期工具仅归入 `devDependencies`。
