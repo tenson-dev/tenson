@@ -3,7 +3,7 @@
 ## 客户端与服务端硬边界
 
 - **唯一数据入口**：认证与业务请求均使用 `@workspace/api-client` 的静态客户端。登录和登出调用 Hono OpenAPI 路由，`adminAuth.getBootstrap()`（`src/lib/auth-bootstrap.ts`）读取当前 **Session** 与 **Authorization Snapshot**。认证引导在静态客户端上校验响应，只在 SSR 分支读取请求头，并将 API 返回的续期 Cookie 追加到页面响应。受保护路由区分未认证响应与服务异常。
-- **前端依赖边界**：认证、凭证派生与 **Session** 持久化由 `apps/api` 负责。后台禁止导入 `@workspace/db`、`drizzle-orm`、`pg`、`ioredis` 或指向 `apps/api` / `packages/db` 的相对路径。由 `src/lib/architecture-boundary.test.ts` 守卫。
+- **前端依赖边界**：认证、凭证派生与 **Session** 持久化由 `apps/api` 负责。后台禁止导入 `@workspace/db`、`drizzle-orm`、`pg`、`ioredis` 或指向 `apps/api` / `packages/db` 的相对路径。`tests/architecture/source.test.ts` 检查源码与服务器入口，仓库根目录的 `tests/architecture/dependencies.test.ts` 检查依赖声明。
 
 ## UI 与文案规范
 
@@ -34,9 +34,11 @@
 - 在 `tests/components` 按业务主题验证表单绑定、`ServerDataTable`、`DictTag` 和 `LogDateRangeFilter` 等消费端行为。一个模块同时覆盖交互与 SSR 时，在该模块目录内分文件验证。通用控件、跨控件 **Locale** 与无障碍行为由 `packages/ui` 验证。
 - `tests/lib` 验证请求、状态、**Permission** 守卫与按 **User** 持久化表格视图等规则，`tests/i18n` 验证词条和地区偏好。真实浏览器刷新与重新登录后的视图恢复由 Playwright 验证。
 - 测试通过 `@/` 引用 `src` 的业务模块，多个场景复用的准备逻辑归入 `tests/support`。Vitest 默认使用 Node，依赖 DOM 的交互测试在文件顶部标明 `// @vitest-environment happy-dom`。
+- `tests/server` 使用临时静态资源验证请求、缓存和关闭流程。`tests/build` 读取当前构建的 `dist/client` 并通过 `server.mjs` 启动 `dist/server/server.js`。缺少客户端脚本或 SSR 入口时，构建检查失败。
 
 ## 完成标准
 
 - `rg -n "<(input|select|textarea|table)\b" apps/admin/src` 在生产 JSX 中零命中。
 - `./node_modules/.bin/oxlint --type-aware apps/admin/src apps/admin/tests` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/admin/tsconfig.json --noEmit` 通过。
-- `./node_modules/.bin/vitest run --root apps/admin` 全部通过（含 `architecture-boundary.test.ts`）。
+- `pnpm --filter admin test` 运行普通组，包含后台源码、术语与服务器检查，无需构建。修改依赖或跨包边界时，从仓库根目录执行 `pnpm exec vitest run tests/architecture`。
+- 验证生产包时，先执行 `pnpm build --filter=admin`，再执行 `pnpm --filter admin test:build`。
