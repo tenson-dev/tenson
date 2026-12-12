@@ -13,7 +13,9 @@ AWS SDK v3 で非公開バケットに接続します。ローカルでは Compo
 2. ブラウザーが直接送信します。サーバー側は `createManagedFileFromStream` を使い、`HeadObject` やメタデータ保存に失敗したら孤立オブジェクトを削除します。
 3. `POST /api/files/{id}/confirm` は存在とサイズを確認して `ready` に変更し、監査ログを残します。添付ファイルの一時保存期間はアップロード申請から 24 時間です。確認や再確認で期限は延長されず、期限を過ぎると確認できません。
 
-`GET /api/files/{id}/download-url` には `system:file:download` が必要です。関連付け済みの添付ファイルには閲覧可能な関連伝票が必要です。一時保存した添付ファイルはアップロードした本人だけが取得できます。未確認、期限切れ、削除済みの場合は URL を発行しません。既存の無期限の添付ファイルとアバターには従来のデータ範囲が適用されます。出力ファイルとインポートレポートは作成者だけが取得できます。署名付き GET URL では `content-disposition` と RFC 5987 のファイル名を使います。
+`GET /api/files/{id}/download-url` には `system:file:download` が必要です。関連付け済みの添付ファイルには閲覧可能な関連伝票が必要です。一時保存した添付ファイルはアップロードした本人だけが取得できます。未確認、期限切れ、削除済みの場合は URL を発行しません。既存の無期限の添付ファイルとアバターには従来のデータ範囲が適用されます。署名付き GET URL では `content-disposition` と RFC 5987 のファイル名を使います。
+
+共通ファイル API ではエクスポートファイル（`export_artifact`）とインポートエラーレポート（`import_error_report`）の URL を発行しません。実行した本人だけが、対象モジュールのエクスポートまたはインポート権限で専用 API からダウンロードできます。ファイル管理権限は不要です。
 
 ## 添付ファイルのサンプルを試す
 
@@ -166,6 +168,8 @@ pnpm --filter api test:integration tests/integration/attachments.test.ts tests/i
 `pnpm --filter api worker` に S3 と鍵を設定します。`export-jobs` は `/api/monitor/queues` で確認できます。ワーカーは再起動後に未投入分を再確認し、固定 ID を使い、再試行後も未完了なら `failed` にします。実行前に PostgreSQL からユーザーと認可スナップショットを再取得し、削除、無効化、`system:user:export` の取り消し時は処理を中止します。
 
 アップロード後、ファイル公開とジョブ完了を一括コミットし、SSE で `export.completed` を送信します。履歴は本人分だけを表示し、`GET /api/exports/{id}/download-url` で有効期限付きのダウンロード先を取得します。
+
+完了通知の `GET /api/exports/{id}/download` は `Cache-Control: no-store` を付けて HTTP 302 でリダイレクトします。どちらの API も本人の完了済みジョブと準備済みのエクスポートファイルを対象とし、両方の有効期限と現在のエクスポート権限を毎回確認します。データ範囲が狭くなっても元のファイルを取得できます。権限を取り消すと新しい URL の発行が止まります。発行済みの URL は期限まで使える場合があります。代理ログイン中は対象ユーザーがジョブとファイルを所有し、書式には操作者の言語とタイムゾーンを使います。
 
 ## 一括インポート
 

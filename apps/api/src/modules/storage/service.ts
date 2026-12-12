@@ -87,7 +87,7 @@ function toFileAuditSnapshot(row: schema.FileRow) {
   };
 }
 
-function isOwnerOnlyBizType(bizType: FileBizType): boolean {
+function isManagedBizType(bizType: FileBizType): boolean {
   return (
     bizType === FILE_BIZ_TYPES.EXPORT_ARTIFACT || bizType === FILE_BIZ_TYPES.IMPORT_ERROR_REPORT
   );
@@ -208,7 +208,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .where(eq(schema.sysFiles.id, fileId))
         .limit(1);
 
-      if (!existing || isOwnerOnlyBizType(existing.bizType)) {
+      if (!existing || isManagedBizType(existing.bizType)) {
         throw DomainError.notFound("errors.fileRecordNotFound");
       }
 
@@ -315,10 +315,13 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         .from(sysFiles)
         .where(eq(sysFiles.id, fileId));
       const row = result?.file;
+      // Only a business route can authorize a managed file and specify its expected purpose.
+      const { expectedBizType } = downloadOptions;
       if (
         !row ||
-        (downloadOptions.expectedBizType !== undefined &&
-          row.bizType !== downloadOptions.expectedBizType) ||
+        (expectedBizType === undefined
+          ? isManagedBizType(row.bizType)
+          : row.bizType !== expectedBizType) ||
         (target && !result.readable)
       ) {
         throw DomainError.notFound(
@@ -332,7 +335,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         if (row.createdBy !== actor.userId) {
           throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
         }
-      } else if (isOwnerOnlyBizType(row.bizType)) {
+      } else if (isManagedBizType(row.bizType)) {
         if (row.createdBy !== actor.userId) {
           throw DomainError.forbidden("errors.downloadOwnerOnly");
         }
@@ -356,7 +359,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       }
 
       if (
-        row.status === FILE_STATUSES.CLEANED ||
+        row.status !== FILE_STATUSES.READY ||
         (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
       ) {
         throw DomainError.notFound("errors.fileExpired");

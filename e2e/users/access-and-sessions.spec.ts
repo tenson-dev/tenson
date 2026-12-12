@@ -11,6 +11,7 @@ import {
   loginViaUI,
   openLoginPage,
 } from "../helpers/fixtures";
+import { readExportWorkbook } from "../helpers/workbook";
 
 async function toggleRolePermissionCheckbox(
   dialog: Locator,
@@ -407,11 +408,15 @@ test.describe.serial("Core E2E Regression Suite", () => {
       expect(asyncPayload.mode).toBe("async");
       expect(asyncPayload.job.id).toBeGreaterThan(0);
 
+      const notifications = page.getByRole("region", { name: "通知" });
       await expect(
-        page
-          .getByRole("region", { name: "通知" })
-          .getByText(`导出任务「${asyncPayload.job.fileName}」已完成`),
+        notifications.getByText(`导出任务「${asyncPayload.job.fileName}」已完成`),
       ).toBeVisible({ timeout: 20_000 });
+      const [fromNotification] = await Promise.all([
+        page.waitForEvent("download"),
+        notifications.getByRole("button", { name: "下载", exact: true }).click(),
+      ]);
+      expect(fromNotification.suggestedFilename()).toBe(asyncPayload.job.fileName);
 
       await page.getByRole("button", { name: /我的导出记录/ }).click();
       const exportSheet = page.getByRole("dialog", { name: "我的导出记录" });
@@ -420,25 +425,36 @@ test.describe.serial("Core E2E Regression Suite", () => {
       const jobCard = exportSheet.getByTestId(`export-job-${asyncPayload.job.id}`);
       await expect(jobCard).toContainText("已完成");
 
-      adminContext.on("page", (popup) => {
-        void popup.close().catch(() => undefined);
-      });
-
-      const downloadUrlPromise = page.waitForResponse(
-        (res) =>
-          res.url().includes(`/api/exports/${asyncPayload.job.id}/download-url`) &&
-          res.request().method() === "GET",
-      );
-      await jobCard.getByRole("button", { name: "受控下载" }).click();
-      const downloadUrlRes = await downloadUrlPromise;
+      const [fromCenter, downloadUrlRes] = await Promise.all([
+        page.waitForEvent("download"),
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith(`/api/exports/${asyncPayload.job.id}/download-url`) &&
+            res.request().method() === "GET",
+        ),
+        jobCard.getByRole("button", { name: "受控下载" }).click(),
+      ]);
       expect(downloadUrlRes.status()).toBe(200);
-      const { downloadUrl } = (await downloadUrlRes.json()) as { downloadUrl: string };
-      expect(downloadUrl).toMatch(/^https?:\/\//);
-
-      const artifactRes = await page.request.get(downloadUrl);
-      expect(artifactRes.status()).toBe(200);
-      const artifactBuffer = await artifactRes.body();
-      expect(isValidXlsxBuffer(artifactBuffer)).toBe(true);
+      expect(fromCenter.suggestedFilename()).toBe(asyncPayload.job.fileName);
+      const workbook = await readExportWorkbook(fromCenter);
+      expect(workbook.sheetName).toBe("用户列表");
+      expect(workbook.headers).toEqual([
+        "用户名",
+        "姓名",
+        "邮箱",
+        "手机号",
+        "所属部门",
+        "角色",
+        "状态",
+        "创建时间",
+      ]);
+      expect(workbook.rows.map((row) => row.slice(0, 3))).toEqual(
+        expect.arrayContaining([
+          [ns.userAUsername, ns.userAName, ns.userAEmail],
+          [ns.userBUsername, ns.userBName, ns.userBEmail],
+        ]),
+      );
+      expect(await readExportWorkbook(fromNotification)).toEqual(workbook);
     } finally {
       await adminContext.close();
     }

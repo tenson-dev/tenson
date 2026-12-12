@@ -8,6 +8,7 @@ import {
   type ExportBizType,
   type ExportJobStatus,
   FILE_BIZ_TYPES,
+  hasPermissions,
 } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -219,6 +220,16 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.forbidden("errors.exportJobOwnerOnly");
       }
 
+      // The workbook keeps the Data Scope used to generate it. Each new link requires
+      // the current Permission of its business module, even for a historical Export Job.
+      const definition = registry.get(row.bizType);
+      if (
+        !definition ||
+        !hasPermissions(actor.permissions, actor.isSuperAdmin, definition.permission)
+      ) {
+        throw DomainError.forbidden("errors.forbidden");
+      }
+
       if (
         row.status === EXPORT_JOB_STATUSES.PENDING ||
         row.status === EXPORT_JOB_STATUSES.PROCESSING
@@ -231,7 +242,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       }
 
       if (
-        row.status === EXPORT_JOB_STATUSES.EXPIRED ||
+        row.status !== EXPORT_JOB_STATUSES.COMPLETED ||
         (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
       ) {
         throw DomainError.notFound("errors.exportFileExpired");

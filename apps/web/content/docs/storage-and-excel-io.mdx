@@ -21,7 +21,7 @@ status: new
   - 暂存的普通附件（`general_attachment`）仅供持有 `system:file:download` 的上传者下载。未确认、已到期和已清理的文件无法获取下载地址。
   - 已关联的普通附件需要 `system:file:download`，并且当前 **User** 能读取至少一条关联记录。
   - 历史永久附件和头像（`user_avatar`）沿用原有的五级 **Data Scope**。
-  - 导出产物（`export_artifact`）与导入错误报告（`import_error_report`）强制仅允许发起人本人（`created_by === actor.userId`）下载，校验通过后经标准 `content-disposition` 构造带 RFC 5987 文件名头的短期预签名 `GET` URL。
+  - 通用文件接口不为导出文件（`export_artifact`）和导入错误报告（`import_error_report`）签发链接。这两类文件只能由发起人凭对应模块的导出或导入权限从业务入口下载，无需文件管理权限。
 
 ## 运行业务附件示例
 
@@ -179,6 +179,7 @@ pnpm --filter api test:integration tests/integration/attachments.test.ts tests/i
 - **持久投递及重试**。**Export Job** 保存发起请求的 **Locale** 与 **Time Zone**。Worker 重启后可重新检查待投递任务，生成工作簿时按已保存的偏好格式化。BullMQ 重试耗尽后，Worker 将未结算的任务收敛为 `failed`，任务从活跃计数移除。
 - **执行前最新 Authorization Snapshot 二次校验**：BullMQ Worker 消费任务前强制从 PostgreSQL 重新查询发起人用户状态与最新 **Authorization Snapshot**。若任务排队期间发起人被停用/删除，或 `system:user:export` **Permission** 已被回收，Worker 立即将任务标记为 `failed` 并中止导出，彻底杜绝权限回收后的数据越权泄漏。
 - **文件发布与完成推送**。导出产物先登记为待发布文件，再流式上传至私有桶。文件发布与 **Export Job** 完成在同一个 PostgreSQL 事务内提交，随后通过 SSE 推送 `export.completed`。过期时间由 **System Setting** `sys.export.retentionDays` 决定。「我的导出记录」按发起 **User** 隔离，抽屉通过 `GET /api/exports/{id}/download-url` 获取已完成文件的短期下载地址。
+- **历史文件下载**。完成通知通过 `GET /api/exports/{id}/download` 返回 302 跳转，并设置 `Cache-Control: no-store`。两处入口都要求任务和文件归本人、任务已完成、导出文件已就绪且两者均未过期。每次申请都复核当前模块的导出权限。仅缩小 **Data Scope** 仍可下载原文件。撤权后停止签发，已签发的短期链接可能在到期前仍然有效。模拟登录期间，任务和文件归目标用户，格式沿用操作者的语言和时区。
 
 ## 流式 Excel 批量导入（Zip Bomb 防护与原子校验）
 
