@@ -17,7 +17,7 @@ import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useDict } from "../../lib/dict";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { noticeWriteParams, useNoticeWriteOptions } from "../../lib/notice-write";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { DictSelect } from "../dict-tag";
 
@@ -81,6 +81,7 @@ function NoticeFormDialogBody({
   initialType,
 }: NoticeFormDialogProps & { initialType: NoticeType }) {
   const tSystem = useTranslations("system");
+  const writeOptions = useNoticeWriteOptions();
   const action = useDialogFormAction(() => onOpenChange(false));
 
   const form = useAdminForm({
@@ -98,13 +99,13 @@ function NoticeFormDialogBody({
         await action.run(
           (api) =>
             api.PATCH("/api/notices/{id}", {
-              params: { path: { id: editing.id } },
+              params: noticeWriteParams(editing),
               body,
             }),
           {
             fallbackError: tSystem("notices.updateFailed"),
             successMessage: tSystem("notices.updated"),
-            invalidateKeys: INVALIDATE_SCOPES.notices,
+            ...writeOptions,
           },
         );
         return;
@@ -118,7 +119,7 @@ function NoticeFormDialogBody({
         {
           fallbackError: tSystem("notices.draftFailed"),
           successMessage: tSystem("notices.draftCreated"),
-          invalidateKeys: INVALIDATE_SCOPES.notices,
+          ...writeOptions,
         },
       );
     },
@@ -173,12 +174,7 @@ function NoticeFormDialogBody({
 
         <form.AppField name="content">
           {(field) => (
-            <field.Control
-              group
-              required
-              label={tSystem("notices.content")}
-              labelClassName="text-xs"
-            >
+            <field.Control group label={tSystem("notices.content")} labelClassName="text-xs">
               {() => (
                 <Suspense fallback={<Skeleton className="h-64 w-full" />}>
                   <RichTextEditor

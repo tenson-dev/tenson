@@ -106,8 +106,11 @@ export default {
   noticeNotFound: "Notice not found.",
   noticePublicationChanged:
     "This notice was republished. Review the latest content before marking it as read.",
-  noticeUnpublished: "The notice does not exist or has not been published.",
-  publishedNoticeContentRequired: "A published notice must have content.",
+  noticeUnpublished: "The notice does not exist, is a draft or has been withdrawn.",
+  noticeChanged: "This notice has changed. Review the latest version before trying again.",
+  publishedNoticeReadOnly: "Withdraw this notice before editing or deleting it.",
+  noticeAlreadyPublished: "This notice has already been published.",
+  noticeNotPublished: "Only published notices can be withdrawn.",
   publishNoticeContentRequired: "Add content before publishing the notice.",
   parentDepartmentNotFound: "The parent department was not found.",
   parentOutsideDataScope: "The target parent is outside the department subtree you can manage.",

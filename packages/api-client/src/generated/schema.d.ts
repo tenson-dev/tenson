@@ -2700,7 +2700,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a published Notice detail (drafts return 404) */
+        /** Read a published Notice detail (draft and revoked Notices return 404) */
         get: {
             parameters: {
                 query?: never;
@@ -2852,7 +2852,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all Notices (draft and published) for administration */
+        /** List all Notices (draft, published and revoked) for administration */
         get: {
             parameters: {
                 query?: {
@@ -2860,7 +2860,7 @@ export interface paths {
                     pageSize?: number;
                     keyword?: string;
                     noticeType?: "notice" | "announcement";
-                    status?: "draft" | "published";
+                    status?: "draft" | "published" | "revoked";
                     sortBy?: "id" | "title" | "publishedAt" | "createdAt" | "updatedAt";
                     sortOrder?: "asc" | "desc";
                 };
@@ -3017,10 +3017,13 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete a Notice and cascade its read receipts */
+        /** Delete a draft or revoked Notice and cascade its read receipts */
         delete: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description The exact updatedAt returned for the Notice being edited, published, revoked or deleted. */
+                    expectedUpdatedAt: string;
+                };
                 header?: never;
                 path: {
                     id: number;
@@ -3036,6 +3039,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["DeleteNoticeResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Unauthenticated */
@@ -3065,14 +3077,26 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         options?: never;
         head?: never;
-        /** Update a Notice with strict Tiptap JSON AST validation */
+        /** Update a draft or revoked Notice with strict Tiptap JSON AST validation */
         patch: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description The exact updatedAt returned for the Notice being edited, published, revoked or deleted. */
+                    expectedUpdatedAt: string;
+                };
                 header?: never;
                 path: {
                     id: number;
@@ -3130,6 +3154,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         trace?: never;
@@ -3143,10 +3176,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a draft Notice so all authenticated Users can read it */
+        /** Publish a draft or republish a revoked Notice so all authenticated Users can read it */
         post: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description The exact updatedAt returned for the Notice being edited, published, revoked or deleted. */
+                    expectedUpdatedAt: string;
+                };
                 header?: never;
                 path: {
                     id: number;
@@ -3200,6 +3236,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3217,10 +3262,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke a published Notice back to draft status */
+        /** Revoke a published Notice and retain its publication time */
         post: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description The exact updatedAt returned for the Notice being edited, published, revoked or deleted. */
+                    expectedUpdatedAt: string;
+                };
                 header?: never;
                 path: {
                     id: number;
@@ -3229,13 +3277,22 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Revoked draft Notice */
+                /** @description Revoked Notice */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["NoticeItem"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Unauthenticated */
@@ -3258,6 +3315,15 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6912,7 +6978,7 @@ export interface components {
             noticeType: "notice" | "announcement";
             content: components["schemas"]["RichTextDoc"];
             /** @enum {string} */
-            status: "draft" | "published";
+            status: "draft" | "published" | "revoked";
             publicationNumber: number;
             publishedAt: string | null;
             createdBy: string | null;

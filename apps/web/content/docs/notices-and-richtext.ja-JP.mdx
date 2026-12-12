@@ -13,9 +13,25 @@ status: updated
 - 未知の属性を除去し、`textAlign`、`checked`、`colwidth` を検証します。`colspan` と `rowspan` は 1～20 に制限し、リンクに `rel="noopener noreferrer"` を設定します。
 - `@workspace/ui/blocks/rich-text-editor` は Tiptap 3.35.1 の `RichTextEditor` と `RichTextViewer` を提供します。SSR 用に `immediatelyRender: false`、閲覧用には `editable: false` を設定します。画像・動画は `image` または `video` の指定が必要です。埋め込み動画は MP4、WebM、Ogg に対応します。
 
-## 公開と受信トレイ
+## 公開と取り下げ
 
-下書き作成には `system:notice:create`、公開と取り下げには `system:notice:publish` が必要です。公開する本文は空にできません。ログイン後に `GET /api/notices/inbox` と `GET /api/notices/inbox/{id}` を利用できます。下書きと取り下げ済みの項目は 404 を返します。
+タイトルを選ぶと本文をプレビューできます。公開状態で一覧を絞り込むこともできます。操作権限がある項目だけが表示されます。
+
+| 状態                      | 行内の操作     | 受信箱                       |
+| ------------------------- | -------------- | ---------------------------- |
+| 下書き（`draft`）         | 編集、公開     | 非表示                       |
+| 公開済み（`published`）   | 表示、取り下げ | ログインした全ユーザーに表示 |
+| 取り下げ済み（`revoked`） | 編集、再公開   | 非表示                       |
+
+下書きの作成には `system:notice:create`、公開、取り下げ、再公開には `system:notice:publish` が必要です。確認画面でタイトルと操作の影響を確認してください。キャンセルすると状態は変わりません。公開と再公開には本文が必要です。
+
+公開済みのお知らせは、取り下げてから修正します。直近の公開日時は保持されます。編集には `system:notice:update` が必要です。保存しても状態は変わらず、読者に通知は届きません。`system:notice:delete` がある場合、下書きと取り下げ済みのお知らせを行のメニューから削除できます。確認後に既読記録も削除され、監査ログは残ります。
+
+編集、公開、取り下げ、削除の際は、お知らせの `updatedAt` をそのままクエリーパラメーター `expectedUpdatedAt` に指定します。お知らせが変更された場合や現在の状態で操作できない場合は `409 Conflict` が返ります。最新の内容を確認してから再度操作してください。
+
+## 受信箱
+
+`GET /api/notices/inbox` には公開済みのお知らせだけが表示されます。下書きや取り下げ済みのお知らせの詳細取得と既読登録には `404 Not Found` が返ります。
 
 ## 公開ごとの既読管理
 

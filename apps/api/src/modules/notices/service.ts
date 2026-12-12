@@ -14,6 +14,7 @@ import { and, asc, count, desc, eq, ilike, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
 import type {
   MarkNoticeReadDto,
@@ -83,6 +84,32 @@ export interface UpdateNoticeInput {
   title?: string;
   noticeType?: NoticeType;
   content?: RichTextDoc;
+}
+
+async function lockNoticeForWrite(tx: DatabaseTransaction, id: number, expectedUpdatedAt: string) {
+  const [notice] = await tx
+    .select()
+    .from(schema.sysNotices)
+    .where(eq(schema.sysNotices.id, id))
+    .for("update");
+
+  if (!notice) throw DomainError.notFound("errors.noticeNotFound");
+  // 状态可能经历撤回、重发后又回到原值，必须锁定后比对操作者看到的那一版。
+  if (notice.updatedAt.toISOString() !== expectedUpdatedAt) {
+    throw DomainError.conflict("errors.noticeChanged");
+  }
+  return notice;
+}
+
+function nextNoticeUpdateTime(notice: schema.NoticeRow) {
+  // 接口以毫秒精度返回版本，同一毫秒内的连续写入也必须产生不同的版本。
+  return new Date(Math.max(Date.now(), notice.updatedAt.getTime() + 1));
+}
+
+function requireEditableNotice(notice: schema.NoticeRow) {
+  if (notice.status === NOTICE_STATUSES.PUBLISHED) {
+    throw DomainError.conflict("errors.publishedNoticeReadOnly");
+  }
 }
 
 function readsForPublication(
@@ -277,79 +304,47 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       return hydrateNotice(created);
     },
 
-    async update(id: number, input: UpdateNoticeInput): Promise<NoticeItemDto> {
+    async update(
+      id: number,
+      input: UpdateNoticeInput,
+      expectedUpdatedAt: string,
+    ): Promise<NoticeItemDto> {
       const sanitizedContent =
         input.content !== undefined ? sanitizeRichTextOrThrow(input.content) : undefined;
 
-      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
-      const updated = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysNotices)
-          .where(eq(schema.sysNotices.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!locked) {
-          throw DomainError.notFound("errors.noticeNotFound");
-        }
-
-        if (
-          locked.status === NOTICE_STATUSES.PUBLISHED &&
-          sanitizedContent !== undefined &&
-          !hasMeaningfulRichTextContent(sanitizedContent)
-        ) {
-          throw DomainError.badRequest("errors.publishedNoticeContentRequired");
-        }
-
-        beforeSnapshot = toNoticeAuditSnapshot(locked);
-
+      const { before, updated } = await db.transaction(async (tx) => {
+        const locked = await lockNoticeForWrite(tx, id, expectedUpdatedAt);
+        requireEditableNotice(locked);
         const [saved] = await tx
           .update(schema.sysNotices)
           .set({
             ...(input.title !== undefined ? { title: input.title.trim() } : {}),
             ...(input.noticeType !== undefined ? { noticeType: input.noticeType } : {}),
             ...(sanitizedContent !== undefined ? { content: sanitizedContent } : {}),
-            updatedAt: new Date(),
+            updatedAt: nextNoticeUpdateTime(locked),
           })
           .where(eq(schema.sysNotices.id, locked.id))
           .returning();
 
-        if (!saved) {
-          throw DomainError.notFound("errors.noticeNotFound");
-        }
-        return saved;
+        if (!saved) throw DomainError.notFound("errors.noticeNotFound");
+        return { before: toNoticeAuditSnapshot(locked), updated: saved };
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(updated) });
+      recordAuditDiff({ before, after: toNoticeAuditSnapshot(updated) });
       return hydrateNotice(updated);
     },
 
-    async publish(id: number): Promise<NoticeItemDto> {
-      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
-      const { saved: published, newlyPublished } = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysNotices)
-          .where(eq(schema.sysNotices.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!locked) {
-          throw DomainError.notFound("errors.noticeNotFound");
+    async publish(id: number, expectedUpdatedAt: string): Promise<NoticeItemDto> {
+      const { before, published } = await db.transaction(async (tx) => {
+        const locked = await lockNoticeForWrite(tx, id, expectedUpdatedAt);
+        if (locked.status === NOTICE_STATUSES.PUBLISHED) {
+          throw DomainError.conflict("errors.noticeAlreadyPublished");
         }
-
         if (!hasMeaningfulRichTextContent(locked.content)) {
           throw DomainError.badRequest("errors.publishNoticeContentRequired");
         }
 
-        beforeSnapshot = toNoticeAuditSnapshot(locked);
-
-        if (locked.status === NOTICE_STATUSES.PUBLISHED) {
-          return { saved: locked, newlyPublished: false };
-        }
-
-        const now = new Date();
+        const now = nextNoticeUpdateTime(locked);
         const [saved] = await tx
           .update(schema.sysNotices)
           .set({
@@ -361,15 +356,12 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .where(eq(schema.sysNotices.id, locked.id))
           .returning();
 
-        if (!saved) {
-          throw DomainError.notFound("errors.noticeNotFound");
-        }
-        return { saved, newlyPublished: true };
+        if (!saved) throw DomainError.notFound("errors.noticeNotFound");
+        return { before: toNoticeAuditSnapshot(locked), published: saved };
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(published) });
-
-      if (newlyPublished && published.publishedAt) {
+      await recordCommittedAuditDiff({ before, after: toNoticeAuditSnapshot(published) });
+      if (published.publishedAt) {
         await eventHub?.publishBroadcast({
           type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
           payload: {
@@ -380,68 +372,43 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           },
         });
       }
-
       return hydrateNotice(published);
     },
 
-    async revoke(id: number): Promise<NoticeItemDto> {
-      let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
-      const { revoked, newlyRevoked } = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysNotices)
-          .where(eq(schema.sysNotices.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!locked) {
-          throw DomainError.notFound("errors.noticeNotFound");
+    async revoke(id: number, expectedUpdatedAt: string): Promise<NoticeItemDto> {
+      const { before, revoked } = await db.transaction(async (tx) => {
+        const locked = await lockNoticeForWrite(tx, id, expectedUpdatedAt);
+        if (locked.status !== NOTICE_STATUSES.PUBLISHED) {
+          throw DomainError.conflict("errors.noticeNotPublished");
         }
-
-        beforeSnapshot = toNoticeAuditSnapshot(locked);
-
-        if (locked.status === NOTICE_STATUSES.DRAFT) {
-          return { revoked: locked, newlyRevoked: false };
-        }
-
         const [saved] = await tx
           .update(schema.sysNotices)
           .set({
-            status: NOTICE_STATUSES.DRAFT,
-            publishedAt: null,
-            updatedAt: new Date(),
+            status: NOTICE_STATUSES.REVOKED,
+            updatedAt: nextNoticeUpdateTime(locked),
           })
           .where(eq(schema.sysNotices.id, locked.id))
           .returning();
 
-        if (!saved) {
-          throw DomainError.notFound("errors.noticeNotFound");
-        }
-        return { revoked: saved, newlyRevoked: true };
+        if (!saved) throw DomainError.notFound("errors.noticeNotFound");
+        return { before: toNoticeAuditSnapshot(locked), revoked: saved };
       });
 
-      await recordCommittedAuditDiff({
-        before: beforeSnapshot,
-        after: toNoticeAuditSnapshot(revoked),
+      await recordCommittedAuditDiff({ before, after: toNoticeAuditSnapshot(revoked) });
+      await eventHub?.publishBroadcast({
+        type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
+        payload: { noticeId: revoked.id },
       });
-      if (newlyRevoked) {
-        await eventHub?.publishBroadcast({
-          type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
-          payload: { noticeId: revoked.id },
-        });
-      }
       return hydrateNotice(revoked);
     },
 
-    async remove(id: number): Promise<{ deleted: true; id: number }> {
-      const [deleted] = await db
-        .delete(schema.sysNotices)
-        .where(eq(schema.sysNotices.id, id))
-        .returning();
-
-      if (!deleted) {
-        throw DomainError.notFound("errors.noticeNotFound");
-      }
+    async remove(id: number, expectedUpdatedAt: string): Promise<{ deleted: true; id: number }> {
+      const deleted = await db.transaction(async (tx) => {
+        const locked = await lockNoticeForWrite(tx, id, expectedUpdatedAt);
+        requireEditableNotice(locked);
+        await tx.delete(schema.sysNotices).where(eq(schema.sysNotices.id, id));
+        return locked;
+      });
 
       recordAuditDiff({ before: toNoticeAuditSnapshot(deleted), after: null });
       return { deleted: true, id };

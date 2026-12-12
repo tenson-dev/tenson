@@ -1,5 +1,10 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
-import { DICT_CODES, NOTICE_STATUSES, type NoticeType, type RichTextDoc } from "@workspace/shared";
+import {
+  DICT_CODES,
+  type NoticeStatus,
+  type NoticeType,
+  type RichTextDoc,
+} from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -15,6 +20,7 @@ import { useTranslations } from "use-intl";
 
 import { useAdminDateTime } from "../lib/date";
 import { DictTag } from "./dict-tag";
+import { NoticeStatusBadge } from "./notice-status-badge";
 import { QueryErrorAlert } from "./query-error-alert";
 
 // 顶栏与工作台共用预览。只读入口不依赖公告表单，打开正文时才需要富文本渲染器。
@@ -32,7 +38,7 @@ export interface NoticePreviewPayload {
   title: string;
   noticeType: NoticeType;
   content: RichTextDoc;
-  status?: "draft" | "published";
+  status?: NoticeStatus;
   publishedAt: string | null;
   createdByName: string | null;
   isRead?: boolean;
@@ -82,13 +88,7 @@ export function NoticePreviewDialog({
         <DialogHeader className="shrink-0 pr-8">
           <div className="flex flex-wrap items-center gap-2">
             {notice ? <DictTag code={DICT_CODES.NOTICE_TYPE} value={notice.noticeType} /> : null}
-            {notice?.status ? (
-              <DictBadge
-                variant={notice.status === NOTICE_STATUSES.PUBLISHED ? "success" : "secondary"}
-              >
-                {notice.status === NOTICE_STATUSES.PUBLISHED ? t("published") : t("draft")}
-              </DictBadge>
-            ) : null}
+            {notice?.status ? <NoticeStatusBadge status={notice.status} /> : null}
             {notice?.isRead === true ? (
               <DictBadge variant="secondary">{t("read")}</DictBadge>
             ) : notice?.isRead === false ? (

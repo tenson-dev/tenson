@@ -160,10 +160,10 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         },
       });
       expect(createNoticeRes.status).toBe(201);
-      const createdNotice = (await createNoticeRes.json()) as { id: number };
+      const createdNotice = (await createNoticeRes.json()) as { id: number; updatedAt: string };
 
       const publishRes = await adminSession.json(
-        `/api/notices/${createdNotice.id}/publish`,
+        `/api/notices/${createdNotice.id}/publish?expectedUpdatedAt=${createdNotice.updatedAt}`,
         "POST",
       );
       expect(publishRes.status).toBe(200);
@@ -180,7 +180,11 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         },
       });
 
-      const revokeRes = await adminSession.json(`/api/notices/${createdNotice.id}/revoke`, "POST");
+      const published = (await publishRes.json()) as { updatedAt: string };
+      const revokeRes = await adminSession.json(
+        `/api/notices/${createdNotice.id}/revoke?expectedUpdatedAt=${published.updatedAt}`,
+        "POST",
+      );
       expect(revokeRes.status).toBe(200);
       expect(await targetStream.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED)).toEqual({
         type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,

@@ -156,6 +156,13 @@ export const markNoticeReadBodySchema = z
   .object({ publicationNumber: publicationNumberSchema })
   .openapi("MarkNoticeReadRequest");
 
+export const noticeWriteQuerySchema = z.object({
+  expectedUpdatedAt: z.iso.datetime({ precision: 3 }).openapi({
+    description:
+      "The exact updatedAt returned for the Notice being edited, published, revoked or deleted.",
+  }),
+});
+
 export const markNoticeReadResponseSchema = z
   .object({
     noticeId: z.number().int(),

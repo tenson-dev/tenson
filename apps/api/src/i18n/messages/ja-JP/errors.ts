@@ -103,8 +103,11 @@ export default {
   noticeNotFound: "お知らせが見つかりません。",
   noticePublicationChanged:
     "このお知らせは再公開されました。最新の内容を確認してから既読にしてください。",
-  noticeUnpublished: "お知らせが存在しないか、まだ公開されていません。",
-  publishedNoticeContentRequired: "公開済みのお知らせには本文が必要です。",
+  noticeUnpublished: "お知らせが存在しないか、下書きまたは取り下げ済みです。",
+  noticeChanged: "お知らせが変更されました。最新の内容を確認してから再度操作してください。",
+  publishedNoticeReadOnly: "公開済みのお知らせを編集または削除するには、先に取り下げてください。",
+  noticeAlreadyPublished: "このお知らせはすでに公開されています。",
+  noticeNotPublished: "公開済みのお知らせのみ取り下げられます。",
   publishNoticeContentRequired: "公開する前にお知らせの本文を入力してください。",
   parentDepartmentNotFound: "上位部門が見つかりません。",
   parentOutsideDataScope: "移動先の上位部門は管理できる部門階層の範囲外です。",

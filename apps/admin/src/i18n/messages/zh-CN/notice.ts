@@ -22,6 +22,7 @@ export default {
   markedRead: "已标记为已读",
   published: "已发布",
   draft: "草稿",
+  revoked: "已撤回",
   details: "公告详情",
   author: "发布人：{name}",
   publishedAt: "发布时间：{date}",

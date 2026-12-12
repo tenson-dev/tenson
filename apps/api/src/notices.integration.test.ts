@@ -3,11 +3,26 @@ import {
   ERROR_CODES,
   errorResponseSchema,
   PERMISSIONS,
+  REALTIME_EVENT_TYPES,
   type RichTextDoc,
 } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { noticeItemSchema, type NoticeItemDto } from "./modules/notices/schema";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
+
+function writeNoticeUrl(
+  notice: Pick<NoticeItemDto, "id" | "updatedAt">,
+  action?: "publish" | "revoke",
+) {
+  const path = "/api/notices/" + notice.id + (action ? "/" + action : "");
+  return path + "?" + new URLSearchParams({ expectedUpdatedAt: notice.updatedAt });
+}
+
+async function savedNotice(response: Response) {
+  expect(response.status).toBe(200);
+  return noticeItemSchema.parse(await response.json());
+}
 
 describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isolation, idempotent reads & guards (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
@@ -124,12 +139,7 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
       },
     });
     expect(createRes.status).toBe(201);
-    const created = (await createRes.json()) as {
-      id: number;
-      status: string;
-      content: RichTextDoc;
-      publishedAt: string | null;
-    };
+    const created = noticeItemSchema.parse(await createRes.json());
     expect(created.status).toBe("draft");
     expect(created.publishedAt).toBeNull();
     expect(created.content).toEqual({
@@ -200,11 +210,9 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
     ).toBe(404);
 
     // 4. Publish Notice -> immediately visible in reader inbox with clean unescaped excerpt
-    const publishRes = await admin.request(`/api/notices/${created.id}/publish`, {
-      method: "POST",
-    });
-    expect(publishRes.status).toBe(200);
-    const published = (await publishRes.json()) as { status: string; publishedAt: string | null };
+    const published = await savedNotice(
+      await admin.request(writeNoticeUrl(created, "publish"), { method: "POST" }),
+    );
     expect(published.status).toBe("published");
     expect(published.publishedAt).toBeTruthy();
 
@@ -259,34 +267,90 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
     expect(adminDetail.status).toBe(200);
     expect(((await adminDetail.json()) as { readCount: number }).readCount).toBe(1);
 
-    // 6. Updating published content to empty doc is rejected (400), and valid update persists cleanly
-    const emptyPublishedPatch = await admin.json(`/api/notices/${created.id}`, "PATCH", {
-      content: EMPTY_RICH_TEXT_DOC,
-    });
-    expect(emptyPublishedPatch.status).toBe(400);
-
-    const patchRes = await admin.json(`/api/notices/${created.id}`, "PATCH", {
-      content: {
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "更新说明" }] }],
-      },
-    });
-    expect(patchRes.status).toBe(200);
-    const patched = (await patchRes.json()) as { content: RichTextDoc };
-    expect(patched.content).toEqual({
+    const corrected = {
       type: "doc",
       content: [{ type: "paragraph", content: [{ type: "text", text: "更新说明" }] }],
+    };
+    for (const body of [{ title: "已修改" }, { noticeType: "notice" }, { content: corrected }]) {
+      expect((await admin.json(writeNoticeUrl(published), "PATCH", body)).status).toBe(409);
+    }
+    expect((await admin.request(writeNoticeUrl(published), { method: "DELETE" })).status).toBe(409);
+    expect(
+      (await admin.request(writeNoticeUrl(published, "publish"), { method: "POST" })).status,
+    ).toBe(409);
+    const unchanged = await savedNotice(await admin.request("/api/notices/" + created.id));
+    expect(unchanged).toEqual({ ...published, readCount: 1 });
+    expect(await (await reader.request("/api/notices/inbox/" + created.id)).json()).toMatchObject({
+      content: created.content,
+      readAt: readBody1.readAt,
     });
 
-    // 7. Revoke Notice -> returns to draft and disappears from inbox immediately
-    const revokeRes = await admin.request(`/api/notices/${created.id}/revoke`, {
-      method: "POST",
+    const revoked = await savedNotice(
+      await admin.request(writeNoticeUrl(published, "revoke"), { method: "POST" }),
+    );
+    expect(revoked).toMatchObject({
+      status: "revoked",
+      publishedAt: published.publishedAt,
+      publicationNumber: 1,
+      readCount: null,
     });
-    expect(revokeRes.status).toBe(200);
-    expect(((await revokeRes.json()) as { status: string }).status).toBe("draft");
-    expect((await reader.request(`/api/notices/inbox/${created.id}`)).status).toBe(404);
+    const inboxPath = "/api/notices/inbox/" + created.id;
+    expect((await reader.request(inboxPath)).status).toBe(404);
+    expect(
+      (
+        await reader.json(inboxPath + "/read", "POST", {
+          publicationNumber: detail.publicationNumber,
+        })
+      ).status,
+    ).toBe(404);
+    expect(await (await reader.request("/api/notices/inbox")).json()).toMatchObject({
+      items: [],
+      unreadCount: 0,
+    });
 
-    // 8. Empty doc draft cannot be published (400)
+    const emptied = await savedNotice(
+      await admin.json(writeNoticeUrl(revoked), "PATCH", { content: EMPTY_RICH_TEXT_DOC }),
+    );
+    expect(
+      (await admin.request(writeNoticeUrl(emptied, "publish"), { method: "POST" })).status,
+    ).toBe(400);
+    const patched = await savedNotice(
+      await admin.json(writeNoticeUrl(emptied), "PATCH", { content: corrected }),
+    );
+    expect(patched).toMatchObject({
+      status: "revoked",
+      content: corrected,
+      publishedAt: published.publishedAt,
+    });
+    for (const status of ["draft", "published", "revoked"]) {
+      const result = await admin.request(
+        "/api/notices?keyword=" + encodeURIComponent(created.title) + "&status=" + status,
+      );
+      expect(result.status).toBe(200);
+      expect(await result.json()).toMatchObject({ items: status === "revoked" ? [patched] : [] });
+    }
+    expect((await reader.request(inboxPath)).status).toBe(404);
+    const republished = await savedNotice(
+      await admin.request(writeNoticeUrl(patched, "publish"), { method: "POST" }),
+    );
+    expect(republished).toMatchObject({
+      id: created.id,
+      status: "published",
+      content: corrected,
+      publicationNumber: 2,
+      readCount: 0,
+    });
+    expect(await (await reader.request(inboxPath)).json()).toMatchObject({ content: corrected });
+    const finalRevocation = await savedNotice(
+      await admin.request(writeNoticeUrl(republished, "revoke"), { method: "POST" }),
+    );
+    expect(
+      (await admin.request(writeNoticeUrl(finalRevocation), { method: "DELETE" })).status,
+    ).toBe(200);
+    expect((await admin.request("/api/notices/" + created.id)).status).toBe(404);
+  });
+
+  it("rejects publishing an empty draft and revoking an unpublished Notice", async () => {
     const emptyDraftRes = await admin.json("/api/notices", "POST", {
       title: "空正文草稿",
       noticeType: "notice",
@@ -296,18 +360,85 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
       },
     });
     expect(emptyDraftRes.status).toBe(201);
-    const emptyDraft = (await emptyDraftRes.json()) as { id: number };
+    const emptyDraft = noticeItemSchema.parse(await emptyDraftRes.json());
     expect(
-      (await admin.request(`/api/notices/${emptyDraft.id}/publish`, { method: "POST" })).status,
+      (await admin.request(writeNoticeUrl(emptyDraft, "publish"), { method: "POST" })).status,
     ).toBe(400);
-
-    // 9. Delete Notice succeeds
-    expect((await admin.request(`/api/notices/${created.id}`, { method: "DELETE" })).status).toBe(
+    expect(
+      (await admin.request(writeNoticeUrl(emptyDraft, "revoke"), { method: "POST" })).status,
+    ).toBe(409);
+    expect((await admin.request(writeNoticeUrl(emptyDraft), { method: "DELETE" })).status).toBe(
       200,
     );
-    expect(
-      (await admin.request(`/api/notices/${emptyDraft.id}`, { method: "DELETE" })).status,
-    ).toBe(200);
+  });
+
+  it("rejects stale edits, deletion, publication and revocation even after returning to the same status", async () => {
+    const response = await admin.json("/api/notices", "POST", {
+      title: "原始通知",
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "1 月 1 日" }] }],
+      },
+    });
+    expect(response.status).toBe(201);
+    const draft = noticeItemSchema.parse(await response.json());
+    const edited = await savedNotice(
+      await admin.json(writeNoticeUrl(draft), "PATCH", { title: "更正通知" }),
+    );
+    expect(edited.status).toBe("draft");
+    expect((await admin.json(writeNoticeUrl(draft), "PATCH", { title: "过期编辑" })).status).toBe(
+      409,
+    );
+    expect((await admin.request(writeNoticeUrl(draft), { method: "DELETE" })).status).toBe(409);
+    expect((await admin.request(writeNoticeUrl(draft, "publish"), { method: "POST" })).status).toBe(
+      409,
+    );
+    const path = "/api/notices/" + draft.id;
+    expect((await admin.request(path + "/publish", { method: "POST" })).status).toBe(400);
+    expect(await savedNotice(await admin.request(path))).toEqual(edited);
+
+    const stream = await admin.openSseStream();
+    try {
+      await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      const race = async (target: NoticeItemDto, action: "publish" | "revoke") => {
+        const submit = () => admin.request(writeNoticeUrl(target, action), { method: "POST" });
+        const responses = await Promise.all([submit(), submit()]);
+        expect(responses.map((item) => item.status).sort((a, b) => a - b)).toEqual([200, 409]);
+        return savedNotice(responses.find((item) => item.ok)!);
+      };
+      const published = await race(edited, "publish");
+      const revoked = await race(published, "revoke");
+      expect(
+        (await admin.request(writeNoticeUrl(revoked, "revoke"), { method: "POST" })).status,
+      ).toBe(409);
+      expect((await admin.json(writeNoticeUrl(edited), "PATCH", { title: "旧草稿" })).status).toBe(
+        409,
+      );
+      const republished = await savedNotice(
+        await admin.request(writeNoticeUrl(revoked, "publish"), { method: "POST" }),
+      );
+      expect(
+        (await admin.request(writeNoticeUrl(published, "revoke"), { method: "POST" })).status,
+      ).toBe(409);
+      expect(await savedNotice(await admin.request(path))).toEqual(republished);
+
+      // 用下一次成功发布作为边界，重复广播会改变读者实际收到的事件顺序。
+      for (const expected of [
+        REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+        REALTIME_EVENT_TYPES.NOTICE_REVOKED,
+        REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+      ]) {
+        let frame = await stream.nextChunk();
+        while (frame.comment) frame = await stream.nextChunk();
+        expect(frame.event).toBe(expected);
+      }
+      const last = await savedNotice(
+        await admin.request(writeNoticeUrl(republished, "revoke"), { method: "POST" }),
+      );
+      expect((await admin.request(writeNoticeUrl(last), { method: "DELETE" })).status).toBe(200);
+    } finally {
+      await stream.close();
+    }
   });
 
   it("enforces system:notice:* permissions including separate publish guard, while keeping inbox accessible to authenticated Users", async () => {
@@ -380,16 +511,28 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
       },
     });
     expect(draftRes.status).toBe(201);
-    const draft = (await draftRes.json()) as { id: number };
+    const draft = noticeItemSchema.parse(await draftRes.json());
 
     expect(
-      (await drafter.request(`/api/notices/${draft.id}/publish`, { method: "POST" })).status,
+      (await drafter.request(writeNoticeUrl(draft, "publish"), { method: "POST" })).status,
     ).toBe(403);
-    expect(
-      (await drafter.request(`/api/notices/${draft.id}/revoke`, { method: "POST" })).status,
-    ).toBe(403);
-    expect((await drafter.request(`/api/notices/${draft.id}`, { method: "DELETE" })).status).toBe(
-      403,
+    const published = await savedNotice(
+      await admin.request(writeNoticeUrl(draft, "publish"), { method: "POST" }),
     );
+    expect(
+      (await drafter.request(writeNoticeUrl(published, "revoke"), { method: "POST" })).status,
+    ).toBe(403);
+    const revoked = await savedNotice(
+      await admin.request(writeNoticeUrl(published, "revoke"), { method: "POST" }),
+    );
+    const edited = await savedNotice(
+      await drafter.json(writeNoticeUrl(revoked), "PATCH", { title: "起草员更正" }),
+    );
+    expect(edited.status).toBe("revoked");
+    expect(
+      (await drafter.request(writeNoticeUrl(edited, "publish"), { method: "POST" })).status,
+    ).toBe(403);
+    expect((await drafter.request(writeNoticeUrl(edited), { method: "DELETE" })).status).toBe(403);
+    expect((await admin.request(writeNoticeUrl(edited), { method: "DELETE" })).status).toBe(200);
   });
 });
