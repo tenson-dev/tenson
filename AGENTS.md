@@ -5,6 +5,7 @@
 - **标准库与既有生态优先**：新增工具函数或通用能力前，优先使用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）及 `pnpm-workspace.yaml` 已选型生态依赖，避免同类库并存或手写协议/安全解析器。
 - **依赖版本**：跨包共享依赖统一写入 `pnpm-workspace.yaml` 的 `catalog:` 并在各包引用 `catalog:`，禁止写入 `"latest"`；构建、样式与测试期工具仅归入 `devDependencies`。
 - **OpenAPI 契约**：API 类型以静态生成为准；修改 `apps/api` 路由或 schema 后执行 `pnpm openapi:sync`，确保 `pnpm openapi:check` 零漂移。
+- **类型优先从 Schema 推导**，已有类型直接复用，禁止逐字段重复声明同一契约。Zod 解析结果用 `z.infer<typeof schema>` 或 `z.output`，解析前的输入用 `z.input`。Drizzle 查询行和插入数据分别用 `$inferSelect` 和 `$inferInsert`。Admin 从 `@workspace/api-client` 获取接口类型。业务层仅取部分字段、转换字段或补充上下文时，用 `Pick`、`Omit` 和交叉类型表达差异。
 - **国际化**：后台支持 `zh-CN`、`en-US`、`ja-JP`。新增业务词条同时维护三个语种的 Key 和 ICU 占位符，遵循 ADR-0008、ADR-0009 与 ADR-0010。
 - **完成门禁**：修改后通过 `pnpm check`（含 `pnpm i18n:check`）与受影响工作区测试。
 
