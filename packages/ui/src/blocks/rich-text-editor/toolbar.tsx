@@ -29,7 +29,6 @@ import type { ChainedCommands, Editor } from "@tiptap/core";
 import { useTiptapState } from "@tiptap/react";
 import { Toolbar, ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
-import { normalizeSafeRichTextUrl } from "@workspace/shared";
 import { cn } from "cn";
 import type {
   ComponentPropsWithoutRef,
@@ -52,6 +51,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/toolti
 import { EditorMediaButton } from "./media-button";
 import type { EditorMessage } from "./messages";
 import { useEditorSettings, useRichTextEditor } from "./root";
+import { normalizeLinkHref } from "./url";
 import { useEditorSelection } from "./use-editor-selection";
 
 export type EditorCommand = (chain: ChainedCommands) => ChainedCommands;
@@ -224,19 +224,6 @@ const DEFAULT_TABLE_STATES = tableActions.map(() => false);
 const iconButtonClass = buttonVariants({ size: "icon-sm", variant: "ghost" });
 const activeButtonClass =
   "bg-primary text-primary-foreground not-data-disabled:not-disabled:hover:bg-primary/80 data-open:not-data-disabled:not-disabled:bg-primary/80";
-
-const LINK_SCHEME_RE = /^[a-zA-Z][a-zA-Z\d+\-.]*:/u;
-const LINK_DOMAIN_RE = /^[^\s/]+\.[^\s/]+/u;
-
-const normalizeLinkHref = (raw: string) => {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return null;
-  }
-  const candidate =
-    !LINK_SCHEME_RE.test(trimmed) && LINK_DOMAIN_RE.test(trimmed) ? `https://${trimmed}` : trimmed;
-  return normalizeSafeRichTextUrl(candidate);
-};
 
 export const EditorActionButton = ({ action }: { action: Action }) => {
   const { messages } = useEditorSettings();

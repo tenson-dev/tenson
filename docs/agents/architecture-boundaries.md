@@ -23,7 +23,7 @@
 
 ## 架构检查
 
-- 在仓库根目录执行 `pnpm exec vitest run tests/architecture`。`dependencies.test.ts` 核对 Admin 依赖方向、共享版本、开发依赖归类与数据库驱动归属，`sessions.test.ts` 核对工作区间的认证依赖与 **Session** 边界。
+- 在仓库根目录执行 `pnpm exec vitest run tests/architecture`。`dependencies.test.ts` 核对 Admin 与 UI 的依赖方向、共享版本、开发依赖归类与数据库驱动归属，`sessions.test.ts` 核对工作区间的认证依赖与 **Session** 边界。
 - `pnpm --filter admin test` 覆盖 `apps/admin/src`、`server.mjs` 与术语检查。`pnpm --filter web test` 检查官网依赖、文档与搜索。
 - `pnpm test:unit` 和 `pnpm test` 均包含上述架构检查。执行 `pnpm build` 后，另行运行 `pnpm test:build` 检查 Admin 客户端产物、真实 SSR 入口以及 Web 预渲染页面和搜索索引。缺少必要产物时检查失败。
 

@@ -32,6 +32,23 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: ["packages/ui/{src,tests}/**/*.{ts,tsx}"],
+      rules: {
+        "typescript/no-require-imports": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                regex: "^@workspace/(shared|api-client|db)(/|$)",
+                message: "UI 组件只接收通用数据，业务校验和数据转换由消费端负责。",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: ["apps/admin/{src,tests}/**/*.{ts,tsx}"],
       rules: {
         "no-restricted-imports": [

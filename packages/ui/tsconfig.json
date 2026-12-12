@@ -1,6 +1,7 @@
 {
   "extends": "@workspace/tsconfig/react.json",
   "compilerOptions": {
+    "rootDir": ".",
     "paths": {
       "@workspace/ui/*": ["./src/*"]
     }

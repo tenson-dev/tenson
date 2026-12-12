@@ -16,14 +16,14 @@
 
 ## 组件库开发边界（修改 `packages/ui` 时必读）
 
-- **领域无关（Domain-agnostic）**：本包仅依赖 React、Tailwind、`@ui-sdk/*` 及通用展示库（图标、富文本编辑器、图表、表格内核）；严禁引入 `@workspace/api-client`、`@workspace/db` 或 `apps/*` 中的任何业务逻辑与接口调用。
+- **领域无关（Domain-agnostic）**：组件接收通用数据，业务校验、数据转换和接口调用由消费端负责。`pnpm check` 检查跨包导入，`tests/architecture/dependencies.test.ts` 检查运行时依赖。
 - **样式扫描路径与 `shadcn` 样式源**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`）；`shadcn` 保留在 `devDependencies` 并直接 `@import "shadcn/tailwind.css"`，不手工 vendor 上游 CSS；Tailwind v4 属性存在性选择器写 `has-data-disabled:*`（勿写 `has-[data-disabled]:*`）。
 - **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
 - **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，不删除尚未被消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。
 - **槽位属性覆写与函数式 `className`**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的受管 DOM 属性（包括 `aria-controls` 与 `render={...}` 子元素上的 `data-slot`），覆写原生属性时统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`），测试定位触发器优先使用语义选择器（如 `button[aria-haspopup]` 或可访问名称）而非自定义 `data-slot`；封装支持 `(state) => string` 的槽位时统一用 `mergePartClassName`（`src/lib/merge-part-class-name.ts`），不将函数式 `className` 直接传给 `cn(...)`。
 - **`@ui-sdk` `CommandEmpty` 与 `MenuRadioGroup` 约束**：`CommandEmpty` 在有匹配项时仍保持空的 `role="status" aria-live="polite"` 节点挂载，必须搭配 `empty:p-0` 消除空节点竖向留白（不使用 `empty:hidden` 以免破坏无障碍播报）；`MenuRadioGroup` 本身即分组容器，禁止在其内部嵌套多个带 `MenuGroupLabel` 的 `MenuGroup`（会触发重复 `group-label` key 警告），分组单选菜单应为每个分组渲染独立的受控 `MenuRadioGroup`（各自提供唯一 `name` 并共享 `value` / `onValueChange`）。
 - **SSR Hydration 与查表安全**：不在组件渲染期读取当前时间（`new Date()` / `getCurrentDateTime()` 延迟至打开弹层等事件中采样，参考 `datetime-picker.tsx`）；动态映射查表统一使用 `Object.hasOwn(...)` 替代 `key in map`（参考 `dict-badge.tsx`）。
-- `RichTextEditor` 默认不注册 `SafeImage` / `Video` 扩展（仅在调用方显式传入 `image` / `video` 配置时启用，且 `data:video/` 限定白名单 MIME），默认 Schema 与 `@workspace/shared` 公告白名单一致。
+- `RichTextEditor` 和 `RichTextViewer` 使用 Tiptap JSON。编辑器仅在调用方显式传入 `image` / `video` 配置时启用对应扩展，`data:video/` 限定白名单 MIME。
 - `DataTable` 通过 `viewState`、`defaultViewState`、`onViewStateChange` 统一处理密度、列显隐、列序与列宽。组件按当前叶列对齐视图，保留工具列锚点和至少一列可见数据列。分页、筛选、勾选与展开继续独立受控。
 - 持久化适配器通过 `onViewStateCommit` 接收稳定的视图快照和重置通知。拖拽期间 `onViewStateChange` 可提供即时宽度，松手后提交。视图选项和拖拽使用同一列宽上下限，浏览器存储、页面路由与身份归调用方。
 - **组件 Locale**：原语继承页面 Locale，支持显式 `locale` 和 `labels`。宿主在 SSR 时通过 `UiLocaleProvider` 传入与 `<html lang>` 相同的值，保证首帧与浏览器一致。组件词条由 UI 包维护。

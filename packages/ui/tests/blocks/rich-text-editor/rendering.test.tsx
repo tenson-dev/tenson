@@ -1,6 +1,7 @@
-import { EMPTY_RICH_TEXT_DOC, type RichTextDoc } from "@workspace/shared";
 import {
+  EMPTY_RICH_TEXT_DOC,
   isSafeMediaSrc,
+  type RichTextDoc,
   RichTextEditor,
   RichTextViewer,
   SafeImage,
@@ -47,6 +48,30 @@ describe("Shared @workspace/ui Tiptap 3 JSON RichTextEditor & RichTextViewer SSR
       />,
     );
     expect(whitespaceHtml).toContain("无内容");
+  });
+
+  it("shows the empty label only when nested blocks have no visible text", () => {
+    const renderQuote = (text: string) =>
+      renderToStaticMarkup(
+        <RichTextViewer
+          content={{
+            type: "doc",
+            content: [
+              { type: "horizontalRule" },
+              {
+                type: "blockquote",
+                content: [
+                  { type: "paragraph", content: [{ type: "hardBreak" }, { type: "text", text }] },
+                ],
+              },
+            ],
+          }}
+          emptyText="无内容"
+        />,
+      );
+
+    expect(renderQuote(" \n\t")).toContain("无内容");
+    expect(renderQuote(" 正文 ")).toContain('data-slot="rich-text-viewer"');
   });
 
   it("blocks SVG data URIs in isSafeMediaSrc and gates SafeImage Markdown input rules via canPasteUrl", () => {

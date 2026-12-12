@@ -14,7 +14,6 @@ import type { EditorView } from "@tiptap/pm/view";
 import { Tiptap, useEditor, useTiptapState } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { useFieldControl } from "@ui-sdk/react/field";
-import { normalizeSafeRichTextUrl } from "@workspace/shared";
 import { cn } from "cn";
 import type { ChangeEvent, ComponentPropsWithoutRef, ReactNode, RefObject } from "react";
 import {
@@ -42,6 +41,7 @@ import {
   Video,
 } from "./media";
 import { editorMessages, type RichTextEditorLabels, type RichTextEditorLocale } from "./messages";
+import { isAllowedLink, LINK_PROTOCOLS } from "./url";
 
 export type {
   RichTextEditorImageOptions,
@@ -147,7 +147,9 @@ export const useEditorSettings = () => {
 
 export { useTiptap as useRichTextEditor } from "@tiptap/react";
 
-const DEFAULT_DOCUMENT: JSONContent = {
+export type RichTextDoc = JSONContent & { type: "doc" };
+
+export const EMPTY_RICH_TEXT_DOC: RichTextDoc = {
   type: "doc",
   content: [{ type: "paragraph" }],
 };
@@ -759,7 +761,7 @@ export const RichTextEditorRoot = ({
   });
   const initialSource = value ?? defaultValue;
   const initialContentRef = useRef<JSONContent>(
-    isValidInitialContent(initialSource) ? initialSource : DEFAULT_DOCUMENT,
+    isValidInitialContent(initialSource) ? initialSource : EMPTY_RICH_TEXT_DOC,
   );
 
   useEffect(() => {
@@ -805,10 +807,10 @@ export const RichTextEditorRoot = ({
           autolink: !readOnly,
           defaultProtocol: "https",
           HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" },
-          isAllowedUri: (url) => normalizeSafeRichTextUrl(url) !== null,
+          isAllowedUri: isAllowedLink,
           openOnClick: readOnly,
-          protocols: ["http", "https", "mailto"],
-          shouldAutoLink: (url) => normalizeSafeRichTextUrl(url) !== null,
+          protocols: LINK_PROTOCOLS,
+          shouldAutoLink: isAllowedLink,
         },
         // The external document sets the initial content, including its final block.
         trailingNode: false,

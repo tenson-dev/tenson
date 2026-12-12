@@ -52,6 +52,10 @@ describe("Workspace dependency conventions", () => {
           const location = `${relPath} ${section}.${dep}`;
           expect(specifier, `Forbidden "latest" in ${location}`).not.toBe("latest");
           if (section === "dependencies") {
+            if (relPath === "packages/ui/package.json") {
+              expect(dep, `Internal UI dependency in ${location}`).not.toMatch(/^@workspace\//u);
+              expect(specifier, `Workspace link in ${location}`).not.toMatch(/^workspace:/u);
+            }
             expect(
               devOnlyPackages.has(dep),
               `Build/test tool must be in devDependencies (${location})`,

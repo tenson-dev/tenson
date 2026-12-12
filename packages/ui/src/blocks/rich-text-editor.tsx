@@ -1,6 +1,6 @@
 "use client";
 
-import { hasMeaningfulRichTextContent, type RichTextDoc } from "@workspace/shared";
+import type { JSONContent } from "@tiptap/core";
 import { cn } from "cn";
 
 import { uiLanguage, useUiLocale } from "../lib/locale";
@@ -10,7 +10,7 @@ import {
   RichTextEditorSlashMenu,
 } from "./rich-text-editor/menus";
 import { editorMessages, type RichTextEditorLabels } from "./rich-text-editor/messages";
-import type { RichTextEditorProps } from "./rich-text-editor/root";
+import type { RichTextDoc, RichTextEditorProps } from "./rich-text-editor/root";
 import {
   RichTextEditorContent,
   RichTextEditorRoot,
@@ -37,6 +37,12 @@ export interface RichTextViewerProps {
   labels?: Partial<RichTextEditorLabels>;
 }
 
+// SSR 时还没有编辑器实例，首屏和挂载后都根据同一份 JSON 判断空态。
+function hasVisibleText(node: JSONContent): boolean {
+  if (node.type === "text") return Boolean(node.text?.trim());
+  return node.content?.some(hasVisibleText) ?? false;
+}
+
 export const RichTextViewer = ({
   content,
   className,
@@ -45,7 +51,7 @@ export const RichTextViewer = ({
   locale,
 }: RichTextViewerProps) => {
   const currentLocale = useUiLocale(locale);
-  if (!content || !hasMeaningfulRichTextContent(content)) {
+  if (content?.type !== "doc" || !hasVisibleText(content)) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
         {emptyText ?? labels?.empty ?? editorMessages[uiLanguage(currentLocale)].empty}
@@ -68,11 +74,11 @@ export const RichTextViewer = ({
   );
 };
 
-export { EMPTY_RICH_TEXT_DOC, type RichTextDoc } from "@workspace/shared";
 export type { JSONContent } from "@tiptap/core";
 export { isSafeMediaSrc, SafeImage } from "./rich-text-editor/media";
 export type { RichTextEditorLabels, RichTextEditorLocale } from "./rich-text-editor/messages";
 export type {
+  RichTextDoc,
   RichTextEditorImageOptions,
   RichTextEditorLimit,
   RichTextEditorMediaFileOptions,
@@ -89,6 +95,7 @@ export {
   RichTextEditorSlashMenu,
 } from "./rich-text-editor/menus";
 export {
+  EMPTY_RICH_TEXT_DOC,
   RichTextEditorContent,
   RichTextEditorRoot,
   RichTextEditorStatusBar,

@@ -73,11 +73,28 @@ it("keeps the selected text as the link target across edits while the dialog is 
     editor.commands.setTextSelection({ from: 7, to: 12 });
   });
   await openDialog("Link");
-  await submitAddress("https://example.com/tokyo", "Apply link");
+  await submitAddress("example.com/tokyo", "Apply link");
 
   expect(container.querySelector("a")?.textContent).toBe("Tokyo");
   expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.com/tokyo");
   expect(editor.getText()).toContain("New Hello Tokyo");
+});
+
+it("rejects unsupported link protocols and lets the user correct the address", async () => {
+  await act(async () => {
+    editor.commands.setTextSelection({ from: 7, to: 12 });
+  });
+  await openDialog("Link");
+  await submitAddress("ftp://example.com/tokyo", "Apply link");
+
+  expect(container.querySelector("a")).toBeNull();
+  expect(document.querySelector('input[inputmode="url"]')?.getAttribute("aria-invalid")).toBe(
+    "true",
+  );
+
+  await submitAddress("mailto:tokyo@example.com", "Apply link");
+  expect(container.querySelector("a")?.getAttribute("href")).toBe("mailto:tokyo@example.com");
+  expect(container.querySelector("a")?.textContent).toBe("Tokyo");
 });
 
 it("inserts an image at the saved cursor after earlier text changes", async () => {

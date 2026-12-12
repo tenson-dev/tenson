@@ -1,6 +1,8 @@
 import { mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
 import { Image, type ImageOptions, inputRegex as imageInputRegex } from "@tiptap/extension-image";
 
+import { withDefaultProtocol } from "./url";
+
 export type MediaKind = "image" | "video";
 export type VideoEmbedProvider = "bilibili" | "vimeo" | "youtube";
 
@@ -52,8 +54,6 @@ export interface NormalizedMediaConfig {
   validateUrl?: (url: string) => boolean;
 }
 
-const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z\d+\-.]*:/u;
-const URL_DOMAIN_RE = /^[^\s/]+\.[^\s/]+/u;
 const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/u;
 const DIGITS_RE = /^\d+$/u;
 const HEX_HASH_RE = /^[a-fA-F0-9]+$/u;
@@ -74,16 +74,8 @@ const BILIBILI_HOSTS = new Set(["bilibili.com", "www.bilibili.com", "m.bilibili.
 const isRelativePath = (value: string) => value.startsWith("/") && !value.startsWith("//");
 
 export const normalizeMediaUrl = (raw: string): string | null => {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (isRelativePath(trimmed)) {
-    return trimmed;
-  }
-  const candidate =
-    !URL_SCHEME_RE.test(trimmed) && URL_DOMAIN_RE.test(trimmed) ? `https://${trimmed}` : trimmed;
-  return URL.canParse(candidate) ? candidate : null;
+  const candidate = withDefaultProtocol(raw);
+  return isRelativePath(candidate) || URL.canParse(candidate) ? candidate : null;
 };
 
 const SAFE_DATA_IMAGE_PREFIXES = [

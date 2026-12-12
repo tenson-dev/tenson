@@ -39,7 +39,6 @@
     "@tiptap/suggestion": "3.35.1",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
-    "@workspace/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "echarts": "^6.1.0",
