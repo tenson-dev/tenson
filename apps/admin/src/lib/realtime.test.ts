@@ -34,8 +34,10 @@ describe("Admin SSE realtime subscription dispatcher", () => {
     const subscription = createRealtimeSubscription({
       startStream: harness.startStream,
       handlers: {
-        onNoticePublished: (payload) => notices.push(`${payload.noticeId}:${payload.title}`),
-        onNoticeRevoked: ({ noticeId }) => notices.push("revoked:" + noticeId),
+        onNoticePublished: (payload) =>
+          notices.push([payload.noticeId, payload.publicationNumber, payload.title].join(":")),
+        onNoticeRevoked: ({ noticeId, publicationNumber }) =>
+          notices.push(["revoked", noticeId, publicationNumber].join(":")),
         onExportCompleted: (payload) => exports.push(`${payload.jobId}:${payload.fileName}`),
       },
     });
@@ -51,6 +53,7 @@ describe("Admin SSE realtime subscription dispatcher", () => {
       REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
       JSON.stringify({
         noticeId: 7,
+        publicationNumber: 2,
         title: "维护公告",
         noticeType: "announcement",
         publishedAt: "2026-12-06T08:00:00.000Z",
@@ -69,7 +72,11 @@ describe("Admin SSE realtime subscription dispatcher", () => {
 
     harness.emit(REALTIME_EVENT_TYPES.NOTICE_REVOKED, JSON.stringify({ noticeId: 0 }));
     harness.emit(REALTIME_EVENT_TYPES.NOTICE_REVOKED, JSON.stringify({ noticeId: 7 }));
-    expect(notices).toEqual(["7:维护公告", "revoked:7"]);
+    harness.emit(
+      REALTIME_EVENT_TYPES.NOTICE_REVOKED,
+      JSON.stringify({ noticeId: 7, publicationNumber: 1 }),
+    );
+    expect(notices).toEqual(["7:2:维护公告", "revoked:7:1"]);
     expect(exports).toEqual(["exp-1:audit.xlsx"]);
     expect(init.signal?.aborted).toBe(false);
 

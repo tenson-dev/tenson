@@ -64,6 +64,7 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
         type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
         payload: {
           noticeId: 12,
+          publicationNumber: 3,
           title: "系统升级通知",
           noticeType: "announcement",
           publishedAt: "2026-12-06T08:02:00.000Z",
@@ -74,10 +75,17 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
       type: "notice.published",
       payload: {
         noticeId: 12,
+        publicationNumber: 3,
         title: "系统升级通知",
         noticeType: "announcement",
         publishedAt: "2026-12-06T08:02:00.000Z",
       },
+    });
+
+    const withdrawal = { noticeId: 12, publicationNumber: 3 };
+    expect(parseRealtimeEvent("notice.revoked", JSON.stringify(withdrawal))).toEqual({
+      type: "notice.revoked",
+      payload: withdrawal,
     });
 
     const exported = parseRealtimeEvent(
@@ -123,12 +131,30 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
         REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
         JSON.stringify({
           noticeId: 0,
+          publicationNumber: 1,
           title: "bad",
           noticeType: "notice",
           publishedAt: "2026-12-06T00:00:00Z",
         }),
       ),
     ).toBeNull();
+    for (const publicationNumber of [undefined, 0, -2, 1.5]) {
+      const identity = { noticeId: 5, publicationNumber };
+      expect(parseRealtimeEvent("notice.revoked", JSON.stringify(identity))).toBeNull();
+      expect(
+        parseRealtimeEnvelope(
+          JSON.stringify({
+            type: "notice.published",
+            payload: {
+              ...identity,
+              title: "放假安排",
+              noticeType: "notice",
+              publishedAt: "2026-12-06T08:02:00.000Z",
+            },
+          }),
+        ),
+      ).toBeNull();
+    }
     expect(parseRealtimeEnvelope(JSON.stringify({ type: 123 }))).toBeNull();
     // Reject unsafe downloadUrl schemes on export.completed
     expect(

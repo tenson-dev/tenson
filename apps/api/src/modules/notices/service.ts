@@ -367,13 +367,17 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         return { saved, newlyPublished: true };
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(published) });
+      await recordCommittedAuditDiff({
+        before: beforeSnapshot,
+        after: toNoticeAuditSnapshot(published),
+      });
 
       if (newlyPublished && published.publishedAt) {
         await eventHub?.publishBroadcast({
           type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
           payload: {
             noticeId: published.id,
+            publicationNumber: published.publicationNumber,
             title: published.title,
             noticeType: published.noticeType,
             publishedAt: published.publishedAt.toISOString(),
@@ -427,7 +431,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       if (newlyRevoked) {
         await eventHub?.publishBroadcast({
           type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
-          payload: { noticeId: revoked.id },
+          payload: { noticeId: revoked.id, publicationNumber: revoked.publicationNumber },
         });
       }
       return hydrateNotice(revoked);

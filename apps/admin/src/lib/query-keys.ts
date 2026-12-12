@@ -8,6 +8,17 @@ export type ApiGetPath = {
 export type ApiQueryKey = readonly ["get", ApiGetPath, ...(readonly unknown[])];
 export type AppQueryKey = ApiQueryKey | readonly ["authz"];
 
+export const NOTICE_INBOX_QUERY_KEY = ["get", "/api/notices/inbox"] as const satisfies ApiQueryKey;
+export const NOTICE_INBOX_DETAIL_QUERY_KEY = [
+  "get",
+  "/api/notices/inbox/{id}",
+] as const satisfies ApiQueryKey;
+const noticeLists = [
+  ["get", "/api/notices"],
+  ["get", "/api/notices/{id}"],
+  NOTICE_INBOX_QUERY_KEY,
+] as const satisfies readonly ApiQueryKey[];
+
 export const AUTHZ_QUERY_KEY = ["authz"] as const satisfies AppQueryKey;
 export const DICT_LOOKUP_QUERY_KEY = [
   "get",
@@ -53,12 +64,8 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/configs"],
     ["get", "/api/configs/by-key/{key}"],
   ],
-  notices: [
-    ["get", "/api/notices"],
-    ["get", "/api/notices/{id}"],
-    ["get", "/api/notices/inbox"],
-    ["get", "/api/notices/inbox/{id}"],
-  ],
+  noticeLists,
+  notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],
