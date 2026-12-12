@@ -16,6 +16,7 @@ import {
   type FileDownloadUrlResponseDto,
   type PresignUploadResponseDto,
 } from "./modules/storage";
+import { uploadAttachment as upload } from "./test-utils/file-upload";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -69,26 +70,6 @@ describe("Attachment example with private files", () => {
     expect(user.status).toBe(201);
     const { id } = (await user.json()) as { id: string };
     return { id, roleId, session: await harness.signIn(username, password) };
-  }
-
-  async function upload(
-    session: TestSession,
-    contents: string,
-    fileName = "材料.txt",
-    mimeType = "text/plain",
-  ) {
-    const body = Buffer.from(contents);
-    const presigned = await session.json("/api/files/presign-upload", "POST", {
-      fileName,
-      mimeType,
-      sizeBytes: body.length,
-    });
-    expect(presigned.status).toBe(201);
-    const { fileId, uploadUrl, headers } = (await presigned.json()) as PresignUploadResponseDto;
-    expect((await fetch(uploadUrl, { method: "PUT", headers, body })).ok).toBe(true);
-    const confirmed = await session.json(`/api/files/${fileId}/confirm`, "POST");
-    expect(confirmed.status).toBe(200);
-    return fileId;
   }
 
   it("keeps the file Department after a transfer and returns the localized field with the original record number", async () => {
@@ -421,7 +402,7 @@ describe("Attachment example with private files", () => {
     const first = await upload(admin, "first", "first.v2.TXT");
     const last = await upload(admin, "last", "last.txt");
     const next = await upload(admin, "next", "next.txt");
-    const pdf = await upload(admin, "pdf", "other.pdf", "application/pdf");
+    const pdf = await upload(admin, "pdf", "other.pdf", { mimeType: "application/pdf" });
     const temporary = await upload(admin, "draft", "RANGE_08.txt");
     const saved = await admin.json(records, "POST", {
       recordNo: "RANGE_08",
@@ -612,7 +593,7 @@ describe("Attachment example with private files", () => {
       Array.from({ length: 6 }, (_, index) => upload(admin, String(index))),
     );
     const good = files[0]!;
-    const zip = await upload(admin, "archive", "extra.zip", "application/zip");
+    const zip = await upload(admin, "archive", "extra.zip", { mimeType: "application/zip" });
     const oversized = await upload(admin, "x".repeat(10 * 1024 * 1024 + 1));
     const save = (supplements: number[]) => admin.json(records, "POST", { recordNo, supplements });
     for (const supplements of [[zip], [oversized], [good, good], files]) {
@@ -981,7 +962,7 @@ describe("Attachment example with private files", () => {
     expect((await admin.json(role, "PATCH", { dataScope: "ALL" })).status).toBe(200);
     const next = await upload(session, "revised");
     const oversized = await upload(session, "a".repeat(5 * 1024 * 1024 + 1));
-    const csv = await upload(session, "x,y", "data.csv", "text/csv");
+    const csv = await upload(session, "x,y", "data.csv", { mimeType: "text/csv" });
     const other = await upload(admin, "belongs to another User");
     for (const invalid of [[next, next], [csv], [oversized], [other], [c]]) {
       expect((await replace(invalid)).status).toBe(400);
