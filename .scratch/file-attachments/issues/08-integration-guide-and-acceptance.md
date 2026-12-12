@@ -26,3 +26,4 @@
 - 用四名临时 **User** 验证两个 **Department** 的搜索、总数、详情、原记录和下载。仅有列表权限时搜不到已关联文件，仅有业务读取权限时可以打开原记录，两个下载入口均拒绝。补上下载权限无需开放列表。收回业务读取或下载权限后原 **Session** 的下一次申请即被拒绝。另在 Chromium 核对中英日三语、上海自然日零点、第二页和 390 像素窄屏，关闭按钮和 Escape 都能恢复焦点并保留表格宽度、筛选、分页与滚动位置。
 - 权限、共享引用和回收场景可用 `pnpm --filter api exec vitest run src/attachments.integration.test.ts src/storage.integration.test.ts src/exports-cleanup.integration.test.ts` 复现，3 个测试文件共 24 项通过。浏览器回归只使用页面与公开接口，不改变数据库时间或触发全局清理。
 - [二开接入说明](../../../apps/web/content/docs/storage-and-excel-io.mdx) 提供中英日三语版本。文档站构建、页面链接、指南内 SQL 及代码示例核对通过。集成分支执行 `pnpm openapi:check`、`pnpm check` 和 `pnpm test --concurrency=1` 通过，7 个工作区共 718 项测试。
+- 2026-12-12 审查回归通过 `pnpm openapi:sync`、`pnpm openapi:check`、`pnpm check` 和 `pnpm --filter web build`。Admin 286 项、API 271 项、共享包 60 项测试通过。三语接入说明已同步表单绑定、排序、失败计数和预演统计。新增 Playwright 用例在真实表单通过键盘调整两份已保存材料的顺序，核对取消恢复、保存并刷新，以及新增第三份材料后混排和下载。

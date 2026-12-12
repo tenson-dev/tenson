@@ -31,7 +31,7 @@ pnpm dev
 Sign in at `APP_URL`, which defaults to `http://localhost:3000`. Both the browser and API need access to `S3_ENDPOINT`. The local `rustfs-init` service configures CORS for the origin of `APP_URL`. If the address changes, rerun `pnpm infra:up` to update the rules and keep existing objects.
 
 1. From `/components`, open **Record attachments example** (`/examples/attachments`). The example has no separate menu item. Choose **New record** and enter an unused number such as `HT-2026-0186`. Numbers are case-sensitive and allow 1–64 ASCII letters, digits, underscores or hyphens after trimming.
-2. Create `A.txt`, `B.txt` and `C.txt` with distinct contents. Select A under **Main document** and B under **Supporting documents**. Choose **Start upload** for each. In the browser network panel, check the preflight, direct `PUT` to RustFS and API confirmation. Save when both show **Uploaded**. Refresh, open the record by number and check the fields, sizes and downloaded bytes. Add another supporting document to check ordering.
+2. Create `A.txt`, `B.txt` and `C.txt` with distinct contents. Select A under **Main document** and B under **Supporting documents**. Choose **Start upload** for each. In the browser network panel, check the preflight, direct `PUT` to RustFS and API confirmation. Save when both show **Uploaded**. Refresh, open the record by number and check the fields, sizes and downloaded bytes. Add another supporting document and use the up and down arrows to change the order. Save and reload to check the new order.
 3. In **System administration → File management** (`/system/files`), search by record number and filter by TXT, Linked and upload date. Expect one row per file. Open **Details** for A and check the Department, number and field. Escape should return focus to the same button and preserve the table width, scroll position, page and filters. Reopen the sheet and follow the link back to the record.
 4. Edit the record, remove B and choose **Undo**. Remove B again, upload C, wait for **Uploaded** and cancel. After refreshing, A and B should still download. Return to File management, clear the search and all filters, and look up C by name. It should be **Unlinked**. Upload a revision again and save. Only the supporting documents should change. Check the before and after file IDs in `/logs/audit`. Canceling an edit leaves no unlink event.
 5. Delete the record. Files losing their last link enter **Pending cleanup** and stop receiving new download URLs immediately. C keeps its original deadline. Follow the cleanup steps below to check the objects and Job Logs.
@@ -94,18 +94,27 @@ const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, act
 
 ### 3. Bind the form and read-only details
 
-See `RecordDialog` in `apps/admin/src/components/attachment-example.tsx`. Call `useAttachmentField` once per field. When editing, pass the saved files and the record- and field-specific `downloadFor` callback. Omit `saved` on creation.
+See `RecordDialog` in `apps/admin/src/components/attachment-example.tsx`. Call `useAttachmentField` once per field. When editing, pass the saved files and the record- and field-specific `downloadFor` callback. Omit `saved` on creation. In `useAdminForm`, initialize each field as an `AttachmentValue` with the saved file IDs. Use `form.AppField` and `field.Control` to connect the label, blur handling and validation errors.
 
 ```tsx
 const body = useAttachmentField({
   ...ATTACHMENT_EXAMPLE_FIELDS.body,
+  onValueChange: (value) => form.setFieldValue("body", value),
   saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
 });
 
-return <AttachmentField field={body} disabled={submitting} />;
+return (
+  <form.AppField name="body">
+    {(field) => (
+      <field.Control group label={t("body")}>
+        {() => <AttachmentField field={body} disabled={submitting} />}
+      </field.Control>
+    )}
+  </form.AppField>
+);
 ```
 
-Await each field's `prepare()` before submitting. It starts queued uploads and waits for completion. If any field returns `null`, stop and retry or remove failed files. Send only `changed` fields on update. Pending removals free slots. Remove a new selection before undoing a removal at capacity. Unmount the form on cancellation and reload the record when reopening it.
+Await each field's `prepare()` before submitting. It starts queued uploads and waits for completion. If any field returns `null`, stop and retry or remove failed files. Failed uploads keep a slot for retry but do not count toward the displayed total. Pending removals free slots. At capacity, remove a new selection before undoing a removal. Users can reorder new and saved files together. Submit the final order only for `changed` fields. Unmount the form on cancellation. Fetch the record before each edit and keep the editor closed if the request fails.
 
 Use `AttachmentList` with `label`, `files` and `requestDownload` for read-only details. Request short-lived URLs on click. The form, list and sheet share `FileTypeIcon`. It reads the final extension case-insensitively. The default `variant` is `inset`. Use `stacked` to put the label below the icon. This choice has no effect on validation.
 
@@ -169,4 +178,4 @@ After upload, publication and job completion commit together. SSE sends `export.
 
 `cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and temporary attachments, including files that lost their final link. It rechecks expiration and all references under lock before deletion. Existing permanent attachments remain intact.
 
-The job marks a file as `cleaned` only after the store confirms deletion or absence. Failed items remain eligible for retry. The associated Export Job becomes `expired` after successful cleanup. Job Logs report scanned, skipped, cleaned and failed counts. `{"dryRun":true}` previews counts without changing files.
+The job marks a file as `cleaned` only after the store confirms deletion or absence. Failed items remain eligible for retry. The associated Export Job becomes `expired` after successful cleanup. Job Logs report scanned, skipped, cleaned and failed counts. `{"dryRun":true}` reports separate counts for scanned, skipped and eligible files. Files with existing links count as skipped. The preview leaves files and their status unchanged.
