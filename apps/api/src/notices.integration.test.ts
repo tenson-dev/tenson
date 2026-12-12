@@ -195,7 +195,8 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
     expect(errorResponseSchema.parse(await draftDetailRes.json()).code).toBe(ERROR_CODES.NOT_FOUND);
 
     expect(
-      (await reader.request(`/api/notices/inbox/${created.id}/read`, { method: "POST" })).status,
+      (await reader.json(`/api/notices/inbox/${created.id}/read`, "POST", { publicationNumber: 1 }))
+        .status,
     ).toBe(404);
 
     // 4. Publish Notice -> immediately visible in reader inbox with clean unescaped excerpt
@@ -210,13 +211,14 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
     const inboxAfterPublish = await reader.request("/api/notices/inbox?unreadOnly=true");
     expect(inboxAfterPublish.status).toBe(200);
     const inboxBody1 = (await inboxAfterPublish.json()) as {
-      items: Array<{ id: number; isRead: boolean; excerpt: string }>;
+      items: Array<{ id: number; publicationNumber: number; isRead: boolean; excerpt: string }>;
       unreadCount: number;
     };
     expect(inboxBody1.unreadCount).toBe(1);
     expect(inboxBody1.items).toEqual([
       expect.objectContaining({
         id: created.id,
+        publicationNumber: 1,
         isRead: false,
         excerpt: "维护计划 & R&D <v2> 今晚 23:00 维护，查看 状态页 项目",
       }),
@@ -224,13 +226,17 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
 
     const detailRes = await reader.request(`/api/notices/inbox/${created.id}`);
     expect(detailRes.status).toBe(200);
-    const detail = (await detailRes.json()) as { content: RichTextDoc; isRead: boolean };
+    const detail = (await detailRes.json()) as {
+      content: RichTextDoc;
+      publicationNumber: number;
+      isRead: boolean;
+    };
     expect(detail.isRead).toBe(false);
     expect(detail.content.type).toBe("doc");
 
     // 5. Mark as read twice -> idempotent (same readAt), unreadCount drops to 0, admin readCount becomes 1
-    const readRes1 = await reader.request(`/api/notices/inbox/${created.id}/read`, {
-      method: "POST",
+    const readRes1 = await reader.json(`/api/notices/inbox/${created.id}/read`, "POST", {
+      publicationNumber: inboxBody1.items[0]!.publicationNumber,
     });
     expect(readRes1.status).toBe(200);
     const readBody1 = (await readRes1.json()) as {
@@ -241,8 +247,8 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
     expect(readBody1.read).toBe(true);
     expect(readBody1.unreadCount).toBe(0);
 
-    const readRes2 = await reader.request(`/api/notices/inbox/${created.id}/read`, {
-      method: "POST",
+    const readRes2 = await reader.json(`/api/notices/inbox/${created.id}/read`, "POST", {
+      publicationNumber: detail.publicationNumber,
     });
     expect(readRes2.status).toBe(200);
     const readBody2 = (await readRes2.json()) as { readAt: string; unreadCount: number };

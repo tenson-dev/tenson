@@ -94,6 +94,7 @@ export default {
   builtinConfigFlagLocked: "内置系统参数禁止取消内置标识",
   builtinConfigProtected: "内置系统参数受保护，禁止删除",
   noticeNotFound: "通知公告不存在",
+  noticePublicationChanged: "此公告已重新发布，请查看最新内容后再标记已读。",
   noticeUnpublished: "通知公告不存在或尚未发布",
   publishedNoticeContentRequired: "已发布的通知公告正文不能为空",
   publishNoticeContentRequired: "公告正文不能为空，请补充内容后再发布",

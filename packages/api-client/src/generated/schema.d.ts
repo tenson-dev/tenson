@@ -2767,7 +2767,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Idempotently mark a published Notice as read for the authenticated User */
+        /** Mark the displayed Notice publication as read for the authenticated User */
         post: {
             parameters: {
                 query?: never;
@@ -2777,7 +2777,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MarkNoticeReadRequest"];
+                };
+            };
             responses: {
                 /** @description Notice read receipt and updated unread count */
                 200: {
@@ -2786,6 +2790,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["MarkNoticeReadResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
                 /** @description Unauthenticated */
@@ -2808,6 +2821,15 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6828,6 +6850,7 @@ export interface components {
             /** @enum {string} */
             noticeType: "notice" | "announcement";
             excerpt: string;
+            publicationNumber: number;
             publishedAt: string | null;
             createdByName: string | null;
             isRead: boolean;
@@ -6839,6 +6862,7 @@ export interface components {
             /** @enum {string} */
             noticeType: "notice" | "announcement";
             content: components["schemas"]["RichTextDoc"];
+            publicationNumber: number;
             publishedAt: string | null;
             createdByName: string | null;
             isRead: boolean;
@@ -6866,10 +6890,14 @@ export interface components {
         };
         MarkNoticeReadResponse: {
             noticeId: number;
+            publicationNumber: number;
             /** @enum {boolean} */
             read: true;
             readAt: string;
             unreadCount: number;
+        };
+        MarkNoticeReadRequest: {
+            publicationNumber: number;
         };
         ListNoticesResponse: {
             items: components["schemas"]["NoticeItem"][];
@@ -6885,10 +6913,11 @@ export interface components {
             content: components["schemas"]["RichTextDoc"];
             /** @enum {string} */
             status: "draft" | "published";
+            publicationNumber: number;
             publishedAt: string | null;
             createdBy: string | null;
             createdByName: string | null;
-            readCount: number;
+            readCount: number | null;
             createdAt: string;
             updatedAt: string;
         };

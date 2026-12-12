@@ -159,7 +159,9 @@ function NoticesPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">
-          {tSystem("notices.numberOfReaders", { count: row.original.readCount })}
+          {row.original.readCount === null
+            ? "—"
+            : tSystem("notices.numberOfReaders", { count: row.original.readCount })}
         </span>
       ),
     },

@@ -7,7 +7,7 @@ status: updated
 
 ## Tiptap JSON と PostgreSQL jsonb
 
-`/system/notices` でお知らせを管理します。`sys_notices.content` は ProseMirror JSON を `jsonb` で保存します。空の文書は `{"type":"doc","content":[{"type":"paragraph"}]}` です。既読情報は `sys_notice_reads` の複合主キー `(notice_id, user_id)` で管理します。
+`/system/notices` でお知らせを管理します。`sys_notices.content` は ProseMirror JSON を `jsonb` で保存します。空の文書は `{"type":"doc","content":[{"type":"paragraph"}]}` です。既読情報は `sys_notice_reads` の複合主キー `(notice_id, publication_number, user_id)` で管理します。
 
 - `@workspace/shared` の `validateAndSanitizeRichTextDoc` は文書、段落、見出し、リスト、タスク、引用、コード、罫線、改行、表、テキストを検証します。装飾は `bold`、`italic`、`underline`、`strike`、`code`、`link` が対象です。未知の型、深さ・ノード数・文字数の超過、HTTP、HTTPS、mailto 以外のリンクは `400 VALIDATION_ERROR` になります。
 - 未知の属性を除去し、`textAlign`、`checked`、`colwidth` を検証します。`colspan` と `rowspan` は 1～20 に制限し、リンクに `rel="noopener noreferrer"` を設定します。
@@ -17,4 +17,10 @@ status: updated
 
 下書き作成には `system:notice:create`、公開と取り下げには `system:notice:publish` が必要です。公開する本文は空にできません。ログイン後に `GET /api/notices/inbox` と `GET /api/notices/inbox/{id}` を利用できます。下書きと取り下げ済みの項目は 404 を返します。
 
-`POST /api/notices/inbox/{id}/read` は `ON CONFLICT DO NOTHING RETURNING readAt` で初回の既読処理を識別します。`recordAuditDiff` が差分を記録し、ホームの受信トレイと通知ベルが連動します。
+## 公開ごとの既読管理
+
+同じお知らせを公開するたびに `publicationNumber` が 1 ずつ増えます。取り下げても既読記録は残ります。本文を変更せずに再公開した場合も、全員が未読になり、既読人数は 0 人から始まります。下書きと取り下げ済みのお知らせには既読人数を表示しません。
+
+詳細を開くだけでは既読になりません。ホームの受信トレイと通知ベルは既読状態を共有します。既読にするには、一覧または詳細に表示された公開番号を `POST /api/notices/inbox/{id}/read` の JSON 本文に含めます。たとえば `{"publicationNumber": 2}` と指定します。同じ公開番号で再度送信しても、最初の既読時刻が残ります。再公開後に古い番号で送信すると `409 Conflict` が返ります。最新の内容を確認してから既読にしてください。
+
+移行時には、公開中のお知らせとその既読記録に公開番号 1 を割り当てます。公開時刻と最初の既読時刻は保持され、通知は送信されません。下書きと過去の既読記録は公開番号 0 に割り当て、移行後の初回公開と区別します。

@@ -41,14 +41,17 @@ export const noticeItemSchema = z
     noticeType: z.enum(NOTICE_TYPE_VALUES),
     content: richTextDocSchema,
     status: z.enum(NOTICE_STATUS_VALUES),
+    publicationNumber: z.number().int().nonnegative(),
     publishedAt: z.string().nullable(),
     createdBy: z.string().nullable(),
     createdByName: z.string().nullable(),
-    readCount: z.number().int(),
+    readCount: z.number().int().nonnegative().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
   .openapi("NoticeItem");
+
+const publicationNumberSchema = z.number().int().positive();
 
 export const noticeInboxItemSchema = z
   .object({
@@ -56,6 +59,7 @@ export const noticeInboxItemSchema = z
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
     excerpt: z.string(),
+    publicationNumber: publicationNumberSchema,
     publishedAt: z.string().nullable(),
     createdByName: z.string().nullable(),
     isRead: z.boolean(),
@@ -69,6 +73,7 @@ export const noticeInboxDetailSchema = z
     title: z.string(),
     noticeType: z.enum(NOTICE_TYPE_VALUES),
     content: richTextDocSchema,
+    publicationNumber: publicationNumberSchema,
     publishedAt: z.string().nullable(),
     createdByName: z.string().nullable(),
     isRead: z.boolean(),
@@ -147,9 +152,14 @@ export const noticeIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+export const markNoticeReadBodySchema = z
+  .object({ publicationNumber: publicationNumberSchema })
+  .openapi("MarkNoticeReadRequest");
+
 export const markNoticeReadResponseSchema = z
   .object({
     noticeId: z.number().int(),
+    publicationNumber: publicationNumberSchema,
     read: z.literal(true),
     readAt: z.string(),
     unreadCount: z.number().int(),
@@ -166,3 +176,4 @@ export const deleteNoticeResponseSchema = z
 export type NoticeItemDto = z.infer<typeof noticeItemSchema>;
 export type NoticeInboxItemDto = z.infer<typeof noticeInboxItemSchema>;
 export type NoticeInboxDetailDto = z.infer<typeof noticeInboxDetailSchema>;
+export type MarkNoticeReadDto = z.infer<typeof markNoticeReadResponseSchema>;

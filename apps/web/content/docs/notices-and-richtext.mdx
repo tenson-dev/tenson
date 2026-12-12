@@ -11,7 +11,7 @@ status: updated
 
 平台不采用易受 HTML 解析器差异绕过的原始 HTML 字符串落库方案，而是端到端原生使用 **ProseMirror / Tiptap JSON**：
 
-1. **数据库存储**：`sys_notices.content` 为 PostgreSQL `jsonb` 列（默认空文档 `{"type":"doc","content":[{"type":"paragraph"}]}`），`sys_notice_reads` 使用 `(notice_id, user_id)` 联合主键记录已读回执。
+1. **数据库存储**：`sys_notices.content` 为 PostgreSQL `jsonb` 列（默认空文档 `{"type":"doc","content":[{"type":"paragraph"}]}`），`sys_notice_reads` 使用 `(notice_id, publication_number, user_id)` 联合主键记录已读回执。
 2. **共享 AST 校验器（`@workspace/shared`）**：写入前由 `validateAndSanitizeRichTextDoc` 递归校验节点白名单（`doc`、`paragraph`、`heading`、`bulletList`、`orderedList`、`listItem`、`taskList`、`taskItem`、`blockquote`、`codeBlock`、`horizontalRule`、`hardBreak`、`table`/`tableRow`/`tableHeader`/`tableCell`、`text`）与标记白名单（`bold`、`italic`、`underline`、`strike`、`code`、`link`）：
    - 拒绝任意未授权节点/标记类型、非 `http:`/`https:`/`mailto:` 协议链接（如 `javascript:`、`data:`、`//`）以及超出深度/节点数/字数上限的载荷（返回 `400 VALIDATION_ERROR`）。
    - 自动剥离未知属性（如 `onclick`、`style`），白名单放行安全的段落/标题 `textAlign`、任务项 `checked` 与受长度及非负整数校验的表格列宽 `colwidth`，对合法链接强制写入 `rel="noopener noreferrer"`，并将表格 `colspan`/`rowspan` 钳制在 `1..20`。
@@ -24,4 +24,11 @@ status: updated
 
 - **起草与发布分离**：创建草稿（`system:notice:create`）与发布/撤回（`system:notice:publish`）受独立 **Permission** 控制；空正文草稿无法发布，已发布公告不允许改为空正文。
 - **收件箱草稿隔离**：`GET /api/notices/inbox`、`GET /api/notices/inbox/{id}` 与 `POST /api/notices/inbox/{id}/read` 对所有已登录 **User** 开放，但草稿与已撤回公告严格返回 `404 Not Found`。
-- **单句幂等已读与审计 Diff**：标记已读通过 `ON CONFLICT DO NOTHING RETURNING readAt` 在一次数据库写操作中完成幂等已读回执与首次/重复状态判定（省去额外 `SELECT`），并记录精简的 `recordAuditDiff` 变更摘要；工作台 `/` 的「通知公告中心」与顶栏铃铛实时联动。
+
+## 按发布轮次统计已读
+
+同一条公告每次发布时，`publicationNumber` 都会递增。撤回保留已有回执。即使原文重发，所有读者也需要重新确认，管理端已读人数从 0 开始。草稿和已撤回公告不显示已读人数。
+
+打开详情不会自动标记已读。工作台和顶栏铃铛共用个人已读状态。手动确认时，`POST /api/notices/inbox/{id}/read` 的 JSON 请求体必须带上列表或详情中显示的发布序号，例如 `{"publicationNumber": 2}`。重复确认同一轮只保留首次已读时间。公告重新发布后，旧页面提交的上次序号会返回 `409 Conflict`，读者需要查看最新内容再确认。
+
+升级时，已发布公告和对应回执归入第 1 轮，保留原发布时间和首次已读时间，不发送通知。存量草稿及其遗留回执归入第 0 轮，后续首次发布从第 1 轮开始。

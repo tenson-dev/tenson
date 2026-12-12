@@ -1,17 +1,14 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { eq, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createDb, createDbPool, type Database, runDatabaseMigrations } from "./index";
-import { resolveMigrationsFolder } from "./migrate";
+import { createDb, createDbPool, runDatabaseMigrations } from "./index";
 import * as schema from "./schema";
+import { migrateTestDatabaseThrough } from "./testing";
 
 function runNodeScript(
   args: string[],
@@ -41,25 +38,6 @@ function runNodeScript(
       resolvePromise({ code, stdout, stderr });
     });
   });
-}
-
-async function migrateLegacyAuthSchema(db: Database) {
-  const source = resolveMigrationsFolder();
-  const journal = JSON.parse(await readFile(join(source, "meta", "_journal.json"), "utf8")) as {
-    entries: { idx: number; tag: string }[];
-  };
-  const entries = journal.entries.filter(({ idx }) => idx < 17);
-  const folder = await mkdtemp(join(tmpdir(), "tanstack-auth-migration-"));
-  try {
-    await mkdir(join(folder, "meta"));
-    await Promise.all([
-      writeFile(join(folder, "meta", "_journal.json"), JSON.stringify({ ...journal, entries })),
-      ...entries.map(({ tag }) => copyFile(join(source, `${tag}.sql`), join(folder, `${tag}.sql`))),
-    ]);
-    await migrate(db, { migrationsFolder: folder });
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
 }
 
 describe("@workspace/db standalone production migration CLI", () => {
@@ -109,7 +87,7 @@ describe("@workspace/db standalone production migration CLI", () => {
     const legacyPool = createDbPool(legacyUrl.href, { max: 1 });
     const db = createDb(legacyPool);
     try {
-      await migrateLegacyAuthSchema(db);
+      await migrateTestDatabaseThrough(db, 16);
       await db.execute(sql`
         INSERT INTO sys_departments (name, path) VALUES ('Legacy Department', '1');
         INSERT INTO sys_roles (code, name, data_scope) VALUES ('legacy_role', 'Legacy Role', 'SELF');

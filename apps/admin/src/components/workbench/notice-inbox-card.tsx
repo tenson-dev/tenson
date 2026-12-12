@@ -167,7 +167,7 @@ export function NoticeInboxCard() {
                   {!item.isRead ? (
                     <Button
                       disabled={markingRead}
-                      onClick={() => void markRead(item.id)}
+                      onClick={() => void markRead(item)}
                       size="xs"
                       type="button"
                       variant="outline"
@@ -221,7 +221,7 @@ export function NoticeInboxCard() {
       <NoticeInboxDetailDialog
         markingRead={markingRead}
         noticeId={activeNoticeId}
-        onMarkRead={(id) => void markRead(id)}
+        onMarkRead={markRead}
         onOpenChange={setPreviewOpen}
         open={previewOpen}
       />

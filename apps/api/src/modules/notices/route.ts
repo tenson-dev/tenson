@@ -16,6 +16,7 @@ import {
   listInboxNoticesResponseSchema,
   listNoticesQuerySchema,
   listNoticesResponseSchema,
+  markNoticeReadBodySchema,
   markNoticeReadResponseSchema,
   noticeIdParamSchema,
   noticeInboxDetailSchema,
@@ -52,11 +53,11 @@ const markInboxNoticeReadRoute = createRoute({
   method: "post",
   path: "/api/notices/inbox/{id}/read",
   tags: ["Notices"],
-  summary: "Idempotently mark a published Notice as read for the authenticated User",
-  request: { params: noticeIdParamSchema },
+  summary: "Mark the displayed Notice publication as read for the authenticated User",
+  request: { params: noticeIdParamSchema, body: requiredJsonBody(markNoticeReadBodySchema) },
   responses: {
     200: jsonResponse("Notice read receipt and updated unread count", markNoticeReadResponseSchema),
-    ...errorResponses(401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -194,7 +195,8 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = requireAuthContext(c).userId;
-      return c.json(await service.markInboxRead(userId, id), 200);
+      const { publicationNumber } = c.req.valid("json");
+      return c.json(await service.markInboxRead(userId, id, publicationNumber), 200);
     },
   );
 

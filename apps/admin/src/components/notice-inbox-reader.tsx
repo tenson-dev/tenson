@@ -1,24 +1,30 @@
+import { useQueryClient } from "@tanstack/react-query";
+import type { ApiComponents } from "@workspace/api-client";
 import { REALTIME_EVENT_TYPES } from "@workspace/shared";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
-import { INVALIDATE_SCOPES } from "../lib/query-keys";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { NoticePreviewDialog } from "./notice-preview-dialog";
 
-/**
- * Shared action hook for marking a published Notice as read and refreshing all Notice queries.
- */
+type NoticePublication = Pick<
+  ApiComponents["schemas"]["NoticeInboxItem"],
+  "id" | "publicationNumber"
+>;
+
 export function useMarkNoticeRead() {
   const t = useTranslations("notice");
   const action = useApiAction();
+  const queryClient = useQueryClient();
 
-  const markRead = async (noticeId: number) => {
-    await action.run(
+  const markRead = async ({ id, publicationNumber }: NoticePublication) => {
+    const success = await action.run(
       (api) =>
         api.POST("/api/notices/inbox/{id}/read", {
-          params: { path: { id: noticeId } },
+          params: { path: { id } },
+          body: { publicationNumber },
         }),
       {
         fallbackError: t("readFailed"),
@@ -26,6 +32,8 @@ export function useMarkNoticeRead() {
         invalidateKeys: INVALIDATE_SCOPES.notices,
       },
     );
+    // Another window may have revoked or republished the Notice while this view was open.
+    if (!success) await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
   };
 
   return {
@@ -39,7 +47,7 @@ export interface NoticeInboxDetailDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Optional external mark-read handler when a parent shares pending state across inline row buttons. */
-  onMarkRead?: (noticeId: number) => void;
+  onMarkRead?: (notice: NoticePublication) => Promise<void>;
   markingRead?: boolean;
 }
 
@@ -81,11 +89,9 @@ export function NoticeInboxDetailDialog({
   }
 
   const handleMarkRead = () => {
-    if (onMarkRead) {
-      onMarkRead(noticeId);
-      return;
+    if (detailQuery.data) {
+      void (onMarkRead ?? internalMarkRead.markRead)(detailQuery.data);
     }
-    void internalMarkRead.markRead(noticeId);
   };
 
   return (

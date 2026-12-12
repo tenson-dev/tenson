@@ -10,12 +10,17 @@ import {
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
 } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
-import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
+import type {
+  MarkNoticeReadDto,
+  NoticeInboxDetailDto,
+  NoticeInboxItemDto,
+  NoticeItemDto,
+} from "./schema";
 
 const EXCERPT_MAX_LENGTH = 160;
 
@@ -44,6 +49,7 @@ function toNoticeAuditSnapshot(row: schema.NoticeRow) {
     title: row.title,
     noticeType: row.noticeType,
     status: row.status,
+    publicationNumber: row.publicationNumber,
     excerpt: buildExcerpt(row.content),
     publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
   };
@@ -79,11 +85,17 @@ export interface UpdateNoticeInput {
   content?: RichTextDoc;
 }
 
-function noticeReadBy(userId: string) {
+function readsForPublication(
+  notice: Pick<schema.NoticeRow, "id" | "publicationNumber"> | typeof schema.sysNotices,
+) {
   return and(
-    eq(schema.sysNoticeReads.noticeId, schema.sysNotices.id),
-    eq(schema.sysNoticeReads.userId, userId),
+    eq(schema.sysNoticeReads.noticeId, notice.id),
+    eq(schema.sysNoticeReads.publicationNumber, notice.publicationNumber),
   );
+}
+
+function noticeReadBy(userId: string) {
+  return and(readsForPublication(schema.sysNotices), eq(schema.sysNoticeReads.userId, userId));
 }
 
 export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
@@ -94,6 +106,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         title: schema.sysNotices.title,
         noticeType: schema.sysNotices.noticeType,
         content: schema.sysNotices.content,
+        publicationNumber: schema.sysNotices.publicationNumber,
         publishedAt: schema.sysNotices.publishedAt,
         createdByName: schema.sysUsers.name,
         readAt: schema.sysNoticeReads.readAt,
@@ -121,7 +134,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
   }
 
   async function hydrateNotice(row: schema.NoticeRow): Promise<NoticeItemDto> {
-    const [authorRows, readCountRows] = await Promise.all([
+    const [authorRows, readCount] = await Promise.all([
       row.createdBy
         ? db
             .select({ name: schema.sysUsers.name })
@@ -129,10 +142,9 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             .where(eq(schema.sysUsers.id, row.createdBy))
             .limit(1)
         : Promise.resolve([]),
-      db
-        .select({ total: count() })
-        .from(schema.sysNoticeReads)
-        .where(eq(schema.sysNoticeReads.noticeId, row.id)),
+      row.status === NOTICE_STATUSES.PUBLISHED
+        ? db.$count(schema.sysNoticeReads, readsForPublication(row))
+        : null,
     ]);
 
     return {
@@ -141,10 +153,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       noticeType: row.noticeType,
       content: row.content,
       status: row.status,
+      publicationNumber: row.publicationNumber,
       publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
       createdBy: row.createdBy,
       createdByName: authorRows[0]?.name ?? null,
-      readCount: Number(readCountRows[0]?.total ?? 0),
+      readCount,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -191,6 +204,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             noticeType: schema.sysNotices.noticeType,
             content: schema.sysNotices.content,
             status: schema.sysNotices.status,
+            readCount: db.$count(schema.sysNoticeReads, readsForPublication(schema.sysNotices)),
+            publicationNumber: schema.sysNotices.publicationNumber,
             publishedAt: schema.sysNotices.publishedAt,
             createdBy: schema.sysNotices.createdBy,
             createdByName: schema.sysUsers.name,
@@ -205,27 +220,6 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .offset((input.page - 1) * input.pageSize),
       ]);
 
-      const readCountByNotice = new Map<number, number>();
-      if (rows.length > 0) {
-        const counts = await db
-          .select({
-            noticeId: schema.sysNoticeReads.noticeId,
-            readCount: count(schema.sysNoticeReads.userId),
-          })
-          .from(schema.sysNoticeReads)
-          .where(
-            inArray(
-              schema.sysNoticeReads.noticeId,
-              rows.map((row) => row.id),
-            ),
-          )
-          .groupBy(schema.sysNoticeReads.noticeId);
-
-        for (const entry of counts) {
-          readCountByNotice.set(entry.noticeId, Number(entry.readCount));
-        }
-      }
-
       return {
         items: rows.map((row) => ({
           id: row.id,
@@ -233,10 +227,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           noticeType: row.noticeType,
           content: row.content,
           status: row.status,
+          publicationNumber: row.publicationNumber,
           publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
           createdBy: row.createdBy,
           createdByName: row.createdByName ?? null,
-          readCount: readCountByNotice.get(row.id) ?? 0,
+          readCount: row.status === NOTICE_STATUSES.PUBLISHED ? row.readCount : null,
           createdAt: row.createdAt.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
         })),
@@ -359,6 +354,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           .update(schema.sysNotices)
           .set({
             status: NOTICE_STATUSES.PUBLISHED,
+            publicationNumber: locked.publicationNumber + 1,
             publishedAt: now,
             updatedAt: now,
           })
@@ -484,6 +480,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         title: row.title,
         noticeType: row.noticeType,
         excerpt: buildExcerpt(row.content),
+        publicationNumber: row.publicationNumber,
         publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
         createdByName: row.createdByName ?? null,
         isRead: row.readAt !== null,
@@ -518,6 +515,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         title: row.title,
         noticeType: row.noticeType,
         content: row.content,
+        publicationNumber: row.publicationNumber,
         publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
         createdByName: row.createdByName ?? null,
         isRead: row.readAt !== null,
@@ -528,10 +526,15 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     async markInboxRead(
       userId: string,
       id: number,
-    ): Promise<{ noticeId: number; read: true; readAt: string; unreadCount: number }> {
+      publicationNumber: number,
+    ): Promise<MarkNoticeReadDto> {
       const { readAt, unreadCount, inserted } = await db.transaction(async (tx) => {
+        // Keep publication changes out until the receipt for the displayed content is committed.
         const [publishedNotice] = await tx
-          .select({ id: schema.sysNotices.id })
+          .select({
+            id: schema.sysNotices.id,
+            publicationNumber: schema.sysNotices.publicationNumber,
+          })
           .from(schema.sysNotices)
           .where(
             and(
@@ -546,50 +549,47 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           throw DomainError.notFound("errors.noticeUnpublished");
         }
 
-        const insertedRows = await tx
+        if (publishedNotice.publicationNumber !== publicationNumber) {
+          throw DomainError.conflict("errors.noticePublicationChanged");
+        }
+
+        const [firstRead] = await tx
           .insert(schema.sysNoticeReads)
-          .values({
-            noticeId: publishedNotice.id,
-            userId,
-          })
-          .onConflictDoNothing({
-            target: [schema.sysNoticeReads.noticeId, schema.sysNoticeReads.userId],
-          })
+          .values({ noticeId: id, publicationNumber, userId })
+          .onConflictDoNothing()
           .returning({ readAt: schema.sysNoticeReads.readAt });
 
-        let resolvedReadAt = insertedRows[0]?.readAt;
+        let resolvedReadAt = firstRead?.readAt;
         if (!resolvedReadAt) {
-          const [readRecord] = await tx
+          const [receipt] = await tx
             .select({ readAt: schema.sysNoticeReads.readAt })
             .from(schema.sysNoticeReads)
             .where(
-              and(
-                eq(schema.sysNoticeReads.noticeId, publishedNotice.id),
-                eq(schema.sysNoticeReads.userId, userId),
-              ),
-            )
-            .limit(1);
-          resolvedReadAt = readRecord?.readAt ?? new Date();
+              and(readsForPublication(publishedNotice), eq(schema.sysNoticeReads.userId, userId)),
+            );
+          if (!receipt) throw new Error("Missing existing Notice read receipt");
+          resolvedReadAt = receipt.readAt;
         }
 
         const remainingUnread = await countUnreadPublished(userId, tx);
         return {
           readAt: resolvedReadAt,
           unreadCount: remainingUnread,
-          inserted: insertedRows.length > 0,
+          inserted: firstRead !== undefined,
         };
       });
 
       const readAtIso = readAt.toISOString();
       recordAuditDiff({
         before: inserted
-          ? { noticeId: id, userId, isRead: false }
-          : { noticeId: id, userId, isRead: true, readAt: readAtIso },
-        after: { noticeId: id, userId, isRead: true, readAt: readAtIso },
+          ? { noticeId: id, publicationNumber, userId, isRead: false }
+          : { noticeId: id, publicationNumber, userId, isRead: true, readAt: readAtIso },
+        after: { noticeId: id, publicationNumber, userId, isRead: true, readAt: readAtIso },
       });
 
       return {
         noticeId: id,
+        publicationNumber,
         read: true,
         readAt: readAtIso,
         unreadCount,

@@ -240,20 +240,23 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
           ],
         },
         status: "published",
+        publicationNumber: 1,
         createdBy: "notice_test_user",
       })
       .returning();
     expect(notice).toBeDefined();
 
-    await db.insert(schema.sysNoticeReads).values({
-      noticeId: notice!.id,
-      userId: "notice_test_user",
+    const receipt = { noticeId: notice!.id, publicationNumber: 1, userId: "notice_test_user" };
+    await db.insert(schema.sysNoticeReads).values(receipt);
+    await expect(db.insert(schema.sysNoticeReads).values(receipt)).rejects.toMatchObject({
+      cause: { code: "23505" },
     });
-    await expect(
-      db.insert(schema.sysNoticeReads).values({
-        noticeId: notice!.id,
-        userId: "notice_test_user",
-      }),
-    ).rejects.toThrow();
+    await db.insert(schema.sysNoticeReads).values({ ...receipt, publicationNumber: 2 });
+    const receipts = await db
+      .select()
+      .from(schema.sysNoticeReads)
+      .where(eq(schema.sysNoticeReads.noticeId, notice!.id))
+      .orderBy(schema.sysNoticeReads.publicationNumber);
+    expect(receipts.map((row) => row.publicationNumber)).toEqual([1, 2]);
   });
 });
