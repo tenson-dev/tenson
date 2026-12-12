@@ -26,7 +26,6 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ChainedCommands, Editor } from "@tiptap/core";
-import type { SelectionBookmark, Transaction } from "@tiptap/pm/state";
 import { useTiptapState } from "@tiptap/react";
 import { Toolbar, ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
@@ -37,7 +36,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { Button, buttonVariants } from "../../components/button";
 import {
@@ -53,6 +52,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/toolti
 import { EditorMediaButton } from "./media-button";
 import type { EditorMessage } from "./messages";
 import { useEditorSettings, useRichTextEditor } from "./root";
+import { useEditorSelection } from "./use-editor-selection";
 
 export type EditorCommand = (chain: ChainedCommands) => ChainedCommands;
 
@@ -384,7 +384,7 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
   const [linkText, setLinkText] = useState("");
   const [needsText, setNeedsText] = useState(false);
   const [invalid, setInvalid] = useState(false);
-  const selection = useRef<SelectionBookmark | null>(null);
+  const { saveSelection, restoreSelection } = useEditorSelection(editor, open);
   const fieldId = useId();
   const textFieldId = useId();
 
@@ -396,14 +396,14 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
     if (!(isLink || editor.can().setLink({ href: "https://example.com" }))) {
       return;
     }
-    selection.current = editor.state.selection.getBookmark();
+    saveSelection();
     const current: unknown = editor.getAttributes("link").href;
     setHref(typeof current === "string" ? current : "");
     setLinkText("");
     setNeedsText(!isLink && editor.state.selection.empty);
     setInvalid(false);
     setOpen(true);
-  }, [editor]);
+  }, [editor, saveSelection]);
 
   useEffect(() => {
     if (!shortcut) {
@@ -412,30 +412,7 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
     return registerLinkOpener(openPopover);
   }, [openPopover, registerLinkOpener, shortcut]);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const mapSelection = ({ transaction }: { transaction: Transaction }) => {
-      selection.current = selection.current?.map(transaction.mapping) ?? null;
-    };
-    editor.on("transaction", mapSelection);
-    return () => {
-      editor.off("transaction", mapSelection);
-    };
-  }, [editor, open]);
-
-  const selectedLink = () =>
-    editor
-      .chain()
-      .command(({ tr }) => {
-        // The address field owns focus while the original text remains the target.
-        if (selection.current) {
-          tr.setSelection(selection.current.resolve(tr.doc));
-        }
-        return true;
-      })
-      .extendMarkRange("link");
+  const selectedLink = () => editor.chain().command(restoreSelection).extendMarkRange("link");
 
   const applyLink = () => {
     const address = normalizeLinkHref(href);
@@ -446,12 +423,7 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
     const canApply = editor
       .can()
       .chain()
-      .command(({ tr }) => {
-        if (selection.current) {
-          tr.setSelection(selection.current.resolve(tr.doc));
-        }
-        return true;
-      })
+      .command(restoreSelection)
       .setLink({ href: address })
       .run();
     if (!canApply) {
@@ -462,10 +434,8 @@ export const EditorLinkButton = ({ shortcut = false }: { shortcut?: boolean }) =
       const displayText = linkText.trim() || address;
       const inserted = editor
         .chain()
+        .command(restoreSelection)
         .command(({ state, tr }) => {
-          if (selection.current) {
-            tr.setSelection(selection.current.resolve(tr.doc));
-          }
           const linkMark = state.schema.marks.link;
           if (!linkMark) {
             return false;

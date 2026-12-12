@@ -2,12 +2,11 @@
 
 import { ImageAdd01Icon, Upload01Icon, Video01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { SelectionBookmark, Transaction } from "@tiptap/pm/state";
 import { useTiptapState } from "@tiptap/react";
 import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { cn } from "cn";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { Button, buttonVariants } from "../../components/button";
 import { Input } from "../../components/input";
@@ -23,6 +22,7 @@ import {
 import type { EditorMessage } from "./messages";
 import type { MediaDialogConfig } from "./root";
 import { useEditorSettings, useRichTextEditor } from "./root";
+import { useEditorSelection } from "./use-editor-selection";
 
 const iconButtonClass = buttonVariants({ size: "icon-sm", variant: "ghost" });
 const activeButtonClass =
@@ -151,7 +151,7 @@ const UrlMediaPopoverButton = ({
   const [url, setUrl] = useState("");
   const [secondary, setSecondary] = useState("");
   const [errorKey, setErrorKey] = useState<EditorMessage | null>(null);
-  const selection = useRef<SelectionBookmark | null>(null);
+  const { saveSelection, restoreSelection } = useEditorSelection(editor, open);
   const urlId = useId();
   const secondaryId = useId();
 
@@ -159,7 +159,7 @@ const UrlMediaPopoverButton = ({
     if (!editor.isEditable) {
       return;
     }
-    selection.current = editor.state.selection.getBookmark();
+    saveSelection();
     const editingExisting = editor.isActive(kind);
     const attrs = editingExisting ? editor.getAttributes(kind) : {};
     const currentSrc = typeof attrs.src === "string" ? attrs.src : "";
@@ -172,22 +172,9 @@ const UrlMediaPopoverButton = ({
     setSecondary(currentSecondary);
     setErrorKey(null);
     setOpen(true);
-  }, [editor, kind]);
+  }, [editor, kind, saveSelection]);
 
   useEffect(() => registerMediaOpener(kind, openPopover), [kind, openPopover, registerMediaOpener]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const mapSelection = ({ transaction }: { transaction: Transaction }) => {
-      selection.current = selection.current?.map(transaction.mapping) ?? null;
-    };
-    editor.on("transaction", mapSelection);
-    return () => {
-      editor.off("transaction", mapSelection);
-    };
-  }, [editor, open]);
 
   const detectedEmbed = kind === "video" && config.allowEmbed ? resolveVideoEmbed(url) : null;
 
@@ -205,38 +192,19 @@ const UrlMediaPopoverButton = ({
       return;
     }
 
-    const applied = isEditing
-      ? editor
-          .chain()
-          .command(({ tr }) => {
-            if (selection.current) {
-              tr.setSelection(selection.current.resolve(tr.doc));
-            }
-            return true;
-          })
-          .updateAttributes(kind, result.attrs)
-          .focus()
-          .run()
-      : editor
-          .chain()
-          .command(({ tr }) => {
-            if (selection.current) {
-              tr.setSelection(selection.current.resolve(tr.doc));
-            }
-            return true;
-          })
-          .command(({ chain, state }) =>
-            chain()
-              .insertContentAt(state.selection.to, {
-                attrs: result.attrs,
-                type: kind,
-              })
-              .run(),
-          )
-          .focus()
-          .run();
+    const target = editor.chain().command(restoreSelection);
+    const action = isEditing
+      ? target.updateAttributes(kind, result.attrs)
+      : target.command(({ chain, state }) =>
+          chain()
+            .insertContentAt(state.selection.to, {
+              attrs: result.attrs,
+              type: kind,
+            })
+            .run(),
+        );
 
-    if (!applied) {
+    if (!action.focus().run()) {
       setErrorKey(kind === "image" ? "invalidImageUrl" : "invalidVideoUrl");
       return;
     }
