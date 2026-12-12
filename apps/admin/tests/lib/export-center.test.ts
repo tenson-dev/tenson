@@ -26,6 +26,8 @@ describe("export-center projection and polling rules", () => {
         {
           bizType: EXPORT_BIZ_TYPES.USERS,
           status: EXPORT_JOB_STATUSES.PENDING,
+          errorCode: null,
+          errorMessage: null,
           fileId: null,
           expiresAt: null,
         },
@@ -34,6 +36,36 @@ describe("export-center projection and polling rules", () => {
     ).toBe(expected);
   });
 
+  it.each([
+    ["zh-CN", zh, "重新选择"],
+    ["en-US", en, "Select them again"],
+    ["ja-JP", ja, "選択し直して"],
+  ] as const)(
+    "asks for a new selection in %s only when the Export Job reports a changed selection",
+    (locale, messages, prompt) => {
+      const translate = createTranslator({ locale, messages, namespace: "exports" });
+      const failed = {
+        bizType: EXPORT_BIZ_TYPES.USERS,
+        status: EXPORT_JOB_STATUSES.FAILED,
+        errorCode: null,
+        errorMessage: "Upload failed",
+        fileId: null,
+        expiresAt: null,
+      };
+      expect(resolveExportJobViewState(failed, translate).errorMessage).toBe("Upload failed");
+      const changed = resolveExportJobViewState(
+        {
+          ...failed,
+          errorCode: "EXPORT_SELECTION_CHANGED",
+          errorMessage: "Another locale",
+        },
+        translate,
+      );
+      expect(changed.errorMessage).toContain(prompt);
+      expect(changed.downloadable).toBe(false);
+    },
+  );
+
   it("projects completed-but-expired jobs to expired badge and non-downloadable state", () => {
     const now = Date.parse("2026-06-10T00:00:00.000Z");
 
@@ -41,6 +73,8 @@ describe("export-center projection and polling rules", () => {
       {
         bizType: EXPORT_BIZ_TYPES.USERS,
         status: EXPORT_JOB_STATUSES.COMPLETED,
+        errorCode: null,
+        errorMessage: null,
         fileId: 12,
         expiresAt: "2026-06-12T06:00:00.000Z",
       },
@@ -56,6 +90,8 @@ describe("export-center projection and polling rules", () => {
       {
         bizType: EXPORT_BIZ_TYPES.USERS,
         status: EXPORT_JOB_STATUSES.COMPLETED,
+        errorCode: null,
+        errorMessage: null,
         fileId: 12,
         expiresAt: "2026-06-09T23:59:59.000Z",
       },

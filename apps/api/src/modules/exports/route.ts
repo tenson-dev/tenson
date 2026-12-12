@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 
 import { createRoute, z } from "@hono/zod-openapi";
-import { ERROR_CODES, XLSX_MIME_TYPE } from "@workspace/shared";
+import { ERROR_CODES, MAX_EXPORT_SELECTED_IDS, XLSX_MIME_TYPE } from "@workspace/shared";
 
 import { jsonHttpError } from "../../lib/errors";
 import { getRequestPreferences } from "../../lib/i18n";
@@ -103,6 +103,25 @@ export function createExportsRoute(runtime: ApiRuntime) {
           "Cache-Control": "no-store",
           "X-Export-Total-Rows": String(result.totalRows),
         });
+      },
+      (result, c) => {
+        if (
+          !result.success &&
+          result.error.issues.some(
+            (issue) => issue.code === "too_big" && issue.path.join(".") === "rows.ids",
+          )
+        ) {
+          return jsonHttpError(
+            c,
+            400,
+            ERROR_CODES.VALIDATION_ERROR,
+            "errors.exportSelectionLimit",
+            {
+              maxSelectedIds: MAX_EXPORT_SELECTED_IDS,
+            },
+          );
+        }
+        return router.defaultHook?.(result, c);
       },
     );
   }

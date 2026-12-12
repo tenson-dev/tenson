@@ -1,15 +1,37 @@
 import { z } from "@hono/zod-openapi";
-import { EXPORT_BIZ_TYPE_VALUES, EXPORT_JOB_STATUS_VALUES } from "@workspace/shared";
+import {
+  EXPORT_BIZ_TYPE_VALUES,
+  EXPORT_JOB_STATUS_VALUES,
+  MAX_EXPORT_SELECTED_IDS,
+} from "@workspace/shared";
 
-export function exportRequestSchema<TFilters>(filters: z.ZodType<TFilters>) {
+export type ExportId = string | number;
+
+export function exportRequestSchema<TFilters, TId extends ExportId>(
+  filters: z.ZodType<TFilters>,
+  id: z.ZodType<TId>,
+) {
   return z.strictObject({
     filters,
-    rows: z.strictObject({ kind: z.literal("filtered") }),
+    rows: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("filtered") }),
+      z.strictObject({
+        kind: z.literal("selected"),
+        ids: z
+          .array(id)
+          .min(1)
+          .max(MAX_EXPORT_SELECTED_IDS)
+          .refine((ids) => new Set(ids).size === ids.length)
+          .openapi({ uniqueItems: true }),
+      }),
+    ]),
     columns: z.strictObject({ kind: z.literal("standard") }),
   });
 }
 
-export type ExportRequest<TFilters> = z.output<ReturnType<typeof exportRequestSchema<TFilters>>>;
+export type ExportRequest<TFilters, TId extends ExportId = ExportId> = z.output<
+  ReturnType<typeof exportRequestSchema<TFilters, TId>>
+>;
 
 export const exportJobIdParamSchema = z.object({
   id: z.coerce
@@ -36,6 +58,7 @@ export const exportJobItemSchema = z
     status: z.enum(EXPORT_JOB_STATUS_VALUES),
     totalRows: z.number().int().nonnegative(),
     fileId: z.number().int().positive().nullable(),
+    errorCode: z.string().nullable(),
     errorMessage: z.string().nullable(),
     expiresAt: z.string().nullable(),
     createdAt: z.string(),

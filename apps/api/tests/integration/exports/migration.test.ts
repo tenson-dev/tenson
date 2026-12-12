@@ -77,6 +77,8 @@ it("migrates only active Export Jobs and retries a failed upload using the origi
     }
     expect(history).toMatchObject({
       status: "completed",
+      errorCode: null,
+      errorMessage: null,
       fileId,
       queryParams: filters,
       totalRows: 1,

@@ -7,7 +7,11 @@ import { XLSX_MIME_TYPE } from "../../../src/modules/excel";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
 import { createUserQueryRepo } from "../../../src/modules/users/query";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
-import { exportFilteredUsers, parseXlsxResponse } from "../../support/user-export";
+import {
+  exportFilteredUsers,
+  exportSelectedUsers,
+  parseXlsxResponse,
+} from "../../support/user-export";
 
 describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope, Dictionary labels, and phone masking", () => {
   let harness: ApiTestHarness;
@@ -23,6 +27,32 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
   it("documents the JSON export request, binary workbook, queued job and structured errors", async () => {
     const response = await harness.app.request("/doc");
     const doc = (await response.json()) as { paths: Record<string, unknown> };
+    expect(doc.paths["/api/exports"]).toMatchObject({
+      get: {
+        responses: {
+          200: {
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ExportJobListResponse" },
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(doc).toMatchObject({
+      components: {
+        schemas: {
+          ExportJobItem: {
+            required: expect.arrayContaining(["errorCode", "errorMessage"]),
+            properties: {
+              errorCode: { type: ["string", "null"] },
+              errorMessage: { type: ["string", "null"] },
+            },
+          },
+        },
+      },
+    });
     const endpoint = doc.paths["/api/users/export"];
     expect(endpoint).not.toHaveProperty("get");
     const error = {
@@ -38,7 +68,23 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
                 required: expect.arrayContaining(["filters", "rows", "columns"]),
                 properties: {
                   filters: { additionalProperties: false },
-                  rows: expect.any(Object),
+                  rows: {
+                    oneOf: [
+                      { properties: { kind: { enum: ["filtered"] } } },
+                      {
+                        required: expect.arrayContaining(["kind", "ids"]),
+                        properties: {
+                          kind: { enum: ["selected"] },
+                          ids: {
+                            minItems: 1,
+                            maxItems: 5000,
+                            uniqueItems: true,
+                            items: { type: "string" },
+                          },
+                        },
+                      },
+                    ],
+                  },
                   columns: expect.any(Object),
                 },
               },
@@ -151,6 +197,36 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
       const workbook = await parseXlsxResponse(response);
       expect(workbook.rows.map((row) => row[0])).toEqual(["microtime1", "microtime2"]);
     });
+  });
+
+  it("rejects empty, duplicate, mistyped and oversized selections before accepting an Export Job", async () => {
+    const session = await harness.signIn("admin", "Admin123!");
+    for (const ids of [[], ["a", "a"], ["a", " a "], [" "], [1], [null], "one"]) {
+      const response = await session.json("/api/users/export", "POST", {
+        filters: {},
+        rows: { kind: "selected", ids },
+        columns: { kind: "standard" },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+    }
+
+    const ids = Array.from({ length: 5001 }, (_, n) => "private-" + n);
+    for (const [locale, message] of [
+      ["zh-CN", "减少"],
+      ["en-US", "fewer"],
+      ["ja-JP", "減らし"],
+    ] as const) {
+      const response = await exportSelectedUsers(session, ids, {}, { "Accept-Language": locale });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_ERROR",
+        messageKey: "errors.exportSelectionLimit",
+        messageParams: { maxSelectedIds: 5000 },
+        message: expect.stringContaining(message),
+      });
+    }
+    expect(await harness.db.$count(schema.sysExportJobs)).toBe(0);
   });
 
   it("rejects paging and illegal scopes and keeps raw input out of successful and failed Audit Logs", async () => {
@@ -295,8 +371,27 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
     expect(forbiddenRes.status).toBe(403);
     expect(await forbiddenRes.json()).toMatchObject({ code: "FORBIDDEN" });
 
+    const deptBUser = (await deptBUserRes.json()) as { id: string };
+    const forbiddenSelection = await exportSelectedUsers(noExportSession, [deptBUser.id]);
+    expect(forbiddenSelection.status).toBe(403);
+    expect(await forbiddenSelection.json()).toMatchObject({ code: "FORBIDDEN" });
+
     // 2. Dept A exporter exports all users in scope -> receives ONLY Dept A users (2 rows), masked phones, Chinese Dictionary labels
     const exporterSession = await harness.signIn("exp_dept_a_lead", "Password123!");
+    for (const other of [deptBUser.id, "missing-user", disabledUserA.id]) {
+      const selection = await exportSelectedUsers(exporterSession, [expUserA.id, other], {
+        status: "active",
+      });
+      expect(selection.status).toBe(409);
+      const body: unknown = await selection.json();
+      expect(body).toMatchObject({ code: "CONFLICT", messageKey: "errors.exportSelectionChanged" });
+      expect(JSON.stringify(body)).not.toContain(other);
+    }
+
+    const subset = await exportSelectedUsers(exporterSession, [disabledUserA.id]);
+    expect(subset.status).toBe(200);
+    expect((await parseXlsxResponse(subset)).rows.map((row) => row[0])).toEqual(["exp_dept_a_off"]);
+    expect(await harness.db.$count(schema.sysExportJobs)).toBe(0);
     const exportRes = await exportFilteredUsers(exporterSession, {
       sortBy: "username",
       sortOrder: "asc",

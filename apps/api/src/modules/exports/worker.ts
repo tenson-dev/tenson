@@ -1,5 +1,10 @@
 import { type Database, schema } from "@workspace/db";
-import { FILE_BIZ_TYPES, hasPermissions, REALTIME_EVENT_TYPES } from "@workspace/shared";
+import {
+  EXPORT_JOB_ERROR_CODES,
+  FILE_BIZ_TYPES,
+  hasPermissions,
+  REALTIME_EVENT_TYPES,
+} from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
 import { exportRetentionDaysSetting } from "@workspace/shared/settings";
 import { Worker } from "bullmq";
@@ -14,6 +19,7 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
 } from "../../lib/bullmq";
+import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
@@ -28,6 +34,7 @@ import type { FileStorageService } from "../storage";
 import type { ExportJobLifecycle } from "./lifecycle";
 import type { ExportJobQueuePayload } from "./queue";
 import type { ExportDefinitionRegistry } from "./registry";
+import { createExportReader } from "./rows";
 
 export type ExportJobsWorkerHandle = ManagedWorkerHandle<ExportJobQueuePayload>;
 
@@ -108,6 +115,9 @@ export function createExportJobsWorker(
           return;
         }
 
+        const reader = createExportReader(definition, request.data, freshAuthz);
+        if (request.data.rows.kind === "selected") await reader.count();
+
         const retentionDays = await settings.get(exportRetentionDaysSetting);
         const expiresAt = new Date(Date.now() + retentionDays * MS_PER_DAY);
         const presentation = definition.presentation(preferences);
@@ -120,7 +130,7 @@ export function createExportJobsWorker(
           sheetName: presentation.sheetName,
           columns: presentation.columns,
           preferences,
-          batches: definition.iterateBatches(request.data.filters, freshAuthz),
+          batches: reader.batches(),
           dictTranslator,
         });
 
@@ -142,6 +152,7 @@ export function createExportJobsWorker(
             },
             async (tx, file) => {
               const { totalRows } = await completion;
+              reader.assertComplete(totalRows);
               finishedAt = new Date();
               await lifecycle.complete(tx, exportJobId, {
                 fileId: file.id,
@@ -166,6 +177,13 @@ export function createExportJobsWorker(
           },
         });
       } catch (error) {
+        if (error instanceof DomainError && error.messageKey === "errors.exportSelectionChanged") {
+          // 选中范围已失效，只有重新选择才可以发起下一次导出。
+          await lifecycle.fail(exportJobId, t(error.messageKey), {
+            errorCode: EXPORT_JOB_ERROR_CODES.SELECTION_CHANGED,
+          });
+          return;
+        }
         const attemptsMade = bullJob.attemptsMade + 1;
         const maxAttempts = bullJob.opts.attempts ?? 1;
         const isFinalFailure = attemptsMade >= maxAttempts;

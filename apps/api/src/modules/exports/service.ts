@@ -18,7 +18,8 @@ import { recordAuditDiff } from "../../middlewares/audit";
 import { createExcelPassThroughStream, loadExcelDictTranslatorFromDb } from "../excel";
 import type { FileStorageService } from "../storage";
 import { ACTIVE_EXPORT_JOB_STATUSES, type ExportJobLifecycle } from "./lifecycle";
-import type { ExportDefinitionRegistry } from "./registry";
+import type { ExportDefinitionRegistry, ExportRow } from "./registry";
+import { createExportReader } from "./rows";
 import type {
   ExportDownloadUrlResponseDto,
   ExportJobItemDto,
@@ -34,6 +35,7 @@ export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
     status: row.status,
     totalRows: row.totalRows,
     fileId: row.fileId,
+    errorCode: row.errorCode,
     errorMessage: row.errorMessage,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -78,8 +80,8 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.badRequest("errors.exportTypeUnsupported", { type: bizType });
       }
 
-      const { filters } = request;
-      const total = await definition.countRows(filters, actor);
+      const reader = createExportReader(definition, request, actor);
+      const total = await reader.count();
       const presentation = definition.presentation(preferences);
       const fileName = presentation.buildFileName();
       const summary = { bizType, rows: request.rows.kind, columns: request.columns.kind };
@@ -110,6 +112,13 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         return { mode: "async", job };
       }
 
+      // 只有已选导出有独立上限。发送响应头前读完并复用这一批行，避免校验后再次查询。
+      const batches = reader.batches();
+      const buffered: ExportRow[] | undefined = request.rows.kind === "selected" ? [] : undefined;
+      if (buffered) {
+        for await (const batch of batches) buffered.push(...batch);
+        reader.assertComplete(buffered.length);
+      }
       const dictTranslator = await loadExcelDictTranslatorFromDb(
         db,
         definition.dictCodes,
@@ -119,7 +128,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         sheetName: presentation.sheetName,
         columns: presentation.columns,
         preferences,
-        batches: definition.iterateBatches(filters, actor),
+        batches: buffered ? [buffered] : batches,
         dictTranslator,
       });
 

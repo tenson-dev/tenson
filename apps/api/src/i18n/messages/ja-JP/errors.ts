@@ -151,6 +151,10 @@ export default {
   cronInvalid: "Cron 式が無効です。",
   cronNextRunUnavailable: "次回実行日時を計算できませんでした。",
   cronPreviewUnavailable: "実行予定日時を計算できませんでした。",
+  exportSelectionLimit:
+    "一度にエクスポートできるのは {maxSelectedIds, number} 件までです。選択件数を減らしてください。",
+  exportSelectionChanged:
+    "選択したレコードに変更があります。選択し直してからエクスポートしてください。",
   exportDepartmentRequired: "エクスポートジョブを開始するには部門への所属が必要です。",
   exportTypeUnsupported: "エクスポートの種類「{type}」はサポートされていません。",
   exportJobNotFound: "エクスポートジョブが見つかりません。",

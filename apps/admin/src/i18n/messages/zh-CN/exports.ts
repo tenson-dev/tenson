@@ -13,6 +13,8 @@ export default {
   createdAt: "创建于 {date}",
   expiresIn: "有效期：{countdown}",
   users: "用户列表",
+  selectionLimit: "一次最多导出 {maxSelectedIds, number} 条已选记录，请减少勾选数量。",
+  selectionChanged: "已选记录发生变化，请重新选择后导出。",
   invalidRequest: "请检查导出条件后重试",
   forbidden: "没有导出权限",
   pending: "排队中",

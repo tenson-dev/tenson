@@ -6,6 +6,7 @@ import {
   ERROR_CODES,
   type ErrorResponse,
   FILE_BIZ_TYPES,
+  MAX_EXPORT_SELECTED_IDS,
   type TranslateValidation,
   validateUploadFileMeta,
 } from "@workspace/shared";
@@ -106,12 +107,18 @@ export type ExecuteBinaryDownloadOptions = {
 
 function exportErrorMessage(status: number, error: ErrorResponse) {
   const { translate: t } = getBrowserPresentation();
+  if (status === 400 && error.code === ERROR_CODES.VALIDATION_ERROR) {
+    if (error.messageKey === "errors.exportSelectionLimit") {
+      return t("exports.selectionLimit", { maxSelectedIds: MAX_EXPORT_SELECTED_IDS });
+    }
+    if (error.messageKey === "errors.invalidInput") return t("exports.invalidRequest");
+  }
   if (
-    status === 400 &&
-    error.code === ERROR_CODES.VALIDATION_ERROR &&
-    error.messageKey === "errors.invalidInput"
+    status === 409 &&
+    error.code === ERROR_CODES.CONFLICT &&
+    error.messageKey === "errors.exportSelectionChanged"
   ) {
-    return t("exports.invalidRequest");
+    return t("exports.selectionChanged");
   }
   if (
     status === 403 &&

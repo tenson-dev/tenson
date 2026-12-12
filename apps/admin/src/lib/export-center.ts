@@ -1,4 +1,9 @@
-import { EXPORT_JOB_STATUSES, type ExportBizType, type ExportJobStatus } from "@workspace/shared";
+import type { ApiComponents } from "@workspace/api-client";
+import {
+  EXPORT_JOB_ERROR_CODES,
+  EXPORT_JOB_STATUSES,
+  type ExportJobStatus,
+} from "@workspace/shared";
 import type { DictBadgeVariant } from "@workspace/ui/blocks/dict-badge";
 import { isValid, parseISO } from "date-fns";
 import type { useTranslations } from "use-intl";
@@ -90,6 +95,7 @@ export interface ExportJobViewState {
   readonly badge: ExportStatusBadge;
   readonly countdown: string;
   readonly downloadable: boolean;
+  readonly errorMessage: string | null;
 }
 
 /**
@@ -97,12 +103,10 @@ export interface ExportJobViewState {
  * (badge, expiry countdown, and download availability) in one pass.
  */
 export function resolveExportJobViewState(
-  job: {
-    readonly bizType: ExportBizType;
-    readonly status: ExportJobStatus;
-    readonly fileId: number | null;
-    readonly expiresAt: string | null;
-  },
+  job: Pick<
+    ApiComponents["schemas"]["ExportJobItem"],
+    "bizType" | "status" | "fileId" | "expiresAt" | "errorCode" | "errorMessage"
+  >,
   t: ExportTranslator,
   nowMs: number = Date.now(),
 ): ExportJobViewState {
@@ -116,6 +120,11 @@ export function resolveExportJobViewState(
 
   return {
     bizTypeLabel: t(job.bizType),
+    errorMessage:
+      job.status === EXPORT_JOB_STATUSES.FAILED &&
+      job.errorCode === EXPORT_JOB_ERROR_CODES.SELECTION_CHANGED
+        ? t("selectionChanged")
+        : job.errorMessage,
     badge,
     countdown,
     downloadable,

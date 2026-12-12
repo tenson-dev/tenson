@@ -116,6 +116,13 @@ describe("file-transfer unified client seam", () => {
 
   it.each([
     [400, "VALIDATION_ERROR", "errors.invalidInput", "请检查导出条件后重试"],
+    [
+      400,
+      "VALIDATION_ERROR",
+      "errors.exportSelectionLimit",
+      "一次最多导出 5,000 条已选记录，请减少勾选数量。",
+    ],
+    [409, "CONFLICT", "errors.exportSelectionChanged", "已选记录发生变化，请重新选择后导出。"],
     [403, "FORBIDDEN", "errors.forbidden", "没有导出权限"],
   ] as const)(
     "handles export error %d without parsing translated text",
