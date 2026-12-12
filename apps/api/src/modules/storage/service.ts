@@ -18,10 +18,15 @@ import {
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, eq, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, isNull, lte, ne, not, or } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+import {
+  type AttachmentTarget,
+  hasAttachmentReference,
+  visibleAttachmentReferences,
+} from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
 import { DELETE_OBJECTS_BATCH_SIZE, generateObjectKey, type ObjectStorageClient } from "./s3";
 import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
@@ -99,6 +104,7 @@ function assertConfirmable(file: schema.FileRow) {
 
 export interface ControlledDownloadOptions {
   readonly expectedBizType?: FileBizType;
+  readonly attachment?: AttachmentTarget;
   readonly notFoundMessageKey?: ErrorMessageKey;
   /** Set `true` when an outer domain caller records its own richer Audit Log diff. */
   readonly skipAudit?: boolean;
@@ -283,23 +289,46 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       actor: AuthzSnapshot,
       downloadOptions: ControlledDownloadOptions = {},
     ): Promise<FileDownloadUrlResponseDto> {
-      const [row] = await db
-        .select()
-        .from(schema.sysFiles)
-        .where(eq(schema.sysFiles.id, fileId))
-        .limit(1);
-
+      const { sysFiles } = schema;
+      const target = downloadOptions.attachment;
+      const visible = visibleAttachmentReferences(db, actor);
+      // Read the lifecycle and both reference checks in one snapshot. An unreadable
+      // attachment must never be treated as an unlinked historical file.
+      const [result] = await db
+        .select({
+          file: sysFiles,
+          linked: hasAttachmentReference(db),
+          readable: exists(
+            db
+              .select({ id: visible.fileId })
+              .from(visible)
+              .where(
+                and(
+                  eq(visible.fileId, sysFiles.id),
+                  target && eq(visible.entityType, target.entityType),
+                  target && eq(visible.field, target.field),
+                  target && eq(visible.recordNo, target.recordNo),
+                ),
+              ),
+          ),
+        })
+        .from(sysFiles)
+        .where(eq(sysFiles.id, fileId));
+      const row = result?.file;
       if (
         !row ||
         (downloadOptions.expectedBizType !== undefined &&
-          row.bizType !== downloadOptions.expectedBizType)
+          row.bizType !== downloadOptions.expectedBizType) ||
+        (target && !result.readable)
       ) {
         throw DomainError.notFound(
           downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound",
         );
       }
 
-      if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
+      if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.linked) {
+        if (!result.readable) throw DomainError.forbidden("errors.fileOutsideDataScope");
+      } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
         if (row.createdBy !== actor.userId) {
           throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
         }
@@ -513,6 +542,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             .where(
               and(
                 eligible,
+                not(hasAttachmentReference(tx)),
                 inArray(
                   files.id,
                   candidates.map(({ id }) => id),

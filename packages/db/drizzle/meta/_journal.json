@@ -148,6 +148,13 @@
       "when": 1797060367099,
       "tag": "0020_notice_publication_actors",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797067323977,
+      "tag": "0021_add_file_attachments",
+      "breakpoints": true
     }
   ]
 }
