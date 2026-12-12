@@ -1,5 +1,8 @@
 import { JOB_LOG_STATUS_VALUES } from "./jobs";
 
+export const DEPARTMENT_SORT_ORDER_MAX = 99_999;
+export const DICT_ITEM_SORT_ORDER_MAX = 999_999;
+
 export const DICT_TAG_VARIANTS = {
   DEFAULT: "default",
   SECONDARY: "secondary",

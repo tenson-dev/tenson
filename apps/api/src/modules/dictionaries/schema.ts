@@ -1,21 +1,21 @@
 import { z } from "@hono/zod-openapi";
-import { DICT_TAG_VARIANT_VALUES, validationMessage } from "@workspace/shared";
+import {
+  createDictCodeSchema,
+  dictNameFieldSchema,
+  dictItemTextFields,
+  dictTranslationFields,
+  DICT_TAG_VARIANT_VALUES,
+  DICT_ITEM_SORT_ORDER_MAX,
+  validationMessage,
+} from "@workspace/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 
+const dictStatusSchema = z.enum(["active", "disabled"]);
+const dictTagVariantSchema = z.enum(DICT_TAG_VARIANT_VALUES);
 const dictTranslationsSchema = z
-  .strictObject({
-    "en-US": z
-      .string()
-      .trim()
-      .max(100, validationMessage("validation.dictionaryTranslationMax"))
-      .optional(),
-    "ja-JP": z
-      .string()
-      .trim()
-      .max(100, validationMessage("validation.dictionaryTranslationMax"))
-      .optional(),
-  })
+  .strictObject(dictTranslationFields)
+  .partial()
   .openapi("DictionaryTranslations");
 
 export const dictTypeItemSchema = z
@@ -24,7 +24,7 @@ export const dictTypeItemSchema = z
     code: z.string(),
     name: z.string(),
     translations: dictTranslationsSchema,
-    status: z.enum(["active", "disabled"]),
+    status: dictStatusSchema,
     remark: z.string().nullable(),
     itemCount: z.number().int(),
     createdAt: z.string(),
@@ -39,10 +39,10 @@ export const dictDataItemSchema = z
     label: z.string(),
     translations: dictTranslationsSchema,
     value: z.string(),
-    tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
+    tagVariant: dictTagVariantSchema,
     sortOrder: z.number().int(),
     isDefault: z.boolean(),
-    status: z.enum(["active", "disabled"]),
+    status: dictStatusSchema,
     remark: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -58,7 +58,7 @@ export const dictPublicItemSchema = z
       "ja-JP": z.string(),
     }),
     value: z.string(),
-    tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
+    tagVariant: dictTagVariantSchema,
     sortOrder: z.number().int(),
     isDefault: z.boolean(),
   })
@@ -74,7 +74,7 @@ export const dictPublicLookupResponseSchema = z
 export const listDictTypesQuerySchema = z.object({
   ...paginationQueryFields(),
   keyword: z.string().optional(),
-  status: z.enum(["active", "disabled"]).optional(),
+  status: dictStatusSchema.optional(),
   sortBy: z.enum(["id", "code", "name", "createdAt"]).default("id"),
   sortOrder: sortOrderSchema.default("asc"),
 });
@@ -94,101 +94,54 @@ export const listDictItemsResponseSchema = z
   })
   .openapi("ListDictItemsResponse");
 
+const dictDescriptionFields = {
+  status: dictStatusSchema,
+  translations: dictTranslationsSchema.optional(),
+  remark: z
+    .string()
+    .trim()
+    .max(500, validationMessage("validation.remarkMax"))
+    .nullable()
+    .optional(),
+};
+
+const dictTypeWriteSchema = z.object({
+  name: dictNameFieldSchema,
+  ...dictDescriptionFields,
+});
+
 export const createDictTypeBodySchema = z
   .object({
-    code: z
-      .string()
-      .trim()
-      .min(2, validationMessage("validation.dictionaryCodeRange"))
-      .max(64, validationMessage("validation.dictionaryCodeRange"))
-      .regex(/^[a-z][a-z0-9_]*$/, validationMessage("validation.dictionaryCodeFormat")),
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.dictionaryNameRequired"))
-      .max(100, validationMessage("validation.dictionaryNameMax")),
-    status: z.enum(["active", "disabled"]).default("active"),
-    translations: dictTranslationsSchema.optional(),
-    remark: z
-      .string()
-      .trim()
-      .max(500, validationMessage("validation.remarkMax"))
-      .nullable()
-      .optional(),
+    code: createDictCodeSchema("validation.dictionaryCodeFormat"),
+    ...dictTypeWriteSchema.shape,
+    status: dictStatusSchema.default("active"),
   })
   .openapi("CreateDictTypeRequest");
 
-export const updateDictTypeBodySchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.dictionaryNameRequired"))
-      .max(100, validationMessage("validation.dictionaryNameMax"))
-      .optional(),
-    status: z.enum(["active", "disabled"]).optional(),
-    translations: dictTranslationsSchema.optional(),
-    remark: z
-      .string()
-      .trim()
-      .max(500, validationMessage("validation.remarkMax"))
-      .nullable()
-      .optional(),
-  })
+export const updateDictTypeBodySchema = dictTypeWriteSchema
+  .partial()
   .openapi("UpdateDictTypeRequest");
 
-export const createDictItemBodySchema = z
-  .object({
-    label: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.dictionaryLabelRequired"))
-      .max(100, validationMessage("validation.dictionaryLabelMax")),
-    value: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.dictionaryValueRequired"))
-      .max(100, validationMessage("validation.dictionaryValueMax")),
-    tagVariant: z.enum(DICT_TAG_VARIANT_VALUES).default("default"),
-    sortOrder: z.number().int().min(0).max(999999).default(0),
-    isDefault: z.boolean().default(false),
-    status: z.enum(["active", "disabled"]).default("active"),
-    translations: dictTranslationsSchema.optional(),
-    remark: z
-      .string()
-      .trim()
-      .max(500, validationMessage("validation.remarkMax"))
-      .nullable()
-      .optional(),
+const dictItemWriteSchema = z.object({
+  ...dictItemTextFields,
+  tagVariant: dictTagVariantSchema,
+  sortOrder: z.number().int().min(0).max(DICT_ITEM_SORT_ORDER_MAX),
+  isDefault: z.boolean(),
+  ...dictDescriptionFields,
+});
+
+// PATCH 省略字段时要保留现值，默认值只属于创建请求。
+export const createDictItemBodySchema = dictItemWriteSchema
+  .extend({
+    tagVariant: dictTagVariantSchema.default("default"),
+    sortOrder: dictItemWriteSchema.shape.sortOrder.default(0),
+    isDefault: dictItemWriteSchema.shape.isDefault.default(false),
+    status: dictStatusSchema.default("active"),
   })
   .openapi("CreateDictItemRequest");
 
-export const updateDictItemBodySchema = z
-  .object({
-    label: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.dictionaryLabelRequired"))
-      .max(100, validationMessage("validation.dictionaryLabelMax"))
-      .optional(),
-    value: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.dictionaryValueRequired"))
-      .max(100, validationMessage("validation.dictionaryValueMax"))
-      .optional(),
-    tagVariant: z.enum(DICT_TAG_VARIANT_VALUES).optional(),
-    sortOrder: z.number().int().min(0).max(999999).optional(),
-    isDefault: z.boolean().optional(),
-    status: z.enum(["active", "disabled"]).optional(),
-    translations: dictTranslationsSchema.optional(),
-    remark: z
-      .string()
-      .trim()
-      .max(500, validationMessage("validation.remarkMax"))
-      .nullable()
-      .optional(),
-  })
+export const updateDictItemBodySchema = dictItemWriteSchema
+  .partial()
   .openapi("UpdateDictItemRequest");
 
 export const dictTypeIdParamSchema = z.object({

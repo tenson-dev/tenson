@@ -1,7 +1,7 @@
 import { type Database, schema, matchesKeyword } from "@workspace/db";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -37,6 +37,38 @@ function toConfigManagementFields(row: Pick<schema.SystemConfigRow, "configKey" 
   };
 }
 
+function toConfigItem(
+  row: schema.SystemConfigRow,
+  updatedByName: string | null,
+): SystemConfigItemDto {
+  return {
+    id: row.id,
+    configKey: row.configKey,
+    name: row.name,
+    ...toConfigManagementFields(row),
+    isBuiltin: row.isBuiltin,
+    remark: row.remark,
+    updatedBy: row.updatedBy,
+    updatedByName,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function lockConfig(tx: DatabaseTransaction, id: number) {
+  const [locked] = await tx
+    .select()
+    .from(schema.sysConfigs)
+    .where(eq(schema.sysConfigs.id, id))
+    .for("update")
+    .limit(1);
+
+  if (!locked) {
+    throw DomainError.notFound("errors.configNotFound");
+  }
+  return locked;
+}
+
 function recordConfigRequestFields(sensitive: boolean) {
   const fields = ["configKey", "name", "isBuiltin", "remark"];
   if (!sensitive) fields.push("configValue");
@@ -63,18 +95,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
       updatedByName = actor?.name ?? null;
     }
 
-    return {
-      id: row.id,
-      configKey: row.configKey,
-      name: row.name,
-      ...toConfigManagementFields(row),
-      isBuiltin: row.isBuiltin,
-      remark: row.remark,
-      updatedBy: row.updatedBy,
-      updatedByName,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    return toConfigItem(row, updatedByName);
   }
 
   return {
@@ -97,16 +118,8 @@ export function createConfigService(db: Database, values: ConfigValues) {
         db.$count(schema.sysConfigs, whereClause),
         db
           .select({
-            id: schema.sysConfigs.id,
-            configKey: schema.sysConfigs.configKey,
-            name: schema.sysConfigs.name,
-            configValue: schema.sysConfigs.configValue,
-            isBuiltin: schema.sysConfigs.isBuiltin,
-            remark: schema.sysConfigs.remark,
-            updatedBy: schema.sysConfigs.updatedBy,
+            ...getTableColumns(schema.sysConfigs),
             updatedByName: schema.sysUsers.name,
-            createdAt: schema.sysConfigs.createdAt,
-            updatedAt: schema.sysConfigs.updatedAt,
           })
           .from(schema.sysConfigs)
           .leftJoin(schema.sysUsers, eq(schema.sysConfigs.updatedBy, schema.sysUsers.id))
@@ -117,18 +130,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
       ]);
 
       return {
-        items: rows.map((row) => ({
-          id: row.id,
-          configKey: row.configKey,
-          name: row.name,
-          ...toConfigManagementFields(row),
-          isBuiltin: row.isBuiltin,
-          remark: row.remark,
-          updatedBy: row.updatedBy,
-          updatedByName: row.updatedByName ?? null,
-          createdAt: row.createdAt.toISOString(),
-          updatedAt: row.updatedAt.toISOString(),
-        })),
+        items: rows.map((row) => toConfigItem(row, row.updatedByName)),
         total,
         page: input.page,
         pageSize: input.pageSize,
@@ -183,17 +185,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
     ): Promise<SystemConfigItemDto> {
       const saved = await write(
         db.transaction(async (tx) => {
-          const [locked] = await tx
-            .select()
-            .from(schema.sysConfigs)
-            .where(eq(schema.sysConfigs.id, id))
-            .for("update")
-            .limit(1);
-
-          if (!locked) {
-            throw DomainError.notFound("errors.configNotFound");
-          }
-
+          const locked = await lockConfig(tx, id);
           const nextKey = input.configKey?.trim();
           const keyChanged = nextKey !== undefined && nextKey !== locked.configKey;
           const managed = systemSettings.get(locked.configKey);
@@ -265,17 +257,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
     async remove(id: number): Promise<{ deleted: true; id: number }> {
       return write(
         db.transaction(async (tx) => {
-          const [locked] = await tx
-            .select()
-            .from(schema.sysConfigs)
-            .where(eq(schema.sysConfigs.id, id))
-            .for("update")
-            .limit(1);
-
-          if (!locked) {
-            throw DomainError.notFound("errors.configNotFound");
-          }
-
+          const locked = await lockConfig(tx, id);
           if (locked.isBuiltin || systemSettings.get(locked.configKey)) {
             throw DomainError.conflict("errors.builtinConfigProtected");
           }

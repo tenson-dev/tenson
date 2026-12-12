@@ -5,19 +5,13 @@ export const INTEGER_NUMBER_FORMAT: Intl.NumberFormatOptions = {
   maximumFractionDigits: 0,
 };
 
-export const DEPARTMENT_SORT_ORDER_MAX = 99_999;
-export const DICT_ITEM_SORT_ORDER_MAX = 999_999;
-
 export function clampInteger(
   value: number | null | undefined,
   min: number,
   max: number,
   fallback: number,
 ): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return fallback;
-  }
-  return Math.min(max, Math.max(min, Math.round(value)));
+  return clampOptionalInteger(value, min, max) ?? fallback;
 }
 
 export function clampOptionalInteger(

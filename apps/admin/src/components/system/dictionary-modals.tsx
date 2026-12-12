@@ -1,5 +1,10 @@
 import type { ApiComponents } from "@workspace/api-client";
 import {
+  createDictCodeSchema,
+  dictNameFieldSchema,
+  dictItemTextFields,
+  dictTranslationFields,
+  DICT_ITEM_SORT_ORDER_MAX,
   DICT_CODES,
   DICT_TAG_VARIANT_VALUES,
   type DictTagVariant,
@@ -13,11 +18,7 @@ import { z } from "zod";
 
 import { getDictionaryText } from "../../lib/dict";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import {
-  DICT_ITEM_SORT_ORDER_MAX,
-  INTEGER_NUMBER_FORMAT,
-  normalizeSortOrder,
-} from "../../lib/sort-order";
+import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/sort-order";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type DictTypeItem = ApiComponents["schemas"]["DictTypeItem"];
@@ -37,16 +38,21 @@ const STATUS_OPTIONS = [
   { value: "disabled", labelKey: "common.disabled" },
 ] as const;
 
-const translationsSchema = z.object({
-  "en-US": z.string().trim().max(100, validationMessage("validation.dictionaryTranslationMax")),
-  "ja-JP": z.string().trim().max(100, validationMessage("validation.dictionaryTranslationMax")),
-});
+const translationsSchema = z.object(dictTranslationFields);
+type DictionaryTranslations = ApiComponents["schemas"]["DictionaryTranslations"];
+
+function translationDefaults(translations?: DictionaryTranslations) {
+  return {
+    "en-US": translations?.["en-US"] ?? "",
+    "ja-JP": translations?.["ja-JP"] ?? "",
+  };
+}
 
 // Send only edited Locales so a save preserves translations updated by another User.
 function changedTranslations(
   values: z.infer<typeof translationsSchema>,
-  existing: ApiComponents["schemas"]["DictionaryTranslations"] | undefined,
-): ApiComponents["schemas"]["DictionaryTranslations"] {
+  existing?: DictionaryTranslations,
+): DictionaryTranslations {
   return Object.fromEntries(
     ENTITY_TRANSLATION_LOCALES.map((locale) => [locale, values[locale].trim()] as const).filter(
       ([locale, text]) => text !== (existing?.[locale] ?? ""),
@@ -54,40 +60,25 @@ function changedTranslations(
   );
 }
 
-const dictTypeSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(2, validationMessage("validation.dictionaryCodeRange"))
-    .max(64, validationMessage("validation.dictionaryCodeRange"))
-    .regex(/^[a-z][a-z0-9_]*$/, validationMessage("validation.dictionaryCodeStart")),
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.dictionaryNameRequired"))
-    .max(100, validationMessage("validation.dictionaryNameMax")),
-  translations: translationsSchema,
+const dictFormFields = {
   status: z.enum(["active", "disabled"]),
   remark: z.string().max(500, validationMessage("validation.remarkMax")),
+};
+
+const dictTypeSchema = z.object({
+  code: createDictCodeSchema("validation.dictionaryCodeStart"),
+  name: dictNameFieldSchema,
+  translations: translationsSchema,
+  ...dictFormFields,
 });
 
 const dictItemSchema = z.object({
-  label: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.dictionaryLabelRequired"))
-    .max(100, validationMessage("validation.dictionaryLabelMax")),
-  value: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.dictionaryValueRequired"))
-    .max(100, validationMessage("validation.dictionaryValueMax")),
+  ...dictItemTextFields,
   translations: translationsSchema,
   tagVariant: z.enum(DICT_TAG_VARIANT_VALUES),
   sortOrder: z.number().nullable(),
   isDefault: z.boolean(),
-  status: z.enum(["active", "disabled"]),
-  remark: z.string().max(500, validationMessage("validation.remarkMax")),
+  ...dictFormFields,
 });
 
 export interface DictTypeFormDialogProps {
@@ -111,27 +102,24 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
     defaultValues: {
       code: editing?.code ?? "",
       name: editing?.name ?? "",
-      translations: {
-        "en-US": editing?.translations["en-US"] ?? "",
-        "ja-JP": editing?.translations["ja-JP"] ?? "",
-      },
-      status: (editing?.status ?? "active") as "active" | "disabled",
+      translations: translationDefaults(editing?.translations),
+      status: editing?.status ?? "active",
       remark: editing?.remark ?? "",
     },
     ...formValidation(dictTypeSchema),
     onSubmit: async ({ value }) => {
-      const translations = changedTranslations(value.translations, editing?.translations);
+      const body = {
+        name: value.name.trim(),
+        translations: changedTranslations(value.translations, editing?.translations),
+        status: value.status,
+        remark: value.remark.trim() || null,
+      };
       if (editing) {
         await action.run(
           (api) =>
             api.PATCH("/api/dictionaries/{id}", {
               params: { path: { id: editing.id } },
-              body: {
-                name: value.name.trim(),
-                translations,
-                status: value.status,
-                remark: value.remark.trim() || null,
-              },
+              body,
             }),
           {
             fallbackError: tSystem("dictionaries.updateFailed"),
@@ -145,13 +133,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       await action.run(
         (api) =>
           api.POST("/api/dictionaries", {
-            body: {
-              code: value.code.trim().toLowerCase(),
-              name: value.name.trim(),
-              translations,
-              status: value.status,
-              remark: value.remark.trim() || null,
-            },
+            body: { code: value.code.trim().toLowerCase(), ...body },
           }),
         {
           fallbackError: tSystem("dictionaries.createFailed"),
@@ -268,12 +250,9 @@ export function DictItemFormDialog(props: DictItemFormDialogProps) {
   if (!props.open || !props.dictType) return null;
   return (
     <DictItemFormDialogBody
+      {...props}
       dictType={props.dictType}
-      missingValues={props.missingValues}
-      editing={props.editing}
       key={`${props.dictType.id}-${props.editing?.id ?? "create"}`}
-      onOpenChange={props.onOpenChange}
-      open={props.open}
     />
   );
 }
@@ -284,13 +263,7 @@ function DictItemFormDialogBody({
   missingValues,
   editing,
   onOpenChange,
-}: {
-  open: boolean;
-  dictType: DictTypeItem;
-  missingValues?: readonly string[];
-  editing: DictDataItem | null;
-  onOpenChange: (open: boolean) => void;
-}) {
+}: DictItemFormDialogProps & { dictType: DictTypeItem }) {
   const tSystem = useTranslations("system");
   const tagVariantItems = DICT_TAG_VARIANT_VALUES.map((value) => ({
     value,
@@ -303,15 +276,12 @@ function DictItemFormDialogBody({
   const form = useAdminForm({
     defaultValues: {
       label: editing?.label ?? "",
-      translations: {
-        "en-US": editing?.translations["en-US"] ?? "",
-        "ja-JP": editing?.translations["ja-JP"] ?? "",
-      },
+      translations: translationDefaults(editing?.translations),
       value: editing?.value ?? missingValues?.[0] ?? "",
-      tagVariant: (editing?.tagVariant ?? "default") as DictTagVariant,
+      tagVariant: editing?.tagVariant ?? "default",
       sortOrder: (editing?.sortOrder ?? 0) as number | null,
       isDefault: editing?.isDefault ?? false,
-      status: (editing?.status ?? "active") as "active" | "disabled",
+      status: editing?.status ?? "active",
       remark: editing?.remark ?? "",
     },
     ...formValidation(dictItemSchema),

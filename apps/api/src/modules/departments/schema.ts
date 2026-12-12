@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
+import { DEPARTMENT_SORT_ORDER_MAX, validationMessage } from "@workspace/shared";
 
 export const departmentStatusSchema = z.enum(["active", "disabled"]);
 
@@ -31,28 +31,25 @@ export const departmentIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+const departmentSortOrderSchema = z.number().int().min(0).max(DEPARTMENT_SORT_ORDER_MAX);
+const departmentNameSchema = z
+  .string()
+  .trim()
+  .min(1, validationMessage("validation.departmentNameRequired"));
+
 export const createDepartmentBodySchema = z
   .object({
     parentId: z.number().int().positive(),
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.departmentNameRequired"))
-      .max(100, validationMessage("validation.departmentNameMax")),
-    sortOrder: z.number().int().min(0).max(99999).default(0),
+    name: departmentNameSchema.max(100, validationMessage("validation.departmentNameMax")),
+    sortOrder: departmentSortOrderSchema.default(0),
     status: departmentStatusSchema.default("active"),
   })
   .openapi("CreateDepartmentBody");
 
 export const updateDepartmentBodySchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.departmentNameRequired"))
-      .max(100)
-      .optional(),
-    sortOrder: z.number().int().min(0).max(99999).optional(),
+    name: departmentNameSchema.max(100).optional(),
+    sortOrder: departmentSortOrderSchema.optional(),
     status: departmentStatusSchema.optional(),
   })
   .refine(

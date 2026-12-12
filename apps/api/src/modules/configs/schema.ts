@@ -1,27 +1,26 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
+import { configInputFields, createConfigKeySchema, validationMessage } from "@workspace/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 
-export const configKeySchema = z
-  .string()
-  .trim()
-  .min(2, validationMessage("validation.configKeyRange"))
-  .max(100, validationMessage("validation.configKeyRange"))
-  .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, validationMessage("validation.configKeyFormat"));
+export const configKeySchema = createConfigKeySchema("validation.configKeyFormat");
 
 const systemConfigManagementFields = {
   isSensitive: z.boolean(),
   managedGroup: z.string().nullable(),
 };
 
+export const systemConfigValueShape = {
+  configKey: z.string(),
+  name: z.string(),
+  configValue: z.string(),
+  isBuiltin: z.boolean(),
+};
+
 export const systemConfigItemSchema = z
   .object({
     id: z.number().int(),
-    configKey: z.string(),
-    name: z.string(),
-    configValue: z.string(),
-    isBuiltin: z.boolean(),
+    ...systemConfigValueShape,
     remark: z.string().nullable(),
     updatedBy: z.string().nullable(),
     updatedByName: z.string().nullable(),
@@ -30,13 +29,6 @@ export const systemConfigItemSchema = z
     ...systemConfigManagementFields,
   })
   .openapi("SystemConfigItem");
-
-export const systemConfigValueShape = {
-  configKey: z.string(),
-  name: z.string(),
-  configValue: z.string(),
-  isBuiltin: z.boolean(),
-};
 
 export const systemConfigValueResponseSchema = z
   .object({ ...systemConfigValueShape, ...systemConfigManagementFields })
@@ -59,43 +51,25 @@ export const listConfigsResponseSchema = z
   })
   .openapi("ListSystemConfigsResponse");
 
-export const createConfigBodySchema = z
-  .object({
-    configKey: configKeySchema,
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.configNameRequired"))
-      .max(100, validationMessage("validation.configNameMax")),
-    configValue: z.string().max(4000, validationMessage("validation.configValueMax")),
-    isBuiltin: z.boolean().default(false),
-    remark: z
-      .string()
-      .trim()
-      .max(500, validationMessage("validation.remarkMax"))
-      .nullable()
-      .optional(),
+const configWriteSchema = z.object({
+  configKey: configKeySchema,
+  ...configInputFields,
+  remark: z
+    .string()
+    .trim()
+    .max(500, validationMessage("validation.remarkMax"))
+    .nullable()
+    .optional(),
+});
+
+export const createConfigBodySchema = configWriteSchema
+  .extend({
+    isBuiltin: configInputFields.isBuiltin.default(false),
   })
   .openapi("CreateSystemConfigRequest");
 
-export const updateConfigBodySchema = z
-  .object({
-    configKey: configKeySchema.optional(),
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.configNameRequired"))
-      .max(100, validationMessage("validation.configNameMax"))
-      .optional(),
-    configValue: z.string().max(4000, validationMessage("validation.configValueMax")).optional(),
-    isBuiltin: z.boolean().optional(),
-    remark: z
-      .string()
-      .trim()
-      .max(500, validationMessage("validation.remarkMax"))
-      .nullable()
-      .optional(),
-  })
+export const updateConfigBodySchema = configWriteSchema
+  .partial()
   .openapi("UpdateSystemConfigRequest");
 
 export const configIdParamSchema = z.object({

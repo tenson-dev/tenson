@@ -1,4 +1,6 @@
 import {
+  createConfigKeySchema,
+  createDictCodeSchema,
   DATA_SCOPES,
   ERROR_CODES,
   PERMISSIONS,
@@ -8,6 +10,18 @@ import {
 import { describe, expect, it } from "vitest";
 
 describe("@workspace/shared contracts", () => {
+  it("trims codes and keeps Dictionary and System Config formats and error messages distinct", () => {
+    const code = createDictCodeSchema("validation.dictionaryCodeStart");
+    const key = createConfigKeySchema("validation.configKeyFormat");
+    expect(code.parse("  order_status  ")).toBe("order_status");
+    expect(key.parse("  Order.status-v1  ")).toBe("Order.status-v1");
+    expect(() => code.parse("Order.status-v1")).toThrow("validation.dictionaryCodeStart");
+    expect(() => key.parse("1order")).toThrow("validation.configKeyFormat");
+    expect(code.safeParse("a".repeat(65)).success).toBe(false);
+    expect(key.safeParse("a".repeat(100)).success).toBe(true);
+    expect(key.safeParse("a".repeat(101)).success).toBe(false);
+  });
+
   it("exposes all five canonical Data Scope values", () => {
     expect(DATA_SCOPES).toEqual({
       ALL: "ALL",

@@ -1,13 +1,8 @@
+import { DEPARTMENT_SORT_ORDER_MAX, DICT_ITEM_SORT_ORDER_MAX } from "@workspace/shared";
 import { reconcileSearchDraft, type SearchDraftState } from "@workspace/ui/blocks/data-table";
 import { describe, expect, it } from "vitest";
 
-import {
-  clampInteger,
-  clampOptionalInteger,
-  DEPARTMENT_SORT_ORDER_MAX,
-  DICT_ITEM_SORT_ORDER_MAX,
-  normalizeSortOrder,
-} from "@/lib/sort-order";
+import { clampInteger, clampOptionalInteger, normalizeSortOrder } from "@/lib/sort-order";
 
 describe("normalizeSortOrder", () => {
   it("normalizes null, invalid, negative, fractional, and out-of-range values into valid integers", () => {
@@ -18,10 +13,8 @@ describe("normalizeSortOrder", () => {
     expect(normalizeSortOrder(-5, DEPARTMENT_SORT_ORDER_MAX)).toBe(0);
     expect(normalizeSortOrder(1.4, DEPARTMENT_SORT_ORDER_MAX)).toBe(1);
     expect(normalizeSortOrder(1.5, DEPARTMENT_SORT_ORDER_MAX)).toBe(2);
-    expect(normalizeSortOrder(1_000_000, DEPARTMENT_SORT_ORDER_MAX)).toBe(
-      DEPARTMENT_SORT_ORDER_MAX,
-    );
-    expect(normalizeSortOrder(1_000_000, DICT_ITEM_SORT_ORDER_MAX)).toBe(DICT_ITEM_SORT_ORDER_MAX);
+    expect(normalizeSortOrder(1_000_000, DEPARTMENT_SORT_ORDER_MAX)).toBe(99_999);
+    expect(normalizeSortOrder(1_000_000, DICT_ITEM_SORT_ORDER_MAX)).toBe(999_999);
     expect(normalizeSortOrder(42, DEPARTMENT_SORT_ORDER_MAX)).toBe(42);
     expect(clampInteger(0, 1, 5, 3)).toBe(1);
     expect(clampInteger(null, 1, 5, 3)).toBe(3);

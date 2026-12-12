@@ -27,6 +27,19 @@ import { QueryErrorAlert } from "../query-error-alert";
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleOptionsResponse"]["items"][number];
 
+const userProfileFields = {
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.namePrompt"))
+    .max(100, validationMessage("validation.displayNameMax")),
+  email: z
+    .string()
+    .trim()
+    .pipe(z.email(validationMessage("validation.emailPrompt"))),
+  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
+};
+
 const createUserSchema = (min: number) =>
   z.object({
     username: z
@@ -35,16 +48,7 @@ const createUserSchema = (min: number) =>
       .min(3, validationMessage("validation.loginUsernameMin"))
       .max(30, validationMessage("validation.loginUsernameMax"))
       .regex(/^[a-zA-Z0-9_.-]+$/, validationMessage("validation.loginUsernameFormat")),
-    name: z
-      .string()
-      .trim()
-      .min(1, validationMessage("validation.namePrompt"))
-      .max(100, validationMessage("validation.displayNameMax")),
-    email: z
-      .string()
-      .trim()
-      .pipe(z.email(validationMessage("validation.emailPrompt"))),
-    phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
+    ...userProfileFields,
     password: createInitialPasswordSchema(min),
     deptId: z
       .number()
@@ -56,16 +60,7 @@ const createUserSchema = (min: number) =>
   });
 
 const editUserSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.namePrompt"))
-    .max(100, validationMessage("validation.displayNameMax")),
-  email: z
-    .string()
-    .trim()
-    .pipe(z.email(validationMessage("validation.emailPrompt"))),
-  phone: z.string().trim().max(32, validationMessage("validation.phoneMax")),
+  ...userProfileFields,
   clearPhone: z.boolean(),
   deptId: z
     .number()

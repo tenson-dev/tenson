@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { validationMessage } from "@workspace/shared";
+import { createConfigKeySchema, configInputFields, validationMessage } from "@workspace/shared";
 import { systemSettings } from "@workspace/shared/settings";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { useTranslations } from "use-intl";
@@ -13,19 +13,8 @@ import { formValidation, useAdminForm } from "../admin-form";
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 
 const configFormSchema = z.object({
-  configKey: z
-    .string()
-    .trim()
-    .min(2, validationMessage("validation.configKeyRange"))
-    .max(100, validationMessage("validation.configKeyRange"))
-    .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, validationMessage("validation.configKeyStart")),
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.configNameRequired"))
-    .max(100, validationMessage("validation.configNameMax")),
-  configValue: z.string().max(4000, validationMessage("validation.configValueMax")),
-  isBuiltin: z.boolean(),
+  configKey: createConfigKeySchema("validation.configKeyStart"),
+  ...configInputFields,
   remark: z.string().max(500, validationMessage("validation.remarkMax")),
   clearSensitiveValue: z.boolean(),
 });

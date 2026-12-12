@@ -1,20 +1,28 @@
 import type { ApiComponents } from "@workspace/api-client";
-import { validationMessage } from "@workspace/shared";
-import { isLtreeDescendantOrEqual } from "@workspace/shared";
+import {
+  DEPARTMENT_SORT_ORDER_MAX,
+  validationMessage,
+  isLtreeDescendantOrEqual,
+} from "@workspace/shared";
 import type { DeptTreeNode } from "@workspace/ui/blocks/dept-tree-select";
 import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import {
-  DEPARTMENT_SORT_ORDER_MAX,
-  INTEGER_NUMBER_FORMAT,
-  normalizeSortOrder,
-} from "../../lib/sort-order";
+import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/sort-order";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
+
+const departmentFormFields = {
+  name: z
+    .string()
+    .trim()
+    .min(1, validationMessage("validation.departmentNamePrompt"))
+    .max(100, validationMessage("validation.departmentNameMax")),
+  sortOrder: z.number().nullable(),
+};
 
 const createDepartmentSchema = z.object({
   parentId: z
@@ -23,21 +31,11 @@ const createDepartmentSchema = z.object({
     .positive()
     .nullable()
     .refine((value) => value !== null, validationMessage("validation.departmentParentRequired")),
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.departmentNamePrompt"))
-    .max(100, validationMessage("validation.departmentNameMax")),
-  sortOrder: z.number().nullable(),
+  ...departmentFormFields,
 });
 
 const editDepartmentSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.departmentNamePrompt"))
-    .max(100, validationMessage("validation.departmentNameMax")),
-  sortOrder: z.number().nullable(),
+  ...departmentFormFields,
   status: z.enum(["active", "disabled"]),
 });
 
