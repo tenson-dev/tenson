@@ -3,11 +3,11 @@ import {
   type Database,
   resolveDeptSubtreeFilter,
   schema,
-  toContainsLikePattern,
+  matchesKeyword,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
-import { and, asc, desc, eq, ilike, inArray, isNotNull, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
@@ -41,13 +41,7 @@ export function createOnlineMonitorService(
       actor: AuthzSnapshot,
       currentSessionId: string,
     ): Promise<z.infer<typeof onlineSessionListResponseSchema>> {
-      const conditions: SQL[] = [activeSession()];
-
-      const scopeFilter = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
-      if (scopeFilter) {
-        conditions.push(scopeFilter);
-      }
-
+      const conditions = [activeSession(), buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor)];
       if (input.deptId !== undefined) {
         const deptFilter = await resolveDeptSubtreeFilter(db, schema.sysUsers.deptId, input.deptId);
         if (!deptFilter) {
@@ -56,31 +50,18 @@ export function createOnlineMonitorService(
         conditions.push(deptFilter);
       }
 
-      if (input.impersonatedOnly) {
-        conditions.push(isNotNull(schema.sysSessions.impersonatedBy));
-      }
-
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        const keywordCond = or(
-          ilike(schema.sysUsers.username, pattern),
-          ilike(schema.sysUsers.name, pattern),
-          ilike(schema.sysUsers.email, pattern),
-          ilike(schema.sysSessions.ipAddress, pattern),
-        );
-        if (keywordCond) {
-          conditions.push(keywordCond);
-        }
-      }
-
-      const whereClause = and(...conditions);
-      const sortColumn =
-        input.sortBy === "expiresAt"
-          ? schema.sysSessions.expiresAt
-          : input.sortBy === "updatedAt"
-            ? schema.sysSessions.updatedAt
-            : schema.sysSessions.createdAt;
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+      const whereClause = and(
+        ...conditions,
+        input.impersonatedOnly ? isNotNull(schema.sysSessions.impersonatedBy) : undefined,
+        matchesKeyword(
+          input.keyword,
+          schema.sysUsers.username,
+          schema.sysUsers.name,
+          schema.sysUsers.email,
+          schema.sysSessions.ipAddress,
+        ),
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
 
       const matchingSessions = db
         .select({ id: schema.sysSessions.id })
@@ -110,7 +91,7 @@ export function createOnlineMonitorService(
           .innerJoin(schema.sysUsers, eq(schema.sysSessions.userId, schema.sysUsers.id))
           .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
           .where(whereClause)
-          .orderBy(orderExpr, asc(schema.sysSessions.id))
+          .orderBy(order(schema.sysSessions[input.sortBy]), asc(schema.sysSessions.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);

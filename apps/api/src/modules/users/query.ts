@@ -5,11 +5,11 @@ import {
   type FieldCryptoKeyRing,
   resolveDeptSubtreeFilter,
   schema,
-  toContainsLikePattern,
+  matchesKeyword,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import { and, asc, desc, eq, gt, ilike, inArray, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -113,29 +113,22 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       conditions.push(eq(schema.sysUsers.phoneHash, phoneHash));
     }
 
-    const trimmedKeyword = input.keyword?.trim();
-    if (trimmedKeyword) {
-      const pattern = toContainsLikePattern(trimmedKeyword);
-      const keywordBranches: SQL[] = [
-        ilike(schema.sysUsers.username, pattern),
-        ilike(schema.sysUsers.name, pattern),
-        ilike(schema.sysUsers.email, pattern),
-      ];
-      const keywordPhoneHash = phoneField.blindIndex(trimmedKeyword);
-      if (keywordPhoneHash) {
-        keywordBranches.push(eq(schema.sysUsers.phoneHash, keywordPhoneHash));
-      }
-      const keywordCond = or(...keywordBranches);
-      if (keywordCond) {
-        conditions.push(keywordCond);
-      }
-    }
-
-    if (input.status) {
-      conditions.push(eq(schema.sysUsers.banned, input.status === "disabled"));
-    }
-
-    const whereClause = and(...conditions, timestampRange(schema.sysUsers.createdAt, input));
+    const keyword = input.keyword?.trim();
+    const keywordPhoneHash = keyword ? phoneField.blindIndex(keyword) : undefined;
+    const whereClause = and(
+      ...conditions,
+      or(
+        matchesKeyword(
+          keyword,
+          schema.sysUsers.username,
+          schema.sysUsers.name,
+          schema.sysUsers.email,
+        ),
+        keywordPhoneHash ? eq(schema.sysUsers.phoneHash, keywordPhoneHash) : undefined,
+      ),
+      input.status ? eq(schema.sysUsers.banned, input.status === "disabled") : undefined,
+      timestampRange(schema.sysUsers.createdAt, input),
+    );
     const sortColumn = schema.sysUsers[input.sortBy];
     const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 

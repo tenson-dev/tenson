@@ -4,10 +4,10 @@ import {
   isDeptInDataScope,
   isSubtreeInDataScope,
   schema,
-  toContainsLikePattern,
+  matchesKeyword,
 } from "@workspace/db";
 import type { AuthzSnapshot } from "@workspace/shared";
-import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -52,18 +52,15 @@ function lockDepartmentTree(tx: DatabaseTransaction) {
 export function createDepartmentService(db: Database, authzService: AuthzService) {
   return {
     async list(input: ListDepartmentsInput = {}): Promise<DepartmentItemDto[]> {
-      const conditions = [];
-      if (input.keyword && input.keyword.trim().length > 0) {
-        conditions.push(ilike(schema.sysDepartments.name, toContainsLikePattern(input.keyword)));
-      }
-      if (input.status) {
-        conditions.push(eq(schema.sysDepartments.status, input.status));
-      }
-
       const rows = await db
         .select()
         .from(schema.sysDepartments)
-        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .where(
+          and(
+            matchesKeyword(input.keyword, schema.sysDepartments.name),
+            input.status ? eq(schema.sysDepartments.status, input.status) : undefined,
+          ),
+        )
         .orderBy(asc(schema.sysDepartments.sortOrder), asc(schema.sysDepartments.id));
 
       return rows.map(toDepartmentDto);

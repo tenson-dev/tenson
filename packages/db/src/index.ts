@@ -33,7 +33,7 @@ export {
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "./data-scope";
-export { escapeLikePattern, toContainsLikePattern } from "./like";
+export { escapeLikePattern, matchesKeyword, toContainsLikePattern } from "./like";
 export {
   MIGRATION_ADVISORY_LOCK_KEY,
   migrateDatabase,

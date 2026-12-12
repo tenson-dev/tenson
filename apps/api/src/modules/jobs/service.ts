@@ -1,4 +1,4 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
+import { type Database, schema, matchesKeyword } from "@workspace/db";
 import {
   isBuiltinLogCleanupJob,
   JOB_TRIGGER_TYPES,
@@ -7,7 +7,7 @@ import {
   type ScheduledJobStatus,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { logger } from "../../lib/observability";
@@ -26,6 +26,7 @@ import type {
   JobLogDetailDto,
   JobLogItemDto,
   ListJobLogsInput,
+  ListJobLogsDto,
   ListScheduledJobsInput,
   ScheduledJobItemDto,
   UpdateScheduledJobInput,
@@ -45,19 +46,10 @@ const JOB_LOG_BASE_SELECT = {
   finishedAt: schema.sysJobLogs.finishedAt,
 } as const;
 
-function serializeJobLogRow(row: {
-  id: number;
-  jobId: number;
-  jobName: string | null;
-  jobGroup: string | null;
-  handlerKey: string;
-  triggerType: JobLogItemDto["triggerType"];
-  status: JobLogItemDto["status"];
-  durationMs: number | null;
-  resultSummary: string | null;
-  startedAt: Date;
-  finishedAt: Date | null;
-}): JobLogItemDto {
+type JobLogListRow = Pick<schema.JobLogRow, "startedAt" | "finishedAt"> &
+  Omit<JobLogItemDto, "startedAt" | "finishedAt">;
+
+function serializeJobLogRow(row: JobLogListRow): JobLogItemDto {
   return {
     id: row.id,
     jobId: row.jobId,
@@ -242,39 +234,19 @@ export function createScheduledJobService(deps: {
     },
 
     async listJobs(input: ListScheduledJobsInput, locale: Locale) {
-      const filters: SQL[] = [];
-      if (input.keyword) {
-        const pattern = toContainsLikePattern(input.keyword);
-        const searchCondition = or(
-          ilike(schema.sysJobs.name, pattern),
-          ilike(schema.sysJobs.jobGroup, pattern),
-          ilike(schema.sysJobs.handlerKey, pattern),
-          ilike(schema.sysJobs.remark, pattern),
-        );
-        if (searchCondition) {
-          filters.push(searchCondition);
-        }
-      }
-      if (input.jobGroup) {
-        filters.push(eq(schema.sysJobs.jobGroup, input.jobGroup));
-      }
-      if (input.status) {
-        filters.push(eq(schema.sysJobs.status, input.status));
-      }
-      if (input.handlerKey) {
-        filters.push(eq(schema.sysJobs.handlerKey, input.handlerKey));
-      }
-
-      const whereClause = filters.length > 0 ? and(...filters) : undefined;
-      const sortColumn =
-        input.sortBy === "id"
-          ? schema.sysJobs.id
-          : input.sortBy === "name"
-            ? schema.sysJobs.name
-            : input.sortBy === "createdAt"
-              ? schema.sysJobs.createdAt
-              : schema.sysJobs.updatedAt;
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
+      const whereClause = and(
+        matchesKeyword(
+          input.keyword,
+          schema.sysJobs.name,
+          schema.sysJobs.jobGroup,
+          schema.sysJobs.handlerKey,
+          schema.sysJobs.remark,
+        ),
+        input.jobGroup ? eq(schema.sysJobs.jobGroup, input.jobGroup) : undefined,
+        input.status ? eq(schema.sysJobs.status, input.status) : undefined,
+        input.handlerKey ? eq(schema.sysJobs.handlerKey, input.handlerKey) : undefined,
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
       const offset = (input.page - 1) * input.pageSize;
 
       const [total, rows] = await Promise.all([
@@ -283,7 +255,7 @@ export function createScheduledJobService(deps: {
           .select()
           .from(schema.sysJobs)
           .where(whereClause)
-          .orderBy(orderExpr, desc(schema.sysJobs.id))
+          .orderBy(order(schema.sysJobs[input.sortBy]), desc(schema.sysJobs.id))
           .limit(input.pageSize)
           .offset(offset),
       ]);
@@ -508,47 +480,18 @@ export function createScheduledJobService(deps: {
       };
     },
 
-    async listJobLogs(input: ListJobLogsInput): Promise<{
-      items: JobLogItemDto[];
-      total: number;
-      page: number;
-      pageSize: number;
-    }> {
-      const filters: SQL[] = [];
-      if (input.jobId !== undefined) {
-        filters.push(eq(schema.sysJobLogs.jobId, input.jobId));
-      }
-      if (input.handlerKey) {
-        filters.push(eq(schema.sysJobLogs.handlerKey, input.handlerKey));
-      }
-      if (input.triggerType) {
-        filters.push(eq(schema.sysJobLogs.triggerType, input.triggerType));
-      }
-      if (input.status) {
-        filters.push(eq(schema.sysJobLogs.status, input.status));
-      }
-      if (input.startedFrom) {
-        filters.push(gte(schema.sysJobLogs.startedAt, new Date(input.startedFrom)));
-      }
-      if (input.startedBefore) {
-        filters.push(lt(schema.sysJobLogs.startedAt, timestampParam(input.startedBefore)));
-      }
-      if (input.startedTo) {
-        filters.push(lte(schema.sysJobLogs.startedAt, new Date(input.startedTo)));
-      }
-      if (input.keyword) {
-        const pattern = toContainsLikePattern(input.keyword);
-        const searchCondition = or(
-          ilike(schema.sysJobs.name, pattern),
-          ilike(schema.sysJobLogs.handlerKey, pattern),
-          ilike(schema.sysJobLogs.resultSummary, pattern),
-        );
-        if (searchCondition) {
-          filters.push(searchCondition);
-        }
-      }
-
-      const whereClause = filters.length > 0 ? and(...filters) : undefined;
+    async listJobLogs(input: ListJobLogsInput): Promise<ListJobLogsDto> {
+      const logs = schema.sysJobLogs;
+      const whereClause = and(
+        input.jobId !== undefined ? eq(logs.jobId, input.jobId) : undefined,
+        input.handlerKey ? eq(logs.handlerKey, input.handlerKey) : undefined,
+        input.triggerType ? eq(logs.triggerType, input.triggerType) : undefined,
+        input.status ? eq(logs.status, input.status) : undefined,
+        input.startedFrom ? gte(logs.startedAt, new Date(input.startedFrom)) : undefined,
+        input.startedBefore ? lt(logs.startedAt, timestampParam(input.startedBefore)) : undefined,
+        input.startedTo ? lte(logs.startedAt, new Date(input.startedTo)) : undefined,
+        matchesKeyword(input.keyword, schema.sysJobs.name, logs.handlerKey, logs.resultSummary),
+      );
       const offset = (input.page - 1) * input.pageSize;
 
       const matchingLogs = db

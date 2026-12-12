@@ -2,7 +2,7 @@ import {
   buildDataScopeFilter,
   type Database,
   schema,
-  toContainsLikePattern,
+  matchesKeyword,
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import {
@@ -15,18 +15,7 @@ import {
   RichTextValidationError,
   validateAndSanitizeRichTextDoc,
 } from "@workspace/shared";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  getTableColumns,
-  ilike,
-  inArray,
-  isNull,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -95,6 +84,13 @@ export type ListInboxNoticesInput = Omit<
 };
 export type CreateNoticeInput = z.infer<typeof createNoticeBodySchema>;
 export type UpdateNoticeInput = z.infer<typeof updateNoticeBodySchema>;
+
+function noticeFilter({ keyword, noticeType }: Pick<ListNoticesInput, "keyword" | "noticeType">) {
+  return and(
+    matchesKeyword(keyword, schema.sysNotices.title),
+    noticeType ? eq(schema.sysNotices.noticeType, noticeType) : undefined,
+  );
+}
 
 async function lockNoticeForWrite(tx: DatabaseTransaction, id: number, expectedUpdatedAt: string) {
   const [notice] = await tx
@@ -225,35 +221,12 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
   return {
     async listAdmin(input: ListNoticesInput) {
-      const conditions = [];
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        conditions.push(ilike(schema.sysNotices.title, pattern));
-      }
-      if (input.noticeType) {
-        conditions.push(eq(schema.sysNotices.noticeType, input.noticeType));
-      }
-      if (input.status) {
-        conditions.push(eq(schema.sysNotices.status, input.status));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const orderExpr =
-        input.sortBy === "publishedAt"
-          ? input.sortOrder === "asc"
-            ? sql`${schema.sysNotices.publishedAt} ASC NULLS LAST`
-            : sql`${schema.sysNotices.publishedAt} DESC NULLS LAST`
-          : (() => {
-              const sortColumn =
-                input.sortBy === "title"
-                  ? schema.sysNotices.title
-                  : input.sortBy === "createdAt"
-                    ? schema.sysNotices.createdAt
-                    : input.sortBy === "id"
-                      ? schema.sysNotices.id
-                      : schema.sysNotices.updatedAt;
-              return input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
-            })();
+      const whereClause = and(
+        noticeFilter(input),
+        input.status ? eq(schema.sysNotices.status, input.status) : undefined,
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
+      const orderExpr = order(schema.sysNotices[input.sortBy]);
 
       const [total, rows] = await Promise.all([
         db.$count(schema.sysNotices, whereClause),
@@ -264,7 +237,10 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           })
           .from(schema.sysNotices)
           .where(whereClause)
-          .orderBy(orderExpr, desc(schema.sysNotices.id))
+          .orderBy(
+            input.sortBy === "publishedAt" ? sql`${orderExpr} NULLS LAST` : orderExpr,
+            desc(schema.sysNotices.id),
+          )
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
@@ -501,18 +477,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     },
 
     async listInbox(userId: string, input: ListInboxNoticesInput) {
-      const conditions = [eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED)];
-      if (input.keyword && input.keyword.trim().length > 0) {
-        conditions.push(ilike(schema.sysNotices.title, toContainsLikePattern(input.keyword)));
-      }
-      if (input.noticeType) {
-        conditions.push(eq(schema.sysNotices.noticeType, input.noticeType));
-      }
-      if (input.unreadOnly) {
-        conditions.push(isNull(schema.sysNoticeReads.noticeId));
-      }
-
-      const whereClause = and(...conditions);
+      const whereClause = and(
+        eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+        noticeFilter(input),
+        input.unreadOnly ? isNull(schema.sysNoticeReads.noticeId) : undefined,
+      );
 
       // 发布、撤回或确认已读可能发生在翻页期间。列表和两个计数必须反映同一时刻。
       return db.transaction(

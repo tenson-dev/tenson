@@ -71,13 +71,8 @@ export function createOnlineMonitorRoute(runtime: ApiRuntime) {
       const actor = requireAuthzContext(c);
       const result = await service.list(
         {
-          page: query.page,
-          pageSize: query.pageSize,
-          keyword: query.keyword,
-          deptId: query.deptId,
+          ...query,
           impersonatedOnly: query.impersonatedOnly === "true",
-          sortBy: query.sortBy,
-          sortOrder: query.sortOrder,
         },
         actor,
         authCtx.sessionId,

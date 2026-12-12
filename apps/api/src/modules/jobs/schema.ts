@@ -224,3 +224,5 @@ export const listJobLogsResponseSchema = z
     pageSize: z.number().int().positive(),
   })
   .openapi("ListJobLogsResponse");
+
+export type ListJobLogsDto = z.infer<typeof listJobLogsResponseSchema>;

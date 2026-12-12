@@ -145,12 +145,8 @@ export function createConfigsRoute(runtime: ApiRuntime) {
       const query = c.req.valid("query");
       return c.json(
         await service.list({
-          page: query.page,
-          pageSize: query.pageSize,
-          keyword: query.keyword,
+          ...query,
           isBuiltin: query.isBuiltin === undefined ? undefined : query.isBuiltin === "true",
-          sortBy: query.sortBy,
-          sortOrder: query.sortOrder,
         }),
         200,
       );

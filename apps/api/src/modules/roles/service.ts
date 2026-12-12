@@ -1,6 +1,6 @@
-import { type Database, type DbSelectable, schema, toContainsLikePattern } from "@workspace/db";
+import { type Database, type DbSelectable, schema, matchesKeyword } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -154,27 +154,11 @@ export function createRoleService(db: Database, authzService: AuthzService) {
     },
 
     async list(input: ListRolesInput) {
-      const conditions = [];
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        conditions.push(
-          or(ilike(schema.sysRoles.name, pattern), ilike(schema.sysRoles.code, pattern)),
-        );
-      }
-      if (input.status) {
-        conditions.push(eq(schema.sysRoles.status, input.status));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn =
-        input.sortBy === "createdAt"
-          ? schema.sysRoles.createdAt
-          : input.sortBy === "name"
-            ? schema.sysRoles.name
-            : input.sortBy === "code"
-              ? schema.sysRoles.code
-              : schema.sysRoles.id;
-      const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
+      const whereClause = and(
+        matchesKeyword(input.keyword, schema.sysRoles.name, schema.sysRoles.code),
+        input.status ? eq(schema.sysRoles.status, input.status) : undefined,
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
 
       const [total, rows] = await Promise.all([
         db.$count(schema.sysRoles, whereClause),
@@ -182,7 +166,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
           .select()
           .from(schema.sysRoles)
           .where(whereClause)
-          .orderBy(orderExpr, asc(schema.sysRoles.id))
+          .orderBy(order(schema.sysRoles[input.sortBy]), asc(schema.sysRoles.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);

@@ -191,10 +191,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     const userId = requireAuthContext(c).userId;
     return c.json(
       await service.listInbox(userId, {
-        page: query.page,
-        pageSize: query.pageSize,
-        keyword: query.keyword,
-        noticeType: query.noticeType,
+        ...query,
         unreadOnly: query.unreadOnly === "true",
       }),
       200,

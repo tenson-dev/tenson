@@ -528,4 +528,39 @@ describe("Spec 04-04 — Notice lifecycle, Tiptap JSON AST allowlist, inbox isol
     expect((await drafter.request(writeNoticeUrl(edited), { method: "DELETE" })).status).toBe(403);
     expect((await admin.request(writeNoticeUrl(edited), { method: "DELETE" })).status).toBe(200);
   });
+
+  it("keeps unpublished Notices last in both publication orders and uses the inbox page size separately", async () => {
+    async function createDraft(title: string) {
+      const response = await admin.json("/api/notices", "POST", {
+        title,
+        content: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: title }] }],
+        },
+      });
+      expect(response.status).toBe(201);
+      return noticeItemSchema.parse(await response.json());
+    }
+
+    const first = await createDraft("Publication order A");
+    const draft = await createDraft("Publication order B");
+    await savedNotice(await admin.request(writeNoticeUrl(first, "publish"), { method: "POST" }));
+
+    const query = new URLSearchParams({ keyword: "Publication order", sortBy: "publishedAt" });
+    for (const order of ["asc", "desc"]) {
+      query.set("sortOrder", order);
+      const response = await admin.request(`/api/notices?${query.toString()}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        items: [{ id: first.id }, { id: draft.id, publishedAt: null }],
+        page: 1,
+        pageSize: 20,
+        total: 2,
+      });
+    }
+
+    const inbox = await admin.request("/api/notices/inbox?keyword=Publication+order");
+    expect(await inbox.json()).toMatchObject({ items: [{ id: first.id }], page: 1, pageSize: 10 });
+    expect((await admin.request("/api/notices?pageSize=101")).status).toBe(400);
+  });
 });

@@ -1,7 +1,7 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
+import { type Database, schema, matchesKeyword } from "@workspace/db";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
-import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -85,27 +85,13 @@ export function createConfigService(db: Database, values: ConfigValues) {
     },
 
     async list(input: ListConfigsInput) {
-      const conditions = [];
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        conditions.push(
-          or(ilike(schema.sysConfigs.name, pattern), ilike(schema.sysConfigs.configKey, pattern)),
-        );
-      }
-      if (input.isBuiltin !== undefined) {
-        conditions.push(eq(schema.sysConfigs.isBuiltin, input.isBuiltin));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn =
-        input.sortBy === "updatedAt"
-          ? schema.sysConfigs.updatedAt
-          : input.sortBy === "name"
-            ? schema.sysConfigs.name
-            : input.sortBy === "configKey"
-              ? schema.sysConfigs.configKey
-              : schema.sysConfigs.id;
-      const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
+      const whereClause = and(
+        matchesKeyword(input.keyword, schema.sysConfigs.name, schema.sysConfigs.configKey),
+        input.isBuiltin !== undefined
+          ? eq(schema.sysConfigs.isBuiltin, input.isBuiltin)
+          : undefined,
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
 
       const [total, rows] = await Promise.all([
         db.$count(schema.sysConfigs, whereClause),
@@ -125,7 +111,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
           .from(schema.sysConfigs)
           .leftJoin(schema.sysUsers, eq(schema.sysConfigs.updatedBy, schema.sysUsers.id))
           .where(whereClause)
-          .orderBy(orderExpr, asc(schema.sysConfigs.id))
+          .orderBy(order(schema.sysConfigs[input.sortBy]), asc(schema.sysConfigs.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);

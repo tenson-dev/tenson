@@ -1,7 +1,7 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
+import { type Database, schema, matchesKeyword } from "@workspace/db";
 import { getBuiltinDictValues } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
@@ -257,22 +257,15 @@ export function createDictionaryService(db: Database, redis: Redis) {
 
     async listTypes(input: ListDictTypesInput, locale: Locale) {
       const { sysDictTypes } = schema;
-      const conditions = [];
-      if (input.keyword?.trim()) {
-        const pattern = toContainsLikePattern(input.keyword);
-        conditions.push(
-          or(
-            ilike(sysDictTypes.name, pattern),
-            ilike(sysDictTypes.code, pattern),
-            matchesEntityTranslation(db, "dict_type", sysDictTypes.id, "name", input.keyword),
-          ),
-        );
-      }
-      if (input.status) {
-        conditions.push(eq(schema.sysDictTypes.status, input.status));
-      }
-
-      const whereClause = and(...conditions);
+      const whereClause = and(
+        or(
+          matchesKeyword(input.keyword, sysDictTypes.name, sysDictTypes.code),
+          input.keyword?.trim()
+            ? matchesEntityTranslation(db, "dict_type", sysDictTypes.id, "name", input.keyword)
+            : undefined,
+        ),
+        input.status ? eq(sysDictTypes.status, input.status) : undefined,
+      );
       const sortColumn =
         input.sortBy === "name"
           ? effectiveEntityTranslation(

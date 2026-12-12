@@ -2,7 +2,7 @@ import {
   type Database,
   FILE_DATA_SCOPE_COLS,
   schema,
-  toContainsLikePattern,
+  matchesKeyword,
   withDataScope,
 } from "@workspace/db";
 import {
@@ -13,7 +13,7 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
 } from "@workspace/shared";
-import { and, desc, eq, gt, ilike, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { CandidateQuery } from "./schema";
@@ -62,7 +62,7 @@ export async function listFileCandidates(
         gt(files.sizeBytes, 0),
         lte(files.sizeBytes, Math.min(rule.maxSizeBytes, DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES)),
         or(...formats),
-        keyword ? ilike(files.originalName, toContainsLikePattern(keyword)) : undefined,
+        matchesKeyword(keyword, files.originalName),
       ),
     );
   const [total, rows] = await Promise.all([

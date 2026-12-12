@@ -8,6 +8,7 @@ import {
   createDb,
   createDbPool,
   ltree,
+  matchesKeyword,
   migrateDatabase,
   schema,
   seedRbacCore,
@@ -70,6 +71,29 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
 
     const pong = await redis.ping();
     expect(pong).toBe("PONG");
+  });
+
+  it("matches a literal keyword in any search column and ignores blank filters", async () => {
+    await db.insert(sampleNodes).values([
+      { id: 901, name: "Part 50%_ABC", path: "9.901" },
+      { id: 902, name: "Part 5000ABC", path: "9.902" },
+    ]);
+    const search = (keyword?: string) =>
+      db
+        .select({ id: sampleNodes.id })
+        .from(sampleNodes)
+        .where(
+          and(
+            inArray(sampleNodes.id, [901, 902]),
+            matchesKeyword(keyword, sampleNodes.name, sql`${sampleNodes.path}::text`),
+          ),
+        )
+        .orderBy(sampleNodes.id);
+
+    expect(await search("  50%_abc ")).toEqual([{ id: 901 }]);
+    expect(await search("9.902")).toEqual([{ id: 902 }]);
+    expect(await search("  ")).toEqual([{ id: 901 }, { id: 902 }]);
+    expect(await search()).toEqual([{ id: 901 }, { id: 902 }]);
   });
 
   it("attributes slow queries on a reused connection to their caller and reports each once", async () => {

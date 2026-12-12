@@ -1,5 +1,5 @@
-import { type Database, schema, toContainsLikePattern } from "@workspace/db";
-import { and, asc, desc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
+import { type Database, schema, matchesKeyword } from "@workspace/db";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -64,21 +64,19 @@ export function createLogsService(db: Database) {
     async listAuditLogs(
       input: ListAuditLogsInput,
     ): Promise<z.infer<typeof listAuditLogsResponseSchema>> {
-      const pattern = input.keyword?.trim() && toContainsLikePattern(input.keyword);
       const userId = input.userId?.trim();
       const whereClause = and(
-        pattern
-          ? or(
-              ilike(audit.action, pattern),
-              ilike(audit.path, pattern),
-              sql`host(${audit.ip}) ILIKE ${pattern}`,
-              ilike(actor.username, pattern),
-              ilike(actor.name, pattern),
-              ilike(impersonator.username, pattern),
-              ilike(impersonator.name, pattern),
-            )
-          : undefined,
-        input.action?.trim() ? ilike(audit.action, toContainsLikePattern(input.action)) : undefined,
+        matchesKeyword(
+          input.keyword,
+          audit.action,
+          audit.path,
+          sql`host(${audit.ip})`,
+          actor.username,
+          actor.name,
+          impersonator.username,
+          impersonator.name,
+        ),
+        matchesKeyword(input.action, audit.action),
         userId ? eq(audit.userId, userId) : undefined,
         input.statusCode !== undefined ? eq(audit.statusCode, input.statusCode) : undefined,
         input.impersonatedOnly ? isNotNull(audit.impersonatedBy) : undefined,
@@ -118,16 +116,8 @@ export function createLogsService(db: Database) {
     async listLoginLogs(
       input: ListLoginLogsInput,
     ): Promise<z.infer<typeof listLoginLogsResponseSchema>> {
-      const pattern = input.keyword?.trim() && toContainsLikePattern(input.keyword);
       const whereClause = and(
-        pattern
-          ? or(
-              ilike(login.username, pattern),
-              ilike(login.ip, pattern),
-              ilike(login.failReason, pattern),
-              ilike(users.name, pattern),
-            )
-          : undefined,
+        matchesKeyword(input.keyword, login.username, login.ip, login.failReason, users.name),
         input.status ? eq(login.status, input.status) : undefined,
         timestampRange(login.createdAt, input),
       );
