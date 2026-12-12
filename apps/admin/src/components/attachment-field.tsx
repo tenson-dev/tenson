@@ -164,7 +164,9 @@ export function useAttachmentField({
   return {
     saved,
     removed,
-    count: retained.length + items.length,
+    // 失败项不计入保存数量，但仍为重试保留位置，避免撤销后超限。
+    count: retained.length + items.filter((item) => item.status !== "failed").length,
+    atCapacity: retained.length + items.length >= maxFiles,
     changed: removed.length > 0 || items.length > 0,
     candidateLimit: maxFiles === 1 ? 1 : maxFiles - retained.length,
     toggleRemoval(id: number) {
@@ -283,7 +285,7 @@ export function AttachmentField({
         {saved?.files.map((file) => {
           const removing = field.removed.includes(file.id);
           const name = { fileName: file.originalName };
-          const atLimit = removing && field.count >= field.maxFiles;
+          const atLimit = removing && field.atCapacity;
           return (
             <li key={`saved-${file.id}`} className="flex items-center gap-2 py-2 text-sm">
               <FileTypeIcon fileName={file.originalName} size={32} />
