@@ -369,6 +369,7 @@ const DataTableVirtualizedBody = <TData extends RowData>({
               return (
                 <TableCell
                   align={meta?.align}
+                  aria-label={meta?.getCellAriaLabel?.(cell.getValue())}
                   className={cn(
                     "items-center overflow-hidden",
                     meta?.align === "right" && "justify-end",
@@ -542,6 +543,7 @@ const DataTableStandardBody = <TData extends RowData>({
               return (
                 <TableCell
                   align={meta?.align}
+                  aria-label={meta?.getCellAriaLabel?.(cell.getValue())}
                   className={cn(isResizingEnabled && "truncate", meta?.cellClassName)}
                   key={cell.id}
                   style={pinningStyle}

@@ -18,6 +18,38 @@ const defaultView: DataTableViewState = {
 };
 
 describe("<DataTable/> actions and view settings SSR contracts", () => {
+  it.each([false, true])("labels button-only cells by value with virtualized=%s", (virtualized) => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        columns={[
+          { accessorKey: "name" },
+          {
+            accessorKey: "count",
+            meta: {
+              getCellAriaLabel: (value) =>
+                typeof value === "number" ? `查看 ${value} 项` : undefined,
+            },
+            cell: ({ row }) =>
+              row.original.count === null ? (
+                "—"
+              ) : (
+                <button type="button">{row.original.count}</button>
+              ),
+          },
+        ]}
+        data={[
+          { name: "甲", count: 0 },
+          { name: "乙", count: null },
+        ]}
+        virtualized={virtualized}
+      >
+        <DataTableContent />
+      </DataTable>,
+    );
+    expect(html).toMatch(/<td[^>]*aria-label="查看 0 项"[^>]*><button/u);
+    expect(html.match(/<td[^>]*aria-label=/gu)).toHaveLength(1);
+  });
+
   it.each([
     ["zh-CN", "共选中 2 项，本页 0 项", "全选本页可选行"],
     ["en-US", "2 selected across pages, 0 on this page", "Select all available rows on this page"],

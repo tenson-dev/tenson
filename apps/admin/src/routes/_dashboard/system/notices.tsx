@@ -102,6 +102,7 @@ function NoticesPage() {
     setPreviewOpen(true);
   }
 
+  const readerCount = (count: number) => tSystem("notices.numberOfReaders", { count });
   const columns: DataTableColumnDefList<NoticeItem> = [
     {
       accessorKey: "title",
@@ -142,6 +143,12 @@ function NoticesPage() {
     {
       accessorKey: "readCount",
       header: tSystem("notices.readerCount"),
+      meta: {
+        getCellAriaLabel: (count) =>
+          typeof count === "number"
+            ? `${tSystem("notices.readerCount")} ${readerCount(count)}`
+            : undefined,
+      },
       enableSorting: false,
       cell: ({ row }) =>
         row.original.readCount === null ? (
@@ -155,7 +162,7 @@ function NoticesPage() {
             type="button"
             variant="link"
           >
-            {tSystem("notices.numberOfReaders", { count: row.original.readCount })}
+            {readerCount(row.original.readCount)}
           </Button>
         ),
     },
