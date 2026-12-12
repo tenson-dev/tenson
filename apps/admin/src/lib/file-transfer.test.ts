@@ -9,12 +9,10 @@ import {
   executeBinaryDownload,
   executeControlledDownload,
   executeControlledUploadBatch,
-  openControlledDownloadUrl,
 } from "./file-transfer";
 import { INVALIDATE_SCOPES } from "./query-keys";
 
 const { networkError } = zh.shell;
-const { popupBlocked } = zh.transfer;
 const translateValidation = createTranslator({ locale: "zh-CN", messages });
 
 beforeEach(() => bindTestRegionalPreferences());
@@ -108,24 +106,15 @@ describe("file-transfer unified client seam", () => {
     expect(notifyError).toHaveBeenCalledWith(networkError);
   });
 
-  it("detects browser popup blockers on controlled download URLs", async () => {
+  it("reports revoked access when a controlled download is denied", async () => {
     const notifyError = vi.fn();
-    const opened = openControlledDownloadUrl("https://storage.local/signed", popupBlocked, {
-      openWindow: () => null,
-      notifyError,
-    });
-    expect(opened).toBe(false);
-    expect(notifyError).toHaveBeenCalledWith(popupBlocked);
-
     const ok = await executeControlledDownload(
-      async () => ({ data: { downloadUrl: "https://storage.local/signed" } }),
+      async () => ({ error: { code: "FORBIDDEN", message: "无权下载此文件" } }),
       {},
-      {
-        openWindow: () => ({}) as Window,
-        notifyError,
-      },
+      { notifyError },
     );
-    expect(ok).toBe(true);
+    expect(ok).toBe(false);
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith("无权下载此文件");
   });
 
   it("surfaces field details from a failed controlled download", async () => {

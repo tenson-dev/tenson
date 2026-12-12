@@ -20,7 +20,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { openControlledDownloadUrl } from "../lib/file-transfer";
+import { triggerBrowserDownload } from "../lib/file-transfer";
 import { syncNoticeInbox } from "../lib/notice-inbox";
 import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
@@ -66,7 +66,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
       action: {
         label: t("transfer.download"),
         onAction: () => {
-          openControlledDownloadUrl(payload.downloadUrl, t("transfer.popupBlocked"));
+          triggerBrowserDownload(payload.downloadUrl);
         },
       },
     });

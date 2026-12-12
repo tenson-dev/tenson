@@ -1,5 +1,4 @@
 export default {
-  popupBlocked: "浏览器拦截了下载窗口，请允许弹窗后重试",
   httpError: "{message}（HTTP {status}）",
   tryAgain: "{message}，请稍后重试",
   downloadStarted: "已开始下载「{fileName}」",

@@ -1,6 +1,4 @@
 export default {
-  popupBlocked:
-    "ブラウザーがダウンロードウィンドウをブロックしました。ポップアップを許可して再試行してください。",
   httpError: "{message}（HTTP {status}）",
   tryAgain: "{message}。しばらく経ってから再試行してください。",
   downloadStarted: "「{fileName}」のダウンロードを開始しました",

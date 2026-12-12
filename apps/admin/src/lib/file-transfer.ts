@@ -59,18 +59,22 @@ export function buildQueryString(
   return encoded.length > 0 ? `?${encoded}` : "";
 }
 
-/**
- * Triggers a browser file download for an in-memory Blob and releases its object URL cleanly.
- */
-export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
+export function triggerBrowserDownload(url: string, fileName = ""): void {
+  // 跨域文件由签名响应的 Content-Disposition 指定文件名。带 noopener 的 window.open
+  // 正常下载也会返回 null，不能据此判断下载被拦截。
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = fileName;
+  anchor.rel = "noopener noreferrer";
   anchor.style.display = "none";
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
+}
+
+export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  triggerBrowserDownload(url, fileName);
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1000);
@@ -79,37 +83,10 @@ export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
 export interface FileTransferPorts {
   readonly fetch?: typeof fetch;
   readonly triggerBlobDownload?: (blob: Blob, fileName: string) => void;
-  readonly openWindow?: (
-    url: string,
-    target: string,
-    features: string,
-  ) => Window | null | undefined;
   readonly notifySuccess?: (message: string) => void;
   readonly notifyInfo?: (message: string) => void;
   readonly notifyError?: (message: string) => void;
   readonly invalidateQueryKeys?: (keys: readonly AppQueryKey[]) => Promise<void>;
-}
-
-const defaultOpenWindow = (url: string, target: string, features: string) =>
-  window.open(url, target, features);
-
-/**
- * Opens a short-lived controlled download URL in a new tab and surfaces a clear localized
- * error toast when the browser popup blocker rejects `window.open(...)` (`null` return).
- */
-export function openControlledDownloadUrl(
-  url: string,
-  popupBlockedMessage: string,
-  ports?: Pick<FileTransferPorts, "openWindow" | "notifyError">,
-): boolean {
-  const opener = ports?.openWindow ?? defaultOpenWindow;
-  const notifyError = ports?.notifyError ?? ((msg: string) => toast.error(msg));
-  const popup = opener(url, "_blank", "noopener,noreferrer");
-  if (popup === null) {
-    notifyError(popupBlockedMessage);
-    return false;
-  }
-  return true;
 }
 
 export interface ExecuteBinaryDownloadOptions {
@@ -223,13 +200,10 @@ export interface ControlledDownloadResult {
   readonly error?: unknown;
 }
 
-/**
- * Requests a short-lived controlled presigned GET URL and opens it with popup-blocker detection.
- */
 export async function executeControlledDownload(
   requestUrl: () => Promise<ControlledDownloadResult>,
   options: { readonly fallbackError?: string } = {},
-  ports?: Pick<FileTransferPorts, "openWindow" | "notifyError">,
+  ports?: Pick<FileTransferPorts, "notifyError">,
 ): Promise<boolean> {
   const presentation = getBrowserPresentation();
   const { translate: t } = presentation;
@@ -242,7 +216,8 @@ export async function executeControlledDownload(
       notifyError(formatApiErrorMessage(error, fallbackError, presentation));
       return false;
     }
-    return openControlledDownloadUrl(data.downloadUrl, t("transfer.popupBlocked"), ports);
+    triggerBrowserDownload(data.downloadUrl);
+    return true;
   } catch (error) {
     notifyError(formatApiErrorMessage(error, fallbackError, presentation));
     return false;
