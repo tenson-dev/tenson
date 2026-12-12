@@ -1,0 +1,323 @@
+import { CloudUploadIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  PERMISSIONS,
+  validateUploadFileMeta,
+} from "@workspace/shared";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { Button } from "@workspace/ui/components/button";
+import {
+  FileInput,
+  FileInputDropzone,
+  FileInputTrigger,
+  type FileRejection,
+} from "@workspace/ui/components/file-input";
+import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
+
+import { formatApiErrorMessage } from "../lib/api-error";
+import {
+  requestControlledDownloadUrl,
+  uploadControlledFile,
+  useControlledDownload,
+  type UploadedFileItem,
+} from "../lib/file-transfer";
+import { useAdminFormat } from "../lib/format";
+import { Can } from "./can";
+
+interface AttachmentOptions {
+  readonly maxFiles: number;
+  readonly allowedExtensions?: readonly string[];
+  readonly maxSizeBytes?: number;
+}
+
+type Candidate = { id: number; file: File } & (
+  | { status: "queued" }
+  | { status: "uploading"; pending: Promise<void> }
+  | { status: "uploaded"; confirmed: UploadedFileItem }
+  | { status: "failed"; error: string }
+);
+
+export function useAttachmentField({
+  maxFiles,
+  allowedExtensions,
+  maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+}: AttachmentOptions) {
+  const sizeLimit = Math.min(maxSizeBytes, DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES);
+  const extensions = ALLOWED_UPLOAD_EXTENSIONS.filter(
+    (ext) => !allowedExtensions || allowedExtensions.includes(ext),
+  );
+  const t = useTranslations("transfer");
+  const translateValidation = useTranslations();
+  const [items, setItems] = useState<Candidate[]>([]);
+  const nextId = useRef(0);
+  // Saving can join a transfer started by a previous render. Only the current
+  // selection counts, even when the confirmation arrives after a removal.
+  const live = useRef(items);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function update(next: Candidate[]) {
+    live.current = next;
+    setItems(next);
+  }
+
+  function select(files: File[]) {
+    update(
+      files.map(
+        (file) =>
+          live.current.find((item) => item.file === file) ?? {
+            id: nextId.current++,
+            file,
+            status: "queued",
+          },
+      ),
+    );
+  }
+
+  function remove(id: number) {
+    update(live.current.filter((item) => item.id !== id));
+  }
+
+  function finish(next: Candidate) {
+    const index = live.current.findIndex((item) => item.id === next.id);
+    if (mounted.current && index !== -1) update(live.current.with(index, next));
+  }
+
+  function upload({ file, id }: Candidate): Candidate {
+    const pending = uploadControlledFile({
+      file,
+      translateValidation,
+      maxSizeBytes: sizeLimit,
+    }).then(
+      (confirmed) => finish({ file, id, status: "uploaded", confirmed }),
+      (error) =>
+        finish({
+          file,
+          id,
+          status: "failed",
+          error: formatApiErrorMessage(error, t("uploadFailedWithName", { fileName: file.name })),
+        }),
+    );
+    return { file, id, status: "uploading", pending };
+  }
+
+  function start() {
+    if (live.current.some((item) => item.status === "queued")) {
+      update(live.current.map((item) => (item.status === "queued" ? upload(item) : item)));
+    }
+  }
+
+  function retry(id: number) {
+    update(
+      live.current.map((item) =>
+        item.id === id && item.status === "failed" ? upload(item) : item,
+      ),
+    );
+  }
+
+  async function prepare(): Promise<number[] | null> {
+    start();
+    await Promise.all(
+      live.current.filter((item) => item.status === "uploading").map((item) => item.pending),
+    );
+    if (!mounted.current) return null;
+    const ids: number[] = [];
+    for (const item of live.current) {
+      if (item.status !== "uploaded") return null;
+      ids.push(item.confirmed.id);
+    }
+    return ids;
+  }
+
+  function validate(file: File) {
+    const result = validateUploadFileMeta({
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      maxSizeBytes: sizeLimit,
+    });
+    if (!result.ok) return translateValidation(result.messageKey, result.messageParams);
+    if (!extensions.includes(result.extension)) return "file-type";
+  }
+  return {
+    items,
+    maxFiles,
+    extensions,
+    sizeLimit,
+    validate,
+    select,
+    remove,
+    start,
+    retry,
+    prepare,
+  };
+}
+
+export function AttachmentDownload({
+  file,
+}: {
+  file: Pick<UploadedFileItem, "id" | "originalName">;
+}) {
+  const t = useTranslations("transfer");
+  const { download, pending } = useControlledDownload();
+  return (
+    <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        aria-label={t("downloadFile", { fileName: file.originalName })}
+        disabled={pending}
+        onClick={() =>
+          void download(file.id, async () => ({
+            data: await requestControlledDownloadUrl(file.id),
+          }))
+        }
+      >
+        {pending ? t("gettingDownloadLink") : t("download")}
+      </Button>
+    </Can>
+  );
+}
+
+const statusVariants = {
+  queued: "secondary",
+  uploading: "info",
+  uploaded: "success",
+  failed: "destructive",
+} as const;
+
+export function AttachmentField({
+  field,
+  disabled,
+}: {
+  field: ReturnType<typeof useAttachmentField>;
+  disabled?: boolean;
+}) {
+  const t = useTranslations("transfer");
+  const { formatBytes } = useAdminFormat();
+  const [rejected, setRejected] = useState<FileRejection[]>([]);
+  const size = formatBytes(field.sizeLimit);
+  const formats = field.extensions.join(", ");
+  function rejectionMessage(reason: string) {
+    if (reason === "file-too-large") return t("sizeLimit", { size });
+    if (reason === "file-type") return t("unsupportedFormat");
+    if (reason === "too-many-files") return t("countLimit", { count: field.maxFiles });
+    return reason;
+  }
+  const queued = field.items.filter((item) => item.status === "queued").length;
+  return (
+    <div className="min-w-0 space-y-2">
+      <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
+        <FileInput
+          aria-label={t("chooseFiles")}
+          announcement={() => null}
+          disabled={disabled}
+          accept={field.extensions.join(",")}
+          maxSize={field.sizeLimit}
+          onReject={setRejected}
+          validate={field.validate}
+          value={field.items.map((item) => item.file)}
+          maxFiles={field.maxFiles}
+          multiple={field.maxFiles > 1}
+          onValueChange={(files) => {
+            setRejected([]);
+            field.select(files);
+          }}
+        >
+          <FileInputDropzone>
+            <HugeiconsIcon aria-hidden="true" icon={CloudUploadIcon} size={32} />
+            <div>
+              {t("dropFiles")}{" "}
+              <FileInputTrigger className="h-auto border-0 bg-transparent p-0 font-medium underline underline-offset-4 shadow-none">
+                {t("chooseFiles")}
+              </FileInputTrigger>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t("attachmentLimits", { formats, size })}
+            </p>
+          </FileInputDropzone>
+        </FileInput>
+      </Can>
+      {rejected.length > 0 && (
+        <p className="text-xs wrap-anywhere whitespace-pre-line text-destructive" role="alert">
+          {rejected
+            .map(({ file, reasons }) =>
+              t("rejection", { fileName: file.name, reason: rejectionMessage(reasons[0]!) }),
+            )
+            .join("\n")}
+        </p>
+      )}
+      <ul aria-live="polite" aria-label={t("attachmentFiles")} className="divide-y">
+        {field.items.map((item) => {
+          const { id, file, status } = item;
+          return (
+            <li key={id} className="flex items-center gap-2 py-2 text-sm">
+              <FileTypeIcon fileName={file.name} size={32} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium" title={file.name}>
+                    {file.name}
+                  </span>
+                  <DictBadge variant={statusVariants[status]}>{t(status)}</DictBadge>
+                </div>
+                <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
+                {item.status === "failed" && (
+                  <p role="alert" className="text-xs wrap-anywhere text-destructive">
+                    {item.error}
+                  </p>
+                )}
+              </div>
+              {item.status === "uploaded" && <AttachmentDownload file={item.confirmed} />}
+              {item.status === "failed" && (
+                <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={disabled}
+                    aria-label={t("retryFile", { fileName: file.name })}
+                    onClick={() => field.retry(id)}
+                  >
+                    {t("retry")}
+                  </Button>
+                </Can>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={disabled}
+                aria-label={t("removeFile", { fileName: file.name })}
+                onClick={() => {
+                  setRejected([]);
+                  field.remove(id);
+                }}
+              >
+                {t("remove")}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {queued > 0 && (
+        <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
+          <div className="flex justify-end">
+            <Button type="button" size="sm" disabled={disabled} onClick={field.start}>
+              {t("startUpload", { count: queued })}
+            </Button>
+          </div>
+        </Can>
+      )}
+    </div>
+  );
+}
