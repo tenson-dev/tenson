@@ -40,6 +40,7 @@ export default {
     [PERMISSIONS.SYSTEM_NOTICE_PUBLISH]: "お知らせの公開と取り下げ",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_READ]: "添付ファイルのサンプルレコードを表示",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE]: "添付ファイルのサンプルレコードを作成",
+    [PERMISSIONS.SYSTEM_FILE_LIST]: "ファイル管理",
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "管理対象ファイルをアップロード",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "管理対象ファイルをダウンロード",
     [PERMISSIONS.LOG]: "ログ管理",
