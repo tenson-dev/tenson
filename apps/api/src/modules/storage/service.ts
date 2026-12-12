@@ -48,6 +48,7 @@ import type { DatabaseTransaction } from "../authz/service";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
   generateObjectKey,
+  type HeadObjectResult,
   type ObjectStorageClient,
   type UploadStreamRequest,
 } from "./s3";
@@ -97,7 +98,7 @@ export interface FileStorageServiceOptions {
   readonly presignedUrlTtlSeconds?: number;
 }
 
-function toFileItemDto(row: schema.FileRow): FileItemDto {
+function fileMetadata(row: schema.FileRow) {
   return {
     id: row.id,
     originalName: row.originalName,
@@ -107,23 +108,12 @@ function toFileItemDto(row: schema.FileRow): FileItemDto {
     status: row.status,
     deptId: row.deptId,
     createdBy: row.createdBy,
-    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
-    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt?.toISOString() ?? null,
   };
 }
 
-function toFileAuditSnapshot(row: schema.FileRow) {
-  return {
-    id: row.id,
-    originalName: row.originalName,
-    mimeType: row.mimeType,
-    sizeBytes: row.sizeBytes,
-    bizType: row.bizType,
-    status: row.status,
-    deptId: row.deptId,
-    createdBy: row.createdBy,
-    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
-  };
+function toFileItemDto(row: schema.FileRow): FileItemDto {
+  return { ...fileMetadata(row), createdAt: row.createdAt.toISOString() };
 }
 
 function isExcelArtifact(bizType: FileBizType): boolean {
@@ -159,6 +149,25 @@ function assertConfirmable(file: schema.FileRow) {
   }
   if (hasFileExpired(file)) {
     throw DomainError.notFound("errors.fileExpired");
+  }
+}
+
+function uploadedObjectError(
+  file: schema.FileRow,
+  head: Extract<HeadObjectResult, { exists: true }>,
+  maxUploadSizeBytes: number,
+) {
+  if (head.sizeBytes <= 0 || head.sizeBytes > maxUploadSizeBytes) {
+    return DomainError.badRequest("errors.uploadedFileSizeLimit");
+  }
+  if (head.sizeBytes !== file.sizeBytes) {
+    return DomainError.badRequest("errors.uploadedFileSizeMismatch", {
+      actual: head.sizeBytes,
+      expected: file.sizeBytes,
+    });
+  }
+  if (file.bizType === FILE_BIZ_TYPES.STANDALONE && head.contentType !== file.mimeType) {
+    return DomainError.badRequest("errors.uploadedFileTypeMismatch");
   }
 }
 
@@ -323,7 +332,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         expiresInSeconds: presignedUrlTtlSeconds,
       });
 
-      recordAuditDiff({ before: null, after: toFileAuditSnapshot(created) });
+      recordAuditDiff({ before: null, after: fileMetadata(created) });
 
       return {
         fileId: created.id,
@@ -363,29 +372,13 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         throw DomainError.badRequest("errors.uploadedFileMissing");
       }
 
-      if (head.sizeBytes <= 0 || head.sizeBytes > maxUploadSizeBytes) {
+      const error = uploadedObjectError(existing, head, maxUploadSizeBytes);
+      if (error) {
         await storage.deleteObject(existing.objectKey).catch(() => undefined);
-        throw DomainError.badRequest("errors.uploadedFileSizeLimit");
+        throw error;
       }
 
-      if (head.sizeBytes !== existing.sizeBytes) {
-        await storage.deleteObject(existing.objectKey).catch(() => undefined);
-        throw DomainError.badRequest("errors.uploadedFileSizeMismatch", {
-          actual: head.sizeBytes,
-          expected: existing.sizeBytes,
-        });
-      }
-
-      if (
-        existing.bizType === FILE_BIZ_TYPES.STANDALONE &&
-        head.contentType !== existing.mimeType
-      ) {
-        await storage.deleteObject(existing.objectKey).catch(() => undefined);
-        throw DomainError.badRequest("errors.uploadedFileTypeMismatch");
-      }
-
-      let beforeSnapshot: ReturnType<typeof toFileAuditSnapshot> | null = null;
-      const updated = await db.transaction(async (tx) => {
+      const { before, updated } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
           .from(schema.sysFiles)
@@ -399,10 +392,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         // The deadline can pass while RustFS verifies the object or while waiting on the row lock.
         assertConfirmable(locked);
         if (locked.status === FILE_STATUSES.READY) {
-          return locked;
+          return { before: null, updated: locked };
         }
-
-        beforeSnapshot = toFileAuditSnapshot(locked);
 
         const [saved] = await tx
           .update(schema.sysFiles)
@@ -420,11 +411,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         if (!saved) {
           throw DomainError.notFound("errors.fileRecordNotFound");
         }
-        return saved;
+        return { before: fileMetadata(locked), updated: saved };
       });
 
-      if (beforeSnapshot) {
-        recordAuditDiff({ before: beforeSnapshot, after: toFileAuditSnapshot(updated) });
+      if (before) {
+        recordAuditDiff({ before, after: fileMetadata(updated) });
       }
 
       return toFileItemDto(updated);
@@ -457,7 +448,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .where(and(eq(files.id, fileId), not(hasAttachmentReference(tx))))
           .returning();
         if (!retired) throw DomainError.conflict("errors.fileInUse");
-        return { before: toFileAuditSnapshot(file), after: toFileAuditSnapshot(retired) };
+        return { before: fileMetadata(file), after: fileMetadata(retired) };
       });
       recordAuditDiff(diff);
       return { id: fileId, associationStatus: "pending_cleanup" as const };
