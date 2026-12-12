@@ -34,9 +34,15 @@ status: new
 
 ### テーブルの表示設定
 
-`ServerDataTable` とページ分割のない表は `AdminDataTable` を共有します。`localStorage` ではユーザー ID とパスを組み合わせ、同一画面に複数の表がある場合は固有の `preferenceKey` を指定します。`persistPreferences={false}` は保存を無効化し、`defaultDensity` は初期密度を指定します。
+`ServerDataTable` と `AdminDataTable` は `AdminTableScope` を通じて表示設定を共有します。`localStorage` ではユーザー ID とパスを組み合わせ、同一画面に複数の表がある場合は固有の `preferenceKey` を指定します。`persistPreferences={false}` は保存を無効化し、`defaultDensity` は初期密度を指定します。
 
 SSR と初期描画は既定値を使います。マウント時に保存値を検証し、削除済みの列を除き、新しい列を表示します。破損時は既定値を使い、保存できない場合や代理ログイン中はメモリ内で変更します。リセットは対象の記録を消去します。ページ、並べ替え、絞り込みは `defineTableSearch(...).createControls(...)` で URL と連動します。
+
+### サーバー側ページ分割での一括操作
+
+一括操作が必要な `ServerDataTable` に、安定した ID を返す `getRowId` と `selection` を指定します。`selection.canSelect` で選択できる行を決め、`selection.selectRowLabel` で各チェックボックスに名前を付けます。`selection.actions` は全ページの選択行 `selectedRows` と全選択を解除する `clearSelection` を受け取ります。`table.getSelectedRowModel()` に含まれるのは読み込み済みの行だけです。
+
+ヘッダーで選択を切り替える対象は、現在のページで選択可能な行だけです。ページ、表示件数、並べ替えを変更しても選択を維持します。検索や部門などの絞り込みを変更すると選択を解除します。選択はメモリ内だけに保持し、ユーザーや代理ログインが変わると破棄します。
 
 ### SSR と状態管理
 

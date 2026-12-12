@@ -768,7 +768,8 @@ DataTableViewOptions.displayName = "DataTableViewOptions";
 
 export interface DataTableSelectionBarProps<TData extends RowData = RowData> {
   /**
-   * Bulk action controls rendered alongside the selected count. Accepts a ReactNode or a render function receiving the selected rows.
+   * The render function receives loaded rows only. With manual pagination, supply controls
+   * bound to the selection held by the caller to operate across pages.
    */
   children?: ReactNode | ((selectedRows: DataTableRow<TData>[]) => ReactNode);
   /**
@@ -787,16 +788,20 @@ export const DataTableSelectionBar = <TData extends RowData = RowData>({
     <table.Subscribe source={table.atoms.rowSelection}>
       {() => {
         const selectedRows = table.getSelectedRowModel().rows;
-        if (selectedRows.length === 0) {
+        const manual = table.options.manualPagination;
+        const selectedCount = manual ? table.getSelectedRowIds().length : selectedRows.length;
+        if (selectedCount === 0) {
           return null;
         }
 
-        const totalRows = table.getFilteredRowModel().rows.length;
+        const summary = manual
+          ? labels.selectedAcrossPages(selectedCount, selectedRows.length)
+          : labels.selectedCount(selectedCount, table.getFilteredRowModel().rows.length);
         const resolvedChildren = typeof children === "function" ? children(selectedRows) : children;
 
         return (
           <section
-            aria-label={labels.selectedCount(selectedRows.length, totalRows)}
+            aria-label={summary}
             aria-live="polite"
             className={cn(
               "flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/80 px-3 py-2 text-xs text-foreground",
@@ -805,9 +810,7 @@ export const DataTableSelectionBar = <TData extends RowData = RowData>({
             data-slot="data-table-selection-bar"
           >
             <div className="flex items-center gap-2.5">
-              <span className="font-medium tabular-nums">
-                {labels.selectedCount(selectedRows.length, totalRows)}
-              </span>
+              <span className="font-medium tabular-nums">{summary}</span>
               <Button
                 className="h-7 px-2 text-xs"
                 onClick={() => {
@@ -816,7 +819,7 @@ export const DataTableSelectionBar = <TData extends RowData = RowData>({
                 size="sm"
                 variant="ghost"
               >
-                {labels.clearSelection}
+                {manual ? labels.clearAllSelection : labels.clearSelection}
               </Button>
             </div>
             {resolvedChildren ? (

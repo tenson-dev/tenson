@@ -6,12 +6,16 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { createAgent } from "@ui-sdk/react/agent";
+import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { defineTableSearch, positiveIntFilter, stringFilter } from "../lib/table-search";
 import { AdminDataTable } from "./admin-data-table";
+import { ServerDataTable } from "./server-data-table";
 
 const columns = [
   { accessorKey: "name", header: "Name", minSize: 60, maxSize: 240 },
@@ -47,13 +51,16 @@ function storedView(density: "compact" | "comfortable") {
   });
 }
 
-function makeRouter(session: { impersonatedBy: string | null; userId: string; sessionId: string }) {
+function makeRouter(
+  session: { impersonatedBy: string | null; userId: string; sessionId: string },
+  component = Table,
+) {
   const root = createRootRouteWithContext<{ session: typeof session }>()();
   const dashboard = createRoute({ getParentRoute: () => root, id: "_dashboard" });
   const users = createRoute({
     getParentRoute: () => dashboard,
     path: "/system/users",
-    component: Table,
+    component,
   });
   return createRouter({
     context: { session },
@@ -62,7 +69,46 @@ function makeRouter(session: { impersonatedBy: string | null; userId: string; se
   });
 }
 
-describe("AdminDataTable view preference lifecycle", () => {
+const agent = createAgent();
+const search = defineTableSearch({
+  sortBy: ["name"],
+  filters: { keyword: stringFilter, deptId: positiveIntFilter, status: stringFilter },
+  columnFilters: ["status"],
+});
+const alice = { id: "a", name: "Alice", protected: false };
+const bob = { id: "b", name: "Bob", protected: false };
+const protectedUser = { id: "c", name: "Carol", protected: true };
+
+function SelectableTable({
+  data = [alice, protectedUser],
+  params = {},
+}: {
+  data?: (typeof alice)[];
+  params?: Record<string, unknown>;
+} = {}) {
+  return (
+    <ServerDataTable
+      columns={[{ accessorKey: "name", header: "姓名" }]}
+      data={data}
+      errorMessage=""
+      getRowId={(row) => row.id}
+      isError={false}
+      loading={false}
+      onRetry={() => {}}
+      selection={{
+        canSelect: (row) => !row.protected,
+        selectRowLabel: (row) => "选择 " + row.name,
+        actions: ({ selectedRows }) => (
+          <output>{selectedRows.map((row) => row.name).join(",")}</output>
+        ),
+      }}
+      tableState={search.createControls(params, () => {}).tableState}
+      total={3}
+    />
+  );
+}
+
+describe("AdminDataTable view and selection lifecycle", () => {
   let container: HTMLDivElement;
   let root: Root | undefined;
 
@@ -85,6 +131,87 @@ describe("AdminDataTable view preference lifecycle", () => {
   const routeKey = (user: string) =>
     "tanstack-admin:table-view:v1:user:" + user + ":%2Fsystem%2Fusers";
   const density = () => container.querySelector(parts.root)?.getAttribute("data-density");
+  const selected = () => container.querySelector("output")?.textContent;
+
+  it("selects only available rows, keeps their latest values across pages and clears on changed filters", async () => {
+    const mount = createRoot(container);
+    root = mount;
+    const render = (data: (typeof alice)[], params: Record<string, unknown> = {}) =>
+      act(async () =>
+        mount.render(
+          <UiLocaleProvider locale="zh-CN">
+            <SelectableTable data={data} params={params} />
+          </UiLocaleProvider>,
+        ),
+      );
+    const selectPage = () =>
+      act(async () =>
+        container.querySelector<HTMLButtonElement>('thead [role="checkbox"]')!.click(),
+      );
+    await render([alice, protectedUser]);
+    const labels = agent
+      .snapshot()
+      .filter((item) => !item.offPage)
+      .map((item) => item.label);
+    expect(labels.every(Boolean)).toBe(true);
+    expect(labels).toEqual(expect.arrayContaining(["全选本页可选行", "选择 Alice", "选择 Carol"]));
+    // 先让 React 提交受控值，再等待 ui-sdk 回读勾选状态。
+    let change!: ReturnType<typeof agent.act>;
+    await act(async () => {
+      change = agent.act({ steps: [{ ref: "选择 Alice", action: "setChecked", args: [true] }] });
+    });
+    const result = await change;
+    expect(result.ok, result.error?.message).toBe(true);
+    expect(selected()).toBe("Alice");
+    expect(container.querySelector('thead [role="checkbox"]')?.getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    await render([bob], { page: 2 });
+    expect(selected()).toBe("Alice");
+    await selectPage();
+    expect(selected()).toBe("Alice,Bob");
+    await render([{ ...alice, name: "Updated" }, protectedUser], { pageSize: 10, sortBy: "name" });
+    expect(selected()).toBe("Updated,Bob");
+    await render([{ ...bob, protected: true }], { page: 2 });
+    expect(selected()).toBe("Updated");
+    expect(window.localStorage.length).toBe(0);
+    for (const params of [
+      { keyword: "A" },
+      { keyword: "A", status: "active" },
+      { deptId: 4 },
+      {},
+    ]) {
+      await render([alice, protectedUser], params);
+      expect(selected()).toBeUndefined();
+      await selectPage();
+      expect(selected()).toBe("Alice");
+    }
+  });
+
+  it("discards selections when the User or Impersonation Session changes", async () => {
+    const initial = { userId: "first", sessionId: "s1", impersonatedBy: null };
+    const router = makeRouter(initial, SelectableTable);
+    await router.load();
+    const mount = createRoot(container);
+    root = mount;
+    await act(async () => mount.render(<RouterProvider router={router} />));
+    for (const session of [
+      { userId: "second", sessionId: "s2", impersonatedBy: null },
+      { userId: "second", sessionId: "s3", impersonatedBy: "first" },
+      { userId: "second", sessionId: "s4", impersonatedBy: "first" },
+      initial,
+    ]) {
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>('thead [role="checkbox"]')!.click(),
+      );
+      expect(selected()).toBe("Alice");
+      await act(async () => {
+        router.update({ context: { session } });
+        await router.invalidate();
+      });
+      expect(selected()).toBeUndefined();
+    }
+  });
 
   async function chooseOption(label: string) {
     const openOptions = container.querySelector<HTMLButtonElement>(parts.options)!;

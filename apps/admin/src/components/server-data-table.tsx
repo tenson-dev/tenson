@@ -1,19 +1,25 @@
 import {
   type ColumnPinningState,
+  createSelectionColumn,
+  DataTable,
   type DataTableColumnDefList,
   DataTableContent,
   type DataTableDensity,
   DataTablePagination,
   DataTableSearch,
+  DataTableSelectionBar,
   DataTableToolbar,
   DataTableViewOptions,
+  functionalUpdate,
+  type OnChangeFn,
+  type RowSelectionState,
 } from "@workspace/ui/blocks/data-table";
 import { cn } from "@workspace/ui/lib/utils";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import type { TableSearchTableState } from "../lib/table-search";
 import { usePageBounds } from "../lib/use-page-bounds";
-import { AdminDataTable } from "./admin-data-table";
+import { AdminTableScope, type AdminTableViewProps } from "./admin-data-table";
 import { QueryErrorAlert } from "./query-error-alert";
 
 const EMPTY_ROWS: never[] = [];
@@ -44,7 +50,18 @@ export function AdminPage({ title, description, actions, className, children }: 
   );
 }
 
-export interface ServerDataTableProps<TData extends object> {
+export interface ServerTableSelection<TData> {
+  selectedRows: readonly TData[];
+  clearSelection: () => void;
+}
+
+interface SelectionOptions<TData> {
+  canSelect?: (row: TData) => boolean;
+  selectRowLabel?: (row: TData) => string;
+  actions: (selection: ServerTableSelection<TData>) => ReactNode;
+}
+
+export type ServerDataTableProps<TData extends object> = {
   columns: DataTableColumnDefList<TData>;
   data: readonly TData[] | undefined;
   total: number | undefined;
@@ -53,7 +70,6 @@ export interface ServerDataTableProps<TData extends object> {
   errorMessage: string;
   onRetry: () => void;
   tableState: TableSearchTableState;
-  getRowId?: (row: TData) => string;
   defaultColumnPinning?: ColumnPinningState;
   defaultDensity?: DataTableDensity;
   preferenceKey?: string;
@@ -69,6 +85,72 @@ export interface ServerDataTableProps<TData extends object> {
   showViewOptions?: boolean;
   pageSizeOptions?: number[];
   className?: string;
+} & (
+  | { selection?: undefined; getRowId?: (row: TData) => string }
+  | { selection: SelectionOptions<TData> | undefined; getRowId: (row: TData) => string }
+);
+
+function useServerTableSelection<TData extends object>(props: ServerDataTableProps<TData>) {
+  const { selection, getRowId, data, columns, tableState } = props;
+  const filterKey = selection && tableState.filterKey;
+  const [state, setState] = useState(() => ({ filterKey, rows: new Map<string, TData>() }));
+  const { rows } = state;
+
+  // 在渲染批量操作前同步筛选范围和本页的最新数据，避免重挂载表格导致搜索框丢失焦点。
+  if (filterKey !== state.filterKey) {
+    setState({ filterKey, rows: new Map() });
+  } else if (selection && rows.size && data) {
+    let refreshed: Map<string, TData> | undefined;
+    for (const row of data) {
+      const id = getRowId(row);
+      if (!rows.has(id)) continue;
+      if (selection.canSelect && !selection.canSelect(row)) {
+        (refreshed ??= new Map(rows)).delete(id);
+      } else if (rows.get(id) !== row) {
+        (refreshed ??= new Map(rows)).set(id, row);
+      }
+    }
+    if (refreshed) setState({ filterKey, rows: refreshed });
+  }
+
+  const rowSelection = useMemo<RowSelectionState>(
+    () => Object.fromEntries(Array.from(rows.keys(), (id) => [id, true])),
+    [rows],
+  );
+  const selectableColumns = useMemo(
+    () =>
+      selection
+        ? [createSelectionColumn<TData>({ selectRowLabel: selection.selectRowLabel }), ...columns]
+        : columns,
+    [columns, selection],
+  );
+  if (!selection) return { columns };
+
+  const onRowSelectionChange: OnChangeFn<RowSelectionState> = (update) => {
+    const ids = functionalUpdate(update, rowSelection);
+    // TanStack 的行模型只包含已加载页。保留其他页的业务数据，以便按状态计算操作人数。
+    const next = new Map(rows);
+    for (const id of rows.keys()) {
+      if (ids[id] !== true) next.delete(id);
+    }
+    for (const row of data ?? EMPTY_ROWS) {
+      const id = getRowId(row);
+      if (ids[id] === true && (selection.canSelect?.(row) ?? true)) next.set(id, row);
+    }
+    setState({ filterKey, rows: next });
+  };
+
+  return {
+    columns: selectableColumns,
+    rowSelection,
+    onRowSelectionChange,
+    actions: rows.size
+      ? selection.actions({
+          selectedRows: [...rows.values()],
+          clearSelection: () => setState({ filterKey, rows: new Map() }),
+        })
+      : null,
+  };
 }
 
 /**
@@ -77,31 +159,48 @@ export interface ServerDataTableProps<TData extends object> {
  * - Mandatory `<QueryErrorAlert>` rendering on query failure
  * - Strict `manualFiltering`, `manualPagination`, `manualSorting`, and `enableMultiSort={false}`
  */
-export function ServerDataTable<TData extends object>({
-  columns,
-  data,
-  total,
-  loading,
-  isError,
-  errorMessage,
-  onRetry,
-  tableState: { onPageOverflow, ...tableState },
-  getRowId,
-  defaultColumnPinning,
-  defaultDensity,
-  persistPreferences,
-  preferenceKey,
-  enableColumnResizing = true,
-  enableSorting = true,
-  toolbar,
-  searchPlaceholder,
-  searchAriaLabel,
-  filters,
-  toolbarActions,
-  showViewOptions = true,
-  pageSizeOptions,
-  className,
-}: ServerDataTableProps<TData>) {
+export function ServerDataTable<TData extends object>(props: ServerDataTableProps<TData>) {
+  return (
+    <AdminTableScope
+      persistPreferences={props.persistPreferences}
+      preferenceKey={props.preferenceKey}
+    >
+      {(view) => <ServerTableBody props={props} view={view} />}
+    </AdminTableScope>
+  );
+}
+
+function ServerTableBody<TData extends object>({
+  props,
+  view,
+}: {
+  props: ServerDataTableProps<TData>;
+  view: AdminTableViewProps;
+}) {
+  const { actions, ...selectionState } = useServerTableSelection(props);
+  const {
+    data,
+    total,
+    loading,
+    isError,
+    errorMessage,
+    onRetry,
+    tableState: { filterKey: _filterKey, onPageOverflow, ...tableState },
+    getRowId,
+    selection,
+    defaultColumnPinning,
+    defaultDensity,
+    enableColumnResizing = true,
+    enableSorting = true,
+    toolbar,
+    searchPlaceholder,
+    searchAriaLabel,
+    filters,
+    toolbarActions,
+    showViewOptions = true,
+    pageSizeOptions,
+    className,
+  } = props;
   const { pageIndex, pageSize } = tableState.pagination;
   const { correcting } = usePageBounds(
     pageIndex + 1,
@@ -113,23 +212,23 @@ export function ServerDataTable<TData extends object>({
     <div className={cn("min-w-0 space-y-3", className)}>
       {isError ? <QueryErrorAlert message={errorMessage} onRetry={onRetry} /> : null}
 
-      <AdminDataTable
+      <DataTable<TData>
         {...tableState}
-        columns={columns}
+        {...view}
+        {...selectionState}
         data={data ?? EMPTY_ROWS}
         defaultColumnPinning={defaultColumnPinning}
         defaultViewState={defaultDensity && { density: defaultDensity }}
         enableColumnResizing={enableColumnResizing}
         enableMultiSort={false}
         enablePagination
+        enableRowSelection={selection && ((row) => selection.canSelect?.(row.original) ?? true)}
         enableSorting={enableSorting}
         getRowId={getRowId}
         loading={loading || correcting}
         manualFiltering
         manualPagination
         manualSorting
-        persistPreferences={persistPreferences}
-        preferenceKey={preferenceKey}
         rowCount={total ?? 0}
       >
         <DataTableToolbar>
@@ -152,12 +251,13 @@ export function ServerDataTable<TData extends object>({
           )}
         </DataTableToolbar>
 
+        {selection ? <DataTableSelectionBar>{actions}</DataTableSelectionBar> : null}
         <DataTableContent />
         <DataTablePagination
           pageSizeOptions={pageSizeOptions}
           showSummary={!loading && !correcting}
         />
-      </AdminDataTable>
+      </DataTable>
     </div>
   );
 }

@@ -55,6 +55,9 @@ export interface DataTableLabels {
   noResultsSummary: string;
   /** Selection count formatter (shown in selection bar and pagination). */
   selectedCount: (selected: number, total: number) => string;
+  selectedAcrossPages: (selected: number, onPage: number) => string;
+  selectAllPageRows: string;
+  clearAllSelection: string;
   /** Clear selection button text. */
   clearSelection: string;
   /** Select all rows checkbox aria-label. */
@@ -93,6 +96,7 @@ export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
     clearFilters: "Clear filters",
     clearSearch: "Clear search",
     clearSelection: "Clear selection",
+    clearAllSelection: "Clear all selections",
     clearSort: "Clear sort",
     collapseAllRows: "Collapse all rows",
     collapseRow: "Collapse row",
@@ -130,6 +134,9 @@ export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
     searchLabel: "Search table",
     searchPlaceholder: "Search...",
     selectAllRows: "Select all rows",
+    selectAllPageRows: "Select all available rows on this page",
+    selectedAcrossPages: (selected, onPage) =>
+      `${selected} selected across pages, ${onPage} on this page`,
     selectRow: "Select row",
     selectedCount: (selected, total) => `${selected} of ${total} selected`,
     showingRange: (start, end, total) => `Showing ${start}–${end} of ${total}`,
@@ -145,6 +152,7 @@ export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
     clearFilters: "フィルターをクリア",
     clearSearch: "検索をクリア",
     clearSelection: "選択を解除",
+    clearAllSelection: "すべての選択を解除",
     clearSort: "並べ替えを解除",
     collapseAllRows: "すべての行を折りたたむ",
     collapseRow: "行を折りたたむ",
@@ -183,6 +191,9 @@ export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
     searchLabel: "テーブルを検索",
     searchPlaceholder: "検索…",
     selectAllRows: "すべての行を選択",
+    selectAllPageRows: "このページの選択可能な行をすべて選択",
+    selectedAcrossPages: (selected, onPage) =>
+      `全ページで ${selected} 件選択中（このページは ${onPage} 件）`,
     selectRow: "行を選択",
     selectedCount: (selected, total) => `全 ${total} 件中 ${selected} 件を選択`,
     showingRange: (start, end, total) => `全 ${total} 件中 ${start}～${end} 件を表示`,
@@ -198,6 +209,7 @@ export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
     clearFilters: "清除筛选",
     clearSearch: "清除搜索",
     clearSelection: "取消选择",
+    clearAllSelection: "清空全部选择",
     clearSort: "清除排序",
     collapseAllRows: "收起所有行",
     collapseRow: "收起行",
@@ -235,6 +247,8 @@ export const DATA_TABLE_LABELS: Record<UiLanguage, DataTableLabels> = {
     searchLabel: "搜索表格",
     searchPlaceholder: "搜索…",
     selectAllRows: "全选",
+    selectAllPageRows: "全选本页可选行",
+    selectedAcrossPages: (selected, onPage) => `共选中 ${selected} 项，本页 ${onPage} 项`,
     selectRow: "选择当前行",
     selectedCount: (selected, total) => `已选 ${selected} 项，共 ${total} 项`,
     showingRange: (start, end, total) => `显示第 ${start}–${end} 条，共 ${total} 条`,

@@ -34,9 +34,15 @@ Use `useAdminDateTime` and `useAdminFormat` for timestamps, durations, numbers a
 
 ### Table preferences
 
-`ServerDataTable` and nonpaginated tables share the `AdminDataTable` adapter. `localStorage` keys combine User ID and pathname. Supply a unique `preferenceKey` per table on shared routes. `persistPreferences={false}` disables saving. `defaultDensity` sets initial density.
+`ServerDataTable` and `AdminDataTable` share view preferences through `AdminTableScope`. `localStorage` keys combine User ID and pathname. Supply a unique `preferenceKey` per table on shared routes. `persistPreferences={false}` disables saving. `defaultDensity` sets initial density.
 
 SSR and hydration start with defaults. On mount, validate stored preferences against current columns, drop removed ones and show new ones. Corrupt preferences use defaults. Updates remain in memory when storage is unavailable or during Impersonation. Reset removes the current table entry. `defineTableSearch(...).createControls(...)` drives pagination, sorting and filters from the URL.
+
+### Bulk actions with server pagination
+
+Enable selection on a `ServerDataTable` by passing a stable `getRowId` and `selection`. Use `selection.canSelect` to mark eligible rows and `selection.selectRowLabel` to name each checkbox. `selection.actions` receives `selectedRows` across pages and `clearSelection` to clear them all. `table.getSelectedRowModel()` only contains loaded rows.
+
+The header toggles eligible rows on the current page. Selection survives page, page size and sort changes. Changing a filter, including search or Department, clears it. Selection stays in memory and resets when the User or Impersonation changes.
 
 ### SSR and component state
 

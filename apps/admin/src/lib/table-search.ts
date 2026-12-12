@@ -55,6 +55,7 @@ export type TableQueryParams<
 };
 
 export interface TableSearchTableState {
+  filterKey: string;
   columnFilters: ColumnFiltersState;
   globalFilter: string;
   pagination: PaginationState;
@@ -355,6 +356,8 @@ export function defineTableSearch<
       query: toQuery(search),
       updateSearch,
       tableState: {
+        // Department 等外部筛选不在 columnFilters 里。翻页、调整页大小和排序仍属于同一筛选范围。
+        filterKey: JSON.stringify(filterEntries.map(([key]) => [key, search[key]])),
         columnFilters: buildColumnFilters(search),
         globalFilter: stringFilter.parse(search.keyword) ?? "",
         pagination: buildPaginationState(search),

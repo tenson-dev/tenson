@@ -13,7 +13,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { CellData, RowData, Table as CoreTable } from "@tanstack/react-table";
 import { cn } from "cn";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 
 import { Button } from "../../components/button";
 import { Checkbox } from "../../components/checkbox";
@@ -42,7 +42,7 @@ const ACTIONS_COLUMN_MENU_SIZE = 56;
 const ACTIONS_COLUMN_INLINE_SIZE = 160;
 const DEFAULT_TREE_INDENT_PX = 20;
 
-export interface CreateSelectionColumnOptions {
+export interface CreateSelectionColumnOptions<TData extends RowData = RowData> {
   /**
    * Column identifier.
    * @default "select"
@@ -65,7 +65,7 @@ export interface CreateSelectionColumnOptions {
   /**
    * Custom aria-label for each row checkbox.
    */
-  selectRowLabel?: string;
+  selectRowLabel?: string | ((item: TData) => string);
 }
 
 const SelectionHeaderCell = <TData extends RowData>({
@@ -78,11 +78,14 @@ const SelectionHeaderCell = <TData extends RowData>({
   selectAllLabel?: string;
 }) => {
   const { labels } = useDataTable<TData>();
+  const id = useId();
 
   if (table.options.enableMultiRowSelection === false) {
     return null;
   }
 
+  const pageOnly = selectAllScope === "page";
+  const rows = pageOnly ? table.getPaginatedRowModel() : table.getFilteredRowModel();
   const allSelected =
     selectAllScope === "all" ? table.getIsAllRowsSelected() : table.getIsAllPageRowsSelected();
   const someSelected =
@@ -105,13 +108,15 @@ const SelectionHeaderCell = <TData extends RowData>({
   };
 
   return (
-    <span className="inline-flex items-center justify-center">
+    <label className="inline-flex items-center justify-center" htmlFor={id}>
       <Checkbox
-        aria-label={selectAllLabel ?? labels.selectAllRows}
+        id={id}
+        aria-label={selectAllLabel ?? (pageOnly ? labels.selectAllPageRows : labels.selectAllRows)}
         checked={checked}
+        disabled={!rows.flatRows.some((row) => row.getCanSelect())}
         onCheckedChange={handleCheckedChange}
       />
-    </span>
+    </label>
   );
 };
 
@@ -120,9 +125,10 @@ const SelectionRowCell = <TData extends RowData>({
   selectRowLabel,
 }: {
   row: DataTableRow<TData>;
-  selectRowLabel?: string;
+  selectRowLabel?: CreateSelectionColumnOptions<TData>["selectRowLabel"];
 }) => {
   const { labels } = useDataTable<TData>();
+  const id = useId();
   const canSelect = row.getCanSelect();
   const isSelected = row.getIsSelected();
   const isSomeSubSelected = !isSelected && row.getIsSomeSelected();
@@ -135,16 +141,21 @@ const SelectionRowCell = <TData extends RowData>({
   }
 
   return (
-    <span className="inline-flex items-center justify-center">
+    <label className="inline-flex items-center justify-center" htmlFor={id}>
       <Checkbox
-        aria-label={selectRowLabel ?? labels.selectRow}
+        id={id}
+        aria-label={
+          typeof selectRowLabel === "function"
+            ? selectRowLabel(row.original)
+            : (selectRowLabel ?? labels.selectRow)
+        }
         checked={checked}
         disabled={!canSelect}
         onCheckedChange={(next) => {
           row.toggleSelected(next === true);
         }}
       />
-    </span>
+    </label>
   );
 };
 
@@ -153,7 +164,7 @@ const SelectionRowCell = <TData extends RowData>({
  * `Checkbox` (including indeterminate header and sub-row states).
  */
 export const createSelectionColumn = <TData extends RowData>(
-  options: CreateSelectionColumnOptions = {},
+  options: CreateSelectionColumnOptions<TData> = {},
 ): DataTableColumnDef<TData, unknown> => {
   const {
     id = "select",

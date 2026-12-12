@@ -1,8 +1,10 @@
 import {
   createActionsColumn,
+  createSelectionColumn,
   DataTable,
   type DataTableColumnDefList,
   DataTableContent,
+  DataTableSelectionBar,
   type DataTableViewState,
 } from "@workspace/ui/blocks/data-table";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,6 +18,35 @@ const defaultView: DataTableViewState = {
 };
 
 describe("<DataTable/> actions and view settings SSR contracts", () => {
+  it.each([
+    ["zh-CN", "共选中 2 项，本页 0 项", "全选本页可选行"],
+    ["en-US", "2 selected across pages, 0 on this page", "Select all available rows on this page"],
+    ["ja-JP", "全ページで 2 件選択中（このページは 0 件）", "このページの選択可能な行をすべて選択"],
+  ])(
+    "keeps off-page selections visible and disables an unavailable page in %s",
+    (locale, count, label) => {
+      const html = renderToStaticMarkup(
+        <DataTable
+          columns={[createSelectionColumn<{ id: string }>(), { accessorKey: "id" }]}
+          data={[{ id: "protected" }]}
+          enableRowSelection={false}
+          getRowId={(row) => row.id}
+          locale={locale}
+          manualPagination
+          rowCount={50}
+          rowSelection={{ first: true, second: true }}
+        >
+          <DataTableSelectionBar>Run</DataTableSelectionBar>
+          <DataTableContent />
+        </DataTable>,
+      );
+      expect(html).toContain(`aria-label="${count}"`);
+      expect(html).toContain("Run");
+      expect(html).toContain(`aria-label="${label}"`);
+      expect(html.split("</thead>")[0]).toMatch(/<button[^>]*disabled=""/);
+    },
+  );
+
   it("renders createActionsColumn emptyContent when a row has no visible actions", () => {
     interface RowItem {
       id: string;

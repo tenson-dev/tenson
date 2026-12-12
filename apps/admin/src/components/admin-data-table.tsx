@@ -5,7 +5,7 @@ import {
   type DataTableViewCommit,
   type DataTableViewState,
 } from "@workspace/ui/blocks/data-table";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { DashboardSession } from "../lib/auth-bootstrap";
 import {
@@ -15,20 +15,41 @@ import {
   saveTableViewPreferences,
 } from "../lib/table-view-preferences";
 
-type AdminDataTableProps<TData extends object> = Omit<
-  DataTableProps<TData>,
+export type AdminTableViewProps = Pick<
+  DataTableProps<object>,
   "onViewStateChange" | "onViewStateCommit" | "viewState"
-> & {
+>;
+
+interface AdminTableScopeProps {
   preferenceKey?: string;
   persistPreferences?: boolean;
-};
-
-export function AdminDataTable<TData extends object>(props: AdminDataTableProps<TData>) {
-  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
-  return router ? <RoutedAdminDataTable {...props} /> : renderForScope(props, "/");
+  children: (view: AdminTableViewProps) => ReactNode;
 }
 
-function RoutedAdminDataTable<TData extends object>(props: AdminDataTableProps<TData>) {
+type AdminDataTableProps<TData extends object> = Omit<
+  DataTableProps<TData>,
+  keyof AdminTableViewProps
+> &
+  Omit<AdminTableScopeProps, "children">;
+
+export function AdminDataTable<TData extends object>({
+  preferenceKey,
+  persistPreferences,
+  ...props
+}: AdminDataTableProps<TData>) {
+  return (
+    <AdminTableScope preferenceKey={preferenceKey} persistPreferences={persistPreferences}>
+      {(view) => <DataTable {...props} {...view} />}
+    </AdminTableScope>
+  );
+}
+
+export function AdminTableScope(props: AdminTableScopeProps) {
+  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
+  return router ? <RoutedAdminTableScope {...props} /> : renderForScope(props, "/");
+}
+
+function RoutedAdminTableScope(props: AdminTableScopeProps) {
   const pathname = useMatch({ strict: false, select: (match) => match.pathname });
   const session = useMatch({
     from: "/_dashboard",
@@ -38,27 +59,32 @@ function RoutedAdminDataTable<TData extends object>(props: AdminDataTableProps<T
   return renderForScope(props, pathname, session);
 }
 
-function renderForScope<TData extends object>(
-  { preferenceKey, persistPreferences, ...props }: AdminDataTableProps<TData>,
+function renderForScope(
+  { preferenceKey, persistPreferences, children }: AdminTableScopeProps,
   pathname: string,
   session?: DashboardSession,
 ) {
   const tableKey = preferenceKey ?? pathname;
   const storageKey = getTableViewPreferenceStorageKey(tableKey, session, persistPreferences);
-  // A different User or Impersonation must mount from defaults before it can restore its own view.
+  // 视图按 User 保存，勾选和未确认的操作只属于当前 Session。
   const scope = JSON.stringify([
     storageKey,
     tableKey,
     session?.userId,
-    session?.impersonatedBy != null ? session.sessionId : null,
+    session?.impersonatedBy,
+    session?.sessionId,
   ]);
-  return <ScopedAdminDataTable {...props} key={scope} storageKey={storageKey} />;
+  return (
+    <ScopedAdminTable key={scope} storageKey={storageKey}>
+      {children}
+    </ScopedAdminTable>
+  );
 }
 
-function ScopedAdminDataTable<TData extends object>({
+function ScopedAdminTable({
   storageKey,
-  ...props
-}: DataTableProps<TData> & { storageKey: string | null }) {
+  children,
+}: Pick<AdminTableScopeProps, "children"> & { storageKey: string | null }) {
   const [viewState, setViewState] = useState<DataTableViewState>();
   useEffect(() => {
     const restore = readTableViewPreferences(storageKey);
@@ -75,12 +101,9 @@ function ScopedAdminDataTable<TData extends object>({
     },
     [storageKey],
   );
-  return (
-    <DataTable
-      {...props}
-      onViewStateChange={storageKey === null ? undefined : setViewState}
-      onViewStateCommit={storageKey === null ? undefined : onViewStateCommit}
-      viewState={viewState}
-    />
-  );
+  return children({
+    onViewStateChange: storageKey === null ? undefined : setViewState,
+    onViewStateCommit: storageKey === null ? undefined : onViewStateCommit,
+    viewState,
+  });
 }

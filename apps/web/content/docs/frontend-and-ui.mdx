@@ -40,13 +40,19 @@ status: new
 
 ### 2. 后台表格的视图偏好
 
-服务端分页列表使用默认启用列宽拖拽的 `ServerDataTable`。Department 树等非分页表格使用同一个 `AdminDataTable` 存储适配器。`apps/admin` 在浏览器的 `localStorage` 中按 **User** ID 和表格标识保存列显隐、列顺序、列宽与行密度。表格标识默认取静态路由的 `pathname`，同一路由有多张表格时为各表传入稳定且唯一的 `preferenceKey`。可通过 `persistPreferences={false}` 关闭持久化，或通过 `defaultDensity` 指定默认密度。
+服务端分页列表使用默认启用列宽拖拽的 `ServerDataTable`。它和 Department 树等非分页表格使用的 `AdminDataTable` 通过 `AdminTableScope` 共享视图偏好。`apps/admin` 在浏览器的 `localStorage` 中按 **User** ID 和表格标识保存列显隐、列顺序、列宽与行密度。表格标识默认取静态路由的 `pathname`，同一路由有多张表格时为各表传入稳定且唯一的 `preferenceKey`。可通过 `persistPreferences={false}` 关闭持久化，或通过 `defaultDensity` 指定默认密度。
 
 SSR 和客户端首帧都使用默认视图。挂载后按当前列定义校验已保存偏好，剔除已删除的列并展示新增列。偏好损坏时使用默认视图，存储受限时调整仍可在当前页面生效。**Impersonation** 期间使用内存中的视图状态，当次调整和重置均只作用于当前表格。拖拽调宽在松手时保存，重置视图会清除当前 **User** 的对应表格记录。
 
 分页、排序与筛选继续由 `defineTableSearch(...).createControls(...)` 从 URL 查询参数驱动。
 
-### 3. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
+### 3. 服务端分页表格的批量操作
+
+需要批量操作的 `ServerDataTable` 同时传入稳定的 `getRowId` 和 `selection`。用 `selection.canSelect` 指定可选行，`selection.selectRowLabel` 为每行提供可访问名称。`selection.actions` 接收跨页勾选的 `selectedRows` 和清空全部勾选的 `clearSelection`。服务端分页时，`table.getSelectedRowModel()` 只含当前加载的行。
+
+表头只切换本页可选行。翻页、调整每页条数或排序会保留勾选，变更搜索、部门等筛选条件会清空勾选。勾选只保存在当前表格的内存中，切换用户或模拟身份后清空。
+
+### 4. `@ui-sdk/react` 函数式 `className` 与 SSR Hydration 防护
 
 - **Slot 状态函数合并（`mergePartClassName`）**：针对 `@ui-sdk/react` 支持 `(state) => string` 回调的槽位组件（`Button`、`Input`、`Checkbox`、`Tabs`、`Popover` 等），统一通过 `mergePartClassName` 合并默认类名与外部类名，防止将函数传入 `cn()` 造成样式丢失；同时在 Tailwind v4 中严格使用 `has-data-disabled:*` 属性选择语法。
 - **零 SSR 水合漂移（`DateTimePicker` / `Select`）**：`DateTimePicker` 不在组件渲染期直接读取 `getCurrentDateTime()`，而是延迟至打开弹层事件时记录 `nowSnapshot`，确保 SSR HTML 与客户端首帧水合一致；`DictBadge` 等映射查表统一使用 `Object.hasOwn(...)` 防止原型链污染。
