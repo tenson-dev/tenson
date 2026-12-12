@@ -33,9 +33,9 @@ export default {
       preview:
         "[dryRun] エクスポートのクリーンアップ試行が完了しました（保持期間 {days} 日、設定元={source}）。期限切れのエクスポートジョブ {scannedExportJobCount} 件、対象ファイル {scannedFileCount} 件。",
       completed:
-        "期限切れのエクスポートジョブと一時ファイルのクリーンアップが完了しました（保持期間 {days} 日、設定元={source}）。ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認し、オブジェクト {deletedObjectCount} 件を削除しました。ジョブ {updatedExportJobCount} 件を期限切れにし、ファイル {updatedFileCount} 件をクリーンアップ済みにしました。",
+        "期限切れのエクスポートジョブと一時ファイルのクリーンアップ結果（保持期間 {days} 日、設定元={source}）。ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認し、オブジェクト {deletedObjectCount} 件を削除しました。ジョブ {updatedExportJobCount} 件を期限切れにし、ファイル {updatedFileCount} 件をクリーンアップ済みにしました。スキップ {skippedFileCount} 件、削除失敗 {failedFileCount} 件。",
       timeoutProgress:
-        "タイムアウトまでに確定した進捗：ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認、オブジェクト {deletedObjectCount} 件を削除、ジョブ {updatedExportJobCount} 件を期限切れに更新、ファイル {updatedFileCount} 件をクリーンアップ済みに更新。処理中の操作は後から完了する場合があります。",
+        "タイムアウトまでに確定した進捗：ジョブ {scannedExportJobCount} 件とファイル {scannedFileCount} 件を確認、オブジェクト {deletedObjectCount} 件を削除、ジョブ {updatedExportJobCount} 件を期限切れに更新、ファイル {updatedFileCount} 件をクリーンアップ済みに更新。スキップ {skippedFileCount} 件、削除失敗 {failedFileCount} 件。処理中の操作は後から完了する場合があります。",
     },
     logCleanup: {
       audit: "監査ログ",

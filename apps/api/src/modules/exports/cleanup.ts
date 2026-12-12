@@ -1,12 +1,12 @@
 import { type Database, schema } from "@workspace/db";
-import { EXPORT_JOB_STATUSES } from "@workspace/shared";
+import { EXPORT_JOB_STATUSES, FILE_STATUSES } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { exportRetentionDaysSetting } from "@workspace/shared/settings";
-import { and, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
 import type { SettingsReader } from "../settings/reader";
-import type { FileStorageService } from "../storage";
+import type { FileStorageService, PurgeExpiredFilesResult } from "../storage";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -22,15 +22,12 @@ export interface CleanupExpiredExportsInput {
   readonly now?: Date;
 }
 
-export interface CleanupExpiredExportsResult {
+export interface CleanupExpiredExportsResult extends PurgeExpiredFilesResult {
   readonly retentionDays: number;
   readonly retentionSource: "payload" | "config" | "default";
   readonly dryRun: boolean;
   readonly scannedExportJobCount: number;
-  readonly scannedFileCount: number;
-  readonly deletedObjectCount: number;
   readonly updatedExportJobCount: number;
-  readonly updatedFileCount: number;
   readonly summary: string;
 }
 
@@ -53,6 +50,8 @@ export async function executeExpiredExportsCleanup(
   const counts = {
     scannedExportJobCount: 0,
     scannedFileCount: 0,
+    skippedFileCount: 0,
+    failedFileCount: 0,
     deletedObjectCount: 0,
     updatedExportJobCount: 0,
     updatedFileCount: 0,
@@ -116,6 +115,17 @@ export async function executeExpiredExportsCleanup(
         and(
           inArray(schema.sysExportJobs.id, expiredExportJobIds),
           eq(schema.sysExportJobs.status, EXPORT_JOB_STATUSES.COMPLETED),
+          // A skipped or failed object must remain discoverable by its expired Export Job.
+          or(
+            isNull(schema.sysExportJobs.fileId),
+            inArray(
+              schema.sysExportJobs.fileId,
+              input.db
+                .select({ id: schema.sysFiles.id })
+                .from(schema.sysFiles)
+                .where(eq(schema.sysFiles.status, FILE_STATUSES.CLEANED)),
+            ),
+          ),
         ),
       )
       .returning({ id: schema.sysExportJobs.id });
@@ -128,5 +138,6 @@ export async function executeExpiredExportsCleanup(
     days: retentionDays,
     source: retentionSource,
   });
+  if (counts.failedFileCount > 0) throw new Error(summary);
   return { retentionDays, retentionSource, dryRun, ...counts, summary };
 }

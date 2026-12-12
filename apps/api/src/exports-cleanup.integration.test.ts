@@ -1,3 +1,4 @@
+import { DeleteBucketPolicyCommand, PutBucketPolicyCommand, S3Client } from "@aws-sdk/client-s3";
 import { schema, seedRbacCore } from "@workspace/db";
 import {
   EXPORT_BIZ_TYPES,
@@ -8,10 +9,15 @@ import {
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
 import { exportRetentionDaysSetting } from "@workspace/shared/settings";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BUILTIN_JOB_HANDLER_KEYS } from "./modules/jobs/registry";
+import {
+  createFileStorageService,
+  createS3ObjectStorageClient,
+  type PresignUploadResponseDto,
+} from "./modules/storage";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -33,6 +39,43 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
   afterAll(async () => {
     await harness?.dispose();
     await rustfs?.stop();
+  });
+
+  it("keeps deletion failures retryable if RustFS rejects the whole request", async () => {
+    const storage = createS3ObjectStorageClient({
+      ...rustfs.config,
+      bucket: `${rustfs.config.bucket}-absent`,
+    });
+    const files = createFileStorageService({ db: harness.db, storage });
+    const now = new Date();
+    const [file] = await harness.db
+      .insert(schema.sysFiles)
+      .values({
+        objectKey: "general_attachment/not-confirmed.txt",
+        originalName: "not-confirmed.txt",
+        mimeType: "text/plain",
+        sizeBytes: 1,
+        createdBy: harness.seeded!.superAdminUserId,
+        deptId: harness.seeded!.rootDepartment.id,
+        expiresAt: now,
+      })
+      .returning();
+    try {
+      const failed = await files.purgeExpiredFiles({ now, exportCutoff: new Date(0) });
+      expect(failed).toMatchObject({ failedFileCount: 1, updatedFileCount: 0 });
+      const retried = await createFileStorageService({
+        db: harness.db,
+        storage: rustfs.storage,
+      }).purgeExpiredFiles({ now, exportCutoff: new Date(0) });
+      expect(retried).toMatchObject({ failedFileCount: 0, updatedFileCount: 1 });
+      const [record] = await harness.db
+        .select()
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.id, file!.id));
+      expect(record?.status).toBe(FILE_STATUSES.CLEANED);
+    } finally {
+      storage.close();
+    }
   });
 
   it("seeds the daily Scheduled Job, cleans expired objects, and applies code defaults, live settings and payload retention", async () => {
@@ -348,6 +391,152 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       await Promise.allSettled([scheduledWorker.close(), exportWorker.close()]);
     }
   }, 120_000);
+  it("cleans abandoned uploads independently and retries only failed RustFS deletions", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const [cleanup] = await harness.db
+      .select()
+      .from(schema.sysJobs)
+      .where(eq(schema.sysJobs.handlerKey, BUILTIN_JOB_HANDLER_KEYS.CLEANUP_EXPIRED_EXPORTS));
+    const jobPath = `/api/monitor/jobs/${cleanup!.id}`;
+    const run = async (dryRun = false) => {
+      const configured = await admin.json(jobPath, "PATCH", {
+        status: SCHEDULED_JOB_STATUSES.PAUSED,
+        retryAttempts: 1,
+        payload: { dryRun },
+      });
+      expect(configured.status).toBe(200);
+      const response = await admin.json(`${jobPath}/run`, "POST");
+      expect(response.status).toBe(202);
+      const { bullJobId } = (await response.json()) as { bullJobId: string };
+      const queue = harness.jobsModule.scheduledJobsQueue.getQueue();
+      await waitForCondition(async () => {
+        const state = await (await queue.getJob(bullJobId))?.getState();
+        return state === "completed" || state === "failed";
+      }, 15_000);
+      const [log] = await harness.db
+        .select()
+        .from(schema.sysJobLogs)
+        .where(eq(schema.sysJobLogs.jobId, cleanup!.id))
+        .orderBy(desc(schema.sysJobLogs.id))
+        .limit(1);
+      return log!;
+    };
+    const readFile = async (id: number) => {
+      const [file] = await harness.db
+        .select()
+        .from(schema.sysFiles)
+        .where(eq(schema.sysFiles.id, id));
+      return file!;
+    };
+    const upload = async (confirm: boolean) => {
+      const bytes = Buffer.from("abandoned attachment");
+      const response = await admin.json("/api/files/presign-upload", "POST", {
+        fileName: "contract.txt",
+        mimeType: "text/plain",
+        sizeBytes: bytes.length,
+      });
+      expect(response.status).toBe(201);
+      const { fileId, uploadUrl, headers } = (await response.json()) as PresignUploadResponseDto;
+      expect((await fetch(uploadUrl, { method: "PUT", headers, body: bytes })).ok).toBe(true);
+      if (confirm) {
+        expect((await admin.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(200);
+      }
+      return readFile(fileId);
+    };
+    const pending = await upload(false);
+    const abandoned = await upload(true);
+    const missing = await upload(true);
+    const ids = [pending.id, abandoned.id, missing.id];
+    const exists = async (file: schema.FileRow) =>
+      (await rustfs.storage.headObject(file.objectKey)).exists;
+    const { endpoint, region, bucket, accessKey, secretKey } = rustfs.config;
+    const client = new S3Client({
+      endpoint,
+      region,
+      forcePathStyle: true,
+      credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
+    });
+    const worker = harness.jobsModule.startWorker();
+    try {
+      await worker.waitUntilReady();
+      expect((await run()).resultSummary).toContain("扫描文件 0 个");
+      expect(await exists(abandoned)).toBe(true);
+      expect(await exists(pending)).toBe(true);
+
+      await harness.db
+        .update(schema.sysFiles)
+        .set({ expiresAt: new Date() })
+        .where(inArray(schema.sysFiles.id, ids));
+      expect((await run(true)).resultSummary).toContain("待清理文件对象 3 个");
+      expect(await exists(abandoned)).toBe(true);
+      expect(await exists(pending)).toBe(true);
+      expect((await readFile(abandoned.id)).status).toBe(FILE_STATUSES.READY);
+      expect((await readFile(pending.id)).status).toBe(FILE_STATUSES.PENDING);
+
+      await harness.db.transaction(async (tx) => {
+        await tx
+          .select({ id: schema.sysFiles.id })
+          .from(schema.sysFiles)
+          .where(inArray(schema.sysFiles.id, ids))
+          .for("update");
+        const skipped = await run();
+        expect(skipped.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+        expect(skipped.resultSummary).toContain("跳过 3 个");
+        expect(await exists(pending)).toBe(true);
+        expect(await exists(abandoned)).toBe(true);
+      });
+
+      // Force a real mixed response from RustFS without replacing the storage adapter.
+      await rustfs.storage.deleteObject(missing.objectKey);
+      await client.send(
+        new PutBucketPolicyCommand({
+          Bucket: bucket,
+          Policy: JSON.stringify({
+            Version: "2012-10-17",
+            Statement: [
+              {
+                Effect: "Deny",
+                Principal: "*",
+                Action: ["s3:DeleteObject"],
+                Resource: [`arn:aws:s3:::${bucket}/${abandoned.objectKey}`],
+              },
+            ],
+          }),
+        }),
+      );
+      let partial;
+      try {
+        partial = await run();
+      } finally {
+        await client.send(new DeleteBucketPolicyCommand({ Bucket: bucket }));
+      }
+      expect(partial.status).toBe(JOB_LOG_STATUSES.FAILED);
+      expect(await exists(pending)).toBe(false);
+      expect(await exists(abandoned)).toBe(true);
+      expect((await readFile(pending.id)).status).toBe(FILE_STATUSES.CLEANED);
+      expect((await readFile(missing.id)).status).toBe(FILE_STATUSES.CLEANED);
+      expect((await readFile(abandoned.id)).status).toBe(FILE_STATUSES.READY);
+      expect(partial.resultSummary).toContain("扫描文件 3 个");
+      expect(partial.resultSummary).toContain("跳过 0 个");
+      expect(partial.resultSummary).toContain("标记文件已清理 2 条");
+      expect(partial.resultSummary).toContain("失败 1 个");
+      expect(partial.resultSummary).not.toContain(abandoned.objectKey);
+
+      const retried = await run();
+      expect(retried.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+      expect(retried.resultSummary).toContain("扫描文件 1 个");
+      expect(retried.resultSummary).toContain("失败 0 个");
+      expect((await readFile(abandoned.id)).status).toBe(FILE_STATUSES.CLEANED);
+      expect(await exists(abandoned)).toBe(false);
+      const download = await admin.request(`/api/files/${abandoned.id}/download-url`);
+      expect(download.status).toBe(404);
+      expect((await run()).resultSummary).toContain("扫描文件 0 个");
+    } finally {
+      client.destroy();
+      await worker.close();
+    }
+  });
+
   it("aborts object cleanup at the deadline and records confirmed progress in the request Locale", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const [job] = await harness.db

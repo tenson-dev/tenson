@@ -18,15 +18,15 @@ import {
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, eq, inArray, isNotNull, lte, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
-import { generateObjectKey, type ObjectStorageClient } from "./s3";
+import { DELETE_OBJECTS_BATCH_SIZE, generateObjectKey, type ObjectStorageClient } from "./s3";
 import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
 
-const PENDING_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface CreatePresignedUploadInput {
   readonly fileName: string;
@@ -88,6 +88,15 @@ function isOwnerOnlyBizType(bizType: FileBizType): boolean {
   );
 }
 
+function assertConfirmable(file: schema.FileRow) {
+  if (file.status === FILE_STATUSES.CLEANED) {
+    throw DomainError.conflict("errors.uploadRecordRemoved");
+  }
+  if (file.expiresAt !== null && file.expiresAt.getTime() <= Date.now()) {
+    throw DomainError.notFound("errors.fileExpired");
+  }
+}
+
 export interface ControlledDownloadOptions {
   readonly expectedBizType?: FileBizType;
   readonly notFoundMessageKey?: ErrorMessageKey;
@@ -106,6 +115,8 @@ export interface PurgeExpiredFilesInput {
 
 export interface PurgeExpiredFilesResult {
   readonly scannedFileCount: number;
+  readonly skippedFileCount: number;
+  readonly failedFileCount: number;
   readonly deletedObjectCount: number;
   readonly updatedFileCount: number;
 }
@@ -143,7 +154,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         bizType: input.bizType,
         extension: validation.extension,
       });
-      const pendingExpiresAt = new Date(Date.now() + PENDING_UPLOAD_TTL_MS);
+      const pendingExpiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
 
       const [created] = await db
         .insert(schema.sysFiles)
@@ -199,12 +210,9 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         throw DomainError.forbidden("errors.confirmOwnUpload");
       }
 
+      assertConfirmable(existing);
       if (existing.status === FILE_STATUSES.READY) {
         return toFileItemDto(existing);
-      }
-
-      if (existing.status === FILE_STATUSES.CLEANED) {
-        throw DomainError.conflict("errors.uploadRecordRemoved");
       }
 
       const head = await storage.headObject(existing.objectKey);
@@ -237,11 +245,10 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         if (!locked) {
           throw DomainError.notFound("errors.fileRecordNotFound");
         }
+        // The deadline can pass while RustFS verifies the object or while waiting on the row lock.
+        assertConfirmable(locked);
         if (locked.status === FILE_STATUSES.READY) {
           return locked;
-        }
-        if (locked.status === FILE_STATUSES.CLEANED) {
-          throw DomainError.conflict("errors.uploadRecordRemoved");
         }
 
         beforeSnapshot = toFileAuditSnapshot(locked);
@@ -251,7 +258,9 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .set({
             status: FILE_STATUSES.READY,
             sizeBytes: head.sizeBytes,
-            expiresAt: null,
+            // Confirmation verifies the bytes. Only a business save makes an attachment permanent.
+            expiresAt:
+              locked.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT ? locked.expiresAt : null,
           })
           .where(eq(schema.sysFiles.id, locked.id))
           .returning();
@@ -290,7 +299,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         );
       }
 
-      if (isOwnerOnlyBizType(row.bizType)) {
+      if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
+        if (row.createdBy !== actor.userId) {
+          throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
+        }
+      } else if (isOwnerOnlyBizType(row.bizType)) {
         if (row.createdBy !== actor.userId) {
           throw DomainError.forbidden("errors.downloadOwnerOnly");
         }
@@ -432,77 +445,112 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       }
     },
 
-    /**
-     * Sole owner of `sys_files` expiration & stale-pending purge (never touches permanent ready
-     * attachments where `expires_at IS NULL` and `biz_type` is not an export artifact).
-     */
     async purgeExpiredFiles(input: PurgeExpiredFilesInput): Promise<PurgeExpiredFilesResult> {
       input.signal?.throwIfAborted();
-      const pendingCutoff = new Date(input.now.getTime() - PENDING_UPLOAD_TTL_MS);
-      const conditions = [
-        and(isNotNull(schema.sysFiles.expiresAt), lte(schema.sysFiles.expiresAt, input.now)),
-        and(
-          eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.EXPORT_ARTIFACT),
-          lte(schema.sysFiles.createdAt, input.exportCutoff),
+      const files = schema.sysFiles;
+      const pendingCutoff = new Date(input.now.getTime() - UPLOAD_TTL_MS);
+      const eligible = and(
+        ne(files.status, FILE_STATUSES.CLEANED),
+        or(
+          and(
+            eq(files.status, FILE_STATUSES.PENDING),
+            or(
+              lte(files.expiresAt, input.now),
+              and(isNull(files.expiresAt), lte(files.createdAt, pendingCutoff)),
+            ),
+          ),
+          and(
+            inArray(files.bizType, [
+              FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+              FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+            ]),
+            lte(files.expiresAt, input.now),
+          ),
+          and(
+            eq(files.bizType, FILE_BIZ_TYPES.EXPORT_ARTIFACT),
+            or(
+              lte(files.expiresAt, input.now),
+              lte(files.createdAt, input.exportCutoff),
+              input.linkedFileIds?.length ? inArray(files.id, [...input.linkedFileIds]) : undefined,
+            ),
+          ),
         ),
-        and(
-          eq(schema.sysFiles.status, FILE_STATUSES.PENDING),
-          lte(schema.sysFiles.createdAt, pendingCutoff),
-        ),
-      ];
-
-      if (input.linkedFileIds && input.linkedFileIds.length > 0) {
-        conditions.push(inArray(schema.sysFiles.id, [...input.linkedFileIds]));
-      }
-
-      const expiredFiles = await db
-        .select({
-          id: schema.sysFiles.id,
-          objectKey: schema.sysFiles.objectKey,
-        })
-        .from(schema.sysFiles)
-        .where(and(ne(schema.sysFiles.status, FILE_STATUSES.CLEANED), or(...conditions)));
+      );
 
       const progress = {
-        scannedFileCount: expiredFiles.length,
+        scannedFileCount: 0,
+        skippedFileCount: 0,
+        failedFileCount: 0,
         deletedObjectCount: 0,
         updatedFileCount: 0,
       };
-      input.onProgress?.(progress);
-      input.signal?.throwIfAborted();
-      if (input.dryRun) return progress;
-
-      const uniqueObjectKeys = Array.from(new Set(expiredFiles.map((file) => file.objectKey)));
-      if (uniqueObjectKeys.length > 0) {
-        progress.deletedObjectCount = await storage.deleteObjects(
-          uniqueObjectKeys,
-          input.signal,
-          (deletedCount) => {
-            progress.deletedObjectCount = deletedCount;
-            input.onProgress?.(progress);
-          },
-        );
+      if (input.dryRun) {
+        progress.scannedFileCount = await db.$count(files, eligible);
+        input.onProgress?.(progress);
+        return progress;
       }
 
-      // Finish the DB transition once object deletion succeeds, even if the deadline just elapsed.
-      if (expiredFiles.length > 0) {
-        const updated = await db
-          .update(schema.sysFiles)
-          .set({ status: FILE_STATUSES.CLEANED })
-          .where(
-            and(
-              inArray(
-                schema.sysFiles.id,
-                expiredFiles.map((file) => file.id),
+      // Visit each candidate once per run, even if the object store rejects its deletion.
+      let lastId = 0;
+      while (true) {
+        input.signal?.throwIfAborted();
+        const candidates = await db
+          .select({ id: files.id })
+          .from(files)
+          .where(and(eligible, gt(files.id, lastId)))
+          .orderBy(files.id)
+          .limit(DELETE_OBJECTS_BATCH_SIZE);
+        if (candidates.length === 0) break;
+        progress.scannedFileCount += candidates.length;
+        input.onProgress?.(progress);
+        const deletedBefore = progress.deletedObjectCount;
+        const batch = await db.transaction(async (tx) => {
+          // Recheck eligibility under the same row lock as confirmation and business saves.
+          // Hold it through deletion so a file cannot become permanent during the S3 call.
+          const locked = await tx
+            .select({ id: files.id, objectKey: files.objectKey })
+            .from(files)
+            .where(
+              and(
+                eligible,
+                inArray(
+                  files.id,
+                  candidates.map(({ id }) => id),
+                ),
               ),
-              ne(schema.sysFiles.status, FILE_STATUSES.CLEANED),
-            ),
-          )
-          .returning({ id: schema.sysFiles.id });
-        progress.updatedFileCount = updated.length;
+            )
+            .orderBy(files.id)
+            .for("update", { skipLocked: true });
+          input.signal?.throwIfAborted();
+          if (!locked.length) return { attempted: 0, updated: 0 };
+          const { confirmedKeys, deletedCount } = await storage.deleteObjects(
+            locked.map(({ objectKey }) => objectKey),
+            input.signal,
+            (deletedCount) => {
+              progress.deletedObjectCount = deletedBefore + deletedCount;
+              input.onProgress?.(progress);
+            },
+          );
+          progress.deletedObjectCount = deletedBefore + deletedCount;
+          const cleanedIds = locked
+            .filter(({ objectKey }) => confirmedKeys.has(objectKey))
+            .map(({ id }) => id);
+          // Persist confirmed outcomes even if the deadline elapsed during the S3 request.
+          if (cleanedIds.length) {
+            await tx
+              .update(files)
+              .set({ status: FILE_STATUSES.CLEANED })
+              .where(inArray(files.id, cleanedIds));
+          }
+          return { attempted: locked.length, updated: cleanedIds.length };
+        });
+        progress.skippedFileCount += candidates.length - batch.attempted;
+        progress.updatedFileCount += batch.updated;
+        progress.failedFileCount += batch.attempted - batch.updated;
+        input.onProgress?.(progress);
+        if (candidates.length < DELETE_OBJECTS_BATCH_SIZE) break;
+        lastId = candidates.at(-1)!.id;
       }
-
-      input.onProgress?.(progress);
       return progress;
     },
   };

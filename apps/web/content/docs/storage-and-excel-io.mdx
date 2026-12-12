@@ -16,9 +16,10 @@ status: new
 - **三步直传、流式补偿与受控删除**：
   1. `POST /api/files/presign-upload`：校验 `system:file:upload` **Permission**、扩展名与 MIME 白名单及体积上限，写入 `pending` 元数据并签发 5 分钟短期预签名 `PUT` URL（禁用非必需的自动 CRC32 头校验以兼容浏览器直传与 RustFS）。
   2. 浏览器直接向对象存储执行 `PUT` 直传，二进制流量不经 API 内存缓冲；后端流式上传（`createManagedFileFromStream`）在 `HeadObject` 或 `sys_files` 入库失败时自动补偿删除 S3 孤儿对象。
-  3. `POST /api/files/{id}/confirm`：后端核对真实对象存在且字节大小一致后置为 `ready` 并记录 **Audit Log**；批量清理（`deleteObjects`）严格校验 S3 `output.Errors`（仅忽略 `NoSuchKey`）并在部分失败时抛出异常，防止未删除对象被误标 `cleaned`。
+  3. `POST /api/files/{id}/confirm` 核对真实对象存在且字节大小一致后置为 `ready` 并记录 **Audit Log**。普通附件自申请上传起暂存 24 小时，确认和重复确认均不延长该期限。到期后无法再次确认。
 - **受控下载隔离**：`GET /api/files/{id}/download-url` 按业务类型强制二次校验：
-  - 普通附件（`general_attachment` / `avatar`）按五级 **Data Scope** 校验访问权限；
+  - 暂存的普通附件（`general_attachment`）仅供持有 `system:file:download` 的上传者下载。未确认、已到期和已清理的文件无法获取下载地址。
+  - 历史永久附件和头像（`user_avatar`）沿用原有的五级 **Data Scope**。
   - 导出产物（`export_artifact`）与导入错误报告（`import_error_report`）强制仅允许发起人本人（`created_by === actor.userId`）下载，校验通过后经标准 `content-disposition` 构造带 RFC 5987 文件名头的短期预签名 `GET` URL。
 
 ## 声明式流式 Excel 导出与同步/异步分流
@@ -53,6 +54,6 @@ status: new
 
 - **导出留存设置**。管理员可在「系统设置 → 数据留存」调整 `sys.export.retentionDays`。保存的值用于新生成的 **Export Job** 过期时间与定时清理扫描窗口。缺少覆盖值时使用注册表默认的 7 天。
 - **每日内置定时任务**：`seedRbacCore` 幂等写入默认启用的每日 **Scheduled Job**（`cleanup-expired-exports`，Cron `0 3 * * *`），优先按任务参数 `retentionDays`（可选覆盖）、其次按 `sys.export.retentionDays`、兜底 7 天执行清理：
-  - 扫描并批量幂等删除私有桶中已过期的 **Export Job** 产物、已过期的短期导入错误报告及超期未确认的 `pending` 上传文件（绝不触碰永久 `ready` 普通附件）；
-  - 在事务内将对应 `sys_export_jobs.status` 更新为 `expired`、将 `sys_files.status` 更新为 `cleaned`；
-  - 支持 `{"dryRun": true}` 试运行模式（仅统计待清理数量，零对象删除与零数据库改动），所有清理摘要均完整落盘至「系统监控 -> 任务日志」。
+  - 扫描已过期的 **Export Job** 产物和导入错误报告，以及超期未确认的上传和到期的未关联暂存附件。导出留存天数不影响附件期限。永久附件不会因缺少关联被清理。
+  - 逐项核对批量删除结果。只对已删除或已确认不存在的对象标记 `cleaned`。失败项留待下次任务重试，对应的导出任务在清理成功后标记为 `expired`。
+  - 「系统监控 → 任务日志」记录扫描、跳过、成功和失败数量。`{"dryRun": true}` 只预览待清理数量，不删除对象或变更文件状态。

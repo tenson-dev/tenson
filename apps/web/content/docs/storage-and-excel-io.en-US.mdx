@@ -11,9 +11,9 @@ AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S
 
 1. `POST /api/files/presign-upload` checks `system:file:upload`, extension, MIME and size, creates a `pending` row and issues a PUT URL valid for five minutes.
 2. The browser uploads directly. Server streams use `createManagedFileFromStream`, which removes orphaned objects after failed `HeadObject` or metadata writes.
-3. `POST /api/files/{id}/confirm` checks existence and byte count, sets `ready` and records an Audit Log. Bulk deletion checks `output.Errors`, ignoring only `NoSuchKey` before marking files `cleaned`.
+3. `POST /api/files/{id}/confirm` checks existence and byte count, sets `ready` and records an Audit Log. A temporary attachment expires 24 hours after upload authorization. Confirmation and retries preserve that deadline and fail once it passes.
 
-`GET /api/files/{id}/download-url` checks Data Scope for attachments and avatars. Only the creator can download exports and import reports. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+`GET /api/files/{id}/download-url` requires `system:file:download`. Only the uploader can download a temporary attachment. Unconfirmed, expired and cleaned files cannot receive new links. Existing permanent attachments and avatars retain their Data Scope rules. Only the creator can download exports and import reports. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
 
 ## Streaming Excel exports
 
@@ -38,4 +38,6 @@ After upload, publication and job completion commit together. SSE sends `export.
 
 ## Retention
 
-`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. It removes expired exports, error reports and overdue pending uploads, preserving permanent ready attachments. It sets `sys_export_jobs.status` to `expired` and `sys_files.status` to `cleaned` together. `{"dryRun":true}` reports counts in Job Logs without deleting data.
+`cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and unlinked temporary attachments. Existing permanent attachments remain intact.
+
+The job marks a file as `cleaned` only after the store confirms deletion or absence. Failed items remain eligible for retry. The associated Export Job becomes `expired` after successful cleanup. Job Logs report scanned, skipped, cleaned and failed counts. `{"dryRun":true}` previews counts without changing files.
