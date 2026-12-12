@@ -112,7 +112,7 @@ Vitest のテストは各ワークスペースで `src` と同じ階層の `test
 - **標準 API** の `Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers` などを優先します。[フロントエンドと共有 UI](/ja-JP/docs/frontend-and-ui)も参照してください。
 - shadcn/ui の追加は `pnpm dlx shadcn@latest add <component> -c packages/ui` で行い、`shadcn` は `devDependencies` に置きます。ドキュメントサイトは独立して `fumadocs-ui` を使用します。
 
-コミット前にリポジトリのルートで次のコマンドを実行します。`pnpm check` は書式、型情報を使った Lint、型、翻訳を確認し、`pnpm openapi:check` は生成済みクライアントの差分を確認します。
+コミット前にリポジトリのルートで次のコマンドを実行します。`pnpm check` は書式、型情報を使った Lint（警告もエラー扱い）、アーキテクチャ、型、翻訳を確認します。アーキテクチャだけを確認するには `pnpm architecture:check` を実行します。`pnpm openapi:check` は生成済みクライアントの差分を確認します。
 
 ```bash
 pnpm check

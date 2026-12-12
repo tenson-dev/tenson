@@ -3,6 +3,7 @@ import { defineConfig } from "oxlint";
 export default defineConfig({
   plugins: ["typescript", "react", "react-perf", "jsx-a11y", "import", "unicorn"],
   options: {
+    denyWarnings: true,
     typeAware: true,
     typeCheck: false,
   },

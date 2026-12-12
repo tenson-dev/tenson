@@ -261,6 +261,6 @@ describe("Plop full-repo scaffold E2E", () => {
   });
 
   it("respects workspace architecture boundaries with both generated modules", () => {
-    runCmd("pnpm", ["exec", "vitest", "run", "tests/architecture"]);
+    runCmd("pnpm", ["architecture:check"]);
   });
 });

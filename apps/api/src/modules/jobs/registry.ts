@@ -21,6 +21,7 @@ import {
 } from "../sessions/cleanup";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
+import type { jobHandlerDescriptorSchema } from "./schema";
 
 const HANDLER_KEY_PATTERN = /^[a-z0-9][a-z0-9._:-]{1,63}$/;
 
@@ -65,13 +66,7 @@ export type JobHandlerDefinition<
   ) => Promise<JobHandlerExecutionResult | void>;
 } & (JobHandlerMetadata | { readonly metadataKey: keyof typeof operations.jobHandlers });
 
-export interface JobHandlerDescriptor {
-  readonly handlerKey: string;
-  readonly name: string;
-  readonly description: string;
-  readonly defaultPayload: Record<string, unknown> | null;
-  readonly payloadHint: string;
-}
+export type JobHandlerDescriptor = Readonly<z.output<typeof jobHandlerDescriptorSchema>>;
 
 export interface JobHandlerRegistry {
   register: <TPayload extends Record<string, unknown>>(

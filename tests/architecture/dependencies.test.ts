@@ -1,91 +1,68 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { expect, it } from "vitest";
 
-import { describe, expect, it } from "vitest";
+import { allowedPackages, dependencyError, manifests, packages } from "./workspaces";
 
-import { forbiddenAuthReference, repoRoot, workspaceManifestPaths } from "./workspaces";
-
-describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
-  it("never depends on auth, database, or redis packages", () => {
-    const pkgPath = resolve(repoRoot, "apps/admin/package.json");
-    const manifest = readFileSync(pkgPath, "utf8");
-    expect(manifest).not.toMatch(forbiddenAuthReference);
-    const pkg = JSON.parse(manifest) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    const allDeps = {
-      ...pkg.dependencies,
-      ...pkg.devDependencies,
-    };
-
-    expect(allDeps["@workspace/db"]).toBeUndefined();
-    expect(allDeps["drizzle-orm"]).toBeUndefined();
-    expect(allDeps.pg).toBeUndefined();
-    expect(allDeps.ioredis).toBeUndefined();
-  });
+it("keeps the workspace dependency matrix aligned with the application and package directories", () => {
+  expect(
+    manifests
+      .map(({ dir }) => dir)
+      .filter((dir) => /^(apps|packages)\//u.test(dir))
+      .sort(),
+  ).toEqual(Object.keys(allowedPackages).sort());
 });
 
-describe("Workspace dependency conventions", () => {
-  it("enforces monorepo catalog:, devDependencies, and DB driver dependency hygiene", () => {
-    const devOnlyPackages = new Set([
-      "tailwindcss",
-      "shadcn",
-      "testcontainers",
-      "@testcontainers/postgresql",
-      "@testcontainers/redis",
-      "vitest",
-      "drizzle-kit",
-      "typescript",
-    ]);
-    const dbExclusivePackages = new Set(["pg", "drizzle-kit"]);
-    const usageByPackage = new Map<string, Array<{ manifest: string; specifier: string }>>();
-
-    for (const relPath of ["package.json", ...workspaceManifestPaths]) {
-      const pkg = JSON.parse(readFileSync(resolve(repoRoot, relPath), "utf8")) as {
-        dependencies?: Record<string, string>;
-        devDependencies?: Record<string, string>;
-      };
-
-      for (const section of ["dependencies", "devDependencies"] as const) {
-        for (const [dep, specifier] of Object.entries(pkg[section] ?? {})) {
-          const location = `${relPath} ${section}.${dep}`;
-          expect(specifier, `Forbidden "latest" in ${location}`).not.toBe("latest");
-          if (section === "dependencies") {
-            if (relPath === "packages/ui/package.json") {
-              expect(dep, `Internal UI dependency in ${location}`).not.toMatch(/^@workspace\//u);
-              expect(specifier, `Workspace link in ${location}`).not.toMatch(/^workspace:/u);
-            }
-            expect(
-              devOnlyPackages.has(dep),
-              `Build/test tool must be in devDependencies (${location})`,
-            ).toBe(false);
-          }
-          if (dbExclusivePackages.has(dep)) {
-            expect(
-              relPath,
-              `DB dependency must belong exclusively to packages/db (${location})`,
-            ).toBe("packages/db/package.json");
-          }
-          if (!specifier.startsWith("workspace:")) {
-            const list = usageByPackage.get(dep) ?? [];
-            list.push({ manifest: relPath, specifier });
-            usageByPackage.set(dep, list);
-          }
+it("enforces dependency direction, catalog versions and tool ownership", () => {
+  const devOnly = new Set([
+    "tailwindcss",
+    "@tailwindcss/vite",
+    "shadcn",
+    "testcontainers",
+    "vitest",
+    "drizzle-kit",
+    "typescript",
+    "esbuild",
+    "vite",
+    "tsx",
+    "happy-dom",
+    "@playwright/test",
+  ]);
+  const usage = new Map<string, { file: string; version: string }[]>();
+  const errors: string[] = [];
+  for (const { file, dir, pkg } of manifests) {
+    for (const section of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ] as const) {
+      const dev = section === "devDependencies";
+      for (const [dep, version] of Object.entries(pkg[section] ?? {})) {
+        const location = `${file} ${section}.${dep}`;
+        const reason = dependencyError(dir, dep, dev);
+        if (reason) errors.push(`${location} — ${reason}`);
+        if (version === "latest") errors.push(`${location} — 指定版本或使用 catalog:`);
+        if (!dev && (devOnly.has(dep) || dep.startsWith("@testcontainers/"))) {
+          errors.push(`${location} — 移至 devDependencies`);
         }
+        if (version.startsWith("workspace:")) {
+          if (allowedPackages[dir] && (!packages.has(dep) || version.includes("/"))) {
+            errors.push(`${location} — 使用工作区包的真实名称`);
+          }
+          continue;
+        }
+        if (section === "peerDependencies") continue;
+        const entries = usage.get(dep) ?? [];
+        entries.push({ file, version });
+        usage.set(dep, entries);
       }
     }
-
-    for (const [dep, entries] of usageByPackage) {
-      const uniqueManifests = new Set(entries.map((entry) => entry.manifest));
-      if (uniqueManifests.size >= 2) {
-        for (const entry of entries) {
-          expect(
-            entry.specifier,
-            `Shared dependency "${dep}" in ${entry.manifest} must use "catalog:"`,
-          ).toBe("catalog:");
-        }
-      }
+  }
+  for (const [dep, entries] of usage) {
+    if (new Set(entries.map((entry) => entry.file)).size < 2) continue;
+    for (const { file, version } of entries) {
+      if (version !== "catalog:")
+        errors.push(`${file} — ${dep} 使用 pnpm-workspace.yaml 中的 catalog:`);
     }
-  });
+  }
+  expect(errors).toEqual([]);
 });

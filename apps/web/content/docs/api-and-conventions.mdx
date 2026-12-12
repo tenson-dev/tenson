@@ -112,7 +112,7 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 - **标准库与既有生态优先**：工程基线优先采用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）减少冗余工具函数；后台组件与表单规范详见 [前端工程与共享组件](/docs/frontend-and-ui)。
 - **前端组件库维护**：新增 shadcn/ui 组件请针对 `packages/ui` 执行 `pnpm dlx shadcn@latest add <component> -c packages/ui`，`shadcn` 保留在 `devDependencies`；`apps/web` 独立使用 `fumadocs-ui`。
 
-提交前可在仓库根目录执行以下检查。`pnpm check` 包含格式、类型感知 Lint、类型检查和实际词条校验，`pnpm openapi:check` 单独核对生成的客户端。
+提交前可在仓库根目录执行以下检查。`pnpm check` 包含格式、零警告的类型感知 Lint、架构、类型和词条检查。可用 `pnpm architecture:check` 单独检查架构，`pnpm openapi:check` 单独核对生成的客户端。
 
 ```bash
 pnpm check

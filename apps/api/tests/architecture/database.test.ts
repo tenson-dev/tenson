@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 
 import type { schema } from "@workspace/db";
 import ts from "typescript";
-import { assert, expect, it } from "vitest";
+import { afterAll, assert, beforeAll, expect, it } from "vitest";
+
+import { checkContracts } from "../../../../tests/architecture/contracts";
+import { checkDatabase } from "../../../../tests/architecture/database";
+import { projectConfig } from "../../../../tests/architecture/typescript";
 
 const api = resolve(import.meta.dirname, "../..");
 const src = resolve(api, "src") + sep;
@@ -14,24 +18,17 @@ const tables = [
   "sysRoleDepartments",
 ] satisfies (keyof typeof schema)[];
 
-it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, () => {
-  const config = ts.getParsedCommandLineOfConfigFile(
-    resolve(api, "tsconfig.json"),
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic(diagnostic) {
-        throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
-      },
-    },
-  );
-  assert.isDefined(config);
-  const files = config.fileNames.filter((file) => resolve(file).startsWith(src));
-  // 从表的导出符号查找引用，识别别名、解构和 Drizzle 关系查询，忽略同名的业务字段。
-  const service = ts.createLanguageService({
+let service: ts.LanguageService;
+let program: ts.Program;
+
+beforeAll(() => {
+  // 共用一份编译器快照，避免每条架构规则重复加载 API 与 Drizzle 的类型图。
+  const { options, files } = projectConfig("apps/api");
+  files.push(...projectConfig("packages/db").files);
+  service = ts.createLanguageService({
     ...ts.sys,
     useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
-    getCompilationSettings: () => config.options,
+    getCompilationSettings: () => options,
     getScriptFileNames: () => files,
     getScriptVersion: () => "0",
     getDefaultLibFileName: ts.getDefaultLibFilePath,
@@ -40,7 +37,26 @@ it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, 
       return source === undefined ? undefined : ts.ScriptSnapshot.fromString(source);
     },
   });
-  const program = service.getProgram()!;
+  program = service.getProgram()!;
+}, 30_000);
+afterAll(() => service.dispose());
+
+it("reuses Zod contracts and Drizzle row types in the API", { timeout: 30_000 }, () => {
+  const { errors, review } = checkContracts(program, "api");
+  if (review.length) console.warn(review.join("\n"));
+  expect(errors).toEqual([]);
+});
+
+it(
+  "keeps Drizzle table definitions in the DB schema and escapes keyword patterns",
+  { timeout: 30_000 },
+  () => {
+    expect(checkDatabase(program)).toEqual([]);
+  },
+);
+
+it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, () => {
+  // 从表的导出符号查找引用，识别别名、解构和 Drizzle 关系查询，忽略同名的业务字段。
   const checker = program.getTypeChecker();
   const db = program.getSourceFile(fileURLToPath(import.meta.resolve("@workspace/db/schema")))!;
   const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(db)!);
@@ -59,6 +75,5 @@ it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, 
       violations.add(`${relative(api, file)}:${line + 1} — ${table}`);
     }
   }
-  service.dispose();
   expect([...violations], "Use modules/authz/bindings for RBAC table access").toEqual([]);
 });

@@ -112,7 +112,7 @@ To narrow the scope, run `pnpm --filter api test:unit`, `pnpm --filter @workspac
 - **Standard APIs** such as `Map.groupBy`, `URL.parse`, `Object.hasOwn`, `AbortSignal.timeout` and `Promise.withResolvers` take priority. See [Frontend and shared UI](/en-US/docs/frontend-and-ui).
 - Add shadcn/ui components with `pnpm dlx shadcn@latest add <component> -c packages/ui`. Keep `shadcn` in `devDependencies`. The docs site uses `fumadocs-ui` independently.
 
-Run these checks from the repository root before committing. `pnpm check` covers formatting, type-aware lint, types and translation catalogs. `pnpm openapi:check` verifies the generated client separately.
+Run these checks from the repository root before committing. `pnpm check` covers formatting, type-aware lint with zero warnings, architecture, types and translation catalogs. Run `pnpm architecture:check` for architecture tests alone. `pnpm openapi:check` verifies the generated client separately.
 
 ```bash
 pnpm check

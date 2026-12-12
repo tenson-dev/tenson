@@ -1,6 +1,14 @@
+reference-transaction:
+  commands:
+    branch-name:
+      use_stdin: true
+      run: node tooling/check-branch.ts {1}
+
 pre-commit:
   piped: true
   commands:
+    branch-name:
+      run: node tooling/check-branch.ts
     oxlint:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs}"
       exclude:
@@ -34,6 +42,6 @@ pre-push:
     typecheck:
       run: pnpm typecheck
     architecture:
-      run: pnpm --filter . --filter "./apps/*" exec vitest run tests/architecture
+      run: pnpm architecture:check
     i18n-check:
       run: pnpm i18n:check

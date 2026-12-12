@@ -148,9 +148,11 @@ pnpm prod:up
 
 ## GitHub Actions CI/CD 质量门禁
 
+直接推送到 `develop` 时只运行 `quality-gates`，其中用 `pnpm architecture:check` 验证架构，跳过脚手架端到端测试。
+
 每次提交 PR 或推送到 `main` 时，`.github/workflows/ci.yml` 会并行启动四个作业。构建和测试使用 Node.js 24。
 
-- `quality-gates` 检查格式、类型感知 Lint、OpenAPI 契约、类型和三语词条，再独立运行 `pnpm test:scaffold-e2e` 验证生成后的模块。
+- `quality-gates` 检查分支名、格式、类型感知 Lint、OpenAPI 契约、类型和三语词条，再独立运行 `pnpm test:scaffold-e2e` 验证生成后的模块。
 - `unit-and-integration-tests` 先运行 `pnpm build`，再执行 `pnpm test:build --concurrency=1` 验证 Admin 和 Web 产物。随后通过 `pnpm test --concurrency=1` 串行运行各工作区、仓库架构和工具测试，包含真实容器、优雅停机和迁移 CLI 验证。
 - `e2e` 准备 PostgreSQL、Redis、RustFS 和 Mailpit，执行 `pnpm db:migrate` 与 `pnpm db:seed`。随后用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务，健康检查通过后执行 `pnpm test:e2e`。失败时保留报告与跟踪记录。
 - `docker-images` 直接用 Docker Compose 校验生产配置，依次构建 API 和 Admin 镜像，验证两者都以非 root 用户运行，并检查迁移 CLI 和 Admin 服务入口。

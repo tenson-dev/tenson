@@ -8,10 +8,7 @@ import { forbiddenAuthReference, listFiles } from "../support/architecture";
 const srcDir = resolve(import.meta.dirname, "../../src");
 
 describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
-  it("keeps auth engine references and backend imports out of admin source", () => {
-    const forbiddenImport =
-      /(?:from\s+|import\s*\(?\s*|require\s*\(\s*)["'](?:@workspace\/db|drizzle-orm|pg|ioredis|(?:\.\.\/)+(?:api|packages\/(?:auth|db)))(?:\/|["'])/;
-
+  it("keeps auth engine references out of admin source", () => {
     const sourceFiles = [
       ...listFiles(srcDir, /\.(ts|tsx|js|jsx|mjs|cjs)$/),
       resolve(srcDir, "../server.mjs"),
@@ -20,9 +17,6 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
       const source = readFileSync(filePath, "utf8");
       expect(source, `Forbidden auth engine reference in ${filePath}`).not.toMatch(
         forbiddenAuthReference,
-      );
-      expect(source, `Forbidden server import detected in ${filePath}`).not.toMatch(
-        forbiddenImport,
       );
     }
   });

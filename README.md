@@ -150,7 +150,8 @@ pnpm db:migrate         # 执行数据库迁移
 pnpm db:seed            # 初始化系统数据并同步 Permission 目录
 
 # 质量门禁与契约校验
-pnpm check              # 格式、类型感知 Lint、TypeScript 和国际化检查
+pnpm check              # 格式、类型感知 Lint、架构、TypeScript 和国际化检查
+pnpm architecture:check # 单独运行仓库和应用架构测试，无需 Docker
 pnpm i18n:check         # 单独校验三语词条 Key 与 ICU 占位符
 pnpm openapi:sync       # 重新生成 OpenAPI 3.1 静态 SDK
 pnpm openapi:check      # 校验 OpenAPI 3.1 契约与生成 SDK 无漂移

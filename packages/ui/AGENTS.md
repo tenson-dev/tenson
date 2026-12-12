@@ -4,7 +4,7 @@
 
 - **组件文案**：原语从 `<html lang>` 继承 **Locale**，内置 `zh-CN`、`en-US` 和 `ja-JP` 标签，并允许调用方传入 `locale` 或 `labels`。组件库只维护通用控件词条。业务翻译与 **Time Zone** 格式化由消费端处理。
 
-- **四档圆角阶梯**：以 `globals.css` 的 `--radius: 0.5rem` 为基准，消费端直接使用组件默认圆角，不覆写 `rounded-lg`，不使用 `rounded-2xl` / `rounded-3xl` / `rounded-4xl`——微元素/内嵌项 `rounded-sm` / `rounded-md`（`Checkbox`、菜单项、小标签）、交互控件 `rounded-lg`（`Button`、`ButtonGroup`、`Input`、`SelectTrigger`、`Textarea` 等）、容器/浮层 `rounded-xl`（`Card`、`Dialog`、`Popover`、`DropdownMenuContent`、`SelectContent`、`DataTable` 容器）、圆形/药丸 `rounded-full`（`Avatar`、`Switch`、`Badge`/`DictBadge`）。
+- **圆角** 消费端沿用组件默认圆角。以 `--radius: 0.5rem` 为基准，微元素用 `rounded-sm` 或 `rounded-md`，交互控件用 `rounded-lg`，容器与浮层用 `rounded-xl`，圆形与药丸用 `rounded-full`。
 - **表单必填标识**：可能为空且未填会校验失败的必填项统一使用 `<FieldLabel required>`（绑定单个表单控件 `htmlFor`）或 `<FieldTitle required>`（复合控件标题，配合 `aria-labelledby`），在标签右侧渲染 `aria-hidden` 红色 `*` 并附带 `data-required="true"`，不在标签文本手写 `*` 或 `（必选）`；自带默认值且交互上无法置空的控件（如 `SegmentedControl`、`Switch`、无空态 `Select`）不标 `*`。
 - **`Select` 与 `SegmentedControl` 选型**：静态固定、短标签（2–4 字）、2–4 项且始终有明确默认值的单选（如视图切换、对等二态枚举）优先使用 `SegmentedControl`（搭配 `<FieldTitle id=...>` + `aria-labelledby`，`onValueChange` 判空 `if (next)`；默认 `w-fit` + `h-9`，表单内撑满传 `fullWidth`，紧凑行传 `size="sm"` 对齐 `h-8`）；选项 ≥ 5 项、文案较长、来自动态数据源或需支持「全部 / 未选」占位时使用 `Select`（传入可变数组 `items: Array<{ value, label }>`，确保 SSR 与弹层未打开时 `<SelectValue>` 正常解析且避免只读元组触发 `TS4104`）。布尔开关用 `Switch`，切换下方内容面板用 `Tabs`。
 - **表格工具栏筛选器（`DataTableFacetedFilter`）**：表格工具栏的枚举/实体维度筛选统一使用 `DataTableFacetedFilter`（动态字典用 `DataTableDictionaryFilter`），不与 `Select` + `"__all__"` 哨兵值混用。后端按 ID 筛选而列表展示名称时（如 `jobId` / `jobName`），在列定义同时声明 `id` 与 `accessorKey` 并接入 `defineTableSearch` 的 `columnFilters`，由组件自动完成 ID Key 与展示名映射。带分组维度的选项必须通过 `option.group` 分组展示，禁止把分组名拼接进单行文案（如 `${name} (${group})`）。选项数 ≥ 10 或传 `searchable` 时自动切为可搜索 `Popover + Command` 弹层并固定底部清除按钮，禁止向 `DropdownMenuContent` 内嵌 `<input>`。
@@ -16,8 +16,8 @@
 
 ## 组件库开发边界（修改 `packages/ui` 时必读）
 
-- **领域无关（Domain-agnostic）**：组件接收通用数据，业务校验、数据转换和接口调用由消费端负责。`pnpm check` 检查跨包导入，`tests/architecture/dependencies.test.ts` 检查运行时依赖。
-- **样式扫描路径与 `shadcn` 样式源**：`src/styles/globals.css` 中的 `@source` 必须指向真实存在的消费端源码目录（例如 `@source "../../../../apps/admin/src/**/*.{ts,tsx}";`）；`shadcn` 保留在 `devDependencies` 并直接 `@import "shadcn/tailwind.css"`，不手工 vendor 上游 CSS；Tailwind v4 属性存在性选择器写 `has-data-disabled:*`（勿写 `has-[data-disabled]:*`）。
+- **领域无关** 组件接收通用数据，业务校验、数据转换和接口调用由消费端负责。
+- **样式** `src/styles/globals.css` 直接引用 shadcn 样式。新增消费端时把源码目录加入 Tailwind 扫描范围。属性存在性变体使用 `has-data-disabled:*`。
 - **`src/components/` 与 `src/blocks/` 分工**：`src/components/` 专放上游 `shadcn`（`ui-sdk-luma`）标品组件，便于后续随 CLI 同步升级；`src/blocks/` 专放项目自研复合组件（`chart`、`confirm-dialog`、`data-table`、`datetime-picker`、`dept-tree-select`、`dict-badge`、`rich-text-editor`），通过 `@workspace/ui/blocks/*` 导出。图表原语（`src/blocks/chart.tsx`）统一基于 `echarts`（按需 Canvas 渲染）。
 - **禁止擅自裁剪**：`packages/ui` 作为完整设计系统目录维护；除非用户明确要求，不删除尚未被消费的组件及其目录依赖（如 `shiki`、`@shadcn/react` 等）。
 - **槽位属性覆写与函数式 `className`**：`@ui-sdk` 的 `usePart` 会覆盖直接写在槽位组件上的受管 DOM 属性（包括 `aria-controls` 与 `render={...}` 子元素上的 `data-slot`），覆写原生属性时统一使用 `render={(props) => <button {...props} aria-controls={...} />}`（参考 `password-input.tsx` 与 `number-input.tsx`），测试定位触发器优先使用语义选择器（如 `button[aria-haspopup]` 或可访问名称）而非自定义 `data-slot`；封装支持 `(state) => string` 的槽位时统一用 `mergePartClassName`（`src/lib/merge-part-class-name.ts`），不将函数式 `className` 直接传给 `cn(...)`。
@@ -32,11 +32,9 @@
 ## 测试约定
 
 - **同包独立测试**：在本包 `tests` 下按 `components`（原语）、`blocks`（复合区块）和 `locale`（跨控件语种与无障碍）归档。一个模块有多个独立主题时按模块建目录，例如 `blocks/data-table` 分别验证渲染、筛选、行操作和视图状态。
-- **导出与运行环境**：通过包自引用路径（`@workspace/ui/components/*`、`@workspace/ui/blocks/*`、`@workspace/ui/lib/locale`）验证公开导出。默认在 Node 中使用 `renderToStaticMarkup` 验证 SSR、无障碍属性与公开 Props，注意 React 19 输出的驼峰属性（如 `autoComplete`）。需要 DOM 交互的测试在文件顶部标明 `// @vitest-environment happy-dom`。
+- **运行环境** 通过包的公开导出验证组件。默认在 Node 中用 `renderToStaticMarkup` 验证 SSR、无障碍属性与公开 Props。注意 React 19 输出的驼峰属性，如 `autoComplete`。DOM 交互测试在文件顶部标明 `// @vitest-environment happy-dom`。
 - **消费端边界**：绑定业务上下文或消费端二次封装的组件测试（如 `ServerDataTable`、`DictTag`、`LogDateRangeFilter`）归属消费方 `apps/admin`。通用表格和跨控件 **Locale** 行为可单独运行 `pnpm --filter @workspace/ui test tests/blocks/data-table tests/locale` 验证。
 
 ## 完成标准
 
-- `./node_modules/.bin/oxlint --type-aware packages/ui/src packages/ui/tests` 零警告零错误。
-- `./node_modules/.bin/tsc -p packages/ui/tsconfig.json --noEmit` 通过。
-- `pnpm --filter @workspace/ui test`（或 `./node_modules/.bin/vitest run --root packages/ui`）全部通过。
+运行 `pnpm --filter @workspace/ui test` 验证公开组件行为。

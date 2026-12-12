@@ -150,7 +150,8 @@ pnpm db:migrate         # Apply database migrations
 pnpm db:seed            # Seed system data and sync the Permission catalog
 
 # Quality Gates & Contract Checks
-pnpm check              # Check formatting, type-aware lint, TypeScript, and translations
+pnpm check              # Check formatting, type-aware lint, architecture, TypeScript, and translations
+pnpm architecture:check # Run repository and app architecture tests without Docker
 pnpm i18n:check         # Validate translation keys and ICU placeholders across all three locales
 pnpm openapi:sync       # Regenerate the OpenAPI 3.1 SDK
 pnpm openapi:check      # Check the OpenAPI contract and generated SDK for drift

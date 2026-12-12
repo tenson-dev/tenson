@@ -143,9 +143,11 @@ When multiple API or Worker replicas put pressure on PostgreSQL connections, use
 
 ## GitHub Actions CI/CD
 
+Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm architecture:check` and skips the scaffold end-to-end test.
+
 `.github/workflows/ci.yml` starts four jobs in parallel for pull requests and pushes to `main`. Builds and tests use Node.js 24.
 
-- `quality-gates` checks formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
+- `quality-gates` checks the branch name, formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
 - `unit-and-integration-tests` runs `pnpm build`, then `pnpm test:build --concurrency=1` against the Admin and Web artifacts. It runs workspace, repository and tooling tests with `pnpm test --concurrency=1`, including Testcontainers, graceful shutdown and migration CLI checks.
 - `e2e` starts PostgreSQL, Redis, RustFS and Mailpit and runs `pnpm db:migrate` and `pnpm db:seed`. It starts the same-origin services with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`, waits for a successful health check and runs `pnpm test:e2e`. Failures retain traces and reports.
 - `docker-images` validates the production configuration with Docker Compose, then builds the API and Admin images in sequence. It verifies that both run as non-root users and checks the migration CLI and Admin server entry points.

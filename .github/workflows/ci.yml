@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 concurrency:
@@ -30,6 +30,9 @@ jobs:
           node-version: "24"
           cache: pnpm
 
+      - name: Check the source branch name
+        run: node tooling/check-branch.ts
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -48,11 +51,18 @@ jobs:
       - name: 5. Locale catalog consistency
         run: pnpm i18n:check
 
+      # PRs and main already run the architecture suites as part of pnpm test.
+      - name: Verify architecture on direct develop pushes
+        if: github.ref == 'refs/heads/develop'
+        run: pnpm architecture:check
+
       # Generating modules temporarily rewrites routes and the OpenAPI client.
       - name: 6. Verify Plop code generator end-to-end compile & lint
+        if: github.ref != 'refs/heads/develop'
         run: pnpm test:scaffold-e2e --reporter=verbose
 
   unit-and-integration-tests:
+    if: github.ref != 'refs/heads/develop'
     name: Workspace Build, Unit & Testcontainers Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -83,6 +93,7 @@ jobs:
         run: pnpm test --concurrency=1
 
   e2e:
+    if: github.ref != 'refs/heads/develop'
     name: Playwright Same-Origin E2E Regression
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -181,6 +192,7 @@ jobs:
         run: docker compose down -v
 
   docker-images:
+    if: github.ref != 'refs/heads/develop'
     name: Multi-Stage Docker Builds
     runs-on: ubuntu-latest
     timeout-minutes: 25

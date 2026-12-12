@@ -13,7 +13,7 @@
 - **运行期资源归属**：`createAppWithRuntime` 返回 `close()`，HTTP 宿主与测试在关闭时调用它。`createBackgroundRuntime` 创建共享的缓存、文件存储与队列，并按 Export Job、Scheduled Job、SSE、对象存储的顺序关闭。
 - **路由守卫与上下文**：所有受保护端点通过 `runtime.protect(...)` 统一声明 `permission`、`audit`、`rateTier` 与 `blockImpersonation`；在 Handler 内使用 `requireAuthContext(c)` 和 `requireAuthzContext(c)` 获取身份与权限快照，禁止使用 `c.get("auth")!` 非空断言。
 - **反越权与五级 Data Scope**：目标 **User** 的修改、停用、重置密码、**Impersonation** 与强退通过 `verifyTargetUserGovernable` 校验存在性、范围与权限。变更路径通过 `lock: true` 在事务内先锁定 **User**，同时获取组织路径、角色绑定与权威 **Authorization Snapshot**。**Role** 变更与分配统一走 `assertRoleGovernableByActor`。
-- **`ILIKE` 安全转义**：所有基于用户输入构造的 `ilike(...)` 模糊查询统一调用 `@workspace/db` 的 `toContainsLikePattern(...)`，禁止手拼 `` `%${keyword}%` ``。
+- **关键词查询** 用 `matchesKeyword` 按字面量匹配。多个表达式需要复用同一模式时，用 `toContainsLikePattern` 构造。
 - **已选型基础设施复用**：HTTP 基础设施优先用 Hono 内置（`hono/request-id`、`hono/body-limit`、`hono/combine`、`getConnInfo`）；限流与 Redis 遍历用 `rate-limiter-flexible` 与 `ioredis` `defineCommand`/`scanStream`/`hscan`/`sscan`；ZIP 校验、下载头、对象 Diff 与调度用 `fflate`、`content-disposition`、`microdiff`、`cron-parser` `.take()` 与 BullMQ `getJobScheduler`。
 - **事务克制与防 N+1**：单条原子 SQL（如单条 `INSERT/DELETE ... RETURNING`）不包多余 `db.transaction`；批量校验优先 `inArray` 批量 SQL 或批次内缓存（如 `filterDeptIdsInDataScope`、`users/import.ts` 的 `roleGovernableCache`），避免循环逐条查库。
 - **外部 I/O、流式与导入导出安全**：S3 `deleteObjects` 必须校验 `output.Errors`（仅忽略 `NoSuchKey`）防止失败对象被误标 `CLEANED`；流式直传后置落库失败须补偿删除孤儿对象；Excel 导出统一按 OWASP 前缀（含 `=`、`+`、`-`、`@`、`\t`、`\r` 及前导空白/控制符）中和公式注入；SSE 写入前后显式检查 `stream.aborted || stream.closed` 并清理；外部 HTTP/邮件调用透传 `AbortSignal`。
@@ -39,10 +39,8 @@
 
 - 测试按行为放在包内 `tests`。独立规则归 `unit`，生产源码与进程入口约束归 `architecture`，真实应用请求和存储交互归 `integration`。同一业务的多个主题集中在模块目录，文件名只描述行为。
 - `pnpm --filter api test:unit` 同时运行普通测试和架构约束，无需 Docker。`pnpm --filter api test:integration` 单独运行集成测试。只有集成项目初始化 PostgreSQL 和 Redis，使用真实对象存储的场景按需启动 RustFS。
-- 容器、测试数据、内存存储和子进程入口归 `support`，不得从生产代码导入或导出测试实现。浏览器测试使用 `pnpm --filter api dev:e2e` 启动 `tests/support/start-e2e-api.ts`，配合 `pnpm --filter admin dev` 提供同源服务。
+- 容器、测试数据、内存存储和子进程入口归 `tests/support`。浏览器测试通过 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务。
 
 ## 完成标准
 
-- 仅 `src/modules/sessions/` 的生产代码访问两张认证表的 `token_hash`。所有 `ilike(` 均经 `toContainsLikePattern` 转义。
-- `./node_modules/.bin/oxlint --type-aware apps/api/src apps/api/tests` 零警告零错误，且 `./node_modules/.bin/tsc -p apps/api/tsconfig.json --noEmit` 通过。
-- `pnpm --filter api test` 同时运行普通、架构和集成测试。若改动了路由路径或 Zod OpenAPI schema，`pnpm openapi:check` 零漂移。
+运行 `pnpm --filter api test` 验证普通、架构和集成测试。事务提交、审计和缓存失效的先后顺序由集成测试验证。
