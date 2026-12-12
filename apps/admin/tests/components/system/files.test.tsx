@@ -418,7 +418,7 @@ it("hides cached files and totals until the same search has been authorized agai
   expect(host.textContent).not.toContain("HT-2026-0186");
   expect(host.textContent).not.toContain(example.originalName);
   expect(host.textContent).not.toContain("共 1 条");
-  next.resolve(list([]));
+  await act(async () => next.resolve(list([])));
   await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
 });
 
