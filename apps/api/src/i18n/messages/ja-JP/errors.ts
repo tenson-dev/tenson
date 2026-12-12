@@ -171,6 +171,7 @@ export default {
   uploadRecordRemoved: "ファイルの記録が削除されたため、アップロードを確認できません。",
   uploadedFileMissing: "アップロードを完了してから確認してください。",
   uploadedFileSizeLimit: "アップロードしたファイルがサイズ上限を超えています。",
+  uploadedFileTypeMismatch: "ファイル形式が申請時と異なります。ファイルを選択し直してください。",
   uploadedFileSizeMismatch:
     "アップロードしたサイズ（{actual} バイト）が申告されたサイズ（{expected} バイト）と一致しません。",
   downloadOwnerOnly:

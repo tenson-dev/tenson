@@ -33,6 +33,12 @@ export default {
   removeQueued: "アップロード待ちのファイル {fileName} を削除",
   clearQueue: "選択をクリア",
   uploading: "アップロード中…",
+  confirming: "確認中…",
+  uploadInterrupted:
+    "ファイルの転送が中断されました。ネットワーク接続を確認してから再試行してください。",
+  confirmationFailed: "確認失敗",
+  retryConfirmation: "{fileName} の確認を再試行",
+  uploadProgress: "{fileName} のアップロード進捗",
   startUpload: "アップロードを開始（{count, number} 件）",
   uploadedFiles: "アップロード済みファイル",
   uploaded: "アップロード済み",

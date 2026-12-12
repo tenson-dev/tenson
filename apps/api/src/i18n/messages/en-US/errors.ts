@@ -173,6 +173,7 @@ export default {
   uploadRecordRemoved: "The file record has been removed and the upload cannot be confirmed.",
   uploadedFileMissing: "Complete the file upload before confirming it.",
   uploadedFileSizeLimit: "The uploaded file exceeds the allowed size.",
+  uploadedFileTypeMismatch: "The file type differs from the upload request. Choose the file again.",
   uploadedFileSizeMismatch:
     "The uploaded file size ({actual} bytes) does not match the expected size ({expected} bytes).",
   downloadOwnerOnly: "Only the user who requested the export or import can download this file.",

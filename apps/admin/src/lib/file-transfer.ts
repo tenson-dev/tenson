@@ -232,6 +232,42 @@ export interface DirectUploadTransport {
   }) => Promise<void>;
 }
 
+// The presigned PUT goes straight to storage. XMLHttpRequest exposes bytes
+// sent by the browser, independently of the subsequent API confirmation.
+export function progressUploadTransport(
+  onProgress: (percent: number) => void,
+): DirectUploadTransport {
+  const { translate: t } = getBrowserPresentation();
+  return {
+    putObject: ({ url, headers, file }) =>
+      new Promise<void>((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.upload.onprogress = ({ loaded }) =>
+          onProgress(Math.floor((loaded / file.size) * 100));
+        request.onerror = request.onabort = () =>
+          reject(new Error(t("transfer.uploadInterrupted")));
+        request.onload = () => {
+          if (request.status >= 200 && request.status < 300) {
+            onProgress(100);
+            resolve();
+          } else {
+            reject(
+              new Error(
+                t("transfer.httpError", {
+                  message: t("transfer.uploadBytesFailed"),
+                  status: request.status,
+                }),
+              ),
+            );
+          }
+        };
+        request.open("PUT", url);
+        for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+        request.send(file);
+      }),
+  };
+}
+
 function defaultDirectUploadTransport(
   presentation: ReturnType<typeof getBrowserPresentation>,
 ): DirectUploadTransport {
@@ -302,7 +338,6 @@ export async function uploadControlledFile(
   const presentation = getBrowserPresentation();
   const { translate: t } = presentation;
   const uploadLinkError = t("transfer.uploadLinkFailed");
-  const uploadConfirmationError = t("transfer.uploadConfirmationFailed");
 
   let presignResult: Awaited<ReturnType<ApiFetchClient["POST"]>>;
   try {
@@ -327,16 +362,38 @@ export async function uploadControlledFile(
     file,
   });
 
+  return confirmControlledUpload(presignResult.data.fileId, api);
+}
+
+export class UploadConfirmationError extends Error {
+  constructor(
+    readonly fileId: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function confirmControlledUpload(
+  fileId: number,
+  api: ApiFetchClient = createIdempotentApiClient(createIdempotencyKeyTracker()),
+): Promise<UploadedFileItem> {
+  const presentation = getBrowserPresentation();
+  const uploadConfirmationError = presentation.translate("transfer.uploadConfirmationFailed");
   let confirmResult: Awaited<ReturnType<ApiFetchClient["POST"]>>;
   try {
     confirmResult = await api.POST("/api/files/{id}/confirm", {
-      params: { path: { id: presignResult.data.fileId } },
+      params: { path: { id: fileId } },
     });
   } catch (error) {
-    throw new Error(formatApiErrorMessage(error, uploadConfirmationError, presentation));
+    throw new UploadConfirmationError(
+      fileId,
+      formatApiErrorMessage(error, uploadConfirmationError, presentation),
+    );
   }
   if (confirmResult.error || !confirmResult.data) {
-    throw new Error(
+    throw new UploadConfirmationError(
+      fileId,
       formatApiErrorMessage(confirmResult.error, uploadConfirmationError, presentation),
     );
   }

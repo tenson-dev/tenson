@@ -3,7 +3,10 @@ export default {
   searchPlaceholder: "File name or record number…",
   fileType: "File type",
   associationStatus: "Link status",
-  description: "Find attachments and check their linked records and cleanup status.",
+  description:
+    "Find standalone files and attachments and check their linked records and cleanup status.",
+  upload: "Upload files",
+  uploadHint: "Select one or more files. Uploaded files are kept even without a linked record.",
   name: "File name",
   reference: "Linked record",
   status: "Status",
@@ -26,6 +29,7 @@ export default {
   manageInRecord: "Manage attachments in the original record.",
   openRecord: "Open original record {entityName} · {recordNo}",
   downloadFile: "Download file",
+  standaloneHint: "This standalone file is kept even without a linked record.",
   unlinkedHint:
     "This file is not linked to any record. It will be removed when its temporary storage period ends.",
   cleanupHint: "This file has no linked records and is pending cleanup.",

@@ -133,6 +133,8 @@ it("redirects a User without list permission to /403 before requesting any files
 
 const example: ApiComponents["schemas"]["FileListItem"] = {
   id: 7,
+  bizType: "general_attachment",
+  expiresAt: null,
   originalName: "设备报价单.xlsx",
   sizeBytes: 1536,
   uploaderName: "林悦",
@@ -193,6 +195,7 @@ it("lists ten files per page, newest first, with only the visible record and loc
     sortOrder: "desc",
   });
   expect(host.querySelector("h1")?.textContent).toBe("文件管理");
+  expect(host.textContent).not.toContain("上传文件");
   expect(host.querySelector('th[aria-sort="descending"]')?.textContent).toContain("上传时间");
   const rows = Array.from(host.querySelectorAll("tbody tr")).map((row) =>
     Array.from(row.querySelectorAll("td"), (cell) => cell.textContent),
@@ -459,6 +462,8 @@ it("refreshes the file list when returning immediately after deleting the last l
 
 const details: ApiComponents["schemas"]["FileDetail"] = {
   id: 7,
+  bizType: "general_attachment",
+  expiresAt: null,
   originalName: example.originalName,
   sizeBytes: 1536,
   mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -481,6 +486,79 @@ const details: ApiComponents["schemas"]["FileDetail"] = {
 function dialog() {
   return document.querySelector('[role="dialog"]');
 }
+
+it("refreshes the selected file search after standalone upload and keeps the original available without a record", async () => {
+  const file = {
+    ...example,
+    bizType: "standalone",
+    originalName: "guide.txt",
+    sizeBytes: 5,
+    canDownload: true,
+    associationStatus: "unlinked",
+    reference: null,
+  } as const;
+  let uploaded = false;
+  const queries: URLSearchParams[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const url = new URL((input as Request).url);
+    if (url.pathname === "/api/files") {
+      queries.push(url.searchParams);
+      return list(uploaded ? [file] : []);
+    }
+    if (url.pathname === "/api/files/presign-upload") {
+      return Response.json({ fileId: 7, uploadUrl: "https://storage.example/7", headers: {} });
+    }
+    if (url.pathname === "/api/files/7/confirm") {
+      uploaded = true;
+      return Response.json({ ...file, status: "ready", mimeType: "text/plain" });
+    }
+    return Response.json({
+      ...details,
+      ...file,
+      mimeType: "text/plain",
+      referenceCount: 0,
+      references: [],
+    });
+  });
+  vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+    Object.defineProperty(this, "status", { value: 200 });
+    this.dispatchEvent(new Event("load"));
+  });
+  const { router } = await renderFiles(
+    [
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    ],
+    { search: "?keyword=guide&fileType=.txt&associationStatus=unlinked" },
+  );
+  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
+  const search = router.state.location.href;
+  await press("上传文件");
+  const input = dialog()!.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const selection = new DataTransfer();
+  selection.items.add(new File(["guide"], file.originalName, { type: "text/plain" }));
+  await act(async () => {
+    input.files = selection.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await press("开始上传（1）");
+  await waitForView(() => expect(dialog()?.textContent).toContain("已上传"));
+  await press("关闭");
+  await waitForView(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(file.originalName),
+  );
+  expect(router.state.location.href).toBe(search);
+  expect(Object.fromEntries(queries.at(-1)!)).toMatchObject({
+    keyword: "guide",
+    fileType: ".txt",
+    associationStatus: "unlinked",
+  });
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("长期保留"));
+  expect(dialog()?.textContent).toContain("下载文件");
+  expect(dialog()?.textContent).not.toContain("暂存");
+});
 
 it("reauthorizes both the visible list and open Sheet when only Data Scope changes", async () => {
   const permissions = [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ];

@@ -21,6 +21,7 @@ import {
   FileAssociationBadge,
   FileDetailSheet,
 } from "../../../components/system/file-detail-sheet";
+import { FileUploadAction } from "../../../components/system/file-upload-action";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
@@ -195,7 +196,11 @@ function FilesPage() {
   ];
 
   return (
-    <AdminPage description={t("description")} title={permissions(PERMISSIONS.SYSTEM_FILE_LIST)}>
+    <AdminPage
+      actions={<FileUploadAction />}
+      description={t("description")}
+      title={permissions(PERMISSIONS.SYSTEM_FILE_LIST)}
+    >
       <ServerDataTable
         columns={columns}
         data={rows}
