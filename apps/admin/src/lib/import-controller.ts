@@ -10,13 +10,14 @@ import {
   type ValidationKey,
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import type { AdminMessages } from "../i18n/messages";
 import { apiFetchClient } from "./api";
 import { formatApiErrorMessage, formatResponseErrorMessage } from "./api-error";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
+import { useIsMounted } from "./use-is-mounted";
 
 type ImportSuccess = ApiComponents["schemas"]["ImportSuccess"];
 type ImportFailure = ApiComponents["schemas"]["ImportValidationFailure"];
@@ -242,7 +243,7 @@ export function useImportController(options: {
 }) {
   const queryClient = useQueryClient();
   const translate = useTranslations();
-  const mountedRef = useRef(true);
+  const isMounted = useIsMounted();
 
   const controllerRef = useRef<ImportController | null>(null);
 
@@ -252,13 +253,6 @@ export function useImportController(options: {
     failure: null,
     success: null,
   });
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const getController = useCallback((): ImportController => {
     if (controllerRef.current === null) {
@@ -270,11 +264,11 @@ export function useImportController(options: {
           await invalidateQueryScope(queryClient, options.invalidateKeys);
         },
         onStateChange: (next) => setState(next),
-        isMounted: () => mountedRef.current,
+        isMounted,
       });
     }
     return controllerRef.current;
-  }, [queryClient, options.requestImport, options.invalidateKeys]);
+  }, [isMounted, queryClient, options.requestImport, options.invalidateKeys]);
 
   const selectFiles = useCallback(
     (nextFiles: readonly File[]) => {

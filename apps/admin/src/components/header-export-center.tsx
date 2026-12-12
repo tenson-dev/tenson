@@ -1,4 +1,4 @@
-import { Download04Icon, FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
+import { FileExportIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
@@ -25,6 +25,7 @@ import {
 } from "../lib/export-center";
 import { useControlledDownload } from "../lib/file-transfer";
 import { usePageBounds } from "../lib/use-page-bounds";
+import { DownloadButton } from "./download-button";
 import { QueryErrorAlert } from "./query-error-alert";
 
 export { formatExportExpiryCountdown, getExportStatusBadge, isExportJobDownloadable };
@@ -203,25 +204,14 @@ export function HeaderExportCenter() {
                         </div>
 
                         {view.downloadable ? (
-                          <Button
+                          <DownloadButton
                             disabled={controlledDownload.pending}
-                            onClick={() => {
-                              void handleDownload(job.id);
-                            }}
-                            size="xs"
-                            type="button"
-                            variant="outline"
+                            onDownload={() => handleDownload(job.id)}
                           >
-                            <HugeiconsIcon
-                              aria-hidden
-                              className="mr-1 size-3.5"
-                              icon={Download04Icon}
-                              strokeWidth={2}
-                            />
                             {controlledDownload.isDownloading(job.id)
                               ? tTransfer("gettingDownloadLink")
                               : tTransfer("controlledDownload")}
-                          </Button>
+                          </DownloadButton>
                         ) : null}
                       </div>
                     </div>

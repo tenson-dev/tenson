@@ -1,4 +1,4 @@
-import { Download04Icon, FileExportIcon } from "@hugeicons/core-free-icons";
+import { FileExportIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
@@ -8,7 +8,6 @@ import {
   XLSX_ACCEPT_ATTRIBUTE,
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
 import { FieldTitle } from "@workspace/ui/components/field";
 import {
   FileInput,
@@ -45,6 +44,7 @@ import {
 import { useAdminFormat } from "../lib/format";
 import { type ImportControllerPorts, useImportController } from "../lib/import-controller";
 import type { AppQueryKey } from "../lib/query-keys";
+import { DownloadButton } from "./download-button";
 import { FormDialog } from "./form-dialog";
 
 const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)));
@@ -118,6 +118,7 @@ function ImportDialogBody({
   };
 
   const failure = controller.failure;
+  const reportId = failure?.errorReportFileId;
 
   return (
     <FormDialog
@@ -141,25 +142,11 @@ function ImportDialogBody({
             <div className="font-medium text-foreground">{tSystem("imports.stepDownload")}</div>
             <div className="text-muted-foreground">{templateHelp}</div>
           </div>
-          <Button
-            disabled={templateDownload.pending}
-            onClick={() => {
-              void handleDownloadTemplate();
-            }}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            <HugeiconsIcon
-              aria-hidden
-              className="mr-1 size-3.5"
-              icon={Download04Icon}
-              strokeWidth={2}
-            />
+          <DownloadButton disabled={templateDownload.pending} onDownload={handleDownloadTemplate}>
             {templateDownload.pending
               ? tSystem("imports.downloading")
               : tSystem("imports.download")}
-          </Button>
+          </DownloadButton>
         </div>
 
         {available.length > 1 ? (
@@ -264,26 +251,15 @@ function ImportDialogBody({
                 </span>
               </div>
 
-              {failure.errorReportFileId !== null ? (
-                <Button
+              {reportId != null ? (
+                <DownloadButton
                   disabled={errorReportDownload.pending}
-                  onClick={() => {
-                    void handleDownloadErrorReport(failure.errorReportFileId!);
-                  }}
-                  size="xs"
-                  type="button"
-                  variant="outline"
+                  onDownload={() => handleDownloadErrorReport(reportId)}
                 >
-                  <HugeiconsIcon
-                    aria-hidden
-                    className="mr-1 size-3.5"
-                    icon={Download04Icon}
-                    strokeWidth={2}
-                  />
                   {errorReportDownload.pending
                     ? tSystem("imports.preparingReport")
                     : tSystem("imports.downloadReport")}
-                </Button>
+                </DownloadButton>
               ) : null}
             </div>
 

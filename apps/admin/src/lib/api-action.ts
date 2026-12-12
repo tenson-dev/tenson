@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createApiClient } from "@workspace/api-client";
 import { toast } from "@workspace/ui/components/toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { getBrowserApiHeaders, getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import { formatApiErrorMessage } from "./api-error";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
+import { useIsMounted } from "./use-is-mounted";
 
 export type ApiFetchClient = ReturnType<typeof createApiClient>["fetchClient"];
 
@@ -216,18 +217,11 @@ export function useApiAction(scopedClient?: ApiFetchClient) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
-  const mountedRef = useRef(true);
+  const isMounted = useIsMounted();
   const executorRef = useRef<{
     tracker: IdempotencyKeyTracker;
     client: ApiFetchClient;
   } | null>(null);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const run = useCallback(
     async <TData = unknown>(
@@ -257,7 +251,7 @@ export function useApiAction(scopedClient?: ApiFetchClient) {
             invalidateQueryKeys: async (keys) => {
               await invalidateQueryScope(queryClient, keys);
             },
-            isMounted: () => mountedRef.current,
+            isMounted,
           },
           executorRef.current?.tracker,
           scopedClient ?? executorRef.current?.client,
@@ -265,12 +259,12 @@ export function useApiAction(scopedClient?: ApiFetchClient) {
         return outcome.ok;
       } finally {
         pendingRef.current = false;
-        if (mountedRef.current) {
+        if (isMounted()) {
           setPending(false);
         }
       }
     },
-    [queryClient, scopedClient],
+    [isMounted, queryClient, scopedClient],
   );
 
   return { pending, run };

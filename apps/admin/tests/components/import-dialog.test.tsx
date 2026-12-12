@@ -13,7 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportDialog } from "@/components/import-dialog";
 import messages from "@/i18n/messages/zh-CN";
 
+import { captureDownloads } from "../support/downloads";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
+
+vi.mock("@/lib/api", async () => {
+  const { createExcelTestClient } = await import("../support/excel-client");
+  return { apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)) };
+});
 
 describe("Excel import conflict policies", () => {
   let root: Root;
@@ -71,6 +77,30 @@ describe("Excel import conflict policies", () => {
   }
 
   const radios = () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
+  it("starts one template download for two immediate clicks and enables the button again", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const fetch = vi.fn(() => pending.promise);
+    vi.stubGlobal("fetch", fetch);
+    const links = captureDownloads();
+    await render(["error"], false);
+
+    const button = [...document.querySelectorAll("button")].find(
+      (element) => element.textContent === messages.system.imports.download,
+    )!;
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe(messages.system.imports.downloading);
+    await act(async () => {
+      pending.resolve(new Response("template", { headers: { "content-type": XLSX_MIME_TYPE } }));
+    });
+    expect(links.map((link) => link.download)).toEqual(["项目导入.xlsx"]);
+    expect(button.disabled).toBe(false);
+  });
+
   it("links the required upload title to the file control", async () => {
     await render(["error"], false);
     const title = [...document.querySelectorAll('[data-required="true"]')].find((element) =>

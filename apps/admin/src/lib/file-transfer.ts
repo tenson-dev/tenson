@@ -12,7 +12,7 @@ import {
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import { apiFetchClient } from "./api";
@@ -23,11 +23,12 @@ import {
 } from "./api-action";
 import { formatApiErrorMessage, formatResponseErrorMessage } from "./api-error";
 import { type AppQueryKey, INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
+import { useIsMounted } from "./use-is-mounted";
 
 export type UploadedFileItem = ApiComponents["schemas"]["FileItem"];
-export type ControlledDownloadUrlPayload = {
-  readonly downloadUrl: string;
-};
+export type ControlledDownloadUrlPayload = Readonly<
+  Pick<ApiComponents["schemas"]["FileDownloadUrlResponse"], "downloadUrl">
+>;
 
 /**
  * Parses an RFC 6266 / 5987 `Content-Disposition` header and extracts the downloaded filename.
@@ -493,86 +494,57 @@ export async function executeControlledUploadBatch(
   return { uploaded, remaining, lastError };
 }
 
-/**
- * React hook wrapping `executeBinaryDownload` with a synchronous re-entrancy ref lock,
- * `mountedRef` safety, and automatic TanStack Query cache invalidation on `202` async handoffs.
- */
+function useDownloadTask<TKey extends string | number, TResult>(duplicateResult: TResult) {
+  const [activeKey, setActiveKey] = useState<TKey | null>(null);
+  const isMounted = useIsMounted();
+  // React 提交 pending 前可能再次点击，必须同步占用下载入口。
+  const busy = useRef(false);
+
+  const run = useCallback(
+    async (key: TKey, task: () => Promise<TResult>) => {
+      if (busy.current) return duplicateResult;
+      busy.current = true;
+      setActiveKey(key);
+      try {
+        return await task();
+      } finally {
+        busy.current = false;
+        if (isMounted()) setActiveKey(null);
+      }
+    },
+    [duplicateResult, isMounted],
+  );
+
+  return { activeKey, run };
+}
+
 export function useBinaryDownload() {
   const queryClient = useQueryClient();
-  const [pending, setPending] = useState(false);
-  const busyRef = useRef(false);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
+  const { activeKey, run } = useDownloadTask<string, BinaryDownloadOutcome | null>(null);
   const download = useCallback(
-    async (options: ExecuteBinaryDownloadOptions): Promise<BinaryDownloadOutcome | null> => {
-      if (busyRef.current) {
-        return null;
-      }
-      busyRef.current = true;
-      setPending(true);
-      try {
-        return await executeBinaryDownload(options, {
+    (options: ExecuteBinaryDownloadOptions) =>
+      run(options.url, () =>
+        executeBinaryDownload(options, {
           invalidateQueryKeys: async (keys) => {
             await invalidateQueryScope(queryClient, keys);
           },
-        });
-      } finally {
-        busyRef.current = false;
-        if (mountedRef.current) {
-          setPending(false);
-        }
-      }
-    },
-    [queryClient],
+        }),
+      ),
+    [queryClient, run],
   );
 
-  return { pending, download };
+  return { pending: activeKey !== null, download };
 }
 
-/**
- * React hook wrapping `executeControlledDownload` with a keyed synchronous concurrency lock
- * and `mountedRef` guard.
- */
 export function useControlledDownload<TKey extends string | number = number>() {
-  const [activeKey, setActiveKey] = useState<TKey | null>(null);
-  const activeKeyRef = useRef<TKey | null>(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
+  const { activeKey, run } = useDownloadTask<TKey, boolean>(false);
   const download = useCallback(
-    async (
+    (
       key: TKey,
       requestUrl: () => Promise<ControlledDownloadResult>,
-      options?: { readonly fallbackError?: string },
-    ): Promise<boolean> => {
-      if (activeKeyRef.current !== null) {
-        return false;
-      }
-      activeKeyRef.current = key;
-      setActiveKey(key);
-      try {
-        return await executeControlledDownload(requestUrl, options);
-      } finally {
-        activeKeyRef.current = null;
-        if (mountedRef.current) {
-          setActiveKey(null);
-        }
-      }
-    },
-    [],
+      options?: Parameters<typeof executeControlledDownload>[1],
+    ) => run(key, () => executeControlledDownload(requestUrl, options)),
+    [run],
   );
 
   return {

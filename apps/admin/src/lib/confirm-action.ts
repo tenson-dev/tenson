@@ -13,6 +13,7 @@ import {
   type IdempotencyKeyTracker,
 } from "./api-action";
 import { invalidateQueryScope } from "./query-keys";
+import { useIsMounted } from "./use-is-mounted";
 
 export interface ConfirmActionState<TTarget> {
   open: boolean;
@@ -124,7 +125,7 @@ export interface UseConfirmActionResult<TTarget> {
 export function useConfirmAction<TTarget>(): UseConfirmActionResult<TTarget> {
   const queryClient = useQueryClient();
   const queryClientRef = useRef(queryClient);
-  const mountedRef = useRef(true);
+  const isMounted = useIsMounted();
   const [state, setState] = useState<ConfirmActionState<TTarget>>({
     open: false,
     target: null,
@@ -134,13 +135,6 @@ export function useConfirmAction<TTarget>(): UseConfirmActionResult<TTarget> {
   useEffect(() => {
     queryClientRef.current = queryClient;
   }, [queryClient]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const controllerRef = useRef<ConfirmActionController<TTarget> | null>(null);
   const getController = useCallback((): ConfirmActionController<TTarget> => {
@@ -152,11 +146,11 @@ export function useConfirmAction<TTarget>(): UseConfirmActionResult<TTarget> {
           invalidateQueryKeys: async (keys) => {
             await invalidateQueryScope(queryClientRef.current, keys);
           },
-          isMounted: () => mountedRef.current,
+          isMounted,
         },
         {
           onStateChange: (next) => {
-            if (mountedRef.current) {
+            if (isMounted()) {
               setState(next);
             }
           },
@@ -164,7 +158,7 @@ export function useConfirmAction<TTarget>(): UseConfirmActionResult<TTarget> {
       );
     }
     return controllerRef.current;
-  }, []);
+  }, [isMounted]);
 
   const request = useCallback(
     (target: TTarget) => {
