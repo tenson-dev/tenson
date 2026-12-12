@@ -11,7 +11,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { withTimeout } from "./lib/async-utils";
 import type { AuditLogDetailDto, AuditLogItemDto } from "./modules/logs/schema";
-import { createFileStorageService, type PresignUploadResponseDto } from "./modules/storage";
+import {
+  createFileStorageService,
+  type FileDownloadUrlResponseDto,
+  type PresignUploadResponseDto,
+} from "./modules/storage";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "./test-utils/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "./test-utils/rustfs";
 
@@ -501,15 +505,55 @@ describe("Attachment example with private files", () => {
     const recordNo = "HT-DOWNLOAD";
     const created = await admin.json(records, "POST", { recordNo, supplements: [fileId] });
     expect(created.status).toBe(201);
-    const download = (no: string) =>
-      admin.request(`${records}/${no}/supplements/${fileId}/download-url`);
+    const download = (no: string, field = "supplements") =>
+      admin.request(`${records}/${no}/${field}/${fileId}/download-url`);
+    const start = Date.now();
     const signed = await download(recordNo);
     expect(signed.status).toBe(200);
-    const { downloadUrl } = (await signed.json()) as { downloadUrl: string };
+    const { downloadUrl, expiresAt, expiresInSeconds } =
+      (await signed.json()) as FileDownloadUrlResponseDto;
+    expect(expiresInSeconds).toBe(300);
+    expect(Date.parse(expiresAt)).toBeGreaterThanOrEqual(start + 300_000);
+    expect(Date.parse(expiresAt)).toBeLessThanOrEqual(Date.now() + 300_000);
+    expect(new URL(downloadUrl).searchParams.get("X-Amz-Expires")).toBe("300");
     expect(await (await fetch(downloadUrl)).text()).toBe("signed attachment");
+    expect((await download(recordNo, "body")).status).toBe(404);
     const other = await admin.json(records, "POST", { recordNo: "HT-OTHER", supplements: [] });
     expect(other.status).toBe(201);
     expect((await download("HT-OTHER")).status).toBe(404);
+  });
+
+  it.each([
+    ["zh-CN", "正文最多可添加 1 个附件。", "补充材料最多可添加 5 个附件。"],
+    [
+      "en-US",
+      "The main document allows up to 1 attachment.",
+      "Supporting documents allow up to 5 attachments.",
+    ],
+    [
+      "ja-JP",
+      "本文にはファイルを 1 件まで添付できます。",
+      "補足資料にはファイルを 5 件まで添付できます。",
+    ],
+  ] as const)("reports each field's attachment limit in %s", async (locale, body, supplements) => {
+    const res = await admin.json(
+      records,
+      "POST",
+      {
+        recordNo: "HT-LIMIT",
+        body: [1, 2],
+        supplements: [3, 4, 5, 6, 7, 8],
+      },
+      { "Accept-Language": locale },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      details: [
+        { path: ["body"], message: body },
+        { path: ["supplements"], message: supplements },
+      ],
+    });
   });
 
   it("rolls back the record and keeps the original deadline if any file is ineligible", async () => {

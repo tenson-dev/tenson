@@ -99,6 +99,8 @@ export default {
   resetLinkInvalid: "The reset link has expired or is invalid. Request a new one.",
   attachmentExampleRecordNo:
     "Use 1–64 letters (A–Z, a–z), numbers, underscores, or hyphens for the record number.",
+  attachmentExampleBodyMax: "The main document allows up to 1 attachment.",
+  attachmentExampleSupplementsMax: "Supporting documents allow up to 5 attachments.",
   fileNameRequired: "Enter a file name.",
   mimeRequired: "Provide the file type.",
   fileNonempty: "The file must not be empty.",

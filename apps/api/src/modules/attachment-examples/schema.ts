@@ -1,13 +1,19 @@
 import { z } from "@hono/zod-openapi";
-import { attachmentExampleRecordNoSchema } from "@workspace/shared";
+import { attachmentExampleRecordNoSchema, validationMessage } from "@workspace/shared";
 
 import { fileItemSchema } from "../storage/schema";
 import { attachmentExample } from "./definition";
 
 const fileIds = z.array(z.number().int().positive());
 const attachmentFields = z.strictObject({
-  body: fileIds.max(attachmentExample.fields.body.maxFiles),
-  supplements: fileIds.max(attachmentExample.fields.supplements.maxFiles),
+  body: fileIds.max(
+    attachmentExample.fields.body.maxFiles,
+    validationMessage("validation.attachmentExampleBodyMax"),
+  ),
+  supplements: fileIds.max(
+    attachmentExample.fields.supplements.maxFiles,
+    validationMessage("validation.attachmentExampleSupplementsMax"),
+  ),
 });
 
 export const createAttachmentExampleSchema = attachmentFields
