@@ -22,6 +22,7 @@ export default {
   attachmentLimits: "支持 {formats}，单个文件不超过 {size}",
   rejection: "「{fileName}」{reason}",
   attachmentFiles: "附件列表",
+  noAttachments: "暂无附件",
   queuedFiles: "待上传文件列表",
   removeQueued: "移除待上传文件 {fileName}",
   clearQueue: "清空待传",

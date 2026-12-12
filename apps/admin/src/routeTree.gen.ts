@@ -18,6 +18,7 @@ import { Route as DashboardIndexRouteImport } from './routes/_dashboard/index'
 import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardAccountRouteImport } from './routes/_dashboard/account'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
+import { Route as DashboardExamplesAttachmentsRouteImport } from './routes/_dashboard/examples/attachments'
 import { Route as DashboardLogsAuditRouteImport } from './routes/_dashboard/logs/audit'
 import { Route as DashboardLogsLoginRouteImport } from './routes/_dashboard/logs/login'
 import { Route as DashboardMonitorCacheRouteImport } from './routes/_dashboard/monitor/cache'
@@ -76,6 +77,12 @@ const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
   path: '/components',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardExamplesAttachmentsRoute =
+  DashboardExamplesAttachmentsRouteImport.update({
+    id: '/examples/attachments',
+    path: '/examples/attachments',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardLogsAuditRoute = DashboardLogsAuditRouteImport.update({
   id: '/logs/audit',
   path: '/logs/audit',
@@ -157,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -180,6 +188,7 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/logs/audit': typeof DashboardLogsAuditRoute
   '/logs/login': typeof DashboardLogsLoginRoute
   '/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -206,6 +215,7 @@ export interface FileRoutesById {
   '/_dashboard/account': typeof DashboardAccountRoute
   '/_dashboard/components': typeof DashboardComponentsRoute
   '/_dashboard/': typeof DashboardIndexRoute
+  '/_dashboard/examples/attachments': typeof DashboardExamplesAttachmentsRoute
   '/_dashboard/logs/audit': typeof DashboardLogsAuditRoute
   '/_dashboard/logs/login': typeof DashboardLogsLoginRoute
   '/_dashboard/monitor/cache': typeof DashboardMonitorCacheRoute
@@ -231,6 +241,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
@@ -254,6 +265,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/examples/attachments'
     | '/logs/audit'
     | '/logs/login'
     | '/monitor/cache'
@@ -279,6 +291,7 @@ export interface FileRouteTypes {
     | '/_dashboard/account'
     | '/_dashboard/components'
     | '/_dashboard/'
+    | '/_dashboard/examples/attachments'
     | '/_dashboard/logs/audit'
     | '/_dashboard/logs/login'
     | '/_dashboard/monitor/cache'
@@ -363,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/components'
       fullPath: '/components'
       preLoaderRoute: typeof DashboardComponentsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/examples/attachments': {
+      id: '/_dashboard/examples/attachments'
+      path: '/examples/attachments'
+      fullPath: '/examples/attachments'
+      preLoaderRoute: typeof DashboardExamplesAttachmentsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/logs/audit': {
@@ -487,6 +507,7 @@ interface DashboardRouteRouteChildren {
   DashboardAccountRoute: typeof DashboardAccountRoute
   DashboardComponentsRoute: typeof DashboardComponentsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
+  DashboardExamplesAttachmentsRoute: typeof DashboardExamplesAttachmentsRoute
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
   DashboardLogsLoginRoute: typeof DashboardLogsLoginRoute
   DashboardMonitorCacheRoute: typeof DashboardMonitorCacheRoute
@@ -508,6 +529,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardAccountRoute: DashboardAccountRoute,
   DashboardComponentsRoute: DashboardComponentsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
+  DashboardExamplesAttachmentsRoute: DashboardExamplesAttachmentsRoute,
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,
   DashboardLogsLoginRoute: DashboardLogsLoginRoute,
   DashboardMonitorCacheRoute: DashboardMonitorCacheRoute,

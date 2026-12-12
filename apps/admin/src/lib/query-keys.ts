@@ -67,6 +67,7 @@ export const INVALIDATE_SCOPES = {
   ],
   noticeLists,
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
+  attachmentExamples: [["get", "/api/attachment-examples/{recordNo}"]],
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],

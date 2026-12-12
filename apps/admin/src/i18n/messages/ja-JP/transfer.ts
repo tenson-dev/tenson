@@ -23,6 +23,7 @@ export default {
   attachmentLimits: "対応形式 {formats}、1 ファイルあたり最大 {size}",
   rejection: "「{fileName}」{reason}",
   attachmentFiles: "添付ファイル一覧",
+  noAttachments: "添付ファイルはありません",
   queuedFiles: "アップロード待ちのファイル一覧",
   removeQueued: "アップロード待ちのファイル {fileName} を削除",
   clearQueue: "選択をクリア",

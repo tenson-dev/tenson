@@ -23,6 +23,7 @@ import {
   requestControlledDownloadUrl,
   uploadControlledFile,
   useControlledDownload,
+  type ControlledDownloadResult,
   type UploadedFileItem,
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
@@ -164,8 +165,10 @@ export function useAttachmentField({
 
 export function AttachmentDownload({
   file,
+  requestDownload,
 }: {
   file: Pick<UploadedFileItem, "id" | "originalName">;
+  requestDownload: (fileId: number) => Promise<ControlledDownloadResult>;
 }) {
   const t = useTranslations("transfer");
   const { download, pending } = useControlledDownload();
@@ -177,11 +180,7 @@ export function AttachmentDownload({
         size="xs"
         aria-label={t("downloadFile", { fileName: file.originalName })}
         disabled={pending}
-        onClick={() =>
-          void download(file.id, async () => ({
-            data: await requestControlledDownloadUrl(file.id),
-          }))
-        }
+        onClick={() => void download(file.id, () => requestDownload(file.id))}
       >
         {pending ? t("gettingDownloadLink") : t("download")}
       </Button>
@@ -277,7 +276,12 @@ export function AttachmentField({
                   </p>
                 )}
               </div>
-              {item.status === "uploaded" && <AttachmentDownload file={item.confirmed} />}
+              {item.status === "uploaded" && (
+                <AttachmentDownload
+                  file={item.confirmed}
+                  requestDownload={async (id) => ({ data: await requestControlledDownloadUrl(id) })}
+                />
+              )}
               {item.status === "failed" && (
                 <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
                   <Button

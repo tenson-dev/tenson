@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PERMISSIONS } from "@workspace/shared";
 import {
   CascadeSelect,
@@ -14,6 +14,7 @@ import {
 } from "@workspace/ui/blocks/cascade-select";
 import { DateTimePicker } from "@workspace/ui/blocks/datetime-picker";
 import { PhoneInput } from "@workspace/ui/blocks/phone-input";
+import { buttonVariants } from "@workspace/ui/components/button";
 import {
   Card,
   CardContent,
@@ -65,7 +66,17 @@ function ComponentShowcase() {
 
   return (
     <div className="mx-auto flex w-full flex-col gap-6 py-6 lg:py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+        <Can
+          permission={[PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE]}
+          mode="ANY"
+        >
+          <Link className={buttonVariants({ variant: "outline" })} to="/examples/attachments">
+            {t("attachmentExample.title")}
+          </Link>
+        </Can>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <ComponentExample title={t("segmented")} value={viewMode ? t(viewMode) : null}>
