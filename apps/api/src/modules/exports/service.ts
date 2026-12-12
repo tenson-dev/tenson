@@ -84,11 +84,17 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.badRequest("errors.exportTypeUnsupported", { type: bizType });
       }
 
+      const summary = { bizType, rows: request.rows.kind, columns: request.columns.kind };
+      recordAuditDiff({
+        meta:
+          request.rows.kind === "selected"
+            ? { ...summary, selectedCount: request.rows.ids.length }
+            : summary,
+      });
       const presentation = resolveExportPresentation(definition, preferences, request.columns);
       const reader = createExportReader(definition, request, actor);
       const total = await reader.count();
       const fileName = presentation.buildFileName();
-      const summary = { bizType, rows: request.rows.kind, columns: request.columns.kind };
 
       if (total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");

@@ -26,6 +26,27 @@ describe.each(["first", "last"] as const)(
       ]),
     };
 
+    it("uses the first declared worksheet even when the second is earlier in the ZIP", async () => {
+      const book = new ExcelJS.Workbook();
+      const first = book.addWorksheet("Formal");
+      first.addRow(["name"]);
+      first.getCell("A7").value = "Formal";
+      const second = book.addWorksheet("Other");
+      second.addRows([["name"], ["Other"]]);
+      second.getCell("A10002").numFmt = "@";
+      const entries = unzipSync(new Uint8Array(await book.xlsx.writeBuffer()));
+      const sheets = {
+        "xl/worksheets/sheet2.xml": entries["xl/worksheets/sheet2.xml"]!,
+        "xl/worksheets/sheet1.xml": entries["xl/worksheets/sheet1.xml"]!,
+      };
+      for (const path of Object.keys(sheets)) delete entries[path];
+      const buffer = Buffer.from(
+        zipSync(order === "first" ? { ...sheets, ...entries } : { ...entries, ...sheets }),
+      );
+      const parsed = await readExcelRowsStream({ ...options, buffer });
+      expect(parsed.rows).toEqual([{ rowNumber: 7, cells: { name: "Formal" } }]);
+    });
+
     it("counts only declared columns, ignoring helper cells but preserving zero, false and original row numbers", async () => {
       const sheet = new ExcelJS.Workbook().addWorksheet();
       sheet.addRow(["other", "other", "", " ＊ ＮＡＭＥ （Ｒｅｑｕｉｒｅｄ）＊ "]);

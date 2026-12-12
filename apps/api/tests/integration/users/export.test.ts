@@ -223,6 +223,26 @@ describe("Spec 08-02 — Streaming Excel synchronous User export with Data Scope
     });
   });
 
+  it.each([
+    ["zh-CN", "重复"],
+    ["en-US", "duplicate"],
+    ["ja-JP", "重複"],
+  ] as const)("explains a duplicate selection in %s", async (locale, message) => {
+    const session = await harness.signIn("admin", "Admin123!");
+    const response = await exportSelectedUsers(
+      session,
+      ["a", " a "],
+      {},
+      { "Accept-Language": locale },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      messageKey: "errors.invalidInput",
+      details: [{ path: ["rows", "ids"], message: expect.stringContaining(message) }],
+    });
+  });
+
   it("rejects empty, duplicate, mistyped and oversized selections before accepting an Export Job", async () => {
     const session = await harness.signIn("admin", "Admin123!");
     for (const ids of [[], ["a", "a"], ["a", " a "], [" "], [1], [null], "one"]) {

@@ -6,8 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserImportDialog } from "@/components/system/user-import-dialog";
 import zh from "@/i18n/messages/zh-CN";
-import { createImportController, isValidImportFile } from "@/lib/import-controller";
+import { createImportController, isValidImportFile, uploadWorkbook } from "@/lib/import-controller";
 
+import { createExcelTestClient } from "../../support/excel-client";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const translateValidation = createTranslator({ locale: "zh-CN", messages: zh });
@@ -16,6 +17,12 @@ function makeXlsxFile(name = "users.xlsx") {
   return new File(["PK\x03\x04content"], name, {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
+}
+
+function requestImport(fetch: (request: Request) => Promise<Response>) {
+  const api = createExcelTestClient(fetch);
+  return (file: File) =>
+    uploadWorkbook({ path: "/api/users/import", file, conflictPolicy: "error" }, api);
 }
 
 beforeEach(() => bindTestRegionalPreferences());
@@ -68,13 +75,10 @@ describe("UserImportDialog and ImportController", () => {
     };
     const uploads: Request[] = [];
     const controller = createImportController({
-      path: "/api/users/import",
-      fetch: async (url, init) => {
-        uploads.push(
-          new Request(url instanceof Request ? url : new URL(url, "https://admin.local"), init),
-        );
+      requestImport: requestImport(async (request) => {
+        uploads.push(request);
         return Response.json(counts);
-      },
+      }),
       notifySuccess,
       notifyError,
       invalidate,
@@ -89,9 +93,11 @@ describe("UserImportDialog and ImportController", () => {
     const [upload] = uploads;
     expect(upload?.url).toBe("https://admin.local/api/users/import");
     expect(upload?.credentials).toBe("include");
+    expect(upload?.method).toBe("POST");
     expect(upload?.headers.has("idempotency-key")).toBe(false);
     const form = await upload!.formData();
     expect(form.getAll("file")).toHaveLength(1);
+    expect(form.get("conflictPolicy")).toBe("error");
     expect((form.get("file") as File).name).toBe("users.xlsx");
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(notifySuccess).toHaveBeenCalledWith("新增 5 条，更新 0 条，跳过 0 条。");
@@ -111,8 +117,7 @@ describe("UserImportDialog and ImportController", () => {
     const onCompleted = vi.fn();
 
     const controller = createImportController({
-      path: "/api/users/import",
-      fetch: vi.fn(
+      requestImport: requestImport(
         async () =>
           new Response(
             JSON.stringify({
@@ -138,7 +143,7 @@ describe("UserImportDialog and ImportController", () => {
             }),
             { status: 422, headers: { "content-type": "application/json" } },
           ),
-      ) as unknown as typeof fetch,
+      ),
       notifySuccess: vi.fn(),
       notifyError,
       invalidate,
@@ -167,8 +172,7 @@ describe("UserImportDialog and ImportController", () => {
     const notifyError = vi.fn();
 
     const controller = createImportController({
-      path: "/api/users/import",
-      fetch: fetchSpy as unknown as typeof fetch,
+      requestImport: requestImport(fetchSpy),
       notifySuccess: vi.fn(),
       notifyError,
       invalidate: vi.fn(async () => {}),
@@ -181,7 +185,7 @@ describe("UserImportDialog and ImportController", () => {
     expect(second).toEqual({ kind: "busy" });
     expect(controller.canClose()).toBe(false);
     expect(controller.reset()).toBe(false);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
 
     // Resolve with malformed 422 JSON to confirm defensive JSON parsing
     resolveFetch!(new Response("<html>502 Bad Gateway</html>", { status: 422 }));
@@ -192,10 +196,9 @@ describe("UserImportDialog and ImportController", () => {
 
     // Verify network TypeError is localized
     const networkController = createImportController({
-      path: "/api/users/import",
-      fetch: vi.fn(async () => {
+      requestImport: requestImport(async () => {
         throw new TypeError("Failed to fetch");
-      }) as unknown as typeof fetch,
+      }),
       notifySuccess: vi.fn(),
       notifyError,
       invalidate: vi.fn(async () => {}),
@@ -208,8 +211,7 @@ describe("UserImportDialog and ImportController", () => {
   it("reports multipart HTTP validation details when the import cannot begin", async () => {
     const notifyError = vi.fn();
     const controller = createImportController({
-      path: "/api/users/import",
-      fetch: async () =>
+      requestImport: requestImport(async () =>
         Response.json(
           {
             message: "Request validation failed",
@@ -220,6 +222,7 @@ describe("UserImportDialog and ImportController", () => {
           },
           { status: 400 },
         ),
+      ),
       notifySuccess: vi.fn(),
       notifyError,
       invalidate: vi.fn(async () => {}),
@@ -234,18 +237,12 @@ describe("UserImportDialog and ImportController", () => {
 
   it("suppresses post-resolution UI callbacks when unmounted mid-flight", async () => {
     let mounted = true;
-    let resolveFetch: ((res: Response) => void) | null = null;
+    const { promise, resolve } = Promise.withResolvers<Response>();
     const onCompleted = vi.fn();
     const onStateChange = vi.fn();
 
     const controller = createImportController({
-      path: "/api/users/import",
-      fetch: vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveFetch = resolve;
-          }),
-      ) as unknown as typeof fetch,
+      requestImport: requestImport(() => promise),
       notifySuccess: vi.fn(),
       notifyError: vi.fn(),
       invalidate: vi.fn(async () => {}),
@@ -259,7 +256,7 @@ describe("UserImportDialog and ImportController", () => {
     const stateChangesBeforeUnmount = onStateChange.mock.calls.length;
 
     mounted = false;
-    resolveFetch!(
+    resolve(
       new Response(
         JSON.stringify({
           totalRows: 1,

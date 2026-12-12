@@ -173,9 +173,9 @@ Register `import` for data entry, `export` for read-only reporting, or both. Use
 
 Implement `ImportDefinition` in `import.ts`. Use `columns(locale)` to set stable keys, localized headers, `required`, `textFormat` and widths. Add `unique.normalize` and duplicate messages for unique values and `sanitizeValue` for sensitive cells. Provide examples, instructions and authorized references in `template`. For `dictCode`, active raw codes take precedence over labels in all three Locales. A label matching multiple items is an error.
 
-Use `preload` to load settings, references and duplicate data in bulk, then return the row validator. Skipping and updating require `matching.keys` and `matching.load`. Mark matches outside Data Scope as inaccessible. For updates, supply the Permission, writable fields and validation in `matching.update`. An existing project can be updated with just code and remarks. Blanks retain existing values. Unmatched rows still require all creation fields. One invalid row prevents all business writes.
+The second argument of `preload` and `matching.load` exposes the input `rows` and `candidates(key)`, deduplicated using `unique.normalize`. Use `preload` to load settings, references and duplicate data in bulk, then return the row validator. Skipping and updating require `matching.keys` and `matching.load`. Mark matches outside Data Scope as inaccessible. For updates, supply the Permission, writable fields and validation in `matching.update`. An existing project can be updated with just code and remarks. Blanks retain existing values. Unmatched rows still require all creation fields. One invalid row prevents all business writes.
 
-In `commit`, recheck identity, Permissions, Data Scope and references in the same transaction as all batches. Projects lock rows in ID order and call `verifyImportMatches`. Check the version for an actual update, verify the original target for a skip and compare supplied fields again for a no-op. A concurrent uniqueness conflict or a lost target rolls back the batch with 409.
+In the write transaction in `commit`, call `plan.authorize(tx)` for current Permissions and Data Scope, then recheck references. Projects lock rows in ID order and pass the original targets and any rows matching other unique keys to `plan.verifyMatches(locked)`. Each `match.unique` retains normalized unique keys, including read-only fields. Check the version for an actual update, verify the original target for a skip and compare supplied fields again for a no-op. A concurrent uniqueness conflict or a lost target rolls back the batch with 409.
 
 In `export.ts`, declare `defineExportRequest(filtersSchema, idSchema, pageColumns)`. Supply standard columns, dictionaries, `countRows` and `iterateBatches` through `defineExportDefinition`. Share list filters, `withDataScope` and selected IDs between counting and reading. Page through records in list order, breaking ties by stable ID. Return each primary key for the completeness check.
 
@@ -203,7 +203,7 @@ For a production module, register Permissions, shared schemas, column mappings a
 
 ### 3. Wire up the list
 
-Follow `apps/admin/src/components/system/user-import-dialog.tsx`. Guard `ImportDialog` by import Permission and pass the business `path`, localized instructions, `requestReport` and `invalidateKeys`. Create-only imports use the default policy. For updates, pass the module's `policies` and derive `canUpdate` from the current edit Permission. The dialog posts multipart directly to the business endpoint outside the regular mutation cache. Templates and synchronous exports use `useBinaryDownload`. Reports and background exports use links issued by business endpoints.
+Follow `apps/admin/src/components/system/user-import-dialog.tsx`. Guard `ImportDialog` by import Permission and pass `templateUrl`, `requestImport`, localized instructions, `requestReport` and `invalidateKeys`. Inside `requestImport`, call `uploadWorkbook({ path, file, conflictPolicy })`. The generated API contract constrains the path and policy. Create-only imports use the default policy. For updates, pass the module's `policies` and derive `canUpdate` from the current edit Permission. The dialog posts multipart directly to the business endpoint outside the regular mutation cache. Templates and synchronous exports use `useBinaryDownload`. Reports and background exports use links issued by business endpoints.
 
 See `apps/admin/src/routes/_dashboard/system/users.tsx`. Derive `UserExportRequest` from the generated POST body. Remove pagination from the list query. Put the buttons in `ServerDataTable.toolbarActions` and `selection.actions`, both guarded by export Permission. Use `getRowId` for stable keys.
 
@@ -222,12 +222,18 @@ const exportOptions = {
     }),
 };
 
-const toolbarActions = <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />;
+const toolbarActions = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+  </Can>
+);
 const selectedAction = (
-  <TableExportButton
-    {...exportOptions}
-    rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
-  />
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton
+      {...exportOptions}
+      rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
+    />
+  </Can>
 );
 ```
 

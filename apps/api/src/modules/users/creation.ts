@@ -95,6 +95,7 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
     inputs: readonly UserCreationInput[],
     actor: AuthzSnapshot,
     options: {
+      authorize?: (tx: DatabaseTransaction) => Promise<AuthzSnapshot>;
       onConflict: (tx: DatabaseTransaction) => Promise<never>;
       audit: (users: readonly CreatedUser[]) => AuditDiffCapture;
       statusCode?: number;
@@ -140,7 +141,12 @@ export function createUserCreation(authz: AuthzService, fieldCryptoKeyRing: Fiel
           departments.map((department) => [department.id, department]),
         );
         const roleById = new Map(roles.map((role) => [role.id, role]));
-        const policy = await loadUserCreationPolicy(tx, actor, departmentIds, roleIds);
+        // A disabled target Department is a validation error, including when it is the
+        // importer's own Department and would also invalidate their authorization.
+        if (options.authorize && departments.some(({ status }) => status === "disabled"))
+          throw DomainError.badRequest("errors.assignDisabledDepartment");
+        const current = options.authorize ? await options.authorize(tx) : actor;
+        const policy = await loadUserCreationPolicy(tx, current, departmentIds, roleIds);
         const assignments: { department: Department; roles: schema.RoleRow[] }[] = [];
         for (const input of inputs) {
           const department = departmentById.get(input.deptId);

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents, ApiPaths } from "@workspace/api-client";
 import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
@@ -14,14 +14,14 @@ import { toast } from "@workspace/ui/components/toast";
 import { parse as parseContentDisposition } from "content-disposition";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getBrowserApiHeaders, getBrowserPresentation } from "../i18n/browser-regional-preferences";
+import { getBrowserPresentation } from "../i18n/browser-regional-preferences";
 import { apiFetchClient } from "./api";
 import {
   type ApiFetchClient,
   createIdempotencyKeyTracker,
   createIdempotentApiClient,
 } from "./api-action";
-import { formatApiErrorMessage, readResponseErrorMessage } from "./api-error";
+import { formatApiErrorMessage, formatResponseErrorMessage } from "./api-error";
 import { type AppQueryKey, INVALIDATE_SCOPES, invalidateQueryScope } from "./query-keys";
 
 export type UploadedFileItem = ApiComponents["schemas"]["FileItem"];
@@ -43,23 +43,6 @@ export function parseContentDispositionFileName(
   const parsed = parseContentDisposition(headerValue);
   const candidate = parsed.parameters.filename?.trim();
   return candidate && candidate.length > 0 ? candidate : fallback;
-}
-
-/**
- * Serializes defined primitive query parameters into a `?key=value` suffix (or empty string).
- */
-export function buildQueryString(
-  params: Readonly<Record<string, string | number | boolean | null | undefined>>,
-): string {
-  const searchParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
-    const str = String(value).trim();
-    if (str.length === 0) continue;
-    searchParams.set(key, str);
-  }
-  const encoded = searchParams.toString();
-  return encoded.length > 0 ? `?${encoded}` : "";
 }
 
 export function triggerBrowserDownload(url: string, fileName = ""): void {
@@ -84,7 +67,7 @@ export function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
 }
 
 export interface FileTransferPorts {
-  readonly fetch?: typeof fetch;
+  readonly api?: ApiFetchClient;
   readonly triggerBlobDownload?: (blob: Blob, fileName: string) => void;
   readonly notifySuccess?: (message: string) => void;
   readonly notifyInfo?: (message: string) => void;
@@ -92,18 +75,20 @@ export interface FileTransferPorts {
   readonly invalidateQueryKeys?: (keys: readonly AppQueryKey[]) => Promise<void>;
 }
 
+export type ExcelTemplatePath = Extract<keyof ApiPaths, `${string}/import/template`>;
+type ExcelExportPath = Extract<keyof ApiPaths, `${string}/export`>;
+type ExcelExport = {
+  [Path in ExcelExportPath]: {
+    readonly url: Path;
+    readonly exportBody: ApiPaths[Path]["post"]["requestBody"]["content"]["application/json"];
+  };
+}[ExcelExportPath];
+
 export type ExecuteBinaryDownloadOptions = {
-  readonly url: string;
   readonly fallbackFileName: string;
   readonly errorPrefix: string;
   readonly successMessage?: (fileName: string) => string;
-} & (
-  | {
-      readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>;
-      readonly exportBody?: never;
-    }
-  | { readonly query?: never; readonly exportBody: Readonly<Record<string, unknown>> }
-);
+} & ({ readonly url: ExcelTemplatePath; readonly exportBody?: never } | ExcelExport);
 
 function exportErrorMessage(status: number, error: ErrorResponse) {
   const { translate: t } = getBrowserPresentation();
@@ -145,31 +130,23 @@ export async function executeBinaryDownload(
 ): Promise<BinaryDownloadOutcome> {
   const presentation = getBrowserPresentation();
   const { translate: t } = presentation;
-  const fetchFn =
-    ports?.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
+  const api = ports?.api ?? apiFetchClient;
   const triggerBlob = ports?.triggerBlobDownload ?? triggerBrowserBlobDownload;
   const notifySuccess = ports?.notifySuccess ?? ((msg: string) => toast.success(msg));
   const notifyInfo = ports?.notifyInfo ?? ((msg: string) => toast.info(msg));
   const notifyError = ports?.notifyError ?? ((msg: string) => toast.error(msg));
 
-  const requestUrl = options.query
-    ? `${options.url}${buildQueryString(options.query)}`
-    : options.url;
-
   try {
-    // 导出与模板共用身份和地区偏好。导出可能直接返回二进制流，不能附加普通写请求的幂等键。
-    const headers = new Headers(getBrowserApiHeaders());
-    if (options.exportBody) headers.set("content-type", "application/json");
-    const response = await fetchFn(requestUrl, {
-      method: options.exportBody ? "POST" : "GET",
-      credentials: "include",
-      headers,
-      body: options.exportBody ? JSON.stringify(options.exportBody) : undefined,
-    });
+    // Keep 200 XLSX and 202 JSON unread until we know which body to consume. The static
+    // client handles identity, regional headers and JSON errors without an idempotency key.
+    const { response, error } = options.exportBody
+      ? await api.POST(options.url, { body: options.exportBody, parseAs: "stream" })
+      : await api.GET(options.url, { parseAs: "stream" });
 
     if (!response.ok) {
-      const errorMsg = await readResponseErrorMessage(
-        response,
+      const errorMsg = formatResponseErrorMessage(
+        response.status,
+        error,
         options.errorPrefix,
         options.exportBody ? exportErrorMessage : undefined,
       );

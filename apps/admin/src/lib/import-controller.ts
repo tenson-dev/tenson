@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
+import type { ApiComponents, ApiPaths } from "@workspace/api-client";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   type ImportConflictPolicy,
@@ -13,9 +13,9 @@ import { toast } from "@workspace/ui/components/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { getBrowserApiHeaders } from "../i18n/browser-regional-preferences";
 import type { AdminMessages } from "../i18n/messages";
-import { formatApiErrorMessage, readResponseErrorMessage } from "./api-error";
+import { apiFetchClient } from "./api";
+import { formatApiErrorMessage, formatResponseErrorMessage } from "./api-error";
 import { type AppQueryKey, invalidateQueryScope } from "./query-keys";
 
 type ImportSuccess = ApiComponents["schemas"]["ImportSuccess"];
@@ -31,9 +31,40 @@ export interface ImportState {
   readonly success: ImportSuccess | null;
 }
 
+type ImportPath = Extract<keyof ApiPaths, `${string}/import`>;
+type WorkbookUpload = {
+  [Path in ImportPath]: {
+    path: Path;
+    file: File;
+    conflictPolicy: NonNullable<
+      ApiPaths[Path]["post"]["requestBody"]["content"]["multipart/form-data"]["conflictPolicy"]
+    >;
+  };
+}[ImportPath];
+
+export function uploadWorkbook(
+  { path, file, conflictPolicy }: WorkbookUpload,
+  api = apiFetchClient,
+) {
+  return api.POST(path, {
+    // The generated binary field is a string. Its multipart serializer writes the File
+    // under that name and lets the browser supply the boundary.
+    body: { file: file.name, conflictPolicy },
+    bodySerializer(body) {
+      const form = new FormData();
+      form.set("file", file, body.file);
+      if (body.conflictPolicy) form.set("conflictPolicy", body.conflictPolicy);
+      return form;
+    },
+    parseAs: "stream",
+  });
+}
+
 export interface ImportControllerPorts {
-  readonly path: string;
-  readonly fetch?: typeof fetch;
+  readonly requestImport: (
+    file: File,
+    policy: ImportConflictPolicy,
+  ) => Promise<{ response: Response; error?: unknown }>;
   readonly notifyError: (message: string) => void;
   readonly notifySuccess: (message: string) => void;
   readonly invalidate: () => Promise<void>;
@@ -60,7 +91,6 @@ export function isValidImportFile(file: Pick<File, "name" | "size"> & { readonly
 
 // Large multipart requests bypass the idempotency cache. Lock synchronously before the first await.
 export function createImportController(ports: ImportControllerPorts) {
-  const fetchFn = ports.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
   const isMounted = ports.isMounted ?? (() => true);
 
   let state: ImportState = {
@@ -139,21 +169,9 @@ export function createImportController(ports: ImportControllerPorts) {
       });
 
       try {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("conflictPolicy", policy);
-
-        const response = await fetchFn(ports.path, {
-          method: "POST",
-          credentials: "include",
-          headers: getBrowserApiHeaders(),
-          body: formData,
-        });
-
+        const { response, error } = await ports.requestImport(file, policy);
         if (response.status === 422) {
-          const failure = importValidationFailureSchema.safeParse(
-            await response.json().catch(() => undefined),
-          );
+          const failure = importValidationFailureSchema.safeParse(error);
           if (!failure.success) {
             const message = translate("system.imports.unreadableResult");
             ports.notifyError(message);
@@ -169,8 +187,9 @@ export function createImportController(ports: ImportControllerPorts) {
         }
 
         if (!response.ok) {
-          const message = await readResponseErrorMessage(
-            response,
+          const message = formatResponseErrorMessage(
+            response.status,
+            error,
             translate("system.imports.failed"),
           );
           ports.notifyError(message);
@@ -218,7 +237,7 @@ export function createImportController(ports: ImportControllerPorts) {
 export type ImportController = ReturnType<typeof createImportController>;
 
 export function useImportController(options: {
-  readonly path: string;
+  readonly requestImport: ImportControllerPorts["requestImport"];
   readonly invalidateKeys: readonly AppQueryKey[];
 }) {
   const queryClient = useQueryClient();
@@ -244,7 +263,7 @@ export function useImportController(options: {
   const getController = useCallback((): ImportController => {
     if (controllerRef.current === null) {
       controllerRef.current = createImportController({
-        path: options.path,
+        requestImport: options.requestImport,
         notifyError: (message) => toast.error(message),
         notifySuccess: (message) => toast.success(message),
         invalidate: async () => {
@@ -255,7 +274,7 @@ export function useImportController(options: {
       });
     }
     return controllerRef.current;
-  }, [queryClient, options.path, options.invalidateKeys]);
+  }, [queryClient, options.requestImport, options.invalidateKeys]);
 
   const selectFiles = useCallback(
     (nextFiles: readonly File[]) => {

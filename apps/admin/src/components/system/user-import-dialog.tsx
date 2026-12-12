@@ -1,18 +1,19 @@
-import type { ApiPaths } from "@workspace/api-client";
 import { useTranslations } from "use-intl";
 
 import { apiFetchClient } from "../../lib/api";
+import { uploadWorkbook } from "../../lib/import-controller";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { ImportDialog } from "../import-dialog";
 
-const path = "/api/users/import" satisfies keyof ApiPaths;
+const path = "/api/users/import";
 
 export function UserImportDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations("system.imports");
   return (
     <ImportDialog
       {...props}
-      path={path}
+      templateUrl={`${path}/template`}
+      requestImport={(file) => uploadWorkbook({ path, file, conflictPolicy: "error" })}
       title={t("title")}
       description={t("description")}
       templateHelp={t("templateHelp")}

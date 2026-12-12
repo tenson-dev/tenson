@@ -346,7 +346,9 @@ const UserList = memo(function UserList({
         searchAriaLabel={tSystem("users.search")}
         searchPlaceholder={tSystem("users.searchPlaceholder")}
         toolbarActions={
-          canExport ? <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} /> : null
+          <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+            <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+          </Can>
         }
         selection={
           canExport || canUpdateUser
@@ -356,7 +358,7 @@ const UserList = memo(function UserList({
                 selectRowLabel: (user) => tSystem("users.selectRow", { name: user.username }),
                 actions: (selection) => (
                   <>
-                    {canExport ? (
+                    <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
                       <TableExportButton
                         {...exportOptions}
                         rows={{
@@ -364,10 +366,10 @@ const UserList = memo(function UserList({
                           ids: selection.selectedRows.map((user) => user.id),
                         }}
                       />
-                    ) : null}
-                    {canUpdateUser ? (
+                    </Can>
+                    <Can permission={PERMISSIONS.SYSTEM_USER_UPDATE}>
                       <UserBatchStatusActions {...selection} canChangeStatus={canChangeStatus} />
-                    ) : null}
+                    </Can>
                   </>
                 ),
               }

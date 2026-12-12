@@ -112,6 +112,7 @@ export default {
     "The file extension ({extension}) does not match the declared file type ({mime}).",
   uploadSizeInvalid: "The file size must be a positive number of bytes.",
   uploadSizeLimit: "The file exceeds the {maxMb} MB limit.",
+  exportDuplicateSelection: "Remove duplicate records from the selection.",
   xlsxExtension: "Upload an Excel .xlsx file.",
   xlsxMime: "The file type {mime} is not supported. Upload an .xlsx file.",
   xlsxEmpty: "The Excel file is empty.",

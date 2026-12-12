@@ -179,9 +179,9 @@ pnpm --filter api test:integration tests/integration/attachments.test.ts tests/i
 
 在 `import.ts` 实现 `ImportDefinition`。用 `columns(locale)` 声明稳定 `key`、三语 `header`、`required`、`textFormat` 和宽度。唯一列补 `unique.normalize` 和重复提示，敏感列补 `sanitizeValue`。在 `template` 提供说明、示例和当前有权使用的关联值。声明 `dictCode` 后，先匹配有效原始编码，再查三语标签。不同字典项同名时报错。
 
-`preload` 批量读取设置、关联和冲突数据，再返回逐行校验函数。允许跳过或更新时，另写 `matching.keys` 和 `matching.load`，将授权范围外的命中标成不可操作。更新还要提供 `matching.update` 的权限、字段清单和校验。已有项目可只填编码和备注，空白保留原值。未匹配行仍按新增校验，任何一行失败都不写业务数据。
+`preload` 和 `matching.load` 的第二个参数提供原始行 `rows` 和按 `unique.normalize` 去重的 `candidates(key)`。在 `preload` 批量读取设置、关联和冲突数据，再返回逐行校验函数。允许跳过或更新时，另写 `matching.keys` 和 `matching.load`，将授权范围外的命中标成不可操作。更新还要提供 `matching.update` 的权限、字段清单和校验。已有项目可只填编码和备注，空白保留原值。未匹配行仍按新增校验，任何一行失败都不写业务数据。
 
-`commit` 在一次事务中复核身份、权限、数据范围和关联，分批写入。项目样例按 ID 加锁并调用 `verifyImportMatches`。实际更新核对版本，主动跳过核对原目标，无变化行重新比较已填字段。并发唯一冲突或目标失效时整批回滚并返回 409。
+在 `commit` 的写入事务中调用 `plan.authorize(tx)` 取得最新权限和数据范围，再复核关联。项目示例按稳定 ID 加锁，把原目标和其他唯一键命中的记录一起传给 `plan.verifyMatches(locked)`。`match.unique` 保留规范化后的唯一键，即使该列不可更新也要复核。实际更新核对版本，主动跳过核对原目标，无变化行重新比较已填字段。并发唯一冲突或目标失效时整批回滚并返回 409。
 
 在 `export.ts` 用 `defineExportRequest(filtersSchema, idSchema, pageColumns)` 约束请求。通过 `defineExportDefinition` 提供标准列、字典、`countRows` 和 `iterateBatches`。两者共用列表筛选、`withDataScope` 和已选 ID 条件。按列表排序分批读取，同值按稳定 ID 接续。返回实际主键供框架核对完整性。
 
@@ -209,7 +209,7 @@ const excel = createExcelModules([users, projects]);
 
 ### 3. 接入列表操作
 
-参照 `apps/admin/src/components/system/user-import-dialog.tsx`。在导入权限内渲染 `ImportDialog`，传入业务 `path`、三语说明、`requestReport` 和刷新范围 `invalidateKeys`。仅新增沿用默认策略。允许更新时按模块传入 `policies`，`canUpdate` 取当前修改权限。弹窗用 multipart 直接提交到业务接口，避免普通写请求的幂等缓存。模板和同步导出使用 `useBinaryDownload`，报告和后台文件使用业务接口签发的短期地址。
+参照 `apps/admin/src/components/system/user-import-dialog.tsx`。在导入权限内渲染 `ImportDialog`，传入模板地址 `templateUrl`、上传函数 `requestImport`、三语说明、`requestReport` 和刷新范围 `invalidateKeys`。上传函数调用 `uploadWorkbook({ path, file, conflictPolicy })`，路径和策略由生成的 API 契约限定。仅新增沿用默认策略。允许更新时按模块传入 `policies`，`canUpdate` 取当前修改权限。弹窗用 multipart 直接提交到业务接口，避免普通写请求的幂等缓存。模板和同步导出使用 `useBinaryDownload`，报告和后台文件使用业务接口签发的短期地址。
 
 参照 `apps/admin/src/routes/_dashboard/system/users.tsx`。从生成的 POST 请求体取得 `UserExportRequest`，从列表查询剔除分页。把两个按钮分别放入 `ServerDataTable.toolbarActions` 和 `selection.actions`，均由导出权限控制。表格用 `getRowId` 保存稳定主键。
 
@@ -228,12 +228,18 @@ const exportOptions = {
     }),
 };
 
-const toolbarActions = <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />;
+const toolbarActions = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+  </Can>
+);
 const selectedAction = (
-  <TableExportButton
-    {...exportOptions}
-    rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
-  />
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton
+      {...exportOptions}
+      rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
+    />
+  </Can>
 );
 ```
 

@@ -421,7 +421,9 @@ export async function readExcelRowsStream(
     let abortError: ExcelImportError | null = null;
     try {
       for await (const worksheet of reader) {
-        if (foundWorksheet) {
+        // WorkbookReader emits ZIP order, while its model lists sheets in workbook.xml order.
+        // ExcelJS resolves each worksheet's numeric id through the workbook relationships.
+        if (foundWorksheet || !("id" in worksheet) || worksheet.id !== reader.model.sheets[0]?.id) {
           continue;
         }
         foundWorksheet = true;

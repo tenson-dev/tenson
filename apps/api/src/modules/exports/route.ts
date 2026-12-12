@@ -22,7 +22,22 @@ import {
   listExportJobsQuerySchema,
 } from "./schema";
 
-export function createExportRoutes(endpoints: readonly ExportEndpoint[]) {
+export const getExportDownloadUrlRoute = createRoute({
+  method: "get",
+  path: "/api/exports/{id}/download-url",
+  tags: ["Exports"],
+  summary: "Issue a fresh short-lived presigned GET URL for an owned completed Export Job",
+  request: { params: exportJobIdParamSchema },
+  responses: {
+    200: jsonResponse(
+      "Controlled short-lived download URL for the Export Job artifact",
+      exportDownloadUrlResponseSchema,
+    ),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
+export function createExportContracts(endpoints: readonly ExportEndpoint[]) {
   const { acceptedExportSchema, listExportJobsResponseSchema } = createExportSchemas(
     endpoints.map(({ bizType }) => bizType),
   );
@@ -67,27 +82,21 @@ export function createExportRoutes(endpoints: readonly ExportEndpoint[]) {
     },
   });
 
-  const getExportDownloadUrlRoute = createRoute({
-    method: "get",
-    path: "/api/exports/{id}/download-url",
-    tags: ["Exports"],
-    summary: "Issue a fresh short-lived presigned GET URL for an owned completed Export Job",
-    request: { params: exportJobIdParamSchema },
-    responses: {
-      200: jsonResponse(
-        "Controlled short-lived download URL for the Export Job artifact",
-        exportDownloadUrlResponseSchema,
-      ),
-      ...errorResponses(400, 401, 403, 404, 409),
-    },
-  });
-
   return {
+    listMyExportsRoute,
+    operations,
     contracts: [
       listMyExportsRoute,
       getExportDownloadUrlRoute,
       ...operations.map(({ contract }) => contract),
     ],
+  };
+}
+
+export function createExportRoutes(endpoints: readonly ExportEndpoint[]) {
+  const { listMyExportsRoute, operations, contracts } = createExportContracts(endpoints);
+  return {
+    contracts,
     bind: createExportsRoute,
   };
 

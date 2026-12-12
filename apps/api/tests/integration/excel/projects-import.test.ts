@@ -474,6 +474,40 @@ describe("Additional import fields", () => {
     });
   });
 
+  it.each(["skip", "update"] as const)(
+    "rejects a new secondary conflict on a %s target even if that key is not writable",
+    async (policy) => {
+      const response = await commitDuringImport(
+        host,
+        async (tx) => {
+          await tx.select().from(projects).where(p001).for("update");
+          await tx.insert(projects).values({
+            code: "P003",
+            name: "另一个项目",
+            reference: "R003",
+            createdBy: host.editor.id,
+            deptId: host.deptId,
+          });
+        },
+        () =>
+          submit(
+            host,
+            [
+              ["code", "name", "reference"],
+              ["P001", "新名称", " R003 "],
+              ["P002", "新项目", "R002"],
+            ],
+            policy,
+          ),
+      );
+      await expectFailure(response, 409);
+      expect(await read()).toEqual([
+        initial,
+        expect.objectContaining({ code: "P003", reference: "R003" }),
+      ]);
+    },
+  );
+
   it.each(policies)(
     "checks secondary uniqueness before %s even for non-editable fields",
     async (policy) => {

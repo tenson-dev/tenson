@@ -4,6 +4,7 @@ import {
   type ExportColumnMapping,
   EXPORT_JOB_STATUS_VALUES,
   MAX_EXPORT_SELECTED_IDS,
+  validationMessage,
 } from "@workspace/shared";
 
 export type ExportId = string | number;
@@ -23,7 +24,10 @@ export function defineExportRequest<TFilters, TId extends ExportId>(
           .array(id)
           .min(1)
           .max(MAX_EXPORT_SELECTED_IDS)
-          .refine((ids) => new Set(ids).size === ids.length)
+          .refine(
+            (ids) => new Set(ids).size === ids.length,
+            validationMessage("validation.exportDuplicateSelection"),
+          )
           .openapi({ uniqueItems: true }),
       }),
     ]),
