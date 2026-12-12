@@ -71,6 +71,12 @@ export const scheduledJobItemSchema = z
 
 export type ScheduledJobItemDto = z.infer<typeof scheduledJobItemSchema>;
 
+export const scheduledJobOptionsResponseSchema = z
+  .object({
+    items: z.array(scheduledJobItemSchema.pick({ id: true, name: true, jobGroup: true })),
+  })
+  .openapi("ScheduledJobOptionsResponse");
+
 export const listScheduledJobsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),

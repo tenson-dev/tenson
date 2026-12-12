@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
-import { E2E_CONFIG } from "./helpers/fixtures";
+import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures } from "./helpers/fixtures";
 
 async function signIn(
   request: APIRequestContext,
@@ -60,6 +60,56 @@ test("指定第二页的字典时只加载该字典，并在编辑时使用同�
   expect(new Set(requests)).toEqual(new Set(["/api/dictionaries/" + target.id + "/items"]));
 });
 
+test("新增和编辑用户都能选择第 101 个角色，保存后重新打开仍勾选", async ({ page }) => {
+  const ns = createRunNamespace();
+  const fixtures = await E2EAdminFixtures.create(ns);
+  try {
+    await signIn(page.request);
+    const created = await page.request.post("/api/roles", {
+      data: { name: ns.roleName, code: ns.roleCode },
+    });
+    await expect(created).toBeOK();
+    const role = (await created.json()) as { id: number; name: string; code: string };
+    fixtures.trackRole(role);
+    await fixtures.provisionUser({
+      username: ns.userAUsername,
+      name: ns.userAName,
+      email: ns.userAEmail,
+      password: ns.userPassword,
+    });
+    const items = Array.from({ length: 100 }, (_, i) => ({
+      id: role.id + i + 1,
+      name: "角色" + i,
+      code: "extra_" + i,
+    }));
+    items.push({ id: role.id, name: role.name, code: role.code });
+    await page.route("**/api/roles/options", (route) => route.fulfill({ json: { items } }));
+    await page.goto("/system/users?keyword=" + ns.userAUsername);
+    const edit = page
+      .getByRole("row")
+      .filter({ hasText: ns.userAUsername })
+      .getByRole("button", { name: "编辑" });
+    await expect(edit).toBeVisible();
+    await page.getByRole("button", { name: "新增用户", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const choice = dialog.getByRole("checkbox", { name: role.name, exact: true });
+    await choice.click();
+    await expect(choice).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await edit.click();
+    await choice.click();
+    await dialog.getByRole("button", { name: "保存修改" }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await edit.click();
+    await expect(choice).toBeChecked();
+  } finally {
+    await fixtures.cleanup();
+    await fixtures.dispose();
+  }
+});
+
 test("新建公告使用公告类型字典的有效默认项", async ({ page }) => {
   await signIn(page.request);
   await page.route("**/api/dictionaries/by-code/sys_notice_type", async (route) => {
@@ -89,4 +139,30 @@ test("失效页码回到最后一页并保留关键词和每页条数", async ({
   expect(params.has("page")).toBe(false);
   expect(params.get("pageSize")).toBe("10");
   expect(params.get("keyword")).toBe("super_admin");
+});
+
+test("任务分组和日志筛选使用完整的定时任务选项", async ({ page }) => {
+  await signIn(page.request);
+  const items = Array.from({ length: 105 }, (_, index) => ({
+    id: 105 - index,
+    name: "模拟任务" + String(105 - index).padStart(3, "0"),
+    jobGroup: index < 100 ? "system" : "验收",
+  }));
+  await page.route("**/api/monitor/jobs/options", (route) => route.fulfill({ json: { items } }));
+  await page.goto("/monitor/jobs");
+  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await page.getByRole("button", { name: "分组", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: "验收" })).toBeVisible();
+  await expect(page.getByRole("menuitemradio", { name: "default" })).toHaveCount(0);
+  await page.goto("/monitor/job-logs");
+  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await page.locator("main").getByRole("button", { name: "定时任务", exact: true }).click();
+  await page.getByPlaceholder("定时任务", { exact: true }).fill("模拟任务002");
+  const filtered = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/monitor/job-logs" && url.searchParams.get("jobId") === "2";
+  });
+  await page.getByRole("option", { name: "模拟任务002" }).click();
+  expect((await filtered).ok()).toBe(true);
+  await expect(page).toHaveURL(/jobId=2/);
 });

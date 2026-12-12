@@ -161,6 +161,12 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       }));
     },
 
+    async listOptions() {
+      const { id, name, code } = schema.sysRoles;
+      const items = await db.select({ id, name, code }).from(schema.sysRoles).orderBy(asc(id));
+      return { items };
+    },
+
     async list(input: ListRolesInput) {
       const conditions = [];
       if (input.keyword && input.keyword.trim().length > 0) {

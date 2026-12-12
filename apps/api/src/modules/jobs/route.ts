@@ -25,6 +25,7 @@ import {
   listScheduledJobsQuerySchema,
   listScheduledJobsResponseSchema,
   scheduledJobItemSchema,
+  scheduledJobOptionsResponseSchema,
   toggleScheduledJobStatusBodySchema,
   triggerJobRunResponseSchema,
   updateScheduledJobBodySchema,
@@ -49,6 +50,17 @@ const previewCronRoute = createRoute({
   responses: {
     200: jsonResponse("Cron validation and upcoming schedule preview", cronPreviewResponseSchema),
     ...errorResponses(400, 401, 403),
+  },
+});
+
+const listScheduledJobOptionsRoute = createRoute({
+  method: "get",
+  path: "/api/monitor/jobs/options",
+  tags: ["Monitor"],
+  summary: "List Scheduled Job options without pagination",
+  responses: {
+    200: jsonResponse("Selectable items", scheduledJobOptionsResponseSchema),
+    ...errorResponses(401, 403),
   },
 });
 
@@ -159,6 +171,7 @@ const getJobLogDetailRoute = createRoute({
 export const jobsRouteContracts = [
   listHandlersRoute,
   previewCronRoute,
+  listScheduledJobOptionsRoute,
   listJobsRoute,
   createJobRoute,
   updateJobRoute,
@@ -196,6 +209,14 @@ export function createJobsRoute(runtime: ApiRuntime) {
         : null;
       return c.json({ ...preview, error }, 200);
     },
+  );
+
+  router.openapi(
+    {
+      ...listScheduledJobOptionsRoute,
+      middleware: runtime.protect({ permission: PERMISSIONS.MONITOR_JOB_LIST }),
+    },
+    async (c) => c.json(await service.listOptions(), 200),
   );
 
   router.openapi(

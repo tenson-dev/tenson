@@ -68,13 +68,11 @@ function ScheduledJobsPage() {
   const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN);
   const canViewJobLogs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
 
-  const { search, query, tableState } = jobsTableSearch.createControls(
-    rawSearch,
-    (update, replace) => {
-      void navigate({ search: update, replace });
-    },
-  );
+  const { query, tableState } = jobsTableSearch.createControls(rawSearch, (update, replace) => {
+    void navigate({ search: update, replace });
+  });
 
+  const optionsQuery = $api.useQuery("get", "/api/monitor/jobs/options");
   const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers");
   const jobsQuery = $api.useQuery("get", "/api/monitor/jobs", {
     params: { query },
@@ -98,15 +96,11 @@ function ScheduledJobsPage() {
   );
 
   const groupFilterOptions = useMemo(() => {
-    const groups = new Set<string>(["default"]);
-    if (search.jobGroup) groups.add(search.jobGroup);
-    for (const job of jobs) {
-      groups.add(job.jobGroup);
-    }
+    const groups = new Set(optionsQuery.data?.items.map((job) => job.jobGroup));
     return Array.from(groups)
       .sort()
       .map((group) => ({ label: group, value: group }));
-  }, [jobs, search.jobGroup]);
+  }, [optionsQuery.data]);
 
   const handleToggleStatus = async (job: ScheduledJobItem) => {
     const nextStatus =
@@ -366,6 +360,7 @@ function ScheduledJobsPage() {
             ) : null}
             <DataTableFacetedFilter
               columnId="jobGroup"
+              disabled={optionsQuery.isPending}
               options={groupFilterOptions}
               selectionMode="single"
               showCounts={false}

@@ -23,6 +23,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(INVALIDATE_SCOPES.departments).toContainEqual(["get", "/api/monitor/online"]);
 
     expect(INVALIDATE_SCOPES.roles).toContainEqual(["get", "/api/roles"]);
+    expect(INVALIDATE_SCOPES.roles).toContainEqual(["get", "/api/roles/options"]);
     expect(INVALIDATE_SCOPES.roles).toContainEqual(AUTHZ_QUERY_KEY);
     expect(INVALIDATE_SCOPES.roles).toContainEqual(["get", "/api/users"]);
 
@@ -37,6 +38,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(INVALIDATE_SCOPES.notices).toContainEqual(["get", "/api/notices/inbox/{id}"]);
 
     expect(INVALIDATE_SCOPES.jobs).toContainEqual(["get", "/api/monitor/jobs"]);
+    expect(INVALIDATE_SCOPES.jobs).toContainEqual(["get", "/api/monitor/jobs/options"]);
     expect(INVALIDATE_SCOPES.jobs).toContainEqual(["get", "/api/monitor/job-logs"]);
 
     expect(INVALIDATE_SCOPES.cache).toContainEqual(["get", "/api/monitor/cache/overview"]);
@@ -53,23 +55,23 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(spy).toHaveBeenCalledWith({ queryKey: ["get", "/api/notices/inbox"] });
   });
 
-  it("marks all server-localized queries stale, including the Job Log Scheduled Job selector", async () => {
+  it("marks server-localized queries stale while preserving raw Scheduled Job names", async () => {
     const queryClient = new QueryClient();
     const localizedKeys = [
       ["get", "/api/permissions"],
       ["get", "/api/dictionaries", { params: { query: { keyword: "search" } } }],
       ["get", "/api/monitor/jobs", { params: { query: { page: 3 } } }],
-      ["get", "/api/monitor/jobs", { params: { query: { page: 1, pageSize: 100 } } }],
       ["get", "/api/monitor/jobs/handlers"],
       ["get", "/api/monitor/jobs/cron-preview", { params: { query: { expression: "* * * * *" } } }],
       ["get", "/api/monitor/cache/overview"],
     ];
+    const jobOptionsKey = ["get", "/api/monitor/jobs/options"];
     const jobLogKey = ["get", "/api/monitor/job-logs"];
     const dictionaryLookup = [
       ...DICT_LOOKUP_QUERY_KEY,
       { params: { path: { code: "job_status" } } },
     ];
-    for (const key of [...localizedKeys, jobLogKey, dictionaryLookup]) {
+    for (const key of [...localizedKeys, jobOptionsKey, jobLogKey, dictionaryLookup]) {
       queryClient.setQueryData(key, "cached");
     }
 
@@ -77,6 +79,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
 
     for (const key of localizedKeys)
       expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(jobOptionsKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(jobLogKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(dictionaryLookup)?.isInvalidated).toBe(false);
     queryClient.clear();

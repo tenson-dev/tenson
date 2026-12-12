@@ -334,10 +334,7 @@ function UsersPage() {
   const { search, query } = controls;
 
   const { departments, tree: deptTreeOptions } = useDepartmentTree();
-  const rolesQuery = $api.useQuery("get", "/api/roles", {
-    params: { query: { page: 1, pageSize: 100 } },
-  });
-
+  const rolesQuery = $api.useQuery("get", "/api/roles/options");
   const roles = rolesQuery.data?.items ?? EMPTY_ROLES;
   const assignableRoles = useMemo(
     () => roles.filter((role) => authz?.isSuperAdmin || role.code !== SUPER_ADMIN_ROLE_CODE),

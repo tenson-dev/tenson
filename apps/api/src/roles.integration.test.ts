@@ -214,4 +214,19 @@ describe("Spec 03-05 — Role CRUD, live permission updates, anti-escalation & d
     ).toBe(200);
     expect((await junior.json(`/api/roles/${subsetRole.id}`, "DELETE")).status).toBe(200);
   });
+
+  it("returns Role choices beyond the first page without exposing Permission bindings", async () => {
+    const roles = await harness.db
+      .insert(schema.sysRoles)
+      .values(Array.from({ length: 103 }, (_, i) => ({ code: "option_" + i, name: "角色" + i })))
+      .returning({
+        id: schema.sysRoles.id,
+        name: schema.sysRoles.name,
+        code: schema.sysRoles.code,
+      });
+    const response = await admin.request("/api/roles/options");
+    expect(response.status).toBe(200);
+    const { items } = (await response.json()) as { items: unknown[] };
+    expect(items).toEqual(expect.arrayContaining(roles));
+  });
 });

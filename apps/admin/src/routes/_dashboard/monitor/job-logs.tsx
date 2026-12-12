@@ -107,16 +107,9 @@ function JobLogsPage() {
   const [detailLogId, setDetailLogId] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const jobsDirectoryQuery = $api.useQuery(
-    "get",
-    "/api/monitor/jobs",
-    {
-      params: { query: { page: 1, pageSize: 100 } },
-    },
-    {
-      enabled: canListJobs,
-    },
-  );
+  const jobsDirectoryQuery = $api.useQuery("get", "/api/monitor/jobs/options", undefined, {
+    enabled: canListJobs,
+  });
 
   const jobFilterOptions = useMemo(() => {
     const options: DataTableFacetedFilterOption[] = [];

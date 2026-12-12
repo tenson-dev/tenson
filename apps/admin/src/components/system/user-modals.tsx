@@ -25,7 +25,7 @@ import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form
 import { QueryErrorAlert } from "../query-error-alert";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
-export type AssignableRole = ApiComponents["schemas"]["RoleItem"];
+export type AssignableRole = ApiComponents["schemas"]["RoleOptionsResponse"]["items"][number];
 
 const createUserSchema = (min: number) =>
   z.object({

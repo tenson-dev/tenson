@@ -56,6 +56,8 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     expect((await harness.app.request("/api/monitor/jobs")).status).toBe(401);
     expect((await noPerm.request("/api/monitor/jobs")).status).toBe(403);
     expect((await noPerm.request("/api/monitor/jobs/handlers")).status).toBe(403);
+    expect((await noPerm.request("/api/monitor/jobs/options")).status).toBe(403);
+    expect((await viewer.request("/api/monitor/jobs/options")).status).toBe(200);
     expect(
       (
         await viewer.json("/api/monitor/jobs", "POST", {
@@ -376,5 +378,29 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     } finally {
       await worker.close();
     }
+  });
+
+  it("returns all Scheduled Job names, groups and IDs for filtering across pages", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const jobs = await harness.db
+      .insert(schema.sysJobs)
+      .values(
+        Array.from({ length: 105 }, (_, i) => ({
+          name: "模拟任务" + i,
+          jobGroup: i < 102 ? "验收" : "归档",
+          handlerKey: BUILTIN_JOB_HANDLER_KEYS.SYSTEM_HEALTH_CHECK,
+          status: SCHEDULED_JOB_STATUSES.PAUSED,
+          cronExpression: "0 0 * * *",
+        })),
+      )
+      .returning({
+        id: schema.sysJobs.id,
+        name: schema.sysJobs.name,
+        jobGroup: schema.sysJobs.jobGroup,
+      });
+    const response = await admin.request("/api/monitor/jobs/options");
+    expect(response.status).toBe(200);
+    const { items } = (await response.json()) as { items: unknown[] };
+    expect(items).toEqual(expect.arrayContaining(jobs));
   });
 });

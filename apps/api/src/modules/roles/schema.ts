@@ -38,6 +38,12 @@ export const roleItemSchema = z
   })
   .openapi("RoleItem");
 
+export const roleOptionsResponseSchema = z
+  .object({
+    items: z.array(roleItemSchema.pick({ id: true, name: true, code: true })),
+  })
+  .openapi("RoleOptionsResponse");
+
 export const roleListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),

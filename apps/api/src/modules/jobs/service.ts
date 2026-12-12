@@ -244,6 +244,15 @@ export function createScheduledJobService(deps: {
       return previewCronExpression(expression, countArg);
     },
 
+    async listOptions() {
+      const { id, name, jobGroup } = schema.sysJobs;
+      const items = await db
+        .select({ id, name, jobGroup })
+        .from(schema.sysJobs)
+        .orderBy(asc(jobGroup), asc(name), asc(id));
+      return { items };
+    },
+
     async listJobs(input: ListScheduledJobsInput, locale: Locale) {
       const filters: SQL[] = [];
       if (input.keyword) {

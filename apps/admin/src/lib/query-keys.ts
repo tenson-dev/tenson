@@ -34,7 +34,12 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/roles"],
     ["get", "/api/monitor/online"],
   ],
-  roles: [["get", "/api/roles"], AUTHZ_QUERY_KEY, ["get", "/api/users"]],
+  roles: [
+    ["get", "/api/roles"],
+    ["get", "/api/roles/options"],
+    AUTHZ_QUERY_KEY,
+    ["get", "/api/users"],
+  ],
   dictionaryLookup: [DICT_LOOKUP_QUERY_KEY],
   dictionaryTypes: [["get", "/api/dictionaries"], DICT_LOOKUP_QUERY_KEY],
   dictionaryItems: [
@@ -57,6 +62,7 @@ export const INVALIDATE_SCOPES = {
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],
+    ["get", "/api/monitor/jobs/options"],
     ["get", "/api/monitor/job-logs"],
   ],
   jobLogs: [["get", "/api/monitor/job-logs"]],

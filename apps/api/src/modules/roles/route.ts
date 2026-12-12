@@ -15,6 +15,7 @@ import {
   permissionListResponseSchema,
   roleIdParamSchema,
   roleItemSchema,
+  roleOptionsResponseSchema,
   roleListQuerySchema,
   roleListResponseSchema,
   updateRoleBodySchema,
@@ -53,6 +54,17 @@ const listRolesRoute = createRoute({
   request: { query: roleListQuerySchema },
   responses: {
     200: jsonResponse("Paginated Roles", roleListResponseSchema),
+    ...errorResponses(401, 403),
+  },
+});
+
+const listRoleOptionsRoute = createRoute({
+  method: "get",
+  path: "/api/roles/options",
+  tags: ["Roles"],
+  summary: "List Role options without pagination",
+  responses: {
+    200: jsonResponse("Selectable items", roleOptionsResponseSchema),
     ...errorResponses(401, 403),
   },
 });
@@ -113,6 +125,7 @@ const deleteRoleRoute = createRoute({
 export const rolesRouteContracts = [
   listPermissionsRoute,
   listRolesRoute,
+  listRoleOptionsRoute,
   getRoleRoute,
   createRoleRoute,
   updateRoleRoute,
@@ -144,6 +157,14 @@ export function createRolesRoute(runtime: ApiRuntime) {
       const result = await service.list(query);
       return c.json(result, 200);
     },
+  );
+
+  router.openapi(
+    {
+      ...listRoleOptionsRoute,
+      middleware: runtime.protect({ permission: ROLE_LIST_READ_PERMISSIONS, mode: "ANY" }),
+    },
+    async (c) => c.json(await service.listOptions(), 200),
   );
 
   router.openapi(
