@@ -16,7 +16,9 @@ import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   FileAssociationBadge,
@@ -27,9 +29,11 @@ import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
 import { requestFileDownload, useControlledDownload } from "../../../lib/file-transfer";
 import { useAdminFormat } from "../../../lib/format";
+import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
   enumFilter,
@@ -72,7 +76,14 @@ function FilesPage() {
   const [fileId, setFileId] = useState<number>();
   const permissions = useTranslations("permissions");
   const transfer = useTranslations("transfer");
+  const common = useTranslations("system.common");
   const canDownload = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
+  const canDelete = useHasPermission([
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DELETE,
+  ]);
+  const deleteConfirm = useConfirmAction<FileRow>();
+  const requestDelete = deleteConfirm.request;
   const { download, pending } = useControlledDownload();
   const formatDateTime = useAdminDateTime();
   const { formatBytes } = useAdminFormat();
@@ -119,9 +130,18 @@ function FilesPage() {
             disabled: ({ original }) => original.downloadPending,
             onSelect: ({ original }) => downloadFile(original.id),
           },
+          {
+            id: "delete",
+            label: common("delete"),
+            menuIcon: rowActionIcons.delete,
+            inline: false,
+            destructive: true,
+            hidden: ({ original }) => !canDelete || !original.canDelete,
+            onSelect: ({ original }) => requestDelete(original),
+          },
         ],
       }),
-    [canDownload, downloadFile, t, transfer],
+    [canDelete, canDownload, common, downloadFile, requestDelete, t, transfer],
   );
   if (files.error?.code === "FORBIDDEN") return <Navigate to="/403" replace />;
 
@@ -266,6 +286,21 @@ function FilesPage() {
         onDownload={downloadFile}
         downloadPending={pending}
       />
+      <div className="contents wrap-anywhere">
+        <ConfirmActionDialog
+          controller={deleteConfirm}
+          title={t("deleteFile")}
+          description={(file) => t("deleteDescription", { name: file.originalName })}
+          confirmText={common("deleteConfirm")}
+          onConfirm={({ id }, run) =>
+            run((api) => api.DELETE("/api/files/{id}", { params: { path: { id } } }), {
+              fallbackError: t("deleteFailed"),
+              successMessage: t("pendingCleanup"),
+              invalidateKeys: INVALIDATE_SCOPES.files,
+            })
+          }
+        />
+      </div>
     </AdminPage>
   );
 }

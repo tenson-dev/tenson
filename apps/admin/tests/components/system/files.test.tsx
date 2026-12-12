@@ -142,6 +142,7 @@ const example: ApiComponents["schemas"]["FileListItem"] = {
   associationStatus: "linked",
   reference: { entityName: "示例单据", recordNo: "HT-2026-0186" },
   canDownload: false,
+  canDelete: false,
 };
 
 function list(items = [example]) {
@@ -499,6 +500,7 @@ const details: ApiComponents["schemas"]["FileDetail"] = {
   uploaderName: example.uploaderName,
   deptName: "供应链部",
   canDownload: false,
+  canDelete: false,
   referenceCount: 1,
   references: [
     {
@@ -903,4 +905,98 @@ it("keeps other row downloads disabled while a Sheet download is pending, withou
   pending.resolve(Response.json({ code: "FORBIDDEN", message: "无权下载" }, { status: 403 }));
   await waitForView(() => expect(other()?.disabled).toBe(false));
   expect(document.activeElement === button).toBe(true);
+});
+
+const standalone = {
+  ...example,
+  bizType: "standalone",
+  associationStatus: "unlinked",
+  reference: null,
+  canDelete: true,
+} as const;
+
+it("keeps deletion in the row menu without download Permission and retires only the confirmed file", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const requests: Request[] = [];
+  let retired = false;
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method === "DELETE") {
+      requests.push(request);
+      const response = await pending.promise;
+      retired = true;
+      return response;
+    }
+    return list([
+      { ...example, id: 8, originalName: "附件.xlsx" },
+      {
+        ...standalone,
+        id: 9,
+        originalName: "使用中.xlsx",
+        associationStatus: "linked",
+        canDelete: false,
+      },
+      retired
+        ? {
+            ...standalone,
+            associationStatus: "pending_cleanup",
+            canDelete: false,
+            expiresAt: example.createdAt,
+          }
+        : standalone,
+    ]);
+  });
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
+  const more = () => host.querySelectorAll<HTMLButtonElement>('tbody button[aria-haspopup="menu"]');
+  await waitForView(() => expect(more()).toHaveLength(1));
+  const trigger = more()[0]!;
+  expect(trigger.closest("tr")?.textContent).toContain(standalone.originalName);
+  expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
+  const open = async () => {
+    trigger.focus();
+    await act(async () => trigger.click());
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toBe("删除");
+    const menu = agent
+      .snapshot()
+      .find((entry) => entry.component === "menu" && entry.label === "行操作");
+    await act(async () => {
+      const result = await agent.act({
+        steps: [{ ref: menu!.ref, action: "press", args: ["删除"] }],
+      });
+      expect(result.ok, result.error?.message).toBe(true);
+    });
+    await waitForView(() =>
+      expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+        standalone.originalName,
+      ),
+    );
+  };
+  await open();
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("无法撤销");
+  await press("取消");
+  await waitForView(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  expect(requests).toHaveLength(0);
+  await open();
+  await press("确认删除");
+  await waitForView(() => expect(requests).toHaveLength(1));
+  expect(new URL(requests[0]!.url).pathname).toBe("/api/files/7");
+  expect(requests[0]!.headers.has("Idempotency-Key")).toBe(true);
+  const buttons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+  );
+  expect(buttons).toHaveLength(2);
+  expect(buttons.every((button) => button.disabled)).toBe(true);
+  pending.resolve(Response.json({ id: 7, associationStatus: "pending_cleanup" }, { status: 202 }));
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(more()).toHaveLength(0);
+  expect(requests).toHaveLength(1);
+});
+
+it("does not offer deletion when the current User lacks the delete Permission", async () => {
+  fetchRequest.mockImplementation(async () => list([{ ...standalone, canDownload: true }]));
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("下载"));
+  expect(host.querySelector('tbody button[aria-haspopup="menu"]')).toBeNull();
+  expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
 });

@@ -20,7 +20,21 @@ import {
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, count, eq, exists, gt, inArray, isNull, lte, ne, not, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  not,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -106,11 +120,21 @@ function requireUploadAccess(bizType: FileBizType, actor: AuthzSnapshot) {
   }
 }
 
+function hasFileExpired(file: schema.FileRow) {
+  // A confirmed standalone file has no TTL. A deadline on it is a deletion
+  // request and must take effect even if this server's clock is behind.
+  return (
+    file.expiresAt !== null &&
+    ((file.bizType === FILE_BIZ_TYPES.STANDALONE && file.status === FILE_STATUSES.READY) ||
+      file.expiresAt.getTime() <= Date.now())
+  );
+}
+
 function assertConfirmable(file: schema.FileRow) {
   if (file.status === FILE_STATUSES.CLEANED) {
     throw DomainError.conflict("errors.uploadRecordRemoved");
   }
-  if (file.expiresAt !== null && file.expiresAt.getTime() <= Date.now()) {
+  if (hasFileExpired(file)) {
     throw DomainError.notFound("errors.fileExpired");
   }
 }
@@ -308,6 +332,39 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       return toFileItemDto(updated);
     },
 
+    async deleteStandaloneFile(fileId: number, actor: AuthzSnapshot) {
+      const files = schema.sysFiles;
+      const diff = await db.transaction(async (tx) => {
+        const [file] = await tx
+          .select()
+          .from(files)
+          .where(
+            withDataScope(
+              FILE_DATA_SCOPE_COLS,
+              actor,
+              eq(files.id, fileId),
+              eq(files.bizType, FILE_BIZ_TYPES.STANDALONE),
+              eq(files.status, FILE_STATUSES.READY),
+            ),
+          )
+          .for("update");
+        if (!file) throw DomainError.notFound("errors.fileRecordNotFound");
+        if (file.expiresAt !== null) throw DomainError.conflict("errors.filePendingCleanup");
+
+        // A save can commit a new reference while this request waits on the file.
+        // Check all references in a fresh statement after locking the file.
+        const [retired] = await tx
+          .update(files)
+          .set({ expiresAt: new Date() })
+          .where(and(eq(files.id, fileId), not(hasAttachmentReference(tx))))
+          .returning();
+        if (!retired) throw DomainError.conflict("errors.fileInUse");
+        return { before: toFileAuditSnapshot(file), after: toFileAuditSnapshot(retired) };
+      });
+      recordAuditDiff(diff);
+      return { id: fileId, associationStatus: "pending_cleanup" as const };
+    },
+
     async createControlledDownloadUrl(
       fileId: number,
       actor: AuthzSnapshot,
@@ -379,10 +436,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         throw DomainError.conflict("errors.fileUploadUnconfirmed");
       }
 
-      if (
-        row.status === FILE_STATUSES.CLEANED ||
-        (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
-      ) {
+      if (row.status === FILE_STATUSES.CLEANED || hasFileExpired(row)) {
         throw DomainError.notFound("errors.fileExpired");
       }
 
@@ -513,6 +567,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             ),
           ),
           and(
+            eq(files.bizType, FILE_BIZ_TYPES.STANDALONE),
+            eq(files.status, FILE_STATUSES.READY),
+            isNotNull(files.expiresAt),
+          ),
+          and(
             inArray(files.bizType, [
               FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
               FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
@@ -568,15 +627,13 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         input.onProgress?.(progress);
         const deletedBefore = progress.deletedObjectCount;
         const batch = await db.transaction(async (tx) => {
-          // Recheck eligibility under the same row lock as confirmation and business saves.
-          // Hold it through deletion so a file cannot become permanent during the S3 call.
-          const locked = await tx
-            .select({ id: files.id, objectKey: files.objectKey })
+          // Acquire file locks in the same order as business saves and hold them through deletion.
+          const lockedIds = await tx
+            .select({ id: files.id })
             .from(files)
             .where(
               and(
                 eligible,
-                not(hasAttachmentReference(tx)),
                 inArray(
                   files.id,
                   candidates.map(({ id }) => id),
@@ -585,6 +642,20 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             )
             .orderBy(files.id)
             .for("update", { skipLocked: true });
+          if (!lockedIds.length) return { attempted: 0, updated: 0 };
+          // A reference can commit after the lock statement's snapshot but before it locks a row.
+          const locked = await tx
+            .select({ id: files.id, objectKey: files.objectKey })
+            .from(files)
+            .where(
+              and(
+                inArray(
+                  files.id,
+                  lockedIds.map(({ id }) => id),
+                ),
+                not(hasAttachmentReference(tx)),
+              ),
+            );
           input.signal?.throwIfAborted();
           if (!locked.length) return { attempted: 0, updated: 0 };
           const { confirmedKeys, deletedCount } = await storage.deleteObjects(

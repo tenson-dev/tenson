@@ -25,6 +25,11 @@ export default {
     pending_cleanup: "削除待ち",
   },
   loadFailed: "ファイル一覧を読み込めませんでした",
+  deleteFile: "ファイルを削除",
+  deleteDescription:
+    "「{name}」を削除すると、このファイルの選択や新しいダウンロードリンクの取得ができなくなります。元のファイルは後で完全に削除されます。この操作は取り消せません。",
+  deleteFailed: "ファイルを削除できませんでした。",
+  pendingCleanup: "ファイルは削除待ちになりました。",
   details: "詳細",
   title: "ファイルの詳細",
   department: "所属部署",

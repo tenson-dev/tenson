@@ -167,6 +167,8 @@ export default {
   attachmentUnavailable:
     "利用できない添付ファイルがあります。再度アップロードしてから保存してください。",
   fileRecordNotFound: "ファイルの記録が見つかりません。",
+  fileInUse: "このファイルは使用中です。すべての関連付けを解除してから削除してください。",
+  filePendingCleanup: "このファイルはすでに削除待ちです。",
   confirmOwnUpload: "自分が開始したファイルのアップロードだけを確認できます。",
   uploadRecordRemoved: "ファイルの記録が削除されたため、アップロードを確認できません。",
   uploadedFileMissing: "アップロードを完了してから確認してください。",
