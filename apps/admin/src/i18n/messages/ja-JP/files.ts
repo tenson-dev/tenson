@@ -1,0 +1,20 @@
+export default {
+  filterUploadedAt: "アップロード日時で絞り込み",
+  search: "ファイル名または伝票番号で検索",
+  searchPlaceholder: "ファイル名・伝票番号で検索…",
+  fileType: "ファイル形式",
+  associationStatus: "関連付け状態",
+  description: "添付ファイルを検索し、関連する伝票や削除予定を確認できます。",
+  name: "ファイル名",
+  reference: "関連レコード",
+  status: "状態",
+  uploader: "登録者",
+  uploadedAt: "アップロード日時",
+  uploadDatePattern: "M月d日 HH:mm",
+  states: {
+    linked: "関連付け済み",
+    unlinked: "未関連付け",
+    pending_cleanup: "削除待ち",
+  },
+  loadFailed: "ファイル一覧を読み込めませんでした",
+};

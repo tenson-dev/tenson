@@ -29,6 +29,7 @@ import { Route as DashboardMonitorServerRouteImport } from './routes/_dashboard/
 import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
+import { Route as DashboardSystemFilesRouteImport } from './routes/_dashboard/system/files'
 import { Route as DashboardSystemNoticesRouteImport } from './routes/_dashboard/system/notices'
 import { Route as DashboardSystemRolesRouteImport } from './routes/_dashboard/system/roles'
 import { Route as DashboardSystemSettingsRouteImport } from './routes/_dashboard/system/settings'
@@ -135,6 +136,11 @@ const DashboardSystemDictionariesRoute =
     path: '/system/dictionaries',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const DashboardSystemFilesRoute = DashboardSystemFilesRouteImport.update({
+  id: '/system/files',
+  path: '/system/files',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSystemNoticesRoute = DashboardSystemNoticesRouteImport.update({
   id: '/system/notices',
   path: '/system/notices',
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
+  '/system/files': typeof DashboardSystemFilesRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
+  '/system/files': typeof DashboardSystemFilesRoute
   '/system/notices': typeof DashboardSystemNoticesRoute
   '/system/roles': typeof DashboardSystemRolesRoute
   '/system/settings': typeof DashboardSystemSettingsRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
+  '/_dashboard/system/files': typeof DashboardSystemFilesRoute
   '/_dashboard/system/notices': typeof DashboardSystemNoticesRoute
   '/_dashboard/system/roles': typeof DashboardSystemRolesRoute
   '/_dashboard/system/settings': typeof DashboardSystemSettingsRoute
@@ -252,6 +261,7 @@ export interface FileRouteTypes {
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
+    | '/system/files'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
+    | '/system/files'
     | '/system/notices'
     | '/system/roles'
     | '/system/settings'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/_dashboard/system/configs'
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
+    | '/_dashboard/system/files'
     | '/_dashboard/system/notices'
     | '/_dashboard/system/roles'
     | '/_dashboard/system/settings'
@@ -455,6 +467,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSystemDictionariesRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/files': {
+      id: '/_dashboard/system/files'
+      path: '/system/files'
+      fullPath: '/system/files'
+      preLoaderRoute: typeof DashboardSystemFilesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/notices': {
       id: '/_dashboard/system/notices'
       path: '/system/notices'
@@ -518,6 +537,7 @@ interface DashboardRouteRouteChildren {
   DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
+  DashboardSystemFilesRoute: typeof DashboardSystemFilesRoute
   DashboardSystemNoticesRoute: typeof DashboardSystemNoticesRoute
   DashboardSystemRolesRoute: typeof DashboardSystemRolesRoute
   DashboardSystemSettingsRoute: typeof DashboardSystemSettingsRoute
@@ -540,6 +560,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,
+  DashboardSystemFilesRoute: DashboardSystemFilesRoute,
   DashboardSystemNoticesRoute: DashboardSystemNoticesRoute,
   DashboardSystemRolesRoute: DashboardSystemRolesRoute,
   DashboardSystemSettingsRoute: DashboardSystemSettingsRoute,

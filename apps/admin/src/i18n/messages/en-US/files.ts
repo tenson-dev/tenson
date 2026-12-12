@@ -1,0 +1,20 @@
+export default {
+  filterUploadedAt: "Filter by upload date",
+  search: "Search by file name or record number",
+  searchPlaceholder: "File name or record number…",
+  fileType: "File type",
+  associationStatus: "Link status",
+  description: "Find attachments and check their linked records and cleanup status.",
+  name: "File name",
+  reference: "Linked record",
+  status: "Status",
+  uploader: "Uploaded by",
+  uploadedAt: "Uploaded at",
+  uploadDatePattern: "MMM d, p",
+  states: {
+    linked: "Linked",
+    unlinked: "Unlinked",
+    pending_cleanup: "Pending cleanup",
+  },
+  loadFailed: "Could not load files",
+};

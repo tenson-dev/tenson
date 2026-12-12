@@ -1,0 +1,20 @@
+export default {
+  filterUploadedAt: "按上传时间筛选",
+  search: "搜索文件名或业务单号",
+  searchPlaceholder: "搜索文件名或业务单号…",
+  fileType: "文件类型",
+  associationStatus: "关联状态",
+  description: "查找业务附件，查看关联记录与清理状态。",
+  name: "文件名称",
+  reference: "关联业务",
+  status: "状态",
+  uploader: "上传人",
+  uploadedAt: "上传时间",
+  uploadDatePattern: "M月d日 HH:mm",
+  states: {
+    linked: "已关联",
+    unlinked: "未关联",
+    pending_cleanup: "待清理",
+  },
+  loadFailed: "文件列表加载失败",
+};

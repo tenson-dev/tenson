@@ -63,6 +63,7 @@ export default {
   kwConfigs: "config, settings, global settings",
   kwSettings: "system settings, site name, defaults",
   kwNotices: "notice, announcement, rich text",
+  kwFiles: "files, attachments, record number",
   kwAudit: "audit, log, change, diff",
   kwLogin: "login, log, authentication",
   kwOnline: "session, online, monitor",

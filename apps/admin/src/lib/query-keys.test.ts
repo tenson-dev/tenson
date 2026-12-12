@@ -59,6 +59,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     const queryClient = new QueryClient();
     const localizedKeys = [
       ["get", "/api/permissions"],
+      ["get", "/api/files", { params: { query: { keyword: "HT-42" } } }],
       ["get", "/api/dictionaries", { params: { query: { keyword: "search" } } }],
       ["get", "/api/monitor/jobs", { params: { query: { page: 3 } } }],
       ["get", "/api/monitor/jobs/handlers"],
@@ -82,6 +83,15 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(queryClient.getQueryState(jobOptionsKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(jobLogKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(dictionaryLookup)?.isInvalidated).toBe(false);
+    queryClient.clear();
+  });
+
+  it("refreshes the file list after a record changes its attachments", async () => {
+    const queryClient = new QueryClient();
+    const key = ["get", "/api/files", { params: { query: { associationStatus: "unlinked" } } }];
+    queryClient.setQueryData(key, "cached");
+    await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.attachmentExamples);
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     queryClient.clear();
   });
 
