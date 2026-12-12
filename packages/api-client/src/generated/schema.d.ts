@@ -6237,6 +6237,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
+                    bizType?: "general_attachment" | "standalone";
                     fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
                     associationStatus?: "linked" | "unlinked" | "pending_cleanup";
                     startAt?: string;

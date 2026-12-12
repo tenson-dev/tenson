@@ -29,18 +29,21 @@ async function expectDownload(field: Locator, file: Attachment) {
   expect(await readFile(await download.path())).toEqual(file.buffer);
 }
 
-test("文件管理在窄屏下可选取和清除上传日期范围", async ({ page }) => {
+test("文件管理在窄屏下刷新后保留来源和日期，清除日期不改变来源", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page.request);
   await page.goto("/system/files");
   await waitForTableReady(page);
   const main = page.getByRole("main");
-  for (const name of ["文件类型", "关联状态"]) {
+  for (const name of ["文件来源", "文件类型", "关联状态"]) {
     await expect(main.getByRole("button", { name, exact: true })).toHaveCSS(
       "border-top-style",
       "dashed",
     );
   }
+  await main.getByRole("button", { name: "文件来源", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "独立上传" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("bizType") === "standalone");
   await main.getByRole("button", { name: "选择日期" }).click();
   const calendar = page.getByRole("dialog", { name: "选择日期" });
   await expect(calendar).toBeInViewport({ ratio: 1 });
@@ -48,11 +51,25 @@ test("文件管理在窄屏下可选取和清除上传日期范围", async ({ pa
   await expect(lastWeek).toBeInViewport({ ratio: 1 });
   await lastWeek.click();
   await expect(page).toHaveURL(
-    (url) => url.searchParams.has("startAt") && url.searchParams.has("endBefore"),
+    (url) =>
+      url.searchParams.get("bizType") === "standalone" &&
+      url.searchParams.has("startAt") &&
+      url.searchParams.has("endBefore"),
   );
+  const filtered = page.url();
+  await page.reload();
+  await waitForTableReady(page);
+  await expect(page).toHaveURL(filtered);
+  await expect(main.getByRole("button", { name: /文件来源.*独立上传/ })).toBeVisible();
+  for (const name of ["开始日期", "结束日期"]) {
+    await expect(main.getByRole("textbox", { name, exact: true })).toHaveValue(/\d{4}/);
+  }
   await main.getByRole("button", { name: "清除日期" }).click();
   await expect(page).toHaveURL(
-    (url) => !url.searchParams.has("startAt") && !url.searchParams.has("endBefore"),
+    (url) =>
+      url.searchParams.get("bizType") === "standalone" &&
+      !url.searchParams.has("startAt") &&
+      !url.searchParams.has("endBefore"),
   );
 });
 
@@ -108,7 +125,7 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       await expectDownload(savedBody, body);
     });
 
-    await test.step("按单号与类型筛选，关闭详情后从原行重新进入业务记录", async () => {
+    await test.step("按单号、来源与类型筛选，关闭详情后从原行重新进入业务记录", async () => {
       await page.getByRole("link", { name: "文件管理", exact: true }).click();
       const main = page.getByRole("main");
       await main.getByRole("textbox", { name: "搜索文件名或业务单号" }).fill(recordNo);
@@ -118,6 +135,11 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       for (const file of [body, sheet, note]) {
         await expect(rows.filter({ hasText: file.name })).toHaveCount(1);
       }
+      await main.getByRole("button", { name: "文件来源", exact: true }).click();
+      await page.getByRole("menuitemradio", { name: "业务附件" }).click();
+      await expect(page).toHaveURL(
+        (url) => url.searchParams.get("bizType") === "general_attachment",
+      );
       await main.getByRole("button", { name: "文件类型" }).click();
       await page.getByText("CSV", { exact: true }).click();
       await expect(rows).toHaveCount(1);
@@ -126,6 +148,7 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       const filtered = page.url();
       await detail.press("Enter");
       await expect(dialog.getByRole("heading", { name: sheet.name })).toBeVisible();
+      await expect(dialog.getByText("业务附件", { exact: true })).toBeVisible();
       await expect(dialog.getByText("补充材料", { exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(detail).toBeFocused();

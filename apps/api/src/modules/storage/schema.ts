@@ -62,6 +62,7 @@ export const listFilesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
   keyword: z.string().trim().max(200).optional(),
+  bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES).optional(),
   fileType: z.enum(ALLOWED_UPLOAD_EXTENSIONS).optional(),
   associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES).optional(),
   startAt: z.iso.datetime({ offset: true }).optional(),

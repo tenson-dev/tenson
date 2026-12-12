@@ -100,7 +100,8 @@ export async function listFiles(
   input: ListFilesQuery,
   locale: Locale,
 ): Promise<ListFilesResponse> {
-  const { page, pageSize, keyword, fileType, associationStatus, startAt, endBefore } = input;
+  const { page, pageSize, keyword, bizType, fileType, associationStatus, startAt, endBefore } =
+    input;
   const pattern = keyword && toContainsLikePattern(keyword);
   const visible = visibleAttachmentReferences(db, actor);
   // Pick one readable record per file before pagination. A matching record number
@@ -138,6 +139,7 @@ export async function listFiles(
     .where(
       and(
         file.visible,
+        bizType && eq(files.bizType, bizType),
         pattern
           ? or(ilike(files.originalName, pattern), ilike(reference.recordNo, pattern))
           : undefined,

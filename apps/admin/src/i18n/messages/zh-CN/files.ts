@@ -2,6 +2,11 @@ export default {
   search: "搜索文件名或业务单号",
   searchPlaceholder: "搜索文件名或业务单号…",
   fileType: "文件类型",
+  source: "文件来源",
+  sources: {
+    standalone: "独立上传",
+    general_attachment: "业务附件",
+  },
   associationStatus: "关联状态",
   description: "查找独立上传的文件和业务附件，查看关联记录与清理状态。",
   upload: "上传文件",
@@ -29,7 +34,8 @@ export default {
   openRecord: "打开原记录 {entityName} · {recordNo}",
   downloadFile: "下载文件",
   standaloneHint: "这是独立上传的文件，未关联业务记录也会长期保留。",
-  unlinkedHint: "文件尚未关联业务记录，暂存期满后将自动清理。",
+  inUseHint: "文件仍在使用，解除所有关联后才能删除。",
+  unlinkedHint: "文件尚未关联业务记录，暂存至 {expiresAt}。届时若仍未关联，将自动清理。",
   cleanupHint: "文件已无关联记录，正在等待清理。",
   detailsFailed: "无法加载文件详情",
 };
