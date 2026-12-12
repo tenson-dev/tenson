@@ -37,6 +37,7 @@ import {
   uploadControlledFile,
   useControlledDownload,
   type ControlledDownloadResult,
+  type DirectUploadProgress,
   type UploadedFileItem,
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
@@ -67,7 +68,7 @@ type Picked = Omit<Saved, "status"> & { status: "picked" };
 
 type Candidate = { id: string; file: File } & (
   | { status: "queued" }
-  | { status: "uploading"; pending: Promise<void>; percent: number }
+  | { status: "uploading"; pending: Promise<void>; progress: DirectUploadProgress }
   | { status: "uploaded"; confirmed: UploadedFileItem }
   | { status: "failed"; error: string; confirmationId?: number }
 );
@@ -233,9 +234,10 @@ function useFileQueue(
     const confirmationId = candidate.status === "failed" ? candidate.confirmationId : undefined;
     const transport =
       standalone &&
-      progressUploadTransport((percent) => {
+      progressUploadTransport((progress) => {
         const item = live.current.find((entry) => entry.id === id);
-        if (item?.status === "uploading" && item.percent !== percent) finish({ ...item, percent });
+        if (item?.status === "uploading" && item.progress !== progress)
+          finish({ ...item, progress });
       });
     // A lost response can hide a committed standalone file. Retrying the PUT
     // with a new reservation would leave a second permanent original.
@@ -269,7 +271,7 @@ function useFileQueue(
       id,
       status: "uploading",
       pending,
-      percent: confirmationId === undefined ? 0 : 100,
+      progress: confirmationId === undefined ? 0 : "accepted",
     };
   }
 
@@ -458,7 +460,7 @@ export function AttachmentField<TKey extends QueryKey>({
           const { id, status } = item;
           const removing = status === "pendingRemoval";
           const confirmationFailed = item.status === "failed" && item.confirmationId !== undefined;
-          const confirming = item.status === "uploading" && item.percent === 100;
+          const confirming = item.status === "uploading" && item.progress === "accepted";
           const fileName = isStored(item) ? item.file.originalName : item.file.name;
           const bytes = isStored(item) ? item.file.sizeBytes : item.file.size;
           const atLimit = removing && field.atCapacity;
@@ -484,7 +486,7 @@ export function AttachmentField<TKey extends QueryKey>({
                 <p className="text-xs text-muted-foreground">{formatBytes(bytes)}</p>
                 {standalone && item.status === "uploading" && (
                   <Progress
-                    value={item.percent}
+                    value={item.progress === "accepted" ? 100 : item.progress}
                     aria-label={t("uploadProgress", { fileName })}
                     className="mt-1 gap-1"
                   >

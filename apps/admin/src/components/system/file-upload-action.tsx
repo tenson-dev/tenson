@@ -44,8 +44,8 @@ function UploadQueue() {
   const t = useTranslations("transfer");
   const client = useQueryClient();
   const field = useStandaloneUploadQueue(() => {
-    // Each confirmation commits independently, even when the dialog has closed.
-    void restartQueryScope(client, INVALIDATE_SCOPES.files);
+    // A refresh failure cannot roll back the confirmed original or warrant another upload.
+    void restartQueryScope(client, INVALIDATE_SCOPES.files).catch(() => undefined);
   });
   return (
     <>
