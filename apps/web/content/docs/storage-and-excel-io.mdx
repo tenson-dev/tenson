@@ -190,6 +190,8 @@ pnpm --filter api test:integration tests/integration/attachments.test.ts tests/i
 3. **批量预检**。预加载 **Dictionary**、**Department**、**Role** 和重名检查所需数据，在整个批次复用同一 **Department** 与 **Role** 的校验结果。行数据无效时整批拒绝，并将脱敏的 `.xlsx` 错误报告存入私有桶。仅发起人可经 `GET /api/users/import/error-reports/{fileId}/download-url` 下载。
 4. **事务落库**。单条创建与 Excel 导入共用 **User** 创建模块。它在写入事务内复核 **Department** 和 **Role**，分批写入 `sys_users` 与 `sys_user_roles`，并记录脱敏的 **Audit Log**。Argon2id 密码摘要和手机号加密在事务开始前准备。
 
+用户导入只支持新增。通过 `POST /api/users/import` 直接提交单个 `file`，`conflictPolicy` 可省略或填 `error`。文件最大 10 MiB，整个请求最大 11 MiB。首表第 1 行用字段标识或中英日列名，可调序。辅助列不计入数据，仍受字符限制。最多填写 5,000 条数据，并清理第 10,001 行之后的所有行，包括仅设置了格式的空行。用户名或邮箱重复时整批不写入。成功后弹窗分别显示新增、更新和跳过数量。
+
 ## 过期清理定时任务与 System Config 联动
 
 - **导出留存设置**。管理员可在「系统设置 → 数据留存」调整 `sys.export.retentionDays`。保存的值用于新生成的 **Export Job** 过期时间与定时清理扫描窗口。缺少覆盖值时使用注册表默认的 7 天。

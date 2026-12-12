@@ -184,8 +184,4 @@ export const deleteUserResponseSchema = z
   })
   .openapi("DeleteUserResponse");
 
-export const userImportErrorFileIdParamSchema = z.object({
-  fileId: z.coerce.number().int().positive(),
-});
-
 export type UserItemDto = z.infer<typeof userItemSchema>;

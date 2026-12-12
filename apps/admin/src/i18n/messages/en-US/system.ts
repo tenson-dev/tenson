@@ -231,7 +231,7 @@ export default {
     templateDownloaded: "Template {fileName} downloaded.",
     reportLinkFailed: "Could not open the error report download. Try again.",
     description:
-      "Download the template and follow its instructions. If any row is invalid, no users will be imported. You can download an error report.",
+      "Only new users can be added. A duplicate username or email address or any invalid row cancels the entire import.",
     start: "Start import",
     validating: "Validating and importing…",
     title: "Import users",
@@ -241,13 +241,14 @@ export default {
     downloading: "Downloading…",
     download: "Download import template",
     stepUpload: "2. Upload the completed .xlsx file",
-    invalidFile: "Choose an .xlsx file no larger than {maxMb, number} MB.",
+    invalidFile: "Choose an .xlsx file no larger than {maxMb, number} MiB.",
     dropzone: "Drop an .xlsx file here or choose one.",
-    fileLimits: ".xlsx only. Up to {maxRows, number} rows and {maxMb, number} MB per file.",
+    fileLimits:
+      ".xlsx only. Up to {maxMb, number} MiB and {maxRows, number} data rows. Remove all rows after row {lastRow, number}.",
     chooseFile: "Choose .xlsx file",
     selectedFiles: "Files selected for import",
     removeFile: "Remove {fileName} from the import",
-    validationFailed: "Validation failed. No users were imported.",
+    validationFailed: "Validation failed. No data was imported.",
     validationSummary:
       "{failedRows, number} of {totalRows, number} rows failed ({errorCount, plural, one {# error} other {# errors}}).",
     preparingReport: "Preparing download…",
@@ -259,11 +260,14 @@ export default {
     row: "Row {row, number}",
     truncated:
       "Showing the first {count, number} errors. Download the error report for the complete list.",
-    success: "{count, plural, one {# user imported} other {# users imported}}.",
+    success:
+      "Created {createdCount, number}, updated {updatedCount, number}, skipped {skippedCount, number}.",
     unreadableResult: "The validation result could not be read. Try again.",
-    validationFailure: "The import data contains errors. No users were imported.",
-    failed: "Could not import users.",
-    retryFailed: "Could not import users. Try again later.",
+    unreadableSuccess:
+      "Import completed, but the counts could not be read. Refresh the list to verify the result.",
+    close: "Close",
+    failed: "Import failed.",
+    retryFailed: "Import failed. Try again later.",
   },
   dictionaries: {
     title: "Dictionaries",

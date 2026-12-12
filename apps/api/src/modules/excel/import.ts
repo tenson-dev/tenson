@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   DEFAULT_MAX_IMPORT_ROWS,
+  MAX_IMPORT_ROW_POSITIONS,
   type MessageParams,
   validateXlsxFileMeta,
 } from "@workspace/shared";
@@ -46,6 +47,7 @@ export type ExcelImportErrorCode =
   | "INVALID_HEADERS"
   | "EMPTY_WORKBOOK"
   | "ROW_LIMIT_EXCEEDED"
+  | "ROW_POSITION_EXCEEDED"
   | "ZIP_BOMB_LIMIT"
   | "MALFORMED_WORKBOOK";
 
@@ -101,14 +103,12 @@ export interface StreamReadExcelResult {
   readonly rows: readonly ParsedExcelRow[];
 }
 
-/**
- * Strips trailing `*` or `（必填）` annotations from template headers so edited templates still match cleanly.
- */
 export function normalizeExcelHeader(raw: string): string {
   return raw
     .normalize("NFKC")
-    .trim()
-    .replace(/(?:\s*\((?:必填|必須|required)\)|\s*\*)+\s*$/iu, "")
+    .replace(/^[\s*]+|[\s*]+$/gu, "")
+    .replace(/\((?:必填|必須|required)\)$/iu, "")
+    .replace(/[\s*]+$/gu, "")
     .trim();
 }
 
@@ -120,10 +120,10 @@ export function extractExcelCellText(value: unknown): string {
     return "";
   }
   if (typeof value === "string") {
-    return value.trim();
+    return value;
   }
   if (typeof value === "number" || typeof value === "boolean") {
-    return String(value).trim();
+    return String(value);
   }
   if (value instanceof Date) {
     return value.toISOString();
@@ -135,13 +135,10 @@ export function extractExcelCellText(value: unknown): string {
       richText?: Array<{ text?: unknown }>;
     };
     if (Array.isArray(obj.richText)) {
-      return obj.richText
-        .map((part) => (typeof part.text === "string" ? part.text : ""))
-        .join("")
-        .trim();
+      return obj.richText.map((part) => (typeof part.text === "string" ? part.text : "")).join("");
     }
     if (typeof obj.text === "string") {
-      return obj.text.trim();
+      return obj.text;
     }
     if (obj.result !== undefined && obj.result !== null) {
       return extractExcelCellText(obj.result);
@@ -332,7 +329,28 @@ export async function readExcelRowsStream(
   let totalChars = 0;
   let foundWorksheet = false;
 
+  const requireHeaders = (headerSet: ReadonlySet<string>) => {
+    const missing = options.requiredHeaders
+      .filter((req) => !headerSet.has(req))
+      .map((req) => options.headerLabels?.get(req) ?? req);
+    if (missing.length > 0) {
+      throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersMissing", {
+        columns: missing.join(options.locale === "en-US" ? ", " : "、"),
+      });
+    }
+  };
+
+  const checkRowPosition = (rowNumber: number) => {
+    const lastRow = MAX_IMPORT_ROW_POSITIONS + 1;
+    if (rowNumber > lastRow) {
+      throw new ExcelImportError("ROW_POSITION_EXCEEDED", "errors.excelRowPositionExceeded", {
+        lastRow,
+      });
+    }
+  };
+
   const processRowValues = (rowNumber: number, rawValues: unknown): void => {
+    checkRowPosition(rowNumber);
     const cellsList: string[] = [];
     if (Array.isArray(rawValues)) {
       for (let col = 1; col < rawValues.length; col += 1) {
@@ -347,14 +365,16 @@ export async function readExcelRowsStream(
         if (totalChars > maxTotalChars) {
           throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelTextLimit");
         }
-        cellsList.push(text);
+        cellsList.push(text.trim());
       }
     }
 
     if (rowNumber === 1) {
       headers = cellsList.map((cell) => {
         const header = normalizeExcelHeader(cell);
-        return options.headerAliases?.get(header.toLowerCase()) ?? header;
+        return options.headerAliases
+          ? (options.headerAliases.get(header.toLowerCase()) ?? "")
+          : header;
       });
       const headerSet = new Set<string>();
       for (const header of headers) {
@@ -366,27 +386,13 @@ export async function readExcelRowsStream(
         }
         headerSet.add(header);
       }
-      const missing = options.requiredHeaders
-        .filter((req) => !headerSet.has(req))
-        .map((req) => options.headerLabels?.get(req) ?? req);
-      if (missing.length > 0) {
-        throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersMissing", {
-          columns: missing.join(options.locale === "en-US" ? ", " : "、"),
-        });
-      }
+      requireHeaders(headerSet);
       return;
     }
 
     if (headers.length === 0) {
+      requireHeaders(new Set());
       throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersRequired");
-    }
-
-    if (cellsList.every((val) => val.length === 0)) {
-      return;
-    }
-
-    if (rows.length >= maxRows) {
-      throw new ExcelImportError("ROW_LIMIT_EXCEEDED", "errors.excelRowsExceeded", { maxRows });
     }
 
     const record: Record<string, string> = {};
@@ -396,6 +402,11 @@ export async function readExcelRowsStream(
       record[headerName] = cellsList[idx] ?? "";
     }
 
+    // Helper columns still count against text limits, but never turn an empty business row into data.
+    if (!Object.values(record).some(Boolean)) return;
+    if (rows.length >= maxRows) {
+      throw new ExcelImportError("ROW_LIMIT_EXCEEDED", "errors.excelRowsExceeded", { maxRows });
+    }
     rows.push({ rowNumber, cells: record });
   };
 
@@ -459,6 +470,8 @@ export async function readExcelRowsStream(
     const firstSheet = workbook.worksheets[0];
     if (firstSheet) {
       foundWorksheet = true;
+      // eachRow skips styled rows without values. lastRow is the last actual row loaded from XML.
+      if (firstSheet.lastRow) checkRowPosition(firstSheet.lastRow.number);
       firstSheet.eachRow({ includeEmpty: false }, (row) => {
         processRowValues(row.number, row.values);
       });
@@ -466,6 +479,7 @@ export async function readExcelRowsStream(
   }
 
   if (!foundWorksheet || headers.length === 0) {
+    requireHeaders(new Set());
     throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoHeaders");
   }
 

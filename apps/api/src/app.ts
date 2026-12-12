@@ -1,14 +1,14 @@
 import { httpInstrumentationMiddleware } from "@hono/otel";
 import { Scalar } from "@scalar/hono-api-reference";
 import { createDb, type Database, type DbPool, type FieldCryptoKeyRing } from "@workspace/db";
-import { ERROR_CODES } from "@workspace/shared";
+import { ERROR_CODES, MAX_IMPORT_BODY_SIZE_BYTES } from "@workspace/shared";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
 import type { Logger } from "pino";
 
-import { mountOpenApiRoutes } from "./app-routes";
+import { importRoutes, mountOpenApiRoutes } from "./app-routes";
 import { resolveFieldCryptoKeyRing } from "./env";
 import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
@@ -128,16 +128,22 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ),
   );
 
-  // Guard standard JSON API endpoints against oversized payloads (streaming Excel import has its own limit).
-  app.use(
-    "/api/*",
-    except(
-      "/api/users/import",
-      bodyLimit({
-        maxSize: 2 * 1024 * 1024,
-        onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
+  const importPaths = new Set(importRoutes.map(({ path }) => path));
+  const limitImport = bodyLimit({
+    maxSize: MAX_IMPORT_BODY_SIZE_BYTES,
+    onError: (c) =>
+      jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge", {
+        maxMb: MAX_IMPORT_BODY_SIZE_BYTES / 1024 / 1024,
       }),
-    ),
+  });
+  const limitStandard = bodyLimit({
+    maxSize: 2 * 1024 * 1024,
+    onError: (c) => jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.bodyTooLarge"),
+  });
+  app.use("/api/*", (c, next) =>
+    c.req.method === "POST" && importPaths.has(c.req.path)
+      ? limitImport(c, next)
+      : limitStandard(c, next),
   );
 
   app.use("/api/auth-config", runtime.publicRateLimit);

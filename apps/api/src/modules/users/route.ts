@@ -1,16 +1,9 @@
 import { Readable } from "node:stream";
 
 import { createRoute } from "@hono/zod-openapi";
-import {
-  DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
-  ERROR_CODES,
-  EXPORT_BIZ_TYPES,
-  PERMISSIONS,
-} from "@workspace/shared";
-import { bodyLimit } from "hono/body-limit";
+import { EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 
-import { DomainError, jsonHttpError } from "../../lib/errors";
-import { createApiTranslator, getRequestPreferences } from "../../lib/i18n";
+import { getRequestPreferences } from "../../lib/i18n";
 import {
   errorResponses,
   appendSetCookies,
@@ -23,11 +16,11 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { XLSX_MIME_TYPE } from "../excel";
+import { createImportRoutes } from "../imports/route";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
 import { buildAttachmentContentDisposition } from "../storage";
-import { fileDownloadUrlResponseSchema } from "../storage/schema";
 import { createUserCreation } from "./creation";
-import { createUserImportService } from "./import";
+import { userImportDefinition } from "./import";
 import {
   batchUserStatusBodySchema,
   batchUserStatusResponseSchema,
@@ -38,7 +31,6 @@ import {
   updateUserBodySchema,
   updateUserStatusBodySchema,
   userIdParamSchema,
-  userImportErrorFileIdParamSchema,
   userItemSchema,
   userListQuerySchema,
   userListResponseSchema,
@@ -178,24 +170,10 @@ const deleteUserRoute = createRoute({
   },
 });
 
-const getImportErrorReportDownloadUrlRoute = createRoute({
-  method: "get",
-  path: "/api/users/import/error-reports/{fileId}/download-url",
-  tags: ["Users"],
-  summary: "Issue a short-lived controlled presigned GET URL for an owned User import error report",
-  request: { params: userImportErrorFileIdParamSchema },
-  responses: {
-    200: jsonResponse(
-      "Controlled download URL for the import error report",
-      fileDownloadUrlResponseSchema,
-    ),
-    ...errorResponses(400, 401, 403, 404, 409),
-  },
-});
+export const userImportRoutes = createImportRoutes(userImportDefinition);
 
 export const usersRouteContracts = [
   listUsersRoute,
-  getImportErrorReportDownloadUrlRoute,
   getUserRoute,
   getUserPhoneRoute,
   createUserRoute,
@@ -218,13 +196,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
     runtime.settings,
     createUsers,
   );
-  const importService = createUserImportService({
-    db: runtime.db,
-    createUsers,
-    fileStorage: runtime.fileStorage,
-    settings: runtime.settings,
-  });
-
   router.openapi(
     {
       ...listUsersRoute,
@@ -268,115 +239,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
       "X-Export-Total-Rows": String(result.totalRows),
     });
   });
-
-  // Binary Excel import template download (native Hono route, registered before `/api/users/{id}`).
-  router.use(
-    "/api/users/import/template",
-    ...runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_IMPORT,
-      rateTier: "general",
-    }),
-  );
-  router.get("/api/users/import/template", async (c) => {
-    const actor = requireAuthzContext(c);
-    const { buffer, fileName } = await importService.generateTemplate(
-      actor,
-      getRequestPreferences(c).locale,
-    );
-    return c.newResponse(new Uint8Array(buffer), 200, {
-      "Content-Type": XLSX_MIME_TYPE,
-      "Content-Disposition": buildAttachmentContentDisposition(fileName),
-      "Cache-Control": "no-store",
-    });
-  });
-
-  // Streaming multipart `.xlsx` User import (native Hono route, registered before `/api/users/{id}`).
-  router.use(
-    "/api/users/import",
-    ...runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_IMPORT,
-      rateTier: "mutation",
-      audit: "system:user:import",
-    }),
-    bodyLimit({
-      maxSize: DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES + 1024 * 1024,
-      onError: (c) =>
-        jsonHttpError(c, 413, ERROR_CODES.VALIDATION_ERROR, "errors.importBodyTooLarge"),
-    }),
-  );
-  router.post("/api/users/import", async (c) => {
-    const actor = requireAuthzContext(c);
-    let formData: FormData;
-    try {
-      formData = await c.req.formData();
-    } catch {
-      throw DomainError.badRequest("errors.importMultipartRequired");
-    }
-
-    const uploaded = formData.get("file");
-    if (!uploaded || typeof uploaded === "string") {
-      throw DomainError.badRequest("errors.importFileRequired");
-    }
-
-    const arrayBuffer = await uploaded.arrayBuffer();
-    const preferences = getRequestPreferences(c);
-    const result = await importService.importUsersFromXlsx(
-      {
-        fileName: uploaded.name || "import.xlsx",
-        mimeType: uploaded.type || "",
-        buffer: Buffer.from(arrayBuffer),
-      },
-      actor,
-      preferences,
-    );
-
-    if (!result.ok) {
-      const translate = createApiTranslator(preferences.locale);
-      return c.json(
-        {
-          code: "IMPORT_VALIDATION_FAILED",
-          message: translate("excel.importValidationSummary", {
-            totalRows: result.totalRows,
-            failedRowCount: result.failedRowCount,
-          }),
-          totalRows: result.totalRows,
-          failedRowCount: result.failedRowCount,
-          importedCount: 0,
-          errorCount: result.errorCount,
-          errors: result.errors,
-          errorsTruncated: result.errorsTruncated,
-          errorReportFileId: result.errorReportFileId,
-          errorReportFileName: result.errorReportFileName,
-        },
-        422,
-      );
-    }
-
-    return c.json(
-      {
-        totalRows: result.totalRows,
-        importedCount: result.importedCount,
-      },
-      200,
-    );
-  });
-
-  router.openapi(
-    {
-      ...getImportErrorReportDownloadUrlRoute,
-      middleware: runtime.protect({
-        permission: PERMISSIONS.SYSTEM_USER_IMPORT,
-        rateTier: "general",
-        audit: "system:user:import-error-download",
-      }),
-    },
-    async (c) => {
-      const actor = requireAuthzContext(c);
-      const { fileId } = c.req.valid("param");
-      const result = await importService.createErrorReportDownloadUrl(fileId, actor);
-      return c.json(result, 200);
-    },
-  );
 
   router.openapi(
     { ...getUserRoute, middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }) },

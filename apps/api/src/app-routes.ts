@@ -44,7 +44,7 @@ import {
 import { createSessionsRoute, sessionsRouteContracts } from "./modules/sessions/route";
 import { createSettingsRoute, settingsRouteContracts } from "./modules/settings/route";
 import { createStorageRoute, storageRouteContracts } from "./modules/storage/route";
-import { createUsersRoute, usersRouteContracts } from "./modules/users/route";
+import { createUsersRoute, usersRouteContracts, userImportRoutes } from "./modules/users/route";
 
 interface MountOptions {
   healthDeps: HealthRouteDeps;
@@ -59,7 +59,10 @@ interface RouteGroup {
   bind: (runtime: ApiRuntime, options: MountOptions) => ReturnType<typeof createOpenAPIApp>;
 }
 
+export const importRoutes = [userImportRoutes];
+
 const routeGroups = [
+  ...importRoutes,
   { contracts: healthRouteContracts, bind: (_, options) => createHealthRoute(options.healthDeps) },
   {
     contracts: authConfigRouteContracts,

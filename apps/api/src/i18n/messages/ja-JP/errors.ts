@@ -9,7 +9,8 @@ export default {
   passwordRecoveryUnavailable:
     "パスワードの再設定は一時的に利用できません。しばらくしてから再試行してください。",
   exportJobIdInvalid: "エクスポートジョブの ID が無効です。",
-  importBodyTooLarge: "Excel ファイルがアップロードのサイズ上限を超えています。",
+  importBodyTooLarge:
+    "アップロード全体の上限は {maxMb} MiB です。ファイルを小さくして再試行してください。",
   cacheOpaqueHandleRequired:
     "このキャッシュキーにアクセスするにはシステムが発行したハンドルが必要です。",
   badRequest: "リクエストが無効です。",
@@ -184,6 +185,7 @@ export default {
     "インポート中にユーザー名またはメールアドレスが登録されました。ユーザーは追加されていません。再試行してください。",
   importDepartmentRequired: "ユーザーをインポートするには部門への所属が必要です。",
   importMultipartRequired: ".xlsx ファイルは multipart/form-data 形式でアップロードしてください。",
+  importPolicyUnsupported: "このインポートでは選択した重複時の処理方法は使えません。",
   importFileRequired: "インポートする .xlsx ファイルを選択してください（フィールド名: file）。",
   importReportNotFound: "インポートのエラーレポートが見つかりません。",
   excelArchiveIncomplete: "Excel ファイルの構造が不完全です。",
@@ -191,6 +193,8 @@ export default {
   excelUnzipFailed: "Excel ファイルを開けませんでした。ファイルが破損している可能性があります。",
   excelNoHeaders: "Excel ブックに有効な見出しが見つかりません。",
   excelNoData: "Excel ファイルにインポート対象のデータ行がありません。",
+  excelRowPositionExceeded:
+    "書式のみの空行も含め、{lastRow} 行目より後の行をすべて削除してください。",
   excelRowsExceeded: "ファイルは上限の {maxRows} 行を超えています。分割して再試行してください。",
   excelArchiveEntriesExceeded: "ブック内のファイル数が上限の {maxEntries} 件を超えています。",
   excelHeadersRequired: "インポートファイルの 1 行目に列の見出しを入力してください。",

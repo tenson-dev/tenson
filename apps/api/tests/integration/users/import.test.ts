@@ -1,12 +1,15 @@
 import { schema } from "@workspace/db";
 import { DATA_SCOPES, DICT_CODES, PERMISSIONS } from "@workspace/shared";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { unzipSync, zipSync } from "fflate";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { DatabaseTransaction } from "../../../src/modules/authz/service";
 import { extractExcelCellText, XLSX_MIME_TYPE } from "../../../src/modules/excel";
-import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
+import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
 
 async function createXlsxBuffer(
@@ -70,6 +73,29 @@ function buildMultipartUpload(fileName: string, buffer: Buffer): FormData {
   return formData;
 }
 
+async function commitDuringImport(
+  harness: ApiTestHarness,
+  change: (tx: DatabaseTransaction) => Promise<void>,
+  submit: () => Promise<Response>,
+) {
+  const { pending } = await harness.db.transaction(async (tx) => {
+    // The importer initially reads the old committed state. Release the concurrent writer only after
+    // PostgreSQL confirms that the import is waiting for its row lock or unique constraint.
+    await change(tx);
+    const writer = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+    const pending = submit();
+    await waitForCondition(async () => {
+      const blocked = await harness.pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))",
+        [writer.rows[0]!.pid],
+      );
+      return blocked.rows.length > 0;
+    }, 10_000);
+    return { pending };
+  });
+  return pending;
+}
+
 const IMPORT_HEADERS = [
   "用户名",
   "姓名",
@@ -96,6 +122,92 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
   afterAll(async () => {
     await harness?.dispose();
     await rustfs?.stop();
+  });
+
+  it("accepts exactly one multipart workbook, rejecting unsupported conflict policies and repeated file fields", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const workbook = await createXlsxBuffer(IMPORT_HEADERS, []);
+    const upload = () => buildMultipartUpload("input.xlsx", workbook);
+    const duplicate = upload();
+    duplicate.append("file", new File(["extra"], "extra.xlsx"));
+    for (const body of [
+      duplicate,
+      ...["skip", "update", "unexpected"].map((policy) => {
+        const form = upload();
+        form.append("conflictPolicy", policy);
+        return form;
+      }),
+    ]) {
+      const response = await admin.request("/api/users/import", { method: "POST", body });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_ERROR",
+        messageKey: expect.stringMatching(/^errors\.import/),
+      });
+    }
+  });
+
+  it("limits only registered import POSTs to 11 MiB, then the enclosed file to 10 MiB", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const mib = 1024 * 1024;
+    const entries = unzipSync(
+      await createXlsxBuffer(IMPORT_HEADERS, [
+        [
+          "body_limit",
+          "Limit",
+          "body_limit@example.com",
+          "",
+          "Valid123!",
+          String(harness.seeded!.rootDepartment.id),
+        ],
+      ]),
+    );
+    const makeZip = (size: number) =>
+      zipSync({ ...entries, "padding.bin": new Uint8Array(size) }, { level: 0 });
+    const file = makeZip(10 * mib - makeZip(0).length);
+    expect(file.byteLength).toBe(10 * mib);
+    const boundary = "import-limits";
+    const send = (fileSize: number, bodySize: number) => {
+      const header = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="limits.xlsx"\r\nContent-Type: ${XLSX_MIME_TYPE}\r\n\r\n`,
+      );
+      const footer = Buffer.from(`\r\n--${boundary}--\r\n`);
+      const body = Buffer.concat([header, Buffer.concat([file], fileSize), footer], bodySize);
+      return admin.request("/api/users/import", {
+        method: "POST",
+        headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+        body: new Uint8Array(body),
+      });
+    };
+    for (const [bytes, messageKey] of [
+      [11 * mib + 1, "errors.importBodyTooLarge"],
+      [11 * mib, "validation.xlsxSizeLimit"],
+    ] as const) {
+      const response = await send(10 * mib + 1, bytes);
+      expect(response.status, await response.clone().text()).toBe(413);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", messageKey });
+    }
+    const valid = await send(10 * mib, 11 * mib);
+    expect(valid.status, await valid.clone().text()).toBe(200);
+    expect(await valid.json()).toEqual({
+      totalRows: 1,
+      importedCount: 1,
+      createdCount: 1,
+      updatedCount: 0,
+      skippedCount: 0,
+    });
+    for (const [method, path] of [
+      ["PATCH", "/api/users/import"],
+      ["POST", "/api/other/import"],
+      ["POST", "/api/users/import/extra"],
+    ] as const) {
+      const rejected = await admin.request(path, { method, body: new Uint8Array(2 * mib + 1) });
+      expect(rejected.status).toBe(413);
+      expect(await rejected.json()).toMatchObject({
+        code: "VALIDATION_ERROR",
+        messageKey: "errors.bodyTooLarge",
+      });
+    }
   });
 
   it("enforces Permission, serves two-sheet template, rejects invalid/escalated rows atomically with private error report, and imports valid Users with encrypted phone and login credentials", async () => {
@@ -225,6 +337,10 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(tplParsed.secondSheetText).toContain(deptA.name);
     expect(tplParsed.secondSheetText).toContain(child.name);
     expect(tplParsed.secondSheetText).not.toContain(deptB.name);
+    expect(tplParsed.secondSheetText).toContain("dept_member");
+    expect(tplParsed.secondSheetText).not.toContain("privileged_role");
+    expect(tplParsed.secondSheetText).not.toContain("super_admin");
+    expect(tplParsed.secondSheetText).toContain("仅新增");
 
     // 3. Submit workbook with 1 valid row + 6 distinct failure cases -> 422 atomic zero-write + error report
     const badWorkbook = await createXlsxBuffer(IMPORT_HEADERS, [
@@ -309,6 +425,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
 
     // Check exact row numbers & reasons reported
     expect(badBody.errors.some((e) => e.rowNumber === 3 && e.field === "phone")).toBe(true);
+    expect(badBody.errors.some((e) => e.rowNumber === 3 && e.field === "username")).toBe(true);
     expect(badBody.errors.some((e) => e.rowNumber === 4 && e.field === "dept")).toBe(true);
     expect(badBody.errors.some((e) => e.rowNumber === 4 && e.field === "status")).toBe(true);
     expect(badBody.errors.some((e) => e.rowNumber === 5 && e.field === "roleCodes")).toBe(true);
@@ -346,6 +463,49 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(reportSerialized).toContain("******");
     expect(reportSerialized).toContain("超出您的数据范围");
 
+    const originalBindings = await harness.db.$count(schema.sysUserRoles);
+    for (const [column, value, field] of [
+      [0, " BATCH_0 ", "username"],
+      [2, " BATCH_0@EXAMPLE.COM ", "email"],
+      [4, "short", "password"],
+      [5, deptB.name, "dept"],
+      [6, "privileged_role", "roleCodes"],
+    ] as const) {
+      const rows = Array.from({ length: 100 }, (_, index) => [
+        "batch_" + index,
+        "Batch",
+        "batch_" + index + "@example.com",
+        "",
+        "Password123!",
+        deptA.name,
+        "dept_member",
+        "",
+      ]);
+      rows[99]![column] = value;
+      const response = await importerSession.request("/api/users/import", {
+        method: "POST",
+        body: buildMultipartUpload("batch.xlsx", await createXlsxBuffer(IMPORT_HEADERS, rows)),
+      });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: "IMPORT_VALIDATION_FAILED",
+        totalRows: 100,
+        failedRowCount: 1,
+        importedCount: 0,
+        errors: [{ rowNumber: 101, field }],
+      });
+      expect(
+        await harness.db.$count(
+          schema.sysUsers,
+          inArray(
+            schema.sysUsers.username,
+            rows.map((row) => row[0]!),
+          ),
+        ),
+      ).toBe(0);
+      expect(await harness.db.$count(schema.sysUserRoles)).toBe(originalBindings);
+    }
+
     // 4. Submit completely valid `.xlsx` with 2 Users (by Dept name & by Dept ID, active & disabled via Chinese labels)
     const goodWorkbook = await createXlsxBuffer(IMPORT_HEADERS, [
       [
@@ -376,7 +536,13 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     });
     expect(goodRes.status).toBe(200);
     const goodBody = (await goodRes.json()) as { totalRows: number; importedCount: number };
-    expect(goodBody).toEqual({ totalRows: 2, importedCount: 2 });
+    expect(goodBody).toEqual({
+      totalRows: 2,
+      importedCount: 2,
+      createdCount: 2,
+      updatedCount: 0,
+      skippedCount: 0,
+    });
 
     // Verify encrypted phone & blind index in DB + reveal endpoint returns exact plaintext
     const [aliceDb] = await harness.db
@@ -406,6 +572,17 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(bobDb?.deptId).toBe(deptA.id);
 
     expect(aliceDb?.passwordHash).toMatch(/^\$argon2id\$/u);
+    const snapshot = await harness.authzService.getSnapshot(aliceDb!.id);
+    expect(snapshot.permissions).toContain(PERMISSIONS.SYSTEM_USER_LIST);
+    expect(
+      await harness.db.$count(
+        schema.sysUserRoles,
+        and(
+          eq(schema.sysUserRoles.userId, aliceDb!.id),
+          eq(schema.sysUserRoles.roleId, memberRole.id),
+        ),
+      ),
+    ).toBe(1);
     const aliceSession = await harness.signIn("imp_ok_alice", "AlicePass123!");
     const meRes = await aliceSession.request("/api/me");
     expect(meRes.status).toBe(200);
@@ -651,26 +828,21 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         "active",
       ]),
     );
-    const withTransaction = harness.authzService.withTransaction.bind(harness.authzService);
-    const beforeCommit = vi
-      .spyOn(harness.authzService, "withTransaction")
-      .mockImplementationOnce(async (write, options) => {
-        await harness.db
+    const imported = await commitDuringImport(
+      harness,
+      async (tx) => {
+        await tx
           .update(schema.sysDepartments)
           .set({ status: "disabled" })
           .where(eq(schema.sysDepartments.id, dept.id));
-        return withTransaction(write, options);
-      });
-    try {
-      const imported = await admin.request("/api/users/import", {
-        method: "POST",
-        body: buildMultipartUpload("commit-validation.xlsx", workbook),
-      });
-      expect(beforeCommit).toHaveBeenCalledOnce();
-      expect(imported.status).toBe(400);
-    } finally {
-      beforeCommit.mockRestore();
-    }
+      },
+      () =>
+        admin.request("/api/users/import", {
+          method: "POST",
+          body: buildMultipartUpload("commit-validation.xlsx", workbook),
+        }),
+    );
+    expect(imported.status).toBe(400);
     const single = await admin.json("/api/users", "POST", {
       username: users[1],
       name: users[1],
@@ -687,6 +859,133 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         .where(inArray(schema.sysUsers.username, users)),
     ).toHaveLength(0);
   });
+
+  it("rolls back every User when a competing transaction commits a unique username after preflight", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const deptId = harness.seeded!.rootDepartment.id;
+    const usernames = ["before_conflict", "concurrent_identity"];
+    const workbook = await createXlsxBuffer(
+      IMPORT_HEADERS,
+      usernames.map((name) => [
+        name,
+        name,
+        name + "@example.com",
+        "",
+        "Password123!",
+        String(deptId),
+      ]),
+    );
+    const concurrent = await prepareUserInsert({
+      id: "concurrent-winner",
+      username: "concurrent_identity",
+      name: "Concurrent",
+      email: "winner@example.com",
+      password: "Other123!",
+      deptId,
+    });
+    const response = await commitDuringImport(
+      harness,
+      async (tx) => {
+        await tx.insert(schema.sysUsers).values(concurrent);
+      },
+      () =>
+        admin.request("/api/users/import", {
+          method: "POST",
+          body: buildMultipartUpload("conflict.xlsx", workbook),
+        }),
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "CONFLICT",
+      messageKey: "errors.importConflict",
+    });
+    expect(
+      await harness.db
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
+        .where(inArray(schema.sysUsers.username, usernames)),
+    ).toEqual([{ id: "concurrent-winner" }]);
+  });
+
+  it("accepts only the declared headers and counts sparse mixed-locale data by original row", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const headers = [
+      " ＊ ＥＭＡＩＬ ",
+      "氏名（必須）",
+      "password*",
+      "用户名",
+      "所属部门（必填）",
+      "other",
+      "创建时间",
+      "",
+    ];
+    const helper = ["", "   ", "", "", "", "notes", "tomorrow", "hidden"];
+    const invalid = [
+      "test-header@example.com",
+      "Invalid",
+      "short",
+      "test_header",
+      String(harness.seeded!.rootDepartment.id),
+    ];
+    for (const [head, rows, key] of [
+      [[...headers, "Username"], [invalid], "errors.excelHeadersDuplicate"],
+      [headers.slice(1), [invalid], "errors.excelHeadersMissing"],
+      [headers, [helper], "errors.excelNoData"],
+      [[], [invalid], "errors.excelHeadersMissing"],
+    ] as const) {
+      const body = buildMultipartUpload("headers.xlsx", await createXlsxBuffer(head, rows));
+      const response = await admin.request("/api/users/import", { method: "POST", body });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", messageKey: key });
+    }
+    const body = buildMultipartUpload(
+      "rows.xlsx",
+      await createXlsxBuffer(headers, [helper, [], invalid]),
+    );
+    body.append("conflictPolicy", "error");
+    const response = await admin.request("/api/users/import", { method: "POST", body });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      totalRows: 1,
+      failedRowCount: 1,
+      errors: [{ rowNumber: 4, field: "password" }],
+    });
+  });
+
+  it("validates 5000 data rows and rejects the next row before writing any User", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const dept = String(harness.seeded!.rootDepartment.id);
+    const rows = Array.from({ length: 5000 }, (_, index) => [
+      "row_" + index,
+      "Test",
+      "row_" + index + "@example.com",
+      "",
+      index === 4999 ? "short" : "Password123!",
+      dept,
+    ]);
+    const send = async () =>
+      admin.request("/api/users/import", {
+        method: "POST",
+        body: buildMultipartUpload(
+          "rows.xlsx",
+          await createXlsxBuffer(IMPORT_HEADERS, [[], ...rows]),
+        ),
+      });
+    const atLimit = await send();
+    expect(atLimit.status).toBe(422);
+    expect(await atLimit.json()).toMatchObject({
+      totalRows: 5000,
+      failedRowCount: 1,
+      errors: [{ rowNumber: 5002, field: "password" }],
+    });
+    rows.push(["another"]);
+    const oversized = await send();
+    expect(oversized.status).toBe(400);
+    expect(await oversized.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      messageKey: "errors.excelRowsExceeded",
+    });
+  }, 30_000);
 
   it("uses the saved password minimum in template guidance, examples, and Excel import", async () => {
     const admin = await harness.signIn("admin", "Admin123!");

@@ -178,6 +178,8 @@ The notification uses `GET /api/exports/{id}/download`, which redirects with HTT
 3. Bulk checks reuse Dictionary, Department, Role and duplicate lookups. A bad row rejects the batch. Only the initiator can retrieve the redacted report at `GET /api/users/import/error-reports/{fileId}/download-url`.
 4. Prepare Argon2id digests and encrypted phones first. The User creation service rechecks Departments and Roles inside the transaction, then writes `sys_users`, `sys_user_roles` and an Audit Log.
 
+User imports only create records. Submit one `file` directly to `POST /api/users/import`. Omit `conflictPolicy` or set it to `error`. The file limit is 10 MiB and the request limit is 11 MiB. Row 1 accepts field identifiers and Chinese, English or Japanese headers in any order. Helper columns count toward character limits only. Enter up to 5,000 data rows and remove all rows after row 10,001, including formatted blank rows. Duplicate usernames or email addresses reject the batch. The dialog shows separate counts for created, updated and skipped records.
+
 ## Retention
 
 `cleanup-expired-exports` runs daily at 03:00 UTC. Explicit `retentionDays` takes priority over `sys.export.retentionDays`, which defaults to seven days. Export retention does not change attachment deadlines. The job removes expired exports, import reports, pending uploads and temporary attachments, including files that lost their final link. It rechecks expiration and all references under lock before deletion. Existing permanent attachments remain intact.

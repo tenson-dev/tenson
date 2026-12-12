@@ -107,7 +107,7 @@ export default {
   xlsxExtension: "仅支持上传 .xlsx 格式的 Excel 文件",
   xlsxMime: "不支持的文件类型（{mime}），请上传 .xlsx 文件",
   xlsxEmpty: "上传的 Excel 文件为空",
-  xlsxSizeLimit: "上传文件大小不能超过 {maxMb} MB",
+  xlsxSizeLimit: "上传文件大小不能超过 {maxMb} MiB",
   xlsxSelect: "请先选择要导入的 .xlsx 文件",
   richMarksArray: "富文本标记 marks 必须是数组",
   richMarkInvalid: "富文本标记格式无效",
