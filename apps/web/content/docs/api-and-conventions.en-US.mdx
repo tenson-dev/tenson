@@ -65,6 +65,18 @@ Use the repository's `GLOSSARY.md` for code, database tables, API contracts and 
 | Login Log              | Sign-in history / Access log       |
 | Tenant                 | Workspace / Company                |
 
+### Files and attachments
+
+| Term                 | Meaning                                                                                                                      | Avoid                        |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| File                 | An original held in private storage with its own identity, source and retention terms. Two files can share a name.           | Attachment / Download link   |
+| Standalone File      | A file uploaded through file management for reuse across records. Once confirmed, it survives removal of its last reference. | Unlinked file / Public file  |
+| Business Attachment  | A file uploaded directly from a business form. Its retention depends on the temporary upload period and its references.      | Linked file / Selected file  |
+| Attachment Field     | A named part of a record that defines file count, format and size limits and whether standalone files are allowed.           | Upload control / File picker |
+| Attachment Reference | An ordered link from a field on one record to a file. The User who created the link can differ from the uploader.            | File copy / Upload           |
+
+In the [attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example), two records use `A.pdf` as their main document. Saving both creates two Attachment References to one Standalone File. Its source stays **Standalone upload** and its link status becomes **Linked**.
+
 ### Excel imports and exports
 
 | Term                   | Meaning                                                                                                                                                         | Avoid                             |

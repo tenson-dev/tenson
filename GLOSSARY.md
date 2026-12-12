@@ -86,6 +86,28 @@ _Avoid_: Cron, task, worker
 An execution record of a single **Scheduled Job** run capturing trigger source, outcome status, duration, redacted summary, and optional error stack until automated retention purge.
 _Avoid_: Task log, execution history, run log
 
+### Files & Attachments
+
+**File**:
+The original content held in private storage, with its own identity, source and retention terms. Two **Files** can share a name.
+_Avoid_: Attachment, download link
+
+**Standalone File**:
+A **File** uploaded through file management for reuse across records. Once confirmed, it stays in storage even after its last **Attachment Reference** is removed.
+_Avoid_: Unlinked file, public file
+
+**Business Attachment**:
+A **File** uploaded directly from a business form. Its retention depends on the temporary upload period and its **Attachment References**.
+_Avoid_: Linked file, selected file
+
+**Attachment Field**:
+A named part of a business record that defines the number, formats and sizes of **Files** it accepts and whether it allows **Standalone Files**.
+_Avoid_: Upload control, file picker
+
+**Attachment Reference**:
+An ordered link from one record's **Attachment Field** to a **File**. The **User** who created the link can differ from the original uploader.
+_Avoid_: File copy, upload
+
 ### Excel Import & Export
 
 **Import Definition**:

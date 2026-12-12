@@ -15,7 +15,7 @@ status: new
 
 - `cleanup-expired-auth-records` は UTC 02:00 に期限切れのセッションと再設定情報を削除します。有効な代理ログインが参照する元のセッションは残します。`batchSize`（1000）、`maxDeletePerTable`、`dryRun` に対応し、タイムアウト時も進捗を記録します。
 - `system.health-check` は PostgreSQL と Redis の接続を確認します。
-- `cleanup-expired-exports` は期限切れの出力、インポートレポート、未確定のアップロード、[期限が切れて参照のない添付ファイル](/ja-JP/docs/storage-and-excel-io)を削除します。`retentionDays` は `sys.export.retentionDays` より優先されますが、添付ファイルの期限には影響しません。`dryRun: true` で事前確認できます。
+- `cleanup-expired-exports` は期限切れの出力ファイル、インポートエラーレポート、確認期限を過ぎたアップロードを削除します。[登録元ごとの保存条件](/ja-JP/docs/storage-and-excel-io#ファイルの登録元と保存期間)に従い、期限切れの業務添付ファイルと削除要求を受理した単独ファイルも対象にします。削除前にすべての関連付けを再確認します。`retentionDays` は `sys.export.retentionDays` より優先されますが、添付ファイルの期限には影響しません。`dryRun: true` で事前確認できます。
 - `cleanup-expired-logs` は UTC 04:00 に[保存期間](/ja-JP/docs/audit-and-crypto#ログの保存期間)を過ぎた監査、ログイン、終了済みジョブのログを削除します。
 
 ## スケジュールの同期

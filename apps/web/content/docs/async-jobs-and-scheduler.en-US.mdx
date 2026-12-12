@@ -15,7 +15,7 @@ Register each `handlerKey` in `apps/api/src/modules/jobs/registry.ts` with a nam
 
 - `cleanup-expired-auth-records` runs at 02:00 UTC. It removes expired Sessions and reset records, preserving original Sessions referenced by active Impersonation. It supports `batchSize` (1,000), `maxDeletePerTable` and `dryRun`. Progress is logged even on timeout.
 - `system.health-check` verifies PostgreSQL and Redis connectivity.
-- `cleanup-expired-exports` removes expired exports, import reports, unconfirmed uploads and [expired attachments with no references](/en-US/docs/storage-and-excel-io). `retentionDays` overrides `sys.export.retentionDays` without changing attachment deadlines. Use `dryRun: true` to preview.
+- `cleanup-expired-exports` removes expired exports, import reports and uploads that missed their confirmation deadline. Under the [file retention rules](/en-US/docs/storage-and-excel-io#file-source-and-retention), it also removes expired business attachments and standalone files marked for deletion. It rechecks all references before deletion. `retentionDays` overrides `sys.export.retentionDays` without changing attachment deadlines. Use `dryRun: true` to preview.
 - `cleanup-expired-logs` runs at 04:00 UTC and applies [log retention](/en-US/docs/audit-and-crypto#log-retention) to Audit Logs, Login Logs and terminal Job Logs.
 
 ## Schedule reconciliation

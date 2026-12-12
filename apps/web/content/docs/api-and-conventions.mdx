@@ -65,6 +65,18 @@ API 根据请求的有效 **Locale** 输出 `Content-Language` 与已翻译的 `
 | **Login Log**              | 登录日志                 | Sign-in history / Access log       |
 | **Tenant**                 | 租户（多租户版预留）     | Workspace / Company                |
 
+### 文件与附件
+
+| 规范术语                 | 含义                                                                                     | 应避免的混用词               |
+| ------------------------ | ---------------------------------------------------------------------------------------- | ---------------------------- |
+| **File**                 | **文件原件**保存在私有存储中，有自己的标识、来源和留存规则。同名文件可以是不同原件。     | Attachment / Download link   |
+| **Standalone File**      | **独立文件**从文件管理上传，确认后可跨记录复用。解除最后一条引用后仍保留原件。           | Unlinked file / Public file  |
+| **Business Attachment**  | **业务附件**从业务表单直接上传，留存取决于暂存期限和业务引用。                           | Linked file / Selected file  |
+| **Attachment Field**     | **附件字段**是记录中接收文件的位置，规定数量、格式、大小和是否允许选择独立文件。         | Upload control / File picker |
+| **Attachment Reference** | **附件引用**表示某条记录的某个字段以何种顺序使用一份原件。建立引用的人可以与上传者不同。 | File copy / Upload           |
+
+在[业务附件示例](/docs/storage-and-excel-io#运行业务附件示例)中，两条记录的正文都选了 `A.pdf`。保存后共有一份独立文件、两条附件引用。文件来源仍是「独立上传」，关联状态变为「已关联」。
+
 ### Excel 导入与导出
 
 | 规范术语                   | 含义                                                                                                                 | 应避免的混用词                    |

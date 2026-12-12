@@ -80,7 +80,7 @@ flowchart LR
 | `packages/api-client` | —      | 基于 OpenAPI 3.1 静态生成的强类型 `openapi-fetch` + React Query SDK                     |
 | `packages/ui`         | —      | `apps/admin` 专用的 shadcn/ui 与 Tiptap 3 共享组件库                                    |
 | `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
-| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0014）                                                 |
+| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0017）                                                 |
 | `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
 
 ## 快速开始
@@ -259,3 +259,6 @@ pnpm prod:up
   - [ADR-0012](./docs/adr/0012-code-owned-system-settings-over-system-configs.md) · 代码声明的系统设置与配置覆盖
   - [ADR-0013](./docs/adr/0013-module-defined-excel-imports-and-exports.md) · 业务模块独立声明 Excel 导入和导出
   - [ADR-0014](./docs/adr/0014-module-authorization-for-excel-files.md) · 按来源模块授权下载导出文件和导入错误报告
+  - [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · 通用附件引用与业务事务
+  - [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · 按文件来源决定留存与回收
+  - [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · 文件和业务记录分别授权

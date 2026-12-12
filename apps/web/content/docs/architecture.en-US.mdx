@@ -52,3 +52,8 @@ Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use t
 | 0012 | Declare typed System Settings and defaults in code. Store only overrides in System Configs.                  |
 | 0013 | <span id="adr-0013">Define Excel imports and exports separately. Commit validated batches atomically.</span> |
 | 0014 | <span id="adr-0014">Only owners with current module permission can get export or error report links.</span>  |
+| 0015 | <span id="adr-0015">Commit the record and its ordered attachment references in one transaction.</span>       |
+| 0016 | <span id="adr-0016">After the last reference is removed, only business attachments expire.</span>            |
+| 0017 | <span id="adr-0017">Check file and record access separately. Hidden references block deletion.</span>        |
+
+[Run the attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example) with two Users. Have one upload a file and the other link it to two records. Compare what each User can see and which files remain after both records are deleted.

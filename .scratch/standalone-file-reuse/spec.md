@@ -2,7 +2,7 @@
 
 **Status:** resolved
 **Depends on:** file-attachments
-**Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009
+**Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009, ADR-0015, ADR-0016, ADR-0017
 
 ## Problem Statement
 

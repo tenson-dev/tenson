@@ -15,6 +15,10 @@ status: new
 2. 浏览器直接向私有桶发起 `PUT`。
 3. `POST /api/files/{id}/confirm` 核对对象和字节数，独立文件还要核对存储的 MIME。确认成功后状态为 `ready`，并记录 **Audit Log**。两种来源未确认的上传都从申请时起计 24 小时，逾期不能确认。重复确认不改变期限或恢复已删除文件。
 
+### 文件来源与留存
+
+同样显示「未关联」的两份文件，留存规则可能不同。按 [ADR-0016](/docs/architecture#adr-0016)，先看[文件来源](/docs/api-and-conventions#文件与附件)，再看引用和到期时间。`ready` 表示上传已确认，不能据此判断文件会保留多久。
+
 | 阶段                   | 独立上传 `standalone`        | 表单本地上传 `general_attachment`              |
 | ---------------------- | ---------------------------- | ---------------------------------------------- |
 | 确认成功，尚未保存记录 | 长期保留，可下载和复用       | 从申请时起暂存 24 小时，仅上传者可申请下载     |
@@ -60,6 +64,10 @@ pnpm dev
 5. 乙在第一条记录移除正文，再撤销并核对原件。再次移除后保存，第二条记录仍能下载 A。
 6. 乙删除两条记录。按下文执行回收，A、B 恢复「未关联」并可再次选择，C 的对象消失。
 7. 甲从 A 的行操作菜单确认删除。A 立即进入「待清理」，不再签发新链接或出现在选择器中。再次回收后 A 从列表和存储消失，B 仍可使用。
+
+### 文件与记录的可见范围
+
+第 4 步中，甲的 `SELF` 范围包括自己上传的 A，却不包括乙创建的两条记录。按 [ADR-0017](/docs/architecture#adr-0017)，详情只列出甲能读的记录，删除检查则包含全部引用。因此，甲看不到任何单号，仍不能删除 A。
 
 每次请求按当前 **Authorization Snapshot** 校验。独立上传的申请和确认需要 `system:file:list` 与 `system:file:upload`。表单本地上传只要求上传权限，申请人须有所属部门，确认人须为上传者或 **Super Admin**。
 
@@ -110,7 +118,7 @@ const fields = {
 | `GET /api/attachment-examples/HT-2026-0186`    | 先查可读记录，再将其主键传给 `readAttachments(db, entity, entityIds, actor)` 批量读取。按记录和字段分组，保留排序。每项包含 `id`、`originalName`、`mimeType`、`sizeBytes`。 |
 | `DELETE /api/attachment-examples/HT-2026-0186` | 无请求体。删除记录并解除全部关联。                                                                                                                                          |
 
-在同一个 `db.transaction` 中，服务端确定目标记录后调用 `await syncAttachments(tx, attachmentExample, String(record.id), fields, actor)`。用业务主键标识记录，单号只负责查找。
+按 [ADR-0015](/docs/architecture#adr-0015)，业务模块在同一个 `db.transaction` 中保存记录和附件引用。服务端确定目标记录并校验权限后，用记录主键调用 `await syncAttachments(tx, attachmentExample, String(record.id), fields, actor)`。单号只用于查找记录。上传确认和选择文件都不会单独写入引用。
 
 - 新建时用 `isDeptInDataScope` 校验所属部门，插入记录后取得主键。更新时用 `FOR UPDATE` 锁定范围内的目标，仅同步请求中出现的字段。删除时用带范围条件的 `DELETE … RETURNING` 取得主键，将全部字段置为 `[]`，以第六个参数 `"deleteRecord"` 调用 `syncAttachments`，解除包括隐藏文件在内的全部引用。
 - 保存时在事务内重新检查文件、字段与新增引用的授权。文件被删除或授权失效时整次提交回滚，提示重新选择。提交后通过 `recordAuditDiff` 记录变更前后的文件 ID。
