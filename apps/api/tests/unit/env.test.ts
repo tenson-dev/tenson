@@ -1,0 +1,326 @@
+import { describe, expect, it } from "vitest";
+
+import { parseApiEnv, parseSeedEnv, parseWorkerEnv } from "../../src/env";
+
+const BASE_API_ENV = {
+  NODE_ENV: "development",
+  DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
+  REDIS_URL: "redis://:pass@localhost:6379/0",
+  AUTH_SECRET: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
+  FIELD_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111",
+  S3_ENDPOINT: "http://localhost:9000",
+  S3_REGION: "us-east-1",
+  S3_BUCKET: "uploads",
+  S3_ACCESS_KEY: "ak",
+  S3_SECRET_KEY: "sk",
+};
+
+describe("Profile-scoped startup environment validation", () => {
+  it("parses API env with defaults, pre-resolved proxies/CAPTCHA/key ring, and degraded empty mail vars", () => {
+    const parsed = parseApiEnv({
+      ...BASE_API_ENV,
+      TRUSTED_PROXIES: "10.0.0.1, 172.16.0.0/12",
+      CAPTCHA_PROVIDER: "turnstile",
+      TURNSTILE_SECRET_KEY: "turnstile-secret",
+      TURNSTILE_SITE_KEY: "turnstile-site",
+      FIELD_ENCRYPTION_KEY_VERSION: "v2",
+      FIELD_ENCRYPTION_LEGACY_KEYS:
+        "v1:2222222222222222222222222222222222222222222222222222222222222222",
+      BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
+      MAIL_PROVIDER: "",
+      SMTP_PORT: "",
+      SMTP_SECURE: "",
+    });
+
+    expect(parsed.API_PORT).toBe(3001);
+    expect(parsed.NODE_ENV).toBe("development");
+    expect(parsed.S3_FORCE_PATH_STYLE).toBe(true);
+    expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    expect(parsed.trustedProxies).toEqual(["10.0.0.1", "172.16.0.0/12"]);
+    expect(parsed.captcha).toEqual({
+      server: { provider: "cloudflare-turnstile", secretKey: "turnstile-secret" },
+      publicConfig: { provider: "cloudflare-turnstile", siteKey: "turnstile-site" },
+    });
+    expect(parsed.fieldCryptoKeyRing.currentVersion).toBe("v2");
+    expect("v1" in parsed.fieldCryptoKeyRing.keys).toBe(true);
+    expect(parsed.MAIL_PROVIDER).toBe("none");
+    expect(parsed.SMTP_PORT).toBe(587);
+    expect(parsed.SMTP_SECURE).toBe(false);
+    expect(parsed.JOB_ALERT_EMAIL_TO).toBe("");
+    expect(parsed.LOG_LEVEL).toBe("info");
+    expect(parsed.OTEL_SERVICE_NAME).toBe("tanstack-admin-api");
+    expect(parsed.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(parsed.OTEL_EXPORTER_OTLP_HEADERS).toBe("");
+    expect(parsed.SLOW_SQL_THRESHOLD_MS).toBe(500);
+    expect(parsed.SYNC_EXPORT_MAX_ROWS).toBe(5000);
+    expect(parsed.SENTRY_DSN).toBeUndefined();
+    expect(parsed.SENTRY_ENVIRONMENT).toBeUndefined();
+    expect(parsed.SENTRY_RELEASE).toBeUndefined();
+    expect(parsed.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+  });
+
+  it("leaves Locale and Time Zone out of infrastructure environment profiles", () => {
+    const input = {
+      ...BASE_API_ENV,
+      APP_DEFAULT_LOCALE: "invalid",
+      APP_DEFAULT_TIMEZONE: "invalid",
+    };
+    for (const profile of [parseApiEnv(input), parseWorkerEnv(input)]) {
+      expect(profile).not.toHaveProperty("APP_DEFAULT_LOCALE");
+      expect(profile).not.toHaveProperty("APP_DEFAULT_TIMEZONE");
+    }
+  });
+
+  it("normalizes HTTP origins and removes duplicates across APP_URL and TRUSTED_ORIGINS", () => {
+    const env = parseApiEnv({
+      ...BASE_API_ENV,
+      APP_URL: "https://admin.example.com:443/workbench",
+      TRUSTED_ORIGINS:
+        " https://ADMIN.example.com/ , http://127.0.0.1:3000, https://sso.example.com/ ",
+    });
+
+    expect(env.APP_URL).toBe("https://admin.example.com:443/workbench");
+    expect(env.trustedOrigins).toEqual([
+      "https://admin.example.com",
+      "http://127.0.0.1:3000",
+      "https://sso.example.com",
+    ]);
+  });
+
+  it("rejects invalid APP_URL and additional origins", () => {
+    expect(() => parseApiEnv({ ...BASE_API_ENV, APP_URL: "file:///tmp/admin" })).toThrow(/APP_URL/);
+    expect(() =>
+      parseApiEnv({ ...BASE_API_ENV, TRUSTED_ORIGINS: "https://admin.example.com,not-a-url" }),
+    ).toThrow(/TRUSTED_ORIGINS/);
+    expect(() =>
+      parseApiEnv({ ...BASE_API_ENV, TRUSTED_ORIGINS: "ftp://admin.example.com" }),
+    ).toThrow(/TRUSTED_ORIGINS/);
+  });
+
+  it("requires a strong AUTH_SECRET for API and rejects the production placeholder", () => {
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AUTH_SECRET: undefined })).toThrow(/AUTH_SECRET/);
+    expect(() => parseApiEnv({ ...BASE_API_ENV, AUTH_SECRET: "short-key" })).toThrow(/AUTH_SECRET/);
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        NODE_ENV: "production",
+        CAPTCHA_PROVIDER: "none",
+        BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
+        AUTH_SECRET: "replace_with_at_least_32_chars_random_secret_dev_only",
+      }),
+    ).toThrow(/AUTH_SECRET.*placeholder/);
+  });
+
+  it("parses observability and SYNC_EXPORT_MAX_ROWS overrides for API and Worker", () => {
+    const apiEnv = parseApiEnv({
+      ...BASE_API_ENV,
+      LOG_LEVEL: "debug",
+      OTEL_SERVICE_NAME: "custom-api",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318",
+      OTEL_EXPORTER_OTLP_HEADERS: "authorization=Bearer secret-token",
+      SLOW_SQL_THRESHOLD_MS: "250",
+      SYNC_EXPORT_MAX_ROWS: "1",
+      SENTRY_DSN: "https://public@example.ingest.sentry.io/1",
+      SENTRY_ENVIRONMENT: "staging",
+      SENTRY_RELEASE: "v1.2.3",
+      SENTRY_TRACES_SAMPLE_RATE: "0.25",
+    });
+
+    expect(apiEnv.LOG_LEVEL).toBe("debug");
+    expect(apiEnv.OTEL_SERVICE_NAME).toBe("custom-api");
+    expect(apiEnv.OTEL_EXPORTER_OTLP_ENDPOINT).toBe("http://127.0.0.1:4318");
+    expect(apiEnv.OTEL_EXPORTER_OTLP_HEADERS).toBe("authorization=Bearer secret-token");
+    expect(apiEnv.SLOW_SQL_THRESHOLD_MS).toBe(250);
+    expect(apiEnv.SYNC_EXPORT_MAX_ROWS).toBe(1);
+    expect(apiEnv.SENTRY_DSN).toBe("https://public@example.ingest.sentry.io/1");
+    expect(apiEnv.SENTRY_ENVIRONMENT).toBe("staging");
+    expect(apiEnv.SENTRY_RELEASE).toBe("v1.2.3");
+    expect(apiEnv.SENTRY_TRACES_SAMPLE_RATE).toBe(0.25);
+
+    const workerEnv = parseWorkerEnv({
+      NODE_ENV: "development",
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      REDIS_URL: BASE_API_ENV.REDIS_URL,
+      OTEL_EXPORTER_OTLP_ENDPOINT: "",
+      SLOW_SQL_THRESHOLD_MS: "1200",
+      SENTRY_DSN: "https://public@example.ingest.sentry.io/2",
+      SENTRY_RELEASE: "worker-sha",
+    });
+
+    expect(workerEnv.LOG_LEVEL).toBe("info");
+    expect(workerEnv.OTEL_SERVICE_NAME).toBe("tanstack-admin-worker");
+    expect(workerEnv.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(workerEnv.SLOW_SQL_THRESHOLD_MS).toBe(1200);
+    expect(workerEnv.SENTRY_DSN).toBe("https://public@example.ingest.sentry.io/2");
+    expect(workerEnv.SENTRY_RELEASE).toBe("worker-sha");
+    expect(workerEnv.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        SENTRY_DSN: "not-a-valid-dsn",
+      }),
+    ).toThrow(/SENTRY_DSN/);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        OTEL_EXPORTER_OTLP_ENDPOINT: "not-a-url",
+      }),
+    ).toThrow(/OTEL_EXPORTER_OTLP_ENDPOINT/);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        SYNC_EXPORT_MAX_ROWS: "0",
+      }),
+    ).toThrow(/SYNC_EXPORT_MAX_ROWS/);
+  });
+
+  it("rejects missing vars, invalid proxies, reserved altcha, production placeholders, and never echoes secrets", () => {
+    expect(() => parseApiEnv({})).toThrow(/DATABASE_URL/);
+    expect(() =>
+      parseApiEnv({ ...BASE_API_ENV, TRUSTED_PROXIES: "127.0.0.1/33,not-a-cidr" }),
+    ).toThrow(/TRUSTED_PROXIES/);
+    expect(() => parseApiEnv({ ...BASE_API_ENV, CAPTCHA_PROVIDER: "altcha" })).toThrow(
+      /CAPTCHA_PROVIDER/,
+    );
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        NODE_ENV: "production",
+        CAPTCHA_PROVIDER: "turnstile",
+        BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
+      }),
+    ).toThrow(/TURNSTILE_SECRET_KEY/);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        NODE_ENV: "production",
+        CAPTCHA_PROVIDER: "none",
+        FIELD_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        BLIND_INDEX_KEY: "3333333333333333333333333333333333333333333333333333333333333333",
+      }),
+    ).toThrow(/placeholder/i);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        NODE_ENV: "production",
+        CAPTCHA_PROVIDER: "none",
+      }),
+    ).toThrow(/BLIND_INDEX_KEY/);
+
+    expect(() =>
+      parseApiEnv({
+        ...BASE_API_ENV,
+        FIELD_ENCRYPTION_KEY_VERSION: "v2",
+        FIELD_ENCRYPTION_LEGACY_KEYS:
+          "v1:2222222222222222222222222222222222222222222222222222222222222222",
+      }),
+    ).toThrow(/BLIND_INDEX_KEY/);
+
+    const leakedSecret = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    let caughtMessage = "";
+    try {
+      parseApiEnv({
+        ...BASE_API_ENV,
+        FIELD_ENCRYPTION_LEGACY_KEYS: leakedSecret,
+      });
+    } catch (error) {
+      caughtMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(caughtMessage).toContain("FIELD_ENCRYPTION_LEGACY_KEYS");
+    expect(caughtMessage).not.toContain(leakedSecret);
+  });
+
+  it("parses isolated Worker env without requiring Auth, Turnstile, Field Crypto, or S3 secrets", () => {
+    const workerEnv = parseWorkerEnv({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://admin:pass@localhost:5432/tanstack_admin",
+      REDIS_URL: "redis://:pass@localhost:6379/0",
+      MAIL_PROVIDER: "",
+      SMTP_PORT: "",
+    });
+    expect(workerEnv.NODE_ENV).toBe("production");
+    expect(workerEnv.MAIL_PROVIDER).toBe("none");
+    expect(workerEnv.SMTP_PORT).toBe(587);
+    expect(workerEnv.storage).toBeUndefined();
+    expect(workerEnv.fieldCryptoKeyRing).toBeUndefined();
+  });
+
+  it("parses optional S3 storage and Field Crypto key ring on Worker env when provided", () => {
+    const workerEnv = parseWorkerEnv({
+      NODE_ENV: "development",
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      REDIS_URL: BASE_API_ENV.REDIS_URL,
+      FIELD_ENCRYPTION_KEY: BASE_API_ENV.FIELD_ENCRYPTION_KEY,
+      S3_ENDPOINT: BASE_API_ENV.S3_ENDPOINT,
+      S3_REGION: BASE_API_ENV.S3_REGION,
+      S3_BUCKET: BASE_API_ENV.S3_BUCKET,
+      S3_ACCESS_KEY: BASE_API_ENV.S3_ACCESS_KEY,
+      S3_SECRET_KEY: BASE_API_ENV.S3_SECRET_KEY,
+    });
+    expect(workerEnv.storage?.bucket).toBe("uploads");
+    expect(workerEnv.fieldCryptoKeyRing?.currentVersion).toBe("v1");
+
+    expect(() =>
+      parseWorkerEnv({
+        NODE_ENV: "development",
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        REDIS_URL: BASE_API_ENV.REDIS_URL,
+        S3_ENDPOINT: BASE_API_ENV.S3_ENDPOINT,
+      }),
+    ).toThrow(/S3_BUCKET/);
+  });
+
+  it("parses Seed env with Zod-validated superAdmin defaults and enforces production password", () => {
+    const devSeed = parseSeedEnv({
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+    });
+    expect(devSeed.superAdmin).toEqual({
+      username: "admin",
+      email: "admin@example.com",
+      password: "Aa123456!",
+      name: "超级管理员",
+    });
+
+    expect(() =>
+      parseSeedEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      }),
+    ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
+
+    expect(() =>
+      parseSeedEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        SEED_SUPER_ADMIN_EMAIL: "not-an-email",
+      }),
+    ).toThrow(/SEED_SUPER_ADMIN_EMAIL/);
+
+    expect(
+      parseSeedEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        SEED_SUPER_ADMIN_USERNAME: "  Super.User-01  ",
+      }).superAdmin.username,
+    ).toBe("super.user-01");
+
+    for (const username of ["ad", "admin user", "x".repeat(31)]) {
+      expect(() =>
+        parseSeedEnv({
+          DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+          SEED_SUPER_ADMIN_USERNAME: username,
+        }),
+      ).toThrow(/SEED_SUPER_ADMIN_USERNAME/);
+    }
+
+    expect(() =>
+      parseSeedEnv({
+        DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+        SEED_SUPER_ADMIN_PASSWORD: "x".repeat(129),
+      }),
+    ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
+  });
+});

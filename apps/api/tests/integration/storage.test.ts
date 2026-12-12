@@ -1,0 +1,314 @@
+import { schema } from "@workspace/db";
+import {
+  DATA_SCOPES,
+  DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
+  FILE_BIZ_TYPES,
+  FILE_STATUSES,
+  PERMISSIONS,
+} from "@workspace/shared";
+import { desc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { createFileStorageService } from "../../src/modules/storage";
+import { type ApiTestHarness, createApiTestHarness } from "../support/harness";
+import { type RustFsTestContainer, startRustFsTestContainer } from "../support/rustfs";
+
+describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope controlled download", () => {
+  let rustfs: RustFsTestContainer;
+  let harness: ApiTestHarness;
+
+  beforeAll(async () => {
+    rustfs = await startRustFsTestContainer();
+    harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await harness?.dispose();
+    await rustfs?.stop();
+  });
+
+  async function createRoleAndUser(params: {
+    superAdminSession: Awaited<ReturnType<ApiTestHarness["signIn"]>>;
+    deptName: string;
+    deptCode: string;
+    roleCode: string;
+    roleName: string;
+    dataScope: "ALL" | "DEPT" | "SELF";
+    permissions: string[];
+    username: string;
+    email: string;
+    password: string;
+    existingDeptId?: number;
+  }) {
+    let deptId = params.existingDeptId;
+    if (!deptId) {
+      const deptRes = await params.superAdminSession.json("/api/departments", "POST", {
+        parentId: harness.seeded!.rootDepartment.id,
+        name: params.deptName,
+        code: params.deptCode,
+        sortOrder: 10,
+      });
+      expect(deptRes.status).toBe(201);
+      const deptBody = (await deptRes.json()) as { id: number };
+      deptId = deptBody.id;
+    }
+
+    const roleRes = await params.superAdminSession.json("/api/roles", "POST", {
+      code: params.roleCode,
+      name: params.roleName,
+      dataScope: params.dataScope,
+      permissionCodes: params.permissions,
+    });
+    expect(roleRes.status).toBe(201);
+    const roleBody = (await roleRes.json()) as { id: number };
+
+    const userRes = await params.superAdminSession.json("/api/users", "POST", {
+      username: params.username,
+      name: params.username,
+      email: params.email,
+      password: params.password,
+      deptId,
+      roleIds: [roleBody.id],
+    });
+    expect(userRes.status).toBe(201);
+    const userBody = (await userRes.json()) as { id: string };
+
+    const session = await harness.signIn(params.username, params.password);
+    return { deptId, roleId: roleBody.id, userId: userBody.id, session };
+  }
+
+  it("rejects disallowed MIME types, extension mismatches, oversized files, and unauthorized users", async () => {
+    const adminSession = await harness.signIn("admin", "Admin123!");
+
+    const noPermUser = await createRoleAndUser({
+      superAdminSession: adminSession,
+      deptName: "无权限测试部",
+      deptCode: "no_perm_file_dept",
+      roleCode: "file_no_perm_role",
+      roleName: "无文件权限角色",
+      dataScope: DATA_SCOPES.SELF,
+      permissions: [],
+      username: "file_noperm",
+      email: "file_noperm@example.com",
+      password: "Password123!",
+    });
+
+    const forbiddenRes = await noPermUser.session.json("/api/files/presign-upload", "POST", {
+      fileName: "doc.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 1024,
+    });
+    expect(forbiddenRes.status).toBe(403);
+
+    const badMimeRes = await adminSession.json("/api/files/presign-upload", "POST", {
+      fileName: "run.sh",
+      mimeType: "application/x-sh",
+      sizeBytes: 128,
+    });
+    expect(badMimeRes.status).toBe(400);
+
+    const mismatchRes = await adminSession.json("/api/files/presign-upload", "POST", {
+      fileName: "trojan.exe",
+      mimeType: "image/png",
+      sizeBytes: 128,
+    });
+    expect(mismatchRes.status).toBe(400);
+
+    const oversizedRes = await adminSession.json("/api/files/presign-upload", "POST", {
+      fileName: "huge.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES + 1,
+    });
+    expect(oversizedRes.status).toBe(400);
+  });
+
+  it("enforces HeadObject verification on confirm and completes end-to-end RustFS upload/download with Data Scope isolation", async () => {
+    const adminSession = await harness.signIn("admin", "Admin123!");
+
+    const userA = await createRoleAndUser({
+      superAdminSession: adminSession,
+      deptName: "研发一部",
+      deptCode: "file_rd_a",
+      roleCode: "file_dept_a_role",
+      roleName: "部门文件员A",
+      dataScope: DATA_SCOPES.DEPT,
+      permissions: [PERMISSIONS.SYSTEM_FILE_UPLOAD, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+      username: "file_user_a",
+      email: "file_user_a@example.com",
+      password: "Password123!",
+    });
+
+    const userAColleague = await createRoleAndUser({
+      superAdminSession: adminSession,
+      deptName: "研发一部",
+      deptCode: "file_rd_a",
+      roleCode: "file_dept_a_colleague",
+      roleName: "部门文件员A同事",
+      dataScope: DATA_SCOPES.DEPT,
+      permissions: [PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+      username: "file_user_a2",
+      email: "file_user_a2@example.com",
+      password: "Password123!",
+      existingDeptId: userA.deptId,
+    });
+
+    const userB = await createRoleAndUser({
+      superAdminSession: adminSession,
+      deptName: "财务二部",
+      deptCode: "file_fin_b",
+      roleCode: "file_dept_b_role",
+      roleName: "部门文件员B",
+      dataScope: DATA_SCOPES.DEPT,
+      permissions: [PERMISSIONS.SYSTEM_FILE_UPLOAD, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+      username: "file_user_b",
+      email: "file_user_b@example.com",
+      password: "Password123!",
+    });
+
+    const payloadBytes = Buffer.from("Hello RustFS private presigned upload!", "utf8");
+
+    // 1. User A requests a presigned PUT URL
+    const presignRes = await userA.session.json("/api/files/presign-upload", "POST", {
+      fileName: "产品说明.txt",
+      mimeType: "text/plain",
+      sizeBytes: payloadBytes.byteLength,
+      bizType: FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+    });
+    expect(presignRes.status).toBe(201);
+    const presignData = (await presignRes.json()) as {
+      fileId: number;
+      uploadUrl: string;
+      method: "PUT";
+      headers: Record<string, string>;
+      expiresInSeconds: number;
+    };
+    expect(presignData.method).toBe("PUT");
+    expect(presignData.uploadUrl).toContain(rustfs.config.bucket);
+
+    // 2. Confirm before actual S3 upload fails cleanly (HeadObject returns 404)
+    const prematureConfirmRes = await userA.session.json(
+      `/api/files/${presignData.fileId}/confirm`,
+      "POST",
+    );
+    expect(prematureConfirmRes.status).toBe(400);
+
+    // 3. Cross-user confirm attempt is rejected with 403
+    const crossConfirmRes = await userB.session.json(
+      `/api/files/${presignData.fileId}/confirm`,
+      "POST",
+    );
+    expect(crossConfirmRes.status).toBe(403);
+
+    // 4. Upload mismatched size first -> confirm rejects and purges rogue object
+    const wrongSizePut = await fetch(presignData.uploadUrl, {
+      method: "PUT",
+      headers: presignData.headers,
+      body: Buffer.from("wrong-size", "utf8"),
+    });
+    expect(wrongSizePut.ok).toBe(true);
+    const mismatchConfirmRes = await userA.session.json(
+      `/api/files/${presignData.fileId}/confirm`,
+      "POST",
+    );
+    expect(mismatchConfirmRes.status).toBe(400);
+
+    // 5. Upload exact bytes directly to RustFS via presigned URL
+    const directPut = await fetch(presignData.uploadUrl, {
+      method: "PUT",
+      headers: presignData.headers,
+      body: payloadBytes,
+    });
+    expect(directPut.ok).toBe(true);
+
+    // 6. Confirm succeeds and marks sys_files record ready
+    const confirmRes = await userA.session.json(`/api/files/${presignData.fileId}/confirm`, "POST");
+    expect(confirmRes.status).toBe(200);
+    const confirmedFile = (await confirmRes.json()) as {
+      id: number;
+      status: string;
+      sizeBytes: number;
+      originalName: string;
+    };
+    expect(confirmedFile.status).toBe(FILE_STATUSES.READY);
+    expect(confirmedFile.sizeBytes).toBe(payloadBytes.byteLength);
+    expect(confirmedFile.originalName).toBe("产品说明.txt");
+
+    // 7. User B (different department) is blocked by Data Scope (403)
+    const crossScopeDownload = await userB.session.request(
+      `/api/files/${presignData.fileId}/download-url`,
+    );
+    expect(crossScopeDownload.status).toBe(403);
+
+    // 8. Colleague in same department (DEPT scope) receives a valid presigned GET URL
+    const colleagueDownload = await userAColleague.session.request(
+      `/api/files/${presignData.fileId}/download-url`,
+    );
+    expect(colleagueDownload.status).toBe(200);
+    const downloadBody = (await colleagueDownload.json()) as {
+      downloadUrl: string;
+      fileName: string;
+    };
+    expect(downloadBody.fileName).toBe("产品说明.txt");
+
+    const downloaded = await fetch(downloadBody.downloadUrl);
+    expect(downloaded.status).toBe(200);
+    expect(downloaded.headers.get("content-disposition")).toContain("filename*=UTF-8''");
+    expect(Buffer.from(await downloaded.arrayBuffer()).toString("utf8")).toBe(
+      payloadBytes.toString("utf8"),
+    );
+
+    // 9. Owner-only artifact (`export_artifact`) blocks even same-department colleagues
+    const storageService = createFileStorageService({
+      db: harness.db,
+      storage: rustfs.storage,
+    });
+    const privateExport = await storageService.createManagedFileFromStream({
+      originalName: "用户导出.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      extension: ".xlsx",
+      bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
+      deptId: userA.deptId,
+      createdBy: userA.userId,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      body: Buffer.from("fake-xlsx-bytes", "utf8"),
+    });
+
+    const colleagueExportRes = await userAColleague.session.request(
+      `/api/files/${privateExport.id}/download-url`,
+    );
+    expect(colleagueExportRes.status).toBe(403);
+
+    const ownerExportRes = await userA.session.request(
+      `/api/files/${privateExport.id}/download-url`,
+    );
+    expect(ownerExportRes.status).toBe(200);
+
+    // 10. Expired files cannot be downloaded (404)
+    const expiredFile = await storageService.createManagedFileFromStream({
+      originalName: "过期导出.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      extension: ".xlsx",
+      bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
+      deptId: userA.deptId,
+      createdBy: userA.userId,
+      expiresAt: new Date(Date.now() - 10_000),
+      body: Buffer.from("expired", "utf8"),
+    });
+    const expiredRes = await userA.session.request(`/api/files/${expiredFile.id}/download-url`);
+    expect(expiredRes.status).toBe(404);
+
+    // 11. Audit Log records upload presign, confirm, and controlled download actions
+    const auditLogs = await harness.db
+      .select({ action: schema.sysAuditLogs.action })
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.userId, userA.userId))
+      .orderBy(desc(schema.sysAuditLogs.id));
+    const actions = auditLogs.map((row) => row.action);
+    expect(actions).toContain("system:file:presign-upload");
+    expect(actions).toContain("system:file:confirm-upload");
+    expect(actions).toContain("system:file:download");
+  });
+});

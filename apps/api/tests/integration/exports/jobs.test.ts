@@ -1,0 +1,617 @@
+import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+
+import { encryptField, computeBlindIndex, schema } from "@workspace/db";
+import {
+  DATA_SCOPES,
+  EXPORT_JOB_STATUSES,
+  FILE_BIZ_TYPES,
+  PERMISSIONS,
+  REALTIME_EVENT_TYPES,
+} from "@workspace/shared";
+import { desc, eq, sql } from "drizzle-orm";
+import ExcelJS from "exceljs";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { exportQueueJobId } from "../../../src/modules/exports/queue";
+import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
+import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
+import { type RustFsTestContainer, startRustFsTestContainer } from "../../support/rustfs";
+
+async function streamParseXlsxStats(body: ReadableStream<Uint8Array>): Promise<{
+  headers: string[];
+  sheetName: string;
+  dataRowCount: number;
+  sampleRows: string[][];
+  hasPlaintextPhone: boolean;
+  hasMaskedPhone: boolean;
+  seenStatuses: Set<string>;
+}> {
+  const nodeStream = Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]);
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(nodeStream, {
+    entries: "emit",
+    sharedStrings: "cache",
+    worksheets: "emit",
+  });
+
+  let headers: string[] = [];
+  let sheetName = "";
+  let dataRowCount = 0;
+  const sampleRows: string[][] = [];
+  let hasPlaintextPhone = false;
+  let hasMaskedPhone = false;
+  const seenStatuses = new Set<string>();
+
+  for await (const worksheet of reader) {
+    if ("name" in worksheet && typeof worksheet.name === "string") sheetName = worksheet.name;
+    for await (const row of worksheet) {
+      const rawValues = row.values;
+      const cells: string[] = [];
+      if (Array.isArray(rawValues)) {
+        for (let col = 1; col < rawValues.length; col += 1) {
+          const val = rawValues[col];
+          if (val === null || val === undefined) {
+            cells.push("");
+          } else if (
+            typeof val === "string" ||
+            typeof val === "number" ||
+            typeof val === "boolean"
+          ) {
+            cells.push(String(val));
+          } else if (val instanceof Date) {
+            cells.push(val.toISOString());
+          } else {
+            cells.push(JSON.stringify(val));
+          }
+        }
+      }
+
+      if (row.number === 1) {
+        headers = cells;
+        continue;
+      }
+
+      dataRowCount += 1;
+      if (sampleRows.length < 5) {
+        sampleRows.push(cells);
+      }
+      const phone = cells[3] ?? "";
+      const status = cells[6] ?? "";
+      if (phone.includes("13812345678")) {
+        hasPlaintextPhone = true;
+      }
+      if (phone === "138****5678") {
+        hasMaskedPhone = true;
+      }
+      if (status) {
+        seenStatuses.add(status);
+      }
+    }
+    break;
+  }
+
+  return {
+    headers,
+    sheetName,
+    dataRowCount,
+    sampleRows,
+    hasPlaintextPhone,
+    hasMaskedPhone,
+    seenStatuses,
+  };
+}
+
+describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE push, and Owner Isolation", () => {
+  let rustfs: RustFsTestContainer;
+
+  beforeAll(async () => {
+    rustfs = await startRustFsTestContainer();
+  }, 120_000);
+
+  afterAll(async () => {
+    await rustfs?.stop();
+  });
+
+  it("streams 20,000 Users asynchronously to RustFS with bounded memory, pushes SSE within 2s, surfaces export-jobs in Bull Board, and enforces owner-only download", async () => {
+    const harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+    });
+
+    let worker: ReturnType<typeof harness.exportsModule.startWorker> | undefined;
+    try {
+      const adminSession = await harness.signIn("admin", "Admin123!");
+      const rootDeptId = harness.seeded!.rootDepartment.id;
+
+      // Create a second non-owner User to verify strict SSE and download isolation
+      const viewerRoleRes = await adminSession.json("/api/roles", "POST", {
+        code: "export_observer",
+        name: "导出观察员",
+        dataScope: DATA_SCOPES.ALL,
+        permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST],
+      });
+      expect(viewerRoleRes.status).toBe(201);
+      const viewerRole = (await viewerRoleRes.json()) as { id: number };
+
+      const otherUserRes = await adminSession.json("/api/users", "POST", {
+        username: "export_other_user",
+        name: "旁观用户",
+        email: "export_other@example.com",
+        password: "Password123!",
+        deptId: rootDeptId,
+        roleIds: [viewerRole.id],
+      });
+      expect(otherUserRes.status).toBe(201);
+      const otherSession = await harness.signIn("export_other_user", "Password123!");
+
+      // Bulk-insert 20,000 synthetic Users in PostgreSQL with encrypted phone & mixed active/disabled states
+      const encryptedPhone = encryptField("13812345678", harness.fieldCryptoKeyRing);
+      const phoneHash = computeBlindIndex("13812345678", harness.fieldCryptoKeyRing, "user.phone");
+      const bulkPrefix = `bulk_${randomUUID().slice(0, 6)}`;
+
+      const { passwordHash } = await prepareUserInsert({
+        id: bulkPrefix,
+        username: bulkPrefix,
+        name: "Bulk fixture User",
+        email: `${bulkPrefix}@example.test`,
+        password: "UnusedBulkFixture123!",
+      });
+      await harness.pool.query(
+        `INSERT INTO sys_users (
+             id, name, email, username, password_hash,
+             phone_encrypted, phone_hash, dept_id, banned, created_by, created_at, updated_at
+           )
+           SELECT
+             $1 || '_' || g::text,
+             '批量用户_' || g::text,
+             $1 || '_' || g::text || '@bulk.example.com',
+             $1 || '_' || g::text,
+             $6,
+             CASE WHEN g % 2 = 0 THEN $2 ELSE NULL END,
+             CASE WHEN g % 2 = 0 THEN $3 ELSE NULL END,
+             $4,
+             (g % 10 = 0),
+             $5,
+             NOW() - (g * INTERVAL '1 second'),
+             NOW()
+           FROM generate_series(1, 20000) AS g`,
+        [
+          bulkPrefix,
+          encryptedPhone,
+          phoneHash,
+          rootDeptId,
+          harness.seeded!.superAdminUserId,
+          passwordHash,
+        ],
+      );
+
+      const expectedTotalRows = await harness.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(schema.sysUsers);
+      const totalUserCount = expectedTotalRows[0]?.count ?? 0;
+      expect(totalUserCount).toBeGreaterThanOrEqual(20_002);
+
+      await harness.db
+        .update(schema.sysUsers)
+        .set({ createdAt: new Date("2030-01-01T02:03:04Z") })
+        .where(eq(schema.sysUsers.id, harness.seeded!.superAdminUserId));
+
+      // Open authenticated SSE streams for both admin (initiator) and otherUser
+      const adminSse = await adminSession.openSseStream();
+      const otherSse = await otherSession.openSseStream();
+
+      try {
+        await adminSse.nextEvent(REALTIME_EVENT_TYPES.CONNECTED, 5_000);
+        await otherSse.nextEvent(REALTIME_EVENT_TYPES.CONNECTED, 5_000);
+
+        const heapBefore = process.memoryUsage().heapUsed;
+
+        // Trigger export (> 5,000 rows -> 202 Accepted)
+        const exportRes = await adminSession.request(
+          "/api/users/export?sortBy=createdAt&sortOrder=desc",
+          { headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" } },
+        );
+        expect(exportRes.status).toBe(202);
+        const accepted = (await exportRes.json()) as {
+          mode: string;
+          job: {
+            id: number;
+            status: string;
+            totalRows: number;
+            fileName: string;
+          };
+        };
+        expect(accepted.mode).toBe("async");
+        expect(accepted.job.status).toBe(EXPORT_JOB_STATUSES.PENDING);
+        expect(accepted.job.totalRows).toBe(totalUserCount);
+        expect(accepted.job.fileName).toMatch(/^ユーザー一覧_\d{8}_\d{6}\.xlsx$/u);
+
+        const changedPreferences = await adminSession.json("/api/me/preferences", "PATCH", {
+          locale: "en-US",
+          timezone: "UTC",
+        });
+        expect(changedPreferences.status).toBe(200);
+        worker = harness.exportsModule.startWorker();
+        await worker.waitUntilReady();
+
+        // Wait for target User SSE notification
+        const sseEvent = await adminSse.nextRealtimeEvent(
+          REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
+          60_000,
+        );
+        const receivedAtMs = Date.now();
+        const ssePayload = sseEvent.payload;
+        expect(ssePayload.jobId).toBe(String(accepted.job.id));
+        expect(ssePayload.fileName).toBe(accepted.job.fileName);
+        expect(ssePayload.downloadUrl).toBe(`/api/exports/${accepted.job.id}/download`);
+        expect(ssePayload.downloadUrl).not.toContain("X-Amz-Signature");
+
+        // Confirm otherUser never received admin's private export notification
+        await expect(
+          otherSse.nextEvent(REALTIME_EVENT_TYPES.EXPORT_COMPLETED, 300),
+        ).rejects.toThrow();
+
+        const completedAtMs = Date.parse(ssePayload.completedAt);
+        expect(receivedAtMs - completedAtMs).toBeLessThan(2_000);
+
+        const heapAfter = process.memoryUsage().heapUsed;
+        const heapDeltaMb = (heapAfter - heapBefore) / (1024 * 1024);
+        expect(heapDeltaMb).toBeLessThan(250);
+
+        // Verify Bull Board auto-discovers export-jobs queue for Super Admin
+        const boardQueuesRes = await adminSession.request("/api/monitor/queues/api/queues");
+        expect(boardQueuesRes.status).toBe(200);
+        const boardQueuesBody = (await boardQueuesRes.json()) as {
+          queues: Array<{ name: string }>;
+        };
+        expect(boardQueuesBody.queues.some((q) => q.name === "export-jobs")).toBe(true);
+
+        // Verify GET /api/exports for owner lists completed job with accurate totalRows & expiry
+        const myExportsRes = await adminSession.request("/api/exports?page=1&pageSize=10");
+        expect(myExportsRes.status).toBe(200);
+        const myExports = (await myExportsRes.json()) as {
+          items: Array<{
+            id: number;
+            status: string;
+            totalRows: number;
+            fileId: number | null;
+            expiresAt: string | null;
+          }>;
+          total: number;
+        };
+        expect(myExports.total).toBe(1);
+        expect(myExports.items[0]?.id).toBe(accepted.job.id);
+        expect(myExports.items[0]?.status).toBe(EXPORT_JOB_STATUSES.COMPLETED);
+        expect(myExports.items[0]?.totalRows).toBe(totalUserCount);
+        expect(myExports.items[0]?.fileId).not.toBeNull();
+        expect(myExports.items[0]?.expiresAt).not.toBeNull();
+
+        // Verify cross-User isolation: otherUser sees 0 exports and gets 403 on download endpoints
+        const otherExportsRes = await otherSession.request("/api/exports?page=1&pageSize=10");
+        expect(otherExportsRes.status).toBe(200);
+        const otherExports = (await otherExportsRes.json()) as { items: unknown[]; total: number };
+        expect(otherExports.total).toBe(0);
+        expect(otherExports.items).toHaveLength(0);
+
+        const otherDownloadUrlRes = await otherSession.request(
+          `/api/exports/${accepted.job.id}/download-url`,
+        );
+        expect(otherDownloadUrlRes.status).toBe(403);
+
+        const otherRedirectRes = await otherSession.request(
+          `/api/exports/${accepted.job.id}/download`,
+        );
+        expect(otherRedirectRes.status).toBe(403);
+
+        // Verify owner controlled download redirect -> presigned RustFS GET -> stream-parse 20,000+ rows
+        const downloadRedirectRes = await adminSession.request(ssePayload.downloadUrl);
+        expect(downloadRedirectRes.status).toBe(302);
+        expect(downloadRedirectRes.headers.get("cache-control")).toBe("no-store");
+        const presignedUrl = downloadRedirectRes.headers.get("location");
+        expect(presignedUrl).toBeTruthy();
+
+        const s3Res = await fetch(presignedUrl!);
+        expect(s3Res.status).toBe(200);
+        expect(s3Res.body).not.toBeNull();
+
+        const xlsxStats = await streamParseXlsxStats(s3Res.body!);
+        expect(xlsxStats.sheetName).toBe("ユーザー一覧");
+        expect(xlsxStats.headers).toEqual([
+          "ユーザー名",
+          "氏名",
+          "メールアドレス",
+          "電話番号",
+          "所属部署",
+          "ロール",
+          "ステータス",
+          "作成日時",
+        ]);
+        expect(xlsxStats.sampleRows[0]?.[0]).toBe("admin");
+        expect(xlsxStats.sampleRows[0]?.[7]).toBe("2029/12/31 21:03:04");
+        expect(xlsxStats.dataRowCount).toBe(totalUserCount);
+        expect(xlsxStats.hasMaskedPhone).toBe(true);
+        expect(xlsxStats.hasPlaintextPhone).toBe(false);
+        expect(xlsxStats.seenStatuses.has("有効")).toBe(true);
+        expect(xlsxStats.seenStatuses.has("無効")).toBe(true);
+
+        // Verify Audit Log recorded async export enqueue and controlled download
+        const auditLogs = await harness.db
+          .select({
+            action: schema.sysAuditLogs.action,
+            statusCode: schema.sysAuditLogs.statusCode,
+          })
+          .from(schema.sysAuditLogs)
+          .where(eq(schema.sysAuditLogs.userId, harness.seeded!.superAdminUserId))
+          .orderBy(desc(schema.sysAuditLogs.id));
+        expect(
+          auditLogs.some((log) => log.action === "system:user:export" && log.statusCode === 202),
+        ).toBe(true);
+        expect(
+          auditLogs.some(
+            (log) => log.action === "system:export:download" && log.statusCode === 302,
+          ),
+        ).toBe(true);
+      } finally {
+        await adminSse.close();
+        await otherSse.close();
+      }
+    } finally {
+      await worker?.close();
+      await harness.dispose();
+    }
+  }, 120_000);
+
+  it("reconciles failed deliveries and atomically publishes only the successful artifact", async () => {
+    const storage = createInMemoryObjectStorageClient({ bucket: "export-lifecycle" });
+    const harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: storage,
+      syncExportMaxRows: 1,
+    });
+    const admin = await harness.signIn("admin", "Admin123!");
+    await harness.createUser({
+      username: "export_fixture",
+      name: "Export fixture",
+      email: "export_fixture@example.com",
+      password: "Password123!",
+    });
+
+    async function acceptExport() {
+      const response = await admin.request("/api/users/export", {
+        headers: { "Accept-Language": "ja-JP", "X-Timezone": "America/New_York" },
+      });
+      expect(response.status).toBe(202);
+      return ((await response.json()) as { job: { id: number } }).job.id;
+    }
+
+    async function readJob(id: number) {
+      const [row] = await harness.db
+        .select()
+        .from(schema.sysExportJobs)
+        .where(eq(schema.sysExportJobs.id, id));
+      return row;
+    }
+
+    const queue = harness.exportsModule.queue.getQueue();
+    try {
+      const first = await acceptExport();
+      expect(await queue.getJobState(exportQueueJobId(first))).toBe("unknown");
+      expect(await readJob(first)).toMatchObject({
+        status: EXPORT_JOB_STATUSES.PENDING,
+        preferences: { locale: "ja-JP", timezone: "America/New_York" },
+      });
+      await harness.db.execute(sql`
+        CREATE FUNCTION block_export_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.status = 'failed' THEN RAISE EXCEPTION 'Simulated terminal write outage'; END IF;
+          RETURN NEW;
+        END $$
+      `);
+      await harness.db.execute(sql`
+        CREATE TRIGGER block_export_failure BEFORE UPDATE ON sys_export_jobs
+        FOR EACH ROW EXECUTE FUNCTION block_export_failure()
+      `);
+      const registry = vi.spyOn(harness.exportsModule.registry, "get").mockImplementation(() => {
+        throw new Error("Simulated early attempt error");
+      });
+      const worker = harness.exportsModule.startWorker({ concurrency: 1 });
+      try {
+        await worker.waitUntilReady();
+        await waitForCondition(
+          async () => (await queue.getJobState(exportQueueJobId(first))) === "failed",
+          12_000,
+        );
+        expect(await readJob(first)).toMatchObject({
+          status: EXPORT_JOB_STATUSES.PROCESSING,
+          fileId: null,
+        });
+        await harness.db.execute(sql`DROP TRIGGER block_export_failure ON sys_export_jobs`);
+        await waitForCondition(
+          async () => (await readJob(first))?.status === EXPORT_JOB_STATUSES.FAILED,
+          8000,
+        );
+        expect(await (await admin.request("/api/exports")).json()).toMatchObject({
+          activeCount: 0,
+          syncExportMaxRows: 1,
+        });
+      } finally {
+        registry.mockRestore();
+        await worker.close();
+      }
+
+      await harness.db.execute(sql`CREATE SEQUENCE export_completion_attempts`);
+      await harness.db.execute(sql`
+        CREATE FUNCTION fail_first_export_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.status = 'completed' AND nextval('export_completion_attempts') = 1 THEN
+            RAISE EXCEPTION 'Simulated failure linking the streamed file';
+          END IF;
+          RETURN NEW;
+        END $$
+      `);
+      await harness.db.execute(sql`
+        CREATE TRIGGER fail_first_export_completion BEFORE UPDATE ON sys_export_jobs
+        FOR EACH ROW EXECUTE FUNCTION fail_first_export_completion()
+      `);
+      const second = await acceptExport();
+      const retryWorker = harness.exportsModule.startWorker({ concurrency: 1 });
+      try {
+        await retryWorker.waitUntilReady();
+        await waitForCondition(
+          async () => (await readJob(second))?.status === EXPORT_JOB_STATUSES.COMPLETED,
+          12_000,
+        );
+        expect((await queue.getJob(exportQueueJobId(second)))?.attemptsMade).toBe(2);
+        const completed = await readJob(second);
+        const files = await harness.db
+          .select()
+          .from(schema.sysFiles)
+          .where(eq(schema.sysFiles.bizType, FILE_BIZ_TYPES.EXPORT_ARTIFACT));
+        expect(files).toHaveLength(1);
+        expect(files[0]?.id).toBe(completed?.fileId);
+        const download = await admin.request(`/api/exports/${second}/download-url`);
+        expect(download.status).toBe(200);
+        expect(await download.json()).toMatchObject({ fileId: completed?.fileId });
+      } finally {
+        await retryWorker.close();
+      }
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("re-validates fresh Authorization Snapshot and account status in Worker, failing queued exports if Permission is revoked or User is banned", async () => {
+    const harness: ApiTestHarness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+      syncExportMaxRows: 1,
+    });
+
+    try {
+      const adminSession = await harness.signIn("admin", "Admin123!");
+      const rootDeptId = harness.seeded!.rootDepartment.id;
+
+      const deptRes = await adminSession.json("/api/departments", "POST", {
+        parentId: rootDeptId,
+        name: "风控复核部",
+        code: "export_revocation_dept",
+        sortOrder: 20,
+      });
+      expect(deptRes.status).toBe(201);
+      const dept = (await deptRes.json()) as { id: number };
+
+      // Create two dedicated Roles (one for Permission revocation test, one for Ban test)
+      const revokeRoleRes = await adminSession.json("/api/roles", "POST", {
+        code: "temp_exporter_role",
+        name: "临时导出角色",
+        dataScope: DATA_SCOPES.DEPT,
+        permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_EXPORT],
+      });
+      expect(revokeRoleRes.status).toBe(201);
+      const revokeRole = (await revokeRoleRes.json()) as { id: number };
+
+      const banRoleRes = await adminSession.json("/api/roles", "POST", {
+        code: "ban_exporter_role",
+        name: "待停用导出角色",
+        dataScope: DATA_SCOPES.DEPT,
+        permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST, PERMISSIONS.SYSTEM_USER_EXPORT],
+      });
+      expect(banRoleRes.status).toBe(201);
+      const banRole = (await banRoleRes.json()) as { id: number };
+
+      // Create 2 users in dept (> syncExportMaxRows = 1)
+      const revokedUserRes = await adminSession.json("/api/users", "POST", {
+        username: "queued_revoked_user",
+        name: "待回收权限员",
+        email: "queued_revoked@example.com",
+        password: "Password123!",
+        deptId: dept.id,
+        roleIds: [revokeRole.id],
+      });
+      expect(revokedUserRes.status).toBe(201);
+
+      const bannedUserRes = await adminSession.json("/api/users", "POST", {
+        username: "queued_banned_user",
+        name: "待停用导出员",
+        email: "queued_banned@example.com",
+        password: "Password123!",
+        deptId: dept.id,
+        roleIds: [banRole.id],
+      });
+      expect(bannedUserRes.status).toBe(201);
+      const bannedUser = (await bannedUserRes.json()) as { id: string };
+
+      // Enqueue both exports BEFORE starting Worker
+      const revokedSession = await harness.signIn("queued_revoked_user", "Password123!");
+      const bannedSession = await harness.signIn("queued_banned_user", "Password123!");
+
+      const job1Res = await revokedSession.request("/api/users/export");
+      expect(job1Res.status).toBe(202);
+      const job1 = ((await job1Res.json()) as { job: { id: number } }).job;
+
+      const job2Res = await bannedSession.request("/api/users/export");
+      expect(job2Res.status).toBe(202);
+      const job2 = ((await job2Res.json()) as { job: { id: number } }).job;
+
+      // While both jobs are queued:
+      // 1) Revoke `system:user:export` from `revokeRole`
+      const updateRoleRes = await adminSession.json(`/api/roles/${revokeRole.id}`, "PATCH", {
+        permissionCodes: [PERMISSIONS.SYSTEM_USER_LIST],
+      });
+      expect(updateRoleRes.status).toBe(200);
+
+      // 2) Ban `bannedUser`
+      const banUserRes = await adminSession.json(`/api/users/${bannedUser.id}/status`, "POST", {
+        banned: true,
+        banReason: "安全审计停用",
+      });
+      expect(banUserRes.status).toBe(200);
+
+      // Start Worker now and wait for both queued jobs to fail without generating files
+      const worker = harness.exportsModule.startWorker();
+      try {
+        await worker.waitUntilReady();
+
+        await waitForCondition(async () => {
+          const rows = await harness.db
+            .select({
+              id: schema.sysExportJobs.id,
+              status: schema.sysExportJobs.status,
+            })
+            .from(schema.sysExportJobs);
+          const row1 = rows.find((r) => r.id === job1.id);
+          const row2 = rows.find((r) => r.id === job2.id);
+          return (
+            row1?.status === EXPORT_JOB_STATUSES.FAILED &&
+            row2?.status === EXPORT_JOB_STATUSES.FAILED
+          );
+        }, 15_000);
+
+        const [finalJob1] = await harness.db
+          .select()
+          .from(schema.sysExportJobs)
+          .where(eq(schema.sysExportJobs.id, job1.id));
+        expect(finalJob1?.status).toBe(EXPORT_JOB_STATUSES.FAILED);
+        expect(finalJob1?.fileId).toBeNull();
+        expect(finalJob1?.errorMessage).toContain("导出权限已撤销");
+
+        const [finalJob2] = await harness.db
+          .select()
+          .from(schema.sysExportJobs)
+          .where(eq(schema.sysExportJobs.id, job2.id));
+        expect(finalJob2?.status).toBe(EXPORT_JOB_STATUSES.FAILED);
+        expect(finalJob2?.fileId).toBeNull();
+        expect(finalJob2?.errorMessage).toContain("已停用");
+
+        // Verify zero sys_files rows were created for either rejected job
+        const files = await harness.db.select({ id: schema.sysFiles.id }).from(schema.sysFiles);
+        expect(files).toHaveLength(0);
+      } finally {
+        await worker.close();
+      }
+    } finally {
+      await harness.dispose();
+    }
+  }, 120_000);
+});

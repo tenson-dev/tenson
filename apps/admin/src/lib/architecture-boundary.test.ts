@@ -58,7 +58,7 @@ describe("ADR-0011 authentication boundaries", () => {
       // Test fixtures can inspect persisted hashes. The database package declares their columns.
       if (
         /\.(?:test|spec)\.[^.]+$/u.test(location) ||
-        location.startsWith("apps/api/src/test-utils/") ||
+        location.startsWith("apps/api/tests/support/") ||
         location.startsWith("apps/api/src/modules/sessions/") ||
         location === "packages/db/src/schema/auth.ts"
       ) {

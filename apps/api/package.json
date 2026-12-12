@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "dev:e2e": "tsx src/test-utils/start-e2e-api.ts",
+    "dev:e2e": "tsx tests/support/start-e2e-api.ts",
     "dev:worker": "tsx watch src/worker.ts",
     "start": "node --conditions=production --enable-source-maps dist/index.js",
     "worker": "node --conditions=production --enable-source-maps dist/worker.js",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
     "db:seed": "tsx src/scripts/seed.ts",
     "openapi:export": "tsx src/scripts/export-openapi.ts"
   },
