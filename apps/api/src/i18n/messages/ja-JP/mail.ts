@@ -11,7 +11,6 @@ export default {
   attempts: "- 試行回数：{made}/{max}",
   failureTime: "- 失敗日時：{time}（{timezone}）",
   logId: "- ログ ID：{id}",
-  noLog: "なし",
   errorSummary: "エラー概要（機密情報は伏字）",
   stack: "スタック抜粋（機密情報は伏字）",
   manual: "手動",

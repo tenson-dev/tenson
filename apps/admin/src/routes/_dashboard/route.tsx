@@ -346,7 +346,7 @@ function DashboardShell() {
     });
   };
 
-  const displayTarget = session.username ? `${session.name} (@${session.username})` : session.name;
+  const displayTarget = `${session.name} (@${session.username})`;
   const siteMonogram = getSiteMonogram(publicSettings.siteName);
   const sidebarToggleLabel = sidebarCollapsed ? t("expandSidebar") : t("collapseSidebar");
 

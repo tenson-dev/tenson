@@ -299,11 +299,7 @@ export function createUserImportService(deps: UserImportServiceDeps) {
         : Promise.resolve([]),
     ]);
 
-    const existingUsernames = new Set(
-      existingUsernameRows
-        .map((r) => r.username?.toLowerCase())
-        .filter((v): v is string => Boolean(v)),
-    );
+    const existingUsernames = new Set(existingUsernameRows.map((r) => r.username.toLowerCase()));
     const existingEmails = new Set(existingEmailRows.map((r) => r.email.toLowerCase()));
 
     return {

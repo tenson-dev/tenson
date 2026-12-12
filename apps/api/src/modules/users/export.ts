@@ -22,7 +22,7 @@ function createUserExportPresentation({ locale, timezone }: RegionalPreferences)
       key: "username",
       header: t("excel.username"),
       width: 18,
-      value: (row) => row.username ?? "",
+      value: (row) => row.username,
     },
     {
       key: "name",

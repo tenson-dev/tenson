@@ -283,8 +283,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
           : sortColumns[input.sortBy];
       const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
 
-      const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.sysDictTypes).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.sysDictTypes, whereClause),
         db
           .select()
           .from(schema.sysDictTypes)
@@ -296,7 +296,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
 
       return {
         items: await hydrateDictTypes(rows),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -380,11 +380,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
           "name",
         );
         beforeSnapshot = toDictTypeAuditSnapshot(locked, translations.before);
-        const [counts] = await tx
-          .select({ itemCount: count() })
-          .from(schema.sysDictData)
-          .where(eq(schema.sysDictData.dictTypeId, saved.id));
-        return { saved, translations: translations.after, itemCount: counts?.itemCount ?? 0 };
+        const itemCount = await tx.$count(
+          schema.sysDictData,
+          eq(schema.sysDictData.dictTypeId, saved.id),
+        );
+        return { saved, translations: translations.after, itemCount };
       });
 
       recordAuditDiff({

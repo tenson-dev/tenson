@@ -49,7 +49,7 @@ interface ImpersonationScope extends OwnSessionScope {
 
 interface RevokeActiveSessionByIdInput {
   sessionId: string;
-  authorize: (source: DatabaseTransaction, summary: ActiveSessionSummary) => Promise<string | null>;
+  authorize: (source: DatabaseTransaction, summary: ActiveSessionSummary) => Promise<string>;
 }
 
 interface ActiveSessionSummary extends RevocableSession {
@@ -61,7 +61,7 @@ interface RevokeUserSessionsInput {
   authorize: (
     source: DatabaseTransaction,
     sessions: readonly RevocableSession[],
-  ) => Promise<string | null>;
+  ) => Promise<string>;
 }
 
 interface Revocation {
@@ -262,7 +262,7 @@ export function createSessionGovernanceService(options: {
     async resetUserPassword(
       userId: string,
       newPassword: string,
-      authorize: (tx: DatabaseTransaction) => Promise<{ id: string; username: string | null }>,
+      authorize: (tx: DatabaseTransaction) => Promise<{ id: string; username: string }>,
     ) {
       await validatePasswordForWrite(settings, newPassword, createAdminResetPasswordSchema);
       const passwordHash = await hashPassword(newPassword);

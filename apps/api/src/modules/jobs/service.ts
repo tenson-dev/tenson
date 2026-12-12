@@ -7,21 +7,7 @@ import {
   type ScheduledJobStatus,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gte,
-  ilike,
-  inArray,
-  lt,
-  lte,
-  or,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { logger } from "../../lib/observability";
@@ -291,8 +277,8 @@ export function createScheduledJobService(deps: {
       const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
       const offset = (input.page - 1) * input.pageSize;
 
-      const [totalRow, rows] = await Promise.all([
-        db.select({ value: count() }).from(schema.sysJobs).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.sysJobs, whereClause),
         db
           .select()
           .from(schema.sysJobs)
@@ -304,7 +290,7 @@ export function createScheduledJobService(deps: {
 
       return {
         items: await hydrateJobs(rows, locale),
-        total: Number(totalRow[0]?.value ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -565,12 +551,14 @@ export function createScheduledJobService(deps: {
       const whereClause = filters.length > 0 ? and(...filters) : undefined;
       const offset = (input.page - 1) * input.pageSize;
 
-      const [totalRows, rows] = await Promise.all([
-        db
-          .select({ value: count() })
-          .from(schema.sysJobLogs)
-          .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
-          .where(whereClause),
+      const matchingLogs = db
+        .select({ id: schema.sysJobLogs.id })
+        .from(schema.sysJobLogs)
+        .leftJoin(schema.sysJobs, eq(schema.sysJobLogs.jobId, schema.sysJobs.id))
+        .where(whereClause)
+        .as("matching_job_logs");
+      const [total, rows] = await Promise.all([
+        db.$count(matchingLogs),
         db
           .select(JOB_LOG_BASE_SELECT)
           .from(schema.sysJobLogs)
@@ -583,7 +571,7 @@ export function createScheduledJobService(deps: {
 
       return {
         items: rows.map(serializeJobLogRow),
-        total: Number(totalRows[0]?.value ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };

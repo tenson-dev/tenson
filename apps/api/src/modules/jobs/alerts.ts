@@ -62,7 +62,7 @@ export function formatJobFailureAlert(
       time: format.dateTime(new Date(event.failedAt), { dateStyle: "medium", timeStyle: "medium" }),
       timezone: preferences.timezone,
     }),
-    t("mail.logId", { id: event.logId === null ? t("mail.noLog") : "#" + event.logId }),
+    t("mail.logId", { id: `#${event.logId}` }),
     "",
     t("mail.errorSummary"),
     errorSummary,

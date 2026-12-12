@@ -20,13 +20,13 @@ import {
 import {
   and,
   asc,
-  count,
   desc,
   eq,
   getTableColumns,
   ilike,
   inArray,
   isNull,
+  type SQL,
   sql,
 } from "drizzle-orm";
 
@@ -183,21 +183,19 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
     };
   }
 
-  async function countUnreadPublished(
-    userId: string,
-    executor: Pick<Database, "select">,
-  ): Promise<number> {
-    const [result] = await executor
-      .select({ total: count() })
+  const unreadPublished = and(
+    eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
+    isNull(schema.sysNoticeReads.noticeId),
+  );
+
+  function countInbox(userId: string, tx: DatabaseTransaction, where: SQL | undefined) {
+    const notices = tx
+      .select({ id: schema.sysNotices.id })
       .from(schema.sysNotices)
       .leftJoin(schema.sysNoticeReads, noticeReadBy(userId))
-      .where(
-        and(
-          eq(schema.sysNotices.status, NOTICE_STATUSES.PUBLISHED),
-          isNull(schema.sysNoticeReads.noticeId),
-        ),
-      );
-    return Number(result?.total ?? 0);
+      .where(where)
+      .as("inbox_notices");
+    return tx.$count(notices);
   }
 
   async function loadNoticeUserNames(rows: readonly schema.NoticeRow[]) {
@@ -274,8 +272,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
               return input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
             })();
 
-      const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.sysNotices).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.sysNotices, whereClause),
         db
           .select({
             ...getTableColumns(schema.sysNotices),
@@ -291,7 +289,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       const names = await loadNoticeUserNames(rows);
       return {
         items: rows.map((row) => toNoticeItem(row, names, row.readCount)),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -536,12 +534,8 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
       // 发布、撤回或确认已读可能发生在翻页期间。列表和两个计数必须反映同一时刻。
       return db.transaction(
         async (tx) => {
-          const [total] = await tx
-            .select({ total: count() })
-            .from(schema.sysNotices)
-            .leftJoin(schema.sysNoticeReads, noticeReadBy(userId))
-            .where(whereClause);
-          const unreadCount = await countUnreadPublished(userId, tx);
+          const total = await countInbox(userId, tx, whereClause);
+          const unreadCount = await countInbox(userId, tx, unreadPublished);
           const rows = await selectInbox(userId, tx)
             .where(whereClause)
             .orderBy(desc(schema.sysNotices.publishedAt), desc(schema.sysNotices.id))
@@ -554,7 +548,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           }));
           return {
             items,
-            total: Number(total?.total ?? 0),
+            total,
             unreadCount,
             page: input.page,
             pageSize: input.pageSize,
@@ -629,7 +623,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           resolvedReadAt = receipt.readAt;
         }
 
-        const remainingUnread = await countUnreadPublished(userId, tx);
+        const remainingUnread = await countInbox(userId, tx, unreadPublished);
         return {
           readAt: resolvedReadAt,
           unreadCount: remainingUnread,

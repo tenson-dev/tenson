@@ -286,8 +286,10 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
       ).toBe(403);
       expect((await logViewer.request("/api/monitor/job-logs/999999")).status).toBe(404);
 
-      // Final failure callback must fire exactly ONCE (only after retry exhaustion)
-      expect(finalFailures.filter((event) => event.jobId === failJob.id)).toHaveLength(1);
+      // A single alert links to the final attempt, not an earlier failed retry.
+      expect(finalFailures.filter((event) => event.jobId === failJob.id)).toEqual([
+        expect.objectContaining({ logId: failLogsBody.items[0]!.id }),
+      ]);
 
       // 3. Timeout enforcement aborts slow handler cleanly
       const timeoutJobRes = await admin.json("/api/monitor/jobs", "POST", {

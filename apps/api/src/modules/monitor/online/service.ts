@@ -7,7 +7,7 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SESSION_REVOKE_REASONS } from "@workspace/shared";
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordCommittedAuditDiff } from "../../../middlewares/audit";
@@ -80,12 +80,14 @@ export function createOnlineMonitorService(
             : schema.sysSessions.createdAt;
       const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
-      const [totalResult, rows] = await Promise.all([
-        db
-          .select({ total: count() })
-          .from(schema.sysSessions)
-          .innerJoin(schema.sysUsers, eq(schema.sysSessions.userId, schema.sysUsers.id))
-          .where(whereClause),
+      const matchingSessions = db
+        .select({ id: schema.sysSessions.id })
+        .from(schema.sysSessions)
+        .innerJoin(schema.sysUsers, eq(schema.sysSessions.userId, schema.sysUsers.id))
+        .where(whereClause)
+        .as("matching_sessions");
+      const [total, rows] = await Promise.all([
+        db.$count(matchingSessions),
         db
           .select({
             sessionId: schema.sysSessions.id,
@@ -114,7 +116,7 @@ export function createOnlineMonitorService(
       if (rows.length === 0) {
         return {
           items: [],
-          total: Number(totalResult[0]?.total ?? 0),
+          total,
           page: input.page,
           pageSize: input.pageSize,
         };
@@ -166,7 +168,7 @@ export function createOnlineMonitorService(
 
       return {
         items,
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };

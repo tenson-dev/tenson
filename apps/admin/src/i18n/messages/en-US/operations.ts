@@ -59,7 +59,6 @@ export default {
   clearNamespaceCache: "Clear namespace cache",
   clientUserAgent: "Client User-Agent",
   collecting: "Collecting…",
-  collectingDiskPartitionInformation: "Collecting disk partition information…",
   confirmClearCacheNamespace:
     "Clear all cache keys in {namespace} ({prefix}*) using SCAN and UNLINK?",
   confirmClearingNamespace: "Confirm clearing namespace",

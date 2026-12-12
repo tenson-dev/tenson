@@ -96,7 +96,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
       items: Array<{
         sessionId: string;
         userId: string;
-        username: string | null;
+        username: string;
         isSuperAdmin: boolean;
         isCurrentSession: boolean;
         token?: string;
@@ -117,7 +117,7 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     // 3. DEPT_AND_CHILD-scoped manager sees Dept A & child Dept A1 sessions, NOT Dept B or root Super Admin
     const mgrListRes = await mgrASession.request("/api/monitor/online");
     expect(mgrListRes.status).toBe(200);
-    const mgrList = (await mgrListRes.json()) as { items: Array<{ username: string | null }> };
+    const mgrList = (await mgrListRes.json()) as { items: Array<{ username: string }> };
     const mgrUsernames = mgrList.items.map((item) => item.username);
     expect(mgrUsernames).toContain("dept_mgr_a");
     expect(mgrUsernames).toContain("member_a");
@@ -127,12 +127,12 @@ describe("Spec 06-02 — Online Sessions monitor, Data Scope anti-escalation & S
     // 3b. Keyword & deptId subtree filters
     const keywordRes = await admin.request("/api/monitor/online?keyword=member_a");
     expect(keywordRes.status).toBe(200);
-    const keywordBody = (await keywordRes.json()) as { items: Array<{ username: string | null }> };
+    const keywordBody = (await keywordRes.json()) as { items: Array<{ username: string }> };
     expect(keywordBody.items.map((item) => item.username)).toEqual(["member_a"]);
 
     const subtreeRes = await admin.request(`/api/monitor/online?deptId=${deptA.id}`);
     expect(subtreeRes.status).toBe(200);
-    const subtreeBody = (await subtreeRes.json()) as { items: Array<{ username: string | null }> };
+    const subtreeBody = (await subtreeRes.json()) as { items: Array<{ username: string }> };
     const subtreeUsernames = subtreeBody.items.map((item) => item.username);
     expect(subtreeUsernames).toContain("dept_mgr_a");
     expect(subtreeUsernames).toContain("member_a");

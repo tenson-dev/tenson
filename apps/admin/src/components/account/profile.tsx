@@ -152,7 +152,7 @@ export function ProfilePanel({
         </CardHeader>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <IdentityValue label={t("loginUsername")}>{profile.username ?? "—"}</IdentityValue>
+            <IdentityValue label={t("loginUsername")}>{profile.username}</IdentityValue>
             <IdentityValue label={t("email")}>{profile.email}</IdentityValue>
             <IdentityValue label={t("department")}>
               {profile.departmentName ?? t("unassigned")}

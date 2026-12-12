@@ -90,7 +90,7 @@ const bootstrapSchema = z
   .object({
     userId: z.string().min(1),
     sessionId: z.string().min(1),
-    username: z.string().nullable(),
+    username: z.string(),
     name: z.string(),
     email: z.string(),
     deptId: z.number().int().nullable(),

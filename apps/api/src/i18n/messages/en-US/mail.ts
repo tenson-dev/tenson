@@ -11,7 +11,6 @@ export default {
   attempts: "- Attempts: {made}/{max}",
   failureTime: "- Failed at: {time} ({timezone})",
   logId: "- Log ID: {id}",
-  noLog: "None",
   errorSummary: "Error summary (redacted):",
   stack: "Stack excerpt (redacted):",
   manual: "Manual",

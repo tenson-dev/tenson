@@ -1072,9 +1072,7 @@ function ServerMonitorPage() {
                           className="px-3 py-8 text-center text-muted-foreground"
                           colSpan={6}
                         >
-                          {serverQuery.isPending
-                            ? t("collectingDiskPartitionInformation")
-                            : t("noDiskMountsAvailable")}
+                          {t("noDiskMountsAvailable")}
                         </TableCell>
                       </TableRow>
                     ) : visibleDisks.length === 0 ? (

@@ -57,7 +57,6 @@ export default {
   clearNamespaceCache: "名前空間のキャッシュをクリア",
   clientUserAgent: "クライアント User-Agent",
   collecting: "収集中…",
-  collectingDiskPartitionInformation: "ディスクパーティション情報を取得しています…",
   confirmClearCacheNamespace:
     "SCAN と UNLINK を使って {namespace}（{prefix}*）のキャッシュキーをすべてクリアしますか？",
   confirmClearingNamespace: "名前空間のクリアを確認",

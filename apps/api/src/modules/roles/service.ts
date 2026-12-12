@@ -89,7 +89,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
 
     const userCountByRole = new Map<number, number>();
     for (const row of userCountRows) {
-      userCountByRole.set(row.roleId, Number(row.userCount));
+      userCountByRole.set(row.roleId, row.userCount);
     }
 
     return roleRows.map((role) => {
@@ -190,8 +190,8 @@ export function createRoleService(db: Database, authzService: AuthzService) {
               : schema.sysRoles.id;
       const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
 
-      const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.sysRoles).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.sysRoles, whereClause),
         db
           .select()
           .from(schema.sysRoles)
@@ -203,7 +203,7 @@ export function createRoleService(db: Database, authzService: AuthzService) {
 
       return {
         items: await hydrateRoles(rows),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };

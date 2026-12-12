@@ -311,11 +311,7 @@ function EditUserDialogBody({
     <form.AppForm>
       <form.Dialog
         contentClassName="sm:max-w-xl"
-        description={
-          target.username
-            ? tSystem("users.lockedUsername", { username: target.username })
-            : undefined
-        }
+        description={tSystem("users.lockedUsername", { username: target.username })}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) onClose();
         }}

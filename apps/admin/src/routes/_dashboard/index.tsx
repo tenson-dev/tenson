@@ -162,9 +162,7 @@ function DashboardHomePage() {
             <dl className="mt-3 divide-y divide-border/70 text-sm">
               <div className="flex items-center justify-between gap-4 py-2.5 first:pt-0">
                 <dt className="shrink-0 text-xs text-muted-foreground">{t("username")}</dt>
-                <dd className="truncate font-medium text-foreground">
-                  {session.username ? `@${session.username}` : "-"}
-                </dd>
+                <dd className="truncate font-medium text-foreground">@{session.username}</dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-2.5">
                 <dt className="shrink-0 text-xs text-muted-foreground">{t("department")}</dt>

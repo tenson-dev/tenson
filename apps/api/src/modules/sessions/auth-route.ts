@@ -191,7 +191,7 @@ export function createCredentialAuthRoute(
       });
       appendSetCookies(c, setCookies);
       c.header("Cache-Control", "no-store");
-      return c.json({ userId: user.id, username: user.username ?? null, name: user.name }, 200);
+      return c.json({ userId: user.id, username: user.username, name: user.name }, 200);
     },
     (result) => {
       if (!result.success) {
