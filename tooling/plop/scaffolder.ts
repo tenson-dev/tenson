@@ -470,8 +470,12 @@ export function scaffoldModule(
   const handlebars = getHandlebars();
   const templateData = {
     ...context,
+    // An empty first enum member must be submitted explicitly. A required
+    // boolean still defaults to false.
     createDefaults: context.fields.filter(
-      (field) => field.required && field.defaultValue !== undefined,
+      (field) =>
+        field.required &&
+        (field.kind === "boolean" || (field.kind === "enum" && !!field.defaultValue)),
     ),
     booleanFilters: context.filterableFields.filter((field) => field.kind === "boolean"),
   };

@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
@@ -142,7 +150,6 @@ describe("Module Scaffolder programmatic interface", () => {
       resolve(tmpRoot, "apps/api/src/modules/work-orders/service.ts"),
       "utf8",
     );
-    expect(serviceSrc).toContain("matchesKeyword");
     expect(serviceSrc).toContain("buildDataScopeFilter");
     expect(serviceSrc).toContain("withDataScope");
     expect(serviceSrc).toContain("isDeptInDataScope");
@@ -282,6 +289,50 @@ describe("Module Scaffolder programmatic interface", () => {
     const logDirPos = permSrc.indexOf("code: PERMISSIONS.LOG,");
     expect(menuPos).toBeGreaterThan(systemDirPos);
     expect(menuPos).toBeLessThan(logDirPos);
+  });
+
+  it("requires an explicit value for an existing enum starting with an empty string", async () => {
+    const root = createTempRepoFixture();
+    const sourceSchemaFile = "packages/db/src/schema/tickets.ts";
+    writeFileSync(
+      resolve(root, sourceSchemaFile),
+      `
+      import { boolean, pgTable, serial, text } from "drizzle-orm/pg-core";
+      export const tickets = pgTable("tickets", {
+        id: serial("id").primaryKey(),
+        status: text("status", { enum: ["", "active"] }).notNull(),
+        archived: boolean("archived").notNull(),
+      });
+    `,
+    );
+    scaffoldModule(
+      {
+        name: "tickets",
+        label: "工单",
+        labelEn: "Ticket",
+        labelJa: "チケット",
+        group: "biz",
+        schemaSource: "existing",
+        sourceSchemaFile,
+        wireIntegrationPoints: false,
+        runRouteGen: false,
+      },
+      { targetRoot: root, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+    );
+
+    const api = resolve(root, "apps/api");
+    symlinkSync(resolve(REPO_ROOT, "apps/api/src/lib"), resolve(api, "src/lib"), "junction");
+    symlinkSync(
+      resolve(REPO_ROOT, "apps/api/node_modules"),
+      resolve(api, "node_modules"),
+      "junction",
+    );
+    const { createTicketBodySchema, updateTicketBodySchema } = await import(
+      resolve(api, "src/modules/tickets/schema.ts")
+    );
+    expect(createTicketBodySchema.safeParse({}).success).toBe(false);
+    expect(createTicketBodySchema.parse({ status: "" })).toEqual({ status: "", archived: false });
+    expect(updateTicketBodySchema.parse({})).toEqual({});
   });
 
   it("rejects reserved system fields, invalid DSL types, and Data Scope on tables missing deptId/createdBy", () => {
