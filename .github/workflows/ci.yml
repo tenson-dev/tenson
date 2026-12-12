@@ -46,20 +46,10 @@ jobs:
         run: pnpm typecheck
 
       - name: 5. Locale catalog consistency
-        run: |
-          pnpm i18n:check
-          pnpm exec vitest run tooling/tests
-
-      - name: 6. Check workspace architecture
-        run: pnpm exec vitest run tests/architecture
-
-      - name: 7. Verify Admin production server and bundles
-        run: |
-          pnpm build --filter=admin
-          pnpm --filter admin test:build
+        run: pnpm i18n:check
 
       # Generating modules temporarily rewrites routes and the OpenAPI client.
-      - name: 8. Verify Plop code generator end-to-end compile & lint
+      - name: 6. Verify Plop code generator end-to-end compile & lint
         run: pnpm test:scaffold-e2e --reporter=verbose
 
   unit-and-integration-tests:
@@ -85,10 +75,10 @@ jobs:
       - name: Build workspace artifacts and Fumadocs site
         run: pnpm build
 
-      - name: Verify prerendered Web pages and search index
-        run: pnpm --filter web test:build
+      - name: Verify Admin production server, bundles and prerendered Web output
+        run: pnpm test:build --concurrency=1
 
-      - name: Run unit & Testcontainers integration tests (incl. SIGTERM graceful shutdown & migrate CLI)
+      - name: Run workspace, repository and Testcontainers integration tests
         # Cold MDX and generator compilation share the runner with Testcontainers.
         run: pnpm test --concurrency=1
 

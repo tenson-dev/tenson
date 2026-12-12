@@ -47,9 +47,29 @@
       "dependsOn": ["^build", "^generate"],
       "outputs": []
     },
+    "//#repo:check": {
+      "cache": false
+    },
     "test": {
+      "dependsOn": ["^build"]
+    },
+    "api#test": {
       "dependsOn": ["^build"],
-      "outputs": ["coverage/**"]
+      "cache": false
+    },
+    "@workspace/db#test": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "test:unit": {
+      "dependsOn": ["^build"]
+    },
+    "test:integration": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "test:build": {
+      "cache": false
     },
     "dev": {
       "cache": false,
