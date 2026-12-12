@@ -1,6 +1,6 @@
 # 通知公告的发布、撤回与重新发布
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 04-system-dictionaries-configs-notices, 05-audit-logs-and-api-security, 06-realtime-sse-and-monitor
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009
 
@@ -115,3 +115,16 @@
 ## Further Notes
 
 本规格调整原公告规格中「撤回回到草稿」的行为，沿用现有工作台和铃铛的实时联动。实施时同步更新原先断言撤回后为草稿、允许直接编辑已发布公告及从更多菜单撤回的测试和说明。完成标准包括静态接口契约无漂移、三语一致性检查及上述行为验收通过。
+
+## 验收记录
+
+[PR #13](https://github.com/huanancaoo/tanstack-admin/pull/13) 实现了五张工单。以下验收使用隔离数据库和测试账号。
+
+- [双窗口主流程](../../e2e/notice-lifecycle.spec.ts) 从草稿开始，依次验证取消和确认发布、阅读与首次确认、撤回、更正、重新发布、再次撤回和删除。重发后的明细为空，两个窗口刷新后均查不到已删除的公告。
+- [实时与分页](../../e2e/notice-realtime.spec.ts) 验证撤回其他公告不关闭当前详情，撤回末页最后一条后回到有效页，重发后能再次进入第二页。
+- [已读明细](../../apps/api/src/notice-readers.integration.test.ts) 验证普通读者无权查询他人回执。跨部门实测中，全员已读从 1 人变为 2 人，受限管理员可见人数从 0 人变为 1 人。
+- [发布轮次与审计](../../apps/api/src/notice-publications.integration.test.ts) 验证三类旧数据升级、不同人员操作、并发提交和旧回执隔离。已发布公告保留原发布时间和首次已读时间，存量草稿的遗留回执不进入新一轮。
+- 在浏览器中延迟第 11 名读者所在页面的响应，撤回并重新发布后，旧名单不会出现在新一轮。标记已读期间打开铃铛，旧请求返回后两个入口的未读数仍一致。按新发布、旧撤回、旧发布的顺序回放通知，新详情保持打开，只提示新标题。
+- 在中文、英文、日文页面分别核对三种确认操作，并按上海、纽约、东京的时区核对同一回执。检查 390、768、1024、1280 和 1440 像素窗口，操作按钮均未被单元格裁切。窄屏沿用表格横向滚动。
+
+[三种状态及行内操作](evidence/notice-states.png) · [撤回确认](evidence/notice-withdrawal.png) · [本轮已读详情](evidence/notice-readers.png)
