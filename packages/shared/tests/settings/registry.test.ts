@@ -1,6 +1,4 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
-import { z } from "zod";
-
+import type { Locale } from "@workspace/shared/i18n";
 import {
   defineSetting,
   defineSettingGroup,
@@ -9,8 +7,9 @@ import {
   publicSettingsDefaults,
   publicSettingsSchema,
   siteNameSetting,
-} from ".";
-import type { Locale } from "../i18n";
+} from "@workspace/shared/settings";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { z } from "zod";
 
 const metadata = {
   group: "general",

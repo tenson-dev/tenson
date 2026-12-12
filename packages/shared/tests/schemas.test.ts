@@ -1,12 +1,11 @@
-import { describe, expect, it } from "vitest";
-
 import {
   DATA_SCOPES,
   ERROR_CODES,
   PERMISSIONS,
   errorResponseSchema,
   measureHealthCheck,
-} from "./index";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 describe("@workspace/shared contracts", () => {
   it("exposes all five canonical Data Scope values", () => {

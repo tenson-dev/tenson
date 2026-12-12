@@ -1,6 +1,5 @@
+import { isTimeZone, resolveLocale, resolveRegionalPreferences } from "@workspace/shared/i18n";
 import { describe, expect, it } from "vitest";
-
-import { isTimeZone, resolveLocale, resolveRegionalPreferences } from "./index";
 
 describe("Locale and Time Zone resolution", () => {
   it.each([

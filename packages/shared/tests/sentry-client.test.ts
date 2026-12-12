@@ -1,14 +1,13 @@
-import { describe, expect, it } from "vitest";
-
-import { REDACTED_VALUE } from "./redaction";
 import {
+  REDACTED_VALUE,
   clampSampleRate,
   createSentryClient,
   parseSampleRate,
+  type SentryLikeErrorEvent,
   type SentrySdkAdapter,
   type SentrySdkInitBaseOptions,
-} from "./sentry-client";
-import type { SentryLikeErrorEvent } from "./sentry-redaction";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 function createFakeSentrySdkAdapter() {
   let active = false;

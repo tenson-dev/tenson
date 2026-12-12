@@ -1,11 +1,10 @@
-import { describe, expect, it } from "vitest";
-
 import {
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   extractFileExtension,
   sanitizeFileName,
   validateUploadFileMeta,
-} from "./files";
+} from "@workspace/shared";
+import { describe, expect, it } from "vitest";
 
 describe("shared file upload validation and filename sanitization", () => {
   it("accepts allowlisted MIME types with matching extensions", () => {
