@@ -289,12 +289,15 @@ it("restores a page with a file source, type, status and local dates and preserv
       items: [example],
     });
   });
-  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ], {
-    locale: "ja-JP",
-    timezone: "America/New_York",
-    search:
-      "?page=2&bizType=general_attachment&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
-  });
+  const { router } = await renderFiles(
+    [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    {
+      locale: "ja-JP",
+      timezone: "America/New_York",
+      search:
+        "?page=2&bizType=general_attachment&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
+    },
+  );
   await waitForView(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
@@ -315,8 +318,14 @@ it("restores a page with a file source, type, status and local dates and preserv
   await act(async () => {
     change = agent.act({ steps: [{ ref: input!.ref, action: "setValue", args: ["HT-2026"] }] });
   });
-  const result = await change;
-  expect(result.ok, result.error?.message).toBe(true);
+  // 输入回读完成时搜索还在防抖，等路由收到关键词后再检查列表请求。
+  await act(async () => {
+    const result = await change;
+    expect(result.ok, result.error?.message).toBe(true);
+    await vi.waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ keyword: "HT-2026" }),
+    );
+  });
   await waitForView(() =>
     expect(Object.fromEntries(requested.at(-1)!)).toEqual({
       page: "1",
