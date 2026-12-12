@@ -29,6 +29,7 @@ export default {
   retryFile: "{fileName} のアップロードを再試行",
   sizeLimit: "ファイルサイズは {size} 以下にしてください",
   unsupportedFormat: "このファイル形式には対応していません",
+  remainingFiles: "あと {count, number} 件選択できます",
   countLimit: "選択できるファイルは最大 {count, number} 件です",
   attachmentLimits: "対応形式 {formats}、1 ファイルあたり最大 {size}",
   rejection: "「{fileName}」{reason}",

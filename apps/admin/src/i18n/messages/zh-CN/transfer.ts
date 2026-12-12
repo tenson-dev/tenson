@@ -29,6 +29,7 @@ export default {
   retryFile: "重试上传 {fileName}",
   sizeLimit: "单个文件不得超过 {size}",
   unsupportedFormat: "不支持此文件格式",
+  remainingFiles: "还可选择 {count, number} 个文件",
   countLimit: "最多可选择 {count, number} 个文件",
   attachmentLimits: "支持 {formats}，单个文件不超过 {size}",
   rejection: "「{fileName}」{reason}",

@@ -10,6 +10,9 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { withTimeout } from "../../src/lib/async-utils";
+import { attachmentExample } from "../../src/modules/attachment-examples/definition";
+import { listFileCandidates } from "../../src/modules/attachments/candidates";
+import { syncAttachments } from "../../src/modules/attachments/service";
 import type { AuditLogDetailDto, AuditLogItemDto } from "../../src/modules/logs/schema";
 import {
   createFileStorageService,
@@ -1473,6 +1476,100 @@ describe("Attachment example with private files", () => {
     });
   });
 
+  it("rejects both candidate queries and new references when a field disables file selection", async () => {
+    const recordNo = "HT-LOCAL-ONLY";
+    const local = await upload(admin, "local");
+    const original = await upload(admin, "existing", "disabled.txt", { bizType: "standalone" });
+    const created = await admin.json(records, "POST", { recordNo, supplements: [local] });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+    const actor = await harness.authzService.getSnapshot(harness.seeded!.superAdminUserId);
+    const rule = { ...attachmentExample.fields.supplements, allowFileSelection: false };
+    const disabled = { ...attachmentExample, fields: { supplements: rule } };
+    const invalid = { status: 400, messageKey: "errors.invalidAttachmentSelection" };
+    await expect(
+      listFileCandidates(harness.db, actor, rule, { page: 1, pageSize: 10 }),
+    ).rejects.toMatchObject(invalid);
+    await expect(
+      harness.db.transaction(async (tx) => {
+        const { attachmentExamples } = schema;
+        await tx
+          .select()
+          .from(attachmentExamples)
+          .where(eq(attachmentExamples.id, id))
+          .for("update");
+        await syncAttachments(tx, disabled, String(id), { supplements: [original] }, actor);
+      }),
+    ).rejects.toMatchObject(invalid);
+    expect(await (await admin.request(`${records}/${recordNo}`)).json()).toMatchObject({
+      supplements: [{ id: local }],
+    });
+  });
+
+  it("mixes same-name standalone and local supplements in field order, rolling back invalid edits", async () => {
+    const recordNo = "HT-MULTI";
+    const detail = `${records}/${recordNo}`;
+    const name = "mixed-orders.csv";
+    const csv = { bizType: "standalone", mimeType: "text/csv" } as const;
+    const a = await upload(admin, "a,1", name, csv);
+    const b = await upload(admin, "b,2", name, csv);
+    const local = await upload(admin, "c,3", name, { mimeType: "text/csv" });
+    const candidates = `${records}/supplements/candidates?keyword=mixed-orders&fileType=.csv&pageSize=1`;
+    for (const [page, id] of [
+      [1, b],
+      [2, a],
+    ]) {
+      expect(await (await admin.request(`${candidates}&page=${page}`)).json()).toMatchObject({
+        total: 2,
+        page,
+        items: [{ id, originalName: name }],
+      });
+    }
+    const saved = await admin.json(records, "POST", { recordNo, supplements: [b, local, a] });
+    expect(saved.status).toBe(201);
+    const read = async () => (await admin.request(detail)).json();
+    const before = await read();
+    expect(before).toMatchObject({ supplements: [{ id: b }, { id: local }, { id: a }] });
+
+    const next = await upload(admin, "next");
+    const extra = await upload(admin, "sixth");
+    const max = 10 * 1024 * 1024;
+    const atLimit = await upload(admin, "1".repeat(max), "mixed-limit.csv", csv);
+    const tooLarge = await upload(admin, "1".repeat(max + 1), "mixed-large.csv", csv);
+    const archive = await upload(admin, "zip", "mixed-archive.zip", {
+      mimeType: "application/zip",
+      bizType: "standalone",
+    });
+    expect(
+      await (await admin.request(`${records}/supplements/candidates?keyword=mixed-`)).json(),
+    ).toMatchObject({
+      total: 3,
+      items: [{ id: atLimit }, { id: b }, { id: a }],
+    });
+    for (const supplements of [
+      [a, a],
+      [local, tooLarge],
+      [archive],
+      [a, local, b, next, atLimit, extra],
+    ]) {
+      const rejected = await admin.json(detail, "PATCH", { body: [next], supplements });
+      expect(rejected.status).toBe(400);
+      expect(await read()).toEqual(before);
+    }
+    const ordered = [a, next, local, atLimit, b];
+    expect((await admin.json(detail, "PATCH", { supplements: ordered })).status).toBe(200);
+    expect(await read()).toMatchObject({ supplements: ordered.map((id) => ({ id })) });
+    expect((await admin.json(detail, "DELETE")).status).toBe(200);
+    for (const id of [a, b, atLimit]) {
+      expect(await (await admin.request(`/api/files/${id}`)).json()).toMatchObject({
+        associationStatus: "unlinked",
+        expiresAt: null,
+        canDownload: true,
+      });
+    }
+    expect((await admin.request(`/api/files/${local}/download-url`)).status).toBe(404);
+  });
+
   it("restricts candidates before pagination by field, file Data Scope and target record Permission", async () => {
     const permissions = [
       PERMISSIONS.SYSTEM_FILE_LIST,
@@ -1512,7 +1609,11 @@ describe("Attachment example with private files", () => {
     });
     expect(await page("&page=2&fileType=.txt")).toMatchObject({ total: 2, items: [{ id: a }] });
     expect(await page("&fileType=.csv")).toMatchObject({ total: 0, items: [] });
-    expect((await session.request(`${records}/supplements/candidates`)).status).toBe(400);
+    const reuse = { recordNo: "HT-REUSE-ONLY", supplements: [a, b] };
+    expect((await session.json(records, "POST", reuse)).status).toBe(201);
+    expect(await (await admin.request(`${records}/${reuse.recordNo}`)).json()).toMatchObject({
+      supplements: [{ id: a }, { id: b }],
+    });
     const recordNo = "HT-CANDIDATES";
     expect((await admin.json(records, "POST", { recordNo, supplements: [] })).status).toBe(201);
     const edit = `${candidates}&recordNo=${recordNo}`;
@@ -1661,16 +1762,7 @@ describe("Attachment example with private files", () => {
     const hidden = await upload(admin, "private", "restricted.txt", { bizType: "standalone" });
     const saved = await session.json(records, "POST", { recordNo, supplements: [local] });
     expect(saved.status).toBe(201);
-    const { id } = (await saved.json()) as { id: number };
-    // An existing business reference remains valid when selection is disabled on this field.
-    await harness.db.insert(schema.sysAttachments).values({
-      entityType: "attachment_example",
-      entityId: String(id),
-      field: "supplements",
-      fileId: hidden,
-      sortOrder: 1,
-      linkedBy: harness.seeded!.superAdminUserId,
-    });
+    expect((await admin.json(detail, "PATCH", { supplements: [local, hidden] })).status).toBe(200);
     const open = async () => (await session.request(detail)).json();
     const download = `${detail}/supplements/${hidden}/download-url`;
     const restricted = await open();
@@ -1746,8 +1838,6 @@ describe("Attachment example with private files", () => {
       expect(await (await admin.request(detail)).json()).toEqual(before);
       expect((await admin.json(role, "PATCH", { permissionCodes: permissions })).status).toBe(200);
     }
-    const disabled = await session.json(detail, "PATCH", { body: [], supplements: [replacement] });
-    expect(disabled.status).toBe(400);
     const tooLarge = await upload(admin, "a".repeat(5 * 1024 * 1024 + 1), "large.txt", {
       bizType: "standalone",
     });

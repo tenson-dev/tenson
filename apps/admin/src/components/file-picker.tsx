@@ -6,13 +6,16 @@ import {
   ALLOWED_UPLOAD_EXTENSIONS,
   extractFileExtension,
   FILE_SELECTION_PERMISSIONS,
+  validateUploadFileMeta,
 } from "@workspace/shared";
 import {
   DataTableFacetedFilter,
   type DataTableColumnDefList,
+  type DataTableRow,
 } from "@workspace/ui/blocks/data-table";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Button } from "@workspace/ui/components/button";
+import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -26,7 +29,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { useUiLabels } from "@workspace/ui/lib/labels";
-import { useId, useRef, useState } from "react";
+import { type ComponentProps, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { formatApiErrorMessage } from "../lib/api-error";
@@ -57,18 +60,22 @@ interface FilePickerProps<TKey extends QueryKey> {
   extensions: readonly string[];
   sizeLimit: number;
   disabled?: boolean;
-  onSelect: (file: Candidate) => void;
+  maxFiles: number;
+  retainedIds: ReadonlySet<number>;
+  remaining: number;
+  onSelect: (files: Candidate[]) => void;
 }
 
 export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) {
   const t = useTranslations("transfer");
-  const trigger = useRef<HTMLButtonElement>(null);
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const { formatBytes } = useAdminFormat();
   return (
     <Can permission={FILE_SELECTION_PERMISSIONS}>
-      <Dialog>
+      {/* Keep the picker inside the parent dialog but outside its form so Enter cannot submit the record. */}
+      <Dialog container={trigger?.form?.parentElement}>
         <DialogTrigger
-          ref={trigger}
+          ref={setTrigger}
           disabled={props.disabled}
           render={<Button type="button" variant="outline" size="sm" />}
         >
@@ -76,18 +83,13 @@ export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) 
           {t("pickFile")}
         </DialogTrigger>
         <DialogContent
-          finalFocus={() => trigger.current}
+          finalFocus={() => trigger}
           className="flex max-h-[90dvh] min-w-0 flex-col gap-4 sm:max-w-3xl"
-          onKeyDown={(event) => {
-            // The picker lives inside the record form. Enter in search must not save it.
-            if (event.key === "Enter" && event.target instanceof HTMLInputElement)
-              event.preventDefault();
-          }}
         >
           <DialogHeader className="shrink-0 pr-8">
             <DialogTitle>{t("pickFile")}</DialogTitle>
             <DialogDescription>
-              {t("countLimit", { count: 1 })} ·{" "}
+              {t("countLimit", { count: props.maxFiles })} ·{" "}
               {t("attachmentLimits", {
                 formats: props.extensions.join(", "),
                 size: formatBytes(props.sizeLimit),
@@ -101,48 +103,105 @@ export function FilePicker<TKey extends QueryKey>(props: FilePickerProps<TKey>) 
   );
 }
 
+type CandidateRow = Candidate & {
+  checked: boolean;
+  disabled: boolean;
+  onCheckedChange?: ComponentProps<typeof Checkbox>["onCheckedChange"];
+};
+
+// TanStack renders the cell as a React component. Its identity must survive each toggle to retain focus.
+function CandidateName({ row: { original: file } }: { row: DataTableRow<CandidateRow> }) {
+  const id = useId();
+  const { formatBytes } = useAdminFormat();
+  return (
+    <label
+      htmlFor={id}
+      className="flex min-w-0 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed"
+    >
+      {file.onCheckedChange ? (
+        <Checkbox
+          id={id}
+          checked={file.checked}
+          disabled={file.disabled}
+          onCheckedChange={file.onCheckedChange}
+        />
+      ) : (
+        <RadioGroupItem
+          id={id}
+          value={String(file.id)}
+          className="shrink-0"
+          disabled={file.disabled}
+        />
+      )}
+      <FileTypeIcon fileName={file.originalName} size={32} />
+      <span className="min-w-0">
+        <span className="block truncate font-medium" title={file.originalName}>
+          {file.originalName}
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
+          {formatBytes(file.sizeBytes)}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 function CandidateTable<TKey extends QueryKey>({
   queryOptions,
   extensions,
+  sizeLimit,
+  maxFiles,
+  retainedIds,
+  remaining,
   onSelect,
 }: FilePickerProps<TKey>) {
   const t = useTranslations("transfer");
   const files = useTranslations("files");
   const form = useUiLabels("form", {});
-  const { formatBytes } = useAdminFormat();
   const formatDateTime = useAdminDateTime();
-  const id = useId();
-  const [selected, setSelected] = useState<Candidate>();
+  const multiple = maxFiles > 1;
+  // ServerDataTable clears its bulk actions on filter changes. A picker draft spans filters and pages.
+  const [selected, setSelected] = useState<Candidate[]>([]);
+  const available = remaining - selected.length;
   const [search, setSearch] = useState(() => pickerSearch.validateSearch({}));
   const { query, tableState } = pickerSearch.createControls(search, setSearch);
   const result = useQuery({ ...queryOptions(query), ...useAttachmentQueryOptions() });
   const loading = result.isPending || result.fetchStatus !== "idle";
   const page = !loading && result.isSuccess ? result.data : undefined;
-  const columns: DataTableColumnDefList<Candidate> = [
+  const rows: CandidateRow[] | undefined = page?.items.map((file) => {
+    const metadata = validateUploadFileMeta({
+      fileName: file.originalName,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+      maxSizeBytes: sizeLimit,
+    });
+    const retained = retainedIds.has(file.id);
+    const checked = selected.some((item) => item.id === file.id);
+    return {
+      ...file,
+      checked: retained || checked,
+      disabled:
+        !metadata.ok ||
+        !extensions.includes(metadata.extension) ||
+        retained ||
+        (multiple && !checked && available === 0),
+      onCheckedChange: multiple
+        ? (next) =>
+            setSelected((current) =>
+              next === true ? [...current, file] : current.filter((item) => item.id !== file.id),
+            )
+        : undefined,
+    };
+  });
+  const columns: DataTableColumnDefList<CandidateRow> = [
     {
       id: "fileType",
       accessorKey: "originalName",
       header: files("name"),
       enableHiding: false,
       size: 278,
-      cell: ({ row: { original: file } }) => (
-        <label
-          htmlFor={`${id}-${file.id}`}
-          className="flex min-w-0 cursor-pointer items-center gap-3"
-        >
-          <RadioGroupItem id={`${id}-${file.id}`} value={String(file.id)} className="shrink-0" />
-          <FileTypeIcon fileName={file.originalName} size={32} />
-          <span className="min-w-0">
-            <span className="block truncate font-medium" title={file.originalName}>
-              {file.originalName}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
-              {formatBytes(file.sizeBytes)}
-            </span>
-          </span>
-        </label>
-      ),
+      cell: CandidateName,
     },
     { accessorKey: "uploaderName", header: files("uploader"), size: 126 },
     {
@@ -152,59 +211,66 @@ function CandidateTable<TKey extends QueryKey>({
       cell: ({ row }) => formatDateTime(row.original.createdAt, files("detailsDatePattern")),
     },
   ];
+  const table = (
+    <ServerDataTable
+      columns={columns}
+      data={rows}
+      total={page?.total}
+      preferenceKey="file-picker"
+      loading={loading}
+      isError={result.isError}
+      errorMessage={formatApiErrorMessage(result.error, files("loadFailed"))}
+      onRetry={() => void result.refetch()}
+      enableSorting={false}
+      tableState={tableState}
+      getRowId={(file) => String(file.id)}
+      searchPlaceholder={t("searchFiles")}
+      filters={
+        <DataTableFacetedFilter
+          columnId="fileType"
+          options={extensions.map((value) => ({
+            value,
+            label: value.slice(1).toUpperCase(),
+          }))}
+          selectionMode="single"
+          showCounts={false}
+          title={files("fileType")}
+        />
+      }
+    />
+  );
   return (
     <>
       <ScrollArea className="-mx-1 min-h-0 min-w-0 px-1">
-        <RadioGroup
-          aria-label={t("pickFile")}
-          className="min-w-0 grid-cols-1"
-          value={selected ? String(selected.id) : null}
-          onValueChange={(value) =>
-            setSelected(page?.items.find((file) => String(file.id) === value))
-          }
-        >
-          <ServerDataTable
-            columns={columns}
-            data={page?.items}
-            total={page?.total}
-            preferenceKey="file-picker"
-            loading={loading}
-            isError={result.isError}
-            errorMessage={formatApiErrorMessage(result.error, files("loadFailed"))}
-            onRetry={() => void result.refetch()}
-            enableSorting={false}
-            tableState={tableState}
-            getRowId={(file) => String(file.id)}
-            searchPlaceholder={t("searchFiles")}
-            filters={
-              <DataTableFacetedFilter
-                columnId="fileType"
-                options={extensions.map((value) => ({
-                  value,
-                  label: value.slice(1).toUpperCase(),
-                }))}
-                selectionMode="single"
-                showCounts={false}
-                title={files("fileType")}
-              />
+        {multiple ? (
+          table
+        ) : (
+          <RadioGroup
+            aria-label={t("pickFile")}
+            className="min-w-0 grid-cols-1"
+            value={selected[0] ? String(selected[0].id) : null}
+            onValueChange={(value) =>
+              setSelected(page?.items.filter((file) => String(file.id) === value) ?? [])
             }
-          />
-        </RadioGroup>
+          >
+            {table}
+          </RadioGroup>
+        )}
       </ScrollArea>
       <DialogFooter className="shrink-0 sm:items-center">
         <output
           className="min-w-0 flex-1 truncate text-muted-foreground"
-          title={selected?.originalName}
+          title={page && selected.map((file) => file.originalName).join(", ")}
         >
-          {page && selected?.originalName}
+          {multiple ? t("remainingFiles", { count: available }) : page && selected[0]?.originalName}
         </output>
         <DialogClose render={<Button type="button" size="sm" variant="outline" />}>
           {form.cancel}
         </DialogClose>
         <DialogClose
-          disabled={!page || !selected}
+          disabled={!page || !selected.length}
           render={<Button type="button" size="sm" />}
-          onClick={() => selected && onSelect(selected)}
+          onClick={() => onSelect(selected)}
         >
           {t("confirmSelection")}
         </DialogClose>

@@ -29,6 +29,7 @@ export default {
   retryFile: "Retry upload of {fileName}",
   sizeLimit: "Each file must be {size} or smaller",
   unsupportedFormat: "Unsupported file format",
+  remainingFiles: "{count, plural, one {# file remaining} other {# files remaining}}",
   countLimit: "Select up to {count, plural, one {# file} other {# files}}",
   attachmentLimits: "Allowed formats {formats} · Up to {size} per file",
   rejection: "“{fileName}” · {reason}",

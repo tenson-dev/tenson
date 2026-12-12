@@ -429,8 +429,44 @@ it("replaces a single candidate without discarding it on a rejected selection", 
   expect(names).toEqual(["original.txt", "replacement.txt"]);
 });
 
-it("does not let a User without upload permission queue a candidate", async () => {
-  await renderField({ maxFiles: 1 }, [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+it("applies a narrower field rule to existing files before confirming a selection", async () => {
+  const original = { id: 31, originalName: "valid.txt", sizeBytes: 5, mimeType: "text/plain" };
+  const items = [
+    original,
+    { ...original, id: 32, originalName: "large.txt", sizeBytes: 6 },
+    { ...original, id: 33, originalName: "archive.zip", mimeType: "application/zip" },
+  ].map((file) => ({ ...file, uploaderName: "Alex", createdAt: "2026-12-11T00:00:00.000Z" }));
+  function Example() {
+    field = useAttachmentField({ maxFiles: 2, maxSizeBytes: 5, allowedExtensions: [".txt"] });
+    return (
+      <AttachmentField
+        field={field}
+        queryCandidates={() => ({
+          queryKey: ["documents"],
+          queryFn: async () => ({ page: 1, pageSize: 10, items, total: 3 }),
+        })}
+      />
+    );
+  }
+  await render(<Example />, [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await click("从文件管理选择");
+  await waitForStatus(document.body, "valid.txt");
+  const choices = document.querySelectorAll<HTMLButtonElement>('tbody [role="checkbox"]');
+  expect(Array.from(choices, (item) => item.disabled)).toEqual([false, true, true]);
+  await act(async () => choices[0]!.click());
+  const confirm = Array.from(document.querySelectorAll("button")).find(
+    (button) => button.textContent === "确认选择",
+  );
+  await act(async () => confirm!.click());
+  expect(await prepare()).toEqual([31]);
+});
+
+it("offers no file selection for a local-only field even with file management Permissions", async () => {
+  await renderField({ maxFiles: 1 }, [
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  expect(host.textContent).not.toContain("从文件管理选择");
   expect(host.querySelector("input[type=file]")).toBeNull();
   expect(host.textContent).not.toContain("选择文件");
 });

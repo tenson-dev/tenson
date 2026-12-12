@@ -203,7 +203,7 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       );
       await save.click();
       expect((await failed).status()).toBe(400);
-      await expect(page.getByText(/附件不可用/).first()).toBeVisible();
+      await expect(page.getByText(/附件已不可用.*请重新选择/).first()).toBeVisible();
       await expect(save).toBeEnabled();
       expect(await readRecord()).toEqual(original);
       await expectDownload(bodyField, body);

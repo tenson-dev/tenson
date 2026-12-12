@@ -131,10 +131,13 @@ function useFileQueue(
         requestDownload: saved.requestDownload,
       })) ?? [],
   );
-  const retained = items.filter(
-    (item) => item.status === "saved" || item.status === "picked",
-  ).length;
+  const retainedIds = new Set(
+    items.flatMap((item) =>
+      item.status === "saved" || item.status === "picked" ? [item.file.id] : [],
+    ),
+  );
   const candidates = items.filter((item) => !isStored(item));
+  const remaining = maxFiles - retainedIds.size - candidates.length;
   const sortable = items.filter(
     (item) => item.status !== "pendingRemoval" && item.status !== "failed",
   );
@@ -175,18 +178,27 @@ function useFileQueue(
     update(next);
   }
 
-  function pick(file: ApiComponents["schemas"]["AttachmentItem"]) {
-    // Re-selecting the saved original cancels its removal and retains its
-    // record-scoped download. Only unsaved choices use the file endpoint.
-    const original = live.current.find(isSaved);
-    if (original?.file.id === file.id) {
-      update([{ ...original, status: "saved" }]);
-      return;
+  function pick(files: ApiComponents["schemas"]["AttachmentItem"][]) {
+    const next: Entry[] =
+      maxFiles === 1
+        ? live.current.filter(isSaved).map((item) => ({ ...item, status: "pendingRemoval" }))
+        : live.current.slice();
+    for (const file of files) {
+      // 重新选回待移除的原件时沿用记录下载权限，并恢复到它在草稿中的位置。
+      const original = next.findIndex((item) => isStored(item) && item.file.id === file.id);
+      if (original !== -1) {
+        const item = next[original]!;
+        if (item.status === "pendingRemoval") next[original] = { ...item, status: "saved" };
+      } else {
+        next.push({
+          id: `picked-${file.id}`,
+          status: "picked",
+          file,
+          requestDownload: requestFileDownload,
+        });
+      }
     }
-    update([
-      ...(original ? [{ ...original, status: "pendingRemoval" as const }] : []),
-      { id: `picked-${file.id}`, status: "picked", file, requestDownload: requestFileDownload },
-    ]);
+    update(next);
   }
 
   function toggleRemoval(entry: Entry) {
@@ -300,11 +312,13 @@ function useFileQueue(
     queued: items.filter((item) => item.status === "queued").length,
     // 失败项不计入保存数量，但仍为重试保留位置，避免撤销后超限。
     count: sortable.length,
-    atCapacity: retained + candidates.length >= maxFiles,
+    atCapacity: remaining === 0,
+    retainedIds,
+    remaining,
     changed: items.some(
       (entry, index) => entry.status !== "saved" || entry.file.id !== saved?.files[index]?.id,
     ),
-    candidateLimit: standalone ? undefined : maxFiles === 1 ? 1 : maxFiles - retained,
+    candidateLimit: standalone ? undefined : maxFiles === 1 ? 1 : maxFiles - retainedIds.size,
     candidates,
     sortable,
     move,
@@ -417,9 +431,12 @@ export function AttachmentField<TKey extends QueryKey>({
           disabled={disabled}
           sizeLimit={field.sizeLimit}
           extensions={field.extensions}
-          onSelect={(file) => {
+          maxFiles={field.maxFiles}
+          retainedIds={field.retainedIds}
+          remaining={field.remaining}
+          onSelect={(files) => {
             setRejected([]);
-            field.pick(file);
+            field.pick(files);
           }}
         />
       )}
