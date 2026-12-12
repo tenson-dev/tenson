@@ -1,6 +1,6 @@
 # 文件与附件管理
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 03-org-tree-and-rbac-datascope, 05-audit-logs-and-api-security, 07-async-jobs-and-scheduler, 08-object-storage-and-excel-io, i18n, table-view-preferences-persistence
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009
 
@@ -168,3 +168,11 @@
 - 用采购合同说明通用交互。设计稿中的业务名称、数量上限、样例数据和时间仅用于演示。图标外观以共享组件实际渲染为准。
 - 在本规格的基线 `df88cfe` 中，`FileTypeIcon` 和对应测试尚未纳入 Git。接入前核对并复用已有共享组件成果，避免另写图标映射。
 - 图示用于设计验收。实现与测试结果以后续实际运行记录为准。
+
+## 验收记录
+
+[完整流程与验证命令](issues/08-integration-guide-and-acceptance.md#comments) · [二开接入说明](../../apps/web/content/docs/storage-and-excel-io.mdx)
+
+实测截图来自隔离环境中的 Chromium，使用示例数据和私有对象存储。
+
+[全宽文件列表](evidence/file-list.png) · [右侧详情 Sheet](evidence/file-details-sheet.png) · [附件替换与撤销](evidence/edit-attachments.png)
