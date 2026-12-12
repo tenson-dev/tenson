@@ -31,6 +31,7 @@ import { DataTableDictionaryFilter } from "../../../components/data-table-dictio
 import { DictTag } from "../../../components/dict-tag";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { RefreshButton } from "../../../components/refresh-button";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
@@ -272,14 +273,7 @@ function JobLogsPage() {
               {t("clearJobFilter", { id: search.jobId })}
             </Button>
           ) : null}
-          <Button
-            onClick={() => void logsQuery.refetch()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {t("refreshLogs")}
-          </Button>
+          <RefreshButton onRefresh={() => logsQuery.refetch()} refreshing={logsQuery.isFetching} />
         </>
       }
       description={t("jobLogsDescription")}

@@ -2,6 +2,7 @@ export default {
   filterAll: "All",
   chooseOption: "Select an option",
   networkError: "Could not connect to the service. Check your connection and try again.",
+  refresh: "Refresh",
   retry: "Retry",
   pageError: "Page error",
   pageErrorTitle: "This page could not load",

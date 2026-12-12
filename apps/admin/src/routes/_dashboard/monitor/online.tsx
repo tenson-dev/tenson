@@ -7,7 +7,6 @@ import {
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
-import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { useTranslations } from "use-intl";
 
@@ -16,6 +15,7 @@ import {
   DepartmentFilterSidebar,
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
+import { RefreshButton } from "../../../components/refresh-button";
 import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
@@ -208,14 +208,10 @@ function OnlineSessionsPage() {
   return (
     <AdminPage
       actions={
-        <Button
-          onClick={() => void onlineQuery.refetch()}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {t("refreshList")}
-        </Button>
+        <RefreshButton
+          onRefresh={() => onlineQuery.refetch()}
+          refreshing={onlineQuery.isFetching}
+        />
       }
       description={t("onlineDescription")}
       title={t("onlineUsers")}
