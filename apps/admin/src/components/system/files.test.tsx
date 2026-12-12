@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -12,6 +12,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { publicSettingsDefaults } from "@workspace/shared/settings";
+import { Toaster } from "@workspace/ui/components/toast";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -22,6 +23,8 @@ import { captureDownloads } from "../../../test-utils/downloads";
 import { bindTestRegionalPreferences } from "../../../test-utils/regional-preferences";
 import { loadAdminMessages } from "../../i18n/messages";
 import { type AuthzMe, AuthzProvider } from "../../lib/authz";
+import { createQueryClient } from "../../lib/query-client";
+import { Route as AttachmentRoute } from "../../routes/_dashboard/examples/attachments";
 import { Route } from "../../routes/_dashboard/system/files";
 
 // 静态客户端在模块初始化时读取 fetch。保留真实路由、权限守卫及表格，仅替换 HTTP 响应。
@@ -39,7 +42,11 @@ const files = Route.update({
   getParentRoute: () => dashboard,
 } as Parameters<typeof Route.update>[0]);
 const forbidden = createRoute({ getParentRoute: () => root, path: "/403", component: () => "403" });
-const routeTree = root.addChildren([dashboard.addChildren([files]), forbidden]);
+const record = AttachmentRoute.update({
+  path: "/examples/attachments",
+  getParentRoute: () => dashboard,
+} as Parameters<typeof AttachmentRoute.update>[0]);
+const routeTree = root.addChildren([dashboard.addChildren([files, record]), forbidden]);
 
 let mount: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
@@ -89,7 +96,8 @@ async function renderFiles(
     },
     routeTree,
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   await router.load();
   await act(async () =>
     mount.render(
@@ -98,12 +106,14 @@ async function renderFiles(
           <UiLocaleProvider locale={locale}>
             <IntlProvider locale={locale} messages={messages} timeZone={timezone}>
               <RouterProvider router={router} />
+              <Toaster />
             </IntlProvider>
           </UiLocaleProvider>
         </AuthzProvider>
       </QueryClientProvider>,
     ),
   );
+  return router;
 }
 
 it("redirects a User without list permission to /403 before requesting any files", async () => {
@@ -355,4 +365,327 @@ it("reports a failed query separately from an empty result after retrying", asyn
   await waitForView(() => expect(host.textContent).toContain("暂无数据"));
   expect(host.textContent).toContain("共 0 条记录");
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+async function press(label: string) {
+  const button = Array.from(document.querySelectorAll("button")).find(
+    (item) => item.textContent === label,
+  );
+  expect(button).toBeDefined();
+  await act(async () => button!.click());
+}
+
+it("refreshes the file list when returning immediately after deleting the last linked record", async () => {
+  let deleted = false;
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (new URL(request.url).pathname === "/api/files") {
+      return list(
+        deleted
+          ? [{ ...example, associationStatus: "pending_cleanup", reference: null }]
+          : [example],
+      );
+    }
+    if (request.method === "DELETE") {
+      deleted = true;
+      return Response.json({ id: 31, recordNo: "HT-2026-0186" });
+    }
+    return Response.json({
+      id: 31,
+      recordNo: "HT-2026-0186",
+      body: [],
+      supplements: [
+        {
+          id: 7,
+          originalName: example.originalName,
+          sizeBytes: 1536,
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      ],
+    });
+  });
+  const router = await renderFiles([
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+    PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE,
+  ]);
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
+  await act(async () => {
+    await router.navigate({ to: "/examples/attachments", search: { recordNo: "HT-2026-0186" } });
+  });
+  await waitForView(() => expect(host.textContent).toContain("删除"));
+  await press("删除");
+  await press("确认删除");
+  await waitForView(() => expect(host.textContent).not.toContain("HT-2026-0186"));
+  await act(async () => {
+    await router.navigate({ to: "/system/files" });
+  });
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  expect(host.textContent).not.toContain("HT-2026-0186");
+});
+
+const details: ApiComponents["schemas"]["FileDetail"] = {
+  id: 7,
+  originalName: example.originalName,
+  sizeBytes: 1536,
+  mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  associationStatus: "linked",
+  createdAt: example.createdAt,
+  uploaderName: example.uploaderName,
+  deptName: "供应链部",
+  canDownload: false,
+  referenceCount: 1,
+  references: [
+    {
+      entityName: "示例单据",
+      recordNo: "HT-2026-0186",
+      fieldName: "补充材料",
+      detailPath: "/examples/attachments",
+    },
+  ],
+};
+
+function dialog() {
+  return document.querySelector('[role="dialog"]');
+}
+
+it("opens the selected file in a Sheet with the file Department and the User’s local upload time", async () => {
+  const paths: string[] = [];
+  fetchRequest.mockImplementation(async (request) => {
+    const path = new URL((request as Request).url).pathname;
+    paths.push(path);
+    return path === "/api/files" ? list() : Response.json(details);
+  });
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ], {
+    timezone: "America/New_York",
+  });
+  await waitForView(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+  );
+  expect(paths).toEqual(["/api/files"]);
+  const button = agent.snapshot().find((item) => !item.offPage && item.label === "详情");
+  expect(button).toBeDefined();
+  await act(async () => {
+    const result = await agent.act({ steps: [{ ref: button!.ref, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  await waitForView(() => expect(dialog()?.textContent).toContain("供应链部"));
+  expect(paths).toEqual(["/api/files", "/api/files/7"]);
+  expect(dialog()?.textContent).toMatch(
+    /文件详情.*设备报价单\.xlsx.*XLSX.*1\.50 KB.*已关联.*林悦.*供应链部.*2026-12-11 19:33/,
+  );
+  expect(dialog()?.textContent).not.toContain("下载");
+});
+
+it.each(["123", "1e3"])(
+  "opens the linked record with its exact string number %s",
+  async (recordNo) => {
+    fetchRequest.mockImplementation(async (request) => {
+      const path = new URL((request as Request).url).pathname;
+      if (path === "/api/files")
+        return list([{ ...example, reference: { entityName: "示例单据", recordNo } }]);
+      if (path === "/api/files/7")
+        return Response.json({
+          ...details,
+          references: [{ ...details.references[0], recordNo }],
+        });
+      if (path === "/api/attachment-examples/" + recordNo) {
+        return Response.json({
+          id: 31,
+          recordNo,
+          body: [],
+          supplements: [
+            {
+              id: 7,
+              originalName: example.originalName,
+              sizeBytes: 1536,
+              mimeType: details.mimeType,
+            },
+          ],
+        });
+      }
+      throw new Error(path);
+    });
+    await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ]);
+    await waitForView(() =>
+      expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+    );
+    await press("详情");
+    await waitForView(() => expect(dialog()?.textContent).toContain("关联记录1"));
+    expect(dialog()?.textContent).toContain("补充材料");
+    expect(dialog()?.textContent).toContain("原业务记录");
+    const link = dialog()?.querySelector("a");
+    expect(link?.textContent).toContain(recordNo);
+    expect(link?.textContent).toContain("示例单据");
+    await act(async () => link!.click());
+    await waitForView(() => expect(host.querySelector("h2")?.textContent).toBe(recordNo));
+    expect(host.textContent).toContain(example.originalName);
+    expect(host.textContent).not.toContain("编辑");
+  },
+);
+
+it("returns focus to Details after closing and reads the next file without changing the table search", async () => {
+  const next = { ...example, id: 8, originalName: "第二份.xlsx" };
+  fetchRequest.mockImplementation(async (request) => {
+    const path = new URL((request as Request).url).pathname;
+    if (path === "/api/files") return list([example, next]);
+    return Response.json(
+      path === "/api/files/7" ? details : { ...details, id: 8, originalName: next.originalName },
+    );
+  });
+  const router = await renderFiles(
+    [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    {
+      search: "?keyword=HT&fileType=.xlsx&associationStatus=linked&sortOrder=asc",
+    },
+  );
+  await waitForView(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(next.originalName),
+  );
+  const search = router.state.location.href;
+  const [first, second] = host.querySelectorAll<HTMLButtonElement>("tbody button");
+  first!.focus();
+  await act(async () => first!.click());
+  await waitForView(() => expect(dialog()?.textContent).toContain(example.originalName));
+  await press("关闭");
+  await waitForView(() => expect(document.activeElement === first).toBe(true));
+  expect(router.state.location.href).toBe(search);
+  second!.focus();
+  await act(async () => second!.click());
+  await waitForView(() => expect(dialog()?.textContent).toContain(next.originalName));
+  expect(dialog()?.textContent).not.toContain(example.originalName);
+});
+
+it("requests a download only from the authorized Sheet action and restores row focus afterwards", async () => {
+  const links = captureDownloads();
+  const paths: string[] = [];
+  fetchRequest.mockImplementation(async (request) => {
+    const path = new URL((request as Request).url).pathname;
+    paths.push(path);
+    if (path === "/api/files") return list([{ ...example, canDownload: true }]);
+    if (path === "/api/files/7") return Response.json({ ...details, canDownload: true });
+    return Response.json({
+      fileId: 7,
+      fileName: example.originalName,
+      mimeType: details.mimeType,
+      sizeBytes: 1536,
+      downloadUrl: "https://storage.example/sheet",
+      expiresAt: "2026-12-12T00:38:00.000Z",
+      expiresInSeconds: 300,
+    } satisfies ApiComponents["schemas"]["FileDownloadUrlResponse"]);
+  });
+  await renderFiles([
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  await waitForView(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+  );
+  const button = host.querySelector<HTMLButtonElement>("tbody button")!;
+  button.focus();
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("下载文件"));
+  expect(paths).toEqual(["/api/files", "/api/files/7"]);
+  await press("下载文件");
+  expect(paths.at(-1)).toBe("/api/files/7/download-url");
+  expect(links.map((item) => item.href)).toEqual(["https://storage.example/sheet"]);
+  await press("关闭");
+  await waitForView(() => expect(document.activeElement === button).toBe(true));
+});
+
+it.each([
+  ["unlinked", "尚未关联"],
+  ["pending_cleanup", "等待清理"],
+] as const)(
+  "explains %s files without a record link or download",
+  async (associationStatus, reason) => {
+    fetchRequest.mockImplementation(async (input) =>
+      new URL((input as Request).url).pathname === "/api/files"
+        ? list([{ ...example, associationStatus, reference: null }])
+        : Response.json({ ...details, associationStatus, references: [], referenceCount: 0 }),
+    );
+    await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+    await waitForView(() =>
+      expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+    );
+    await press("详情");
+    await waitForView(() => expect(dialog()?.textContent).toContain(reason));
+    expect(dialog()?.textContent).toContain("关联记录0");
+    expect(dialog()?.querySelector("a")).toBeNull();
+    expect(dialog()?.textContent).not.toContain("下载文件");
+    expect(dialog()?.textContent).not.toContain("原业务记录");
+  },
+);
+
+it.each([
+  [403, "FORBIDDEN", "无权查看文件"],
+  [404, "NOT_FOUND", "找不到文件"],
+  [503, "SERVICE_UNAVAILABLE", "服务暂不可用"],
+] as const)(
+  "clears prior links and downloads when reauthorization fails with %s",
+  async (status, code, message) => {
+    const next = Promise.withResolvers<Response>();
+    fetchRequest
+      .mockResolvedValueOnce(list([{ ...example, canDownload: true }]))
+      .mockResolvedValueOnce(Response.json({ ...details, canDownload: true }))
+      .mockReturnValueOnce(next.promise)
+      .mockResolvedValueOnce(Response.json(details));
+    await renderFiles([
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    ]);
+    await waitForView(() =>
+      expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+    );
+    await press("详情");
+    await waitForView(() => expect(dialog()?.textContent).toContain("下载文件"));
+    await press("关闭");
+    await press("详情");
+    expect(dialog()?.textContent).not.toContain("HT-2026-0186");
+    expect(dialog()?.textContent).not.toContain("下载文件");
+    next.resolve(Response.json({ code, message }, { status }));
+    await waitForView(() =>
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(message),
+    );
+    expect(dialog()?.querySelector("a")).toBeNull();
+    expect(dialog()?.textContent).not.toContain("下载文件");
+    await press("重试");
+    await waitForView(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
+    expect(dialog()?.textContent).not.toContain("下载文件");
+  },
+);
+
+it("keeps other row downloads disabled while a Sheet download is pending, without losing the original focus", async () => {
+  const pending = Promise.withResolvers<Response>();
+  fetchRequest
+    .mockResolvedValueOnce(
+      list([
+        { ...example, canDownload: true },
+        { ...example, id: 8, originalName: "第二份.xlsx", canDownload: true },
+      ]),
+    )
+    .mockResolvedValueOnce(Response.json({ ...details, canDownload: true }))
+    .mockReturnValueOnce(pending.promise);
+  await renderFiles([
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  await waitForView(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+  );
+  const button = host.querySelector<HTMLButtonElement>("tbody button")!;
+  button.focus();
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("下载文件"));
+  await press("下载文件");
+  await press("关闭");
+  const other = () =>
+    host.querySelector<HTMLButtonElement>("tbody tr:last-child button:last-child");
+  await waitForView(() => expect(other()?.disabled).toBe(true));
+  pending.resolve(Response.json({ code: "FORBIDDEN", message: "无权下载" }, { status: 403 }));
+  await waitForView(() => expect(other()?.disabled).toBe(false));
+  expect(document.activeElement === button).toBe(true);
 });
