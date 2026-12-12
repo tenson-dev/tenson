@@ -63,6 +63,23 @@ describe.each(["first", "last"] as const)(
       ]);
     });
 
+    it("reports duplicate aliases before missing columns using the localized header label", async () => {
+      const sheet = new ExcelJS.Workbook().addWorksheet();
+      sheet.addRow(["姓名", "氏名（必須）"]);
+      await expect(
+        readExcelRowsStream({
+          ...options,
+          requiredHeaders: ["name", "email"],
+          headerLabels: new Map([["name", "姓名"]]),
+          buffer: await workbookBuffer(sheet, order),
+        }),
+      ).rejects.toMatchObject({
+        code: "INVALID_HEADERS",
+        messageKey: "errors.excelHeadersDuplicate",
+        messageParams: { column: "姓名" },
+      });
+    });
+
     it("rejects an actual style-only row after position 10001 before skipping empty rows", async () => {
       const sheet = new ExcelJS.Workbook().addWorksheet();
       sheet.addRow(["氏名（必須）"]);

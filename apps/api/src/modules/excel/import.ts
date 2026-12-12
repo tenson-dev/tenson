@@ -307,6 +307,142 @@ export function inspectZipArchiveSafety(
   };
 }
 
+function requireHeaders(headerSet: ReadonlySet<string>, options: StreamReadExcelOptions) {
+  const missing = options.requiredHeaders
+    .filter((req) => !headerSet.has(req))
+    .map((req) => options.headerLabels?.get(req) ?? req);
+  if (missing.length > 0) {
+    throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersMissing", {
+      columns: missing.join(options.locale === "en-US" ? ", " : "、"),
+    });
+  }
+}
+
+function resolveHeaders(cells: string[], options: StreamReadExcelOptions) {
+  const headers = cells.map((cell) => {
+    const header = normalizeExcelHeader(cell);
+    return options.headerAliases ? (options.headerAliases.get(header.toLowerCase()) ?? "") : header;
+  });
+  const headerSet = new Set<string>();
+  for (const header of headers) {
+    if (!header) continue;
+    if (headerSet.has(header)) {
+      throw new ExcelImportError("INVALID_HEADERS", "errors.excelHeadersDuplicate", {
+        column: options.headerLabels?.get(header) ?? header,
+      });
+    }
+    headerSet.add(header);
+  }
+  requireHeaders(headerSet, options);
+  return headers;
+}
+
+function checkRowPosition(rowNumber: number) {
+  const lastRow = MAX_IMPORT_ROW_POSITIONS + 1;
+  if (rowNumber > lastRow) {
+    throw new ExcelImportError("ROW_POSITION_EXCEEDED", "errors.excelRowPositionExceeded", {
+      lastRow,
+    });
+  }
+}
+
+function createCellReader(options: StreamReadExcelOptions) {
+  const maxCellChars = options.maxCellChars ?? DEFAULT_MAX_IMPORT_CELL_CHARS;
+  const maxTotalChars = options.maxTotalChars ?? DEFAULT_MAX_IMPORT_TOTAL_CHARS;
+  let totalChars = 0;
+
+  return ({ number: rowNumber, values: rawValues }: ExcelJS.Row) => {
+    checkRowPosition(rowNumber);
+    const cells: string[] = [];
+    if (!Array.isArray(rawValues)) return cells;
+
+    // ExcelJS 的列号从 1 开始；空白和辅助列也要按未经裁剪的文本计入工作表总量。
+    for (let col = 1; col < rawValues.length; col += 1) {
+      const text = extractExcelCellText(rawValues[col]);
+      if (text.length > maxCellChars) {
+        throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelCellTextLimit", {
+          row: rowNumber,
+          maxChars: maxCellChars,
+        });
+      }
+      totalChars += text.length;
+      if (totalChars > maxTotalChars) {
+        throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelTextLimit");
+      }
+      cells.push(text.trim());
+    }
+    return cells;
+  };
+}
+
+type ReadRow = (row: ExcelJS.Row) => void;
+
+async function streamFirstWorksheet(buffer: Buffer, onRow: ReadRow) {
+  const sourceStream = Readable.from([buffer]);
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
+    entries: "emit",
+    sharedStrings: "cache",
+    worksheets: "emit",
+  });
+
+  let foundWorksheet = false;
+  let abortError: ExcelImportError | null = null;
+  try {
+    for await (const worksheet of reader) {
+      // WorkbookReader emits ZIP order, while its model lists sheets in workbook.xml order.
+      // ExcelJS resolves each worksheet's numeric id through the workbook relationships.
+      if (foundWorksheet || !("id" in worksheet) || worksheet.id !== reader.model.sheets[0]?.id) {
+        continue;
+      }
+      foundWorksheet = true;
+
+      for await (const row of worksheet) {
+        try {
+          onRow(row);
+        } catch (err) {
+          if (err instanceof ExcelImportError) {
+            abortError = err;
+            sourceStream.destroy();
+            break;
+          }
+          throw err;
+        }
+      }
+
+      if (abortError) {
+        break;
+      }
+    }
+  } catch (error) {
+    if (abortError) {
+      throw abortError;
+    }
+    if (error instanceof ExcelImportError) {
+      throw error;
+    }
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+  }
+
+  if (abortError) {
+    throw abortError;
+  }
+}
+
+async function readBufferedFirstWorksheet(buffer: Buffer, onRow: ReadRow) {
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+  } catch {
+    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+  }
+
+  const firstSheet = workbook.worksheets[0];
+  if (!firstSheet) return;
+  // eachRow skips styled rows without values. lastRow is the last actual row loaded from XML.
+  if (firstSheet.lastRow) checkRowPosition(firstSheet.lastRow.number);
+  firstSheet.eachRow({ includeEmpty: false }, onRow);
+}
+
 /**
  * Streams rows from the first worksheet of an `.xlsx` buffer with pre-decompression Zip Bomb
  * inspection, ExcelJS `WorkbookReader` streaming, and safe handling for `.xlsx` files whose
@@ -315,83 +451,27 @@ export function inspectZipArchiveSafety(
 export async function readExcelRowsStream(
   options: StreamReadExcelOptions,
 ): Promise<StreamReadExcelResult> {
+  const { hasOutOfOrderWorkbookEntries } = inspectZipArchiveSafety(options.buffer, options);
+  // ExcelJS 4.4.0's stream reader can drop trailing entries when a sheet precedes
+  // shared strings or workbook metadata. Both paths require the same archive checks.
+  const readSheet = hasOutOfOrderWorkbookEntries
+    ? readBufferedFirstWorksheet
+    : streamFirstWorksheet;
+  const readCells = createCellReader(options);
   const maxRows = options.maxRows ?? DEFAULT_MAX_IMPORT_ROWS;
-  const maxCellChars = options.maxCellChars ?? DEFAULT_MAX_IMPORT_CELL_CHARS;
-  const maxTotalChars = options.maxTotalChars ?? DEFAULT_MAX_IMPORT_TOTAL_CHARS;
-
-  const zipSafety = inspectZipArchiveSafety(options.buffer, {
-    maxUncompressedBytes: options.maxUncompressedBytes,
-    maxZipEntries: options.maxZipEntries,
-  });
-
   let headers: string[] = [];
   const rows: ParsedExcelRow[] = [];
-  let totalChars = 0;
-  let foundWorksheet = false;
 
-  const requireHeaders = (headerSet: ReadonlySet<string>) => {
-    const missing = options.requiredHeaders
-      .filter((req) => !headerSet.has(req))
-      .map((req) => options.headerLabels?.get(req) ?? req);
-    if (missing.length > 0) {
-      throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersMissing", {
-        columns: missing.join(options.locale === "en-US" ? ", " : "、"),
-      });
-    }
-  };
-
-  const checkRowPosition = (rowNumber: number) => {
-    const lastRow = MAX_IMPORT_ROW_POSITIONS + 1;
-    if (rowNumber > lastRow) {
-      throw new ExcelImportError("ROW_POSITION_EXCEEDED", "errors.excelRowPositionExceeded", {
-        lastRow,
-      });
-    }
-  };
-
-  const processRowValues = (rowNumber: number, rawValues: unknown): void => {
-    checkRowPosition(rowNumber);
-    const cellsList: string[] = [];
-    if (Array.isArray(rawValues)) {
-      for (let col = 1; col < rawValues.length; col += 1) {
-        const text = extractExcelCellText(rawValues[col]);
-        if (text.length > maxCellChars) {
-          throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelCellTextLimit", {
-            row: rowNumber,
-            maxChars: maxCellChars,
-          });
-        }
-        totalChars += text.length;
-        if (totalChars > maxTotalChars) {
-          throw new ExcelImportError("ZIP_BOMB_LIMIT", "errors.excelTextLimit");
-        }
-        cellsList.push(text.trim());
-      }
-    }
-
+  await readSheet(options.buffer, (row) => {
+    const rowNumber = row.number;
+    const cells = readCells(row);
     if (rowNumber === 1) {
-      headers = cellsList.map((cell) => {
-        const header = normalizeExcelHeader(cell);
-        return options.headerAliases
-          ? (options.headerAliases.get(header.toLowerCase()) ?? "")
-          : header;
-      });
-      const headerSet = new Set<string>();
-      for (const header of headers) {
-        if (!header) continue;
-        if (headerSet.has(header)) {
-          throw new ExcelImportError("INVALID_HEADERS", "errors.excelHeadersDuplicate", {
-            column: options.headerLabels?.get(header) ?? header,
-          });
-        }
-        headerSet.add(header);
-      }
-      requireHeaders(headerSet);
+      headers = resolveHeaders(cells, options);
       return;
     }
 
     if (headers.length === 0) {
-      requireHeaders(new Set());
+      requireHeaders(new Set(), options);
       throw new ExcelImportError("MISSING_HEADERS", "errors.excelHeadersRequired");
     }
 
@@ -399,7 +479,7 @@ export async function readExcelRowsStream(
     for (let idx = 0; idx < headers.length; idx += 1) {
       const headerName = headers[idx];
       if (!headerName) continue;
-      record[headerName] = cellsList[idx] ?? "";
+      record[headerName] = cells[idx] ?? "";
     }
 
     // Helper columns still count against text limits, but never turn an empty business row into data.
@@ -408,80 +488,10 @@ export async function readExcelRowsStream(
       throw new ExcelImportError("ROW_LIMIT_EXCEEDED", "errors.excelRowsExceeded", { maxRows });
     }
     rows.push({ rowNumber, cells: record });
-  };
+  });
 
-  if (!zipSafety.hasOutOfOrderWorkbookEntries) {
-    const sourceStream = Readable.from([options.buffer]);
-    const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
-      entries: "emit",
-      sharedStrings: "cache",
-      worksheets: "emit",
-    });
-
-    let abortError: ExcelImportError | null = null;
-    try {
-      for await (const worksheet of reader) {
-        // WorkbookReader emits ZIP order, while its model lists sheets in workbook.xml order.
-        // ExcelJS resolves each worksheet's numeric id through the workbook relationships.
-        if (foundWorksheet || !("id" in worksheet) || worksheet.id !== reader.model.sheets[0]?.id) {
-          continue;
-        }
-        foundWorksheet = true;
-
-        for await (const row of worksheet) {
-          try {
-            processRowValues(row.number, row.values);
-          } catch (err) {
-            if (err instanceof ExcelImportError) {
-              abortError = err;
-              sourceStream.destroy();
-              break;
-            }
-            throw err;
-          }
-        }
-
-        if (abortError) {
-          break;
-        }
-      }
-    } catch (error) {
-      if (abortError) {
-        throw abortError;
-      }
-      if (error instanceof ExcelImportError) {
-        throw error;
-      }
-      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
-    }
-
-    if (abortError) {
-      throw abortError;
-    }
-  } else {
-    // ExcelJS 4.4.0's `WorkbookReader` drops trailing entries when `sheet1.xml` precedes
-    // `sharedStrings.xml` or `workbook.xml` in ZIP order. Since `inspectZipArchiveSafety`
-    // has already enforced entry-count and uncompressed-byte Zip Bomb limits, load safely.
-    const workbook = new ExcelJS.Workbook();
-    try {
-      await workbook.xlsx.load(options.buffer as unknown as ArrayBuffer);
-    } catch {
-      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
-    }
-
-    const firstSheet = workbook.worksheets[0];
-    if (firstSheet) {
-      foundWorksheet = true;
-      // eachRow skips styled rows without values. lastRow is the last actual row loaded from XML.
-      if (firstSheet.lastRow) checkRowPosition(firstSheet.lastRow.number);
-      firstSheet.eachRow({ includeEmpty: false }, (row) => {
-        processRowValues(row.number, row.values);
-      });
-    }
-  }
-
-  if (!foundWorksheet || headers.length === 0) {
-    requireHeaders(new Set());
+  if (headers.length === 0) {
+    requireHeaders(new Set(), options);
     throw new ExcelImportError("EMPTY_WORKBOOK", "errors.excelNoHeaders");
   }
 
