@@ -249,13 +249,14 @@ export default {
       "{totalRows, number} 行中 {failedRows, number} 行にエラーがあります（{errorCount, number} 件）。",
     preparingReport: "ダウンロードを準備中…",
     downloadReport: "エラーレポートをダウンロード（.xlsx）",
+    reportUnavailable:
+      "現在、エラーレポートを利用できません。以下の内容を参考に元のファイルを修正し、再度インポートしてください。",
     rowNumber: "行番号",
     field: "項目",
     value: "入力値",
     reason: "エラー内容",
     row: "{row, number} 行目",
-    truncated:
-      "先頭の {count, number} 件を表示しています。すべてのエラーはエラーレポートで確認できます。",
+    truncated: "先頭の {count, number} 件を表示しています。",
     success:
       "新規追加 {createdCount, number} 件、更新 {updatedCount, number} 件、スキップ {skippedCount, number} 件。",
     unreadableResult: "検証結果を読み取れませんでした。再試行してください。",

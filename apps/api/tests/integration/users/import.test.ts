@@ -1,11 +1,17 @@
 import { schema } from "@workspace/db";
-import { DATA_SCOPES, DICT_CODES, PERMISSIONS } from "@workspace/shared";
+import {
+  DATA_SCOPES,
+  DICT_CODES,
+  type ImportValidationFailure,
+  PERMISSIONS,
+} from "@workspace/shared";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { unzipSync, zipSync } from "fflate";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { logger } from "../../../src/lib/observability";
 import type { DatabaseTransaction } from "../../../src/modules/authz/service";
 import { extractExcelCellText, XLSX_MIME_TYPE } from "../../../src/modules/excel";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
@@ -606,6 +612,110 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(serializedAudit).not.toContain("BobPass123!");
     expect(serializedAudit).not.toContain("13866667777");
   });
+
+  it("keeps the first 200 of 204 errors and zero writes whether the full private report uploads, is unconfigured, or fails", async () => {
+    const dept = String(harness.seeded!.rootDepartment.id);
+    const invalid = Array.from({ length: 68 }, (_, index) => [
+      "bad_" + index,
+      "=1+2",
+      "bad_" + index + "@example.com",
+      "13800138000x",
+      "A9@bad",
+      dept,
+      "",
+      "invalid-status",
+      "private-helper",
+    ]);
+    const workbook = await createXlsxBuffer(
+      [...IMPORT_HEADERS, "辅助列"],
+      [
+        ["valid_report", "Valid", "valid_report@example.com", "13900001111", "Valid123!", dept],
+        [],
+        ...invalid,
+      ],
+    );
+    const submit = async (app: ApiTestHarness) => {
+      const userCount = await app.db.$count(schema.sysUsers);
+      const admin = await app.signIn("admin", "Admin123!");
+      const body = buildMultipartUpload("private-helper.xlsx", workbook);
+      body.append("importModule", "other");
+      const response = await admin.request("/api/users/import", { method: "POST", body });
+      expect(response.status).toBe(422);
+      const failure = (await response.json()) as ImportValidationFailure;
+      expect(failure).toMatchObject({
+        code: "IMPORT_VALIDATION_FAILED",
+        totalRows: 69,
+        failedRowCount: 68,
+        errorCount: 204,
+        importedCount: 0,
+        errorsTruncated: true,
+      });
+      expect(failure.errors).toHaveLength(200);
+      expect(failure.errors.map((error) => error.rowNumber)).toEqual(
+        Array.from({ length: 200 }, (_, index) => 4 + Math.floor(index / 3)),
+      );
+      expect(failure.errors.slice(0, 3)).toMatchObject([
+        { field: "phone", value: "******" },
+        { field: "password", value: "******" },
+        { field: "status", value: "invalid-status" },
+      ]);
+      expect(JSON.stringify(failure)).not.toMatch(
+        /13800138000|A9@bad|private-helper|13900001111|Valid123!/,
+      );
+      expect(await app.db.$count(schema.sysUsers)).toBe(userCount);
+      return failure;
+    };
+    const success = await submit(harness);
+    const id = success.errorReportFileId!;
+    const admin = await harness.signIn("admin", "Admin123!");
+    const link = await admin.request(`/api/users/import/error-reports/${id}/download-url`);
+    expect(link.status).toBe(200);
+    const { downloadUrl } = (await link.json()) as { downloadUrl: string };
+    const file = await fetch(downloadUrl);
+    expect(file.status).toBe(200);
+    const { firstSheetRows } = await parseXlsxBuffer(Buffer.from(await file.arrayBuffer()));
+    expect(firstSheetRows[0]).toEqual(["原行号", ...IMPORT_HEADERS, "错误原因"]);
+    expect(firstSheetRows).toHaveLength(69);
+    const reasons = success.errors
+      .slice(0, 3)
+      .map(({ fieldLabel, message }) => `[${fieldLabel}] ${message}`);
+    for (const [index, row] of firstSheetRows.slice(1).entries()) {
+      expect(row[0]).toBe(String(4 + index));
+      expect(row[2]).toBe("'=1+2");
+      expect(row.slice(4, 6)).toEqual(["******", "******"]);
+      expect(row.at(-1)?.split("；")).toEqual(reasons);
+    }
+    expect(JSON.stringify(firstSheetRows)).not.toMatch(/13800138000|A9@bad|private-helper/);
+    const noReport = { ...success, errorReportFileId: null, errorReportFileName: null };
+    const unconfigured = await createApiTestHarness({ seed: true });
+    try {
+      expect(await submit(unconfigured)).toEqual(noReport);
+    } finally {
+      await unconfigured.dispose();
+    }
+    const warning = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const upload = vi
+      .spyOn(rustfs.storage, "uploadStream")
+      .mockRejectedValueOnce(
+        new Error(
+          "private-helper 13800138000x A9@bad https://storage.example.test/?X-Amz-Signature=x",
+        ),
+      );
+    try {
+      expect(await submit(harness)).toEqual({ ...noReport, errorReportUploadFailed: true });
+      expect(warning).toHaveBeenCalledWith(
+        expect.objectContaining({ module: "users" }),
+        expect.any(String),
+      );
+      expect(JSON.stringify(warning.mock.calls)).not.toMatch(
+        /private-helper|13800138000|A9@bad|https?:|X-Amz-/,
+      );
+    } finally {
+      upload.mockRestore();
+      warning.mockRestore();
+    }
+  });
+
   it("writes localized templates and error reports and accepts mixed-Locale headers and Dictionary labels", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     for (const [locale, dataSheet, guide, firstHeader, fileName, statusLabel] of [

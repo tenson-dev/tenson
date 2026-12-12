@@ -241,6 +241,12 @@ function ImportDialogBody({
               ) : null}
             </div>
 
+            {failure.errorReportUploadFailed ? (
+              <output className="block text-xs text-destructive">
+                {tSystem("imports.reportUnavailable")}
+              </output>
+            ) : null}
+
             {failure.errors.length > 0 ? (
               <ScrollArea className="max-h-56 rounded-lg border bg-background">
                 <Table>

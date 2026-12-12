@@ -63,6 +63,7 @@ describe("User import OpenAPI contract", () => {
       properties: {
         errorReportFileId: { type: ["integer", "null"] },
         errorReportFileName: { type: ["string", "null"] },
+        errorReportUploadFailed: { type: "boolean" },
       },
     });
   });

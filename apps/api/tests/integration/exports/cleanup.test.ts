@@ -573,7 +573,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     }
   });
 
-  it("expires only Export Jobs with confirmed artifact cleanup and retries failed or locked objects", async () => {
+  it("expires only confirmed Export Jobs and retries unconfirmed artifacts and legacy reports alongside new reports", async () => {
     const { admin, run, runWithDeniedDeletes } = await prepareCleanup();
     const attachment = await uploadAttachment(admin, "still referenced");
     const record = await admin.json("/api/attachment-examples", "POST", {
@@ -589,13 +589,15 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
     const files = await harness.db
       .insert(sysFiles)
       .values(
-        [...artifacts, "report"].map((name) => ({
+        [...artifacts, "report", "legacy-report", "absent-report"].map((name) => ({
           objectKey: `cleanup/${name}.xlsx`,
           originalName: `${name}.xlsx`,
           mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           sizeBytes: 1,
-          bizType:
-            name === "report" ? FILE_BIZ_TYPES.IMPORT_ERROR_REPORT : FILE_BIZ_TYPES.EXPORT_ARTIFACT,
+          bizType: artifacts.includes(name)
+            ? FILE_BIZ_TYPES.EXPORT_ARTIFACT
+            : FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+          importModule: name === "report" ? "users" : null,
           status: FILE_STATUSES.READY,
           deptId: harness.seeded!.rootDepartment.id,
           createdBy,
@@ -604,7 +606,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       )
       .returning();
     for (const file of files) {
-      if (file.originalName !== "absent.xlsx") {
+      if (!file.originalName.startsWith("absent")) {
         await rustfs.storage.putObject({
           key: file.objectKey,
           body: "x",
@@ -639,7 +641,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect(states).toHaveLength(names.length);
       for (const state of states) {
         expect(state.file).toBe(cleaned ? "cleaned" : "ready");
-        if (state.key !== "cleanup/report.xlsx") {
+        if (!state.key.endsWith("report.xlsx")) {
           expect(state.job).toBe(cleaned ? "expired" : "completed");
         }
         expect((await rustfs.storage.headObject(state.key)).exists).toBe(!cleaned);
@@ -655,23 +657,23 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
           .from(sysFiles)
           .where(eq(sysFiles.objectKey, "cleanup/locked.xlsx"))
           .for("update");
-        return runWithDeniedDeletes(["cleanup/denied.xlsx"]);
+        return runWithDeniedDeletes(["cleanup/denied.xlsx", "cleanup/legacy-report.xlsx"]);
       });
       expect(partial.status).toBe(JOB_LOG_STATUSES.FAILED);
-      expect(partial.resultSummary).toContain("扫描导出任务 4 条、扫描文件 5 个");
+      expect(partial.resultSummary).toContain("扫描导出任务 4 条、扫描文件 7 个");
       expect(partial.resultSummary).toContain(
-        "标记任务过期 2 条、标记文件已清理 3 条、跳过 1 个、失败 1 个",
+        "标记任务过期 2 条、标记文件已清理 4 条、跳过 1 个、失败 2 个",
       );
-      await verifyCleanup(["deleted", "absent", "report"], true);
-      await verifyCleanup(["denied", "locked"], false);
+      await verifyCleanup(["deleted", "absent", "report", "absent-report"], true);
+      await verifyCleanup(["denied", "locked", "legacy-report"], false);
 
       const retried = await run();
       expect(retried.status).toBe(JOB_LOG_STATUSES.SUCCESS);
-      expect(retried.resultSummary).toContain("扫描导出任务 2 条、扫描文件 2 个");
+      expect(retried.resultSummary).toContain("扫描导出任务 2 条、扫描文件 3 个");
       expect(retried.resultSummary).toContain(
-        "标记任务过期 2 条、标记文件已清理 2 条、跳过 0 个、失败 0 个",
+        "标记任务过期 2 条、标记文件已清理 3 条、跳过 0 个、失败 0 个",
       );
-      await verifyCleanup(["denied", "locked"], true);
+      await verifyCleanup(["denied", "locked", "legacy-report"], true);
       const link = await admin.request(`/api/files/${attachment}/download-url`);
       expect(link.status).toBe(200);
       const { downloadUrl } = (await link.json()) as { downloadUrl: string };

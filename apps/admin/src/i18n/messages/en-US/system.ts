@@ -253,13 +253,14 @@ export default {
       "{failedRows, number} of {totalRows, number} rows failed ({errorCount, plural, one {# error} other {# errors}}).",
     preparingReport: "Preparing download…",
     downloadReport: "Download error report (.xlsx)",
+    reportUnavailable:
+      "The error report is temporarily unavailable. Use the details below to correct the original workbook and import it again.",
     rowNumber: "Row",
     field: "Field",
     value: "Value",
     reason: "Error",
     row: "Row {row, number}",
-    truncated:
-      "Showing the first {count, number} errors. Download the error report for the complete list.",
+    truncated: "Showing the first {count, number} errors.",
     success:
       "Created {createdCount, number}, updated {updatedCount, number}, skipped {skippedCount, number}.",
     unreadableResult: "The validation result could not be read. Try again.",
