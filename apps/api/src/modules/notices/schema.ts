@@ -114,7 +114,7 @@ export const listNoticeReadersQuerySchema = z.object({
 export const noticeReaderSchema = z
   .object({
     userId: z.string(),
-    username: z.string().nullable(),
+    username: z.string(),
     name: z.string(),
     readAt: z.string(),
   })

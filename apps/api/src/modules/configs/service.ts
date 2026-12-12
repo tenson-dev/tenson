@@ -1,7 +1,7 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
 import { REDACTED_VALUE } from "@workspace/shared";
 import { isSensitiveConfigKey, systemSettings } from "@workspace/shared/settings";
-import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -126,8 +126,8 @@ export function createConfigService(db: Database, values: ConfigValues) {
               : schema.sysConfigs.id;
       const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
 
-      const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.sysConfigs).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.sysConfigs, whereClause),
         db
           .select({
             id: schema.sysConfigs.id,
@@ -162,7 +162,7 @@ export function createConfigService(db: Database, values: ConfigValues) {
           createdAt: row.createdAt.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
         })),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };

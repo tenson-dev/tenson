@@ -242,6 +242,7 @@ describe("Admin auth bootstrap & protected route guards", () => {
     { ...sampleBootstrap, authz: { ...sampleBootstrap.authz, userId: "different-user" } },
     { ...sampleBootstrap, authz: { ...sampleBootstrap.authz, permissions: null } },
     { ...sampleBootstrap, sessionId: "" },
+    { ...sampleBootstrap, username: null },
   ])(
     "rejects invalid Session or Authorization Snapshot data in a successful /api/me response",
     async (payload) => {

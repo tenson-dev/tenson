@@ -129,7 +129,7 @@ const UserList = memo(function UserList({
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 font-medium">
-            <span>{row.original.username ?? "-"}</span>
+            <span>{row.original.username}</span>
             {row.original.isSuperAdmin ? (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {tSystem("users.superAdmin")}
@@ -321,8 +321,7 @@ const UserList = memo(function UserList({
           canUpdateUser
             ? {
                 canSelect: canChangeStatus,
-                selectRowLabel: (user) =>
-                  tSystem("users.selectRow", { name: user.username ?? user.name }),
+                selectRowLabel: (user) => tSystem("users.selectRow", { name: user.username }),
                 actions: (selection) => <UserBatchStatusActions {...selection} />,
               }
             : undefined

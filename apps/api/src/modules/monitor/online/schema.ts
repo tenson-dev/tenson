@@ -22,7 +22,7 @@ export const onlineSessionItemSchema = z
   .object({
     sessionId: z.string(),
     userId: z.string(),
-    username: z.string().nullable(),
+    username: z.string(),
     name: z.string(),
     email: z.string(),
     deptId: z.number().int().nullable(),

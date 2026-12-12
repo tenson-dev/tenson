@@ -55,7 +55,6 @@ export default {
   clearNamespaceCache: "清空命名空间缓存",
   clientUserAgent: "客户端 User-Agent",
   collecting: "采集中...",
-  collectingDiskPartitionInformation: "正在采集磁盘分区信息...",
   confirmClearCacheNamespace:
     "确定通过 SCAN + UNLINK 清空「{namespace}」({prefix}*) 中的全部缓存键吗？",
   confirmClearingNamespace: "确认清空命名空间",

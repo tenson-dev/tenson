@@ -9,22 +9,7 @@ import {
   USER_DATA_SCOPE_COLS,
 } from "@workspace/db";
 import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gte,
-  gt,
-  ilike,
-  isNull,
-  lte,
-  lt,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gte, gt, ilike, lte, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 
 import { timestampParam } from "../../lib/timestamp";
@@ -52,7 +37,7 @@ export interface ListUsersInput extends UserFilterInput {
 
 export interface RawUserRecord {
   readonly id: string;
-  readonly username: string | null;
+  readonly username: string;
   readonly name: string;
   readonly email: string;
   readonly phoneEncrypted: string | null;
@@ -160,13 +145,8 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       }
     }
 
-    if (input.status === "disabled") {
-      conditions.push(eq(schema.sysUsers.banned, true));
-    } else if (input.status === "active") {
-      const activeCond = or(eq(schema.sysUsers.banned, false), isNull(schema.sysUsers.banned));
-      if (activeCond) {
-        conditions.push(activeCond);
-      }
+    if (input.status) {
+      conditions.push(eq(schema.sysUsers.banned, input.status === "disabled"));
     }
 
     if (input.startAt) {
@@ -204,8 +184,8 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
       const { whereClause, orderExpr } = resolved;
 
-      const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.sysUsers).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.sysUsers, whereClause),
         selectUsers(userRecordFields)
           .where(whereClause)
           .orderBy(orderExpr, asc(schema.sysUsers.id))
@@ -215,7 +195,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
 
       return {
         items: await hydrateUsers(rows),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -226,11 +206,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
       if (resolved.empty) {
         return 0;
       }
-      const [totalResult] = await db
-        .select({ total: count() })
-        .from(schema.sysUsers)
-        .where(resolved.whereClause);
-      return Number(totalResult?.total ?? 0);
+      return db.$count(schema.sysUsers, resolved.whereClause);
     },
 
     async *iterateExportBatches(

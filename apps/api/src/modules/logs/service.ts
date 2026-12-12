@@ -1,19 +1,5 @@
 import { type AuditLogPayload, type Database, schema, toContainsLikePattern } from "@workspace/db";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gte,
-  ilike,
-  isNotNull,
-  lt,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, isNotNull, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
@@ -115,13 +101,15 @@ export function createLogsService(db: Database) {
             : schema.sysAuditLogs.createdAt;
       const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
-      const [totalResult, rows] = await Promise.all([
-        db
-          .select({ total: count() })
-          .from(schema.sysAuditLogs)
-          .leftJoin(actorUser, eq(schema.sysAuditLogs.userId, actorUser.id))
-          .leftJoin(impersonatorUser, eq(schema.sysAuditLogs.impersonatedBy, impersonatorUser.id))
-          .where(whereClause),
+      const matchingLogs = db
+        .select({ id: schema.sysAuditLogs.id })
+        .from(schema.sysAuditLogs)
+        .leftJoin(actorUser, eq(schema.sysAuditLogs.userId, actorUser.id))
+        .leftJoin(impersonatorUser, eq(schema.sysAuditLogs.impersonatedBy, impersonatorUser.id))
+        .where(whereClause)
+        .as("matching_audit_logs");
+      const [total, rows] = await Promise.all([
+        db.$count(matchingLogs),
         db
           .select({
             id: schema.sysAuditLogs.id,
@@ -169,7 +157,7 @@ export function createLogsService(db: Database) {
           hasDiff: Boolean(row.hasDiff),
           createdAt: row.createdAt.toISOString(),
         })),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };
@@ -265,12 +253,14 @@ export function createLogsService(db: Database) {
         input.sortBy === "status" ? schema.sysLoginLogs.status : schema.sysLoginLogs.createdAt;
       const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
-      const [totalResult, rows] = await Promise.all([
-        db
-          .select({ total: count() })
-          .from(schema.sysLoginLogs)
-          .leftJoin(schema.sysUsers, eq(schema.sysLoginLogs.userId, schema.sysUsers.id))
-          .where(whereClause),
+      const matchingLogs = db
+        .select({ id: schema.sysLoginLogs.id })
+        .from(schema.sysLoginLogs)
+        .leftJoin(schema.sysUsers, eq(schema.sysLoginLogs.userId, schema.sysUsers.id))
+        .where(whereClause)
+        .as("matching_login_logs");
+      const [total, rows] = await Promise.all([
+        db.$count(matchingLogs),
         db
           .select({
             id: schema.sysLoginLogs.id,
@@ -303,7 +293,7 @@ export function createLogsService(db: Database) {
           userAgent: row.userAgent,
           createdAt: row.createdAt.toISOString(),
         })),
-        total: Number(totalResult[0]?.total ?? 0),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };

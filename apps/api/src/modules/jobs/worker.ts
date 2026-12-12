@@ -41,7 +41,7 @@ export interface JobFinalFailureEvent {
   readonly jobGroup: string;
   readonly handlerKey: string;
   readonly triggerType: JobTriggerType;
-  readonly logId: number | null;
+  readonly logId: number;
   readonly attemptsMade: number;
   readonly maxAttempts: number;
   readonly failedAt: string;
@@ -100,7 +100,7 @@ export function createScheduledJobsWorker(
       const attemptNumber = bullJob.attemptsMade + 1;
       const maxAttempts = Math.max(1, bullJob.opts.attempts ?? 1);
 
-      let logId: number | null = null;
+      let logId: number;
       try {
         const [inserted] = await db
           .insert(schema.sysJobLogs)
@@ -112,7 +112,8 @@ export function createScheduledJobsWorker(
             startedAt,
           })
           .returning({ id: schema.sysJobLogs.id });
-        logId = inserted?.id ?? null;
+        // 单行 INSERT 没有冲突跳过分支，每次执行都必须对应一条 Job Log。
+        logId = inserted!.id;
       } catch (error) {
         // Parent job deleted concurrently while queued: drop without retrying.
         if (extractPgErrorCode(error) === "23503") {
@@ -176,17 +177,15 @@ export function createScheduledJobsWorker(
           MAX_RESULT_SUMMARY_CHARS,
         );
 
-        if (logId !== null) {
-          await db
-            .update(schema.sysJobLogs)
-            .set({
-              status: JOB_LOG_STATUSES.SUCCESS,
-              durationMs,
-              resultSummary: summary,
-              finishedAt,
-            })
-            .where(eq(schema.sysJobLogs.id, logId));
-        }
+        await db
+          .update(schema.sysJobLogs)
+          .set({
+            status: JOB_LOG_STATUSES.SUCCESS,
+            durationMs,
+            resultSummary: summary,
+            finishedAt,
+          })
+          .where(eq(schema.sysJobLogs.id, logId));
 
         return { logId, summary };
       } catch (error) {
@@ -197,29 +196,27 @@ export function createScheduledJobsWorker(
         const sanitizedMessage = sanitizeJobLogText(rawMessage, MAX_RESULT_SUMMARY_CHARS);
         const sanitizedStack = sanitizeJobLogText(rawStack, MAX_ERROR_STACK_CHARS);
 
-        if (logId !== null) {
-          await db
-            .update(schema.sysJobLogs)
-            .set({
-              status: JOB_LOG_STATUSES.FAILED,
-              durationMs,
-              resultSummary: sanitizedMessage,
-              errorStack: sanitizedStack,
-              finishedAt,
-            })
-            .where(eq(schema.sysJobLogs.id, logId))
-            .catch((dbError) => {
-              logger.error(
-                {
-                  scope: "jobs:worker",
-                  jobId,
-                  logId,
-                  err: dbError,
-                },
-                "[jobs:worker] Failed to persist failure log",
-              );
-            });
-        }
+        await db
+          .update(schema.sysJobLogs)
+          .set({
+            status: JOB_LOG_STATUSES.FAILED,
+            durationMs,
+            resultSummary: sanitizedMessage,
+            errorStack: sanitizedStack,
+            finishedAt,
+          })
+          .where(eq(schema.sysJobLogs.id, logId))
+          .catch((dbError) => {
+            logger.error(
+              {
+                scope: "jobs:worker",
+                jobId,
+                logId,
+                err: dbError,
+              },
+              "[jobs:worker] Failed to persist failure log",
+            );
+          });
 
         const isUnrecoverable = error instanceof UnrecoverableError;
         const isFinalFailure = isUnrecoverable || attemptNumber >= maxAttempts;

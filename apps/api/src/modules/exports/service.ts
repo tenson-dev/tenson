@@ -10,7 +10,7 @@ import {
   FILE_BIZ_TYPES,
 } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -173,17 +173,15 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
       }
       const whereClause = and(...conditions);
 
-      const [totalResult, activeResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.sysExportJobs).where(whereClause),
-        db
-          .select({ activeCount: count() })
-          .from(schema.sysExportJobs)
-          .where(
-            and(
-              eq(schema.sysExportJobs.createdBy, actorUserId),
-              inArray(schema.sysExportJobs.status, ACTIVE_EXPORT_JOB_STATUSES),
-            ),
+      const [total, activeCount, rows] = await Promise.all([
+        db.$count(schema.sysExportJobs, whereClause),
+        db.$count(
+          schema.sysExportJobs,
+          and(
+            eq(schema.sysExportJobs.createdBy, actorUserId),
+            inArray(schema.sysExportJobs.status, ACTIVE_EXPORT_JOB_STATUSES),
           ),
+        ),
         db
           .select()
           .from(schema.sysExportJobs)
@@ -195,8 +193,8 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
 
       return {
         items: rows.map(toExportJobItemDto),
-        total: Number(totalResult[0]?.total ?? 0),
-        activeCount: Number(activeResult[0]?.activeCount ?? 0),
+        total,
+        activeCount,
         syncExportMaxRows,
         page: input.page,
         pageSize: input.pageSize,

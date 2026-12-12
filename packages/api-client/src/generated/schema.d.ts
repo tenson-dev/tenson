@@ -6671,7 +6671,7 @@ export interface components {
         };
         SignInResponse: {
             userId: string;
-            username: string | null;
+            username: string;
             name: string;
         };
         ErrorResponse: {
@@ -6724,7 +6724,7 @@ export interface components {
         CurrentSessionResponse: {
             userId: string;
             sessionId: string;
-            username: string | null;
+            username: string;
             name: string;
             email: string;
             deptId: number | null;
@@ -7093,7 +7093,7 @@ export interface components {
         };
         NoticeReader: {
             userId: string;
-            username: string | null;
+            username: string;
             name: string;
             readAt: string;
         };
@@ -7199,7 +7199,7 @@ export interface components {
         };
         UserItem: {
             id: string;
-            username: string | null;
+            username: string;
             name: string;
             email: string;
             phoneMasked: string | null;
@@ -7334,7 +7334,7 @@ export interface components {
         OnlineSessionItem: {
             sessionId: string;
             userId: string;
-            username: string | null;
+            username: string;
             name: string;
             email: string;
             deptId: number | null;

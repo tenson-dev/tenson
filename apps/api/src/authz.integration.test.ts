@@ -132,7 +132,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(meRes.status).toBe(200);
     const me = (await meRes.json()) as {
       userId: string;
-      username: string | null;
+      username: string;
       authz: typeof authz;
     };
     expect(me.userId).toBe(authz.userId);

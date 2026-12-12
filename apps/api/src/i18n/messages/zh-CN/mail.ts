@@ -11,7 +11,6 @@ export default {
   attempts: "- 重试进度：{made}/{max}",
   failureTime: "- 失败时间：{time}（{timezone}）",
   logId: "- 日志编号：{id}",
-  noLog: "无",
   errorSummary: "错误摘要（已脱敏）：",
   stack: "堆栈节选（已脱敏）：",
   manual: "手动",

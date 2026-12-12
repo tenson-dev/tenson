@@ -423,7 +423,7 @@ function CacheMonitorPage() {
               <div className="h-40 animate-pulse rounded-lg bg-muted" />
             ) : valueQuery.isError ? (
               <QueryErrorAlert message={t("cacheValueLoadFailed")} />
-            ) : valueQuery.data ? (
+            ) : (
               <>
                 <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/20 p-3">
                   <div>
@@ -454,7 +454,7 @@ function CacheMonitorPage() {
                   {valueQuery.data.preview}
                 </pre>
               </>
-            ) : null}
+            )}
           </div>
         </SheetContent>
       </Sheet>

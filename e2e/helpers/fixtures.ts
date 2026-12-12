@@ -53,7 +53,7 @@ export function createRunNamespace(): RunNamespace {
 
 export interface TrackedUserRecord {
   readonly id: string;
-  readonly username?: string | null;
+  readonly username: string;
   readonly isSuperAdmin?: boolean;
 }
 
@@ -196,14 +196,14 @@ export class E2EAdminFixtures {
     if (usersRes.ok()) {
       const usersData = (await usersRes.json()) as PaginatedResponse<{
         id: string;
-        username: string | null;
+        username: string;
         isSuperAdmin: boolean;
       }>;
       for (const user of usersData.items) {
         if (
           !user.isSuperAdmin &&
           user.username !== E2E_CONFIG.adminUsername &&
-          user.username?.startsWith(this.namespace.prefix)
+          user.username.startsWith(this.namespace.prefix)
         ) {
           this.trackedUserIds.add(user.id);
         }

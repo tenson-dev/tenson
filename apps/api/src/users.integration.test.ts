@@ -674,6 +674,18 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
     expect(await (await disable([first, second])).json()).toEqual({ updatedCount: 0 });
     const enabled = await admin.json(path, "POST", { userIds: [first, second], banned: false });
     expect(await enabled.json()).toEqual({ updatedCount: 2 });
+    const active = await admin.request(
+      "/api/users?keyword=batch_&status=active&sortBy=username&sortOrder=asc&pageSize=1",
+    );
+    expect(await active.json()).toMatchObject({
+      total: 2,
+      items: [{ id: first, username: "batch_first", banned: false }],
+    });
+    const disabled = await admin.request("/api/users?keyword=batch_&status=disabled");
+    expect(await disabled.json()).toMatchObject({
+      total: 1,
+      items: [{ id: unchanged, username: "batch_unchanged", banned: true }],
+    });
     for (const id of [first, second]) {
       expect(await (await admin.request(`/api/users/${id}`)).json()).toMatchObject({
         banned: false,

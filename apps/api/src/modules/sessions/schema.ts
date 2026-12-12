@@ -4,7 +4,7 @@ export const currentSessionResponseSchema = z
   .object({
     userId: z.string(),
     sessionId: z.string(),
-    username: z.string().nullable(),
+    username: z.string(),
     name: z.string(),
     email: z.string(),
     deptId: z.number().int().nullable(),
@@ -34,7 +34,7 @@ export const sessionRevocationResponseSchema = z
 export function toCurrentSessionDto(source: {
   user: {
     id: string;
-    username?: string | null;
+    username: string;
     name: string;
     email: string;
     deptId?: unknown;
@@ -47,7 +47,7 @@ export function toCurrentSessionDto(source: {
   return {
     userId: source.user.id,
     sessionId: source.session.id,
-    username: source.user.username ?? null,
+    username: source.user.username,
     name: source.user.name,
     email: source.user.email,
     deptId: typeof source.user.deptId === "number" ? source.user.deptId : null,

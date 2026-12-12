@@ -89,9 +89,7 @@ function OnlineSessionsPage() {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium whitespace-nowrap">{item.name}</span>
-              {item.username ? (
-                <span className="text-xs text-muted-foreground">@{item.username}</span>
-              ) : null}
+              <span className="text-xs text-muted-foreground">@{item.username}</span>
               {item.isSuperAdmin ? (
                 <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                   {t("superAdmin")}

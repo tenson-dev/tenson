@@ -59,7 +59,7 @@ export const userStatusFilterSchema = z.enum(USER_STATUS_VALUES);
 export const userItemSchema = z
   .object({
     id: z.string(),
-    username: z.string().nullable(),
+    username: z.string(),
     name: z.string(),
     email: z.string(),
     phoneMasked: z.string().nullable(),
