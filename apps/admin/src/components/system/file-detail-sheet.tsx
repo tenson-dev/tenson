@@ -75,10 +75,10 @@ export function FileDetailSheet({ fileId, onClose, ...download }: FileDetailShee
       >
         <SheetContent
           initialFocus="content"
-          className="outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-[33.5rem] [&>button]:top-5.5 [&>button]:right-6 [&>button]:size-9"
+          className="outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-md"
         >
-          <SheetHeader className="mx-6 shrink-0 border-b px-0 py-6 pr-10 sm:mx-7">
-            <SheetTitle className="text-2xl font-semibold">{t("title")}</SheetTitle>
+          <SheetHeader className="shrink-0 border-b border-border/70 py-5 pr-14">
+            <SheetTitle>{t("title")}</SheetTitle>
           </SheetHeader>
           {fileId !== undefined && <FileDetailBody fileId={fileId} {...download} />}
         </SheetContent>
@@ -117,23 +117,26 @@ function FileDetailBody({
   return (
     <>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="space-y-7 p-5 text-base wrap-anywhere sm:space-y-8 sm:p-7 sm:text-lg">
-          <div className="flex items-center gap-4">
-            <FileTypeIcon fileName={file.originalName} size={64} />
-            <div className="min-w-0 space-y-1">
-              <h3 className="text-xl font-semibold">{file.originalName}</h3>
-              <p className="text-muted-foreground">
+        <div className="space-y-6 p-6 wrap-anywhere">
+          <div className="flex items-center gap-3">
+            <FileTypeIcon fileName={file.originalName} size={40} />
+            <div className="min-w-0 space-y-0.5">
+              <h3 className="font-medium">{file.originalName}</h3>
+              <p className="text-xs text-muted-foreground">
                 {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
                 {formatBytes(file.sizeBytes)}
               </p>
             </div>
           </div>
-          <dl className="grid grid-cols-[minmax(6rem,0.9fr)_2fr] items-center gap-4 [&>dt]:text-base">
+          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
             <dt className="text-muted-foreground">{t("source")}</dt>
             <dd>{t(`sources.${file.bizType}`)}</dd>
             <dt className="text-muted-foreground">{t("associationStatus")}</dt>
             <dd>
-              <FileAssociationBadge status={file.associationStatus} className="px-3 py-1 text-sm" />
+              <FileAssociationBadge
+                status={file.associationStatus}
+                className="data-[variant=secondary]:text-foreground/70 data-[variant=warning]:bg-amber-500/10"
+              />
             </dd>
             <dt className="text-muted-foreground">{t("uploader")}</dt>
             <dd>{file.uploaderName}</dd>
@@ -147,13 +150,9 @@ function FileDetailBody({
       </ScrollArea>
       {file.canDownload && (
         <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
-          <SheetFooter className="shrink-0 border-t p-5 sm:p-6.5">
-            <Button
-              className="h-12 gap-2 text-lg sm:h-13"
-              disabled={downloadPending}
-              onClick={() => onDownload(file.id)}
-            >
-              <HugeiconsIcon icon={Download04Icon} className="size-5" aria-hidden="true" />
+          <SheetFooter className="shrink-0 border-t border-border/70 py-4 sm:items-end">
+            <Button disabled={downloadPending} onClick={() => onDownload(file.id)}>
+              <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
               {t("downloadFile")}
             </Button>
           </SheetFooter>
@@ -171,13 +170,11 @@ function FileReferences({ file }: { file: FileDetail }) {
   const linked = file.associationStatus === "linked";
   const hasVisibleReferences = file.referenceCount > 0;
   return (
-    <section className="space-y-6 border-t pt-5">
-      <h3 className="flex items-center gap-2 text-xl font-semibold">
+    <section className="space-y-3 border-t border-border/70 pt-5">
+      <h3 className="flex items-center gap-2 font-medium">
         {t("references")}
         {(!linked || hasVisibleReferences) && (
-          <Badge variant="secondary" className="h-6 text-sm">
-            {formatNumber(file.referenceCount)}
-          </Badge>
+          <Badge variant="secondary">{formatNumber(file.referenceCount)}</Badge>
         )}
       </h3>
       {linked && file.bizType === FILE_BIZ_TYPES.STANDALONE && (
@@ -189,43 +186,43 @@ function FileReferences({ file }: { file: FileDetail }) {
             {file.references.map(({ detailPath, entityName, fieldName, recordNo }) => (
               <li
                 key={`${detailPath}/${recordNo}/${fieldName}`}
-                className="space-y-4 py-5 first:pt-0 last:pb-0"
+                className="space-y-2 py-3 first:pt-0 last:pb-0"
               >
                 <Link
                   to={detailPath}
                   search={{ recordNo }}
                   aria-label={t("openRecord", { entityName, recordNo })}
-                  className="flex items-center gap-4 rounded-xl border px-4 py-3 transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
+                  className="flex items-center gap-3 rounded-xl border p-3 transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <HugeiconsIcon
                     icon={File02Icon}
-                    size={40}
+                    size={24}
                     className="shrink-0"
                     aria-hidden="true"
                   />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="font-semibold">{entityName}</p>
-                    <p className="text-sm text-muted-foreground sm:text-base">{recordNo}</p>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-medium">{entityName}</p>
+                    <p className="text-xs text-muted-foreground">{recordNo}</p>
                   </div>
                   <HugeiconsIcon
                     icon={LinkSquare01Icon}
-                    size={20}
+                    size={16}
                     className="shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
                 </Link>
-                <dl className="grid grid-cols-[minmax(6rem,0.9fr)_2fr] items-center gap-4 [&>dt]:text-base">
+                <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4">
                   <dt className="text-muted-foreground">{t("fieldName")}</dt>
                   <dd>{fieldName}</dd>
                 </dl>
               </li>
             ))}
           </ul>
-          <p className="flex items-start gap-2 border-t pt-5 text-base text-muted-foreground">
+          <p className="flex items-start gap-2 border-t border-border/70 pt-4 text-muted-foreground">
             <HugeiconsIcon
               icon={InformationCircleIcon}
-              size={20}
-              className="shrink-0"
+              size={16}
+              className="mt-0.5 shrink-0"
               aria-hidden="true"
             />
             {t("manageInRecord")}
