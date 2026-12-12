@@ -13,7 +13,9 @@ AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S
 2. The browser uploads directly. Server streams use `createManagedFileFromStream`, which removes orphaned objects after failed `HeadObject` or metadata writes.
 3. `POST /api/files/{id}/confirm` checks existence and byte count, sets `ready` and records an Audit Log. A temporary attachment expires 24 hours after upload authorization. Confirmation and retries preserve that deadline and fail once it passes.
 
-`GET /api/files/{id}/download-url` requires `system:file:download`. A linked attachment requires a readable record. Only the uploader can download a temporary attachment. Unconfirmed, expired and cleaned files cannot receive new links. Existing permanent attachments and avatars retain their Data Scope rules. Only the creator can download exports and import reports. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+`GET /api/files/{id}/download-url` requires `system:file:download`. A linked attachment requires a readable record. Only the uploader can download a temporary attachment. Unconfirmed, expired and cleaned files cannot receive new links. Existing permanent attachments and avatars retain their Data Scope rules. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+
+The generic file endpoint never issues links for exports (`export_artifact`) or import error reports (`import_error_report`). Only the initiating User can download them through the module's own endpoint with its export or import Permission. No file management Permission is required.
 
 ## Run the attachment example
 
@@ -166,6 +168,8 @@ My exports supports paging. The empty view shows the limit returned by `GET /api
 Configure S3 and the encryption key ring for `pnpm --filter api worker`. `export-jobs` is visible in `/api/monitor/queues`. The worker rechecks pending submissions after restart, uses stable job IDs and marks unresolved jobs `failed` after retries. Before execution it reloads the User and Authorization Snapshot from PostgreSQL. Deletion, disabling or loss of `system:user:export` stops the job.
 
 After upload, publication and job completion commit together. SSE sends `export.completed`. Each User sees their own history and can request a short-lived link from `GET /api/exports/{id}/download-url`.
+
+The notification uses `GET /api/exports/{id}/download`, which redirects with HTTP 302 and `Cache-Control: no-store`. Both endpoints require a completed job and a ready export artifact. Both must belong to the requesting User and remain unexpired. Each request checks the module's current export Permission. Narrowing Data Scope alone preserves access to the original file. Revoking the Permission stops new links. Existing links may work until they expire. During Impersonation the target User owns the job and file, while formatting follows the operator's Locale and Time Zone.
 
 ## Atomic imports
 
