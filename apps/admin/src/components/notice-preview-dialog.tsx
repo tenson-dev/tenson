@@ -1,10 +1,6 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
-import {
-  DICT_CODES,
-  type NoticeStatus,
-  type NoticeType,
-  type RichTextDoc,
-} from "@workspace/shared";
+import type { ApiComponents } from "@workspace/api-client";
+import { DICT_CODES, NOTICE_STATUSES } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -33,16 +29,45 @@ export function preloadNoticePreview() {
   void RichTextViewer.preload?.();
 }
 
-export interface NoticePreviewPayload {
-  id: number;
-  title: string;
-  noticeType: NoticeType;
-  content: RichTextDoc;
-  status?: NoticeStatus;
-  publishedAt: string | null;
-  createdByName: string | null;
-  isRead?: boolean;
-  readAt?: string | null;
+type NoticePreviewPayload =
+  | ApiComponents["schemas"]["NoticeItem"]
+  | ApiComponents["schemas"]["NoticeInboxDetail"];
+
+export function NoticeAttribution({ notice }: { notice: NoticePreviewPayload }) {
+  const formatDateTime = useAdminDateTime();
+  const t = useTranslations("notice");
+  const admin = "status" in notice ? notice : null;
+  const noRecord = t("noRecord");
+  return (
+    <span className="grid gap-1 text-xs tabular-nums">
+      {admin ? (
+        <span className="flex flex-wrap gap-x-4">
+          <span>{t("createdBy", { name: admin.createdByName ?? noRecord })}</span>
+          <span>{t("createdAt", { date: formatDateTime(admin.createdAt) })}</span>
+        </span>
+      ) : null}
+      {admin?.status === NOTICE_STATUSES.DRAFT ? (
+        t("notPublished")
+      ) : (
+        <span className="flex flex-wrap gap-x-4">
+          <span>{t("publishedBy", { name: notice.publishedByName ?? noRecord })}</span>
+          <span>
+            {t("publishedAt", {
+              date: notice.publishedAt ? formatDateTime(notice.publishedAt) : noRecord,
+            })}
+          </span>
+        </span>
+      )}
+      {admin?.status === NOTICE_STATUSES.REVOKED ? (
+        <span className="flex flex-wrap gap-x-4">
+          <span>{t("revokedBy", { name: admin.revokedByName ?? noRecord })}</span>
+          <span>
+            {t("revokedAt", { date: admin.revokedAt ? formatDateTime(admin.revokedAt) : noRecord })}
+          </span>
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 function NoticeContentSkeleton() {
@@ -76,6 +101,7 @@ export function NoticePreviewDialog({
 }) {
   const formatDateTime = useAdminDateTime();
   const t = useTranslations("notice");
+  const inbox = notice && "isRead" in notice ? notice : null;
   return (
     <Dialog
       onOpenChange={(next) => {
@@ -88,23 +114,17 @@ export function NoticePreviewDialog({
         <DialogHeader className="shrink-0 pr-8">
           <div className="flex flex-wrap items-center gap-2">
             {notice ? <DictTag code={DICT_CODES.NOTICE_TYPE} value={notice.noticeType} /> : null}
-            {notice?.status ? <NoticeStatusBadge status={notice.status} /> : null}
-            {notice?.isRead === true ? (
+            {notice && "status" in notice ? <NoticeStatusBadge status={notice.status} /> : null}
+            {inbox?.isRead === true ? (
               <DictBadge variant="secondary">{t("read")}</DictBadge>
-            ) : notice?.isRead === false ? (
+            ) : inbox?.isRead === false ? (
               <DictBadge variant="warning">{t("unread")}</DictBadge>
             ) : null}
           </div>
           <DialogTitle className="pt-1 text-lg">{notice?.title ?? t("details")}</DialogTitle>
           <DialogDescription>
             {notice ? (
-              <span>
-                {t("author", { name: notice.createdByName ?? t("system") })}
-                {" · "}
-                {notice.publishedAt
-                  ? t("publishedAt", { date: formatDateTime(notice.publishedAt) })
-                  : t("notPublished")}
-              </span>
+              <NoticeAttribution notice={notice} />
             ) : error ? (
               t("detailFailedDescription")
             ) : (
@@ -127,10 +147,10 @@ export function NoticePreviewDialog({
 
         <div className="flex shrink-0 items-center justify-between gap-2 pt-2">
           <div className="text-xs text-muted-foreground">
-            {notice?.readAt ? t("readAt", { date: formatDateTime(notice.readAt) }) : null}
+            {inbox?.readAt ? t("readAt", { date: formatDateTime(inbox.readAt) }) : null}
           </div>
           <div className="flex items-center gap-2">
-            {onMarkRead && notice && notice.isRead === false ? (
+            {onMarkRead && inbox?.isRead === false ? (
               <Button disabled={markingRead} onClick={onMarkRead} size="sm" type="button">
                 {markingRead ? t("marking") : t("markAsRead")}
               </Button>

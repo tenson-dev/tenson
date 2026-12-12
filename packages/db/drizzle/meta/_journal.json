@@ -141,6 +141,13 @@
       "when": 1797059386634,
       "tag": "0019_notice_publication_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797060367099,
+      "tag": "0020_notice_publication_actors",
+      "breakpoints": true
     }
   ]
 }

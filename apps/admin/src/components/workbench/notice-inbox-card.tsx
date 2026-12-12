@@ -155,8 +155,9 @@ export function NoticeInboxCard() {
                     <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground tabular-nums">
-                    {item.createdByName ?? t("system")}
-                    {item.publishedAt ? ` · ${formatDateTime(item.publishedAt)}` : ""}
+                    {item.publishedByName ?? t("noRecord")}
+                    {" · "}
+                    {item.publishedAt ? formatDateTime(item.publishedAt) : t("noRecord")}
                   </p>
                 </button>
 

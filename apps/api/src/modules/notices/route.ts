@@ -258,7 +258,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
       ...createNoticeRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_NOTICE_CREATE,
-        audit: "system:notice:create",
+        audit: { action: "system:notice:create", failClosedRequestFields: ["content"] },
       }),
     },
     async (c) => {
@@ -273,7 +273,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
       ...updateNoticeRoute,
       middleware: runtime.protect({
         permission: PERMISSIONS.SYSTEM_NOTICE_UPDATE,
-        audit: "system:notice:update",
+        audit: { action: "system:notice:update", failClosedRequestFields: ["content"] },
       }),
     },
     async (c) => {
@@ -295,7 +295,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const { expectedUpdatedAt } = c.req.valid("query");
-      return c.json(await service.publish(id, expectedUpdatedAt), 200);
+      return c.json(
+        await service.publish(id, expectedUpdatedAt, requireAuthContext(c).userId),
+        200,
+      );
     },
   );
 
@@ -310,7 +313,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const { expectedUpdatedAt } = c.req.valid("query");
-      return c.json(await service.revoke(id, expectedUpdatedAt), 200);
+      return c.json(await service.revoke(id, expectedUpdatedAt, requireAuthContext(c).userId), 200);
     },
   );
 

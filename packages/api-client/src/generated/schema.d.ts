@@ -7005,7 +7005,7 @@ export interface components {
             excerpt: string;
             publicationNumber: number;
             publishedAt: string | null;
-            createdByName: string | null;
+            publishedByName: string | null;
             isRead: boolean;
             readAt: string | null;
         };
@@ -7017,7 +7017,7 @@ export interface components {
             content: components["schemas"]["RichTextDoc"];
             publicationNumber: number;
             publishedAt: string | null;
-            createdByName: string | null;
+            publishedByName: string | null;
             isRead: boolean;
             readAt: string | null;
         };
@@ -7067,7 +7067,12 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "published" | "revoked";
             publicationNumber: number;
+            publishedBy: string | null;
+            publishedByName: string | null;
             publishedAt: string | null;
+            revokedBy: string | null;
+            revokedByName: string | null;
+            revokedAt: string | null;
             createdBy: string | null;
             createdByName: string | null;
             readCount: number | null;
