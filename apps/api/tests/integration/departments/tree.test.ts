@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { authzSnapshotKey } from "../../../src/modules/authz/service";
+import { departmentItemSchema } from "../../../src/modules/departments/schema";
 import {
   type ApiTestHarness,
   createApiTestHarness,
@@ -11,25 +12,16 @@ import {
   waitForCondition,
 } from "../../support/harness";
 
-interface DeptResponse {
-  id: number;
-  parentId: number | null;
-  name: string;
-  path: string;
-  sortOrder: number;
-  status: "active" | "disabled";
-}
-
 describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz invalidation (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
   let admin: TestSession;
   let rootDeptId: number;
   let rootDeptPath: string;
 
-  async function createDept(parentId: number, name: string, sortOrder = 0): Promise<DeptResponse> {
+  async function createDept(parentId: number, name: string, sortOrder = 0) {
     const res = await admin.json("/api/departments", "POST", { parentId, name, sortOrder });
     expect(res.status).toBe(201);
-    return (await res.json()) as DeptResponse;
+    return departmentItemSchema.parse(await res.json());
   }
 
   beforeAll(async () => {
@@ -41,6 +33,19 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
 
   afterAll(async () => {
     await harness?.dispose();
+  });
+
+  it("accepts a 100-character Department name after trimming on create and update", async () => {
+    const name = "部".repeat(100);
+    const department = await createDept(rootDeptId, ` ${name} `);
+    expect(department.name).toBe(name);
+
+    const renamed = "門".repeat(100);
+    const updated = await admin.json(`/api/departments/${department.id}`, "PATCH", {
+      name: ` ${renamed} `,
+    });
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({ id: department.id, name: renamed });
   });
 
   it("atomically moves a multi-level subtree, updates descendant ltree paths, invalidates subtree authz snapshots, and reflects new DEPT_AND_CHILD scope immediately", async () => {
@@ -155,7 +160,7 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
       }
     })();
     expect(moveRes.status).toBe(200);
-    const movedEastDev = (await moveRes.json()) as DeptResponse;
+    const movedEastDev = departmentItemSchema.parse(await moveRes.json());
     expect(movedEastDev.parentId).toBe(west.id);
     expect(movedEastDev.path).toBe(`${rootDeptPath}.${west.id}.${eastDev.id}`);
 
@@ -326,7 +331,7 @@ describe("Spec 03-04 — Department CRUD, atomic ltree move & subtree authz inva
       name: "华东合规孙部门",
     });
     expect(inScopeRes.status).toBe(201);
-    const inScopeDept = (await inScopeRes.json()) as DeptResponse;
+    const inScopeDept = departmentItemSchema.parse(await inScopeRes.json());
 
     // 2. Disabled parent blocks create & move (400)
     expect(

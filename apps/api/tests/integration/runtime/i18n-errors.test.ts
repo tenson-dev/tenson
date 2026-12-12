@@ -82,6 +82,27 @@ describe("API error localization", () => {
     },
   );
 
+  it.each([
+    ["zh-CN", "部门名称不能超过 100 个字符"],
+    ["en-US", "The department name must contain at most 100 characters."],
+    ["ja-JP", "部門名は 100 文字以内で入力してください。"],
+  ])("localizes the Department name limit on create and update in %s", async (locale, message) => {
+    const headers = { "accept-language": locale };
+    const parentId = harness.seeded!.rootDepartment.id;
+    const name = "x".repeat(101);
+    const create = await admin.json("/api/departments", "POST", { parentId, name }, headers);
+    const update = await admin.json(`/api/departments/${parentId}`, "PATCH", { name }, headers);
+
+    for (const response of [create, update]) {
+      expect(response.status).toBe(400);
+      expect(response.headers.get("content-language")).toBe(locale);
+      expect(errorResponseSchema.parse(await response.json())).toMatchObject({
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message,
+      });
+    }
+  });
+
   it("localizes PostgreSQL constraints without exposing database internals", async () => {
     const duplicate = await harness.app.request("/api/fixtures/duplicate-dictionary", {
       headers: { "accept-language": "en-US" },

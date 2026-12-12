@@ -35,12 +35,13 @@ const departmentSortOrderSchema = z.number().int().min(0).max(DEPARTMENT_SORT_OR
 const departmentNameSchema = z
   .string()
   .trim()
-  .min(1, validationMessage("validation.departmentNameRequired"));
+  .min(1, validationMessage("validation.departmentNameRequired"))
+  .max(100, validationMessage("validation.departmentNameMax"));
 
 export const createDepartmentBodySchema = z
   .object({
     parentId: z.number().int().positive(),
-    name: departmentNameSchema.max(100, validationMessage("validation.departmentNameMax")),
+    name: departmentNameSchema,
     sortOrder: departmentSortOrderSchema.default(0),
     status: departmentStatusSchema.default("active"),
   })
@@ -48,7 +49,7 @@ export const createDepartmentBodySchema = z
 
 export const updateDepartmentBodySchema = z
   .object({
-    name: departmentNameSchema.max(100).optional(),
+    name: departmentNameSchema.optional(),
     sortOrder: departmentSortOrderSchema.optional(),
     status: departmentStatusSchema.optional(),
   })
