@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { captureDownloads } from "../../test-utils/downloads";
 import { bindTestRegionalPreferences } from "../../test-utils/regional-preferences";
 import messages from "../i18n/messages/zh-CN";
 import { AuthzProvider, type AuthzMe } from "../lib/authz";
@@ -305,7 +306,7 @@ it("keeps saved files downloadable until save and undoes a removal in its origin
   const requestDownload = vi.fn(async () => ({
     data: { downloadUrl: "https://storage.example/original" },
   }));
-  const open = vi.spyOn(window, "open").mockReturnValue(window);
+  const links = captureDownloads();
   await renderField(
     {
       maxFiles: 2,
@@ -327,11 +328,10 @@ it("keeps saved files downloadable until save and undoes a removal in its origin
   expect(await prepare()).toEqual([42]);
   await click("下载 first.txt");
   expect(requestDownload).toHaveBeenCalledWith(31);
-  expect(open.mock.calls[0]?.[0]).toBe("https://storage.example/original");
+  expect(links.map((link) => link.href)).toEqual(["https://storage.example/original"]);
   await click("撤销移除 first.txt");
   expect(host.textContent).not.toContain("待移除");
   expect(await prepare()).toEqual([31, 42]);
-  open.mockRestore();
 });
 
 it("replaces the single saved file only on valid selection and reserves its slot until the candidate is removed", async () => {
