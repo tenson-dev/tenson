@@ -657,8 +657,22 @@ describe("Attachment example with private files", () => {
       .set({ expiresAt: now })
       .where(eq(schema.sysFiles.id, fileId));
     const storage = createFileStorageService({ db: harness.db, storage: rustfs.storage });
+    const preview = await storage.purgeExpiredFiles({
+      now,
+      exportCutoff: new Date(0),
+      dryRun: true,
+    });
+    expect(preview.scannedFileCount).toBeGreaterThan(0);
+    expect(preview).toMatchObject({
+      skippedFileCount: 1,
+      failedFileCount: 0,
+      deletedObjectCount: 0,
+      updatedFileCount: 0,
+    });
+    expect(await (await fetch(downloadUrl)).text()).toBe("still referenced");
     const result = await storage.purgeExpiredFiles({ now, exportCutoff: new Date(0) });
-    expect(result.skippedFileCount).toBeGreaterThan(0);
+    expect(result.scannedFileCount).toBe(preview.scannedFileCount);
+    expect(result.skippedFileCount).toBe(1);
     expect(await (await fetch(downloadUrl)).text()).toBe("still referenced");
   });
 

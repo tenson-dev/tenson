@@ -498,6 +498,17 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
           })
         ).status,
       ).toBe(201);
+      // The preview sees four expired files but the record still uses its main document.
+      await harness.db
+        .update(schema.sysFiles)
+        .set({ expiresAt: new Date() })
+        .where(eq(schema.sysFiles.id, detached.id));
+      const preview = await run(true);
+      expect(preview.resultSummary).toContain("扫描文件 4 个");
+      expect(preview.resultSummary).toContain("待清理文件对象 3 个");
+      expect(preview.resultSummary).toContain("跳过 1 个");
+      expect((await readFile(detached.id)).status).toBe(FILE_STATUSES.READY);
+      expect(await exists(detached)).toBe(true);
       const beforeDetach = Date.now();
       expect((await admin.json(path, "PATCH", { body: [] })).status).toBe(200);
       const expiry = (await readFile(detached.id)).expiresAt!.getTime();

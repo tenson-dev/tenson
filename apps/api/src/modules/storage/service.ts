@@ -18,7 +18,7 @@ import {
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
-import { and, eq, exists, gt, inArray, isNull, lte, ne, not, or } from "drizzle-orm";
+import { and, count, eq, exists, gt, inArray, isNull, lte, ne, not, or, sql } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -514,7 +514,17 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         updatedFileCount: 0,
       };
       if (input.dryRun) {
-        progress.scannedFileCount = await db.$count(files, eligible);
+        // 用同一份只读快照统计候选和仍有引用的文件，避免并发解绑使两个计数不一致。
+        const [counts] = await db
+          .select({
+            scannedFileCount: count(),
+            skippedFileCount: sql`count(*) filter (where ${hasAttachmentReference(db)})`.mapWith(
+              Number,
+            ),
+          })
+          .from(files)
+          .where(eligible);
+        Object.assign(progress, counts);
         input.onProgress?.(progress);
         return progress;
       }

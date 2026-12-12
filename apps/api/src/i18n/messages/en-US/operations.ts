@@ -35,7 +35,7 @@ export default {
     timedOut: "Scheduled Job timed out after {milliseconds} ms",
     exportCleanup: {
       preview:
-        "[dryRun] Export cleanup preview (retention: {days} days, source={source}). Found {scannedExportJobCount} expired Export Jobs and {scannedFileCount} files eligible for cleanup.",
+        "[dryRun] Export cleanup preview ({days} days of retention, source={source}). Found {scannedExportJobCount} expired Export Jobs. Scanned {scannedFileCount} files and skipped {skippedFileCount}. {eligibleFileCount} files are eligible for cleanup.",
       completed:
         "Export Job and temporary file cleanup (retention: {days} days, source={source}). Scanned {scannedExportJobCount} Export Jobs and {scannedFileCount} files, deleted {deletedObjectCount} objects, marked {updatedExportJobCount} Export Jobs as expired and {updatedFileCount} files as cleaned. Skipped {skippedFileCount} files, failed to delete {failedFileCount}.",
       timeoutProgress:

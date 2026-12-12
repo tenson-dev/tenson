@@ -30,7 +30,7 @@ export default {
     timedOut: "定时任务执行超时（超过 {milliseconds} ms）",
     exportCleanup: {
       preview:
-        "[dryRun] 过期清理试运行完成（保留期 {days} 天，来源={source}）：扫描到过期导出任务 {scannedExportJobCount} 条、待清理文件对象 {scannedFileCount} 个（未删除对象或修改状态）",
+        "[dryRun] 过期清理试运行完成（保留期 {days} 天，来源={source}）。扫描到过期导出任务 {scannedExportJobCount} 条、扫描文件 {scannedFileCount} 个、跳过 {skippedFileCount} 个、待清理文件对象 {eligibleFileCount} 个（未删除对象或修改状态）",
       completed:
         "过期导出与临时文件清理结果（保留期 {days} 天，来源={source}，dryRun=false）：扫描导出任务 {scannedExportJobCount} 条、扫描文件 {scannedFileCount} 个、删除存储对象 {deletedObjectCount} 个、标记任务过期 {updatedExportJobCount} 条、标记文件已清理 {updatedFileCount} 条、跳过 {skippedFileCount} 个、失败 {failedFileCount} 个",
       timeoutProgress:

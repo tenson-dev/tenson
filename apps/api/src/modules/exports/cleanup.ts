@@ -135,6 +135,7 @@ export async function executeExpiredExportsCleanup(
   signal.throwIfAborted();
   const summary = t(dryRun ? "jobLogs.exportCleanup.preview" : "jobLogs.exportCleanup.completed", {
     ...counts,
+    eligibleFileCount: counts.scannedFileCount - counts.skippedFileCount,
     days: retentionDays,
     source: retentionSource,
   });
