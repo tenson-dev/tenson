@@ -665,7 +665,7 @@ describe("Attachment example with private files", () => {
     expect((await writer.session.request(original)).status).toBe(200);
   });
 
-  it("limits unreferenced file lists and details to temporary and expired uploads of the User or Super Admin", async () => {
+  it("keeps historical and special-purpose files out of management and standalone candidates", async () => {
     const owner = await participant("list_owner", [
       PERMISSIONS.SYSTEM_FILE_UPLOAD,
       PERMISSIONS.SYSTEM_FILE_LIST,
@@ -694,9 +694,14 @@ describe("Attachment example with private files", () => {
         { ...file, objectKey: "permanent", expiresAt: null },
         { ...file, objectKey: "pending", status: FILE_STATUSES.PENDING },
         { ...file, objectKey: "cleaned", status: FILE_STATUSES.CLEANED },
-        { ...file, objectKey: "avatar", bizType: FILE_BIZ_TYPES.USER_AVATAR },
-        { ...file, objectKey: "export", bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT },
-        { ...file, objectKey: "report", bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT },
+        { ...file, objectKey: "avatar", expiresAt: null, bizType: FILE_BIZ_TYPES.USER_AVATAR },
+        { ...file, objectKey: "export", expiresAt: null, bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT },
+        {
+          ...file,
+          objectKey: "report",
+          expiresAt: null,
+          bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+        },
       ])
       .returning({ id: schema.sysFiles.id });
     await harness.db.insert(schema.sysAttachments).values({
@@ -755,6 +760,12 @@ describe("Attachment example with private files", () => {
     for (const { id } of excluded) {
       expect((await owner.session.request(`/api/files/${id}`)).status).toBe(404);
     }
+    const original = await upload(owner.session, "new", file.originalName, {
+      bizType: "standalone",
+    });
+    const candidates = await admin.request(`${records}/body/candidates?keyword=lifecycle-`);
+    expect(candidates.status).toBe(200);
+    expect(await candidates.json()).toMatchObject({ total: 1, items: [{ id: original }] });
   });
 
   it("keeps standalone files linked when their references are hidden and counts only readable references", async () => {

@@ -1,6 +1,7 @@
 import { PERMISSIONS } from "@workspace/shared";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withTimeout } from "../../../src/lib/async-utils";
 import {
   createFileStorageService,
   createS3ObjectStorageClient,
@@ -124,7 +125,30 @@ describe("Standalone files shared across Departments", () => {
     return storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) });
   }
 
-  async function overlapWrites(
+  async function whileSigning(session: TestSession, path: string, run: () => Promise<void>) {
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const signer = vi
+      .spyOn(harness.objectStorage, "createPresignedDownloadUrl")
+      .mockImplementationOnce(async (request) => {
+        started.resolve();
+        await resume.promise;
+        return rustfs.storage.createPresignedDownloadUrl(request);
+      });
+    const response = session.request(path);
+    try {
+      await withTimeout(5000, () => started.promise);
+      await withTimeout(5000, run);
+    } finally {
+      resume.resolve();
+      signer.mockRestore();
+    }
+    const signed = await response;
+    expect(signed.status).toBe(200);
+    return ((await signed.json()) as FileDownloadUrlResponseDto).downloadUrl;
+  }
+
+  async function overlapRequests(
     table: "sys_attachments" | "sys_files",
     first: () => Promise<Response>,
     second: () => Promise<Response>,
@@ -163,7 +187,7 @@ describe("Standalone files shared across Departments", () => {
   it("rejects a concurrent deletion when the only reference is hidden from the uploader", async () => {
     const { owner, editor, id, file, local, save, remove, download } = await prepareEdit();
     const localUrl = await downloadUrl(editor, `${record}/supplements/${local}/download-url`);
-    const [saved, rejected] = await overlapWrites("sys_attachments", save, remove);
+    const [saved, rejected] = await overlapRequests("sys_attachments", save, remove);
     expect(saved.status).toBe(200);
     expect(rejected.status).toBe(409);
     expect(await rejected.json()).toMatchObject({ messageKey: "errors.fileInUse" });
@@ -196,7 +220,7 @@ describe("Standalone files shared across Departments", () => {
     const originalUrl = await downloadUrl(owner, `${file}/download-url`);
     const before = await (await editor.request(record)).json();
     expect(before).toMatchObject({ body: [], supplements: [{ id: local }] });
-    const [deleted, rejected] = await overlapWrites("sys_files", remove, save);
+    const [deleted, rejected] = await overlapRequests("sys_files", remove, save);
     expect(deleted.status).toBe(202);
     expect(rejected.status).toBe(400);
     expect(await rejected.json()).toMatchObject({ messageKey: "errors.attachmentUnavailable" });
@@ -210,6 +234,56 @@ describe("Standalone files shared across Departments", () => {
     expect(await (await editor.request(record)).json()).toEqual(before);
     const localUrl = await downloadUrl(editor, `${record}/supplements/${local}/download-url`);
     expect(await (await fetch(localUrl)).text()).toBe("business upload");
+  });
+
+  it("refuses a download that overlaps a winning deletion, leaving an earlier URL valid", async () => {
+    const { editor, file, remove } = await prepareEdit();
+    const path = `${file}/download-url`;
+    const earlier = await downloadUrl(editor, path);
+    const [deleted, download] = await overlapRequests("sys_files", remove, () =>
+      editor.request(path),
+    );
+    expect(deleted.status).toBe(202);
+    expect(download.status).toBe(404);
+    expect(await (await fetch(earlier)).text()).toBe("shared original");
+  });
+
+  it("waits for signing to finish before accepting deletion of the original", async () => {
+    const { editor, file, remove } = await prepareEdit();
+    const path = `${file}/download-url`;
+    let deletion: Promise<Response>;
+    const url = await whileSigning(editor, path, async () => {
+      let accepted = false;
+      deletion = remove().then((response) => {
+        accepted = true;
+        return response;
+      });
+      // Resume the signer only when the deletion is blocked or already finished.
+      await waitForCondition(
+        async () =>
+          accepted ||
+          (
+            await harness.pool.query(
+              "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",
+            )
+          ).rows.length > 0,
+      );
+      expect(accepted).toBe(false);
+    });
+    expect((await deletion!).status).toBe(202);
+    expect(await (await fetch(url)).text()).toBe("shared original");
+    expect((await editor.request(path)).status).toBe(404);
+  });
+
+  it("allows another download and a business save while a standalone URL is being signed", async () => {
+    const { editor, owner, file, save, download } = await prepareEdit();
+    const path = `${file}/download-url`;
+    const url = await whileSigning(editor, path, async () => {
+      expect((await owner.request(path)).status).toBe(200);
+      expect((await save()).status).toBe(200);
+    });
+    expect(await (await fetch(url)).text()).toBe("shared original");
+    expect((await editor.request(download)).status).toBe(200);
   });
 
   it("permits reuse without uploads and limits a list-only User to metadata in the same Session", async () => {
