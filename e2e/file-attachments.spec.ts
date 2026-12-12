@@ -187,3 +187,54 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
     for (const record of records) await expect(await page.request.delete(record)).toBeOK();
   }
 });
+
+test("从表单调整补充材料顺序，取消时恢复，保存后按新顺序回显", async ({ page }) => {
+  await signIn(page.request);
+  const recordNo = `ORDER-${createRunNamespace().suffix}`;
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByRole("group", { name: /补充材料/ });
+  const draft = field.getByRole("listitem");
+  const saved = page.getByRole("list", { name: "补充材料" }).getByRole("listitem");
+  const edit = page.getByRole("button", { name: "编辑", exact: true });
+  const textFile = (name: string) => ({
+    name: `${name}.txt`,
+    mimeType: "text/plain",
+    buffer: Buffer.from(name),
+  });
+  const a = textFile("A");
+  const b = textFile("B");
+  const c = textFile("C");
+
+  await openExample(page);
+  await page.getByRole("button", { name: "新建记录" }).click();
+  await dialog.getByRole("textbox").fill(recordNo);
+  await choose(page, field, [a, b]);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("heading", { name: recordNo, exact: true })).toBeVisible();
+  try {
+    await edit.click();
+    await field.getByRole("button", { name: "上移 B.txt" }).press("Enter");
+    await expect(draft).toContainText([b.name, a.name]);
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    await edit.click();
+    await expect(draft).toContainText([a.name, b.name]);
+    await field.getByRole("button", { name: "下移 A.txt" }).press("Space");
+    await dialog.getByRole("button", { name: "保存修改" }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(saved).toContainText([b.name, a.name]);
+
+    await edit.click();
+    await choose(page, field, [c]);
+    await field.getByRole("button", { name: "上移 C.txt" }).click();
+    await expect(draft).toContainText([b.name, c.name, a.name]);
+    await dialog.getByRole("button", { name: "保存修改" }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(saved).toHaveCount(3);
+    await expect(saved).toContainText([b.name, c.name, a.name]);
+    await expectDownload(saved.nth(1), c);
+  } finally {
+    await expect(await page.request.delete(`/api/attachment-examples/${recordNo}`)).toBeOK();
+  }
+});

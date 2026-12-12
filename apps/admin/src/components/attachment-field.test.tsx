@@ -368,6 +368,33 @@ it("keeps saved files downloadable until save and undoes a removal in its origin
   expect(await prepare()).toEqual([31, 42]);
 });
 
+it("reorders saved and new files together, including a move while a confirmation is pending", async () => {
+  const confirmation = Promise.withResolvers<Response>();
+  const uploads = mockStorage(() => confirmation.promise);
+  await renderField({
+    maxFiles: 3,
+    saved: {
+      files: [
+        { id: 31, originalName: "first.txt", sizeBytes: 3, mimeType: "text/plain" },
+        { id: 42, originalName: "second.txt", sizeBytes: 6, mimeType: "text/plain" },
+      ],
+      requestDownload: vi.fn(),
+    },
+  });
+  await click("下移 first.txt");
+  expect(await prepare()).toEqual([42, 31]);
+  await select(textFile("new.txt"));
+  await click("开始上传");
+  await click("上移 new.txt");
+  expect(host.textContent).toMatch(/second\.txt.*new\.txt.*first\.txt/);
+  await act(async () => confirmation.resolve(confirmed(1, "new.txt")));
+  expect(await prepare()).toEqual([42, 1, 31]);
+  await click("移除 new.txt");
+  await click("下移 second.txt");
+  expect(await prepare()).toEqual([31, 42]);
+  expect(uploads).toEqual(["new.txt"]);
+});
+
 it("replaces the single saved file only on valid selection and reserves its slot until the candidate is removed", async () => {
   mockStorage(async (id, name) => confirmed(id, name));
   await renderField({

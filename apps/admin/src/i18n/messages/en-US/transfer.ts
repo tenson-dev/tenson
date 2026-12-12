@@ -15,6 +15,8 @@ export default {
   pendingRemoval: "Pending removal",
   undo: "Undo",
   undoRemoval: "Undo removal of {fileName}",
+  moveUp: "Move {fileName} up",
+  moveDown: "Move {fileName} down",
   removalHint: "Save to remove the original files. Cancel to keep them.",
   queued: "Queued",
   failed: "Upload failed",

@@ -1,4 +1,10 @@
-import { CloudUploadIcon, InformationCircleIcon, Undo02Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown02Icon,
+  ArrowUp02Icon,
+  CloudUploadIcon,
+  InformationCircleIcon,
+  Undo02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApiComponents } from "@workspace/api-client";
 import {
@@ -40,12 +46,25 @@ interface AttachmentOptions {
   readonly maxSizeBytes?: number;
 }
 
-type Candidate = { id: number; file: File } & (
+type Saved = {
+  id: string;
+  status: "saved" | "pendingRemoval";
+  file: ApiComponents["schemas"]["AttachmentItem"];
+  requestDownload: NonNullable<AttachmentOptions["saved"]>["requestDownload"];
+};
+
+type Candidate = { id: string; file: File } & (
   | { status: "queued" }
   | { status: "uploading"; pending: Promise<void> }
   | { status: "uploaded"; confirmed: UploadedFileItem }
   | { status: "failed"; error: string }
 );
+
+type Entry = Saved | Candidate;
+
+function isSaved(item: Entry): item is Saved {
+  return item.status === "saved" || item.status === "pendingRemoval";
+}
 
 export function useAttachmentField({
   saved: initial,
@@ -61,9 +80,21 @@ export function useAttachmentField({
   const translateValidation = useTranslations();
   // A background refresh must not overwrite the selection in an open edit dialog.
   const [saved] = useState(initial);
-  const [removed, setRemoved] = useState<number[]>([]);
-  const retained = saved?.files.filter((file) => !removed.includes(file.id)) ?? [];
-  const [items, setItems] = useState<Candidate[]>([]);
+  // 已保存文件和上传队列共享同一个顺序。确认仅更新对应项，不按响应顺序追加。
+  const [items, setItems] = useState<Entry[]>(
+    () =>
+      saved?.files.map((file) => ({
+        id: `saved-${file.id}`,
+        status: "saved" as const,
+        file,
+        requestDownload: saved.requestDownload,
+      })) ?? [],
+  );
+  const retained = items.filter((item) => item.status === "saved").length;
+  const candidates = items.filter((item) => !isSaved(item));
+  const sortable = items.filter(
+    (item) => item.status !== "pendingRemoval" && item.status !== "failed",
+  );
   const nextId = useRef(0);
   // Saving can join a transfer started by a previous render. Only the current
   // selection counts, even when the confirmation arrives after a removal.
@@ -76,28 +107,48 @@ export function useAttachmentField({
     };
   }, []);
 
-  function update(next: Candidate[]) {
+  function update(next: Entry[]) {
     live.current = next;
     setItems(next);
   }
 
   function select(files: File[]) {
-    // FileInput only publishes accepted selections. Invalid replacements keep the original.
-    if (maxFiles === 1 && files.length && saved) setRemoved(saved.files.map((file) => file.id));
+    // FileInput 只发布校验通过的选择。单文件替换时保留原件，直到保存或撤销。
+    const next: Entry[] = live.current
+      .filter((item) => isSaved(item) || files.includes(item.file))
+      .map((item) =>
+        maxFiles === 1 && files.length && isSaved(item)
+          ? { ...item, status: "pendingRemoval" }
+          : item,
+      );
+    for (const file of files) {
+      if (!next.some((item) => item.file === file)) {
+        next.push({ id: `upload-${nextId.current++}`, file, status: "queued" });
+      }
+    }
+    update(next);
+  }
+
+  function toggleRemoval(entry: Entry) {
+    if (!isSaved(entry)) {
+      update(live.current.filter((item) => item.id !== entry.id));
+      return;
+    }
     update(
-      files.map(
-        (file) =>
-          live.current.find((item) => item.file === file) ?? {
-            id: nextId.current++,
-            file,
-            status: "queued",
-          },
+      live.current.map((item) =>
+        item.id === entry.id
+          ? { ...entry, status: entry.status === "saved" ? "pendingRemoval" : "saved" }
+          : item,
       ),
     );
   }
 
-  function remove(id: number) {
-    update(live.current.filter((item) => item.id !== id));
+  function move(entry: Entry, target: Entry) {
+    const next = live.current.slice();
+    const from = next.findIndex((item) => item.id === entry.id);
+    const to = next.findIndex((item) => item.id === target.id);
+    [next[from], next[to]] = [next[to]!, next[from]!];
+    update(next);
   }
 
   function finish(next: Candidate) {
@@ -129,7 +180,7 @@ export function useAttachmentField({
     }
   }
 
-  function retry(id: number) {
+  function retry(id: string) {
     update(
       live.current.map((item) =>
         item.id === id && item.status === "failed" ? upload(item) : item,
@@ -143,10 +194,11 @@ export function useAttachmentField({
       live.current.filter((item) => item.status === "uploading").map((item) => item.pending),
     );
     if (!mounted.current) return null;
-    const ids = retained.map((file) => file.id);
+    const ids: number[] = [];
     for (const item of live.current) {
-      if (item.status !== "uploaded") return null;
-      ids.push(item.confirmed.id);
+      if (item.status === "saved") ids.push(item.file.id);
+      else if (item.status === "uploaded") ids.push(item.confirmed.id);
+      else if (item.status !== "pendingRemoval") return null;
     }
     return ids;
   }
@@ -162,25 +214,23 @@ export function useAttachmentField({
     if (!extensions.includes(result.extension)) return "file-type";
   }
   return {
-    saved,
-    removed,
     // 失败项不计入保存数量，但仍为重试保留位置，避免撤销后超限。
-    count: retained.length + items.filter((item) => item.status !== "failed").length,
-    atCapacity: retained.length + items.length >= maxFiles,
-    changed: removed.length > 0 || items.length > 0,
-    candidateLimit: maxFiles === 1 ? 1 : maxFiles - retained.length,
-    toggleRemoval(id: number) {
-      setRemoved(
-        removed.includes(id) ? removed.filter((current) => current !== id) : [...removed, id],
-      );
-    },
+    count: sortable.length,
+    atCapacity: retained + candidates.length >= maxFiles,
+    changed: items.some(
+      (entry, index) => entry.status !== "saved" || entry.file.id !== saved?.files[index]?.id,
+    ),
+    candidateLimit: maxFiles === 1 ? 1 : maxFiles - retained,
+    candidates,
+    sortable,
+    move,
+    toggleRemoval,
     items,
     maxFiles,
     extensions,
     sizeLimit,
     validate,
     select,
-    remove,
     start,
     retry,
     prepare,
@@ -213,6 +263,8 @@ export function AttachmentDownload({
 }
 
 const statusVariants = {
+  saved: "secondary",
+  pendingRemoval: "warning",
   queued: "secondary",
   uploading: "info",
   uploaded: "success",
@@ -237,7 +289,6 @@ export function AttachmentField({
     if (reason === "too-many-files") return t("countLimit", { count: field.maxFiles });
     return reason;
   }
-  const { saved } = field;
   const queued = field.items.filter((item) => item.status === "queued").length;
   return (
     <div className="min-w-0 space-y-2">
@@ -250,7 +301,7 @@ export function AttachmentField({
           maxSize={field.sizeLimit}
           onReject={setRejected}
           validate={field.validate}
-          value={field.items.map((item) => item.file)}
+          value={field.candidates.map((item) => item.file)}
           maxFiles={field.candidateLimit}
           multiple={field.maxFiles > 1}
           onValueChange={(files) => {
@@ -282,101 +333,96 @@ export function AttachmentField({
         </p>
       )}
       <ul aria-live="polite" aria-label={t("attachmentFiles")} className="divide-y">
-        {saved?.files.map((file) => {
-          const removing = field.removed.includes(file.id);
-          const name = { fileName: file.originalName };
-          const atLimit = removing && field.atCapacity;
-          return (
-            <li key={`saved-${file.id}`} className="flex items-center gap-2 py-2 text-sm">
-              <FileTypeIcon fileName={file.originalName} size={32} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="truncate font-medium" title={file.originalName}>
-                    {removing ? (
-                      <s className="text-muted-foreground">{file.originalName}</s>
-                    ) : (
-                      file.originalName
-                    )}
-                  </span>
-                  <DictBadge variant={removing ? "warning" : "secondary"}>
-                    {t(removing ? "pendingRemoval" : "saved")}
-                  </DictBadge>
-                </div>
-                <p className="text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</p>
-              </div>
-              <AttachmentDownload file={file} requestDownload={saved.requestDownload} />
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                disabled={disabled || atLimit}
-                title={atLimit ? t("countLimit", { count: field.maxFiles }) : undefined}
-                aria-label={t(removing ? "undoRemoval" : "removeFile", name)}
-                onClick={() => {
-                  setRejected([]);
-                  field.toggleRemoval(file.id);
-                }}
-              >
-                {removing && <HugeiconsIcon icon={Undo02Icon} size={14} aria-hidden="true" />}
-                {t(removing ? "undo" : "remove")}
-              </Button>
-            </li>
-          );
-        })}
         {field.items.map((item) => {
-          const { id, file, status } = item;
+          const { id, status } = item;
+          const removing = status === "pendingRemoval";
+          const fileName = isSaved(item) ? item.file.originalName : item.file.name;
+          const bytes = isSaved(item) ? item.file.sizeBytes : item.file.size;
+          const atLimit = removing && field.atCapacity;
+          const index = field.sortable.indexOf(item);
           return (
-            <li key={id} className="flex items-center gap-2 py-2 text-sm">
-              <FileTypeIcon fileName={file.name} size={32} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium" title={file.name}>
-                    {file.name}
+            <li key={id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+              <FileTypeIcon fileName={fileName} size={32} />
+              <div className="min-w-0 flex-1 basis-32">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate font-medium" title={fileName}>
+                    {removing ? <s className="text-muted-foreground">{fileName}</s> : fileName}
                   </span>
                   <DictBadge variant={statusVariants[status]}>{t(status)}</DictBadge>
                 </div>
-                <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
+                <p className="text-xs text-muted-foreground">{formatBytes(bytes)}</p>
                 {item.status === "failed" && (
                   <p role="alert" className="text-xs wrap-anywhere text-destructive">
                     {item.error}
                   </p>
                 )}
               </div>
-              {item.status === "uploaded" && (
-                <AttachmentDownload file={item.confirmed} requestDownload={requestFileDownload} />
-              )}
-              {item.status === "failed" && (
-                <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={disabled}
-                    aria-label={t("retryFile", { fileName: file.name })}
-                    onClick={() => field.retry(id)}
-                  >
-                    {t("retry")}
-                  </Button>
-                </Can>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                disabled={disabled}
-                aria-label={t("removeFile", { fileName: file.name })}
-                onClick={() => {
-                  setRejected([]);
-                  field.remove(id);
-                }}
-              >
-                {t("remove")}
-              </Button>
+              <div className="ml-auto flex items-center gap-1">
+                {index !== -1 && field.sortable.length > 1 && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t("moveUp", { fileName })}
+                      disabled={disabled || index === 0}
+                      onClick={() => field.move(item, field.sortable[index - 1]!)}
+                    >
+                      <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t("moveDown", { fileName })}
+                      disabled={disabled || index === field.sortable.length - 1}
+                      onClick={() => field.move(item, field.sortable[index + 1]!)}
+                    >
+                      <HugeiconsIcon icon={ArrowDown02Icon} aria-hidden="true" />
+                    </Button>
+                  </>
+                )}
+                {isSaved(item) && (
+                  <AttachmentDownload file={item.file} requestDownload={item.requestDownload} />
+                )}
+                {item.status === "uploaded" && (
+                  <AttachmentDownload file={item.confirmed} requestDownload={requestFileDownload} />
+                )}
+                {item.status === "failed" && (
+                  <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={disabled}
+                      aria-label={t("retryFile", { fileName })}
+                      onClick={() => field.retry(id)}
+                    >
+                      {t("retry")}
+                    </Button>
+                  </Can>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={disabled || atLimit}
+                  title={atLimit ? t("countLimit", { count: field.maxFiles }) : undefined}
+                  aria-label={t(removing ? "undoRemoval" : "removeFile", { fileName })}
+                  onClick={() => {
+                    setRejected([]);
+                    field.toggleRemoval(item);
+                  }}
+                >
+                  {removing && <HugeiconsIcon icon={Undo02Icon} size={14} aria-hidden="true" />}
+                  {t(removing ? "undo" : "remove")}
+                </Button>
+              </div>
             </li>
           );
         })}
       </ul>
-      {field.removed.length > 0 && (
+      {field.items.some((item) => item.status === "pendingRemoval") && (
         <output className="flex items-start gap-2 text-xs text-muted-foreground">
           <HugeiconsIcon
             icon={InformationCircleIcon}
