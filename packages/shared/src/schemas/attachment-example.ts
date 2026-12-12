@@ -8,6 +8,11 @@ export const attachmentExampleRecordNoSchema = z
   .regex(/^[A-Za-z0-9_-]{1,64}$/, validationMessage("validation.attachmentExampleRecordNo"));
 
 export const ATTACHMENT_EXAMPLE_FIELDS = {
+  body: {
+    maxFiles: 1,
+    maxSizeBytes: 5 * 1024 * 1024,
+    allowedExtensions: [".pdf", ".docx", ".txt"],
+  },
   supplements: {
     maxFiles: 5,
     maxSizeBytes: 10 * 1024 * 1024,

@@ -300,3 +300,74 @@ it("stops an outstanding save if the form has been closed during upload", async 
   confirmation.resolve(confirmed(1, "closing.txt"));
   await expect(submission).resolves.toBeNull();
 });
+
+it("keeps saved files downloadable until save and undoes a removal in its original position", async () => {
+  const requestDownload = vi.fn(async () => ({
+    data: { downloadUrl: "https://storage.example/original" },
+  }));
+  const open = vi.spyOn(window, "open").mockReturnValue(window);
+  await renderField(
+    {
+      maxFiles: 2,
+      saved: {
+        files: [
+          { id: 31, originalName: "first.txt", sizeBytes: 3, mimeType: "text/plain" },
+          { id: 42, originalName: "second.txt", sizeBytes: 6, mimeType: "text/plain" },
+        ],
+        requestDownload,
+      },
+    },
+    [PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+  );
+  expect(host.textContent).toContain("已保存");
+  await click("移除 first.txt");
+  expect(host.querySelector("s")?.textContent).toBe("first.txt");
+  expect(host.textContent).toContain("待移除");
+  expect(host.textContent).toContain("保存后");
+  expect(await prepare()).toEqual([42]);
+  await click("下载 first.txt");
+  expect(requestDownload).toHaveBeenCalledWith(31);
+  expect(open.mock.calls[0]?.[0]).toBe("https://storage.example/original");
+  await click("撤销移除 first.txt");
+  expect(host.textContent).not.toContain("待移除");
+  expect(await prepare()).toEqual([31, 42]);
+  open.mockRestore();
+});
+
+it("replaces the single saved file only on valid selection and reserves its slot until the candidate is removed", async () => {
+  mockStorage(async (id, name) => confirmed(id, name));
+  await renderField({
+    maxFiles: 1,
+    saved: {
+      files: [{ id: 31, originalName: "original.txt", sizeBytes: 2, mimeType: "text/plain" }],
+      requestDownload: vi.fn(),
+    },
+  });
+  await select(textFile("invalid.exe"));
+  expect(await prepare()).toEqual([31]);
+  await select(textFile("new.txt"));
+  expect(host.textContent).toContain("待移除");
+  await click("撤销移除 original.txt");
+  expect(await prepare()).toEqual([1]);
+  await click("移除 new.txt");
+  await click("撤销移除 original.txt");
+  expect(await prepare()).toEqual([31]);
+});
+
+it("counts retained files against the multi-file limit and frees a slot on removal", async () => {
+  mockStorage(async (id, name) => confirmed(id, name));
+  await renderField({
+    maxFiles: 2,
+    saved: {
+      files: [{ id: 41, originalName: "saved.txt", sizeBytes: 2, mimeType: "text/plain" }],
+      requestDownload: vi.fn(),
+    },
+  });
+  await select(textFile("one.txt"), textFile("two.txt"));
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("two.txt");
+  expect(await prepare()).toEqual([41, 1]);
+  await click("移除 saved.txt");
+  await select(textFile("two.txt"));
+  await click("撤销移除 saved.txt");
+  expect(await prepare()).toEqual([1, 2]);
+});

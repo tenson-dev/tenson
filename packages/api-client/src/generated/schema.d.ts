@@ -6673,10 +6673,130 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete an example record and detach all its files */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    recordNo: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted example record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttachmentExample"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Replace submitted fields only. An empty array clears a field. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    recordNo: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAttachmentExampleRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated example record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttachmentExample"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/attachment-examples/{recordNo}/{field}/{fileId}/download-url": {
@@ -6693,7 +6813,7 @@ export interface paths {
                 header?: never;
                 path: {
                     recordNo: string;
-                    field: "supplements";
+                    field: "body" | "supplements";
                     fileId: number;
                 };
                 cookie?: never;
@@ -7977,10 +8097,12 @@ export interface components {
             recordNo: string;
         };
         CreateAttachmentExampleRequest: {
-            recordNo: string;
+            body?: number[];
             supplements: number[];
+            recordNo: string;
         };
         AttachmentExampleDetail: components["schemas"]["AttachmentExample"] & {
+            body: components["schemas"]["AttachmentItem"][];
             supplements: components["schemas"]["AttachmentItem"][];
         };
         AttachmentItem: {
@@ -7988,6 +8110,10 @@ export interface components {
             originalName: string;
             mimeType: string;
             sizeBytes: number;
+        };
+        UpdateAttachmentExampleRequest: {
+            body?: number[];
+            supplements?: number[];
         };
         ExportJobListResponse: {
             items: components["schemas"]["ExportJobItem"][];

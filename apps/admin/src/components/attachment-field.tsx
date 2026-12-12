@@ -1,5 +1,6 @@
-import { CloudUploadIcon } from "@hugeicons/core-free-icons";
+import { CloudUploadIcon, InformationCircleIcon, Undo02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import type { ApiComponents } from "@workspace/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
@@ -30,6 +31,10 @@ import { useAdminFormat } from "../lib/format";
 import { Can } from "./can";
 
 interface AttachmentOptions {
+  readonly saved?: {
+    readonly files: readonly ApiComponents["schemas"]["AttachmentItem"][];
+    readonly requestDownload: (fileId: number) => Promise<ControlledDownloadResult>;
+  };
   readonly maxFiles: number;
   readonly allowedExtensions?: readonly string[];
   readonly maxSizeBytes?: number;
@@ -43,6 +48,7 @@ type Candidate = { id: number; file: File } & (
 );
 
 export function useAttachmentField({
+  saved: initial,
   maxFiles,
   allowedExtensions,
   maxSizeBytes = DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
@@ -53,6 +59,10 @@ export function useAttachmentField({
   );
   const t = useTranslations("transfer");
   const translateValidation = useTranslations();
+  // A background refresh must not overwrite the selection in an open edit dialog.
+  const [saved] = useState(initial);
+  const [removed, setRemoved] = useState<number[]>([]);
+  const retained = saved?.files.filter((file) => !removed.includes(file.id)) ?? [];
   const [items, setItems] = useState<Candidate[]>([]);
   const nextId = useRef(0);
   // Saving can join a transfer started by a previous render. Only the current
@@ -72,6 +82,8 @@ export function useAttachmentField({
   }
 
   function select(files: File[]) {
+    // FileInput only publishes accepted selections. Invalid replacements keep the original.
+    if (maxFiles === 1 && files.length && saved) setRemoved(saved.files.map((file) => file.id));
     update(
       files.map(
         (file) =>
@@ -131,7 +143,7 @@ export function useAttachmentField({
       live.current.filter((item) => item.status === "uploading").map((item) => item.pending),
     );
     if (!mounted.current) return null;
-    const ids: number[] = [];
+    const ids = retained.map((file) => file.id);
     for (const item of live.current) {
       if (item.status !== "uploaded") return null;
       ids.push(item.confirmed.id);
@@ -150,6 +162,16 @@ export function useAttachmentField({
     if (!extensions.includes(result.extension)) return "file-type";
   }
   return {
+    saved,
+    removed,
+    count: retained.length + items.length,
+    changed: removed.length > 0 || items.length > 0,
+    candidateLimit: maxFiles === 1 ? 1 : maxFiles - retained.length,
+    toggleRemoval(id: number) {
+      setRemoved(
+        removed.includes(id) ? removed.filter((current) => current !== id) : [...removed, id],
+      );
+    },
     items,
     maxFiles,
     extensions,
@@ -213,6 +235,7 @@ export function AttachmentField({
     if (reason === "too-many-files") return t("countLimit", { count: field.maxFiles });
     return reason;
   }
+  const { saved } = field;
   const queued = field.items.filter((item) => item.status === "queued").length;
   return (
     <div className="min-w-0 space-y-2">
@@ -226,7 +249,7 @@ export function AttachmentField({
           onReject={setRejected}
           validate={field.validate}
           value={field.items.map((item) => item.file)}
-          maxFiles={field.maxFiles}
+          maxFiles={field.candidateLimit}
           multiple={field.maxFiles > 1}
           onValueChange={(files) => {
             setRejected([]);
@@ -257,6 +280,47 @@ export function AttachmentField({
         </p>
       )}
       <ul aria-live="polite" aria-label={t("attachmentFiles")} className="divide-y">
+        {saved?.files.map((file) => {
+          const removing = field.removed.includes(file.id);
+          const name = { fileName: file.originalName };
+          const atLimit = removing && field.count >= field.maxFiles;
+          return (
+            <li key={`saved-${file.id}`} className="flex items-center gap-2 py-2 text-sm">
+              <FileTypeIcon fileName={file.originalName} size={32} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate font-medium" title={file.originalName}>
+                    {removing ? (
+                      <s className="text-muted-foreground">{file.originalName}</s>
+                    ) : (
+                      file.originalName
+                    )}
+                  </span>
+                  <DictBadge variant={removing ? "warning" : "secondary"}>
+                    {t(removing ? "pendingRemoval" : "saved")}
+                  </DictBadge>
+                </div>
+                <p className="text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</p>
+              </div>
+              <AttachmentDownload file={file} requestDownload={saved.requestDownload} />
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={disabled || atLimit}
+                title={atLimit ? t("countLimit", { count: field.maxFiles }) : undefined}
+                aria-label={t(removing ? "undoRemoval" : "removeFile", name)}
+                onClick={() => {
+                  setRejected([]);
+                  field.toggleRemoval(file.id);
+                }}
+              >
+                {removing && <HugeiconsIcon icon={Undo02Icon} size={14} aria-hidden="true" />}
+                {t(removing ? "undo" : "remove")}
+              </Button>
+            </li>
+          );
+        })}
         {field.items.map((item) => {
           const { id, file, status } = item;
           return (
@@ -313,6 +377,17 @@ export function AttachmentField({
           );
         })}
       </ul>
+      {field.removed.length > 0 && (
+        <output className="flex items-start gap-2 text-xs text-muted-foreground">
+          <HugeiconsIcon
+            icon={InformationCircleIcon}
+            size={16}
+            className="shrink-0"
+            aria-hidden="true"
+          />
+          {t("removalHint")}
+        </output>
+      )}
       {queued > 0 && (
         <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
           <div className="flex justify-end">

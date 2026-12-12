@@ -130,7 +130,9 @@ async function typeNumber(scope: ParentNode, value: string) {
 }
 
 async function selectFile() {
-  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="file"]')!;
+  const input = document.querySelectorAll<HTMLInputElement>(
+    '[role="dialog"] input[type="file"]',
+  )[1]!;
   const files = new DataTransfer();
   files.items.add(new File(["quote"], "quote.txt", { type: "text/plain" }));
   await act(async () => {
@@ -172,6 +174,7 @@ it("opens the record by number without file management permission and downloads 
       return Response.json({
         id: 4,
         recordNo: "HT-17",
+        body: [{ id: 44, originalName: "main.pdf", mimeType: "application/pdf", sizeBytes: 123 }],
         supplements: [
           { id: 32, originalName: "offer.txt", mimeType: "text/plain", sizeBytes: 203 },
         ],
@@ -186,7 +189,7 @@ it("opens the record by number without file management permission and downloads 
   );
   await waitForView(() => expect(host.textContent).toContain("offer.txt"));
   expect(host.textContent).toContain("HT-17");
-  expect(host.textContent).toContain("Supporting documents");
+  expect(host.textContent).toMatch(/Main document.*main.pdf.*Supporting documents.*offer.txt/);
   expect(host.textContent).not.toContain("New record");
   expect(requests).toEqual(["/api/attachment-examples/HT-17"]);
   await act(async () =>
@@ -197,7 +200,9 @@ it("opens the record by number without file management permission and downloads 
 });
 
 it("validates a record number before lookup and shows an empty field for a record without attachments", async () => {
-  fetchRequest.mockResolvedValueOnce(Response.json({ id: 7, recordNo: "HT-18", supplements: [] }));
+  fetchRequest.mockResolvedValueOnce(
+    Response.json({ id: 7, recordNo: "HT-18", body: [], supplements: [] }),
+  );
   await render([PERMISSIONS.EXAMPLE_ATTACHMENT_READ], <Example />);
   await press("打开记录");
   expect(host.querySelector('input[aria-invalid="true"]')).not.toBeNull();
@@ -218,6 +223,7 @@ it("clears previously visible files when a fresh lookup of the same number loses
       Response.json({
         id: 15,
         recordNo: "HT-15",
+        body: [],
         supplements: [
           { id: 31, originalName: "plan.pdf", mimeType: "application/pdf", sizeBytes: 960 },
         ],
@@ -259,7 +265,7 @@ it("does not read a record after a create-only User saves it without upload perm
   expect(fetchRequest).toHaveBeenCalledOnce();
   const request = fetchRequest.mock.calls[0]![0] as Request;
   expect(request.method).toBe("POST");
-  await expect(request.json()).resolves.toEqual({ recordNo: "B-01", supplements: [] });
+  await expect(request.json()).resolves.toEqual({ recordNo: "B-01", body: [], supplements: [] });
 });
 
 it("discards the draft without uploading or creating a record on cancel", async () => {
@@ -311,6 +317,7 @@ it("keeps the confirmed file after a duplicate record number and opens the corre
         return Response.json({
           id: 9,
           recordNo: "HT-19",
+          body: [],
           supplements: [
             { id: 47, originalName: "quote.txt", sizeBytes: 5, mimeType: "text/plain" },
           ],
@@ -333,7 +340,7 @@ it("keeps the confirmed file after a duplicate record number and opens the corre
   await selectFile();
   await press("保存");
   await waitForView(() => {
-    expect(saved).toEqual([{ recordNo: "HT-18", supplements: [47] }]);
+    expect(saved).toEqual([{ recordNo: "HT-18", body: [], supplements: [47] }]);
     expect(dialog.textContent).toContain("已上传");
     expect(document.body.textContent).toContain("单号已存在");
     expect(dialog.querySelector<HTMLButtonElement>("button[type=submit]")!.disabled).toBe(false);
@@ -342,8 +349,111 @@ it("keeps the confirmed file after a duplicate record number and opens the corre
   await press("保存");
   await waitForView(() => expect(host.textContent).toContain("HT-19"));
   expect(uploaded).toEqual(["https://storage.example/47"]);
-  expect(saved.at(1)).toEqual({ recordNo: "HT-19", supplements: [47] });
+  expect(saved.at(1)).toEqual({ recordNo: "HT-19", body: [], supplements: [47] });
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(host.textContent).toContain("quote.txt");
   expect(host.textContent).toContain("5 B");
 });
+
+it("cancels an edit without a write and submits only the cleared field again after a failed save", async () => {
+  const requests: unknown[] = [];
+  const original = { id: 21, originalName: "main.txt", sizeBytes: 4, mimeType: "text/plain" };
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method === "PATCH") {
+      requests.push(await request.json());
+      if (requests.length === 1)
+        return Response.json({ code: "BAD_REQUEST", message: "保存失败" }, { status: 400 });
+      return Response.json({ id: 17, recordNo: "HT-EDIT" });
+    }
+    return Response.json({
+      id: 17,
+      recordNo: "HT-EDIT",
+      body: requests.length === 2 ? [] : [original],
+      supplements: [{ ...original, id: 22, originalName: "other.txt" }],
+    });
+  });
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE],
+    <Example initial="HT-EDIT" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("main.txt"));
+  expect(host.textContent).not.toContain("删除");
+  const remove = async () =>
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="移除 main.txt"]')!.click(),
+    );
+  await press("编辑");
+  await remove();
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("0 / 1");
+  await press("取消");
+  expect(requests).toEqual([]);
+  await press("编辑");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("1 / 1");
+  await remove();
+  await press("保存修改");
+  await waitForView(() => expect(document.body.textContent).toContain("保存失败"));
+  expect(host.textContent).toContain("main.txt");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("待移除");
+  await press("保存修改");
+  await waitForView(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  expect(requests).toEqual([{ body: [] }, { body: [] }]);
+  expect(host.textContent).not.toContain("main.txt");
+  expect(host.textContent).toContain("other.txt");
+});
+
+it("requires confirmation before deleting and closes the selected record on success", async () => {
+  const requests: string[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    requests.push(request.method + " " + new URL(request.url).pathname);
+    return Response.json({ id: 31, recordNo: "HT-DELETE", body: [], supplements: [] });
+  });
+  await render(
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE],
+    <Example initial="HT-DELETE" />,
+  );
+  await waitForView(() => expect(host.textContent).toContain("HT-DELETE"));
+  expect(host.textContent).not.toContain("编辑");
+  await press("删除");
+  await press("取消");
+  expect(requests).toEqual(["GET /api/attachment-examples/HT-DELETE"]);
+  await press("删除");
+  await press("确认删除");
+  await waitForView(() => expect(host.textContent).not.toContain("HT-DELETE"));
+  expect(requests).toEqual([
+    "GET /api/attachment-examples/HT-DELETE",
+    "DELETE /api/attachment-examples/HT-DELETE",
+  ]);
+  expect(host.textContent).toContain("打开记录");
+});
+
+it.each([
+  ["en-US", "Edit", "Remove", "Pending removal", "Undo", "Saved"],
+  ["ja-JP", "編集", "削除", "削除予定", "元に戻す", "保存済み"],
+] as const)(
+  "shows removal and undo in the current Locale (%s)",
+  async (locale, edit, remove, pending, undo, saved) => {
+    fetchRequest.mockResolvedValueOnce(
+      Response.json({
+        id: 41,
+        recordNo: "HT-I18N",
+        body: [{ id: 9, originalName: "document.txt", sizeBytes: 52, mimeType: "text/plain" }],
+        supplements: [],
+      }),
+    );
+    await render(
+      [PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE],
+      <Example initial="HT-I18N" />,
+      locale,
+    );
+    await waitForView(() => expect(host.textContent).toContain("document.txt"));
+    await press(edit);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    await press(remove);
+    expect(dialog.textContent).toContain(pending);
+    await press(undo);
+    expect(dialog.textContent).toContain(saved);
+    expect(dialog.textContent).not.toContain(pending);
+  },
+);

@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
-import { attachFiles, readAttachments } from "../attachments/service";
+import { readAttachments, syncAttachments } from "../attachments/service";
 import { attachmentExample } from "./definition";
-import type { CreateAttachmentExample } from "./schema";
+import type { CreateAttachmentExample, UpdateAttachmentExample } from "./schema";
 
 const records = schema.attachmentExamples;
 const summary = { id: records.id, recordNo: records.recordNo };
@@ -16,7 +16,7 @@ export function createAttachmentExampleService(db: Database) {
     async create({ recordNo, ...fields }: CreateAttachmentExample, actor: AuthzSnapshot) {
       const { deptId } = actor;
       if (deptId === null) throw DomainError.forbidden("errors.recordDepartmentRequired");
-      const created = await db.transaction(async (tx) => {
+      const { record, before } = await db.transaction(async (tx) => {
         if (!(await isDeptInDataScope(tx, actor, deptId, { allowOwnDeptForSelf: true }))) {
           throw DomainError.forbidden("errors.recordOutsideDataScope");
         }
@@ -25,14 +25,61 @@ export function createAttachmentExampleService(db: Database) {
           .values({ recordNo, deptId, createdBy: actor.userId })
           .returning(summary);
         if (!record) throw new Error("Failed to create attachment example");
-        await attachFiles(tx, attachmentExample, String(record.id), fields, actor);
-        return record;
+        const before = await syncAttachments(
+          tx,
+          attachmentExample,
+          String(record.id),
+          fields,
+          actor,
+        );
+        return { record, before };
       });
-      recordAuditDiff({
-        before: Object.fromEntries(Object.keys(fields).map((field) => [field, []])),
-        after: { ...created, ...fields },
+      recordAuditDiff({ before, after: { ...record, ...fields } });
+      return record;
+    },
+
+    async update(recordNo: string, fields: UpdateAttachmentExample, actor: AuthzSnapshot) {
+      const { record, before } = await db.transaction(async (tx) => {
+        const [record] = await tx
+          .select(summary)
+          .from(records)
+          .where(attachmentExample.inScope(actor, eq(records.recordNo, recordNo)))
+          .for("update");
+        if (!record) throw DomainError.notFound("errors.notFound");
+        const before = await syncAttachments(
+          tx,
+          attachmentExample,
+          String(record.id),
+          fields,
+          actor,
+        );
+        return { record, before };
       });
-      return created;
+      recordAuditDiff({ before: { ...record, ...before }, after: { ...record, ...fields } });
+      return record;
+    },
+
+    async remove(recordNo: string, actor: AuthzSnapshot) {
+      const emptyFields = Object.fromEntries(
+        Object.keys(attachmentExample.fields).map((key) => [key, []]),
+      );
+      const { record, before } = await db.transaction(async (tx) => {
+        const [record] = await tx
+          .delete(records)
+          .where(attachmentExample.inScope(actor, eq(records.recordNo, recordNo)))
+          .returning(summary);
+        if (!record) throw DomainError.notFound("errors.notFound");
+        const before = await syncAttachments(
+          tx,
+          attachmentExample,
+          String(record.id),
+          emptyFields,
+          actor,
+        );
+        return { record, before };
+      });
+      recordAuditDiff({ before: { ...record, ...before }, after: emptyFields });
+      return record;
     },
 
     async get(recordNo: string, actor: AuthzSnapshot) {
@@ -42,7 +89,12 @@ export function createAttachmentExampleService(db: Database) {
         .where(attachmentExample.inScope(actor, eq(records.recordNo, recordNo)));
       if (!record) throw DomainError.notFound("errors.notFound");
       const attachments = await readAttachments(db, attachmentExample, [String(record.id)]);
-      return { ...record, supplements: attachments.map(({ file }) => file) };
+      const byField = Object.groupBy(attachments, (link) => link.field);
+      return {
+        ...record,
+        body: byField.body?.map(({ file }) => file) ?? [],
+        supplements: byField.supplements?.map(({ file }) => file) ?? [],
+      };
     },
   };
 }

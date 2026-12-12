@@ -1,5 +1,5 @@
 export default {
-  attachmentExample: { name: "添付ファイルのサンプル", supplements: "補足資料" },
+  attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
   cacheNamespaces: {
     authz: {
       label: "権限スナップショット",

@@ -43,6 +43,8 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_LIST]: "File management",
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "Upload managed files",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "Download managed files",
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE]: "Edit attachment example records",
+    [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "Delete attachment example records",
     [PERMISSIONS.LOG]: "Logs",
     [PERMISSIONS.LOG_AUDIT_LIST]: "Audit logs",
     [PERMISSIONS.LOG_LOGIN_LIST]: "Login logs",

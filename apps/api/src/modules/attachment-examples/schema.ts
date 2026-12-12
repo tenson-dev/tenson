@@ -4,14 +4,20 @@ import { attachmentExampleRecordNoSchema } from "@workspace/shared";
 import { fileItemSchema } from "../storage/schema";
 import { attachmentExample } from "./definition";
 
-export const createAttachmentExampleSchema = z
-  .strictObject({
-    recordNo: attachmentExampleRecordNoSchema,
-    supplements: z
-      .array(z.number().int().positive())
-      .max(attachmentExample.fields.supplements.maxFiles),
-  })
+const fileIds = z.array(z.number().int().positive());
+const attachmentFields = z.strictObject({
+  body: fileIds.max(attachmentExample.fields.body.maxFiles),
+  supplements: fileIds.max(attachmentExample.fields.supplements.maxFiles),
+});
+
+export const createAttachmentExampleSchema = attachmentFields
+  .partial({ body: true })
+  .extend({ recordNo: attachmentExampleRecordNoSchema })
   .openapi("CreateAttachmentExampleRequest");
+
+export const updateAttachmentExampleSchema = attachmentFields
+  .partial()
+  .openapi("UpdateAttachmentExampleRequest");
 
 export const recordNoParamSchema = z.object({
   recordNo: attachmentExampleRecordNoSchema,
@@ -40,8 +46,10 @@ const attachmentItemSchema = fileItemSchema
 
 export const attachmentExampleDetailSchema = attachmentExampleSchema
   .extend({
+    body: z.array(attachmentItemSchema),
     supplements: z.array(attachmentItemSchema),
   })
   .openapi("AttachmentExampleDetail");
 
 export type CreateAttachmentExample = z.infer<typeof createAttachmentExampleSchema>;
+export type UpdateAttachmentExample = z.infer<typeof updateAttachmentExampleSchema>;

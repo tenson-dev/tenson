@@ -1,5 +1,9 @@
 export default {
-  attachmentExample: { name: "Attachment example", supplements: "Supporting materials" },
+  attachmentExample: {
+    name: "Attachment example",
+    body: "Main document",
+    supplements: "Supporting materials",
+  },
   cacheNamespaces: {
     authz: {
       label: "Authorization Snapshot",
