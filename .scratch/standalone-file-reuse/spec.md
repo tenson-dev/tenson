@@ -1,6 +1,6 @@
 # 独立文件上传与业务复用
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** file-attachments
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009
 
