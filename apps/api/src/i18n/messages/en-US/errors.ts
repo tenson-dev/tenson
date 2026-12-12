@@ -172,6 +172,7 @@ export default {
   uploadedFileSizeMismatch:
     "The uploaded file size ({actual} bytes) does not match the expected size ({expected} bytes).",
   downloadOwnerOnly: "Only the user who requested the export or import can download this file.",
+  temporaryDownloadOwnerOnly: "Only the uploader can download a temporary attachment.",
   fileOutsideDataScope: "Your Data Scope does not allow you to download this file.",
   fileUploadUnconfirmed: "The upload must be confirmed before the file can be downloaded.",
   fileExpired: "The file has expired or been removed.",

@@ -108,7 +108,7 @@ export function createInMemoryObjectStorageClient(options?: {
         }
       }
       onProgress?.(deleted);
-      return deleted;
+      return { confirmedKeys: new Set(keys), deletedCount: deleted };
     },
 
     close() {

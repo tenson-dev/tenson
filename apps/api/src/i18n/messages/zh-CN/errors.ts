@@ -156,6 +156,7 @@ export default {
   uploadedFileSizeLimit: "上传文件实际大小超出允许范围，已拒绝落盘",
   uploadedFileSizeMismatch: "上传文件实际字节大小（{actual}）与预签名声明（{expected}）不一致",
   downloadOwnerOnly: "仅文件发起人可下载该导出或错误报告文件",
+  temporaryDownloadOwnerOnly: "仅上传者可下载暂存附件",
   fileOutsideDataScope: "当前数据范围无权下载该文件",
   fileUploadUnconfirmed: "文件尚未完成上传确认，暂不可下载",
   fileExpired: "文件已过期或已被清理",

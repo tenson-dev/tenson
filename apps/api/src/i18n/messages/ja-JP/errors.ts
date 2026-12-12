@@ -171,6 +171,8 @@ export default {
   downloadOwnerOnly:
     "このファイルをダウンロードできるのは、エクスポートまたはインポートを実行したユーザーだけです。",
   fileOutsideDataScope: "このファイルはダウンロード可能なデータ範囲外です。",
+  temporaryDownloadOwnerOnly:
+    "一時保存した添付ファイルをダウンロードできるのはアップロードしたユーザーだけです。",
   fileUploadUnconfirmed: "ダウンロードする前にアップロードを確認してください。",
   fileExpired: "ファイルの有効期限が切れているか、削除済みです。",
   importConflict:

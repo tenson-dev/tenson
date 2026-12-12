@@ -71,7 +71,8 @@ describe("ExportDefinitionRegistry and InMemoryObjectStorageClient", () => {
     );
 
     const deleted = await storage.deleteObjects(["exports/2026/a.xlsx", "exports/missing.xlsx"]);
-    expect(deleted).toBe(1);
+    expect(deleted.deletedCount).toBe(1);
+    expect(deleted.confirmedKeys).toEqual(new Set(["exports/2026/a.xlsx", "exports/missing.xlsx"]));
     expect((await storage.headObject("exports/2026/a.xlsx")).exists).toBe(false);
   });
 
