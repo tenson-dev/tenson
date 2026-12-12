@@ -15,6 +15,9 @@ export default {
   createdAt: "作成日時 {date}",
   expiresIn: "有効期限：{countdown}",
   users: "ユーザー一覧",
+  selectionLimit:
+    "一度にエクスポートできるのは {maxSelectedIds, number} 件までです。選択件数を減らしてください。",
+  selectionChanged: "選択したレコードに変更があります。選択し直してからエクスポートしてください。",
   invalidRequest: "エクスポート条件を確認して再度お試しください",
   forbidden: "エクスポート権限がありません",
   pending: "待機中",

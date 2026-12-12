@@ -1,7 +1,7 @@
 import { type Database, schema } from "@workspace/db";
 import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
-import { and, asc, eq, gt, inArray, notInArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/i18n";
 import type { DatabaseTransaction } from "../authz/service";
@@ -16,11 +16,16 @@ const jobs = schema.sysExportJobs;
 const RECONCILE_BATCH_SIZE = 64;
 
 export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHandle) {
-  async function fail(id: number, reason: string, expected?: ExportJobStatus): Promise<void> {
+  async function fail(
+    id: number,
+    reason: string,
+    { expected, errorCode = null }: { expected?: ExportJobStatus; errorCode?: string | null } = {},
+  ): Promise<void> {
     await db
       .update(jobs)
       .set({
         status: EXPORT_JOB_STATUSES.FAILED,
+        errorCode,
         errorMessage: reason.slice(0, 1000),
         finishedAt: new Date(),
       })
@@ -55,6 +60,8 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
           and(
             eq(jobs.id, id),
             notInArray(jobs.status, [EXPORT_JOB_STATUSES.COMPLETED, EXPORT_JOB_STATUSES.EXPIRED]),
+            // 技术故障可沿用队列重试，已选集合失效的任务不能因重复投递再次执行。
+            isNull(jobs.errorCode),
           ),
         )
         .returning();
@@ -132,7 +139,7 @@ export function createExportJobLifecycle(db: Database, queue: ExportJobsQueueHan
                 row.status === EXPORT_JOB_STATUSES.PENDING && state === "unknown"
                   ? t("excel.jobEnqueueFailed")
                   : t("excel.jobFailed");
-              await fail(row.id, message, row.status);
+              await fail(row.id, message, { expected: row.status });
             }
           }),
         );

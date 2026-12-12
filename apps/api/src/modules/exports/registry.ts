@@ -3,44 +3,58 @@ import type { RegionalPreferences } from "@workspace/shared/i18n";
 import type { z } from "zod";
 
 import type { ExcelColumnDef } from "../excel";
-import type { ExportRequest } from "./schema";
+import type { ExportId, ExportRequest } from "./schema";
 
-export interface ExportEndpoint<TFilters = Record<string, unknown>> {
+export interface ExportRow {
+  readonly id: ExportId;
+}
+
+export interface ExportEndpoint<
+  TFilters = Record<string, unknown>,
+  TId extends ExportId = ExportId,
+> {
   readonly path: string;
   readonly tag: string;
   readonly bizType: ExportBizType;
   readonly permission: PermissionCode;
-  readonly requestSchema: z.ZodType<ExportRequest<TFilters>>;
+  readonly requestSchema: z.ZodType<ExportRequest<TFilters, TId>>;
 }
 
 export interface ExportDefinition<
   TFilters = Record<string, unknown>,
-  TRow = unknown,
-> extends ExportEndpoint<TFilters> {
+  TRow extends ExportRow = ExportRow,
+> extends ExportEndpoint<TFilters, TRow["id"]> {
   readonly dictCodes: readonly string[];
   readonly presentation: (preferences: RegionalPreferences) => {
     readonly sheetName: string;
     readonly columns: readonly ExcelColumnDef<TRow>[];
     readonly buildFileName: (now?: Date) => string;
   };
-  readonly countRows: (filters: TFilters, actor: AuthzSnapshot) => Promise<number>;
+  /** Count distinct primary keys after applying the same filters, Data Scope and selection as iterateBatches. */
+  readonly countRows: (
+    filters: TFilters,
+    actor: AuthzSnapshot,
+    selectedIds?: readonly TRow["id"][],
+  ) => Promise<number>;
   readonly iterateBatches: (
     filters: TFilters,
     actor: AuthzSnapshot,
-    options?: { readonly batchSize?: number },
+    options?: { readonly batchSize?: number; readonly selectedIds?: readonly TRow["id"][] },
   ) => AsyncGenerator<readonly TRow[]>;
 }
 
-export type AnyExportDefinition = ExportDefinition<Record<string, unknown>, unknown>;
+export type AnyExportDefinition = ExportDefinition;
 
-export function defineExportDefinition<TFilters, TRow>(
+export function defineExportDefinition<TFilters, TRow extends ExportRow>(
   definition: ExportDefinition<TFilters, TRow>,
 ): AnyExportDefinition {
   return definition as unknown as AnyExportDefinition;
 }
 
 export interface ExportDefinitionRegistry {
-  register: <TFilters, TRow>(definition: ExportDefinition<TFilters, TRow>) => void;
+  register: <TFilters, TRow extends ExportRow>(
+    definition: ExportDefinition<TFilters, TRow>,
+  ) => void;
   has: (bizType: ExportBizType) => boolean;
   get: (bizType: ExportBizType) => AnyExportDefinition | undefined;
   list: () => readonly AnyExportDefinition[];
@@ -56,7 +70,9 @@ export function createExportDefinitionRegistry(
 ): ExportDefinitionRegistry {
   const definitions = new Map<ExportBizType, AnyExportDefinition>();
 
-  function register<TFilters, TRow>(definition: ExportDefinition<TFilters, TRow>): void {
+  function register<TFilters, TRow extends ExportRow>(
+    definition: ExportDefinition<TFilters, TRow>,
+  ): void {
     if (definitions.has(definition.bizType)) {
       throw new Error(
         `Export definition for bizType "${definition.bizType}" is already registered`,

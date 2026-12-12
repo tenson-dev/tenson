@@ -139,6 +139,8 @@ export default {
   cronInvalid: "无效的 Cron 表达式",
   cronNextRunUnavailable: "无法计算下次触发时间",
   cronPreviewUnavailable: "无法预览触发时间",
+  exportSelectionLimit: "一次最多导出 {maxSelectedIds, number} 条已选记录，请减少勾选数量。",
+  exportSelectionChanged: "已选记录发生变化，请重新选择后导出。",
   exportDepartmentRequired: "当前用户未绑定所属部门，无法发起异步导出任务",
   exportTypeUnsupported: "不支持的导出业务类型：{type}",
   exportJobNotFound: "导出任务不存在",

@@ -32,16 +32,21 @@ describe("ExportDefinitionRegistry", () => {
       permission: PERMISSIONS.SYSTEM_USER_EXPORT,
       path: "/api/users/export",
       tag: "Users",
-      requestSchema: exportRequestSchema(z.object({ keyword: z.string().optional() })),
+      requestSchema: exportRequestSchema(
+        z.object({ keyword: z.string().optional() }),
+        z.string().min(1),
+      ),
       dictCodes: [],
       presentation: () => ({
         sheetName: "用户列表",
-        columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
+        columns: [
+          { key: "name", header: "姓名", value: (row: { id: string; name: string }) => row.name },
+        ],
         buildFileName: () => "test.xlsx",
       }),
       countRows: async () => 1,
       async *iterateBatches() {
-        yield [{ name: "Alice" }];
+        yield [{ id: "a", name: "Alice" }];
       },
     });
 
@@ -67,6 +72,7 @@ describe("ExportDefinitionRegistry", () => {
       status: "pending" as const,
       totalRows: 12,
       fileId: null,
+      errorCode: null,
       errorMessage: null,
       expiresAt: null,
       createdBy: fakeActor.userId,
@@ -82,16 +88,24 @@ describe("ExportDefinitionRegistry", () => {
         permission: PERMISSIONS.SYSTEM_USER_EXPORT,
         path: "/api/users/export",
         tag: "Users",
-        requestSchema: exportRequestSchema(z.object({ keyword: z.string().optional() })),
+        requestSchema: exportRequestSchema(
+          z.object({ keyword: z.string().optional() }),
+          z.string().min(1),
+        ),
         dictCodes: [],
         presentation: () => ({
           sheetName: "用户列表",
-          columns: [{ key: "name", header: "姓名", value: (row: { name: string }) => row.name }],
+          columns: [
+            { key: "name", header: "姓名", value: (row: { id: string; name: string }) => row.name },
+          ],
           buildFileName: () => "users_async.xlsx",
         }),
         countRows: async (filters) => (filters.keyword === "big" ? 12 : 2),
         async *iterateBatches() {
-          yield [{ name: "Alice" }, { name: "Bob" }];
+          yield [
+            { id: "a", name: "Alice" },
+            { id: "b", name: "Bob" },
+          ];
         },
       }),
     ]);

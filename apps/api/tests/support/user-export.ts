@@ -15,6 +15,20 @@ export function exportFilteredUsers(
   );
 }
 
+export function exportSelectedUsers(
+  session: TestSession,
+  ids: readonly string[],
+  filters: Record<string, unknown> = {},
+  headers?: Record<string, string>,
+) {
+  return session.json(
+    "/api/users/export",
+    "POST",
+    { filters, rows: { kind: "selected", ids }, columns: { kind: "standard" } },
+    headers,
+  );
+}
+
 export async function parseXlsxResponse(response: Response): Promise<{
   sheetName: string;
   headers: string[];

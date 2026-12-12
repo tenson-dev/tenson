@@ -155,6 +155,9 @@ export default {
   cronInvalid: "The Cron expression is invalid.",
   cronNextRunUnavailable: "The next scheduled run could not be calculated.",
   cronPreviewUnavailable: "The upcoming run times could not be calculated.",
+  exportSelectionLimit:
+    "You can export up to {maxSelectedIds, number} selected records at a time. Select fewer records and try again.",
+  exportSelectionChanged: "The selected records have changed. Select them again before exporting.",
   exportDepartmentRequired: "You must belong to a department to start an export job.",
   exportTypeUnsupported: "The export type {type} is not supported.",
   exportJobNotFound: "Export job not found.",

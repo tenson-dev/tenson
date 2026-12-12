@@ -14,6 +14,9 @@ export default {
   createdAt: "Created {date}",
   expiresIn: "Expires: {countdown}",
   users: "User list",
+  selectionLimit:
+    "You can export up to {maxSelectedIds, number} selected records at a time. Select fewer records and try again.",
+  selectionChanged: "The selected records have changed. Select them again before exporting.",
   invalidRequest: "Check your export options and try again",
   forbidden: "You do not have permission to export",
   pending: "Queued",

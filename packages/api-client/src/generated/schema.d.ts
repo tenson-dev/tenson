@@ -7290,6 +7290,10 @@ export interface paths {
                         rows: {
                             /** @enum {string} */
                             kind: "filtered";
+                        } | {
+                            /** @enum {string} */
+                            kind: "selected";
+                            ids: string[];
                         };
                         columns: {
                             /** @enum {string} */
@@ -8527,6 +8531,7 @@ export interface components {
             status: "pending" | "processing" | "completed" | "failed" | "expired";
             totalRows: number;
             fileId: number | null;
+            errorCode: string | null;
             errorMessage: string | null;
             expiresAt: string | null;
             createdAt: string;

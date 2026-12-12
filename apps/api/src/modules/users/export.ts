@@ -7,14 +7,14 @@ import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";
 import { type AnyExportDefinition, defineExportDefinition } from "../exports/registry";
 import { exportRequestSchema } from "../exports/schema";
 import { createUserQueryRepo } from "./query";
-import { userExportQuerySchema, type UserItemDto } from "./schema";
+import { userExportQuerySchema, userIdParamSchema, type UserItemDto } from "./schema";
 
 export const userExportEndpoint = {
   path: "/api/users/export",
   tag: "Users",
   bizType: EXPORT_BIZ_TYPES.USERS,
   permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-  requestSchema: exportRequestSchema(userExportQuerySchema),
+  requestSchema: exportRequestSchema(userExportQuerySchema, userIdParamSchema.shape.id),
 } as const;
 
 const USER_EXPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;
@@ -100,7 +100,8 @@ export function createUserExportDefinition(deps: {
     ...userExportEndpoint,
     dictCodes: USER_EXPORT_DICT_CODES,
     presentation: createUserExportPresentation,
-    countRows: (filters, actor) => userQuery.countForExport(filters, actor),
+    countRows: (filters, actor, selectedIds) =>
+      userQuery.countForExport(filters, actor, selectedIds),
     iterateBatches: (filters, actor, options) =>
       userQuery.iterateExportBatches(filters, actor, options),
   });

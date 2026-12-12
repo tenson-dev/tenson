@@ -1,3 +1,9 @@
+export const MAX_EXPORT_SELECTED_IDS = 5_000;
+
+export const EXPORT_JOB_ERROR_CODES = {
+  SELECTION_CHANGED: "EXPORT_SELECTION_CHANGED",
+} as const;
+
 export const EXPORT_JOB_STATUSES = {
   PENDING: "pending",
   PROCESSING: "processing",
