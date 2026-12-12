@@ -34,6 +34,7 @@ API Replica B (RealtimeEventHub)
 | `connected`         | 当前 SSE 连接      | 建立流后立即下发握手帧（含 `sessionId`、`userId` 与服务端时间），验证实时通道可用                                                                            |
 | `session.revoked`   | `user` / `session` | 由 `sessions/service.ts` 统一扇出，覆盖单会话强退、全会话强退、禁用用户、删除用户（事务提交后延迟广播）及操作人 **Impersonation** 联动终止；前端弹窗强制下线 |
 | `notice.published`  | `broadcast`        | `notices/service.ts` 发布公告成功后全员广播；前端 `RealtimeProvider` 统一刷新 `INVALIDATE_SCOPES.notices` 并弹出 Toast，顶栏通知铃铛与工作台未读数同步更新   |
+| `notice.revoked`    | `broadcast`        | 刷新工作台和顶栏的公告列表与未读数，关闭被撤回公告的详情。                                                                                                   |
 | `export.completed`  | `user`             | 异步导出完成后下发通知（携带 `jobId`、`fileName` 与受控下载路径 `/api/exports/{id}/download`），前端弹出带一键下载操作的成功提示                             |
 
 - **强制下线弹窗防误跳**：当浏览器收到 `session.revoked` 时，`RealtimeProvider` 仅调用 `queryClient.cancelQueries()` 取消在途请求而不立即清空缓存观察者，避免 `AuthzProvider` 因后台 401 重定向提前卸载「当前会话已下线」不可关闭弹窗，确保用户清晰获知下线原因后点击「前往登录页」。

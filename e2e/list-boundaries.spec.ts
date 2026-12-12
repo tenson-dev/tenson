@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
-import { createRunNamespace, E2E_CONFIG, E2EAdminFixtures } from "./helpers/fixtures";
+import { createRunNamespace, E2E_CONFIG, E2E_ZH_CN, E2EAdminFixtures } from "./helpers/fixtures";
 
 async function signIn(
   request: APIRequestContext,
@@ -139,6 +139,89 @@ test("失效页码回到最后一页并保留关键词和每页条数", async ({
   expect(params.has("page")).toBe(false);
   expect(params.get("pageSize")).toBe("10");
   expect(params.get("keyword")).toBe("super_admin");
+});
+
+test("接收人标记末页已读后可继续阅读，撤回会同步关闭详情并刷新未读数", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const ns = createRunNamespace();
+  const fixtures = await E2EAdminFixtures.create(ns);
+  const publisher = await browser.newPage({ baseURL: E2E_CONFIG.baseURL, ...E2E_ZH_CN });
+  const request = publisher.request;
+  const ids: number[] = [];
+  try {
+    await signIn(request);
+    await fixtures.provisionUser({
+      username: ns.userAUsername,
+      name: ns.userAName,
+      email: ns.userAEmail,
+      password: ns.userPassword,
+    });
+    await signIn(page.request, ns.userAUsername, ns.userPassword);
+    const publish = async (title: string) => {
+      const created = await request.post("/api/notices", {
+        data: {
+          title,
+          noticeType: "notice",
+          content: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "公告正文" }] }],
+          },
+        },
+      });
+      await expect(created).toBeOK();
+      const { id } = (await created.json()) as { id: number };
+      ids.push(id);
+      await expect(await request.post("/api/notices/" + id + "/publish")).toBeOK();
+    };
+
+    const initial = (await (await page.request.get("/api/notices/inbox")).json()) as {
+      unreadCount: number;
+    };
+    // Leave exactly one unread Notice on the final page, even with seeded Notices.
+    const count = 7 - (initial.unreadCount % 6);
+    for (let index = 0; index < count; index++) await publish(ns.prefix + "_" + index);
+    const connected = page.waitForResponse((r) => r.url().endsWith("/api/events/stream") && r.ok());
+    await page.goto("/");
+    await connected;
+    const card = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "通知公告中心" }) });
+    const badge = page.getByTestId("notice-unread-badge");
+    const total = initial.unreadCount + count;
+    await expect(card.getByText(total + " 条未读", { exact: true })).toBeVisible();
+    await card.getByText("仅看未读", { exact: true }).click();
+    for (let index = 1; index <= Math.floor(total / 6); index++) {
+      await card.getByRole("button", { name: "下一页" }).click();
+    }
+    await expect(card.getByRole("listitem")).toHaveCount(1);
+    await card.getByRole("button", { name: "标记已读" }).click();
+    await expect(card.getByRole("listitem")).toHaveCount(6);
+    await expect(card.getByText(total - 1 + " 条未读", { exact: true })).toBeVisible();
+
+    await card.getByText("全部公告", { exact: true }).click();
+    const title = ns.prefix + "_revoke";
+    await publish(title);
+    const entry = card.getByText(title, { exact: true });
+    await entry.click();
+    const reader = page.getByRole("dialog", { name: title });
+    await expect(reader).toBeVisible();
+    await publisher.goto("/system/notices?keyword=" + title);
+    const row = publisher.getByRole("row").filter({ hasText: title });
+    await row.getByRole("button", { name: "行操作" }).click();
+    await publisher.getByRole("menuitem", { name: "撤回" }).click();
+    await expect(reader).toBeHidden();
+    await expect(entry).toHaveCount(0);
+    await expect(card.getByText(total - 1 + " 条未读", { exact: true })).toBeVisible();
+    await expect(badge).toHaveText(total - 1 > 99 ? "99+" : String(total - 1));
+  } finally {
+    for (const id of ids) await request.delete("/api/notices/" + id);
+    await publisher.close();
+    await fixtures.cleanup();
+    await fixtures.dispose();
+  }
 });
 
 test("任务分组和日志筛选使用完整的定时任务选项", async ({ page }) => {

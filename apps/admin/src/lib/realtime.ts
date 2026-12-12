@@ -6,6 +6,7 @@ import {
 import {
   type ExportCompletedPayload,
   type NoticePublishedPayload,
+  type NoticeRevokedPayload,
   parseRealtimeEvent,
   REALTIME_EVENT_TYPES,
   type RealtimeConnectedPayload,
@@ -20,6 +21,7 @@ export interface RealtimeEventHandlers {
   onConnected?: (payload: RealtimeConnectedPayload) => void;
   onSessionRevoked?: (payload: SessionRevokedPayload) => void;
   onNoticePublished?: (payload: NoticePublishedPayload) => void;
+  onNoticeRevoked?: (payload: NoticeRevokedPayload) => void;
   onExportCompleted?: (payload: ExportCompletedPayload) => void;
   onServerShutdown?: (payload: ServerShutdownPayload) => void;
   onAuthError?: (status: 401 | 403) => void;
@@ -38,6 +40,9 @@ export function dispatchRealtimeEvent(event: RealtimeEvent, handlers: RealtimeEv
       return;
     case REALTIME_EVENT_TYPES.NOTICE_PUBLISHED:
       handlers.onNoticePublished?.(event.payload);
+      return;
+    case REALTIME_EVENT_TYPES.NOTICE_REVOKED:
+      handlers.onNoticeRevoked?.(event.payload);
       return;
     case REALTIME_EVENT_TYPES.EXPORT_COMPLETED:
       handlers.onExportCompleted?.(event.payload);

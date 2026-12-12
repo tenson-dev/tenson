@@ -6,6 +6,7 @@ export const REALTIME_EVENT_TYPES = {
   CONNECTED: "connected",
   SESSION_REVOKED: "session.revoked",
   NOTICE_PUBLISHED: "notice.published",
+  NOTICE_REVOKED: "notice.revoked",
   EXPORT_COMPLETED: "export.completed",
   SERVER_SHUTDOWN: "server.shutdown",
 } as const;
@@ -16,6 +17,7 @@ export const REALTIME_EVENT_TYPE_VALUES = [
   REALTIME_EVENT_TYPES.CONNECTED,
   REALTIME_EVENT_TYPES.SESSION_REVOKED,
   REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
+  REALTIME_EVENT_TYPES.NOTICE_REVOKED,
   REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
   REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
 ] as const;
@@ -95,6 +97,8 @@ export const noticePublishedPayloadSchema = z.object({
   publishedAt: nonEmptyStringSchema,
 });
 
+export const noticeRevokedPayloadSchema = noticePublishedPayloadSchema.pick({ noticeId: true });
+
 export const exportCompletedPayloadSchema = z.object({
   jobId: nonEmptyStringSchema,
   fileName: nonEmptyStringSchema,
@@ -116,6 +120,10 @@ const commonRealtimeEventSchemas = [
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED),
     payload: noticePublishedPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.NOTICE_REVOKED),
+    payload: noticeRevokedPayloadSchema,
   }),
   z.object({
     type: z.literal(REALTIME_EVENT_TYPES.EXPORT_COMPLETED),
@@ -146,6 +154,7 @@ const realtimeEnvelopeSchema = z.discriminatedUnion("type", [
 export type RealtimeConnectedPayload = z.infer<typeof realtimeConnectedPayloadSchema>;
 export type SessionRevokedPayload = z.infer<typeof sessionRevokedPayloadSchema>;
 export type NoticePublishedPayload = z.infer<typeof noticePublishedPayloadSchema>;
+export type NoticeRevokedPayload = z.infer<typeof noticeRevokedPayloadSchema>;
 export type ExportCompletedPayload = z.infer<typeof exportCompletedPayloadSchema>;
 export type ServerShutdownPayload = z.infer<typeof serverShutdownPayloadSchema>;
 export type RealtimeEvent = z.infer<typeof realtimeEventSchema>;

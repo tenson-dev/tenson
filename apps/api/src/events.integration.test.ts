@@ -180,6 +180,13 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         },
       });
 
+      const revokeRes = await adminSession.json(`/api/notices/${createdNotice.id}/revoke`, "POST");
+      expect(revokeRes.status).toBe(200);
+      expect(await targetStream.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED)).toEqual({
+        type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
+        payload: { noticeId: createdNotice.id },
+      });
+
       // 5. Business trigger: banning a User pushes session.revoked to that User's SSE channel
       const banRes = await adminSession.json(`/api/users/${targetUser.id}/status`, "POST", {
         banned: true,

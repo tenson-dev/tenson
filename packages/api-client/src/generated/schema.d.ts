@@ -6350,7 +6350,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Text/event-stream delivering connected, session.revoked, notice.published, export.completed, and server.shutdown events */
+                /** @description Text/event-stream delivering connected, session.revoked, notice.published, notice.revoked, export.completed, and server.shutdown events */
                 200: {
                     headers: {
                         [name: string]: unknown;

@@ -1,3 +1,5 @@
+import { REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../lib/api";
@@ -64,6 +66,15 @@ export function NoticeInboxDetailDialog({
       enabled: open && noticeId !== null,
     },
   );
+
+  useEffect(() => {
+    if (!open) return;
+    const handleRevoke = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail === noticeId) onOpenChange(false);
+    };
+    window.addEventListener(REALTIME_EVENT_TYPES.NOTICE_REVOKED, handleRevoke);
+    return () => window.removeEventListener(REALTIME_EVENT_TYPES.NOTICE_REVOKED, handleRevoke);
+  }, [noticeId, open, onOpenChange]);
 
   if (noticeId === null) {
     return null;

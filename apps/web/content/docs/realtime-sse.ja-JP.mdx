@@ -24,11 +24,12 @@ API B → RealtimeEventHub → SSE → RealtimeProvider
 
 `packages/shared/src/realtime.ts` がイベント名と Zod スキーマを定義します。`RealtimeProvider` は `@microsoft/fetch-event-source` による中断可能な接続を共有します。
 
-| イベント           | 対象                     | 処理                                                       |
-| ------------------ | ------------------------ | ---------------------------------------------------------- |
-| `connected`        | 接続元                   | `sessionId`、`userId`、サーバー時刻で接続を確認            |
-| `session.revoked`  | ユーザーまたはセッション | 失効、無効化、削除、関連する代理ログイン終了を通知         |
-| `notice.published` | 全員                     | `INVALIDATE_SCOPES.notices`、通知ベル、未読件数を更新      |
-| `export.completed` | ユーザー                 | `jobId`、`fileName` と `/api/exports/{id}/download` を表示 |
+| イベント           | 対象                     | 処理                                                               |
+| ------------------ | ------------------------ | ------------------------------------------------------------------ |
+| `connected`        | 接続元                   | `sessionId`、`userId`、サーバー時刻で接続を確認                    |
+| `session.revoked`  | ユーザーまたはセッション | 失効、無効化、削除、関連する代理ログイン終了を通知                 |
+| `notice.published` | 全員                     | `INVALIDATE_SCOPES.notices`、通知ベル、未読件数を更新              |
+| `notice.revoked`   | 全員                     | 受信一覧と未読件数を更新し、取り消されたお知らせの詳細を閉じます。 |
+| `export.completed` | ユーザー                 | `jobId`、`fileName` と `/api/exports/{id}/download` を表示         |
 
 失効時は `queryClient.cancelQueries()` で処理中のリクエストを中止し、監視は維持します。利用者は理由を確認してからログイン画面に戻れます。`HeaderNoticeBell` と `NoticeInboxCard` は `NoticeInboxDetailDialog` と `useMarkNoticeRead` を共有します。

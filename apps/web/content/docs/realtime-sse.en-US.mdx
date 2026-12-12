@@ -29,6 +29,7 @@ The server sets `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-
 | `connected`        | Connection      | Handshake with `sessionId`, `userId` and server time                             |
 | `session.revoked`  | User or Session | Notify after revocation, disabling, deletion or linked Impersonation termination |
 | `notice.published` | Broadcast       | Refresh `INVALIDATE_SCOPES.notices`, the bell and unread counts                  |
+| `notice.revoked`   | Broadcast       | Refresh the inbox and unread counts and close the revoked Notice if open.        |
 | `export.completed` | User            | Offer `/api/exports/{id}/download` with `jobId` and `fileName`                   |
 
 On revocation, `queryClient.cancelQueries()` stops pending work while keeping observers mounted. The User sees the reason before returning to sign-in. `HeaderNoticeBell` and `NoticeInboxCard` share `NoticeInboxDetailDialog` and `useMarkNoticeRead`.

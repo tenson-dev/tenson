@@ -13,7 +13,7 @@ import {
 import { and, asc, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { recordAuditDiff } from "../../middlewares/audit";
+import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
 import type { NoticeInboxDetailDto, NoticeInboxItemDto, NoticeItemDto } from "./schema";
 
@@ -390,7 +390,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
     async revoke(id: number): Promise<NoticeItemDto> {
       let beforeSnapshot: ReturnType<typeof toNoticeAuditSnapshot> | null = null;
-      const revoked = await db.transaction(async (tx) => {
+      const { revoked, newlyRevoked } = await db.transaction(async (tx) => {
         const [locked] = await tx
           .select()
           .from(schema.sysNotices)
@@ -405,7 +405,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         beforeSnapshot = toNoticeAuditSnapshot(locked);
 
         if (locked.status === NOTICE_STATUSES.DRAFT) {
-          return locked;
+          return { revoked: locked, newlyRevoked: false };
         }
 
         const [saved] = await tx
@@ -421,10 +421,19 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
         if (!saved) {
           throw DomainError.notFound("errors.noticeNotFound");
         }
-        return saved;
+        return { revoked: saved, newlyRevoked: true };
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: toNoticeAuditSnapshot(revoked) });
+      await recordCommittedAuditDiff({
+        before: beforeSnapshot,
+        after: toNoticeAuditSnapshot(revoked),
+      });
+      if (newlyRevoked) {
+        await eventHub?.publishBroadcast({
+          type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
+          payload: { noticeId: revoked.id },
+        });
+      }
       return hydrateNotice(revoked);
     },
 

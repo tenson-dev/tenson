@@ -14,7 +14,7 @@ const streamEventsRoute = createRoute({
   responses: {
     200: {
       description:
-        "Text/event-stream delivering connected, session.revoked, notice.published, export.completed, and server.shutdown events",
+        "Text/event-stream delivering connected, session.revoked, notice.published, notice.revoked, export.completed, and server.shutdown events",
     },
     ...errorResponses(401, 403),
   },

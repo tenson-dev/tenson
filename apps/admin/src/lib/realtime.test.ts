@@ -35,6 +35,7 @@ describe("Admin SSE realtime subscription dispatcher", () => {
       startStream: harness.startStream,
       handlers: {
         onNoticePublished: (payload) => notices.push(`${payload.noticeId}:${payload.title}`),
+        onNoticeRevoked: ({ noticeId }) => notices.push("revoked:" + noticeId),
         onExportCompleted: (payload) => exports.push(`${payload.jobId}:${payload.fileName}`),
       },
     });
@@ -66,7 +67,9 @@ describe("Admin SSE realtime subscription dispatcher", () => {
       }),
     );
 
-    expect(notices).toEqual(["7:维护公告"]);
+    harness.emit(REALTIME_EVENT_TYPES.NOTICE_REVOKED, JSON.stringify({ noticeId: 0 }));
+    harness.emit(REALTIME_EVENT_TYPES.NOTICE_REVOKED, JSON.stringify({ noticeId: 7 }));
+    expect(notices).toEqual(["7:维护公告", "revoked:7"]);
     expect(exports).toEqual(["exp-1:audit.xlsx"]);
     expect(init.signal?.aborted).toBe(false);
 

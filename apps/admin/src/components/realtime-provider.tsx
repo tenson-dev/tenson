@@ -4,6 +4,7 @@ import {
   type ExportCompletedPayload,
   formatSessionRevocationMessage,
   type NoticePublishedPayload,
+  REALTIME_EVENT_TYPES,
   type SessionRevokedPayload,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
@@ -19,6 +20,7 @@ import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { $api } from "../lib/api";
 import { openControlledDownloadUrl } from "../lib/file-transfer";
 import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
@@ -29,7 +31,7 @@ export interface RealtimeProviderProps {
 
 /**
  * Mounts a single authenticated SSE subscription for the active dashboard layout.
- * Handles `session.revoked` forced-logout dialogs, `notice.published` live unread badge updates,
+ * Handles `session.revoked` forced-logout dialogs, `notice.published` and Notice withdrawal updates,
  * and `export.completed` download notifications.
  */
 export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
@@ -72,6 +74,18 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           setRevoked(payload);
         },
         onNoticePublished: (payload) => onNoticePublished(payload),
+        onNoticeRevoked: ({ noticeId }) => {
+          // Close the matching reader and discard its cached body before refreshing the lists.
+          window.dispatchEvent(
+            new CustomEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED, { detail: noticeId }),
+          );
+          queryClient.removeQueries({
+            queryKey: $api.queryOptions("get", "/api/notices/inbox/{id}", {
+              params: { path: { id: noticeId } },
+            }).queryKey,
+          });
+          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
+        },
         onExportCompleted: (payload) => onExportCompleted(payload),
       },
     });
