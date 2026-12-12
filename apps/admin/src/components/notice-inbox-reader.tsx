@@ -4,7 +4,7 @@ import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../lib/api-action";
 import { noticeInboxDetailOptions, type NoticePublication } from "../lib/notice-inbox";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
+import { INVALIDATE_SCOPES, restartQueryScope } from "../lib/query-keys";
 import { NoticePreviewDialog } from "./notice-preview-dialog";
 
 export function useMarkNoticeRead() {
@@ -13,7 +13,7 @@ export function useMarkNoticeRead() {
   const queryClient = useQueryClient();
 
   const markRead = async ({ id, publicationNumber }: NoticePublication) => {
-    const success = await action.run(
+    await action.run(
       (api) =>
         api.POST("/api/notices/inbox/{id}/read", {
           params: { path: { id } },
@@ -22,11 +22,10 @@ export function useMarkNoticeRead() {
       {
         fallbackError: t("readFailed"),
         successMessage: t("markedRead"),
-        invalidateKeys: INVALIDATE_SCOPES.notices,
       },
     );
     // Another window may have revoked or republished the Notice while this view was open.
-    if (!success) await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
+    await restartQueryScope(queryClient, INVALIDATE_SCOPES.notices);
   };
 
   return {

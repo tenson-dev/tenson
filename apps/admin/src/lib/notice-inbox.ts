@@ -9,7 +9,7 @@ import {
 import { apiFetchClient } from "./api";
 import {
   INVALIDATE_SCOPES,
-  invalidateQueryScope,
+  restartQueryScope,
   NOTICE_INBOX_DETAIL_QUERY_KEY,
   NOTICE_INBOX_QUERY_KEY,
 } from "./query-keys";
@@ -59,7 +59,5 @@ export async function syncNoticeInbox(
 
   // The last page can become valid again. Its old total would redirect readers before the new fetch completes.
   client.removeQueries({ queryKey: NOTICE_INBOX_QUERY_KEY, type: "inactive" });
-  // Invalidation alone can reuse a pending first request when switching pages or opening the bell.
-  await client.cancelQueries({ queryKey: NOTICE_INBOX_QUERY_KEY });
-  await invalidateQueryScope(client, INVALIDATE_SCOPES.noticeLists);
+  await restartQueryScope(client, INVALIDATE_SCOPES.noticeLists);
 }

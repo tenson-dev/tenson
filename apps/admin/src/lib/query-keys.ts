@@ -106,10 +106,12 @@ export function invalidateQueryScope(
   return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
-export async function invalidateLocalizedQueries(queryClient: QueryClient): Promise<void> {
-  // An unfinished first fetch can otherwise be reused even when its headers carry the old Locale.
-  await Promise.all(
-    INVALIDATE_SCOPES.locale.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-  );
-  await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.locale);
+export async function restartQueryScope(queryClient: QueryClient, keys: readonly AppQueryKey[]) {
+  // Invalidation alone reuses a pending first fetch, even if it started before the change.
+  await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+  await invalidateQueryScope(queryClient, keys);
+}
+
+export function invalidateLocalizedQueries(queryClient: QueryClient) {
+  return restartQueryScope(queryClient, INVALIDATE_SCOPES.locale);
 }

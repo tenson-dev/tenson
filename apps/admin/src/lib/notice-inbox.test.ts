@@ -57,6 +57,51 @@ describe("Notice inbox publication changes", () => {
     }
   });
 
+  it.each(["notice.revoked", "notice.published"] as const)(
+    "discards pending management responses and stale reader pages after %s",
+    async (event) => {
+      const before = Promise.withResolvers<void>();
+      let changed = false;
+      const current = event === "notice.revoked" ? { ...first, status: "revoked" } : second;
+      const list = new QueryObserver(client, {
+        queryKey: ["get", "/api/notices", { params: { query: { page: 1 } } }],
+        queryFn: async () => (changed ? [current] : before.promise.then(() => [first])),
+      });
+      const detail = new QueryObserver(client, {
+        queryKey: ["get", "/api/notices/{id}", { params: { path: { id: 7 } } }],
+        queryFn: async () => (changed ? current : before.promise.then(() => first)),
+      });
+      const readers = new QueryObserver(client, {
+        queryKey: [
+          "get",
+          "/api/notices/{id}/readers",
+          { params: { path: { id: 7 }, query: { page: 2, publicationNumber: 1 } } },
+        ],
+        queryFn: async () => {
+          if (changed) throw new Error("Publication unavailable");
+          await before.promise;
+          return [{ name: "旧轮读者" }];
+        },
+      });
+      const stops = [list, detail, readers].map((observer) => observer.subscribe(() => {}));
+      try {
+        changed = true;
+        const refresh = syncNoticeInbox(client, event, {
+          noticeId: 7,
+          publicationNumber: current.publicationNumber,
+        });
+        before.resolve();
+        await refresh;
+        expect(readers.getCurrentResult().data).toBeUndefined();
+        expect(readers.getCurrentResult().isError).toBe(true);
+        expect(list.getCurrentResult().data).toEqual([current]);
+        expect(detail.getCurrentResult().data).toEqual(current);
+      } finally {
+        for (const stop of stops) stop();
+      }
+    },
+  );
+
   it("refreshes an unread page still loading when its final Notice is withdrawn", async () => {
     const before = Promise.withResolvers<Response>();
     const started = Promise.withResolvers<void>();
