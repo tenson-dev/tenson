@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
+  type ImportConflictPolicy,
   type MessageParams,
   importSuccessSchema,
   importValidationFailureSchema,
@@ -107,7 +108,10 @@ export function createImportController(ports: ImportControllerPorts) {
       return true;
     },
 
-    async submit(translate: TranslateImport): Promise<ImportSubmitOutcome> {
+    async submit(
+      translate: TranslateImport,
+      policy: ImportConflictPolicy = "error",
+    ): Promise<ImportSubmitOutcome> {
       if (submittingLock) {
         return { kind: "busy" };
       }
@@ -137,6 +141,7 @@ export function createImportController(ports: ImportControllerPorts) {
       try {
         const formData = new FormData();
         formData.append("file", file);
+        formData.append("conflictPolicy", policy);
 
         const response = await fetchFn(ports.path, {
           method: "POST",
@@ -263,7 +268,10 @@ export function useImportController(options: {
 
   const canClose = useCallback(() => getController().canClose(), [getController]);
 
-  const submit = useCallback(() => getController().submit(translate), [getController, translate]);
+  const submit = useCallback(
+    (policy: ImportConflictPolicy) => getController().submit(translate, policy),
+    [getController, translate],
+  );
 
   return {
     files: state.files,

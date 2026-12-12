@@ -63,6 +63,7 @@ export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
   appUrl: string;
   mail?: MailNotificationAdapter;
   rateLimit?: ApiRateLimitConfig;
+  permissionCodes?: readonly PermissionCode[];
 }
 
 export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
@@ -80,7 +81,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   });
 
   const background = createBackgroundRuntime(deps);
-  const authzService = createAuthzService(deps.db, deps.redis);
+  const authzService = createAuthzService(deps.db, deps.redis, deps.permissionCodes);
   const sessionGovernance = createSessionGovernanceService({
     db: deps.db,
     authSecret: deps.authSecret,

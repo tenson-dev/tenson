@@ -1,4 +1,6 @@
 export default {
+  matchRequired: "Enter a value for the matching field.",
+  uniqueConflict: "This value already exists or is outside your scope.",
   exampleName: "Sam Taylor",
   usersSheet: "Users",
   importSheet: "User import data",

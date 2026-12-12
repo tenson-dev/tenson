@@ -211,6 +211,15 @@ export default {
     enable: "启用用户",
     disable: "停用用户",
   },
+  importPolicy: {
+    title: "遇到已有记录时",
+    label: { error: "报错", skip: "跳过", update: "更新" },
+    help: {
+      error: "仅新增记录。匹配到已有记录时，整批不写入。",
+      skip: "跳过已有记录，只新增未匹配的记录。",
+      update: "更新已有记录中允许修改且已填写的字段，空白保留原值。未匹配的记录将新增。",
+    },
+  },
   imports: {
     fileTemplate: "用户导入模板.xlsx",
     templateFailed: "下载导入模板失败",

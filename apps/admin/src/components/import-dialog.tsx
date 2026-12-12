@@ -3,11 +3,13 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES,
   DEFAULT_MAX_IMPORT_ROWS,
+  type ImportConflictPolicy,
   MAX_IMPORT_ROW_POSITIONS,
   XLSX_ACCEPT_ATTRIBUTE,
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
+import { FieldTitle } from "@workspace/ui/components/field";
 import {
   FileInput,
   FileInputDropzone,
@@ -18,6 +20,11 @@ import {
 } from "@workspace/ui/components/file-input";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@workspace/ui/components/segmented-control";
+import {
   Table,
   TableBody,
   TableCell,
@@ -26,6 +33,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table";
 import { toast } from "@workspace/ui/components/toast";
+import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import {
@@ -42,6 +50,8 @@ const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES 
 
 export interface ImportDialogProps {
   readonly path: string;
+  readonly policies?: readonly ImportConflictPolicy[];
+  readonly canUpdate?: boolean;
   readonly title: string;
   readonly description: string;
   readonly templateHelp: string;
@@ -61,6 +71,8 @@ function ImportDialogBody({
   open,
   onOpenChange,
   path,
+  policies = ["error"],
+  canUpdate = false,
   title,
   description,
   templateHelp,
@@ -69,6 +81,10 @@ function ImportDialogBody({
   invalidateKeys,
 }: ImportDialogProps) {
   const tSystem = useTranslations("system");
+  const policyLabel = useId();
+  const [policy, setPolicy] = useState<ImportConflictPolicy>("error");
+  const available = policies.filter((item) => item !== "update" || canUpdate);
+  if (policy !== "error" && !available.includes(policy)) setPolicy("error");
   const { formatBytes } = useAdminFormat();
   const controller = useImportController({ path, invalidateKeys });
   const templateDownload = useBinaryDownload();
@@ -106,7 +122,7 @@ function ImportDialogBody({
       cancelLabel={controller.success ? tSystem("imports.close") : undefined}
       onOpenChange={handleOpenChange}
       onSubmit={() => {
-        void controller.submit();
+        void controller.submit(policy);
       }}
       open={open}
       pending={controller.submitting}
@@ -142,6 +158,29 @@ function ImportDialogBody({
           </Button>
         </div>
 
+        {available.length > 1 ? (
+          <div className="space-y-2">
+            <FieldTitle id={policyLabel}>{tSystem("importPolicy.title")}</FieldTitle>
+            <SegmentedControl<ImportConflictPolicy>
+              aria-labelledby={policyLabel}
+              disabled={controller.submitting}
+              onValueChange={(next) => {
+                if (next) setPolicy(next);
+              }}
+              value={policy}
+            >
+              <SegmentedControlIndicator />
+              {available.map((item) => (
+                <SegmentedControlItem key={item} value={item}>
+                  {tSystem(`importPolicy.label.${item}`)}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+            <p className="text-xs text-muted-foreground">
+              {tSystem(`importPolicy.help.${policy}`)}
+            </p>
+          </div>
+        ) : null}
         <div className="space-y-2">
           <div className="text-xs font-medium text-foreground">{tSystem("imports.stepUpload")}</div>
           <FileInput
