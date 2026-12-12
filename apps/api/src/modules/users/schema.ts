@@ -83,6 +83,7 @@ export const userExportQuerySchema = z.object({
   status: userStatusFilterSchema.optional(),
   startAt: z.iso.datetime().optional(),
   endAt: z.iso.datetime().optional(),
+  endBefore: z.iso.datetime({ offset: true }).optional(),
   sortBy: z.enum(["createdAt", "name", "username"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });

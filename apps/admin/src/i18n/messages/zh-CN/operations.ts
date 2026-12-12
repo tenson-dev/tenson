@@ -132,6 +132,7 @@ export default {
   hostUptime: "宿主机运行时长",
   httpStatus200: "200 成功",
   httpStatus201: "201 创建成功",
+  httpStatus202: "202 已受理",
   httpStatus400: "400 参数错误",
   httpStatus403: "403 拒绝访问",
   httpStatus404: "404 不存在",

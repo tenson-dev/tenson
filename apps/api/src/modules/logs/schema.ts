@@ -16,6 +16,7 @@ export const listAuditLogsQuerySchema = z.object({
   impersonatedOnly: z.enum(["true", "false"]).optional(),
   startAt: isoDateQuerySchema.optional(),
   endAt: isoDateQuerySchema.optional(),
+  endBefore: z.iso.datetime({ offset: true }).optional(),
   sortBy: z.enum(["createdAt", "durationMs", "statusCode"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
@@ -72,6 +73,7 @@ export const listLoginLogsQuerySchema = z.object({
   status: z.enum(["success", "failure"]).optional(),
   startAt: isoDateQuerySchema.optional(),
   endAt: isoDateQuerySchema.optional(),
+  endBefore: z.iso.datetime({ offset: true }).optional(),
   sortBy: z.enum(["createdAt", "status"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });

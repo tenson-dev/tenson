@@ -138,6 +138,7 @@ export default {
   hostUptime: "Host uptime",
   httpStatus200: "200 OK",
   httpStatus201: "201 Created",
+  httpStatus202: "202 Accepted",
   httpStatus400: "400 Bad request",
   httpStatus403: "403 Forbidden",
   httpStatus404: "404 Not found",

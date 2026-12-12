@@ -136,6 +136,7 @@ export default {
   hostUptime: "ホストの稼働時間",
   httpStatus200: "200 成功",
   httpStatus201: "201 作成成功",
+  httpStatus202: "202 受付済み",
   httpStatus400: "400 リクエスト不正",
   httpStatus403: "403 アクセス拒否",
   httpStatus404: "404 見つかりません",

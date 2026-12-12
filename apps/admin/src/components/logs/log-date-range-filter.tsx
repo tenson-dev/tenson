@@ -15,17 +15,31 @@ import { toLocalDateInputValue, toLocalDayBoundaryIso } from "../../lib/date";
 export interface LogDateRangeFilterProps {
   startAt?: string;
   endAt?: string;
-  onChange: (patch: { startAt: string | undefined; endAt: string | undefined }) => void;
+  endBefore?: string;
+  onChange: (patch: {
+    startAt: string | undefined;
+    endAt: undefined;
+    endBefore: string | undefined;
+  }) => void;
 }
 
-export function LogDateRangeFilter({ startAt, endAt, onChange }: LogDateRangeFilterProps) {
+export function LogDateRangeFilter({
+  startAt,
+  endAt,
+  endBefore,
+  onChange,
+}: LogDateRangeFilterProps) {
   const [openedAt, setOpenedAt] = useState<Date | null>(null);
   const locale = useLocale();
   const timezone = useTimeZone() ?? DEFAULT_TIMEZONE;
   const t = useTranslations("regional");
 
   const startDate = toLocalDateInputValue(startAt, timezone);
-  const endDate = toLocalDateInputValue(endAt, timezone);
+  // The picker displays the last selected day. Only the API uses the exclusive boundary.
+  const endDate = toLocalDateInputValue(
+    endBefore ? new Date(Date.parse(endBefore) - 1) : endAt,
+    timezone,
+  );
   const value: DatePickerValue = startDate && endDate ? [startDate, endDate] : null;
 
   const presets = useMemo<readonly DatePickerPresetOption[]>(() => {
@@ -43,11 +57,12 @@ export function LogDateRangeFilter({ startAt, endAt, onChange }: LogDateRangeFil
     if (Array.isArray(next)) {
       onChange({
         startAt: toLocalDayBoundaryIso(next[0], "start", timezone),
-        endAt: toLocalDayBoundaryIso(next[1], "end", timezone),
+        endAt: undefined,
+        endBefore: toLocalDayBoundaryIso(next[1], "end", timezone),
       });
       return;
     }
-    onChange({ startAt: undefined, endAt: undefined });
+    onChange({ startAt: undefined, endAt: undefined, endBefore: undefined });
   };
 
   return (

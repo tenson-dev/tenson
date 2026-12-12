@@ -224,6 +224,20 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
   }
 });
 
+test("操作审计支持筛选 202 已受理", async ({ page }) => {
+  await signIn(page.request);
+  await page.goto("/logs/audit");
+  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+  await page.getByRole("button", { name: "状态码", exact: true }).first().click();
+  const filtered = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return url.pathname === "/api/logs/audit" && url.searchParams.get("statusCode") === "202";
+  });
+  await page.getByText("202 已受理", { exact: true }).click();
+  expect((await filtered).ok()).toBe(true);
+  await expect(page).toHaveURL(/statusCode=202/);
+});
+
 test("导出抽屉显示服务端门槛，并能从 20 条失败记录翻到有效文件", async ({ page }) => {
   await signIn(page.request);
   const jobs = Array.from({ length: 21 }, (_, index) => {

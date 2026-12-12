@@ -451,4 +451,30 @@ describe("Spec 05-02 — Dual-Layer Audit Log, Impersonation Attribution & Log Q
       del.mockRestore();
     }
   });
+
+  it("includes the last microseconds of a Shanghai day and excludes the next midnight", async () => {
+    const session = await harness.signIn(harness.seeded!.superAdminUsername, "Admin123!");
+    const times = [
+      "2026-12-12T15:59:59.999000Z",
+      "2026-12-12T15:59:59.999500Z",
+      "2026-12-12T16:00:00.000000Z",
+    ];
+    await harness.db.insert(schema.sysLoginLogs).values(
+      times.map((timestamp, i) => ({
+        username: "day_boundary_" + i,
+        status: "success" as const,
+        createdAt: sql`${timestamp}::timestamptz`,
+      })),
+    );
+    const filters = new URLSearchParams({
+      keyword: "day_boundary",
+      startAt: "2026-12-11T16:00:00Z",
+      endBefore: "2026-12-12T16:00:00Z",
+    });
+    const response = await session.request("/api/logs/login?" + filters);
+    expect(await response.json()).toMatchObject({
+      total: 2,
+      items: [{ username: "day_boundary_1" }, { username: "day_boundary_0" }],
+    });
+  });
 });

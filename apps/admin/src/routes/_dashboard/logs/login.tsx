@@ -37,6 +37,7 @@ const loginTableSearch = defineTableSearch({
     status: loginStatusFilter,
     startAt: isoDateFilter,
     endAt: isoDateFilter,
+    endBefore: isoDateFilter,
   },
 });
 
@@ -163,6 +164,7 @@ function LoginLogsPage() {
             />
             <LogDateRangeFilter
               endAt={search.endAt}
+              endBefore={search.endBefore}
               onChange={(patch) => updateSearch({ page: 1, ...patch })}
               startAt={search.startAt}
             />

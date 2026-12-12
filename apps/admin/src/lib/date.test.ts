@@ -23,15 +23,15 @@ describe("regional date and Time Zone presentation", () => {
   });
 
   it.each([
-    ["2026-03-08", "2026-03-08T05:00:00.000Z", "2026-03-09T03:59:59.999Z", 23],
-    ["2026-11-01", "2026-11-01T04:00:00.000Z", "2026-11-02T04:59:59.999Z", 25],
+    ["2026-03-08", "2026-03-08T05:00:00.000Z", "2026-03-09T04:00:00.000Z", 23],
+    ["2026-11-01", "2026-11-01T04:00:00.000Z", "2026-11-02T05:00:00.000Z", 25],
   ])("uses the entire %s local day across a DST transition", (localDate, start, end, hours) => {
     const timezone = "America/New_York";
     expect(toLocalDayBoundaryIso(localDate, "start", timezone)).toBe(start);
     expect(toLocalDayBoundaryIso(localDate, "end", timezone)).toBe(end);
-    expect((Date.parse(end) - Date.parse(start) + 1) / 3_600_000).toBe(hours);
+    expect((Date.parse(end) - Date.parse(start)) / 3_600_000).toBe(hours);
     expect(toLocalDateInputValue(start, timezone)).toBe(localDate);
-    expect(toLocalDateInputValue(end, timezone)).toBe(localDate);
+    expect(toLocalDateInputValue(new Date(Date.parse(end) - 1), timezone)).toBe(localDate);
   });
 
   it("formats both instants in the repeated DST hour as the same editable wall time", () => {
@@ -51,7 +51,7 @@ describe("regional date and Time Zone presentation", () => {
   it("validates date-only filter inputs without relying on the process Time Zone", () => {
     const timezone = "Asia/Shanghai";
     expect(toLocalDayBoundaryIso("2026-12-06", "start", timezone)).toBe("2026-12-05T16:00:00.000Z");
-    expect(toLocalDayBoundaryIso("2026-12-06", "end", timezone)).toBe("2026-12-06T15:59:59.999Z");
+    expect(toLocalDayBoundaryIso("2026-12-06", "end", timezone)).toBe("2026-12-06T16:00:00.000Z");
     for (const invalid of ["", "2026-13-01", "2026-02-30", "2026-2-5", "2026/12/06"]) {
       expect(toLocalDayBoundaryIso(invalid, "start", timezone)).toBeUndefined();
     }

@@ -16,6 +16,7 @@ import {
   gte,
   ilike,
   inArray,
+  lt,
   lte,
   or,
   sql,
@@ -24,6 +25,7 @@ import {
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { logger } from "../../lib/observability";
+import { timestampParam } from "../../lib/timestamp";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../middlewares/audit";
 import {
   assertValidCronExpression,
@@ -541,6 +543,9 @@ export function createScheduledJobService(deps: {
       }
       if (input.startedFrom) {
         filters.push(gte(schema.sysJobLogs.startedAt, new Date(input.startedFrom)));
+      }
+      if (input.startedBefore) {
+        filters.push(lt(schema.sysJobLogs.startedAt, timestampParam(input.startedBefore)));
       }
       if (input.startedTo) {
         filters.push(lte(schema.sysJobLogs.startedAt, new Date(input.startedTo)));

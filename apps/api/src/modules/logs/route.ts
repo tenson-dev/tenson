@@ -73,6 +73,7 @@ export function createLogsRoute(runtime: ApiRuntime) {
           impersonatedOnly: query.impersonatedOnly === "true",
           startAt: query.startAt,
           endAt: query.endAt,
+          endBefore: query.endBefore,
           sortBy: query.sortBy,
           sortOrder: query.sortOrder,
         }),

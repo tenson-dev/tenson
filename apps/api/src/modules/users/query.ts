@@ -40,6 +40,7 @@ export interface UserFilterInput {
   status?: "active" | "disabled";
   startAt?: string;
   endAt?: string;
+  endBefore?: string;
   sortBy: "createdAt" | "name" | "username";
   sortOrder: "asc" | "desc";
 }
@@ -173,6 +174,9 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     }
     if (input.endAt) {
       conditions.push(lte(schema.sysUsers.createdAt, timestampParam(input.endAt)));
+    }
+    if (input.endBefore) {
+      conditions.push(lt(schema.sysUsers.createdAt, timestampParam(input.endBefore)));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

@@ -28,17 +28,17 @@ describe("<LogDateRangeFilter/> timeZone alignment", () => {
       timeZone: "America/New_York",
       expectedToday: "2026-12-11",
       expectedStartAt: "2026-12-11T05:00:00.000Z",
-      expectedEndAt: "2026-12-12T04:59:59.999Z",
+      expectedEndBefore: "2026-12-12T05:00:00.000Z",
     },
     {
       timeZone: "Pacific/Kiritimati",
       expectedToday: "2026-12-12",
       expectedStartAt: "2026-12-11T10:00:00.000Z",
-      expectedEndAt: "2026-12-12T09:59:59.999Z",
+      expectedEndBefore: "2026-12-12T10:00:00.000Z",
     },
   ])(
     "aligns calendar today highlight and presets with active timeZone ($timeZone)",
-    ({ timeZone, expectedToday, expectedStartAt, expectedEndAt }) => {
+    ({ timeZone, expectedToday, expectedStartAt, expectedEndBefore }) => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-12-12T01:30:00.000Z"));
 
@@ -79,7 +79,8 @@ describe("<LogDateRangeFilter/> timeZone alignment", () => {
 
       expect(onChange).toHaveBeenCalledWith({
         startAt: expectedStartAt,
-        endAt: expectedEndAt,
+        endAt: undefined,
+        endBefore: expectedEndBefore,
       });
     },
   );

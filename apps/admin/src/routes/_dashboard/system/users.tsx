@@ -66,6 +66,7 @@ const usersTableSearch = defineTableSearch({
     status: userStatusFilter,
     startAt: isoDateFilter,
     endAt: isoDateFilter,
+    endBefore: isoDateFilter,
   },
 });
 
@@ -299,6 +300,7 @@ const UserList = memo(function UserList({
             <LogDateRangeFilter
               startAt={search.startAt}
               endAt={search.endAt}
+              endBefore={search.endBefore}
               onChange={(patch) => updateSearch({ ...patch, page: 1 })}
             />
           </>
@@ -365,6 +367,7 @@ function UsersPage() {
         status: query.status,
         startAt: query.startAt,
         endAt: query.endAt,
+        endBefore: query.endBefore,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder,
       },

@@ -58,6 +58,7 @@ const jobLogsTableSearch = defineTableSearch({
     triggerType: enumFilter(JOB_TRIGGER_TYPE_VALUES),
     startedFrom: isoDateFilter,
     startedTo: isoDateFilter,
+    startedBefore: isoDateFilter,
   },
 });
 
@@ -315,11 +316,13 @@ function JobLogsPage() {
             />
             <LogDateRangeFilter
               endAt={search.startedTo}
+              endBefore={search.startedBefore}
               onChange={(patch) => {
                 updateSearch({
                   page: 1,
                   startedFrom: patch.startAt,
                   startedTo: patch.endAt,
+                  startedBefore: patch.endBefore,
                 });
               }}
               startAt={search.startedFrom}

@@ -3682,6 +3682,7 @@ export interface paths {
                     status?: "active" | "disabled";
                     startAt?: string;
                     endAt?: string;
+                    endBefore?: string;
                     sortBy?: "createdAt" | "name" | "username";
                     sortOrder?: "asc" | "desc";
                     page?: number;
@@ -4454,6 +4455,7 @@ export interface paths {
                     impersonatedOnly?: "true" | "false";
                     startAt?: string;
                     endAt?: string;
+                    endBefore?: string;
                     sortBy?: "createdAt" | "durationMs" | "statusCode";
                     sortOrder?: "asc" | "desc";
                 };
@@ -4600,6 +4602,7 @@ export interface paths {
                     status?: "success" | "failure";
                     startAt?: string;
                     endAt?: string;
+                    endBefore?: string;
                     sortBy?: "createdAt" | "status";
                     sortOrder?: "asc" | "desc";
                 };
@@ -5850,6 +5853,7 @@ export interface paths {
                     keyword?: string;
                     startedFrom?: string;
                     startedTo?: string;
+                    startedBefore?: string;
                 };
                 header?: never;
                 path?: never;

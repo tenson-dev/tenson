@@ -103,6 +103,7 @@ export function createUserExportDefinition(deps: {
       status: filters.status ?? null,
       startAt: filters.startAt ?? null,
       endAt: filters.endAt ?? null,
+      endBefore: filters.endBefore ?? null,
       sortBy: filters.sortBy,
       sortOrder: filters.sortOrder,
     }),

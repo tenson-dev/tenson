@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 import { DEFAULT_TIMEZONE, type RegionalPreferences } from "@workspace/shared/i18n";
-import { endOfDay, format, isValid, parse, parseISO, startOfDay } from "date-fns";
+import { addDays, format, isValid, parse, parseISO, startOfDay } from "date-fns";
 import { enUS, ja, zhCN } from "date-fns/locale";
 import { useLocale, useTimeZone } from "use-intl";
 
@@ -44,7 +44,8 @@ export function toLocalDayBoundaryIso(
   const date = parse(trimmed, CALENDAR_DATE, new TZDate(2000, 0, 1, timezone));
   if (!isValid(date) || format(date, CALENDAR_DATE) !== trimmed) return undefined;
 
-  const boundary = edge === "start" ? startOfDay(date) : endOfDay(date);
+  // A calendar day can be 23 or 25 hours. The next local midnight excludes no sub-millisecond rows.
+  const boundary = startOfDay(edge === "start" ? date : addDays(date, 1));
   // TZDate serializes its own offset. The API filters use UTC instants.
   return new Date(boundary.getTime()).toISOString();
 }

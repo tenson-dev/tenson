@@ -34,7 +34,7 @@ import {
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
 
 const statusCodeFilter = intRangeFilter(100, 599);
-const AUDIT_STATUS_CODES = ["200", "201", "400", "403", "404", "409", "429", "500"] as const;
+const AUDIT_STATUS_CODES = ["200", "201", "202", "400", "403", "404", "409", "429", "500"] as const;
 
 const auditTableSearch = defineTableSearch({
   sortBy: ["createdAt", "durationMs", "statusCode"] as const,
@@ -46,6 +46,7 @@ const auditTableSearch = defineTableSearch({
     statusCode: statusCodeFilter,
     startAt: isoDateFilter,
     endAt: isoDateFilter,
+    endBefore: isoDateFilter,
   },
 });
 
@@ -232,6 +233,7 @@ function AuditLogsPage() {
             </label>
             <LogDateRangeFilter
               endAt={search.endAt}
+              endBefore={search.endBefore}
               onChange={(patch) => updateSearch({ page: 1, ...patch })}
               startAt={search.startAt}
             />

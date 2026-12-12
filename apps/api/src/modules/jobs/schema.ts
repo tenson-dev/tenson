@@ -211,6 +211,7 @@ export const listJobLogsQuerySchema = z.object({
   keyword: z.string().trim().max(100).optional(),
   startedFrom: z.iso.datetime({ offset: true }).optional(),
   startedTo: z.iso.datetime({ offset: true }).optional(),
+  startedBefore: z.iso.datetime({ offset: true }).optional(),
 });
 
 export type ListJobLogsInput = z.infer<typeof listJobLogsQuerySchema>;

@@ -480,9 +480,11 @@ test("字典与错误随语种更新，UTC 时间戳与自然日筛选使用相�
   const expectedRanges = [beforeOpen, afterOpen].map((day) => {
     const start = new Date(`${day}T00:00:00.000Z`);
     start.setUTCDate(start.getUTCDate() - 6);
-    return [start.toISOString(), `${day}T23:59:59.999Z`];
+    const endBefore = new Date(start);
+    endBefore.setUTCDate(start.getUTCDate() + 7);
+    return [start.toISOString(), endBefore.toISOString()];
   });
-  expect(expectedRanges).toContainEqual([params.get("startAt"), params.get("endAt")]);
+  expect(expectedRanges).toContainEqual([params.get("startAt"), params.get("endBefore")]);
   expect((await response.json()).items).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: user.id })]),
   );

@@ -8,6 +8,7 @@ import {
   gte,
   ilike,
   isNotNull,
+  lt,
   lte,
   or,
   type SQL,
@@ -29,6 +30,7 @@ export interface ListAuditLogsInput {
   impersonatedOnly?: boolean;
   startAt?: string;
   endAt?: string;
+  endBefore?: string;
   sortBy: "createdAt" | "durationMs" | "statusCode";
   sortOrder: "asc" | "desc";
 }
@@ -40,6 +42,7 @@ export interface ListLoginLogsInput {
   status?: "success" | "failure";
   startAt?: string;
   endAt?: string;
+  endBefore?: string;
   sortBy: "createdAt" | "status";
   sortOrder: "asc" | "desc";
 }
@@ -98,6 +101,9 @@ export function createLogsService(db: Database) {
 
       if (input.endAt) {
         conditions.push(lte(schema.sysAuditLogs.createdAt, timestampParam(input.endAt)));
+      }
+      if (input.endBefore) {
+        conditions.push(lt(schema.sysAuditLogs.createdAt, timestampParam(input.endBefore)));
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -249,6 +255,9 @@ export function createLogsService(db: Database) {
 
       if (input.endAt) {
         conditions.push(lte(schema.sysLoginLogs.createdAt, timestampParam(input.endAt)));
+      }
+      if (input.endBefore) {
+        conditions.push(lt(schema.sysLoginLogs.createdAt, timestampParam(input.endBefore)));
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
