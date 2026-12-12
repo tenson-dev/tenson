@@ -175,4 +175,4 @@
 
 实测截图来自隔离环境中的 Chromium，使用示例数据和私有对象存储。
 
-[全宽文件列表](evidence/file-list.png) · [右侧详情 Sheet](evidence/file-details-sheet.png) · [附件替换与撤销](evidence/edit-attachments.png)
+[全宽文件列表](evidence/file-list.png) · [右侧详情 Sheet](evidence/file-details-sheet.png) · [附件替换与撤销](evidence/edit-attachments.png) · [多文件排序](evidence/ordered-files.png) · [窄屏排序](evidence/ordered-mobile.png)
