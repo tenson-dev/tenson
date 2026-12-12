@@ -1,0 +1,1 @@
+ALTER TABLE "sys_files" ADD COLUMN "import_module" text;

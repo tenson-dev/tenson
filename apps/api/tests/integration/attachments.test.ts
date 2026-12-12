@@ -572,6 +572,7 @@ describe("Attachment example with private files", () => {
       mimeType: "text/plain",
       extension: ".txt",
       bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+      importModule: "users",
       deptId: harness.seeded!.rootDepartment.id,
       createdBy: harness.seeded!.superAdminUserId,
       expiresAt: new Date(Date.now() + 3600000),

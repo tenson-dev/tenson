@@ -96,7 +96,9 @@ export function createImportRoutes<Key extends string, Input>(
       router.openAPIRegistry.registerPath(submit);
       router.post(
         submit.path,
-        every(...runtime.protect({ permission, audit: permission })),
+        every(
+          ...runtime.protect({ permission, audit: { action: permission, omitRequestBody: true } }),
+        ),
         async (c) => {
           const actor = requireAuthzContext(c);
           let form: FormData;

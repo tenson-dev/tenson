@@ -134,6 +134,7 @@ describe("UserImportDialog and ImportController", () => {
               errorsTruncated: false,
               errorReportFileId: 99,
               errorReportFileName: "用户导入错误报告_2026.xlsx",
+              errorReportUploadFailed: false,
             }),
             { status: 422, headers: { "content-type": "application/json" } },
           ),

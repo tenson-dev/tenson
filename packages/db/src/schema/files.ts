@@ -20,6 +20,8 @@ export const sysFiles = pgTable(
     bizType: text("biz_type", { enum: FILE_BIZ_TYPE_VALUES })
       .notNull()
       .default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+    // Legacy reports have no verifiable origin. They expire normally but cannot be signed.
+    importModule: text("import_module"),
     status: text("status", { enum: FILE_STATUS_VALUES }).notNull().default(FILE_STATUSES.PENDING),
     deptId: bigint("dept_id", { mode: "number" })
       .notNull()

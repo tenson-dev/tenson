@@ -175,10 +175,16 @@ The notification uses `GET /api/exports/{id}/download`, which redirects with HTT
 
 1. With `system:user:import`, download `GET /api/users/import/template`. The data sheet contains only headers. The instructions sheet gives examples, current Dictionary values, permitted Departments and Roles.
 2. `POST /api/users/import` checks XLSX extension, MIME and ZIP signature. `fflate` checks directory entries and byte limits before extraction. Streaming checks the 5,000-row limit and cell and workbook text limits.
-3. Bulk checks reuse Dictionary, Department, Role and duplicate lookups. A bad row rejects the batch. Only the initiator can retrieve the redacted report at `GET /api/users/import/error-reports/{fileId}/download-url`.
+3. Bulk checks reuse Dictionary, Department, Role and duplicate lookups. A bad row rejects the batch. HTTP 422 returns the failed row count, total error count and first 200 errors with their original row numbers.
 4. Prepare Argon2id digests and encrypted phones first. The User creation service rechecks Departments and Roles inside the transaction, then writes `sys_users`, `sys_user_roles` and an Audit Log.
 
 User imports only create records. Submit one `file` directly to `POST /api/users/import`. Omit `conflictPolicy` or set it to `error`. The file limit is 10 MiB and the request limit is 11 MiB. Row 1 accepts field identifiers and Chinese, English or Japanese headers in any order. Helper columns count toward character limits only. Enter up to 5,000 data rows and remove all rows after row 10,001, including formatted blank rows. Duplicate usernames or email addresses reject the batch. The dialog shows separate counts for created, updated and skipped records.
+
+### Error reports
+
+With private storage configured, reports remain available for 24 hours regardless of export retention. They list every failed row and all reasons, masking passwords and phone numbers. Only the initiating User with the current `system:user:import` Permission can request a link from `GET /api/users/import/error-reports/{fileId}/download-url`. The server checks the source module. Legacy reports without a recorded source keep their original expiry but cannot receive new links.
+
+If storage is unconfigured or uploading the report fails, both `errorReportFileId` and `errorReportFileName` are `null`. The dialog keeps the details and hides the download button. Only an upload failure sets `errorReportUploadFailed` to `true` and displays a message that the report is temporarily unavailable.
 
 ## Retention
 

@@ -11,6 +11,7 @@ import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@works
 
 import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
+import { logger } from "../../lib/observability";
 import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
@@ -28,6 +29,7 @@ import {
   validateXlsxUploadBuffer,
   XLSX_MIME_TYPE,
 } from "../excel";
+import { ManagedFileUploadError } from "../storage";
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_INLINE_ERRORS = 200;
@@ -172,33 +174,47 @@ async function validationFailure(
 
   let errorReportFileId: number | null = null;
   let errorReportFileName: string | null = null;
+  let errorReportUploadFailed = false;
   if (fileStorage.isConfigured) {
     const { stream, completion } = createImportErrorReportStream({
       columns,
       failedRows,
       preferences,
     });
-    const [managedFile] = await Promise.all([
-      fileStorage.createManagedFileFromStream({
-        originalName: buildTimestampedExcelFileName(reportName, preferences.timezone),
-        mimeType: XLSX_MIME_TYPE,
-        extension: ".xlsx",
-        bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
-        deptId: actor.deptId,
-        createdBy: actor.userId,
-        expiresAt: new Date(Date.now() + ERROR_REPORT_TTL_MS),
-        body: stream,
-      }),
-      completion,
-    ]);
-    errorReportFileId = managedFile.id;
-    errorReportFileName = managedFile.originalName;
+    try {
+      const [managedFile] = await Promise.all([
+        fileStorage.createManagedFileFromStream({
+          originalName: buildTimestampedExcelFileName(reportName, preferences.timezone),
+          mimeType: XLSX_MIME_TYPE,
+          extension: ".xlsx",
+          bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+          importModule: module,
+          deptId: actor.deptId,
+          createdBy: actor.userId,
+          expiresAt: new Date(Date.now() + ERROR_REPORT_TTL_MS),
+          body: stream,
+        }),
+        completion,
+      ]);
+      errorReportFileId = managedFile.id;
+      errorReportFileName = managedFile.originalName;
+    } catch (error) {
+      stream.destroy();
+      if (!(error instanceof ManagedFileUploadError)) throw error;
+      errorReportUploadFailed = true;
+      // Storage diagnostics can include request data. Keep only safe, actionable context.
+      logger.warn(
+        { scope: "imports:report", module, failedRowCount: failedRows.length },
+        "Failed to upload import error report",
+      );
+    }
   }
 
   const counts = {
     totalRows: rows.length,
     failedRowCount: failedRows.length,
     errorCount: errors.length,
+    importedCount: 0 as const,
   };
   recordAuditDiff({
     before: null,
@@ -208,6 +224,7 @@ async function validationFailure(
       status: "validation_failed",
       ...counts,
       errorReportFileId,
+      errorReportUploadFailed,
     },
   });
 
@@ -215,11 +232,11 @@ async function validationFailure(
     code: "IMPORT_VALIDATION_FAILED",
     message: createApiTranslator(locale)("excel.importValidationSummary", counts),
     ...counts,
-    importedCount: 0,
     errors: errors.slice(0, MAX_INLINE_ERRORS),
     errorsTruncated: errors.length > MAX_INLINE_ERRORS,
     errorReportFileId,
     errorReportFileName,
+    errorReportUploadFailed,
   };
 }
 
@@ -302,9 +319,12 @@ export function createImportService<Key extends string, Input>(
     },
 
     createErrorReportDownloadUrl(fileId: number, actor: AuthzSnapshot) {
+      recordAuditDiff({ meta: { module: definition.module, fileId } });
       return runtime.fileStorage.createControlledDownloadUrl(fileId, actor, {
         expectedBizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
+        expectedImportModule: definition.module,
         notFoundMessageKey: "errors.importReportNotFound",
+        skipAudit: true,
       });
     },
   };

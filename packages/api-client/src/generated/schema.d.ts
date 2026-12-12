@@ -7456,6 +7456,7 @@ export interface components {
             errorsTruncated: boolean;
             errorReportFileId: number | null;
             errorReportFileName: string | null;
+            errorReportUploadFailed: boolean;
         };
         FileDownloadUrlResponse: {
             fileId: number;

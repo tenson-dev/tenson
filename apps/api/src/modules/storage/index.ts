@@ -24,6 +24,7 @@ export {
   createFileStorageService,
   type FileStorageService,
   type FileStorageServiceOptions,
+  ManagedFileUploadError,
   type PurgeExpiredFilesInput,
   type PurgeExpiredFilesResult,
 } from "./service";

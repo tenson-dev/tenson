@@ -45,6 +45,7 @@ export const importValidationFailureSchema = z.object({
   errorsTruncated: z.boolean(),
   errorReportFileId: z.number().int().positive().nullable(),
   errorReportFileName: z.string().nullable(),
+  errorReportUploadFailed: z.boolean(),
 });
 
 export type ImportRowError = z.infer<typeof importRowErrorSchema>;
