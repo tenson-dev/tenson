@@ -3,6 +3,11 @@ import { z } from "zod";
 import type { EntityTranslationLocale } from "../i18n";
 import { type ValidationKey, validationMessage } from "../validation";
 
+// 表单按输入原文计数，API 在去掉首尾空格后才校验长度。
+const remarkLength = z.maxLength(500, validationMessage("validation.remarkMax"));
+export const remarkFieldSchema = z.string().check(remarkLength);
+export const optionalRemarkInputSchema = z.string().trim().check(remarkLength).nullish();
+
 // 表单提示输入规则，API 报告格式错误。两端沿用各自的翻译键。
 export function createDictCodeSchema(formatMessage: ValidationKey) {
   return z

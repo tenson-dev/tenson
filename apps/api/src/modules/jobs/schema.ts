@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
-import { validationMessage } from "@workspace/shared";
 import {
+  createScheduledJobTextFields,
   DEFAULT_JOB_GROUP,
   DEFAULT_JOB_RETRY_ATTEMPTS,
   JOB_LOG_STATUS_VALUES,
@@ -8,8 +8,10 @@ import {
   MAX_JOB_RETRY_ATTEMPTS,
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
+  optionalRemarkInputSchema,
   SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
+  validationMessage,
 } from "@workspace/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
@@ -104,33 +106,17 @@ export const jobIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+const jobTextFields = createScheduledJobTextFields("validation.jobNameRequired");
 const scheduledJobBodySchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.jobNameRequired"))
-    .max(100, validationMessage("validation.jobNameMax")),
-  jobGroup: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.jobGroupRequired"))
-    .max(50, validationMessage("validation.jobGroupMax")),
+  name: jobTextFields.name,
+  jobGroup: jobTextFields.jobGroup,
   handlerKey: z.string().trim().min(1, validationMessage("validation.jobHandlerRequired")).max(64),
-  cronExpression: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.cronRequired"))
-    .max(100, validationMessage("validation.cronMax")),
+  cronExpression: jobTextFields.cronExpression,
   payload: z.record(z.string(), z.unknown()).nullable().optional(),
   status: scheduledJobStatusSchema,
   retryAttempts: z.number().int().min(1).max(MAX_JOB_RETRY_ATTEMPTS),
   timeoutMs: z.number().int().min(MIN_JOB_TIMEOUT_MS).max(MAX_JOB_TIMEOUT_MS).nullable().optional(),
-  remark: z
-    .string()
-    .trim()
-    .max(500, validationMessage("validation.remarkMax"))
-    .nullable()
-    .optional(),
+  remark: optionalRemarkInputSchema,
 });
 
 export const createScheduledJobBodySchema = scheduledJobBodySchema

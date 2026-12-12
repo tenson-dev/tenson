@@ -1,6 +1,7 @@
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@workspace/api-client";
 import {
+  createScheduledJobTextFields,
   CRON_PRESETS,
   DEFAULT_JOB_GROUP,
   DEFAULT_JOB_RETRY_ATTEMPTS,
@@ -8,6 +9,8 @@ import {
   MAX_JOB_RETRY_ATTEMPTS,
   MAX_JOB_TIMEOUT_MS,
   MIN_JOB_TIMEOUT_MS,
+  remarkFieldSchema,
+  SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
   validationMessage,
 } from "@workspace/shared";
@@ -39,28 +42,17 @@ const payloadSchema = z.string().transform((raw, context) => {
   return payload;
 });
 
+const jobTextFields = createScheduledJobTextFields("validation.jobNamePrompt");
 const jobFormDraftSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.jobNamePrompt"))
-    .max(100, validationMessage("validation.jobNameMax")),
-  jobGroup: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.jobGroupRequired"))
-    .max(50, validationMessage("validation.jobGroupMax")),
+  name: jobTextFields.name,
+  jobGroup: jobTextFields.jobGroup,
   handlerKey: z.string().min(1),
-  cronExpression: z
-    .string()
-    .trim()
-    .min(1, validationMessage("validation.cronRequired"))
-    .max(100, validationMessage("validation.cronMax")),
+  cronExpression: jobTextFields.cronExpression,
   payloadText: payloadSchema,
-  status: z.enum([SCHEDULED_JOB_STATUSES.ENABLED, SCHEDULED_JOB_STATUSES.PAUSED]),
+  status: z.enum(SCHEDULED_JOB_STATUS_VALUES),
   retryAttempts: z.number().nullable(),
   timeoutMs: z.number().nullable(),
-  remark: z.string().max(500, validationMessage("validation.remarkMax")).trim(),
+  remark: remarkFieldSchema.trim(),
 });
 
 type JobFormDraft = z.input<typeof jobFormDraftSchema>;

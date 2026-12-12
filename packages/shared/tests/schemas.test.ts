@@ -1,15 +1,40 @@
 import {
   createConfigKeySchema,
   createDictCodeSchema,
+  createScheduledJobTextFields,
   DATA_SCOPES,
   ERROR_CODES,
   PERMISSIONS,
   errorResponseSchema,
   measureHealthCheck,
+  optionalRemarkInputSchema,
+  remarkFieldSchema,
 } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 describe("@workspace/shared contracts", () => {
+  it("counts spaces in a form remark and trims them before checking the API limit", () => {
+    const full = "字".repeat(500);
+    expect(remarkFieldSchema.parse(full)).toBe(full);
+    expect(() => remarkFieldSchema.parse(` ${full}`)).toThrow("validation.remarkMax");
+    expect(optionalRemarkInputSchema.parse(` ${full} `)).toBe(full);
+    expect(() => optionalRemarkInputSchema.parse(`${full}字`)).toThrow("validation.remarkMax");
+    expect(optionalRemarkInputSchema.parse("  ")).toBe("");
+    expect(optionalRemarkInputSchema.parse(null)).toBeNull();
+    expect(optionalRemarkInputSchema.parse(undefined)).toBeUndefined();
+  });
+
+  it("preserves the Scheduled Job name prompts and trims the schedule before validation", () => {
+    const form = createScheduledJobTextFields("validation.jobNamePrompt");
+    const api = createScheduledJobTextFields("validation.jobNameRequired");
+    expect(() => form.name.parse("  ")).toThrow("validation.jobNamePrompt");
+    expect(() => api.name.parse("  ")).toThrow("validation.jobNameRequired");
+    expect(api.jobGroup.parse(" default ")).toBe("default");
+    expect(() => api.jobGroup.parse("a".repeat(51))).toThrow("validation.jobGroupMax");
+    expect(form.cronExpression.parse(" */5 * * * * ")).toBe("*/5 * * * *");
+    expect(() => form.cronExpression.parse(" ")).toThrow("validation.cronRequired");
+  });
+
   it("trims codes and keeps Dictionary and System Config formats and error messages distinct", () => {
     const code = createDictCodeSchema("validation.dictionaryCodeStart");
     const key = createConfigKeySchema("validation.configKeyFormat");

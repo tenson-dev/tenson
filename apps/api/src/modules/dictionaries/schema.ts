@@ -6,7 +6,7 @@ import {
   dictTranslationFields,
   DICT_TAG_VARIANT_VALUES,
   DICT_ITEM_SORT_ORDER_MAX,
-  validationMessage,
+  optionalRemarkInputSchema,
 } from "@workspace/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
@@ -97,12 +97,7 @@ export const listDictItemsResponseSchema = z
 const dictDescriptionFields = {
   status: dictStatusSchema,
   translations: dictTranslationsSchema.optional(),
-  remark: z
-    .string()
-    .trim()
-    .max(500, validationMessage("validation.remarkMax"))
-    .nullable()
-    .optional(),
+  remark: optionalRemarkInputSchema,
 };
 
 const dictTypeWriteSchema = z.object({

@@ -1,5 +1,9 @@
 import { z } from "@hono/zod-openapi";
-import { configInputFields, createConfigKeySchema, validationMessage } from "@workspace/shared";
+import {
+  configInputFields,
+  createConfigKeySchema,
+  optionalRemarkInputSchema,
+} from "@workspace/shared";
 
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 
@@ -54,12 +58,7 @@ export const listConfigsResponseSchema = z
 const configWriteSchema = z.object({
   configKey: configKeySchema,
   ...configInputFields,
-  remark: z
-    .string()
-    .trim()
-    .max(500, validationMessage("validation.remarkMax"))
-    .nullable()
-    .optional(),
+  remark: optionalRemarkInputSchema,
 });
 
 export const createConfigBodySchema = configWriteSchema

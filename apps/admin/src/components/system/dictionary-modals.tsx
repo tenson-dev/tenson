@@ -8,7 +8,7 @@ import {
   DICT_CODES,
   DICT_TAG_VARIANT_VALUES,
   type DictTagVariant,
-  validationMessage,
+  remarkFieldSchema,
 } from "@workspace/shared";
 import { ENTITY_TRANSLATION_LOCALES } from "@workspace/shared/i18n";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
@@ -62,7 +62,7 @@ function changedTranslations(
 
 const dictFormFields = {
   status: z.enum(["active", "disabled"]),
-  remark: z.string().max(500, validationMessage("validation.remarkMax")),
+  remark: remarkFieldSchema,
 };
 
 const dictTypeSchema = z.object({

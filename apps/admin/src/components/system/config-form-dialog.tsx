@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { createConfigKeySchema, configInputFields, validationMessage } from "@workspace/shared";
+import { createConfigKeySchema, configInputFields, remarkFieldSchema } from "@workspace/shared";
 import { systemSettings } from "@workspace/shared/settings";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { useTranslations } from "use-intl";
@@ -15,7 +15,7 @@ export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 const configFormSchema = z.object({
   configKey: createConfigKeySchema("validation.configKeyStart"),
   ...configInputFields,
-  remark: z.string().max(500, validationMessage("validation.remarkMax")),
+  remark: remarkFieldSchema,
   clearSensitiveValue: z.boolean(),
 });
 
