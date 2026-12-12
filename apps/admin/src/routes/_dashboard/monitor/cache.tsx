@@ -1,10 +1,41 @@
+import {
+  Activity01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Cancel01Icon,
+  Copy01Icon,
+  Database01Icon,
+  Delete02Icon,
+  InformationCircleIcon,
+  Key01Icon,
+  Layers01Icon,
+  LockIcon,
+  RamMemoryIcon,
+  RotateLeft01Icon,
+  Search01Icon,
+  ServerStack01Icon,
+  Shield01Icon,
+  ShieldKeyIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
 import { DataTableRowActions } from "@workspace/ui/blocks/data-table";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@workspace/ui/components/empty";
 import { Input } from "@workspace/ui/components/input";
+import { Progress } from "@workspace/ui/components/progress";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import {
   Sheet,
   SheetContent,
@@ -12,6 +43,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/sheet";
+import { Skeleton } from "@workspace/ui/components/skeleton";
 import {
   Table,
   TableBody,
@@ -20,12 +52,25 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table";
+import { toast } from "@workspace/ui/components/toast";
+import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import {
+  computePeakMemoryRatio,
+  detectPreviewFormat,
+  resolveHitRateProgressClass,
+  resolveHitRateTextClass,
+  resolveHitRateTone,
+  resolveRedisTypeBadgeVariant,
+  resolveTtlTextClass,
+  resolveTtlTone,
+} from "../../../components/monitor/cache-monitor-helpers";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { RefreshButton } from "../../../components/refresh-button";
 import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
@@ -43,6 +88,15 @@ type CacheConfirmAction =
   | { kind: "key"; item: CacheKeyItem }
   | { kind: "namespace"; spec: CacheNamespaceDescriptor };
 
+const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
+  authz: ShieldKeyIcon,
+  dict: Layers01Icon,
+  config: Database01Icon,
+  rateLimit: Activity01Icon,
+  idempotency: Shield01Icon,
+  bull: ServerStack01Icon,
+};
+
 export const Route = createFileRoute("/_dashboard/monitor/cache")({
   beforeLoad: requirePermission(PERMISSIONS.MONITOR_CACHE_LIST),
   component: CacheMonitorPage,
@@ -50,6 +104,109 @@ export const Route = createFileRoute("/_dashboard/monitor/cache")({
     meta: [{ title: getAdminDocumentTitle(match.context, "operations.cacheMonitoring") }],
   }),
 });
+
+function CacheKpiCard({
+  icon,
+  label,
+  value,
+  valueClassName,
+  subtext,
+  progress,
+  progressClassName,
+}: {
+  icon: IconSvgElement;
+  label: string;
+  value: string;
+  valueClassName?: string;
+  subtext: string;
+  progress?: number | null;
+  progressClassName?: string;
+}) {
+  return (
+    <div className="flex flex-col justify-between gap-2.5 rounded-xl border bg-card p-4 shadow-xs">
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-muted/70 text-foreground/80">
+          <HugeiconsIcon icon={icon} size={14} strokeWidth={1.8} />
+        </span>
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="space-y-1.5">
+        <div
+          className={cn(
+            "font-mono text-2xl font-semibold tracking-tight tabular-nums",
+            valueClassName,
+          )}
+        >
+          {value}
+        </div>
+        {progress !== undefined && progress !== null ? (
+          <Progress
+            aria-label={label}
+            className={cn("h-1.5", progressClassName)}
+            value={progress}
+          />
+        ) : null}
+        <div className="truncate text-xs text-muted-foreground tabular-nums" title={subtext}>
+          {subtext}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CacheKpiSkeleton() {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {[0, 1, 2, 3].map((idx) => (
+        <div className="space-y-3 rounded-xl border bg-card p-4 shadow-xs" key={idx}>
+          <div className="flex items-center gap-2">
+            <Skeleton className="size-6 rounded-md" />
+            <Skeleton className="h-3.5 w-28" />
+          </div>
+          <Skeleton className="h-7 w-24" />
+          <Skeleton className="h-3.5 w-36" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function NamespaceListSkeleton() {
+  return (
+    <div className="space-y-1.5">
+      {[0, 1, 2, 3, 4].map((idx) => (
+        <div className="space-y-1.5 rounded-lg border border-transparent p-2.5" key={idx}>
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3.5 w-20" />
+          <Skeleton className="h-3 w-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function KeysTableSkeleton() {
+  return (
+    <>
+      {[0, 1, 2, 3, 4].map((idx) => (
+        <TableRow key={idx}>
+          <TableCell className="px-3.5 py-2.5">
+            <Skeleton className="h-4 w-64 max-w-full" />
+          </TableCell>
+          <TableCell className="px-3.5 py-2.5">
+            <Skeleton className="h-5 w-14 rounded-full" />
+          </TableCell>
+          <TableCell className="px-3.5 py-2.5">
+            <Skeleton className="h-4 w-24" />
+          </TableCell>
+          <TableCell className="px-3.5 py-2.5 text-right">
+            <Skeleton className="ml-auto h-6 w-20" />
+          </TableCell>
+        </TableRow>
+      ))}
+    </>
+  );
+}
 
 function CacheMonitorPage() {
   const t = useTranslations("operations");
@@ -62,6 +219,8 @@ function CacheMonitorPage() {
   const [draftKeyword, setDraftKeyword] = useState("");
   const [inspectTarget, setInspectTarget] = useState<CacheKeyItem | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedValue, setCopiedValue] = useState(false);
   const deleteConfirm = useConfirmAction<CacheConfirmAction>();
 
   const overviewQuery = $api.useQuery("get", "/api/monitor/cache/overview");
@@ -91,6 +250,14 @@ function CacheMonitorPage() {
   const activeNamespaceSpec =
     namespaces.find((item) => item.id === selectedNamespace) ?? namespaces[0] ?? null;
   const keyItems = keysQuery.data?.items ?? [];
+  const isRefreshing = overviewQuery.isFetching || keysQuery.isFetching;
+  const batchNumber = cursorHistory.length + 1;
+
+  const hitRateTone = resolveHitRateTone(overview?.hitRatePercent);
+  const memoryPeakRatio = overview
+    ? computePeakMemoryRatio(overview.usedMemoryBytes, overview.usedMemoryPeakBytes)
+    : null;
+  const previewFormat = valueQuery.data ? detectPreviewFormat(valueQuery.data.preview) : "text";
 
   const selectNamespace = (next: CacheNamespaceId) => {
     setSelectedNamespace(next);
@@ -100,20 +267,53 @@ function CacheMonitorPage() {
     setDraftKeyword("");
   };
 
+  const clearFilter = () => {
+    setDraftKeyword("");
+    setKeyword("");
+    setCursor("0");
+    setCursorHistory([]);
+  };
+
+  const openInspector = (item: CacheKeyItem) => {
+    setInspectTarget(item);
+    setCopiedValue(false);
+    setSheetOpen(true);
+  };
+
+  const handleCopyKey = async (displayKey: string) => {
+    try {
+      await navigator.clipboard.writeText(displayKey);
+      setCopiedKey(displayKey);
+      toast.success(t("cacheKeyCopied", { key: displayKey }));
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === displayKey ? null : current));
+      }, 1800);
+    } catch {
+      toast.error(t("stackCopyFailed"));
+    }
+  };
+
+  const handleCopyValue = async (preview: string) => {
+    try {
+      await navigator.clipboard.writeText(preview);
+      setCopiedValue(true);
+      toast.success(t("cacheValueCopied"));
+      window.setTimeout(() => setCopiedValue(false), 1800);
+    } catch {
+      toast.error(t("stackCopyFailed"));
+    }
+  };
+
   return (
     <AdminPage
       actions={
-        <Button
-          onClick={() => {
+        <RefreshButton
+          onRefresh={() => {
             void overviewQuery.refetch();
             void keysQuery.refetch();
           }}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {t("refreshStatus")}
-        </Button>
+          refreshing={isRefreshing}
+        />
       }
       description={t("cacheDescription")}
       title={t("cacheMonitoring")}
@@ -125,152 +325,249 @@ function CacheMonitorPage() {
         />
       ) : null}
 
-      {/* Redis runtime KPI cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">{t("redisVersionUptime")}</div>
-          <div className="mt-1 text-lg font-semibold">
-            {overview ? `v${overview.redisVersion}` : "-"}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {t("cacheUptime", {
+      {/* Redis runtime KPI strip */}
+      {overviewQuery.isPending && !overview ? (
+        <CacheKpiSkeleton />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CacheKpiCard
+            icon={ServerStack01Icon}
+            label={t("redisVersionUptime")}
+            subtext={t("cacheUptime", {
               duration: overview ? formatDuration(overview.uptimeSeconds) : "-",
             })}
-          </div>
-        </div>
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">{t("memoryUsagePeak")}</div>
-          <div className="mt-1 text-lg font-semibold">
-            {overview ? formatBytes(overview.usedMemoryBytes) : "-"}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {t("peakMemory", { value: overview ? formatBytes(overview.usedMemoryPeakBytes) : "-" })}
-          </div>
-        </div>
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">{t("keysInDatabaseConnections")}</div>
-          <div className="mt-1 text-lg font-semibold">
-            {overview ? formatNumber(overview.totalKeys) : "-"}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {t("cacheActivity", {
+            value={overview ? `v${overview.redisVersion}` : "-"}
+          />
+          <CacheKpiCard
+            icon={RamMemoryIcon}
+            label={t("memoryUsagePeak")}
+            progress={memoryPeakRatio}
+            subtext={t("peakMemory", {
+              value: overview ? formatBytes(overview.usedMemoryPeakBytes) : "-",
+            })}
+            value={overview ? formatBytes(overview.usedMemoryBytes) : "-"}
+          />
+          <CacheKpiCard
+            icon={Database01Icon}
+            label={t("keysInDatabaseConnections")}
+            subtext={t("cacheActivity", {
               clients: overview ? formatNumber(overview.connectedClients) : "-",
               ops: overview?.instantaneousOpsPerSec ?? 0,
             })}
-          </div>
-        </div>
-        <div className="rounded-xl border bg-card p-4 shadow-xs">
-          <div className="text-xs text-muted-foreground">{t("cacheHitRate")}</div>
-          <div className="mt-1 text-lg font-semibold">
-            {overview?.hitRatePercent !== null && overview?.hitRatePercent !== undefined
-              ? formatNumber(overview.hitRatePercent / 100, {
-                  style: "percent",
-                  maximumFractionDigits: 2,
-                })
-              : t("noStatisticsAvailable")}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {t("cacheHitsAndMisses", {
+            value={overview ? formatNumber(overview.totalKeys) : "-"}
+          />
+          <CacheKpiCard
+            icon={Activity01Icon}
+            label={t("cacheHitRate")}
+            progress={
+              overview?.hitRatePercent !== null && overview?.hitRatePercent !== undefined
+                ? overview.hitRatePercent
+                : null
+            }
+            progressClassName={resolveHitRateProgressClass(hitRateTone)}
+            subtext={t("cacheHitsAndMisses", {
               hits: overview?.keyspaceHits ?? 0,
               misses: overview?.keyspaceMisses ?? 0,
             })}
-          </div>
+            value={
+              overview?.hitRatePercent !== null && overview?.hitRatePercent !== undefined
+                ? formatNumber(overview.hitRatePercent / 100, {
+                    style: "percent",
+                    maximumFractionDigits: 2,
+                  })
+                : t("noStatisticsAvailable")
+            }
+            valueClassName={resolveHitRateTextClass(hitRateTone)}
+          />
         </div>
-      </div>
+      )}
 
-      <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[296px_minmax(0,1fr)] lg:items-start">
         {/* Controlled namespace directory */}
-        <aside className="space-y-2 rounded-xl border bg-card p-3 shadow-xs">
-          <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-            {t("managedNamespaces")}
+        <aside className="rounded-xl border bg-card p-3 shadow-xs lg:sticky lg:top-4">
+          <div className="mb-2 flex items-center justify-between px-2 py-1">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("managedNamespaces")}
+            </span>
+            {namespaces.length > 0 ? (
+              <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                {formatNumber(namespaces.length)}
+              </span>
+            ) : null}
           </div>
-          <div className="space-y-1">
-            {namespaces.map((spec) => {
-              const active = spec.id === selectedNamespace;
-              return (
-                <button
-                  className={
-                    active
-                      ? "w-full rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-left transition-colors"
-                      : "w-full rounded-lg border border-transparent p-2.5 text-left transition-colors hover:bg-muted/60"
-                  }
-                  key={spec.id}
-                  onClick={() => selectNamespace(spec.id)}
-                  type="button"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium">{spec.label}</span>
-                    <div className="flex items-center gap-1">
-                      {spec.readOnly ? (
-                        <DictBadge variant="secondary">{t("readOnly")}</DictBadge>
-                      ) : null}
-                      {spec.sensitive ? (
-                        <DictBadge variant="warning">{t("redacted")}</DictBadge>
+
+          {overviewQuery.isPending && namespaces.length === 0 ? (
+            <NamespaceListSkeleton />
+          ) : (
+            <div className="space-y-1">
+              {namespaces.map((spec) => {
+                const active = spec.id === selectedNamespace;
+                const NamespaceIcon = NAMESPACE_ICONS[spec.id] ?? Database01Icon;
+                return (
+                  <button
+                    aria-current={active ? "true" : undefined}
+                    className={cn(
+                      "group relative w-full rounded-lg border p-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      active
+                        ? "border-border bg-muted/70 shadow-2xs"
+                        : "border-transparent hover:bg-muted/45",
+                    )}
+                    key={spec.id}
+                    onClick={() => selectNamespace(spec.id)}
+                    type="button"
+                  >
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-2.5 left-0 w-0.5 rounded-r-full bg-primary"
+                      />
+                    ) : null}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={cn(
+                            "inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors",
+                            active
+                              ? "bg-background text-foreground shadow-2xs"
+                              : "bg-muted/70 text-muted-foreground group-hover:text-foreground",
+                          )}
+                        >
+                          <HugeiconsIcon icon={NamespaceIcon} size={13} strokeWidth={1.8} />
+                        </span>
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {spec.label}
+                        </span>
+                      </div>
+                      {spec.readOnly || spec.sensitive ? (
+                        <div className="flex shrink-0 items-center gap-1">
+                          {spec.readOnly ? (
+                            <DictBadge className="gap-1 px-1.5 text-[10px]" variant="secondary">
+                              <HugeiconsIcon icon={LockIcon} size={10} strokeWidth={2} />
+                              {t("readOnly")}
+                            </DictBadge>
+                          ) : null}
+                          {spec.sensitive ? (
+                            <DictBadge className="gap-1 px-1.5 text-[10px]" variant="warning">
+                              <HugeiconsIcon icon={Shield01Icon} size={10} strokeWidth={2} />
+                              {t("redacted")}
+                            </DictBadge>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
-                  </div>
-                  <code className="mt-1 block font-mono text-[11px] text-muted-foreground">
-                    {spec.prefix}*
-                  </code>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{spec.description}</p>
-                </button>
-              );
-            })}
-          </div>
+                    <div className="mt-1.5 pl-8">
+                      <code className="inline-block rounded-sm bg-muted/80 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                        {spec.prefix}*
+                      </code>
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                        {spec.description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </aside>
 
         {/* Cursor-paginated SCAN key browser */}
-        <section className="space-y-3 rounded-xl border bg-card p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold">
-                {activeNamespaceSpec?.label ?? t("cacheKeys")}{" "}
-                <code className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-normal text-muted-foreground">
-                  {activeNamespaceSpec?.prefix ?? ""}*
-                </code>
-              </h2>
+        <section className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
+          {/* Panel header */}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-3.5">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold tracking-tight">
+                  {activeNamespaceSpec?.label ?? t("cacheKeys")}
+                </h2>
+                {activeNamespaceSpec ? (
+                  <code className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-normal text-muted-foreground">
+                    {activeNamespaceSpec.prefix}*
+                  </code>
+                ) : null}
+                {activeNamespaceSpec?.sensitive ? (
+                  <DictBadge className="gap-1" variant="warning">
+                    <HugeiconsIcon icon={Shield01Icon} size={11} strokeWidth={2} />
+                    {t("redacted")}
+                  </DictBadge>
+                ) : null}
+              </div>
+              {activeNamespaceSpec?.description ? (
+                <p className="text-xs text-muted-foreground">{activeNamespaceSpec.description}</p>
+              ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <form
-                className="flex items-center gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setCursor("0");
-                  setCursorHistory([]);
-                  setKeyword(draftKeyword.trim());
-                }}
-              >
+            <Can permission={PERMISSIONS.MONITOR_CACHE_DELETE}>
+              {activeNamespaceSpec && !activeNamespaceSpec.readOnly ? (
+                <Button
+                  onClick={() =>
+                    deleteConfirm.request({ kind: "namespace", spec: activeNamespaceSpec })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="destructive"
+                >
+                  <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.8} />
+                  {t("clearNamespace")}
+                </Button>
+              ) : activeNamespaceSpec?.readOnly ? (
+                <DictBadge className="gap-1.5 py-1" variant="secondary">
+                  <HugeiconsIcon icon={LockIcon} size={12} strokeWidth={2} />
+                  {t("protectedReadOnlyNamespace")}
+                </DictBadge>
+              ) : null}
+            </Can>
+          </div>
+
+          {/* Search & filter toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <form
+              className="flex flex-1 flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setCursor("0");
+                setCursorHistory([]);
+                setKeyword(draftKeyword.trim());
+              }}
+            >
+              <div className="relative w-full max-w-xs">
+                <HugeiconsIcon
+                  className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+                  icon={Search01Icon}
+                  size={14}
+                  strokeWidth={1.8}
+                />
                 <Input
                   aria-label={t("filterKeysInThisNamespace")}
-                  className="h-8 w-52 px-2.5 text-xs md:text-xs"
+                  className="h-8 pr-7 pl-8 text-xs md:text-xs"
                   onChange={(event) => setDraftKeyword(event.target.value)}
                   placeholder={t("filterByKeyName")}
-                  type="search"
+                  type="text"
                   value={draftKeyword}
                 />
-                <Button size="xs" type="submit" variant="outline">
-                  {t("scan")}
-                </Button>
-              </form>
-
-              <Can permission={PERMISSIONS.MONITOR_CACHE_DELETE}>
-                {activeNamespaceSpec && !activeNamespaceSpec.readOnly ? (
-                  <Button
-                    onClick={() =>
-                      deleteConfirm.request({ kind: "namespace", spec: activeNamespaceSpec })
-                    }
-                    size="xs"
+                {draftKeyword ? (
+                  <button
+                    aria-label={t("cacheClearFilter")}
+                    className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    onClick={clearFilter}
                     type="button"
-                    variant="destructive"
                   >
-                    {t("clearNamespace")}
-                  </Button>
-                ) : activeNamespaceSpec?.readOnly ? (
-                  <DictBadge variant="secondary">{t("protectedReadOnlyNamespace")}</DictBadge>
+                    <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
+                  </button>
                 ) : null}
-              </Can>
-            </div>
+              </div>
+              <Button size="sm" type="submit" variant="outline">
+                {t("scan")}
+              </Button>
+            </form>
+
+            {keyword ? (
+              <div className="flex items-center gap-1.5">
+                <DictBadge variant="info">{t("cacheFilteredBy", { keyword })}</DictBadge>
+                <Button onClick={clearFilter} size="xs" type="button" variant="ghost">
+                  {t("cacheClearFilter")}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           {keysQuery.isError ? (
@@ -280,91 +577,199 @@ function CacheMonitorPage() {
             />
           ) : null}
 
-          <div className="overflow-hidden rounded-lg border border-border/70">
+          <div
+            className={cn(
+              "overflow-hidden rounded-xl border border-border/70 transition-opacity",
+              keysQuery.isFetching && !keysQuery.isPending && "opacity-60",
+            )}
+          >
             <Table className="text-xs">
               <TableHeader>
                 <TableRow className="border-border/70 bg-muted/40 text-[11px] text-muted-foreground hover:bg-muted/40">
-                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">
+                  <TableHead className="h-9 px-3.5 py-2 text-muted-foreground">
                     {t("cacheKey")}
                   </TableHead>
-                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">{t("type")}</TableHead>
-                  <TableHead className="h-8 px-3 py-2 text-muted-foreground">
+                  <TableHead className="h-9 w-24 px-3.5 py-2 text-muted-foreground">
+                    {t("type")}
+                  </TableHead>
+                  <TableHead className="h-9 w-36 px-3.5 py-2 text-muted-foreground">
                     {t("remainingTtl")}
                   </TableHead>
-                  <TableHead className="h-8 px-3 py-2 text-right text-muted-foreground">
+                  <TableHead className="h-9 w-32 px-3.5 py-2 text-right text-muted-foreground">
                     {t("actions")}
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {keysQuery.isPending ? (
-                  <TableRow>
-                    <TableCell className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
-                      {t("scanningCacheKeys")}
-                    </TableCell>
-                  </TableRow>
+                  <KeysTableSkeleton />
                 ) : keyItems.length === 0 ? (
-                  <TableRow>
-                    <TableCell className="px-3 py-8 text-center text-muted-foreground" colSpan={4}>
-                      {keysQuery.data?.hasMore
-                        ? t("noMatchingKeysInBatch")
-                        : t("noMatchingKeysInNamespace")}
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell className="p-0" colSpan={4}>
+                      <Empty className="border-0 py-10">
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <HugeiconsIcon icon={Key01Icon} size={18} strokeWidth={1.8} />
+                          </EmptyMedia>
+                          <EmptyTitle className="text-sm font-medium">{t("cacheKeys")}</EmptyTitle>
+                          <EmptyDescription className="text-xs">
+                            {keysQuery.data?.hasMore
+                              ? t("noMatchingKeysInBatch")
+                              : t("noMatchingKeysInNamespace")}
+                          </EmptyDescription>
+                        </EmptyHeader>
+                        {keysQuery.data?.hasMore || keyword ? (
+                          <EmptyContent className="flex-row justify-center gap-2">
+                            {keyword ? (
+                              <Button
+                                onClick={clearFilter}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                              >
+                                {t("cacheClearFilter")}
+                              </Button>
+                            ) : null}
+                            {keysQuery.data?.hasMore ? (
+                              <Button
+                                onClick={() => {
+                                  if (!keysQuery.data?.hasMore) return;
+                                  setCursorHistory((list) => [...list, cursor]);
+                                  setCursor(keysQuery.data.nextCursor);
+                                }}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                              >
+                                {t("scanNextBatch")}
+                                <HugeiconsIcon
+                                  icon={ArrowRight01Icon}
+                                  size={14}
+                                  strokeWidth={1.8}
+                                />
+                              </Button>
+                            ) : null}
+                          </EmptyContent>
+                        ) : null}
+                      </Empty>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  keyItems.map((item) => (
-                    <TableRow className="hover:bg-muted/30" key={item.key}>
-                      <TableCell className="max-w-md truncate px-3 py-2 font-mono text-xs">
-                        {item.displayKey}
-                      </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <DictBadge variant="secondary">{item.type}</DictBadge>
-                      </TableCell>
-                      <TableCell className="px-3 py-2 font-mono text-muted-foreground">
-                        {formatTtl(item.ttlSeconds)}
-                      </TableCell>
-                      <TableCell aria-label={t("cacheKeyActions")} className="px-3 py-2 text-right">
-                        <DataTableRowActions
-                          actions={[
-                            {
-                              id: "inspect",
-                              label: t("viewValue"),
-                              onSelect: (target) => {
-                                setInspectTarget(target);
-                                setSheetOpen(true);
+                  keyItems.map((item) => {
+                    const ttlTone = resolveTtlTone(item.ttlSeconds);
+                    const isCopied = copiedKey === item.displayKey;
+                    return (
+                      <TableRow className="group hover:bg-muted/30" key={item.key}>
+                        <TableCell className="max-w-md px-3.5 py-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              className="min-w-0 truncate text-left font-mono text-xs text-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+                              onClick={() => openInspector(item)}
+                              title={item.displayKey}
+                              type="button"
+                            >
+                              {item.displayKey}
+                            </button>
+                            <button
+                              aria-label={t("cacheCopyKey")}
+                              className={cn(
+                                "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                isCopied
+                                  ? "text-emerald-600 opacity-100 dark:text-emerald-400"
+                                  : "opacity-0 group-hover:opacity-100",
+                              )}
+                              onClick={() => void handleCopyKey(item.displayKey)}
+                              title={t("cacheCopyKey")}
+                              type="button"
+                            >
+                              <HugeiconsIcon
+                                icon={isCopied ? Tick02Icon : Copy01Icon}
+                                size={13}
+                                strokeWidth={1.8}
+                              />
+                            </button>
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-3.5 py-2.5">
+                          <DictBadge variant={resolveRedisTypeBadgeVariant(item.type)}>
+                            {item.type}
+                          </DictBadge>
+                        </TableCell>
+                        <TableCell
+                          className={cn(
+                            "px-3.5 py-2.5 font-mono whitespace-nowrap tabular-nums",
+                            resolveTtlTextClass(ttlTone),
+                          )}
+                        >
+                          {formatTtl(item.ttlSeconds)}
+                        </TableCell>
+                        <TableCell
+                          aria-label={t("cacheKeyActions")}
+                          className="px-3.5 py-2.5 text-right"
+                        >
+                          <DataTableRowActions
+                            actions={[
+                              {
+                                id: "inspect",
+                                label: t("viewValue"),
+                                onSelect: openInspector,
                               },
-                            },
-                            { type: "separator" },
-                            {
-                              id: "delete",
-                              label: t("delete"),
-                              menuIcon: rowActionIcons.delete,
-                              hidden: !canDeleteCache || Boolean(activeNamespaceSpec?.readOnly),
-                              destructive: true,
-                              onSelect: (target) =>
-                                deleteConfirm.request({ kind: "key", item: target }),
-                            },
-                          ]}
-                          maxInline={1}
-                          row={item}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))
+                              { type: "separator" },
+                              {
+                                id: "delete",
+                                label: t("delete"),
+                                menuIcon: rowActionIcons.delete,
+                                hidden: !canDeleteCache || Boolean(activeNamespaceSpec?.readOnly),
+                                destructive: true,
+                                onSelect: (target) =>
+                                  deleteConfirm.request({ kind: "key", item: target }),
+                              },
+                            ]}
+                            maxInline={1}
+                            row={item}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>
-              {t.rich("scanBatch", {
-                cursor,
-                count: keyItems.length,
-                code: (chunks) => <code className="font-mono">{chunks}</code>,
-              })}
-            </span>
-            <div className="flex items-center gap-2">
+          {/* SCAN cursor footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 tabular-nums">
+              <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+                {t("cacheBatchNumber", { batch: batchNumber })}
+              </span>
+              <span>
+                {t.rich("scanBatch", {
+                  cursor,
+                  count: keyItems.length,
+                  code: (chunks) => (
+                    <code className="rounded-sm bg-muted/70 px-1 py-0.5 font-mono text-[11px] text-foreground">
+                      {chunks}
+                    </code>
+                  ),
+                })}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                disabled={cursor === "0" && cursorHistory.length === 0}
+                onClick={() => {
+                  setCursor("0");
+                  setCursorHistory([]);
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <HugeiconsIcon icon={RotateLeft01Icon} size={13} strokeWidth={1.8} />
+                {t("backToStart")}
+              </Button>
               <Button
                 disabled={cursorHistory.length === 0}
                 onClick={() => {
@@ -372,23 +777,12 @@ function CacheMonitorPage() {
                   setCursorHistory((list) => list.slice(0, -1));
                   setCursor(prev);
                 }}
-                size="xs"
+                size="sm"
                 type="button"
                 variant="outline"
               >
+                <HugeiconsIcon icon={ArrowLeft01Icon} size={13} strokeWidth={1.8} />
                 {t("previousBatch")}
-              </Button>
-              <Button
-                disabled={cursor === "0" && cursorHistory.length === 0}
-                onClick={() => {
-                  setCursor("0");
-                  setCursorHistory([]);
-                }}
-                size="xs"
-                type="button"
-                variant="ghost"
-              >
-                {t("backToStart")}
               </Button>
               <Button
                 disabled={!keysQuery.data?.hasMore}
@@ -397,11 +791,12 @@ function CacheMonitorPage() {
                   setCursorHistory((list) => [...list, cursor]);
                   setCursor(keysQuery.data.nextCursor);
                 }}
-                size="xs"
+                size="sm"
                 type="button"
                 variant="outline"
               >
                 {t("scanNextBatch")}
+                <HugeiconsIcon icon={ArrowRight01Icon} size={13} strokeWidth={1.8} />
               </Button>
             </div>
           </div>
@@ -410,52 +805,169 @@ function CacheMonitorPage() {
 
       {/* Redacted value inspector sheet */}
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl" side="right">
-          <SheetHeader className="border-b border-border/70 pb-4">
+        <SheetContent className="flex h-full w-full flex-col gap-0 p-0 sm:max-w-xl" side="right">
+          <SheetHeader className="border-b border-border/70 px-6 py-4">
             <SheetTitle>{t("cacheKeyDetails")}</SheetTitle>
-            <SheetDescription>
-              <code className="font-mono text-xs">{inspectTarget?.displayKey ?? ""}</code>
-            </SheetDescription>
+            <SheetDescription className="sr-only">{t("cacheKeyDetails")}</SheetDescription>
+            {inspectTarget ? (
+              <div className="mt-1.5 flex items-center gap-2 rounded-lg border bg-muted/40 px-2.5 py-1.5">
+                <code
+                  className="min-w-0 flex-1 truncate font-mono text-xs text-foreground"
+                  title={inspectTarget.displayKey}
+                >
+                  {inspectTarget.displayKey}
+                </code>
+                <Button
+                  aria-label={t("cacheCopyKey")}
+                  className="size-6 shrink-0"
+                  onClick={() => void handleCopyKey(inspectTarget.displayKey)}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    className={cn(
+                      copiedKey === inspectTarget.displayKey &&
+                        "text-emerald-600 dark:text-emerald-400",
+                    )}
+                    icon={copiedKey === inspectTarget.displayKey ? Tick02Icon : Copy01Icon}
+                    size={13}
+                    strokeWidth={1.8}
+                  />
+                </Button>
+              </div>
+            ) : null}
+
+            {inspectTarget ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <RefreshButton
+                  onRefresh={() => valueQuery.refetch()}
+                  refreshing={valueQuery.isFetching}
+                  size="xs"
+                />
+                {canDeleteCache && !activeNamespaceSpec?.readOnly ? (
+                  <Button
+                    onClick={() => deleteConfirm.request({ kind: "key", item: inspectTarget })}
+                    size="xs"
+                    type="button"
+                    variant="destructive"
+                  >
+                    <HugeiconsIcon icon={Delete02Icon} size={12} strokeWidth={1.8} />
+                    {t("delete")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </SheetHeader>
 
-          <div className="space-y-4 p-6 text-xs">
-            {valueQuery.isPending ? (
-              <div className="h-40 animate-pulse rounded-lg bg-muted" />
-            ) : valueQuery.isError ? (
-              <QueryErrorAlert message={t("cacheValueLoadFailed")} />
-            ) : (
-              <>
-                <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/20 p-3">
-                  <div>
-                    <div className="text-[11px] text-muted-foreground">{t("dataType")}</div>
-                    <div className="mt-0.5 font-mono font-medium">{valueQuery.data.type}</div>
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="space-y-4 p-6 text-xs">
+              {valueQuery.isPending ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/20 p-3.5">
+                    {[0, 1, 2].map((idx) => (
+                      <div className="space-y-1.5" key={idx}>
+                        <Skeleton className="h-3 w-16" />
+                        <Skeleton className="h-4 w-20" />
+                      </div>
+                    ))}
                   </div>
-                  <div>
-                    <div className="text-[11px] text-muted-foreground">{t("remainingTtl")}</div>
-                    <div className="mt-0.5 font-mono font-medium">
-                      {formatTtl(valueQuery.data.ttlSeconds)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-muted-foreground">{t("originalSize")}</div>
-                    <div className="mt-0.5 font-mono font-medium">
-                      {formatBytes(valueQuery.data.sizeBytes)}
-                    </div>
-                  </div>
+                  <Skeleton className="h-56 w-full rounded-xl" />
                 </div>
-
-                {valueQuery.data.redacted ? (
-                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
-                    {t("cacheValueRedacted")}
+              ) : valueQuery.isError ? (
+                <QueryErrorAlert
+                  message={t("cacheValueLoadFailed")}
+                  onRetry={() => void valueQuery.refetch()}
+                />
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-3 rounded-xl border bg-muted/20 p-3.5">
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">{t("dataType")}</div>
+                      <div className="mt-1">
+                        <DictBadge variant={resolveRedisTypeBadgeVariant(valueQuery.data.type)}>
+                          {valueQuery.data.type}
+                        </DictBadge>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">{t("remainingTtl")}</div>
+                      <div
+                        className={cn(
+                          "mt-1 font-mono font-medium tabular-nums",
+                          resolveTtlTextClass(resolveTtlTone(valueQuery.data.ttlSeconds)),
+                        )}
+                      >
+                        {formatTtl(valueQuery.data.ttlSeconds)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">{t("originalSize")}</div>
+                      <div className="mt-1 font-mono font-medium tabular-nums">
+                        {formatBytes(valueQuery.data.sizeBytes)}
+                      </div>
+                    </div>
                   </div>
-                ) : null}
 
-                <pre className="max-h-[480px] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
-                  {valueQuery.data.preview}
-                </pre>
-              </>
-            )}
-          </div>
+                  {valueQuery.data.redacted ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-amber-900 dark:text-amber-200">
+                      <HugeiconsIcon
+                        className="mt-0.5 shrink-0"
+                        icon={Shield01Icon}
+                        size={14}
+                        strokeWidth={1.8}
+                      />
+                      <span>{t("cacheValueRedacted")}</span>
+                    </div>
+                  ) : null}
+
+                  {valueQuery.data.truncated ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2.5 text-sky-900 dark:text-sky-200">
+                      <HugeiconsIcon
+                        className="mt-0.5 shrink-0"
+                        icon={InformationCircleIcon}
+                        size={14}
+                        strokeWidth={1.8}
+                      />
+                      <span>{t("cacheValueTruncated")}</span>
+                    </div>
+                  ) : null}
+
+                  <div className="overflow-hidden rounded-xl border bg-muted/25">
+                    <div className="flex items-center justify-between border-b border-border/70 bg-muted/40 px-3.5 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-muted-foreground">
+                          {t("cacheValuePreview")}
+                        </span>
+                        <span className="rounded-sm bg-background px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground uppercase">
+                          {previewFormat}
+                        </span>
+                      </div>
+                      <Button
+                        onClick={() => void handleCopyValue(valueQuery.data.preview)}
+                        size="xs"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <HugeiconsIcon
+                          className={cn(copiedValue && "text-emerald-600 dark:text-emerald-400")}
+                          icon={copiedValue ? Tick02Icon : Copy01Icon}
+                          size={12}
+                          strokeWidth={1.8}
+                        />
+                        {t("cacheCopyValue")}
+                      </Button>
+                    </div>
+                    <ScrollArea className="max-h-[460px]">
+                      <pre className="p-3.5 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap">
+                        {valueQuery.data.preview}
+                      </pre>
+                    </ScrollArea>
+                  </div>
+                </>
+              )}
+            </div>
+          </ScrollArea>
         </SheetContent>
       </Sheet>
 
