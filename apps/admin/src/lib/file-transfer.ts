@@ -232,10 +232,12 @@ export interface DirectUploadTransport {
   }) => Promise<void>;
 }
 
-// The presigned PUT goes straight to storage. XMLHttpRequest exposes bytes
-// sent by the browser, independently of the subsequent API confirmation.
+// A 100% upload event only means the browser sent all bytes. Storage can
+// still reject the PUT before the API can confirm the file.
+export type DirectUploadProgress = number | "accepted";
+
 export function progressUploadTransport(
-  onProgress: (percent: number) => void,
+  onProgress: (progress: DirectUploadProgress) => void,
 ): DirectUploadTransport {
   const { translate: t } = getBrowserPresentation();
   return {
@@ -248,7 +250,7 @@ export function progressUploadTransport(
           reject(new Error(t("transfer.uploadInterrupted")));
         request.onload = () => {
           if (request.status >= 200 && request.status < 300) {
-            onProgress(100);
+            onProgress("accepted");
             resolve();
           } else {
             reject(
@@ -374,6 +376,13 @@ export class UploadConfirmationError extends Error {
   }
 }
 
+const rejectedUploadKeys = new Set([
+  "errors.uploadedFileMissing",
+  "errors.uploadedFileSizeLimit",
+  "errors.uploadedFileSizeMismatch",
+  "errors.uploadedFileTypeMismatch",
+]);
+
 export async function confirmControlledUpload(
   fileId: number,
   api: ApiFetchClient = createIdempotentApiClient(createIdempotencyKeyTracker()),
@@ -392,10 +401,18 @@ export async function confirmControlledUpload(
     );
   }
   if (confirmResult.error || !confirmResult.data) {
-    throw new UploadConfirmationError(
-      fileId,
-      formatApiErrorMessage(confirmResult.error, uploadConfirmationError, presentation),
+    const message = formatApiErrorMessage(
+      confirmResult.error,
+      uploadConfirmationError,
+      presentation,
     );
+    // Only a definitive object rejection requires another PUT. An ambiguous
+    // response may hide an already committed original, so retain its ID.
+    const key = confirmResult.error?.messageKey;
+    if (confirmResult.response.status === 400 && key && rejectedUploadKeys.has(key)) {
+      throw new Error(message);
+    }
+    throw new UploadConfirmationError(fileId, message);
   }
 
   return confirmResult.data;

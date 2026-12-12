@@ -15,6 +15,7 @@ import { AuthzProvider, type AuthzMe } from "@/lib/authz";
 import { captureDownloads } from "../../support/downloads";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
+const agent = createAgent();
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let field: ReturnType<typeof useAttachmentField>;
@@ -98,7 +99,9 @@ async function waitForStatus(row: Element, status: string) {
   });
 }
 
-async function openStandaloneUpload(confirm = confirmed) {
+async function openStandaloneUpload(
+  confirm: (id: number, name: string) => Response | Promise<Response> = confirmed,
+) {
   const presigned: { fileName: string; bizType: string }[] = [];
   const transfers: { file: File; request: XMLHttpRequest }[] = [];
   vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (
@@ -120,7 +123,6 @@ async function openStandaloneUpload(confirm = confirmed) {
     const id = Number(path.match(/^\/api\/files\/(\d+)\/confirm$/)![1]);
     return confirm(id, presigned[id - 1]!.fileName);
   });
-  const agent = createAgent();
   const press = async (ref: string) => {
     await act(async () => {
       const result = await agent.act({ steps: [{ ref, action: "press" }] });
@@ -177,6 +179,63 @@ it("shows standalone upload progress per file and retries a failed PUT without r
   ]);
 });
 
+it("shows confirmation only once storage accepts the PUT, even if all bytes were sent", async () => {
+  const confirmation = Promise.withResolvers<Response>();
+  const { transfers, press, dialog, finish } = await openStandaloneUpload(
+    () => confirmation.promise,
+  );
+  await select(textFile("original.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  const { request } = transfers[0]!;
+  await act(async () => {
+    request.upload.dispatchEvent(
+      new ProgressEvent("progress", { loaded: 4, total: 4, lengthComputable: true }),
+    );
+  });
+  expect(dialog.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("100");
+  expect(dialog.textContent).toContain("正在上传");
+  expect(dialog.textContent).not.toContain("正在确认");
+  await act(async () => finish(request, 200));
+  await waitForStatus(dialog, "正在确认");
+  confirmation.resolve(confirmed(1, "original.txt"));
+  await waitForStatus(dialog, "已上传");
+});
+
+it.each([
+  "errors.uploadedFileMissing",
+  "errors.uploadedFileSizeMismatch",
+  "errors.uploadedFileSizeLimit",
+  "errors.uploadedFileTypeMismatch",
+])("reuploads only the rejected standalone file after %s", async (messageKey) => {
+  const confirmations: number[] = [];
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload((id, name) => {
+    confirmations.push(id);
+    return name === "B.txt" && id <= 2
+      ? Response.json(
+          { code: "VALIDATION_ERROR", messageKey, message: "文件校验失败" },
+          { status: 400 },
+        )
+      : confirmed(id, name);
+  });
+  await select(textFile("A.txt"), textFile("B.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(2));
+  await act(async () => {
+    for (const { request } of transfers) finish(request, 200);
+  });
+  const [a, b] = dialog.querySelectorAll("li");
+  await waitForStatus(a!, "已上传");
+  await waitForStatus(b!, "文件校验失败");
+  await press("重试上传 B.txt");
+  await vi.waitFor(() => expect(transfers).toHaveLength(3));
+  await act(async () => finish(transfers[2]!.request, 200));
+  await waitForStatus(b!, "已上传");
+  expect(presigned.map(({ fileName }) => fileName).sort()).toEqual(["A.txt", "B.txt", "B.txt"]);
+  expect(transfers.map(({ file }) => file.name).sort()).toEqual(["A.txt", "B.txt", "B.txt"]);
+  expect(confirmations.sort((a, b) => a - b)).toEqual([1, 2, 3]);
+});
+
 it("retries standalone confirmation with the same file ID after losing the response", async () => {
   const confirmations: number[] = [];
   const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload((id, name) => {
@@ -196,6 +255,43 @@ it("retries standalone confirmation with the same file ID after losing the respo
   expect(presigned).toHaveLength(1);
 });
 
+it("does not create a replacement original if an uncertain confirmation is retried after deletion", async () => {
+  const confirmations: number[] = [];
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload((id) => {
+    confirmations.push(id);
+    if (confirmations.length === 1) return new Response(null, { status: 503 });
+    return Response.json(
+      { code: "NOT_FOUND", messageKey: "errors.fileExpired", message: "文件已失效" },
+      { status: 404 },
+    );
+  });
+  await select(textFile("retired.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  await act(async () => finish(transfers[0]!.request, 200));
+  await waitForStatus(dialog, "确认失败");
+  await press("重试确认 retired.txt");
+  await waitForStatus(dialog, "文件已失效");
+  expect(confirmations).toEqual([1, 1]);
+  expect(transfers).toHaveLength(1);
+  expect(presigned).toHaveLength(1);
+  expect(dialog.querySelector('[aria-label="重试上传 retired.txt"]')).toBeNull();
+});
+
+it("keeps a confirmed upload successful when refreshing the file list fails", async () => {
+  const { presigned, transfers, press, dialog, finish } = await openStandaloneUpload();
+  await select(textFile("retained.txt"));
+  await press("开始上传");
+  await vi.waitFor(() => expect(transfers).toHaveLength(1));
+  vi.spyOn(QueryClient.prototype, "invalidateQueries").mockRejectedValueOnce(new Error("offline"));
+  await act(async () => finish(transfers[0]!.request, 200));
+  await waitForStatus(dialog, "已上传");
+  expect(dialog.querySelector('[role="alert"]')).toBeNull();
+  expect(dialog.textContent).not.toContain("重试");
+  expect(presigned).toHaveLength(1);
+  expect(transfers).toHaveLength(1);
+});
+
 it("can discard a queued file without starting a transfer", async () => {
   const requests = vi.fn();
   vi.stubGlobal("fetch", requests);
@@ -203,10 +299,12 @@ it("can discard a queued file without starting a transfer", async () => {
   await select(textFile("报价.修订版.TXT"));
   expect(host.textContent).toContain("待上传");
   expect(host.textContent).toContain("报价.修订版.TXT");
-  const agent = createAgent();
   const remove = agent
     .snapshot()
-    .find((item) => item.label?.includes("移除") && item.label.includes("报价.修订版.TXT"));
+    .find(
+      (item) =>
+        !item.offPage && item.label?.includes("移除") && item.label.includes("报价.修订版.TXT"),
+    );
   expect(remove).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: remove!.ref, action: "press" }] });

@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import {
   buildDataScopeFilter,
   type Database,
+  type DbSelectable,
   FILE_DATA_SCOPE_COLS,
   schema,
   withDataScope,
@@ -146,6 +147,73 @@ export interface ControlledDownloadOptions {
   readonly notFoundMessageKey?: ErrorMessageKey;
   /** Set `true` when an outer domain caller records its own richer Audit Log diff. */
   readonly skipAudit?: boolean;
+}
+
+async function readDownloadFile(
+  db: DbSelectable,
+  fileId: number,
+  actor: AuthzSnapshot,
+  downloadOptions: ControlledDownloadOptions,
+) {
+  const { sysFiles } = schema;
+  const target = downloadOptions.attachment;
+  const visible = visibleAttachmentReferences(db, actor);
+  // Read the lifecycle and both reference checks in one snapshot. An unreadable
+  // attachment must never be treated as an unlinked historical file.
+  const [result] = await db
+    .select({
+      file: sysFiles,
+      inScope: buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor) ?? sql<boolean>`true`,
+      linked: hasAttachmentReference(db),
+      readable: exists(
+        db
+          .select({ id: visible.fileId })
+          .from(visible)
+          .where(
+            and(
+              eq(visible.fileId, sysFiles.id),
+              target && eq(visible.entityType, target.entityType),
+              target && eq(visible.field, target.field),
+              target && eq(visible.recordNo, target.recordNo),
+            ),
+          ),
+      ),
+    })
+    .from(sysFiles)
+    .where(eq(sysFiles.id, fileId));
+  const row = result?.file;
+  if (
+    !row ||
+    (downloadOptions.expectedBizType !== undefined &&
+      row.bizType !== downloadOptions.expectedBizType) ||
+    (target &&
+      (!result.readable || !MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === row.bizType)))
+  ) {
+    throw DomainError.notFound(downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound");
+  }
+
+  if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.linked) {
+    if (!result.readable) throw DomainError.forbidden("errors.fileOutsideDataScope");
+  } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
+    if (row.createdBy !== actor.userId) {
+      throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
+    }
+  } else if (isOwnerOnlyBizType(row.bizType)) {
+    if (row.createdBy !== actor.userId) {
+      throw DomainError.forbidden("errors.downloadOwnerOnly");
+    }
+  } else if (!result.inScope) {
+    throw DomainError.forbidden("errors.fileOutsideDataScope");
+  }
+
+  if (row.status === FILE_STATUSES.PENDING) {
+    throw DomainError.conflict("errors.fileUploadUnconfirmed");
+  }
+
+  if (row.status === FILE_STATUSES.CLEANED || hasFileExpired(row)) {
+    throw DomainError.notFound("errors.fileExpired");
+  }
+  return row;
 }
 
 export interface PurgeExpiredFilesInput {
@@ -371,83 +439,29 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       actor: AuthzSnapshot,
       downloadOptions: ControlledDownloadOptions = {},
     ): Promise<FileDownloadUrlResponseDto> {
-      const { sysFiles } = schema;
       const target = downloadOptions.attachment;
-      const visible = visibleAttachmentReferences(db, actor);
-      // Read the lifecycle and both reference checks in one snapshot. An unreadable
-      // attachment must never be treated as an unlinked historical file.
-      const [result] = await db
-        .select({
-          file: sysFiles,
-          linked: hasAttachmentReference(db),
-          readable: exists(
-            db
-              .select({ id: visible.fileId })
-              .from(visible)
-              .where(
-                and(
-                  eq(visible.fileId, sysFiles.id),
-                  target && eq(visible.entityType, target.entityType),
-                  target && eq(visible.field, target.field),
-                  target && eq(visible.recordNo, target.recordNo),
-                ),
-              ),
-          ),
-        })
-        .from(sysFiles)
-        .where(eq(sysFiles.id, fileId));
-      const row = result?.file;
-      if (
-        !row ||
-        (downloadOptions.expectedBizType !== undefined &&
-          row.bizType !== downloadOptions.expectedBizType) ||
-        (target &&
-          (!result.readable || !MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === row.bizType)))
-      ) {
-        throw DomainError.notFound(
-          downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound",
-        );
-      }
-
-      if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.linked) {
-        if (!result.readable) throw DomainError.forbidden("errors.fileOutsideDataScope");
-      } else if (row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && row.expiresAt !== null) {
-        if (row.createdBy !== actor.userId) {
-          throw DomainError.forbidden("errors.temporaryDownloadOwnerOnly");
-        }
-      } else if (isOwnerOnlyBizType(row.bizType)) {
-        if (row.createdBy !== actor.userId) {
-          throw DomainError.forbidden("errors.downloadOwnerOnly");
-        }
-      } else {
-        const scopeFilter = buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor);
-        if (scopeFilter) {
-          const [scopedMatch] = await db
-            .select({ id: schema.sysFiles.id })
-            .from(schema.sysFiles)
-            .where(withDataScope(FILE_DATA_SCOPE_COLS, actor, eq(schema.sysFiles.id, fileId)))
-            .limit(1);
-
-          if (!scopedMatch) {
-            throw DomainError.forbidden("errors.fileOutsideDataScope");
-          }
-        }
-      }
-
-      if (row.status === FILE_STATUSES.PENDING) {
-        throw DomainError.conflict("errors.fileUploadUnconfirmed");
-      }
-
-      if (row.status === FILE_STATUSES.CLEANED || hasFileExpired(row)) {
-        throw DomainError.notFound("errors.fileExpired");
-      }
-
-      const downloadUrl = await storage.createPresignedDownloadUrl({
-        key: row.objectKey,
-        fileName: row.originalName,
-        contentType: row.mimeType,
-        expiresInSeconds: presignedUrlTtlSeconds,
-      });
+      const sign = (row: schema.FileRow) =>
+        storage.createPresignedDownloadUrl({
+          key: row.objectKey,
+          fileName: row.originalName,
+          contentType: row.mimeType,
+          expiresInSeconds: presignedUrlTtlSeconds,
+        });
+      const candidate = await readDownloadFile(db, fileId, actor, downloadOptions);
+      const { row, downloadUrl } =
+        candidate.bizType === FILE_BIZ_TYPES.STANDALONE
+          ? await db.transaction(async (tx) => {
+              // Deletion takes FOR UPDATE. Recheck scope and references in a fresh
+              // snapshot after waiting, then hold the shared lock through signing.
+              await tx
+                .select({ id: schema.sysFiles.id })
+                .from(schema.sysFiles)
+                .where(eq(schema.sysFiles.id, fileId))
+                .for("key share");
+              const row = await readDownloadFile(tx, fileId, actor, downloadOptions);
+              return { row, downloadUrl: await sign(row) };
+            })
+          : { row: candidate, downloadUrl: await sign(candidate) };
 
       if (!downloadOptions.skipAudit) {
         recordAuditDiff({

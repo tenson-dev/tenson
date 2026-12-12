@@ -115,7 +115,12 @@ async function uploadPair(owner: Page, pdf: FileInput, csv: FileInput) {
   await expect(launch).toBeFocused();
 }
 
-async function pick(field: Locator, file: FileInput, action = "确认选择") {
+async function pick(
+  field: Locator,
+  file: FileInput,
+  mode: "radio" | "checkbox",
+  action = "确认选择",
+) {
   const open = field.getByRole("button", { name: "从文件管理选择" });
   const picker = field.page().getByRole("dialog", { name: "从文件管理选择" });
   await open.click();
@@ -125,6 +130,14 @@ async function pick(field: Locator, file: FileInput, action = "确认选择") {
   });
   await picker.getByRole("textbox", { name: "搜索文件名" }).fill(file.name);
   expect((await filtered).status()).toBe(200);
+  if (mode === "checkbox") {
+    const checkbox = picker.getByRole("checkbox", { name: file.name });
+    await checkbox.press("Space");
+    await expect(checkbox).toBeChecked();
+    await expect(checkbox).toBeFocused();
+    await checkbox.press("Space");
+    await expect(checkbox).not.toBeChecked();
+  }
   await picker.getByText(file.name, { exact: true }).click();
   await picker.getByRole("button", { name: action, exact: true }).click();
   await expect(picker).toHaveCount(0);
@@ -228,8 +241,14 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
     const heading = (recordNo: string) =>
       editor.getByRole("heading", { name: recordNo, exact: true });
     const create = async (recordNo: string) => {
-      await editor.getByRole("button", { name: "新建记录" }).click();
-      await form.getByRole("textbox", { name: /业务单号/ }).fill(recordNo);
+      const number = form.getByRole("textbox", { name: /业务单号/ });
+      // SSR 可能先显示入口，再绑定点击事件。仅重试打开对话框，不重复填写或提交。
+      await expect(async () => {
+        if (!(await form.isVisible()))
+          await editor.getByRole("button", { name: "新建记录" }).click();
+        await expect(number).toBeEditable({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
+      await number.fill(recordNo);
     };
     const save = async (recordNo: string) => {
       await form.getByRole("button", { name: "保存", exact: true }).click();
@@ -245,14 +264,10 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
 
     const stock =
       await test.step("乙混排独立文件和本地附件，保存并刷新后核对归属、顺序和关联人", async () => {
-        const connected = editor.waitForResponse(
-          (r) => r.url().endsWith("/api/events/stream") && r.ok(),
-        );
         await editor.goto("/examples/attachments");
-        await connected;
         await create(first);
-        await pick(body, pdf);
-        await pick(supplements, csv);
+        await pick(body, pdf, "radio");
+        await pick(supplements, csv, "checkbox");
         await supplements.getByText("拖放文件至此处").drop({ files: local });
         await supplements.getByRole("button", { name: `上移 ${local.name}` }).click();
         await expect(supplements.getByRole("listitem")).toContainText([local.name, csv.name]);
@@ -297,13 +312,13 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
 
     await test.step("乙先取消选择，再将同一原件用于第二条记录，列表仍只有一份原件", async () => {
       await create(second);
-      await pick(body, pdf, "取消");
+      await pick(body, pdf, "radio", "取消");
       await expect(body).not.toContainText(pdf.name);
       expect(await details(manual)).toMatchObject({
         referenceCount: 1,
         references: [{ recordNo: first }],
       });
-      await pick(body, pdf);
+      await pick(body, pdf, "radio");
       await save(second);
       expect((await read(second)).body).toMatchObject([{ id: manual }]);
       expect(await details(manual)).toMatchObject({

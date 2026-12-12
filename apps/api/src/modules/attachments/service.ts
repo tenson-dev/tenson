@@ -62,14 +62,14 @@ export async function syncAttachments(
   ];
   if (!ids.length) return before;
 
-  // New, retained and removed files share one lock order. Cleanup holds the same
-  // lock through deletion, so a skipped file invalidates the entire submission.
+  // Save in ID order, excluding other saves, deletion and cleanup. NO KEY UPDATE
+  // also lets standalone downloads hold KEY SHARE without rejecting a valid save.
   const locked = await tx
     .select({ id: sysFiles.id })
     .from(sysFiles)
     .where(inArray(sysFiles.id, ids))
     .orderBy(sysFiles.id)
-    .for("update", { skipLocked: true });
+    .for("no key update", { skipLocked: true });
   if (locked.length !== ids.length) throw DomainError.badRequest("errors.attachmentUnavailable");
 
   // Read references in a fresh statement after locking every file. A standalone

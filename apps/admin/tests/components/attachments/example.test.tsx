@@ -25,6 +25,7 @@ const fetchRequest = vi.hoisted(() => {
   return fetch;
 });
 
+const agent = createAgent();
 let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 
@@ -177,8 +178,9 @@ it("requests the selected file only when the reader clicks download", async () =
   const links = captureDownloads();
   const requestDownload = await renderList([PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   expect(requestDownload).not.toHaveBeenCalled();
-  const agent = createAgent();
-  const button = agent.snapshot().find((item) => item.label?.includes("発注書.PDF"));
+  const button = agent
+    .snapshot()
+    .find((item) => !item.offPage && item.label?.includes("発注書.PDF"));
   expect(button).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: button!.ref, action: "press" }] });
@@ -626,7 +628,6 @@ it("selects a standalone main document without upload Permission and discards un
   expect(form.querySelector('input[type="file"]')).toBeNull();
   expect(form.textContent).not.toContain("您没有上传文件的权限。");
   const trigger = fileTrigger("正文");
-  const agent = createAgent();
   async function open() {
     await act(async () => trigger.click());
     await waitForView(() => expect(pickerDialog()?.textContent).toContain("手册.pdf"));
@@ -758,6 +759,7 @@ it.each([
         first.focus();
         first.click();
       });
+      expect(first.getAttribute("aria-checked")).toBe("true");
       expect(document.activeElement === candidateCheckbox("User 1")).toBe(true);
       expect(dialog.textContent).toContain(remaining);
       await act(async () => {
