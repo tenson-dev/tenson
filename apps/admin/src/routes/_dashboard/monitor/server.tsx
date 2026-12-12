@@ -6,7 +6,6 @@ import {
   HardDriveIcon,
   Layers01Icon,
   RamMemoryIcon,
-  RefreshIcon,
   Search01Icon,
   ServerStack01Icon,
   Tick02Icon,
@@ -63,6 +62,7 @@ import {
   type UsageSeverity,
 } from "../../../components/monitor/server-monitor-helpers";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { RefreshButton } from "../../../components/refresh-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission } from "../../../lib/authz";
@@ -587,21 +587,10 @@ function ServerMonitorPage() {
             </SelectContent>
           </Select>
 
-          <Button
-            disabled={serverQuery.isFetching}
-            onClick={() => void serverQuery.refetch()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <HugeiconsIcon
-              className={cn(serverQuery.isFetching && "animate-spin")}
-              icon={RefreshIcon}
-              size={14}
-              strokeWidth={1.8}
-            />
-            {t("refreshNow")}
-          </Button>
+          <RefreshButton
+            onRefresh={() => serverQuery.refetch()}
+            refreshing={serverQuery.isFetching}
+          />
         </div>
       </div>
 

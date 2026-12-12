@@ -2,6 +2,7 @@ export default {
   filterAll: "すべて",
   chooseOption: "選択してください",
   networkError: "サービスに接続できません。接続を確認して再試行してください。",
+  refresh: "更新",
   retry: "再試行",
   pageError: "ページエラー",
   pageErrorTitle: "ページを表示できません",
