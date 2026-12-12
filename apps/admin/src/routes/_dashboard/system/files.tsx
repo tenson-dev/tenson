@@ -3,6 +3,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import {
   ALLOWED_UPLOAD_EXTENSIONS,
   FILE_ASSOCIATION_STATUS_VALUES,
+  MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
 } from "@workspace/shared";
 import {
@@ -41,9 +42,10 @@ type FileRow = ApiComponents["schemas"]["FileListItem"] & { downloadPending: boo
 const filesTableSearch = defineTableSearch({
   defaultPageSize: 10,
   sortBy: ["createdAt"],
-  columnFilters: ["fileType", "associationStatus"],
+  columnFilters: ["bizType", "fileType", "associationStatus"],
   filters: {
     keyword: stringFilter,
+    bizType: enumFilter(MANAGED_FILE_BIZ_TYPE_VALUES),
     fileType: enumFilter(ALLOWED_UPLOAD_EXTENSIONS),
     associationStatus: enumFilter(FILE_ASSOCIATION_STATUS_VALUES),
     startAt: isoDateFilter,
@@ -129,7 +131,7 @@ function FilesPage() {
       accessorKey: "originalName",
       header: t("name"),
       enableSorting: false,
-      size: 252,
+      size: 176,
       cell: ({ row: { original: file } }) => (
         <div className="flex items-center gap-3">
           <FileTypeIcon fileName={file.originalName} size={32} />
@@ -143,10 +145,18 @@ function FilesPage() {
       ),
     },
     {
+      accessorKey: "bizType",
+      header: t("source"),
+      enableSorting: false,
+      size: 136,
+      meta: { cellClassName: "whitespace-normal text-balance" },
+      cell: ({ row }) => t(`sources.${row.original.bizType}`),
+    },
+    {
       accessorKey: "reference",
       header: t("reference"),
       enableSorting: false,
-      size: 168,
+      size: 108,
       cell: ({ row }) => {
         const { reference } = row.original;
         if (!reference) return "—";
@@ -166,14 +176,14 @@ function FilesPage() {
       accessorKey: "associationStatus",
       header: t("status"),
       enableSorting: false,
-      size: 160,
+      size: 140,
       cell: ({ row }) => <FileAssociationBadge status={row.original.associationStatus} />,
     },
     {
       accessorKey: "uploaderName",
       header: t("uploader"),
       enableSorting: false,
-      size: 108,
+      size: 96,
       cell: ({ row }) => (
         <div className="truncate" title={row.original.uploaderName}>
           {row.original.uploaderName}
@@ -185,7 +195,7 @@ function FilesPage() {
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("uploadedAt")} />,
       meta: { label: t("uploadedAt") },
       sortDescFirst: true,
-      size: 172,
+      size: 144,
       cell: ({ row }) => (
         <span className="whitespace-nowrap text-muted-foreground">
           {formatDateTime(row.original.createdAt, t("uploadDatePattern"))}
@@ -207,6 +217,16 @@ function FilesPage() {
         errorMessage={t("loadFailed")}
         filters={
           <>
+            <DataTableFacetedFilter
+              columnId="bizType"
+              options={MANAGED_FILE_BIZ_TYPE_VALUES.map((value) => ({
+                value,
+                label: t(`sources.${value}`),
+              }))}
+              selectionMode="single"
+              showCounts={false}
+              title={t("source")}
+            />
             <DataTableFacetedFilter
               columnId="fileType"
               options={fileTypes}

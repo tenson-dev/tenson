@@ -2,6 +2,11 @@ export default {
   search: "Search by file name or record number",
   searchPlaceholder: "File name or record number…",
   fileType: "File type",
+  source: "File source",
+  sources: {
+    standalone: "Standalone upload",
+    general_attachment: "Business attachment",
+  },
   associationStatus: "Link status",
   description:
     "Find standalone files and attachments and check their linked records and cleanup status.",
@@ -30,8 +35,9 @@ export default {
   openRecord: "Open original record {entityName} · {recordNo}",
   downloadFile: "Download file",
   standaloneHint: "This standalone file is kept even without a linked record.",
+  inUseHint: "This file is in use. Unlink it from all records before deleting it.",
   unlinkedHint:
-    "This file is not linked to any record. It will be removed when its temporary storage period ends.",
+    "This temporary file expires on {expiresAt}. It will be removed if it is still unlinked then.",
   cleanupHint: "This file has no linked records and is pending cleanup.",
   detailsFailed: "Could not load file details",
 };

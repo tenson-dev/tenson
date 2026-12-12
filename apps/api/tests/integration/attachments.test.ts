@@ -593,6 +593,102 @@ describe("Attachment example with private files", () => {
     }
   });
 
+  it("keeps standalone files linked when their references are hidden and counts only readable references", async () => {
+    const owner = await participant("reference_owner", [
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+      PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+    ]);
+    const fileId = await upload(owner.session, "shared", "owner-guide.txt", {
+      bizType: "standalone",
+    });
+    // 预置跨 User 引用。文件的 Data Scope 和记录的 Data Scope 由各自的创建者决定。
+    async function link(session: TestSession, linkedBy: string, recordNo: string) {
+      const saved = await session.json(records, "POST", { recordNo, supplements: [] });
+      expect(saved.status).toBe(201);
+      const { id } = (await saved.json()) as { id: number };
+      await harness.db.insert(schema.sysAttachments).values({
+        fileId,
+        entityType: "attachment_example",
+        entityId: String(id),
+        field: "supplements",
+        sortOrder: 0,
+        linkedBy,
+      });
+    }
+    const detail = `/api/files/${fileId}`;
+    const search = async (session: TestSession, keyword: string, status = "linked") => {
+      const result = await session.request(
+        `/api/files?bizType=standalone&associationStatus=${status}&keyword=${keyword}&pageSize=1`,
+      );
+      expect(result.status).toBe(200);
+      return result.json();
+    };
+    await link(admin, harness.seeded!.superAdminUserId, "REF-HIDDEN");
+    const original = { id: fileId, associationStatus: "linked", canDownload: true };
+    expect(await search(owner.session, "owner-guide")).toMatchObject({
+      total: 1,
+      items: [{ ...original, reference: null }],
+    });
+    expect(await search(owner.session, "owner-guide", "unlinked")).toMatchObject({
+      total: 0,
+      items: [],
+    });
+    expect(await (await owner.session.request(detail)).json()).toMatchObject({
+      ...original,
+      references: [],
+      referenceCount: 0,
+    });
+    await link(owner.session, owner.id, "REF-READABLE");
+    expect(await search(owner.session, "REF-HIDDEN")).toMatchObject({ total: 0, items: [] });
+    expect(await search(owner.session, "REF-")).toMatchObject({
+      total: 1,
+      items: [{ ...original, reference: { recordNo: "REF-READABLE" } }],
+    });
+    expect(await (await owner.session.request(detail)).json()).toMatchObject({
+      referenceCount: 1,
+      references: [{ recordNo: "REF-READABLE" }],
+    });
+    expect(await search(admin, "REF-")).toMatchObject({ total: 1, items: [{ id: fileId }] });
+    expect(await (await admin.request(detail)).json()).toMatchObject({ referenceCount: 2 });
+  });
+
+  it("filters by file source before counting and paging matching files with the same name", async () => {
+    const name = "source-match.txt";
+    const first = await upload(admin, "first", name, { bizType: "standalone" });
+    const temporary = await upload(admin, "draft", name);
+    const second = await upload(admin, "second", name, { bizType: "standalone" });
+    const search = async (bizType: string, page = 1) => {
+      const params = new URLSearchParams({
+        bizType,
+        keyword: "source-match",
+        fileType: ".txt",
+        associationStatus: "unlinked",
+        page: String(page),
+        pageSize: "1",
+        sortOrder: "asc",
+      });
+      const result = await admin.request(`/api/files?${params.toString()}`);
+      expect(result.status).toBe(200);
+      return result.json();
+    };
+    expect(await search("standalone")).toMatchObject({
+      total: 2,
+      items: [{ id: first, bizType: "standalone" }],
+    });
+    expect(await search("standalone", 2)).toMatchObject({
+      total: 2,
+      items: [{ id: second, bizType: "standalone" }],
+    });
+    expect(await search("general_attachment")).toMatchObject({
+      total: 1,
+      items: [{ id: temporary, bizType: "general_attachment" }],
+    });
+    expect((await admin.request("/api/files?bizType=user_avatar")).status).toBe(400);
+  });
+
   it("filters and sorts the file list across local midnights using an exclusive end, a literal keyword, format and status", async () => {
     const before = await upload(admin, "previous", "previous.txt");
     const first = await upload(admin, "first", "first.v2.TXT");
@@ -621,6 +717,7 @@ describe("Attachment example with private files", () => {
     }
     const search = async (timezone: string, startAt: string, endBefore: string) => {
       const params = new URLSearchParams({
+        bizType: "general_attachment",
         fileType: ".txt",
         keyword: "range_08",
         associationStatus: "linked",

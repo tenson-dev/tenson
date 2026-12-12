@@ -169,6 +169,7 @@ it("lists ten files per page, newest first, with only the visible record and loc
       {
         ...example,
         id: 8,
+        bizType: "standalone",
         originalName: "补充.pdf",
         associationStatus: "unlinked",
         reference: null,
@@ -200,16 +201,18 @@ it("lists ten files per page, newest first, with only the visible record and loc
   const rows = Array.from(host.querySelectorAll("tbody tr")).map((row) =>
     Array.from(row.querySelectorAll("td"), (cell) => cell.textContent),
   );
-  expect(rows[0]?.slice(0, 5)).toEqual([
+  expect(host.querySelector("thead")?.textContent).toContain("文件来源");
+  expect(rows[0]?.slice(0, 6)).toEqual([
     "设备报价单.xlsx1.50 KB",
+    "业务附件",
     "示例单据HT-2026-0186",
     "已关联",
     "林悦",
     expect.stringContaining("08:33"),
   ]);
   expect(host.querySelector("tbody")?.textContent).not.toContain("下载");
-  expect(rows[1]?.slice(1, 3)).toEqual(["—", "未关联"]);
-  expect(rows[2]?.slice(1, 3)).toEqual(["—", "待清理"]);
+  expect(rows[1]?.slice(1, 4)).toEqual(["独立上传", "—", "未关联"]);
+  expect(rows[2]?.slice(1, 4)).toEqual(["业务附件", "—", "待清理"]);
 });
 
 it("requests the original only when Download is pressed on an authorized linked row", async () => {
@@ -271,7 +274,7 @@ it("requests the original only when Download is pressed on an authorized linked 
   expect(links[0]?.relList.contains("noreferrer")).toBe(true);
 });
 
-it("preserves the selected file type, status and day boundaries when searching by record number", async () => {
+it("restores a page with a file source, type, status and local dates and preserves them when searching by record number", async () => {
   const requested: URLSearchParams[] = [];
   fetchRequest.mockImplementation(async (request) => {
     const { searchParams } = new URL((request as Request).url);
@@ -287,12 +290,17 @@ it("preserves the selected file type, status and day boundaries when searching b
     locale: "ja-JP",
     timezone: "America/New_York",
     search:
-      "?page=2&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
+      "?page=2&bizType=general_attachment&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
   });
   await waitForView(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   expect(host.textContent).toContain("ファイル管理");
+  expect(Object.fromEntries(requested[0]!)).toMatchObject({
+    page: "2",
+    bizType: "general_attachment",
+  });
+  expect(host.textContent).toContain("ファイルの登録元業務添付ファイル");
   expect(host.textContent).toContain("XLSX");
   expect(host.textContent).toContain("関連付け済み");
   const input = agent
@@ -313,6 +321,7 @@ it("preserves the selected file type, status and day boundaries when searching b
       sortBy: "createdAt",
       sortOrder: "desc",
       keyword: "HT-2026",
+      bizType: "general_attachment",
       fileType: ".xlsx",
       associationStatus: "linked",
       startAt: "2026-03-08T05:00:00.000Z",
@@ -321,19 +330,36 @@ it("preserves the selected file type, status and day boundaries when searching b
   );
 });
 
-it("filters Today from local midnight to the next midnight across the spring Time Zone change", async () => {
+it("keeps the selected file source when filtering Today across the spring Time Zone change", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-03-09T02:00:00Z"));
   const requested: URLSearchParams[] = [];
   fetchRequest.mockImplementation(async (request) => {
     requested.push(new URL((request as Request).url).searchParams);
-    return list();
+    return list([{ ...example, bizType: "standalone" }]);
   });
-  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ], {
-    timezone: "America/New_York",
-  });
+  const { router } = await renderFiles(
+    [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
+    {
+      timezone: "America/New_York",
+    },
+  );
   await waitForView(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+  );
+  const source = agent.snapshot().find((item) => !item.offPage && item.label === "文件来源");
+  expect(source).toBeDefined();
+  await act(async () => {
+    const result = await agent.act({ steps: [{ ref: source!.ref, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  const standalone = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ).find((item) => item.textContent === "独立上传");
+  expect(standalone).toBeDefined();
+  await act(async () => standalone!.click());
+  await waitForView(() =>
+    expect(router.state.location.search).toMatchObject({ bizType: "standalone" }),
   );
   expect(host.querySelector('input[aria-label="开始日期"]')).not.toBeNull();
   expect(host.querySelector('input[aria-label="结束日期"]')).not.toBeNull();
@@ -347,6 +373,7 @@ it("filters Today from local midnight to the next midnight across the spring Tim
   await act(async () => today!.click());
   await waitForView(() =>
     expect(Object.fromEntries(requested.at(-1)!)).toMatchObject({
+      bizType: "standalone",
       startAt: "2026-03-08T05:00:00.000Z",
       endBefore: "2026-03-09T04:00:00.000Z",
     }),
@@ -560,6 +587,24 @@ it("refreshes the selected file search after standalone upload and keeps the ori
   expect(dialog()?.textContent).not.toContain("暂存");
 });
 
+it("shows a linked standalone file without a record count or link when no reference is readable", async () => {
+  const file = { ...example, bizType: "standalone", reference: null, canDownload: true } as const;
+  fetchRequest.mockImplementation(async (input) =>
+    new URL((input as Request).url).pathname === "/api/files"
+      ? list([file])
+      : Response.json({ ...details, ...file, references: [], referenceCount: 0 }),
+  );
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
+  await press("详情");
+  await waitForView(() => expect(dialog()?.textContent).toContain("已关联"));
+  expect(dialog()?.textContent).toContain("文件来源独立上传");
+  expect(dialog()?.textContent).toContain("文件仍在使用，解除所有关联后才能删除");
+  expect(dialog()?.textContent).toContain("下载文件");
+  expect(dialog()?.textContent).not.toMatch(/关联记录\d|原业务记录|未关联|关联字段/);
+  expect(dialog()?.querySelector("a")).toBeNull();
+});
+
 it("reauthorizes both the visible list and open Sheet when only Data Scope changes", async () => {
   const permissions = [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ];
   const role = { roleId: 1, roleCode: "reader", customDeptIds: [] };
@@ -731,15 +776,49 @@ it("requests a download only from the authorized Sheet action and restores row f
 });
 
 it.each([
+  ["zh-CN", "America/New_York", "详情", "业务附件", "2026-12-12 19:33"],
+  ["en-US", "America/Los_Angeles", "Details", "Business attachment", "Dec 12, 2026, 4:33 PM"],
+  ["ja-JP", "Asia/Tokyo", "詳細", "業務添付ファイル", "2026年12月13日 09:33"],
+] as const)(
+  "displays the temporary attachment deadline in %s and the selected Time Zone",
+  async (locale, timezone, label, source, deadline) => {
+    const file = {
+      ...example,
+      associationStatus: "unlinked",
+      expiresAt: "2026-12-13T00:33:00.000Z",
+      reference: null,
+    } as const;
+    fetchRequest.mockImplementation(async (input) =>
+      new URL((input as Request).url).pathname === "/api/files"
+        ? list([file])
+        : Response.json({ ...details, ...file, references: [], referenceCount: 0 }),
+    );
+    await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST], { locale, timezone });
+    await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain(source));
+    await press(label);
+    await waitForView(() => expect(dialog()?.textContent).toContain(example.originalName));
+    expect(dialog()?.textContent).toContain(source);
+    expect(dialog()?.textContent).toContain(deadline);
+  },
+);
+
+it.each([
   ["unlinked", "尚未关联"],
   ["pending_cleanup", "等待清理"],
 ] as const)(
   "explains %s files without a record link or download",
   async (associationStatus, reason) => {
+    const expiresAt = "2026-12-13T00:33:00.000Z";
     fetchRequest.mockImplementation(async (input) =>
       new URL((input as Request).url).pathname === "/api/files"
-        ? list([{ ...example, associationStatus, reference: null }])
-        : Response.json({ ...details, associationStatus, references: [], referenceCount: 0 }),
+        ? list([{ ...example, associationStatus, expiresAt, reference: null }])
+        : Response.json({
+            ...details,
+            associationStatus,
+            expiresAt,
+            references: [],
+            referenceCount: 0,
+          }),
     );
     await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
     await waitForView(() =>
