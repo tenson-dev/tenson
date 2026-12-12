@@ -1,18 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
-import type { ApiComponents } from "@workspace/api-client";
-import { REALTIME_EVENT_TYPES } from "@workspace/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../lib/api";
 import { useApiAction } from "../lib/api-action";
+import { noticeInboxDetailOptions, type NoticePublication } from "../lib/notice-inbox";
 import { INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { NoticePreviewDialog } from "./notice-preview-dialog";
-
-type NoticePublication = Pick<
-  ApiComponents["schemas"]["NoticeInboxItem"],
-  "id" | "publicationNumber"
->;
 
 export function useMarkNoticeRead() {
   const t = useTranslations("notice");
@@ -43,9 +36,8 @@ export function useMarkNoticeRead() {
 }
 
 export interface NoticeInboxDetailDialogProps {
-  noticeId: number | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  publication: NoticePublication;
+  onClose: () => void;
   /** Optional external mark-read handler when a parent shares pending state across inline row buttons. */
   onMarkRead?: (notice: NoticePublication) => Promise<void>;
   markingRead?: boolean;
@@ -56,37 +48,20 @@ export interface NoticeInboxDetailDialogProps {
  * and mark-read mutation for both the top-bar bell sheet and the workbench inbox card.
  */
 export function NoticeInboxDetailDialog({
-  noticeId,
-  open,
-  onOpenChange,
+  publication,
+  onClose,
   onMarkRead,
   markingRead,
 }: NoticeInboxDetailDialogProps) {
   const internalMarkRead = useMarkNoticeRead();
 
-  const detailQuery = $api.useQuery(
-    "get",
-    "/api/notices/inbox/{id}",
-    {
-      params: { path: { id: noticeId ?? 0 } },
-    },
-    {
-      enabled: open && noticeId !== null,
-    },
-  );
+  const detailQuery = useQuery(noticeInboxDetailOptions(publication));
 
   useEffect(() => {
-    if (!open) return;
-    const handleRevoke = (event: Event) => {
-      if (event instanceof CustomEvent && event.detail === noticeId) onOpenChange(false);
-    };
-    window.addEventListener(REALTIME_EVENT_TYPES.NOTICE_REVOKED, handleRevoke);
-    return () => window.removeEventListener(REALTIME_EVENT_TYPES.NOTICE_REVOKED, handleRevoke);
-  }, [noticeId, open, onOpenChange]);
+    if (detailQuery.data === null) onClose();
+  }, [detailQuery.data, onClose]);
 
-  if (noticeId === null) {
-    return null;
-  }
+  if (detailQuery.data === null) return null;
 
   const handleMarkRead = () => {
     if (detailQuery.data) {
@@ -101,9 +76,11 @@ export function NoticeInboxDetailDialog({
       markingRead={markingRead ?? internalMarkRead.pending}
       notice={detailQuery.data ?? null}
       onMarkRead={handleMarkRead}
-      onOpenChange={onOpenChange}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
       onRetry={() => void detailQuery.refetch()}
-      open={open}
+      open
     />
   );
 }

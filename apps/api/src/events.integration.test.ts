@@ -5,6 +5,7 @@ import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@workspace/shared"
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createRedisClient } from "./lib/redis";
+import { noticeItemSchema, type NoticeItemDto } from "./modules/notices/schema";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "./test-utils/harness";
 import { openTestSseStream } from "./test-utils/sse";
 
@@ -33,6 +34,64 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
 
     const viteConfig = readFileSync(path.join(repoRoot, "apps/admin/vite.config.ts"), "utf8");
     expect(viteConfig).toContain('"/api"');
+  });
+
+  it("broadcasts only committed Notice publications and withdrawals once to a reader", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    await harness.createUser({
+      username: "event_reader",
+      name: "Reader",
+      email: "event_reader@example.test",
+      password: "Password123!",
+      deptId: harness.seeded!.rootDepartment.id,
+    });
+    const reader = await harness.signIn("event_reader", "Password123!");
+    const stream = await reader.openSseStream();
+    const draft = async (title: string) => {
+      const response = await admin.json("/api/notices", "POST", {
+        title,
+        content: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: title }] }],
+        },
+      });
+      expect(response.status).toBe(201);
+      return noticeItemSchema.parse(await response.json());
+    };
+    const change = (notice: NoticeItemDto, action: "publish" | "revoke") =>
+      `/api/notices/${notice.id}/${action}?expectedUpdatedAt=${encodeURIComponent(notice.updatedAt)}`;
+    const submitTwice = async (notice: NoticeItemDto, action: "publish" | "revoke") => {
+      const url = change(notice, action);
+      const results = await Promise.all([admin.json(url, "POST"), admin.json(url, "POST")]);
+      const saved = results.find((result) => result.ok);
+      expect(saved).toBeDefined();
+      return noticeItemSchema.parse(await saved!.json());
+    };
+    try {
+      await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
+      const first = await draft("放假安排");
+      expect((await reader.json(change(first, "publish"), "POST")).status).toBe(403);
+      const published = await submitTwice(first, "publish");
+      const withdrawn = await submitTwice(published, "revoke");
+      expect((await admin.json(change(withdrawn, "publish"), "POST")).status).toBe(200);
+
+      // A different Notice delimits the stream without relying on a quiet period or skipping duplicates.
+      const other = await draft("其他通知");
+      expect((await admin.json(change(other, "publish"), "POST")).status).toBe(200);
+      const events = [];
+      while (events.length < 4) {
+        const { event, data } = await stream.nextChunk();
+        if (event && data) events.push({ event, payload: JSON.parse(data) });
+      }
+      expect(events).toMatchObject([
+        { event: "notice.published", payload: { noticeId: first.id, publicationNumber: 1 } },
+        { event: "notice.revoked", payload: { noticeId: first.id, publicationNumber: 1 } },
+        { event: "notice.published", payload: { noticeId: first.id, publicationNumber: 2 } },
+        { event: "notice.published", payload: { noticeId: other.id, publicationNumber: 1 } },
+      ]);
+    } finally {
+      await stream.close();
+    }
   });
 
   it("delivers cross-replica Redis Pub/Sub events, Notice publish broadcasts, User ban revocations, heartbeats, and cleans up on abort", async () => {
@@ -175,6 +234,7 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
         type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
         payload: {
           noticeId: createdNotice.id,
+          publicationNumber: 1,
           title: "SSE 实时公告测试",
           noticeType: "announcement",
         },
@@ -188,7 +248,7 @@ describe("Spec 06-01 — Multi-replica Redis Pub/Sub SSE event stream & lifecycl
       expect(revokeRes.status).toBe(200);
       expect(await targetStream.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED)).toEqual({
         type: REALTIME_EVENT_TYPES.NOTICE_REVOKED,
-        payload: { noticeId: createdNotice.id },
+        payload: { noticeId: createdNotice.id, publicationNumber: 1 },
       });
 
       // 5. Business trigger: banning a User pushes session.revoked to that User's SSE channel

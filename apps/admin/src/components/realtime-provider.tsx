@@ -20,8 +20,8 @@ import { toast } from "@workspace/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../lib/api";
 import { openControlledDownloadUrl } from "../lib/file-transfer";
+import { syncNoticeInbox } from "../lib/notice-inbox";
 import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../lib/query-keys";
 import { createRealtimeSubscription } from "../lib/realtime";
 
@@ -42,7 +42,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
 
   // Keep the subscription open across Locale changes. Event handlers use the current catalog.
   const onNoticePublished = useEffectEvent((payload: NoticePublishedPayload) => {
-    void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
+    void syncNoticeInbox(queryClient, REALTIME_EVENT_TYPES.NOTICE_PUBLISHED, payload);
     toast.info(t("notice.publishedToast", { title: payload.title }));
   });
   const onExportCompleted = useEffectEvent((payload: ExportCompletedPayload) => {
@@ -74,17 +74,8 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           setRevoked(payload);
         },
         onNoticePublished: (payload) => onNoticePublished(payload),
-        onNoticeRevoked: ({ noticeId }) => {
-          // Close the matching reader and discard its cached body before refreshing the lists.
-          window.dispatchEvent(
-            new CustomEvent(REALTIME_EVENT_TYPES.NOTICE_REVOKED, { detail: noticeId }),
-          );
-          queryClient.removeQueries({
-            queryKey: $api.queryOptions("get", "/api/notices/inbox/{id}", {
-              params: { path: { id: noticeId } },
-            }).queryKey,
-          });
-          void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices);
+        onNoticeRevoked: (payload) => {
+          void syncNoticeInbox(queryClient, REALTIME_EVENT_TYPES.NOTICE_REVOKED, payload);
         },
         onExportCompleted: (payload) => onExportCompleted(payload),
       },

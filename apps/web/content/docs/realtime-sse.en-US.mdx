@@ -24,12 +24,18 @@ The server sets `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-
 
 `packages/shared/src/realtime.ts` defines event names and Zod schemas. `RealtimeProvider` shares one abortable connection using `@microsoft/fetch-event-source`.
 
-| Event              | Audience        | Action                                                                           |
-| ------------------ | --------------- | -------------------------------------------------------------------------------- |
-| `connected`        | Connection      | Handshake with `sessionId`, `userId` and server time                             |
-| `session.revoked`  | User or Session | Notify after revocation, disabling, deletion or linked Impersonation termination |
-| `notice.published` | Broadcast       | Refresh `INVALIDATE_SCOPES.notices`, the bell and unread counts                  |
-| `notice.revoked`   | Broadcast       | Refresh the inbox and unread counts and close the revoked Notice if open.        |
-| `export.completed` | User            | Offer `/api/exports/{id}/download` with `jobId` and `fileName`                   |
+| Event              | Audience        | Action                                                                                         |
+| ------------------ | --------------- | ---------------------------------------------------------------------------------------------- |
+| `connected`        | Connection      | Handshake with `sessionId`, `userId` and server time                                           |
+| `session.revoked`  | User or Session | Notify after revocation, disabling, deletion or linked Impersonation termination               |
+| `notice.published` | Broadcast       | Notify readers, refresh the inbox and bell, and close earlier publications of the same Notice. |
+| `notice.revoked`   | Broadcast       | Close the withdrawn publication, clear its cached content and refresh the inbox and bell.      |
+| `export.completed` | User            | Offer `/api/exports/{id}/download` with `jobId` and `fileName`                                 |
 
-On revocation, `queryClient.cancelQueries()` stops pending work while keeping observers mounted. The User sees the reason before returning to sign-in. `HeaderNoticeBell` and `NoticeInboxCard` share `NoticeInboxDetailDialog` and `useMarkNoticeRead`.
+On Session revocation, `queryClient.cancelQueries()` stops pending work while keeping observers mounted. The User sees the reason before returning to sign-in.
+
+## Notice publication numbers
+
+Both Notice events carry `noticeId` and `publicationNumber`. The server sends them only after committing a state change. The home inbox and header bell open the publication the reader selected. If publication 2 arrives before the withdrawal of publication 1, the first detail view closes. The delayed withdrawal leaves publication 2 and other Notices open.
+
+Opening a Notice leaves it unread until the reader confirms it. After a confirmation, publication or withdrawal, both views use the server’s `unreadCount`. Withdrawing a read Notice leaves the count unchanged. If the last unread Notice on the final page is withdrawn, the unread list returns to the last valid page or shows its empty state.
