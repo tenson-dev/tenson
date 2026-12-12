@@ -17,6 +17,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
   const title = "放假通知 " + ns.suffix;
   const original = "1 月 1 日放假";
   const correction = "1 月 2 日放假";
+  const emptyList = page.getByRole("cell", { name: /^暂无数据/u });
   const row = page.getByRole("row").filter({ hasText: title });
   const action = (name: string) => row.getByRole("button", { name, exact: true });
   const confirm = page.getByRole("alertdialog");
@@ -52,10 +53,10 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await connected;
     await expectUnread(initial);
     await page.goto("/system/notices?keyword=" + ns.suffix);
-    await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+    await expect(emptyList).toBeVisible();
     await page.getByRole("button", { name: "新增公告", exact: true }).click();
     const draft = page.getByRole("dialog", { name: "起草通知公告" });
-    await draft.locator("#notice-title").fill(title);
+    await draft.getByRole("textbox", { name: "标题", exact: true }).fill(title);
     await draft.getByRole("textbox", { name: "公告正文富文本编辑器" }).fill(original);
     const created = page.waitForResponse(
       (res) => new URL(res.url()).pathname === "/api/notices" && res.request().method() === "POST",
@@ -87,7 +88,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await expectUnread(initial);
 
     await decide("发布", true);
-    await expect(row.getByText("0 人", { exact: true })).toBeVisible();
+    await expect(row.getByRole("cell", { name: "已读人数 0 人", exact: true })).toBeVisible();
     await expect(action("编辑")).toHaveCount(0);
     await expect(action("撤回")).toBeVisible();
     await action("行操作").click();
@@ -170,7 +171,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await confirm.getByRole("button", { name: "确认删除" }).click();
     await expect(row).toHaveCount(0);
     await Promise.all([page.reload(), reader.reload()]);
-    await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toBeVisible();
+    await expect(emptyList).toBeVisible();
     await expect(row).toHaveCount(0);
     await expectUnread(initial);
     await expect(entry).toHaveCount(0);

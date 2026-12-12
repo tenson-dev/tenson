@@ -159,7 +159,9 @@ test("公告起草人只看到可用操作，过期编辑会提示并刷新列�
     await expect(menu).toHaveCount(0);
     await edit.click();
     const editor = page.getByRole("dialog", { name: "编辑通知公告" });
-    await editor.locator("#notice-title").fill(ns.prefix + " 旧页面改写");
+    await editor
+      .getByRole("textbox", { name: "标题", exact: true })
+      .fill(ns.prefix + " 旧页面改写");
     const title = ns.prefix + " 已更正";
     const update = await request.patch(path, {
       params: { expectedUpdatedAt: created.updatedAt },
