@@ -1,9 +1,8 @@
 import { PhoneInput } from "@workspace/ui/blocks/phone-input";
 import { FieldLabel } from "@workspace/ui/components/field";
+import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-
-import { UiLocaleProvider } from "../lib/locale";
 
 it("renders a saved international phone number with a separately labeled country calling code", () => {
   const html = renderToStaticMarkup(
