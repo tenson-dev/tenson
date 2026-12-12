@@ -239,20 +239,13 @@ export interface EditUserDialogProps {
   target: UserItem | null;
   deptTreeOptions: readonly DeptTreeNode[];
   assignableRoles: readonly AssignableRole[];
+  onSaved: (id: string) => void;
   onClose: () => void;
 }
 
 export function EditUserDialog(props: EditUserDialogProps) {
   if (!props.target) return null;
-  return (
-    <EditUserDialogBody
-      assignableRoles={props.assignableRoles}
-      deptTreeOptions={props.deptTreeOptions}
-      key={props.target.id}
-      onClose={props.onClose}
-      target={props.target}
-    />
-  );
+  return <EditUserDialogBody {...props} key={props.target.id} target={props.target} />;
 }
 
 function EditUserDialogBody({
@@ -260,14 +253,13 @@ function EditUserDialogBody({
   deptTreeOptions,
   assignableRoles,
   onClose,
-}: {
-  target: UserItem;
-  deptTreeOptions: readonly DeptTreeNode[];
-  assignableRoles: readonly AssignableRole[];
-  onClose: () => void;
-}) {
+  onSaved,
+}: Omit<EditUserDialogProps, "target"> & { target: UserItem }) {
   const tSystem = useTranslations("system");
-  const action = useDialogFormAction(onClose);
+  const action = useDialogFormAction(() => {
+    onSaved(target.id);
+    onClose();
+  });
 
   const form = useAdminForm({
     defaultValues: {
@@ -414,6 +406,7 @@ function EditUserDialogBody({
 export interface ResetPasswordDialogProps {
   target: UserItem | null;
   passwordMinLength: number;
+  onSaved: (id: string) => void;
   onClose: () => void;
 }
 
@@ -425,10 +418,14 @@ export function ResetPasswordDialog(props: ResetPasswordDialogProps) {
 function ResetPasswordDialogBody({
   target,
   onClose,
+  onSaved,
   passwordMinLength,
 }: Omit<ResetPasswordDialogProps, "target"> & { target: UserItem }) {
   const tSystem = useTranslations("system");
-  const action = useDialogFormAction(onClose);
+  const action = useDialogFormAction(() => {
+    onSaved(target.id);
+    onClose();
+  });
 
   const form = useAdminForm({
     defaultValues: {

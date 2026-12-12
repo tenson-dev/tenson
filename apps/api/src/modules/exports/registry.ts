@@ -1,7 +1,13 @@
-import type { AuthzSnapshot, ExportBizType, PermissionCode } from "@workspace/shared";
+import type {
+  AuthzSnapshot,
+  ExportBizType,
+  ExportColumnMapping,
+  PermissionCode,
+} from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import type { z } from "zod";
 
+import { DomainError } from "../../lib/errors";
 import type { ExcelColumnDef } from "../excel";
 import type { ExportId, ExportRequest } from "./schema";
 
@@ -17,6 +23,7 @@ export interface ExportEndpoint<
   readonly tag: string;
   readonly bizType: ExportBizType;
   readonly permission: PermissionCode;
+  readonly pageColumns: ExportColumnMapping;
   readonly requestSchema: z.ZodType<ExportRequest<TFilters, TId>>;
 }
 
@@ -44,6 +51,31 @@ export interface ExportDefinition<
 }
 
 export type AnyExportDefinition = ExportDefinition;
+
+/** HTTP 和 Worker 都从提交时的页面列展开，值、脱敏和字典规则只取自模块标准列。 */
+export function resolveExportPresentation(
+  definition: AnyExportDefinition,
+  preferences: RegionalPreferences,
+  scope: ExportRequest<unknown>["columns"],
+) {
+  const presentation = definition.presentation(preferences);
+  if (scope.kind === "standard") return presentation;
+
+  const standard = new Map(presentation.columns.map((column) => [column.key, column]));
+  const columns = new Map<string, ExcelColumnDef<ExportRow>>();
+  for (const pageId of scope.ids) {
+    if (!Object.hasOwn(definition.pageColumns, pageId))
+      throw DomainError.badRequest("errors.invalidInput");
+    for (const key of definition.pageColumns[pageId]!) {
+      const column = standard.get(key);
+      if (!column) throw DomainError.badRequest("errors.invalidInput");
+      // Map 的同键写入不改变第一次出现的位置。
+      columns.set(key, column);
+    }
+  }
+  if (!columns.size) throw DomainError.badRequest("errors.invalidInput");
+  return { ...presentation, columns: [...columns.values()] };
+}
 
 export function defineExportDefinition<TFilters, TRow extends ExportRow>(
   definition: ExportDefinition<TFilters, TRow>,

@@ -15,6 +15,15 @@ export default {
   createdAt: "作成日時 {date}",
   expiresIn: "有効期限：{countdown}",
   users: "ユーザー一覧",
+  exporting: "エクスポート中…",
+  exportFiltered: "絞り込み結果をエクスポート",
+  exportSelected: "選択した {count, number} 件をエクスポート",
+  columns: "エクスポートする列",
+  standard: "標準列",
+  visible: "現在の表示列",
+  noVisibleColumns:
+    "エクスポートできる列が表示されていません。表示設定で対象の列を表示してください。",
+  confirmExport: "エクスポート",
   selectionLimit:
     "一度にエクスポートできるのは {maxSelectedIds, number} 件までです。選択件数を減らしてください。",
   selectionChanged: "選択したレコードに変更があります。選択し直してからエクスポートしてください。",

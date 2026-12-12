@@ -1,11 +1,11 @@
 import type { Database, FieldCryptoKeyRing } from "@workspace/db";
-import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS, USER_EXPORT_COLUMNS } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 
 import { createApiTranslator } from "../../lib/i18n";
 import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";
 import { type AnyExportDefinition, defineExportDefinition } from "../exports/registry";
-import { exportRequestSchema } from "../exports/schema";
+import { defineExportRequest } from "../exports/schema";
 import { createUserQueryRepo } from "./query";
 import { userExportQuerySchema, userIdParamSchema, type UserItemDto } from "./schema";
 
@@ -14,7 +14,7 @@ export const userExportEndpoint = {
   tag: "Users",
   bizType: EXPORT_BIZ_TYPES.USERS,
   permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-  requestSchema: exportRequestSchema(userExportQuerySchema, userIdParamSchema.shape.id),
+  ...defineExportRequest(userExportQuerySchema, userIdParamSchema.shape.id, USER_EXPORT_COLUMNS),
 } as const;
 
 const USER_EXPORT_DICT_CODES = [DICT_CODES.USER_STATUS] as const;

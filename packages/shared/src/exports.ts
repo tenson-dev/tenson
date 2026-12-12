@@ -1,5 +1,18 @@
 export const MAX_EXPORT_SELECTED_IDS = 5_000;
 
+/** 页面列顺序由表格视图决定。每个可导出的页面列至少对应一个工作簿列。 */
+export type ExportColumnMapping = Readonly<Record<string, readonly [string, ...string[]]>>;
+
+export const USER_EXPORT_COLUMNS = {
+  username: ["username", "email"],
+  name: ["name"],
+  phoneMasked: ["phoneMasked"],
+  deptName: ["deptName"],
+  roles: ["roleNames"],
+  status: ["status"],
+  createdAt: ["createdAt"],
+} as const satisfies ExportColumnMapping;
+
 export const EXPORT_JOB_ERROR_CODES = {
   SELECTION_CHANGED: "EXPORT_SELECTION_CHANGED",
 } as const;

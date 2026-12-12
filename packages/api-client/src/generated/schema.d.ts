@@ -7298,6 +7298,10 @@ export interface paths {
                         columns: {
                             /** @enum {string} */
                             kind: "standard";
+                        } | {
+                            /** @enum {string} */
+                            kind: "visible";
+                            ids: ("username" | "name" | "phoneMasked" | "deptName" | "roles" | "status" | "createdAt")[];
                         };
                     };
                 };

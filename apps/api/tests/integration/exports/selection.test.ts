@@ -91,7 +91,12 @@ describe("Selected Export Jobs", () => {
     return job.id;
   }
 
-  async function waitForDelivery(harness: ApiTestHarness, id: number) {
+  async function waitForDelivery(
+    harness: ApiTestHarness,
+    id: number,
+    locale = "en-US",
+    timezone = "America/New_York",
+  ) {
     const queue = harness.exportsModule.queue.getQueue();
     const key = exportQueueJobId(id);
     await waitForCondition(async () => (await queue.getJobState(key)) === "completed", 15_000);
@@ -99,11 +104,76 @@ describe("Selected Export Jobs", () => {
     expect(delivered?.data).toEqual({
       exportJobId: id,
       bizType: "users",
-      locale: "en-US",
-      timezone: "America/New_York",
+      locale,
+      timezone,
     });
     return delivered?.attemptsMade;
   }
+
+  it("keeps each Export Job's ordered page columns when another view is submitted before execution", async () => {
+    const harness = await createApiTestHarness({
+      seed: true,
+      objectStorage: rustfs.storage,
+      syncExportMaxRows: 1,
+    });
+    try {
+      await seedSelectedUsers(harness, 3);
+      const session = await harness.signIn("admin", "Admin123!");
+      const jobs = [];
+      for (const view of [
+        {
+          rows: { kind: "selected", ids: ["private-0", "private-2"] },
+          columns: { kind: "visible", ids: ["name", "username"] },
+          headers: ["姓名", "用户名", "邮箱"],
+          data: [
+            ["User 2", "selected_2", "selected_2@example.test"],
+            ["User 0", "selected_0", "selected_0@example.test"],
+          ],
+        },
+        {
+          rows: { kind: "filtered" },
+          columns: { kind: "visible", ids: ["status", "name"] },
+          headers: ["状态", "姓名"],
+          data: [
+            ["正常", "User 2"],
+            ["正常", "User 1"],
+            ["正常", "User 0"],
+          ],
+        },
+      ]) {
+        const response = await session.json("/api/users/export", "POST", {
+          filters: selectionFilters,
+          rows: view.rows,
+          columns: view.columns,
+        });
+        expect(response.status).toBe(202);
+        const { job } = (await response.json()) as { job: { id: number } };
+        const [pending] = await harness.db
+          .select()
+          .from(schema.sysExportJobs)
+          .where(eq(schema.sysExportJobs.id, job.id));
+        expect(pending?.queryParams).toEqual({
+          filters: selectionFilters,
+          rows: view.rows,
+          columns: view.columns,
+        });
+        jobs.push({ id: job.id, view });
+      }
+      await harness.exportsModule.startWorker({ concurrency: 1 }).waitUntilReady();
+      for (const { id, view } of jobs) {
+        await waitForDelivery(harness, id, "zh-CN", "Asia/Shanghai");
+        const link = await session.request(`/api/exports/${id}/download-url`);
+        expect(link.status).toBe(200);
+        const { downloadUrl } = (await link.json()) as { downloadUrl: string };
+        expect(await parseXlsxResponse(await fetch(downloadUrl))).toMatchObject({
+          headers: view.headers,
+          rows: view.data,
+        });
+      }
+    } finally {
+      await harness.dispose();
+    }
+  });
 
   it.each(mismatches)("does not publish or retry %s output from the Worker", async (mismatch) => {
     const { attempts, client } = observeExportStorage(createS3ObjectStorageClient(rustfs.config));

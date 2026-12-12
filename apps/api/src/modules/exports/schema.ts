@@ -1,17 +1,19 @@
 import { z } from "@hono/zod-openapi";
 import {
   EXPORT_BIZ_TYPE_VALUES,
+  type ExportColumnMapping,
   EXPORT_JOB_STATUS_VALUES,
   MAX_EXPORT_SELECTED_IDS,
 } from "@workspace/shared";
 
 export type ExportId = string | number;
 
-export function exportRequestSchema<TFilters, TId extends ExportId>(
+export function defineExportRequest<TFilters, TId extends ExportId>(
   filters: z.ZodType<TFilters>,
   id: z.ZodType<TId>,
+  pageColumns: ExportColumnMapping,
 ) {
-  return z.strictObject({
+  const requestSchema = z.strictObject({
     filters,
     rows: z.discriminatedUnion("kind", [
       z.strictObject({ kind: z.literal("filtered") }),
@@ -25,12 +27,20 @@ export function exportRequestSchema<TFilters, TId extends ExportId>(
           .openapi({ uniqueItems: true }),
       }),
     ]),
-    columns: z.strictObject({ kind: z.literal("standard") }),
+    columns: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("standard") }),
+      z.strictObject({
+        kind: z.literal("visible"),
+        ids: z.array(z.enum(Object.keys(pageColumns))).min(1),
+      }),
+    ]),
   });
+
+  return { requestSchema, pageColumns };
 }
 
 export type ExportRequest<TFilters, TId extends ExportId = ExportId> = z.output<
-  ReturnType<typeof exportRequestSchema<TFilters, TId>>
+  ReturnType<typeof defineExportRequest<TFilters, TId>>["requestSchema"]
 >;
 
 export const exportJobIdParamSchema = z.object({

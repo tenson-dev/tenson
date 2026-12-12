@@ -14,6 +14,15 @@ export default {
   createdAt: "Created {date}",
   expiresIn: "Expires: {countdown}",
   users: "User list",
+  exporting: "Exporting…",
+  exportFiltered: "Export filtered results",
+  exportSelected: "Export {count, number} selected",
+  columns: "Columns to export",
+  standard: "Standard columns",
+  visible: "Visible columns",
+  noVisibleColumns:
+    "No exportable columns are visible. Show a business column in the view settings.",
+  confirmExport: "Export",
   selectionLimit:
     "You can export up to {maxSelectedIds, number} selected records at a time. Select fewer records and try again.",
   selectionChanged: "The selected records have changed. Select them again before exporting.",

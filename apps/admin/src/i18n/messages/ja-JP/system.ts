@@ -138,8 +138,6 @@ export default {
       "設定されたデータ範囲のユーザーを表示・管理できます。部門を選ぶと、その配下の部門も含まれます。",
     exportFileName: "ユーザー一覧.xlsx",
     exportFailed: "ユーザーをエクスポートできませんでした。",
-    exporting: "エクスポート中…",
-    exportFiltered: "絞り込み結果をエクスポート",
     import: "ユーザーをインポート",
     create: "ユーザーを追加",
     username: "ユーザー名",
