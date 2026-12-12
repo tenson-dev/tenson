@@ -18,6 +18,11 @@ export default {
     pending_cleanup: "待清理",
   },
   loadFailed: "文件列表加载失败",
+  deleteFile: "删除文件",
+  deleteDescription:
+    "删除“{name}”后，将无法再选用该文件或获取新的下载链接。系统会永久清理原件，此操作无法撤销。",
+  deleteFailed: "删除文件失败",
+  pendingCleanup: "文件已进入待清理状态",
   details: "详情",
   title: "文件详情",
   department: "所属部门",

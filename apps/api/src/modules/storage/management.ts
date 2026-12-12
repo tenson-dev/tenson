@@ -48,7 +48,7 @@ function managedFile(db: Database, actor: AuthzSnapshot, readableReference: SQL)
   // A standalone file stays visible within its own Data Scope even when every
   // business reference is private. Only global absence means "unlinked".
   const linked = hasAttachmentReference(db);
-  const active = or(isNull(files.expiresAt), gt(files.expiresAt, new Date()));
+  const active = or(isNull(files.expiresAt), and(not(standalone), gt(files.expiresAt, new Date())));
   const status = sql<FileAssociationStatus>`case
     when ${linked} then 'linked'
     when ${active} then 'unlinked'
@@ -57,6 +57,11 @@ function managedFile(db: Database, actor: AuthzSnapshot, readableReference: SQL)
     actor.permissions,
     actor.isSuperAdmin,
     PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  );
+  const canDelete = hasPermissions(
+    actor.permissions,
+    actor.isSuperAdmin,
+    PERMISSIONS.SYSTEM_FILE_DELETE,
   );
   return {
     status,
@@ -69,6 +74,10 @@ function managedFile(db: Database, actor: AuthzSnapshot, readableReference: SQL)
       uploaderName: users.name,
       createdAt: files.createdAt,
       associationStatus: status.as("association_status"),
+      canDelete:
+        sql<boolean>`${canDelete} and ${standalone} and ${isNull(files.expiresAt)} and not ${linked}`.as(
+          "can_delete",
+        ),
       canDownload:
         sql<boolean>`${canDownload} and ${or(standalone, readableReference)} and ${active}`.as(
           "can_download",

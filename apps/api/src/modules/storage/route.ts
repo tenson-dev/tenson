@@ -12,6 +12,7 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { getFileDetail, listFiles } from "./management";
 import {
+  fileDeletionSchema,
   fileDetailSchema,
   fileDownloadUrlResponseSchema,
   fileIdParamSchema,
@@ -43,6 +44,18 @@ const getFileDetailRoute = createRoute({
   responses: {
     200: jsonResponse("File details and readable records", fileDetailSchema),
     ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const deleteFileRoute = createRoute({
+  method: "delete",
+  path: "/api/files/{id}",
+  tags: ["Files"],
+  summary: "Schedule an unreferenced standalone file for cleanup",
+  request: { params: fileIdParamSchema },
+  responses: {
+    202: jsonResponse("File pending cleanup", fileDeletionSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -91,6 +104,7 @@ const getDownloadUrlRoute = createRoute({
 export const storageRouteContracts = [
   listFilesRoute,
   getFileDetailRoute,
+  deleteFileRoute,
   presignUploadRoute,
   confirmUploadRoute,
   getDownloadUrlRoute,
@@ -131,6 +145,21 @@ export function createStorageRoute(runtime: ApiRuntime) {
           getRequestPreferences(c).locale,
         ),
         200,
+      ),
+  );
+
+  router.openapi(
+    {
+      ...deleteFileRoute,
+      middleware: runtime.protect({
+        permission: [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE],
+        audit: "system:file:delete",
+      }),
+    },
+    async (c) =>
+      c.json(
+        await service.deleteStandaloneFile(c.req.valid("param").id, requireAuthzContext(c)),
+        202,
       ),
   );
 

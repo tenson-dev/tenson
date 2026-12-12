@@ -169,6 +169,8 @@ export default {
   attachmentFormat: "This field does not support the selected file format.",
   attachmentUnavailable: "An attachment is unavailable. Upload it again before saving.",
   fileRecordNotFound: "File record not found.",
+  fileInUse: "This file is still in use. Remove all references before deleting it.",
+  filePendingCleanup: "This file is already pending cleanup.",
   confirmOwnUpload: "You can only confirm your own file uploads.",
   uploadRecordRemoved: "The file record has been removed and the upload cannot be confirmed.",
   uploadedFileMissing: "Complete the file upload before confirming it.",

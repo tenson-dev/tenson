@@ -6364,7 +6364,74 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** Schedule an unreferenced standalone file for cleanup */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description File pending cleanup */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileDeletion"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -8128,6 +8195,7 @@ export interface components {
             /** @enum {string} */
             associationStatus: "linked" | "unlinked" | "pending_cleanup";
             canDownload: boolean;
+            canDelete: boolean;
             reference: {
                 entityName: string;
                 recordNo: string;
@@ -8145,6 +8213,7 @@ export interface components {
             /** @enum {string} */
             associationStatus: "linked" | "unlinked" | "pending_cleanup";
             canDownload: boolean;
+            canDelete: boolean;
             mimeType: string;
             deptName: string;
             referenceCount: number;
@@ -8155,6 +8224,11 @@ export interface components {
                 /** @enum {string} */
                 detailPath: "/examples/attachments";
             }[];
+        };
+        FileDeletion: {
+            id: number;
+            /** @enum {string} */
+            associationStatus: "pending_cleanup";
         };
         PresignUploadResponse: {
             fileId: number;

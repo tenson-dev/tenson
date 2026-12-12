@@ -80,7 +80,12 @@ const managedFileSchema = z.object({
   createdAt: z.string(),
   associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
   canDownload: z.boolean(),
+  canDelete: z.boolean(),
 });
+
+export const fileDeletionSchema = z
+  .object({ id: z.number().int().positive(), associationStatus: z.literal("pending_cleanup") })
+  .openapi("FileDeletion");
 
 const fileReferenceSchema = z.object({ entityName: z.string(), recordNo: z.string() });
 

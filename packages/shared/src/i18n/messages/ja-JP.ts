@@ -43,6 +43,7 @@ export default {
     [PERMISSIONS.SYSTEM_FILE_LIST]: "ファイル管理",
     [PERMISSIONS.SYSTEM_FILE_UPLOAD]: "管理対象ファイルをアップロード",
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD]: "管理対象ファイルをダウンロード",
+    [PERMISSIONS.SYSTEM_FILE_DELETE]: "単独でアップロードしたファイルを削除",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_UPDATE]: "添付ファイルのサンプルレコードを編集",
     [PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE]: "添付ファイルのサンプルレコードを削除",
     [PERMISSIONS.LOG]: "ログ管理",

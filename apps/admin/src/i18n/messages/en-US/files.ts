@@ -19,6 +19,11 @@ export default {
     pending_cleanup: "Pending cleanup",
   },
   loadFailed: "Could not load files",
+  deleteFile: "Delete file",
+  deleteDescription:
+    "You will no longer be able to select “{name}” or get new download links. The original will be permanently deleted during cleanup. This cannot be undone.",
+  deleteFailed: "Could not delete the file.",
+  pendingCleanup: "File pending cleanup",
   details: "Details",
   title: "File details",
   department: "Department",

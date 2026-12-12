@@ -153,6 +153,8 @@ export default {
   attachmentFormat: "此字段不支持所选文件格式。",
   attachmentUnavailable: "附件不可用，请重新上传后再保存。",
   fileRecordNotFound: "文件记录不存在",
+  fileInUse: "文件仍在使用，解除所有关联后才能删除。",
+  filePendingCleanup: "文件正在等待清理，无需重复删除。",
   confirmOwnUpload: "无权确认他人发起的文件上传",
   uploadRecordRemoved: "文件记录已被清理，无法确认落盘",
   uploadedFileMissing: "对象存储中未找到已上传的文件，请先完成直传后再确认",
