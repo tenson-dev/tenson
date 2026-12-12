@@ -241,7 +241,7 @@ function CandidateTable<TKey extends QueryKey>({
   );
   return (
     <>
-      <ScrollArea className="-mx-1 min-h-0 min-w-0 px-1">
+      <ScrollArea className="-mr-3 -ml-1 min-h-0 min-w-0 pr-3 pl-1">
         {multiple ? (
           table
         ) : (
