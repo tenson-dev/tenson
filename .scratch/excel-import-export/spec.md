@@ -1,6 +1,6 @@
 # 跨业务模块复用的 Excel 导入导出
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 08-object-storage-and-excel-io, file-attachments, i18n, table-view-preferences-persistence, system-settings
 **Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012
 
@@ -312,3 +312,11 @@ Excel 导入和导出使用专用文件传输，避免普通写请求自动附�
 优先通过用户管理验证现有语义，再用项目样例证明跨模块复用。更新原先允许本人通过通用文件入口下载导出产物、用户导出只接受 GET 查询参数的测试和三语说明。保留仅有修改权限时的勾选限制，补充仅有导出权限及同时具备两种权限的回归场景。
 
 实施完成后同步静态契约并检查零漂移，运行 `pnpm check` 核对格式、静态检查、类型和三语 ICU 参数。分别运行 `pnpm test:unit`、`pnpm test:integration`，构建后运行 `pnpm test:build` 验证 Admin 与文档站产物。准备同源 Admin、API、独立 Worker 和私有存储后，用 `pnpm test:e2e` 执行相关浏览器回归。
+
+## 验收记录
+
+[第二模块与完整验收](issues/08-module-example-and-guide.md#comments) · [二次开发接入指南](../../apps/web/content/docs/storage-and-excel-io.mdx)
+
+审查后补充了事务内授权和其他唯一键的并发复核。预检后收窄导入人数据范围或出现新的唯一冲突时，接口返回 409 并整批回滚。导入与已选导出的冲突审计保留处理方式、数量和结果。
+
+实测调换工作簿压缩包内的文件顺序后，只导入工作簿声明的第一张表。同一行同时存在密码、部门与角色错误时，接口返回 422，失败 1 行、错误 3 项，下载报告包含三项原因，业务零写入。
