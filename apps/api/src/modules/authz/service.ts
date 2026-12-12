@@ -500,6 +500,36 @@ export function createAuthzService(
       }));
     },
 
+    async getLockedSnapshot(tx: DatabaseTransaction, userId: string) {
+      // User edits lock the User before replacing Role assignments. Role edits lock each
+      // Role before changing its Permissions or Data Scope. Read the snapshot after both.
+      const [user] = await tx
+        .select({ deptId: users.deptId, banned: users.banned })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for("share");
+      if (!user || user.banned || user.deptId === null) return;
+      const [department] = await tx
+        .select({ status: departments.status })
+        .from(departments)
+        .where(eq(departments.id, user.deptId))
+        .for("share");
+      if (department?.status !== "active") return;
+      const assigned = await loadAssignedRoles(tx, [userId]);
+      await tx
+        .select({ id: schema.sysRoles.id })
+        .from(schema.sysRoles)
+        .where(
+          inArray(
+            schema.sysRoles.id,
+            assigned.map(({ id }) => id),
+          ),
+        )
+        .orderBy(schema.sysRoles.id)
+        .for("share");
+      return loadUserAuthzSnapshot(tx, userId, permissionCodes);
+    },
+
     async invalidateUser(userId: string): Promise<number> {
       return invalidateUsers([userId]);
     },

@@ -27,7 +27,10 @@ describe("Excel import matching", () => {
         { ...first, id: 5, code: "p004", reference: "E" },
       ],
     );
-    expect(match({ code: "  p001 ", reference: "a" })).toEqual({ kind: "matched", target: first });
+    expect(match({ code: "  p001 ", reference: "a" })).toMatchObject({
+      kind: "matched",
+      target: first,
+    });
     expect(match({ code: "P005" })).toEqual({ kind: "create" });
     expect(match({ code: " " })).toEqual({ kind: "missing", key: "code" });
     expect(match({ code: "P003" })).toEqual({ kind: "conflict", key: "code" });
@@ -73,8 +76,9 @@ describe("Excel import matching", () => {
     const edited = { ...target, version: 9007199254740993n, remark: "已修改" };
     const verify = (kind: "update" | "skip" | "unchanged") =>
       verifyImportMatches<"code" | "name", typeof target>(
+        [{ key: "code", header: "Code", unique: { normalize, repeated: String } }],
         ["code"],
-        [{ kind, target, values: { name: "研发平台" } }],
+        [{ kind, target, unique: new Map([["code", "P001"]]), values: { name: "研发平台" } }],
         [edited],
       );
     expect(() => verify("update")).toThrow();

@@ -2,20 +2,17 @@ import {
   buildDataScopeFilter,
   type DbSelectable,
   isDeptInDataScope,
-  schema,
   withDataScope,
 } from "@workspace/db";
-import { type AuthzSnapshot, hasPermissions } from "@workspace/shared";
+import type { AuthzSnapshot } from "@workspace/shared";
 import { and, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../../src/lib/errors";
 import { recordAuditDiff } from "../../../src/middlewares/audit";
-import { loadAssignedRoles, loadUserAuthzSnapshot } from "../../../src/modules/authz/service";
-import { verifyImportMatches } from "../../../src/modules/imports/matching";
 import type { ImportColumn, ImportDefinition } from "../../../src/modules/imports/service";
 import { projectTranslator } from "./messages";
-import { permissionCodes, projectPermissions, projects } from "./model";
+import { projectPermissions, projects } from "./model";
 
 type ProjectKey = "code" | "name" | "remark" | "reference" | "source" | "priority" | "enabled";
 type ProjectTarget = typeof projects.$inferSelect & { inScope: boolean };
@@ -96,14 +93,11 @@ export function createProjectImportDefinition(includeTestFields = false): Projec
     },
     matching: {
       keys: matchKeys,
-      async load({ runtime, actor }, rows) {
-        const values = (key: ProjectKey) => [
-          ...new Set(rows.map(({ cells }) => normalize(cells[key] ?? "")).filter(Boolean)),
-        ];
+      async load({ runtime, actor }, { candidates }) {
         return projectTargets(runtime.db, actor).where(
           or(
-            inArray(projects.code, values("code")),
-            inArray(projects.reference, values("reference")),
+            inArray(projects.code, candidates("code")),
+            inArray(projects.reference, candidates("reference")),
           ),
         );
       },
@@ -141,44 +135,14 @@ export function createProjectImportDefinition(includeTestFields = false): Projec
         return { ...result.data, createdBy: actor.userId, deptId: actor.deptId };
       };
     },
-    async commit({ runtime, actor, policy }, { creates, matches }, result) {
+    async commit(
+      { runtime, actor, policy },
+      { creates, matches, authorize, verifyMatches },
+      result,
+    ) {
       const conflict = () => DomainError.conflict("errors.importConflict");
       await runtime.db.transaction(async (tx) => {
-        const [user] = await tx
-          .select({ deptId: schema.sysUsers.deptId, banned: schema.sysUsers.banned })
-          .from(schema.sysUsers)
-          .where(eq(schema.sysUsers.id, actor.userId))
-          .for("share");
-        if (!user || user.banned || user.deptId !== actor.deptId) throw conflict();
-        const [dept] = await tx
-          .select({ status: schema.sysDepartments.status })
-          .from(schema.sysDepartments)
-          .where(eq(schema.sysDepartments.id, actor.deptId))
-          .for("share");
-        // Role edits lock the Role before changing its Permissions or Data Scope. Wait for
-        // those edits before reading the authoritative Authorization Snapshot, even on skips.
-        const assigned = await loadAssignedRoles(tx, [actor.userId]);
-        await tx
-          .select({ id: schema.sysRoles.id })
-          .from(schema.sysRoles)
-          .where(
-            inArray(
-              schema.sysRoles.id,
-              assigned.map(({ id }) => id),
-            ),
-          )
-          .orderBy(schema.sysRoles.id)
-          .for("share");
-        const current = await loadUserAuthzSnapshot(tx, actor.userId, permissionCodes);
-        const required =
-          policy === "update"
-            ? [projectPermissions.import, projectPermissions.update]
-            : [projectPermissions.import];
-        if (
-          dept?.status !== "active" ||
-          !hasPermissions(current.permissions, current.isSuperAdmin, required)
-        )
-          throw conflict();
+        const current = await authorize(tx);
         if (
           creates.length &&
           !(await isDeptInDataScope(tx, current, actor.deptId, { allowOwnDeptForSelf: true }))
@@ -186,16 +150,25 @@ export function createProjectImportDefinition(includeTestFields = false): Projec
           throw conflict();
 
         if (matches.length) {
+          const references = matches.flatMap(({ unique }) => unique.get("reference") ?? []);
+          // A read-only secondary value may have no row to lock. Serialize competing writers
+          // only for this test field so no one can claim it between verification and commit.
+          if (references.length) {
+            await tx.execute(sql`LOCK TABLE ${projects} IN SHARE ROW EXCLUSIVE MODE`);
+          }
           const locked = await projectTargets(tx, current)
             .where(
-              inArray(
-                projects.id,
-                matches.map(({ target }) => target.id),
+              or(
+                inArray(
+                  projects.id,
+                  matches.map(({ target }) => target.id),
+                ),
+                inArray(projects.reference, references),
               ),
             )
             .orderBy(projects.id)
             .for("update");
-          verifyImportMatches(matchKeys, matches, locked);
+          verifyMatches(locked);
         }
 
         const size = 200;

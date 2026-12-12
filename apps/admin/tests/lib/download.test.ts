@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildQueryString, parseContentDispositionFileName } from "@/lib/file-transfer";
+import { parseContentDispositionFileName } from "@/lib/file-transfer";
 
 describe("browser download helpers", () => {
   it("decodes RFC 5987 UTF-8 filenames from Content-Disposition headers", () => {
@@ -26,18 +26,5 @@ describe("browser download helpers", () => {
       ),
     ).toBe("报告.xlsx");
     expect(parseContentDispositionFileName(null, "fallback.xlsx")).toBe("fallback.xlsx");
-  });
-
-  it("serializes only defined non-empty query parameters", () => {
-    expect(
-      buildQueryString({
-        keyword: "alice",
-        deptId: 3,
-        status: undefined,
-        phone: "   ",
-        sortBy: "createdAt",
-      }),
-    ).toBe("?keyword=alice&deptId=3&sortBy=createdAt");
-    expect(buildQueryString({ a: undefined, b: null })).toBe("");
   });
 });

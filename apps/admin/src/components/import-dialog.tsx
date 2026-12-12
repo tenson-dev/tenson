@@ -38,18 +38,20 @@ import { useTranslations } from "use-intl";
 
 import {
   type ControlledDownloadResult,
+  type ExcelTemplatePath,
   useBinaryDownload,
   useControlledDownload,
 } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
-import { useImportController } from "../lib/import-controller";
+import { type ImportControllerPorts, useImportController } from "../lib/import-controller";
 import type { AppQueryKey } from "../lib/query-keys";
 import { FormDialog } from "./form-dialog";
 
 const MAX_IMPORT_MB = Math.max(1, Math.round(DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)));
 
 export interface ImportDialogProps {
-  readonly path: string;
+  readonly templateUrl: ExcelTemplatePath;
+  readonly requestImport: ImportControllerPorts["requestImport"];
   readonly policies?: readonly ImportConflictPolicy[];
   readonly canUpdate?: boolean;
   readonly title: string;
@@ -70,7 +72,8 @@ export function ImportDialog(props: ImportDialogProps) {
 function ImportDialogBody({
   open,
   onOpenChange,
-  path,
+  templateUrl,
+  requestImport,
   policies = ["error"],
   canUpdate = false,
   title,
@@ -82,11 +85,12 @@ function ImportDialogBody({
 }: ImportDialogProps) {
   const tSystem = useTranslations("system");
   const policyLabel = useId();
+  const uploadLabel = useId();
   const [policy, setPolicy] = useState<ImportConflictPolicy>("error");
   const available = policies.filter((item) => item !== "update" || canUpdate);
   if (policy !== "error" && !available.includes(policy)) setPolicy("error");
   const { formatBytes } = useAdminFormat();
-  const controller = useImportController({ path, invalidateKeys });
+  const controller = useImportController({ requestImport, invalidateKeys });
   const templateDownload = useBinaryDownload();
   const errorReportDownload = useControlledDownload<number>();
 
@@ -100,7 +104,7 @@ function ImportDialogBody({
 
   const handleDownloadTemplate = async () => {
     await templateDownload.download({
-      url: path + "/template",
+      url: templateUrl,
       fallbackFileName: templateFileName,
       errorPrefix: tSystem("imports.templateFailed"),
       successMessage: (fileName) => tSystem("imports.templateDownloaded", { fileName }),
@@ -182,8 +186,11 @@ function ImportDialogBody({
           </div>
         ) : null}
         <div className="space-y-2">
-          <div className="text-xs font-medium text-foreground">{tSystem("imports.stepUpload")}</div>
+          <FieldTitle id={uploadLabel} required>
+            {tSystem("imports.stepUpload")}
+          </FieldTitle>
           <FileInput
+            aria-labelledby={uploadLabel}
             accept={XLSX_ACCEPT_ATTRIBUTE}
             disabled={controller.submitting}
             maxFiles={1}

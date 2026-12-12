@@ -323,15 +323,15 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         "dept_member",
         "正常",
       ],
-      // Row 3: intra-file duplicate username with row 2 + invalid phone
+      // Row 3: independent identity, phone, password, Department and Role failures
       [
         "imp_valid_should_rollback",
         "重复用户名",
         "imp_dup@example.com",
-        "123",
-        "SecretPass123!",
-        deptA.name,
-        "",
+        "13800138000x",
+        "A9@bad",
+        "Missing Department",
+        "missing_role",
         "正常",
       ],
       // Row 4: out-of-scope Department (Dept B) + invalid Dictionary label
@@ -392,8 +392,15 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     expect(JSON.stringify(badBody)).not.toContain("SecretPass123!");
 
     // Check exact row numbers & reasons reported
-    expect(badBody.errors.some((e) => e.rowNumber === 3 && e.field === "phone")).toBe(true);
-    expect(badBody.errors.some((e) => e.rowNumber === 3 && e.field === "username")).toBe(true);
+    const independent = badBody.errors.filter(({ rowNumber }) => rowNumber === 3);
+    expect(independent.map(({ field }) => field).toSorted()).toEqual([
+      "dept",
+      "password",
+      "phone",
+      "roleCodes",
+      "username",
+    ]);
+    expect(JSON.stringify(badBody)).not.toMatch(/13800138000|A9@bad/);
     expect(badBody.errors.some((e) => e.rowNumber === 4 && e.field === "dept")).toBe(true);
     expect(badBody.errors.some((e) => e.rowNumber === 4 && e.field === "status")).toBe(true);
     expect(badBody.errors.some((e) => e.rowNumber === 5 && e.field === "roleCodes")).toBe(true);
@@ -427,7 +434,9 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     // Header + 4 failed rows
     expect(reportParsed.firstSheetRows).toHaveLength(5);
     const reportSerialized = JSON.stringify(reportParsed.firstSheetRows);
-    expect(reportSerialized).not.toContain("SecretPass123!");
+    expect(reportSerialized).not.toMatch(/SecretPass123!|13800138000|A9@bad/);
+    const reasons = reportParsed.firstSheetRows.find(([number]) => number === "3")?.at(-1);
+    for (const { message } of independent) expect(reasons).toContain(message);
     expect(reportSerialized).toContain("******");
     expect(reportSerialized).toContain("超出您的数据范围");
 
@@ -876,6 +885,93 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
       .where(eq(schema.sysUsers.username, workbook.examples[0]!));
     expect(user?.banned).toBe(false);
   });
+  it("rejects the entire import when the importer's Role narrows its Data Scope after preflight", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    const deptId = harness.seeded!.rootDepartment.id;
+    const other = await admin.json("/api/departments", "POST", {
+      name: "Other import Department",
+      parentId: deptId,
+    });
+    expect(other.status).toBe(201);
+    const { id: otherDeptId } = (await other.json()) as { id: number };
+    const role = await admin.json("/api/roles", "POST", {
+      code: "import_only",
+      name: "Import only",
+      dataScope: DATA_SCOPES.ALL,
+      permissionCodes: [PERMISSIONS.SYSTEM_USER_IMPORT],
+    });
+    expect(role.status).toBe(201);
+    const { id: roleId } = (await role.json()) as { id: number };
+    const importer = await admin.json("/api/users", "POST", {
+      username: "import_only",
+      name: "Importer",
+      email: "import_only@example.com",
+      password: "Password123!",
+      deptId,
+      roleIds: [roleId],
+    });
+    expect(importer.status).toBe(201);
+    const { id: importerId } = (await importer.json()) as { id: string };
+    const session = await harness.signIn("import_only", "Password123!");
+    const users = ["scope_inside", "scope_outside"];
+    const workbook = await createXlsxBuffer(
+      IMPORT_HEADERS,
+      users.map((name, index) => [
+        name,
+        name,
+        name + "@example.com",
+        "13800138999",
+        "Private123!",
+        String(index === 0 ? deptId : otherDeptId),
+      ]),
+    );
+    const response = await commitDuringImport(
+      harness,
+      async (tx) => {
+        // Hold the target until the importer reaches its write transaction.
+        await tx
+          .select()
+          .from(schema.sysDepartments)
+          .where(eq(schema.sysDepartments.id, otherDeptId))
+          .for("update");
+        await tx
+          .update(schema.sysRoles)
+          .set({ dataScope: DATA_SCOPES.DEPT })
+          .where(eq(schema.sysRoles.id, roleId));
+      },
+      () =>
+        session.request("/api/users/import", {
+          method: "POST",
+          body: buildMultipartUpload("private-users.xlsx", workbook),
+        }),
+    );
+    expect(response.status, await response.clone().text()).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "CONFLICT",
+      messageKey: "errors.importConflict",
+    });
+    expect(await harness.db.$count(schema.sysUsers, inArray(schema.sysUsers.username, users))).toBe(
+      0,
+    );
+    const [audit] = await harness.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(
+        and(
+          eq(schema.sysAuditLogs.userId, importerId),
+          eq(schema.sysAuditLogs.action, PERMISSIONS.SYSTEM_USER_IMPORT),
+        ),
+      );
+    expect(audit).toMatchObject({
+      statusCode: 409,
+      payload: { meta: { module: "users", policy: "error", totalRows: 2 } },
+    });
+    expect(audit?.payload).not.toHaveProperty("after");
+    expect(JSON.stringify(audit?.payload)).not.toMatch(
+      /scope_inside|scope_outside|13800138999|Private123!|private-users.xlsx|https?:|X-Amz-/,
+    );
+  });
+
   it("checks Department state again when committing a valid Excel batch", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const root = harness.seeded!.rootDepartment;

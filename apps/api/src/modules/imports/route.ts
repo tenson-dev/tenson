@@ -22,10 +22,11 @@ const binary = z.string().openapi({ format: "binary" });
 const success = z.object(importSuccessSchema.shape).openapi("ImportSuccess");
 const failure = z.object(importValidationFailureSchema.shape).openapi("ImportValidationFailure");
 
-export function createImportRoutes<Key extends string, Input, Target extends ImportTarget<Key>>(
-  definition: ImportDefinition<Key, Input, Target>,
-) {
-  const { path, tag, policies, permission } = definition;
+export function createImportContracts({
+  path,
+  tag,
+  policies,
+}: Pick<ImportDefinition<string, unknown>, "path" | "tag" | "policies">) {
   const conflictPolicy = z.enum(policies);
   const tags = [tag];
   const template = createRoute({
@@ -75,8 +76,22 @@ export function createImportRoutes<Key extends string, Input, Target extends Imp
     },
   });
   return {
+    template,
     submit,
-    contracts: [template, submit, report],
+    report,
+    conflictPolicy,
+    contracts: [template, submit, report] as const,
+  };
+}
+
+export function createImportRoutes<Key extends string, Input, Target extends ImportTarget<Key>>(
+  definition: ImportDefinition<Key, Input, Target>,
+) {
+  const { permission } = definition;
+  const { template, submit, report, conflictPolicy, contracts } = createImportContracts(definition);
+  return {
+    submit,
+    contracts,
     bind: (runtime: ApiRuntime) => {
       const router = createOpenAPIApp();
       const service = createImportService(definition, runtime);

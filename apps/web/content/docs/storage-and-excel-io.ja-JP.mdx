@@ -173,9 +173,9 @@ pnpm --filter api test:integration tests/integration/attachments.test.ts tests/i
 
 `import.ts` で `ImportDefinition` を実装します。`columns(locale)` に固定キー、各言語の見出し、`required`、`textFormat`、列幅を指定します。一意の列には `unique.normalize` と重複メッセージ、機密列には `sanitizeValue` を設定します。`template` には記入例、説明、利用可能な参照先を渡します。`dictCode` は有効なコードを先に照合し、次に 3 言語のラベルを確認します。複数項目に一致した場合はエラーです。
 
-`preload` で設定、参照先、重複確認用データをまとめて読み、行の検証関数を返します。スキップや更新には `matching.keys` と `matching.load` が必要です。権限範囲外の一致は操作不可として扱います。更新には `matching.update` で権限、許可列、検証を定義します。既存プロジェクトはコードと備考だけで更新でき、空欄は元の値を維持します。未登録の行は新規登録の必須項目を確認し、1 行でも不正なら業務データを変更しません。
+`preload` と `matching.load` の第 2 引数から入力行 `rows` と `unique.normalize` で正規化して重複を除いた `candidates(key)` を取得できます。`preload` で設定、参照先、重複確認用データをまとめて読み、行の検証関数を返します。スキップや更新には `matching.keys` と `matching.load` が必要です。権限範囲外の一致は操作不可として扱います。更新には `matching.update` で権限、許可列、検証を定義します。既存プロジェクトはコードと備考だけで更新でき、空欄は元の値を維持します。未登録の行は新規登録の必須項目を確認し、1 行でも不正なら業務データを変更しません。
 
-`commit` で本人、権限、データ範囲、参照先を再確認し、全バッチを同じトランザクションで処理します。プロジェクト例では ID 順にロックして `verifyImportMatches` を呼びます。実際の更新はバージョン、スキップは元の対象、変更なしの場合は入力済みの値を再確認します。一意制約の競合や対象の消失時は全件を取り消して 409 を返します。
+`commit` の書き込みトランザクション内で `plan.authorize(tx)` を呼び出し、最新の権限とデータ範囲を取得して参照先を再確認します。プロジェクト例では ID 順にロックし、元の対象と他の一意キーに一致した行を `plan.verifyMatches(locked)` に渡します。`match.unique` には更新不可の列も含めて正規化済みの一意キーが残ります。実際の更新はバージョン、スキップは元の対象、変更なしの場合は入力済みの値を再確認します。一意制約の競合や対象の消失時は全件を取り消して 409 を返します。
 
 `export.ts` で `defineExportRequest(filtersSchema, idSchema, pageColumns)` を宣言し、`defineExportDefinition` で標準列、辞書、`countRows`、`iterateBatches` を指定します。件数と取得処理で一覧の条件、`withDataScope`、選択 ID を共用します。一覧順に分割取得し、同値の行は固定 ID 順で処理します。完全性を確認できるように各行の主キーも返します。
 
@@ -203,7 +203,7 @@ const excel = createExcelModules([users, projects]);
 
 ### 3. 一覧に操作を追加する
 
-`apps/admin/src/components/system/user-import-dialog.tsx` を参照します。インポート権限がある場合に `ImportDialog` を表示し、業務用の `path`、各言語の説明、`requestReport`、`invalidateKeys` を渡します。登録専用なら既定の方針を使います。更新を許可する場合は `policies` を渡し、現在の更新権限から `canUpdate` を決めます。ダイアログは通常の更新キャッシュを経由せず multipart を直接送信します。テンプレートと同期出力は `useBinaryDownload`、レポートと非同期出力は専用 API が発行した URL を使います。
+`apps/admin/src/components/system/user-import-dialog.tsx` を参照します。インポート権限がある場合に `ImportDialog` を表示し、`templateUrl`、`requestImport`、各言語の説明、`requestReport`、`invalidateKeys` を渡します。`requestImport` から `uploadWorkbook({ path, file, conflictPolicy })` を呼び出します。パスと処理方針は生成済みの API 契約に従います。登録専用なら既定の方針を使います。更新を許可する場合は `policies` を渡し、現在の更新権限から `canUpdate` を決めます。ダイアログは通常の更新キャッシュを経由せず multipart を直接送信します。テンプレートと同期出力は `useBinaryDownload`、レポートと非同期出力は専用 API が発行した URL を使います。
 
 `apps/admin/src/routes/_dashboard/system/users.tsx` と同様に、生成された POST 本文から `UserExportRequest` を取得し、一覧条件からページ情報を除きます。出力権限がある場合に `ServerDataTable.toolbarActions` と `selection.actions` にそれぞれボタンを配置します。`getRowId` には固定の主キーを指定します。
 
@@ -222,12 +222,18 @@ const exportOptions = {
     }),
 };
 
-const toolbarActions = <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />;
+const toolbarActions = (
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton {...exportOptions} rows={{ kind: "filtered" }} />
+  </Can>
+);
 const selectedAction = (
-  <TableExportButton
-    {...exportOptions}
-    rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
-  />
+  <Can permission={PERMISSIONS.SYSTEM_USER_EXPORT}>
+    <TableExportButton
+      {...exportOptions}
+      rows={{ kind: "selected", ids: selection.selectedRows.map((row) => row.id) }}
+    />
+  </Can>
 );
 ```
 

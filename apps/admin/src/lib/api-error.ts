@@ -48,23 +48,25 @@ export function formatApiErrorMessage(
   return readMessage(error, translate) ?? fallback;
 }
 
-export async function readResponseErrorMessage(
-  response: Pick<Response, "status" | "json">,
+export function formatResponseErrorMessage(
+  status: number,
+  error: unknown,
   fallbackPrefix: string,
   resolveMessage?: (status: number, error: ErrorResponse) => string | undefined,
-): Promise<string> {
-  const error: unknown = await response.json().catch(() => undefined);
-  if (resolveMessage) {
-    const parsed = errorResponseSchema.safeParse(error);
-    if (parsed.success) {
-      const message = resolveMessage(response.status, parsed.data);
-      if (message) return message;
-    }
-  }
+): string {
   const presentation = getBrowserPresentation();
   const fallback = presentation.translate("transfer.httpError", {
     message: fallbackPrefix,
-    status: response.status,
+    status,
   });
+  if (resolveMessage) {
+    const parsed = errorResponseSchema.safeParse(error);
+    if (parsed.success) {
+      const message = resolveMessage(status, parsed.data);
+      // Keep the action-specific summary for errors without more precise field explanations.
+      if (message)
+        return formatApiErrorMessage({ ...parsed.data, message }, fallback, presentation);
+    }
+  }
   return formatApiErrorMessage(error, fallback, presentation);
 }

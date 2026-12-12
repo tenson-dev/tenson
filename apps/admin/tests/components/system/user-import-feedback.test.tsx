@@ -12,6 +12,11 @@ import zh from "@/i18n/messages/zh-CN";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
+vi.mock("@/lib/api", async () => {
+  const { createExcelTestClient } = await import("../../support/excel-client");
+  return { apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)) };
+});
+
 type Failure =
   ApiPaths["/api/users/import"]["post"]["responses"][422]["content"]["application/json"];
 

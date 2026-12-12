@@ -104,6 +104,7 @@ export default {
   uploadExtensionMismatch: "文件后缀（{extension}）与声明的 MIME 类型（{mime}）不匹配",
   uploadSizeInvalid: "文件大小必须为大于 0 的整数字节",
   uploadSizeLimit: "文件大小超过上限（最大允许 {maxMb} MB）",
+  exportDuplicateSelection: "已选记录不能重复，请重新选择。",
   xlsxExtension: "仅支持上传 .xlsx 格式的 Excel 文件",
   xlsxMime: "不支持的文件类型（{mime}），请上传 .xlsx 文件",
   xlsxEmpty: "上传的 Excel 文件为空",

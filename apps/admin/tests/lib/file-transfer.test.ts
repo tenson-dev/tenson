@@ -15,6 +15,7 @@ import {
 } from "@/lib/file-transfer";
 import { INVALIDATE_SCOPES } from "@/lib/query-keys";
 
+import { createExcelTestClient } from "../support/excel-client";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
 const { networkError } = zh.shell;
@@ -45,16 +46,16 @@ describe("file-transfer unified client seam", () => {
         errorPrefix: "导出用户失败",
       },
       {
-        fetch: vi.fn(async (url, init: RequestInit) => {
-          expect(url).toBe("/api/users/export");
-          expect(init.method).toBe("POST");
-          expect(init.credentials).toBe("include");
-          const headers = new Headers(init.headers);
+        api: createExcelTestClient(async (request) => {
+          expect(request.url).toBe("https://admin.local/api/users/export");
+          expect(request.method).toBe("POST");
+          expect(request.credentials).toBe("include");
+          const { headers } = request;
           expect(headers.get("content-type")).toBe("application/json");
           expect(headers.has("idempotency-key")).toBe(false);
           expect(headers.get("accept-language")).toBe("zh-CN");
           expect(headers.get("x-timezone")).toBe("Asia/Shanghai");
-          expect(JSON.parse(init.body as string)).toEqual({
+          expect(await request.json()).toEqual({
             filters: { keyword: "alice", deptId: 2 },
             rows: { kind: "filtered" },
             columns: { kind: "standard" },
@@ -66,7 +67,7 @@ describe("file-transfer unified client seam", () => {
                 "attachment; filename=\"export.xlsx\"; filename*=UTF-8''%E7%94%A8%E6%88%B7%E5%88%97%E8%A1%A8_2026.xlsx",
             },
           });
-        }) as unknown as typeof fetch,
+        }),
         triggerBlobDownload,
         notifySuccess,
         notifyError,
@@ -94,7 +95,7 @@ describe("file-transfer unified client seam", () => {
         exportBody: { filters: {}, rows: { kind: "filtered" }, columns: { kind: "standard" } },
       },
       {
-        fetch: vi.fn(
+        api: createExcelTestClient(
           async () =>
             new Response(
               JSON.stringify({ mode: "async", job: { totalRows: 12000, fileName: "u.xlsx" } }),
@@ -103,7 +104,7 @@ describe("file-transfer unified client seam", () => {
                 headers: { "content-type": "application/json" },
               },
             ),
-        ) as unknown as typeof fetch,
+        ),
         invalidateQueryKeys,
         notifyInfo,
       },
@@ -136,8 +137,9 @@ describe("file-transfer unified client seam", () => {
           errorPrefix: "导出用户失败",
         },
         {
-          fetch: async () =>
+          api: createExcelTestClient(async () =>
             Response.json({ code, messageKey, message: "Different server language" }, { status }),
+          ),
           notifyError,
         },
       );
@@ -145,6 +147,39 @@ describe("file-transfer unified client seam", () => {
       expect(notifyError).toHaveBeenCalledWith(message);
     },
   );
+
+  it("shows the specific validation details when export input is invalid", async () => {
+    const outcome = await executeBinaryDownload(
+      {
+        url: "/api/users/export",
+        exportBody: {
+          filters: {},
+          rows: { kind: "selected", ids: ["a", "a"] },
+          columns: { kind: "standard" },
+        },
+        fallbackFileName: "用户列表.xlsx",
+        errorPrefix: "导出用户失败",
+      },
+      {
+        api: createExcelTestClient(async () =>
+          Response.json(
+            {
+              code: "VALIDATION_ERROR",
+              messageKey: "errors.invalidInput",
+              message: "Invalid input",
+              details: [
+                { path: ["rows", "ids"], message: "已选记录不能重复" },
+                { path: ["filters"], message: "日期范围无效" },
+              ],
+            },
+            { status: 400 },
+          ),
+        ),
+        notifyError: vi.fn(),
+      },
+    );
+    expect(outcome).toEqual({ kind: "failed", message: "已选记录不能重复；日期范围无效" });
+  });
 
   it("surfaces localized network error when binary download fetch throws TypeError", async () => {
     const notifyError = vi.fn();
@@ -155,11 +190,11 @@ describe("file-transfer unified client seam", () => {
         errorPrefix: "下载导入模板失败",
       },
       {
-        fetch: vi.fn(async (_url, init: RequestInit) => {
-          expect(init.method).toBe("GET");
-          expect(init.body).toBeUndefined();
+        api: createExcelTestClient(async (request) => {
+          expect(request.method).toBe("GET");
+          expect(request.body).toBeNull();
           throw new TypeError("Failed to fetch");
-        }) as unknown as typeof fetch,
+        }),
         notifyError,
       },
     );

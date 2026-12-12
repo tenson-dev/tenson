@@ -34,13 +34,23 @@ describe("Excel import conflict policies", () => {
     vi.unstubAllGlobals();
   });
 
-  async function render(policies: readonly ImportConflictPolicy[], canUpdate: boolean) {
+  async function render(
+    policies: readonly ImportConflictPolicy[],
+    canUpdate: boolean,
+    requestImport: (
+      file: File,
+      policy: ImportConflictPolicy,
+    ) => Promise<{ response: Response }> = async () => {
+      throw new Error("Unexpected upload");
+    },
+  ) {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
           <IntlProvider messages={messages} locale="zh-CN" timeZone="UTC">
             <ImportDialog
-              path="/api/projects/import"
+              templateUrl="/api/users/import/template"
+              requestImport={requestImport}
               title="导入项目"
               description="按项目编码匹配。"
               open
@@ -61,6 +71,17 @@ describe("Excel import conflict policies", () => {
   }
 
   const radios = () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
+  it("links the required upload title to the file control", async () => {
+    await render(["error"], false);
+    const title = [...document.querySelectorAll('[data-required="true"]')].find((element) =>
+      element.textContent?.includes(messages.system.imports.stepUpload),
+    );
+    expect(title?.id).toBeTruthy();
+    expect(
+      document.querySelector(`[aria-labelledby="${title!.id}"] input[type=file]`),
+    ).not.toBeNull();
+  });
+
   it("shows only enabled and authorized policies and starts with duplicate rejection", async () => {
     await render(IMPORT_CONFLICT_POLICIES, false);
     expect(radios().map((radio) => radio.textContent)).toEqual(["报错", "跳过"]);
@@ -77,18 +98,19 @@ describe("Excel import conflict policies", () => {
   ] as const)(
     "submits %s and shows committed counts",
     async (policy, label, updatedCount, skippedCount, summary) => {
-      const uploads: FormData[] = [];
-      vi.stubGlobal("fetch", async (_path: string, init: RequestInit) => {
-        uploads.push(init.body as FormData);
-        return Response.json({
-          totalRows: 2,
-          importedCount: 1 + updatedCount,
-          createdCount: 1,
-          updatedCount,
-          skippedCount,
-        });
+      const uploads: { file: string; policy: ImportConflictPolicy }[] = [];
+      await render(IMPORT_CONFLICT_POLICIES, true, async (file, selected) => {
+        uploads.push({ file: file.name, policy: selected });
+        return {
+          response: Response.json({
+            totalRows: 2,
+            importedCount: 1 + updatedCount,
+            createdCount: 1,
+            updatedCount,
+            skippedCount,
+          }),
+        };
       });
-      await render(IMPORT_CONFLICT_POLICIES, true);
       const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
       const files = new DataTransfer();
       files.items.add(new File(["data"], "projects.xlsx", { type: XLSX_MIME_TYPE }));
@@ -102,9 +124,7 @@ describe("Excel import conflict policies", () => {
       await act(async () => {
         document.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
       });
-      expect(uploads).toHaveLength(1);
-      expect(uploads[0]!.get("conflictPolicy")).toBe(policy);
-      expect((uploads[0]!.get("file") as File).name).toBe("projects.xlsx");
+      expect(uploads).toEqual([{ file: "projects.xlsx", policy }]);
       expect(document.querySelector("output")?.textContent).toBe(summary);
     },
   );

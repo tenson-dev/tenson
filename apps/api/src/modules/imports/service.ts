@@ -15,6 +15,7 @@ import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import {
   buildExcelImportTemplateBuffer,
   buildTimestampedExcelFileName,
@@ -36,6 +37,7 @@ import {
   type ImportTarget,
   type MatchedImportRow,
   prepareImportUpdate,
+  verifyImportMatches,
 } from "./matching";
 
 const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -73,9 +75,14 @@ type ValidateRow<Input> = (
   report: Report,
 ) => Promise<Input | undefined> | Input | undefined;
 
+interface ImportSource<Key extends string> {
+  readonly rows: readonly ParsedExcelRow[];
+  readonly candidates: (key: Key) => string[];
+}
+
 interface Matching<Key extends string, Target extends ImportTarget<Key>> {
   readonly keys: readonly [Key, ...Key[]];
-  load(context: ImportBatch, rows: readonly ParsedExcelRow[]): Promise<readonly Target[]>;
+  load(context: ImportBatch, source: ImportSource<Key>): Promise<readonly Target[]>;
 }
 
 interface Update<Key extends string, Target extends ImportTarget<Key>> {
@@ -89,6 +96,8 @@ interface Update<Key extends string, Target extends ImportTarget<Key>> {
 }
 
 interface ImportPlan<Key extends string, Input, Target extends ImportTarget<Key>> {
+  readonly authorize: (tx: DatabaseTransaction) => Promise<AuthzSnapshot>;
+  readonly verifyMatches: (locked: readonly Target[]) => void;
   readonly creates: readonly Input[];
   readonly matches: readonly MatchedImportRow<Key, Target>[];
 }
@@ -120,7 +129,7 @@ export type ImportDefinition<
     extraNotes: readonly { title: string; detail: string }[];
   }>;
   reportName(locale: Locale): string;
-  preload(context: ImportBatch, rows: readonly ParsedExcelRow[]): Promise<ValidateRow<Input>>;
+  preload(context: ImportBatch, source: ImportSource<Key>): Promise<ValidateRow<Input>>;
   commit(
     context: ImportBatch,
     plan: ImportPlan<Key, Input, Target>,
@@ -161,11 +170,21 @@ async function validateBatch<Key extends string, Input, Target extends ImportTar
 ) {
   const { matching } = definition;
   const t = createApiTranslator(batch.locale);
-  const validate = await definition.preload(batch, rows);
-  const match = matching
-    ? createImportMatcher(columns, matching.keys, await matching.load(batch, rows))
-    : undefined;
   const fields = new Map<string, ImportColumn<Key>>(columns.map((column) => [column.key, column]));
+  const source: ImportSource<Key> = {
+    rows,
+    candidates(key) {
+      const unique = fields.get(key)?.unique;
+      if (!unique) return [];
+      return [
+        ...new Set(rows.map(({ cells }) => unique.normalize(cells[key] ?? "")).filter(Boolean)),
+      ];
+    },
+  };
+  const validate = await definition.preload(batch, source);
+  const match = matching
+    ? createImportMatcher(columns, matching.keys, await matching.load(batch, source))
+    : undefined;
   const uniqueColumns = columns.flatMap(({ key, unique }) =>
     unique ? [{ key, unique, seen: new Map<string, number>() }] : [],
   );
@@ -202,13 +221,13 @@ async function validateBatch<Key extends string, Input, Target extends ImportTar
     } else if (batch.policy === "error") {
       report(matching!.keys[0], t("excel.uniqueConflict"));
     } else if (batch.policy === "skip") {
-      matches.push({ kind: "skip", target: hit.target, values: {} });
+      matches.push({ kind: "skip", target: hit.target, unique: hit.unique, values: {} });
     } else {
       const update = matching!.update!;
       const prepared = prepareImportUpdate(hit.target, update.fields, cells, (values) =>
         update.validate(batch, values, report),
       );
-      if (prepared) matches.push(prepared);
+      if (prepared) matches.push({ ...prepared, unique: hit.unique });
     }
   }
   return { creates, matches, errors };
@@ -403,7 +422,22 @@ export function createImportService<Key extends string, Input, Target extends Im
         skippedCount: matches.length - updatedCount,
         importedCount: creates.length + updatedCount,
       };
-      await definition.commit(batch, { creates, matches }, result);
+      recordAuditDiff({ meta: { module: definition.module, policy, totalRows: rows.length } });
+      const authorize = async (tx: DatabaseTransaction) => {
+        const current = await runtime.authzService.getLockedSnapshot(tx, actor.userId);
+        if (
+          !current ||
+          current.deptId !== actor.deptId ||
+          !hasPermissions(current.permissions, current.isSuperAdmin, definition.permission) ||
+          !availablePolicies(current).includes(policy)
+        )
+          throw DomainError.conflict("errors.importConflict");
+        return current;
+      };
+      const verifyMatches = (locked: readonly Target[]) => {
+        if (matching) verifyImportMatches(columns, matching.keys, matches, locked);
+      };
+      await definition.commit(batch, { creates, matches, authorize, verifyMatches }, result);
       return result;
     },
 

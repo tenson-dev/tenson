@@ -349,6 +349,9 @@ describe("Selected Export Jobs", () => {
         .from(schema.sysAuditLogs)
         .where(eq(schema.sysAuditLogs.action, "system:user:export"));
       expect(audit.map((entry) => entry.status).toSorted((a, b) => a - b)).toEqual([202, 409]);
+      expect(audit.find(({ status }) => status === 409)?.payload).toEqual({
+        meta: { bizType: "users", rows: "selected", columns: "standard", selectedCount: 11 },
+      });
       for (const { payload } of audit) {
         expect(payload ?? {}).not.toHaveProperty("request");
         expect(JSON.stringify(payload)).not.toMatch(/private-|selected_|X-Amz-Signature/);

@@ -212,12 +212,9 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
     };
   },
 
-  async preload({ runtime, actor, locale, dictionaries }, rows) {
+  async preload({ runtime, actor, locale, dictionaries }, { candidates }) {
     const t = createApiTranslator(locale);
     const { db } = runtime;
-    const candidates = (key: "username" | "email") => [
-      ...new Set(rows.map(({ cells }) => normalizeIdentity(cells[key] ?? "")).filter(Boolean)),
-    ];
     const [{ departments, roles, departmentError, canAssign }, min, usernames, emails] =
       await Promise.all([
         loadAssignments(db, actor),
@@ -274,21 +271,20 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
         else if (status.value !== "active")
           report("status", t("excel.statusUnsupported", { status: status.value }));
       }
-      if (!parsed.success) return;
-
-      const { data } = parsed;
-      const dept = /^\d+$/.test(data.dept) ? deptById.get(Number(data.dept)) : undefined;
-      const matches = dept ? [dept] : (byName.get(data.dept.toLowerCase()) ?? []);
-      if (matches.length > 1) {
-        report("dept", t("excel.departmentAmbiguous", { name: data.dept }));
-        return;
+      // A bad password or phone number does not prevent resolving other fields. A missing
+      // Department still permits checking Role codes, but not Department-relative assignment.
+      const dept = /^\d+$/.test(raw.dept) ? deptById.get(Number(raw.dept)) : undefined;
+      const matches = dept ? [dept] : (byName.get(raw.dept.toLowerCase()) ?? []);
+      const department = matches.length === 1 ? matches[0] : undefined;
+      if (raw.dept && !department) {
+        report(
+          "dept",
+          t(matches.length ? "excel.departmentAmbiguous" : "excel.departmentMissing", {
+            name: raw.dept,
+          }),
+        );
       }
-      const department = matches[0];
-      if (!department) {
-        report("dept", t("excel.departmentMissing", { name: data.dept }));
-        return;
-      }
-      const assignmentError = departmentError(department);
+      const assignmentError = department && departmentError(department);
       if (assignmentError) {
         report(
           "dept",
@@ -298,16 +294,20 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
               : "excel.departmentOutsideScope",
           ),
         );
-        return;
       }
       const roleIds: number[] = [];
-      for (const code of data.roleCodes) {
+      const codes = parsed.success
+        ? parsed.data.roleCodes
+        : rowSchema.shape.roleCodes.parse(raw.roleCodes);
+      for (const code of codes) {
         const role = roleByCode.get(code.toLowerCase());
         if (!role) report("roleCodes", t("excel.roleMissing", { code }));
-        else if (!(await canAssign(role, department)))
+        else if (department && !assignmentError && !(await canAssign(role, department)))
           report("roleCodes", t("excel.roleOutsideScope", { code }));
         else roleIds.push(role.id);
       }
+      if (!parsed.success || !department || assignmentError) return;
+      const { data } = parsed;
       return {
         username: data.username,
         name: data.name,
@@ -321,16 +321,29 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
     };
   },
 
-  async commit({ runtime, actor, policy }, { creates }, result) {
+  async commit({ runtime, actor, policy }, { creates, authorize }, result) {
     const createUsers = createUserCreation(runtime.authzService, runtime.fieldCryptoKeyRing);
-    await createUsers(creates, actor, {
-      async onConflict() {
+    try {
+      await createUsers(creates, actor, {
+        authorize,
+        async onConflict() {
+          throw DomainError.conflict("errors.importConflict");
+        },
+        audit: () => ({
+          before: null,
+          after: { module: "users", policy, status: "succeeded", ...result },
+        }),
+      });
+    } catch (error) {
+      // These assignments passed preflight. Losing an authorized target is a batch conflict.
+      if (
+        error instanceof DomainError &&
+        (error.status === 403 ||
+          error.messageKey === "errors.assignedDepartmentNotFound" ||
+          error.messageKey === "errors.rolesMissing")
+      )
         throw DomainError.conflict("errors.importConflict");
-      },
-      audit: () => ({
-        before: null,
-        after: { module: "users", policy, status: "succeeded", ...result },
-      }),
-    });
+      throw error;
+    }
   },
 };
