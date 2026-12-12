@@ -22,6 +22,7 @@ export default {
   attachmentLimits: "Allowed formats {formats} · Up to {size} per file",
   rejection: "“{fileName}” · {reason}",
   attachmentFiles: "Attachments",
+  noAttachments: "No attachments",
   queuedFiles: "Files ready to upload",
   removeQueued: "Remove {fileName} from the upload queue",
   clearQueue: "Clear selection",
