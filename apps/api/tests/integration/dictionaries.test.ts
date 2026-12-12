@@ -96,13 +96,30 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       { label: "特急" },
     );
     expect(patchItemRes.status).toBe(200);
+    expect(await patchItemRes.json()).toMatchObject({
+      label: "特急",
+      value: "urgent",
+      isDefault: true,
+      tagVariant: DICT_TAG_VARIANTS.DESTRUCTIVE,
+      sortOrder: 20,
+    });
     expect(await harness.redis.get(dictTypeCacheKey("order_priority"))).toBeNull();
+
+    const duplicateEdit = await admin.json(
+      `/api/dictionaries/${createdType.id}/items/${lowItem.id}`,
+      "PATCH",
+      { value: " urgent ", isDefault: true },
+    );
+    expect(duplicateEdit.status).toBe(409);
 
     const cachedLookup2 = await admin.request("/api/dictionaries/by-code/order_priority");
     const body2 = (await cachedLookup2.json()) as {
       items: Array<{ value: string; label: string }>;
     };
-    expect(body2.items.find((item) => item.value === "urgent")?.label).toBe("特急");
+    expect(body2.items).toMatchObject([
+      { value: "normal", label: "普通", isDefault: false },
+      { value: "urgent", label: "特急", isDefault: true },
+    ]);
 
     // 4b. Disabling a single item hides it from public lookup while active items remain
     expect(

@@ -1,5 +1,5 @@
 import { type Database, schema, toContainsLikePattern } from "@workspace/db";
-import { type DictTagVariant, getBuiltinDictValues } from "@workspace/shared";
+import { getBuiltinDictValues } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
 import { and, asc, count, desc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -9,6 +9,7 @@ import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import { recordAuditDiff } from "../../middlewares/audit";
+import type { DatabaseTransaction } from "../authz/service";
 import {
   applyTranslations,
   deleteByEntity,
@@ -19,20 +20,72 @@ import {
   upsertEntityTranslations,
 } from "../translations/service";
 import {
+  type createDictItemBodySchema,
+  type createDictTypeBodySchema,
   type DictDataItemDto,
   type DictPublicItemDto,
   dictPublicItemSchema,
   type DictTranslations,
   type DictTypeItemDto,
+  type listDictTypesQuerySchema,
+  type updateDictItemBodySchema,
+  type updateDictTypeBodySchema,
 } from "./schema";
 
-function assertDictionaryValue(code: string, value: string) {
-  const allowed = getBuiltinDictValues(code);
+// Lock the Dictionary before its items so changing the default and checking for an
+// empty Dictionary on deletion see the same ordering as concurrent item writes.
+async function lockDictionary(tx: DatabaseTransaction, id: number) {
+  const [dictionary] = await tx
+    .select()
+    .from(schema.sysDictTypes)
+    .where(eq(schema.sysDictTypes.id, id))
+    .for("update")
+    .limit(1);
+  if (!dictionary) throw DomainError.notFound("errors.dictionaryNotFound");
+  return dictionary;
+}
+
+async function assertDictionaryValue(
+  tx: DatabaseTransaction,
+  dictionary: schema.DictTypeRow,
+  value: string,
+  current?: schema.DictItemRow,
+) {
+  const allowed = getBuiltinDictValues(dictionary.code);
   if (allowed && !allowed.includes(value)) {
     throw DomainError.badRequest("errors.dictionaryValueUnsupported", {
       values: allowed.join(", "),
     });
   }
+
+  if (value === current?.value) return;
+  const { sysDictData: items } = schema;
+  const [duplicate] = await tx
+    .select({ id: items.id })
+    .from(items)
+    .where(and(eq(items.dictTypeId, dictionary.id), eq(items.value, value)))
+    .limit(1);
+  if (duplicate && duplicate.id !== current?.id) {
+    throw DomainError.conflict("errors.dictionaryValueExists", { value });
+  }
+}
+
+async function clearOtherDefaults(
+  tx: DatabaseTransaction,
+  dictTypeId: number,
+  exceptItemId?: number,
+) {
+  const { sysDictData: items } = schema;
+  await tx
+    .update(items)
+    .set({ isDefault: false, updatedAt: new Date() })
+    .where(
+      and(
+        eq(items.dictTypeId, dictTypeId),
+        eq(items.isDefault, true),
+        exceptItemId === undefined ? undefined : ne(items.id, exceptItemId),
+      ),
+    );
 }
 
 function toDictTypeAuditSnapshot(row: schema.DictTypeRow, translations: DictTranslations) {
@@ -97,51 +150,11 @@ function isValidCachedDictItems(value: unknown): value is CachedDictItem[] {
   return cachedDictItemsSchema.safeParse(value).success;
 }
 
-export interface ListDictTypesInput {
-  page: number;
-  pageSize: number;
-  keyword?: string;
-  status?: "active" | "disabled";
-  sortBy: "id" | "code" | "name" | "createdAt";
-  sortOrder: "asc" | "desc";
-}
-
-export interface CreateDictTypeInput {
-  code: string;
-  name: string;
-  status: "active" | "disabled";
-  translations?: DictTranslations;
-  remark?: string | null;
-}
-
-export interface UpdateDictTypeInput {
-  name?: string;
-  status?: "active" | "disabled";
-  translations?: DictTranslations;
-  remark?: string | null;
-}
-
-export interface CreateDictItemInput {
-  label: string;
-  value: string;
-  tagVariant: DictTagVariant;
-  sortOrder: number;
-  isDefault: boolean;
-  status: "active" | "disabled";
-  translations?: DictTranslations;
-  remark?: string | null;
-}
-
-export interface UpdateDictItemInput {
-  label?: string;
-  value?: string;
-  tagVariant?: DictTagVariant;
-  sortOrder?: number;
-  isDefault?: boolean;
-  status?: "active" | "disabled";
-  translations?: DictTranslations;
-  remark?: string | null;
-}
+export type ListDictTypesInput = z.infer<typeof listDictTypesQuerySchema>;
+export type CreateDictTypeInput = z.infer<typeof createDictTypeBodySchema>;
+export type UpdateDictTypeInput = z.infer<typeof updateDictTypeBodySchema>;
+export type CreateDictItemInput = z.infer<typeof createDictItemBodySchema>;
+export type UpdateDictItemInput = z.infer<typeof updateDictItemBodySchema>;
 
 export function createDictionaryService(db: Database, redis: Redis) {
   const dictCache = createRedisJsonCache<CachedDictItem[]>({
@@ -152,10 +165,6 @@ export function createDictionaryService(db: Database, redis: Redis) {
     isValid: isValidCachedDictItems,
     label: "dictionaries",
   });
-
-  async function invalidateCode(code: string): Promise<void> {
-    await dictCache.invalidate(code);
-  }
 
   async function hydrateDictTypes(rows: schema.DictTypeRow[]): Promise<DictTypeItemDto[]> {
     if (rows.length === 0) return [];
@@ -249,7 +258,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
     async listTypes(input: ListDictTypesInput, locale: Locale) {
       const { sysDictTypes } = schema;
       const conditions = [];
-      if (input.keyword && input.keyword.trim().length > 0) {
+      if (input.keyword?.trim()) {
         const pattern = toContainsLikePattern(input.keyword);
         conditions.push(
           or(
@@ -263,13 +272,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         conditions.push(eq(schema.sysDictTypes.status, input.status));
       }
 
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumns = {
-        createdAt: sysDictTypes.createdAt,
-        name: sysDictTypes.name,
-        code: sysDictTypes.code,
-        id: sysDictTypes.id,
-      };
+      const whereClause = and(...conditions);
       const sortColumn =
         input.sortBy === "name"
           ? effectiveEntityTranslation(
@@ -280,7 +283,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
               locale,
               sysDictTypes.name,
             )
-          : sortColumns[input.sortBy];
+          : sysDictTypes[input.sortBy];
       const orderExpr = input.sortOrder === "desc" ? desc(sortColumn) : asc(sortColumn);
 
       const [total, rows] = await Promise.all([
@@ -340,23 +343,13 @@ export function createDictionaryService(db: Database, redis: Redis) {
       });
 
       recordAuditDiff({ before: null, after: toDictTypeAuditSnapshot(created, translations) });
-      await invalidateCode(created.code);
+      await dictCache.invalidate(created.code);
       return toDictTypeDto(created, translations, 0);
     },
 
     async updateType(id: number, input: UpdateDictTypeInput): Promise<DictTypeItemDto> {
-      let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
-      const { saved, translations, itemCount } = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysDictTypes)
-          .where(eq(schema.sysDictTypes.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!locked) {
-          throw DomainError.notFound("errors.dictionaryNotFound");
-        }
+      const { before, saved, translations, itemCount } = await db.transaction(async (tx) => {
+        const locked = await lockDictionary(tx, id);
 
         const [saved] = await tx
           .update(schema.sysDictTypes)
@@ -379,35 +372,29 @@ export function createDictionaryService(db: Database, redis: Redis) {
           input.translations,
           "name",
         );
-        beforeSnapshot = toDictTypeAuditSnapshot(locked, translations.before);
         const itemCount = await tx.$count(
           schema.sysDictData,
           eq(schema.sysDictData.dictTypeId, saved.id),
         );
-        return { saved, translations: translations.after, itemCount };
+        return {
+          before: toDictTypeAuditSnapshot(locked, translations.before),
+          saved,
+          translations: translations.after,
+          itemCount,
+        };
       });
 
       recordAuditDiff({
-        before: beforeSnapshot,
+        before,
         after: toDictTypeAuditSnapshot(saved, translations),
       });
-      await invalidateCode(saved.code);
+      await dictCache.invalidate(saved.code);
       return toDictTypeDto(saved, translations, itemCount);
     },
 
     async removeType(id: number): Promise<{ deleted: true; id: number }> {
-      let beforeSnapshot: ReturnType<typeof toDictTypeAuditSnapshot> | null = null;
-      const removedCode = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select()
-          .from(schema.sysDictTypes)
-          .where(eq(schema.sysDictTypes.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!locked) {
-          throw DomainError.notFound("errors.dictionaryNotFound");
-        }
+      const { code, before } = await db.transaction(async (tx) => {
+        const locked = await lockDictionary(tx, id);
 
         const [child] = await tx
           .select({ id: schema.sysDictData.id })
@@ -420,17 +407,17 @@ export function createDictionaryService(db: Database, redis: Redis) {
         }
 
         const translations = await listEntityTranslations(tx, "dict_type", [locked.id]);
-        beforeSnapshot = toDictTypeAuditSnapshot(
+        const before = toDictTypeAuditSnapshot(
           locked,
           getTranslationLabels(translations.get(String(locked.id)), "name"),
         );
         await deleteByEntity(tx, "dict_type", locked.id);
         await tx.delete(schema.sysDictTypes).where(eq(schema.sysDictTypes.id, locked.id));
-        return locked.code;
+        return { code: locked.code, before };
       });
 
-      recordAuditDiff({ before: beforeSnapshot, after: null });
-      await invalidateCode(removedCode);
+      recordAuditDiff({ before, after: null });
+      await dictCache.invalidate(code);
       return { deleted: true, id };
     },
 
@@ -469,45 +456,11 @@ export function createDictionaryService(db: Database, redis: Redis) {
 
     async createItem(dictTypeId: number, input: CreateDictItemInput): Promise<DictDataItemDto> {
       const result = await db.transaction(async (tx) => {
-        const [parent] = await tx
-          .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
-          .from(schema.sysDictTypes)
-          .where(eq(schema.sysDictTypes.id, dictTypeId))
-          .for("update")
-          .limit(1);
-
-        if (!parent) {
-          throw DomainError.notFound("errors.dictionaryNotFound");
-        }
+        const parent = await lockDictionary(tx, dictTypeId);
 
         const normalizedValue = input.value.trim();
-        assertDictionaryValue(parent.code, normalizedValue);
-        const [duplicate] = await tx
-          .select({ id: schema.sysDictData.id })
-          .from(schema.sysDictData)
-          .where(
-            and(
-              eq(schema.sysDictData.dictTypeId, parent.id),
-              eq(schema.sysDictData.value, normalizedValue),
-            ),
-          )
-          .limit(1);
-
-        if (duplicate) {
-          throw DomainError.conflict("errors.dictionaryValueExists", { value: normalizedValue });
-        }
-
-        if (input.isDefault) {
-          await tx
-            .update(schema.sysDictData)
-            .set({ isDefault: false, updatedAt: new Date() })
-            .where(
-              and(
-                eq(schema.sysDictData.dictTypeId, parent.id),
-                eq(schema.sysDictData.isDefault, true),
-              ),
-            );
-        }
+        await assertDictionaryValue(tx, parent, normalizedValue);
+        if (input.isDefault) await clearOtherDefaults(tx, parent.id);
 
         const [inserted] = await tx
           .insert(schema.sysDictData)
@@ -542,7 +495,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
         after: toDictItemAuditSnapshot(result.item, result.translations),
         meta: { dictCode: result.code },
       });
-      await invalidateCode(result.code);
+      await dictCache.invalidate(result.code);
       return toDictItemDto(result.item, result.translations);
     },
 
@@ -551,18 +504,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
       itemId: number,
       input: UpdateDictItemInput,
     ): Promise<DictDataItemDto> {
-      let beforeSnapshot: ReturnType<typeof toDictItemAuditSnapshot> | null = null;
       const result = await db.transaction(async (tx) => {
-        const [parent] = await tx
-          .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
-          .from(schema.sysDictTypes)
-          .where(eq(schema.sysDictTypes.id, dictTypeId))
-          .for("update")
-          .limit(1);
-
-        if (!parent) {
-          throw DomainError.notFound("errors.dictionaryNotFound");
-        }
+        const parent = await lockDictionary(tx, dictTypeId);
 
         const [lockedItem] = await tx
           .select()
@@ -578,35 +521,8 @@ export function createDictionaryService(db: Database, redis: Redis) {
         }
 
         const normalizedValue = input.value?.trim();
-        assertDictionaryValue(parent.code, normalizedValue ?? lockedItem.value);
-        if (normalizedValue !== undefined && normalizedValue !== lockedItem.value) {
-          const [duplicate] = await tx
-            .select({ id: schema.sysDictData.id })
-            .from(schema.sysDictData)
-            .where(
-              and(
-                eq(schema.sysDictData.dictTypeId, parent.id),
-                eq(schema.sysDictData.value, normalizedValue),
-              ),
-            )
-            .limit(1);
-          if (duplicate && duplicate.id !== lockedItem.id) {
-            throw DomainError.conflict("errors.dictionaryValueExists", { value: normalizedValue });
-          }
-        }
-
-        if (input.isDefault === true) {
-          await tx
-            .update(schema.sysDictData)
-            .set({ isDefault: false, updatedAt: new Date() })
-            .where(
-              and(
-                eq(schema.sysDictData.dictTypeId, parent.id),
-                eq(schema.sysDictData.isDefault, true),
-                ne(schema.sysDictData.id, lockedItem.id),
-              ),
-            );
-        }
+        await assertDictionaryValue(tx, parent, normalizedValue ?? lockedItem.value, lockedItem);
+        if (input.isDefault) await clearOtherDefaults(tx, parent.id, lockedItem.id);
 
         const [saved] = await tx
           .update(schema.sysDictData)
@@ -634,59 +550,53 @@ export function createDictionaryService(db: Database, redis: Redis) {
           input.translations,
           "label",
         );
-        beforeSnapshot = toDictItemAuditSnapshot(lockedItem, translations.before);
-        return { code: parent.code, item: saved, translations: translations.after };
+        return {
+          code: parent.code,
+          before: toDictItemAuditSnapshot(lockedItem, translations.before),
+          item: saved,
+          translations: translations.after,
+        };
       });
 
       recordAuditDiff({
-        before: beforeSnapshot,
+        before: result.before,
         after: toDictItemAuditSnapshot(result.item, result.translations),
         meta: { dictCode: result.code },
       });
-      await invalidateCode(result.code);
+      await dictCache.invalidate(result.code);
       return toDictItemDto(result.item, result.translations);
     },
 
     async removeItem(dictTypeId: number, itemId: number): Promise<{ deleted: true; id: number }> {
-      let beforeSnapshot: ReturnType<typeof toDictItemAuditSnapshot> | null = null;
-      const removedCode = await db.transaction(async (tx) => {
-        const [parent] = await tx
-          .select({ id: schema.sysDictTypes.id, code: schema.sysDictTypes.code })
-          .from(schema.sysDictTypes)
-          .where(eq(schema.sysDictTypes.id, dictTypeId))
-          .for("update")
-          .limit(1);
+      const { code, before } = await db.transaction(async (tx) => {
+        const parent = await lockDictionary(tx, dictTypeId);
 
-        if (!parent) {
-          throw DomainError.notFound("errors.dictionaryNotFound");
-        }
-
-        const deleted = await tx
+        const [deleted] = await tx
           .delete(schema.sysDictData)
           .where(
             and(eq(schema.sysDictData.id, itemId), eq(schema.sysDictData.dictTypeId, parent.id)),
           )
           .returning();
 
-        if (deleted.length === 0 || !deleted[0]) {
+        if (!deleted) {
           throw DomainError.notFound("errors.dictionaryItemNotFound");
         }
 
         const translations = await listEntityTranslations(tx, "dict_item", [itemId]);
-        beforeSnapshot = toDictItemAuditSnapshot(
-          deleted[0],
+        const before = toDictItemAuditSnapshot(
+          deleted,
           getTranslationLabels(translations.get(String(itemId)), "label"),
         );
         await deleteByEntity(tx, "dict_item", itemId);
-        return parent.code;
+        return { code: parent.code, before };
       });
 
       recordAuditDiff({
-        before: beforeSnapshot,
+        before,
         after: null,
-        meta: { dictCode: removedCode },
+        meta: { dictCode: code },
       });
-      await invalidateCode(removedCode);
+      await dictCache.invalidate(code);
       return { deleted: true, id: itemId };
     },
   };
