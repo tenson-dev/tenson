@@ -143,10 +143,11 @@ API や Worker の複数レプリカで PostgreSQL 接続が不足する場合�
 
 ## GitHub Actions CI/CD
 
-`.github/workflows/ci.yml` はプルリクエストと `main` へのプッシュで Node.js 24 を使用します。
+`.github/workflows/ci.yml` はプルリクエストと `main` へのプッシュ時に、4 つのジョブを並列で開始します。ビルドとテストには Node.js 24 を使用します。
 
-1. `quality-gates` は整形、型を考慮した Lint、OpenAPI 差分、型、翻訳と検証ツールを確認してサイトをビルドします。
-2. `unit-and-integration-tests` は全体をビルドし、PostgreSQL 17、Redis 7、RustFS でのテスト、終了処理と移行 CLI の検証、`pnpm test:scaffold-e2e` を実行します。
-3. `e2e` は各サービスの起動、移行、初期データ投入の後に同一オリジンの Playwright テストと多言語テストを行い、失敗時にトレースとレポートを保存します。
-4. `docker-images` は品質チェック後に結合テストやブラウザーテストと並行し、Compose、一般ユーザーでの起動、独立した移行処理を確認します。
-5. `sentry-source-maps` は認証情報を設定した `main` でテストとイメージ検証に成功した後、リリース用マップをアップロードします。
+- `quality-gates` は書式、型情報を使った Lint、OpenAPI の差分、型、翻訳を確認し、翻訳の検証ツールをテストします。続いて Admin をビルドし、`pnpm test:scaffold-e2e` で Plop が生成したモジュールを検証します。
+- `unit-and-integration-tests` は `pnpm build` で Fumadocs サイトを含むリポジトリ全体をビルドし、`pnpm test --concurrency=1` でワークスペースごとに順番にテストを実行します。結合テストでは Testcontainers で PostgreSQL 17、Redis 7、RustFS を起動し、`SIGTERM` による正常終了と単独で実行できるマイグレーション CLI も検証します。
+- `e2e` は各サービスを起動し、`pnpm db:migrate` と `pnpm db:seed` の実行後に、Playwright で同一オリジンの回帰テストと多言語テストを行います。失敗時にはトレースとレポートを保存します。
+- `docker-images` は Docker Compose で本番設定を検証し、API と Admin のイメージを順にビルドします。両方が非 root ユーザーで動作することを確認し、マイグレーション CLI と Admin サーバーのエントリーポイントを検証します。
+
+`main` へのプッシュ時に 4 つのジョブがすべて成功し、Sentry の認証情報が設定されている場合に限り、`sentry-source-maps` が API と Admin を再ビルドし、リリース用のソースマップをアップロードします。

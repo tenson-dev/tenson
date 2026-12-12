@@ -14,7 +14,7 @@ env:
 
 jobs:
   quality-gates:
-    name: Quality Gates (Format, Lint, OpenAPI, Typecheck, Docs)
+    name: Quality Gates & Scaffold Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -50,13 +50,17 @@ jobs:
           pnpm i18n:check
           pnpm exec vitest run tooling/check-i18n.test.ts
 
-      - name: 6. Build Fumadocs documentation site
-        run: pnpm --filter web build
+      # Plop reruns Admin tests that skip the SSR and bundle checks without dist.
+      - name: 6. Build Admin for production server and bundle checks
+        run: pnpm build --filter=admin
+
+      # Generating modules temporarily rewrites routes and the OpenAPI client.
+      - name: 7. Verify Plop code generator end-to-end compile & lint
+        run: pnpm test:scaffold-e2e
 
   unit-and-integration-tests:
-    name: Unit, Testcontainers Integration & Scaffold Tests
+    name: Workspace Build, Unit & Testcontainers Integration Tests
     runs-on: ubuntu-latest
-    needs: [quality-gates]
     timeout-minutes: 30
     steps:
       - name: Checkout repository
@@ -74,20 +78,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build workspace artifacts (with SourceMaps)
+      - name: Build workspace artifacts and Fumadocs site
         run: pnpm build
 
       - name: Run unit & Testcontainers integration tests (incl. SIGTERM graceful shutdown & migrate CLI)
         # Cold MDX and generator compilation share the runner with Testcontainers.
         run: pnpm test --concurrency=1
 
-      - name: Verify Plop code generator end-to-end compile & lint
-        run: pnpm test:scaffold-e2e
-
   e2e:
     name: Playwright Same-Origin E2E Regression
     runs-on: ubuntu-latest
-    needs: [quality-gates]
     timeout-minutes: 25
     services:
       mailpit:
@@ -184,25 +184,12 @@ jobs:
   docker-images:
     name: Multi-Stage Docker Builds
     runs-on: ubuntu-latest
-    needs: [quality-gates]
     timeout-minutes: 25
     outputs:
       sentry-configured: ${{ steps.sentry-config.outputs.configured }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: pnpm
-
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
 
       - name: Validate production Compose topology
         env:
@@ -211,7 +198,10 @@ jobs:
           BLIND_INDEX_KEY: 2222222222222222222222222222222222222222222222222222222222222222
           S3_ACCESS_KEY: ci_access_key
           S3_SECRET_KEY: ci_secret_key
-        run: pnpm prod:config --quiet
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Build multi-stage API image (turbo prune)
         uses: docker/build-push-action@v6
@@ -264,8 +254,8 @@ jobs:
   sentry-source-maps:
     name: Upload API & Admin Sentry SourceMaps
     runs-on: ubuntu-latest
-    needs: [unit-and-integration-tests, e2e, docker-images]
-    if: needs.docker-images.outputs.sentry-configured == 'true'
+    needs: [quality-gates, unit-and-integration-tests, e2e, docker-images]
+    if: success() && needs.docker-images.outputs.sentry-configured == 'true'
     timeout-minutes: 25
     steps:
       - name: Checkout repository
@@ -289,6 +279,6 @@ jobs:
           VITE_SENTRY_RELEASE: ${{ github.sha }}
         run: |
           pnpm install --frozen-lockfile
-          pnpm build
+          pnpm build --filter=api --filter=admin
           pnpm exec sentry-cli sourcemaps inject apps/api/dist
           pnpm exec sentry-cli sourcemaps upload --release "$SENTRY_RELEASE" apps/api/dist
