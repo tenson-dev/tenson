@@ -81,6 +81,9 @@ jobs:
       - name: Build workspace artifacts and Fumadocs site
         run: pnpm build
 
+      - name: Verify prerendered Web pages and search index
+        run: pnpm --filter web test:build
+
       - name: Run unit & Testcontainers integration tests (incl. SIGTERM graceful shutdown & migrate CLI)
         # Cold MDX and generator compilation share the runner with Testcontainers.
         run: pnpm test --concurrency=1
