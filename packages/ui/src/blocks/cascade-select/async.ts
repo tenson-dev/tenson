@@ -13,6 +13,7 @@ import type {
   CascadeSelectNode,
   CascadeSelectSearchContext,
 } from "./types";
+import { useCommittedRef } from "./use-committed-ref";
 
 /**
  * Async data for the cascade-select. Loaded pages live in their own store and are
@@ -246,18 +247,6 @@ function withChain<T>(
   return { ...store, detached, links };
 }
 
-interface CascadeSelectLoaderLatest<T> {
-  base: CascadeSelectIndex<T>;
-  store: CascadeSelectLoaderStore<T>;
-  getChildren?: CascadeSelectGetChildren<T>;
-  onSearch?: CascadeSelectOnSearch<T>;
-  resolveValue?: CascadeSelectResolveValue<T>;
-  onLoadError?: (error: unknown, context: { parent: string | null; reason: string }) => void;
-  prefetch: boolean;
-  path: string[];
-  query: string;
-}
-
 interface CascadeSelectSearchSlice<T> {
   query: string;
   results: CascadeSelectNode<T>[];
@@ -287,14 +276,8 @@ export function useCascadeSelectLoader<T = unknown>({
   const [store, setStore] = React.useState<CascadeSelectLoaderStore<T>>(createStore);
   const [search, setSearch] = React.useState<CascadeSelectSearchSlice<T> | null>(null);
 
-  /**
-   * Latest callbacks, WRITTEN IN AN EFFECT: `getChildren` is inline in most
-   * consumers, so closing over it would refire every in-flight request per
-   * re-render. The ref is what keeps the request machinery `[]`-dep. Declared
-   * FIRST, since effects run in declaration order, so the level effect below
-   * already sees the current commit.
-   */
-  const latest = React.useRef<CascadeSelectLoaderLatest<T>>({
+  // Inline loaders can change on each render without restarting in-flight requests.
+  const latestRef = useCommittedRef({
     base,
     store,
     getChildren,
@@ -304,20 +287,6 @@ export function useCascadeSelectLoader<T = unknown>({
     prefetch,
     path,
     query,
-  });
-
-  React.useEffect(() => {
-    latest.current = {
-      base,
-      store,
-      getChildren,
-      onSearch,
-      resolveValue,
-      onLoadError,
-      prefetch,
-      path,
-      query,
-    };
   });
 
   /** One AbortController PER KEY: columns mode runs several levels at once. */
@@ -369,22 +338,44 @@ export function useCascadeSelectLoader<T = unknown>({
     controller.abort();
   }, []);
 
+  // Levels and searches belong to the open panel. Resolving a saved value
+  // feeds the trigger and must survive closing the panel.
+  const startPanelRequest = React.useCallback(
+    (key: string, signature?: string) => {
+      abortKey(key);
+      const controller = new AbortController();
+      controllers.current.set(key, controller);
+      if (signature !== undefined) inflight.current.set(key, signature);
+      const requestId = (requestIds.current.get(key) ?? 0) + 1;
+      requestIds.current.set(key, requestId);
+      const startEpoch = epoch.current;
+
+      function settle() {
+        if (signature !== undefined && inflight.current.get(key) === signature) {
+          inflight.current.delete(key);
+        }
+        if (controllers.current.get(key) === controller) controllers.current.delete(key);
+        return (
+          !controller.signal.aborted &&
+          startEpoch === epoch.current &&
+          requestId === requestIds.current.get(key)
+        );
+      }
+
+      return { signal: controller.signal, settle };
+    },
+    [abortKey],
+  );
+
   const runLoad = React.useCallback(
     (key: string, reason: CascadeSelectLoadReason, cursor: string | undefined, append: boolean) => {
-      const { getChildren: loader, base: currentBase } = latest.current;
+      const { getChildren: loader, base: currentBase } = latestRef.current;
       if (!loader) return;
 
       const signature = `${append ? "1" : "0"}:${cursor ?? ""}`;
       if (inflight.current.get(key) === signature) return;
 
-      abortKey(key);
-      const controller = new AbortController();
-      controllers.current.set(key, controller);
-      inflight.current.set(key, signature);
-
-      const requestId = (requestIds.current.get(key) ?? 0) + 1;
-      requestIds.current.set(key, requestId);
-      const startEpoch = epoch.current;
+      const { signal, settle } = startPanelRequest(key, signature);
 
       // A deep link (`path`, `expanded`) can put a level on screen before the
       // level above it loads, and a `loadKey` reset forgets every node. `null`
@@ -403,25 +394,12 @@ export function useCascadeSelectLoader<T = unknown>({
         })),
       );
 
-      const settle = () => {
-        if (inflight.current.get(key) === signature) inflight.current.delete(key);
-        if (controllers.current.get(key) === controller) {
-          controllers.current.delete(key);
-        }
-      };
-
-      const stale = () =>
-        controller.signal.aborted ||
-        startEpoch !== epoch.current ||
-        requestId !== requestIds.current.get(key);
-
       // `Promise.resolve().then(...)`, not a direct call: it normalises a
       // SYNCHRONOUS throw into a rejection instead of taking the render down.
       Promise.resolve()
-        .then(() => loader(node, { signal: controller.signal, cursor, reason }))
+        .then(() => loader(node, { signal, cursor, reason }))
         .then((result) => {
-          settle();
-          if (stale()) return;
+          if (!settle()) return;
           const items = Array.isArray(result) ? result : result.items;
           const nextCursor = Array.isArray(result) ? undefined : result.nextCursor;
           const hasMore = Array.isArray(result) ? false : (result.hasMore ?? nextCursor != null);
@@ -431,8 +409,7 @@ export function useCascadeSelectLoader<T = unknown>({
           setStore((prev) => withPage(prev, key, items, { append, hasMore, cursor: nextCursor }));
         })
         .catch((error: unknown) => {
-          settle();
-          if (stale()) return;
+          if (!settle()) return;
           setStore((prev) =>
             withLoadState(prev, key, (state) => ({
               ...state,
@@ -441,18 +418,18 @@ export function useCascadeSelectLoader<T = unknown>({
             })),
           );
           // Behind the stale guard: an abort is navigation, not a failure.
-          latest.current.onLoadError?.(error, {
+          latestRef.current.onLoadError?.(error, {
             parent: key === CASCADE_SELECT_ROOT_KEY ? null : key,
             reason,
           });
         });
     },
-    [abortKey, remember],
+    [latestRef, startPanelRequest, remember],
   );
 
   const ensureLevel = React.useCallback(
     (key: string, reason: CascadeSelectLoadReason) => {
-      const { getChildren: loader, store: current, base: index } = latest.current;
+      const { getChildren: loader, store: current, base: index } = latestRef.current;
       if (!loader) return;
       if (current.states.has(key)) return;
       // A level `items` already fills is not the loader's business: that is how
@@ -460,12 +437,12 @@ export function useCascadeSelectLoader<T = unknown>({
       if (index.childrenOf.has(key)) return;
       runLoad(key, reason, undefined, false);
     },
-    [runLoad],
+    [latestRef, runLoad],
   );
 
   const loadMore = React.useCallback(
     (key: string) => {
-      const { getChildren: loader, store: current } = latest.current;
+      const { getChildren: loader, store: current } = latestRef.current;
       if (!loader) return;
       const state = current.states.get(key);
       if (!state || state.loading || !state.hasMore) return;
@@ -477,12 +454,12 @@ export function useCascadeSelectLoader<T = unknown>({
 
       runLoad(key, "more", state.cursor, true);
     },
-    [runLoad],
+    [latestRef, runLoad],
   );
 
   const retryLevel = React.useCallback(
     (key: string) => {
-      const { getChildren: loader, store: current } = latest.current;
+      const { getChildren: loader, store: current } = latestRef.current;
       if (!loader) return;
       const state = current.states.get(key);
       if (!state?.error) return;
@@ -492,7 +469,7 @@ export function useCascadeSelectLoader<T = unknown>({
       moreLatch.current.delete(key);
       runLoad(key, "retry", loaded > 0 ? state.cursor : undefined, loaded > 0);
     },
-    [runLoad],
+    [latestRef, runLoad],
   );
 
   /**
@@ -521,7 +498,7 @@ export function useCascadeSelectLoader<T = unknown>({
 
   const prefetchNode = React.useCallback(
     (node: CascadeSelectNode<T> | null | undefined) => {
-      const { prefetch: on, getChildren: loader, store: current } = latest.current;
+      const { prefetch: on, getChildren: loader, store: current } = latestRef.current;
       if (!on || !loader || !node) return;
       if (isCascadeSelectMoreNode(node)) return;
       if (!node.hasChildren) return;
@@ -536,20 +513,15 @@ export function useCascadeSelectLoader<T = unknown>({
         ensureLevel(node.value, "prefetch");
       }, PREFETCH_DELAY);
     },
-    [ensureLevel],
+    [latestRef, ensureLevel],
   );
 
   const runSearch = React.useCallback(
     (text: string) => {
-      const { onSearch: searcher, path: currentPath } = latest.current;
+      const { onSearch: searcher, path: currentPath } = latestRef.current;
       if (!searcher) return;
 
-      abortKey(SEARCH_KEY);
-      const controller = new AbortController();
-      controllers.current.set(SEARCH_KEY, controller);
-      const requestId = (requestIds.current.get(SEARCH_KEY) ?? 0) + 1;
-      requestIds.current.set(SEARCH_KEY, requestId);
-      const startEpoch = epoch.current;
+      const { signal, settle } = startPanelRequest(SEARCH_KEY);
 
       setSearch((prev) => ({
         query: text,
@@ -558,21 +530,10 @@ export function useCascadeSelectLoader<T = unknown>({
         error: false,
       }));
 
-      const settle = () => {
-        if (controllers.current.get(SEARCH_KEY) === controller) {
-          controllers.current.delete(SEARCH_KEY);
-        }
-      };
-      const stale = () =>
-        controller.signal.aborted ||
-        startEpoch !== epoch.current ||
-        requestId !== requestIds.current.get(SEARCH_KEY);
-
       Promise.resolve()
-        .then(() => searcher(text, { signal: controller.signal, path: currentPath }))
+        .then(() => searcher(text, { signal, path: currentPath }))
         .then((result) => {
-          settle();
-          if (stale()) return;
+          if (!settle()) return;
           const items = Array.isArray(result) ? result : result.items;
           remember(items);
           // Search hits go to `detached`, never a level: a hit lives anywhere in
@@ -586,31 +547,30 @@ export function useCascadeSelectLoader<T = unknown>({
           });
         })
         .catch((error: unknown) => {
-          settle();
-          if (stale()) return;
+          if (!settle()) return;
           setSearch((prev) => ({
             query: text,
             results: prev?.results ?? [],
             loading: false,
             error: true,
           }));
-          latest.current.onLoadError?.(error, {
+          latestRef.current.onLoadError?.(error, {
             parent: null,
             reason: "search",
           });
         });
     },
-    [abortKey, remember],
+    [latestRef, startPanelRequest, remember],
   );
 
   const retrySearch = React.useCallback(() => {
-    const text = latest.current.query.trim();
+    const text = latestRef.current.query.trim();
     if (text) runSearch(text);
-  }, [runSearch]);
+  }, [latestRef, runSearch]);
 
   const runResolve = React.useCallback(
     (value: string) => {
-      const { resolveValue: resolver } = latest.current;
+      const { resolveValue: resolver } = latestRef.current;
       if (!resolver) return;
 
       const key = `${RESOLVE_PREFIX}${value}`;
@@ -641,13 +601,13 @@ export function useCascadeSelectLoader<T = unknown>({
           settle();
           if (live) failed.current.add(value);
           if (controller.signal.aborted || startEpoch !== epoch.current) return;
-          latest.current.onLoadError?.(error, {
+          latestRef.current.onLoadError?.(error, {
             parent: null,
             reason: "resolve",
           });
         });
     },
-    [abortKey, remember],
+    [latestRef, abortKey, remember],
   );
 
   // Aborts what the PANEL asked for. A resolve keeps running: it feeds the
@@ -806,21 +766,16 @@ export function useCascadeSelectLoader<T = unknown>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hasResolve, valuesKey, base, runResolve, loadKey]);
 
-  const searchResults = React.useMemo(() => {
-    if (!hasSearch || !trimmed) return null;
-    if (!search || search.query !== trimmed) {
-      return NO_RESULTS as CascadeSelectNode<T>[];
-    }
-    return search.results;
-  }, [hasSearch, trimmed, search]);
-
-  const searchState = React.useMemo<CascadeSelectLoadState | null>(() => {
-    if (!hasSearch || !trimmed) return null;
-    const settled = search?.query === trimmed;
+  const { searchResults, searchState } = React.useMemo(() => {
+    if (!hasSearch || !trimmed) return { searchResults: null, searchState: null };
+    const current = search?.query === trimmed ? search : null;
     return {
-      loading: !settled || !!search?.loading,
-      error: settled && !!search?.error,
-      hasMore: false,
+      searchResults: current?.results ?? (NO_RESULTS as CascadeSelectNode<T>[]),
+      searchState: {
+        loading: current?.loading ?? true,
+        error: current?.error ?? false,
+        hasMore: false,
+      },
     };
   }, [hasSearch, trimmed, search]);
 

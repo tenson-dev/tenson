@@ -81,7 +81,6 @@ import type {
   CascadeSelectChangeDetails,
   CascadeSelectChangeReason,
   CascadeSelectFlatNode,
-  CascadeSelectIndex,
   CascadeSelectLabels,
   CascadeSelectLoadState,
   CascadeSelectMode,
@@ -89,6 +88,7 @@ import type {
   CascadeSelectSearchScope,
   CascadeSelectSelectable,
 } from "./types";
+import { useCommittedRef } from "./use-committed-ref";
 
 /** Stable `filteredItems` for a level swap; a fixed identity cannot loop. */
 
@@ -134,38 +134,30 @@ function useControllable<V>(
     );
   }, [isControlled, devName]);
 
-  // Written in an EFFECT: a discarded render would still have mutated a ref.
-  const latest = React.useRef({ value, isControlled, onChange });
-  React.useEffect(() => {
-    latest.current = { value, isControlled, onChange };
-  });
+  const latestRef = useCommittedRef({ value, controlled, isControlled, onChange });
 
-  // The last PROP seen: it differs from the optimistic advance exactly when a
-  // controlled parent declines a change and re-renders nothing.
-  const lastProp = React.useRef(controlled);
-  React.useEffect(() => {
-    lastProp.current = controlled;
-  });
-
-  const set = React.useCallback((next: V | ((prev: V) => V)) => {
-    const current = latest.current.value;
-    const resolved = typeof next === "function" ? (next as (prev: V) => V)(current) : next;
-    if (Object.is(resolved, current)) {
-      // Dedup against the last PROP, not the optimistic advance: a parent that
-      // declines re-renders nothing, so deduping on the advance left the popup
-      // un-dismissable from the second Escape on.
-      if (!latest.current.isControlled || Object.is(resolved, lastProp.current)) {
-        return;
+  const set = React.useCallback(
+    (next: V | ((prev: V) => V)) => {
+      const current = latestRef.current.value;
+      const resolved = typeof next === "function" ? (next as (prev: V) => V)(current) : next;
+      if (Object.is(resolved, current)) {
+        // Dedup against the last PROP, not the optimistic advance: a parent that
+        // declines re-renders nothing, so deduping on the advance left the popup
+        // un-dismissable from the second Escape on.
+        if (!latestRef.current.isControlled || Object.is(resolved, latestRef.current.controlled)) {
+          return;
+        }
       }
-    }
 
-    // Advance now so two updates in ONE batch compose, rather than the second
-    // reading a stale value and its `Object.is` dedup dropping it.
-    latest.current = { ...latest.current, value: resolved };
+      // Advance now so two updates in ONE batch compose, rather than the second
+      // reading a stale value and its `Object.is` dedup dropping it.
+      latestRef.current = { ...latestRef.current, value: resolved };
 
-    if (!latest.current.isControlled) setUncontrolled(resolved);
-    latest.current.onChange?.(resolved);
-  }, []);
+      if (!latestRef.current.isControlled) setUncontrolled(resolved);
+      latestRef.current.onChange?.(resolved);
+    },
+    [latestRef],
+  );
 
   return [value, set];
 }
@@ -618,28 +610,6 @@ function useCascadeSelectDevWarnings<T>(options: CascadeSelectDevOptions<T>) {
     hasPath,
     hasOnSearch,
   ]);
-}
-
-/** What the `[]`-dep callbacks would otherwise close over. One ref, one
- * effect, so "the last committed render" is defined in exactly one place. */
-interface CascadeSelectLatest<T> {
-  index: CascadeSelectIndex<T>;
-  state: CascadeSelectStateContextValue<T>;
-  mode: CascadeSelectMode;
-  multiple: boolean;
-  cascade: boolean;
-  max: number | undefined;
-  labels: CascadeSelectLabels;
-  closeOnSelect: boolean;
-  selectedValues: string[];
-  deepResults: CascadeSelectNode<T>[] | null;
-  onValueChange:
-    | ((value: string | string[], details: CascadeSelectChangeDetails<T>) => void)
-    | undefined;
-  resolveNode: (value: string) => CascadeSelectNode<T>;
-  isSelectable: (node: CascadeSelectNode<T>) => boolean;
-  needsChildren: (node: CascadeSelectNode<T>) => boolean;
-  expanded: ReadonlySet<string>;
 }
 
 /** A navigation waiting on a fetch. The `kind`s differ: a drill appends, a
@@ -1441,15 +1411,7 @@ function CascadeSelect<T>({
     ],
   );
 
-  /**
-   * Latest committed props and derived state, WRITTEN IN AN EFFECT. That is
-   * what keeps the callbacks below `[]`-dep and stable for the life of the
-   * cascade-select; writing during render is unsafe under concurrent rendering. The
-   * cost: a read sees the PREVIOUS commit until the effect runs, so ONLY event
-   * handlers may read it. Anything used during render is memoised instead.
-   */
-  const latest = React.useRef<CascadeSelectLatest<T>>({
-    index,
+  const latestRef = useCommittedRef({
     state: stateValue,
     mode,
     multiple,
@@ -1457,37 +1419,14 @@ function CascadeSelect<T>({
     max,
     labels,
     closeOnSelect,
-    selectedValues,
-    deepResults,
     onValueChange,
     resolveNode,
     isSelectable,
     needsChildren,
-    expanded,
   });
 
-  React.useEffect(() => {
-    latest.current = {
-      index,
-      state: stateValue,
-      mode,
-      multiple,
-      cascade,
-      max,
-      labels,
-      closeOnSelect,
-      selectedValues,
-      deepResults,
-      onValueChange,
-      resolveNode,
-      isSelectable,
-      needsChildren,
-      expanded,
-    };
-  });
-
-  const getIndex = React.useCallback(() => latest.current.index, []);
-  const getState = React.useCallback(() => latest.current.state, []);
+  const getIndex = React.useCallback(() => latestRef.current.state.index, [latestRef]);
+  const getState = React.useCallback(() => latestRef.current.state, [latestRef]);
 
   const goToLevelAt = React.useCallback(
     (nodeValue: string, depth: number) => {
@@ -1503,7 +1442,7 @@ function CascadeSelect<T>({
       // A global hit can BE the level on screen. Then nothing moved, so no path
       // change is reported, and no level swap clears the highlight the hit
       // list left at its index, where Enter would commit some other row.
-      const { path: current } = latest.current.state;
+      const { path: current } = latestRef.current.state;
       const stays =
         trail.length === current.length && trail.every((entry, i) => entry === current[i]);
       if (stays) resetHighlight();
@@ -1511,34 +1450,32 @@ function CascadeSelect<T>({
       setQuery("");
       bumpAnnouncement(null);
     },
-    [setPathWithReason, resetHighlight, setQuery, bumpAnnouncement],
+    [latestRef, setPathWithReason, resetHighlight, setQuery, bumpAnnouncement],
   );
 
   const navigateAt = React.useCallback(
     (node: CascadeSelectNode<T>, depth: number) => {
-      if (isCascadeSelectDisabled(latest.current.index, node)) return;
-      if (latest.current.mode === "tree") {
+      if (isCascadeSelectDisabled(latestRef.current.state.index, node)) return;
+      if (latestRef.current.mode === "tree") {
         toggleExpanded(node.value);
         return;
       }
-      if (latest.current.needsChildren(node)) {
+      if (latestRef.current.needsChildren(node)) {
         requestChildren(node, { value: node.value, kind: "at", depth });
         return;
       }
       goToLevelAt(node.value, depth);
     },
-    [toggleExpanded, goToLevelAt, requestChildren],
+    [latestRef, toggleExpanded, goToLevelAt, requestChildren],
   );
 
   const navigate = React.useCallback(
     (node: CascadeSelectNode<T>) => {
       const {
         mode: currentMode,
-        deepResults: currentDeepResults,
-        index: currentIndex,
-        expanded: currentExpanded,
+        state: { deepResults: currentDeepResults, index: currentIndex, expanded: currentExpanded },
         needsChildren: pending,
-      } = latest.current;
+      } = latestRef.current;
 
       // Every drill and expand passes here, from a search hit, a key or a hover
       // timer alike, so this is where a disabled subtree stays shut.
@@ -1579,7 +1516,7 @@ function CascadeSelect<T>({
       }
       pushLevel(node.value);
     },
-    [toggleExpanded, goToTrail, pushLevel, requestChildren],
+    [latestRef, toggleExpanded, goToTrail, pushLevel, requestChildren],
   );
 
   /**
@@ -1643,12 +1580,11 @@ function CascadeSelect<T>({
       reason: CascadeSelectChangeReason,
     ) => {
       const {
-        selectedValues: current,
+        state: { selectedValues: current, index: currentIndex },
         multiple: currentMultiple,
         onValueChange: emit,
-        index: currentIndex,
         resolveNode: resolve,
-      } = latest.current;
+      } = latestRef.current;
 
       // Nothing changed. The dedup lives here now, not in `useControllable`.
       const unchanged =
@@ -1673,12 +1609,15 @@ function CascadeSelect<T>({
         reason,
       });
     },
-    [setValue],
+    [latestRef, setValue],
   );
 
   const setSelection = React.useCallback(
     (values: string[], reason?: CascadeSelectChangeReason) => {
-      const { selectedValues: current, resolveNode: resolve } = latest.current;
+      const {
+        state: { selectedValues: current },
+        resolveNode: resolve,
+      } = latestRef.current;
       const before = new Set(current);
       const after = new Set(values);
       const added = values.find((entry) => !before.has(entry));
@@ -1699,7 +1638,7 @@ function CascadeSelect<T>({
       // Same set: a no-op, but routed so an explicit `reason` still applies.
       emitSelection(values, null, reason ?? "select");
     },
-    [emitSelection],
+    [latestRef, emitSelection],
   );
 
   const commit = React.useCallback(
@@ -1708,13 +1647,12 @@ function CascadeSelect<T>({
       const {
         multiple: currentMultiple,
         cascade: currentCascade,
-        selectedValues: current,
+        state: { selectedValues: current, index: currentIndex },
         max: currentMax,
-        index: currentIndex,
         isSelectable: currentIsSelectable,
         labels: currentLabels,
         closeOnSelect: currentCloseOnSelect,
-      } = latest.current;
+      } = latestRef.current;
 
       // Refuses a SELECT, never a removal: a disabled value set from outside
       // must stay removable, and a cascade chip's removal arrives here.
@@ -1787,7 +1725,7 @@ function CascadeSelect<T>({
       }
       setQuery("");
     },
-    [disabled, readOnly, emitSelection, setOpen, setQuery, announceNotice],
+    [latestRef, disabled, readOnly, emitSelection, setOpen, setQuery, announceNotice],
   );
 
   const handleComboboxValueChange = React.useCallback(
