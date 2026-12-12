@@ -16,6 +16,7 @@ import {
   FILE_STATUSES,
   type FileBizType,
   hasPermissions,
+  MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
@@ -400,7 +401,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         !row ||
         (downloadOptions.expectedBizType !== undefined &&
           row.bizType !== downloadOptions.expectedBizType) ||
-        (target && !result.readable)
+        (target &&
+          (!result.readable || !MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === row.bizType)))
       ) {
         throw DomainError.notFound(
           downloadOptions.notFoundMessageKey ?? "errors.fileRecordNotFound",
@@ -455,6 +457,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             originalName: row.originalName,
             bizType: row.bizType,
             sizeBytes: row.sizeBytes,
+            ...(target && { attachment: target }),
           },
         });
       }

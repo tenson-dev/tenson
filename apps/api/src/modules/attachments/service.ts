@@ -1,9 +1,18 @@
-import { type DbSelectable, schema } from "@workspace/db";
 import {
+  buildDataScopeFilter,
+  type DbSelectable,
+  FILE_DATA_SCOPE_COLS,
+  schema,
+  withDataScope,
+} from "@workspace/db";
+import {
+  type AttachmentFieldRule,
   type AuthzSnapshot,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
+  FILE_SELECTION_PERMISSIONS,
   FILE_STATUSES,
+  hasPermissions,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { and, eq, inArray, isNull, not, notInArray, or, sql } from "drizzle-orm";
@@ -16,16 +25,7 @@ const { sysFiles, sysAttachments } = schema;
 
 interface AttachmentEntity {
   readonly entityType: string;
-  readonly fields: Readonly<
-    Record<
-      string,
-      {
-        readonly maxFiles: number;
-        readonly maxSizeBytes: number;
-        readonly allowedExtensions: readonly string[];
-      }
-    >
-  >;
+  readonly fields: Readonly<Record<string, AttachmentFieldRule>>;
 }
 
 /** Call inside the business transaction, after creating or locking the scoped record. */
@@ -35,6 +35,7 @@ export async function syncAttachments(
   entityId: string,
   fields: Partial<Record<string, readonly number[]>>,
   actor: AuthzSnapshot,
+  operation: "save" | "deleteRecord" = "save",
 ) {
   const selections = Object.entries(fields).map(([field, ids]) => {
     const rule = entity.fields[field];
@@ -63,36 +64,72 @@ export async function syncAttachments(
 
   // New, retained and removed files share one lock order. Cleanup holds the same
   // lock through deletion, so a skipped file invalidates the entire submission.
+  const locked = await tx
+    .select({ id: sysFiles.id })
+    .from(sysFiles)
+    .where(inArray(sysFiles.id, ids))
+    .orderBy(sysFiles.id)
+    .for("update", { skipLocked: true });
+  if (locked.length !== ids.length) throw DomainError.badRequest("errors.attachmentUnavailable");
+
+  // Read references in a fresh statement after locking every file. A standalone
+  // original may already have other links, but must never carry a cleanup deadline.
   const files = await tx
-    .select({ file: sysFiles, referenced: hasAttachmentReference(tx) })
+    .select({
+      file: sysFiles,
+      referenced: hasAttachmentReference(tx),
+      inScope: buildDataScopeFilter(FILE_DATA_SCOPE_COLS, actor) ?? sql<boolean>`true`,
+    })
     .from(sysFiles)
     .where(
       and(
         inArray(sysFiles.id, ids),
-        eq(sysFiles.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+        or(
+          eq(sysFiles.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+          and(eq(sysFiles.bizType, FILE_BIZ_TYPES.STANDALONE), isNull(sysFiles.expiresAt)),
+        ),
         eq(sysFiles.status, FILE_STATUSES.READY),
       ),
-    )
-    .orderBy(sysFiles.id)
-    .for("update", { skipLocked: true });
+    );
   if (files.length !== ids.length) throw DomainError.badRequest("errors.attachmentUnavailable");
   const now = new Date();
   const byId = new Map(files.map((row) => [row.file.id, row]));
-  const added = new Set<number>();
+  // A submitted field replaces its entire ordered set. Only deleting the
+  // business record can detach links the editor was unable to see.
+  if (
+    operation === "save" &&
+    previous.some(({ fileId }) => {
+      const { file, inScope } = byId.get(fileId)!;
+      return file.bizType === FILE_BIZ_TYPES.STANDALONE && !inScope;
+    })
+  )
+    throw DomainError.forbidden("errors.restrictedAttachmentField");
+  const canSelect = hasPermissions(
+    actor.permissions,
+    actor.isSuperAdmin,
+    FILE_SELECTION_PERMISSIONS,
+  );
+  const temporary = new Set<number>();
   const links = selections.flatMap(({ field, ids, rule }) =>
     ids.map((fileId, sortOrder) => {
-      const { file, referenced } = byId.get(fileId)!;
+      const { file, referenced, inScope } = byId.get(fileId)!;
       // Retaining an existing link is independent of who uploaded the file.
       if (!before[field]!.includes(fileId)) {
-        if (
-          referenced ||
-          file.createdBy !== actor.userId ||
-          !file.expiresAt ||
-          file.expiresAt <= now
-        ) {
-          throw DomainError.badRequest("errors.attachmentUnavailable");
+        if (file.bizType === FILE_BIZ_TYPES.STANDALONE) {
+          if (!rule.allowFileSelection)
+            throw DomainError.badRequest("errors.invalidAttachmentSelection");
+          if (!canSelect || !inScope) throw DomainError.forbidden("errors.attachmentUnavailable");
+        } else {
+          if (
+            referenced ||
+            file.createdBy !== actor.userId ||
+            !file.expiresAt ||
+            file.expiresAt <= now
+          ) {
+            throw DomainError.badRequest("errors.attachmentUnavailable");
+          }
+          temporary.add(fileId);
         }
-        added.add(fileId);
       }
       const validation = validateUploadFileMeta({
         fileName: file.originalName,
@@ -114,11 +151,11 @@ export async function syncAttachments(
       };
     }),
   );
-  if (added.size) {
+  if (temporary.size) {
     await tx
       .update(sysFiles)
       .set({ expiresAt: null })
-      .where(inArray(sysFiles.id, [...added]));
+      .where(inArray(sysFiles.id, [...temporary]));
   }
   if (links.length) {
     // Reordering keeps the original link's actor and creation time.
@@ -155,6 +192,7 @@ export async function syncAttachments(
         .set({ expiresAt: now })
         .where(
           and(
+            eq(sysFiles.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
             inArray(
               sysFiles.id,
               removed.map(({ fileId }) => fileId),
@@ -172,29 +210,46 @@ export async function readAttachments(
   db: DbSelectable,
   entity: AttachmentEntity,
   entityIds: readonly string[],
+  actor: AuthzSnapshot,
 ) {
-  return db
-    .select({
-      entityId: sysAttachments.entityId,
-      field: sysAttachments.field,
-      file: {
-        id: sysFiles.id,
-        originalName: sysFiles.originalName,
-        mimeType: sysFiles.mimeType,
-        sizeBytes: sysFiles.sizeBytes,
-      },
-    })
-    .from(sysAttachments)
-    .innerJoin(sysFiles, eq(sysFiles.id, sysAttachments.fileId))
-    .where(
-      and(
-        eq(sysAttachments.entityType, entity.entityType),
-        inArray(sysAttachments.entityId, entityIds),
-        inArray(sysAttachments.field, Object.keys(entity.fields)),
-        eq(sysFiles.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
-        eq(sysFiles.status, FILE_STATUSES.READY),
-        isNull(sysFiles.expiresAt),
-      ),
-    )
-    .orderBy(sysAttachments.entityId, sysAttachments.field, sysAttachments.sortOrder);
+  return (
+    db
+      .select({
+        entityId: sysAttachments.entityId,
+        field: sysAttachments.field,
+        file: {
+          id: sysFiles.id,
+          originalName: sysFiles.originalName,
+          mimeType: sysFiles.mimeType,
+          sizeBytes: sysFiles.sizeBytes,
+        },
+      })
+      .from(sysAttachments)
+      // Keep an empty projection for each hidden reference. Callers can mark a
+      // field read-only without disclosing hidden file IDs, names or counts.
+      .leftJoin(
+        sysFiles,
+        and(
+          eq(sysFiles.id, sysAttachments.fileId),
+          or(
+            eq(sysFiles.bizType, FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
+            withDataScope(
+              FILE_DATA_SCOPE_COLS,
+              actor,
+              eq(sysFiles.bizType, FILE_BIZ_TYPES.STANDALONE),
+            ),
+          ),
+          eq(sysFiles.status, FILE_STATUSES.READY),
+          isNull(sysFiles.expiresAt),
+        ),
+      )
+      .where(
+        and(
+          eq(sysAttachments.entityType, entity.entityType),
+          inArray(sysAttachments.entityId, entityIds),
+          inArray(sysAttachments.field, Object.keys(entity.fields)),
+        ),
+      )
+      .orderBy(sysAttachments.entityId, sysAttachments.field, sysAttachments.sortOrder)
+  );
 }

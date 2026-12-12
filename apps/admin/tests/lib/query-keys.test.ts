@@ -88,16 +88,23 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
   });
 
   it.each(["attachmentExamples", "files"] as const)(
-    "refreshes file list and details after changes to %s",
+    "refreshes file list, details and candidates after changes to %s",
     async (scope) => {
       const queryClient = new QueryClient();
       const key = ["get", "/api/files", { params: { query: { associationStatus: "unlinked" } } }];
       const detail = ["get", "/api/files/{id}", { params: { path: { id: 7 } } }];
+      const candidates = [
+        "get",
+        "/api/attachment-examples/{field}/candidates",
+        { params: { path: { field: "body" } } },
+      ];
       queryClient.setQueryData(key, "cached");
       queryClient.setQueryData(detail, "cached");
+      queryClient.setQueryData(candidates, "cached");
       await invalidateQueryScope(queryClient, INVALIDATE_SCOPES[scope]);
       expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(detail)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(candidates)?.isInvalidated).toBe(true);
       queryClient.clear();
     },
   );

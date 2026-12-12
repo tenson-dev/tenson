@@ -167,7 +167,10 @@ export default {
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
   attachmentFormat: "This field does not support the selected file format.",
-  attachmentUnavailable: "An attachment is unavailable. Upload it again before saving.",
+  restrictedAttachmentField:
+    "Some attachments are hidden. Leave this field unchanged when editing the record.",
+  attachmentUnavailable:
+    "An attachment is unavailable or you no longer have access. Choose another file before saving.",
   fileRecordNotFound: "File record not found.",
   fileInUse: "This file is still in use. Remove all references before deleting it.",
   filePendingCleanup: "This file is already pending cleanup.",

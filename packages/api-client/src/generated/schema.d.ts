@@ -6671,6 +6671,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attachment-examples/{field}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List eligible standalone files for creation or for editing the supplied recordNo */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
+                    recordNo?: string;
+                };
+                header?: never;
+                path: {
+                    field: "body" | "supplements";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Files available for this field */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileCandidates"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attachment-examples": {
         parameters: {
             query?: never;
@@ -8267,6 +8347,22 @@ export interface components {
             expiresAt: string | null;
             createdAt: string;
         };
+        FileCandidates: {
+            items: components["schemas"]["FileCandidate"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FileCandidate: components["schemas"]["AttachmentItem"] & {
+            uploaderName: string;
+            createdAt: string;
+        };
+        AttachmentItem: {
+            id: number;
+            originalName: string;
+            mimeType: string;
+            sizeBytes: number;
+        };
         AttachmentExample: {
             id: number;
             recordNo: string;
@@ -8277,14 +8373,10 @@ export interface components {
             recordNo: string;
         };
         AttachmentExampleDetail: components["schemas"]["AttachmentExample"] & {
+            /** @description Fields with incomplete results. Omit them when updating the record. */
+            restrictedFields?: ("body" | "supplements")[];
             body: components["schemas"]["AttachmentItem"][];
             supplements: components["schemas"]["AttachmentItem"][];
-        };
-        AttachmentItem: {
-            id: number;
-            originalName: string;
-            mimeType: string;
-            sizeBytes: number;
         };
         UpdateAttachmentExampleRequest: {
             body?: number[];

@@ -164,8 +164,10 @@ export default {
   invalidAttachmentSelection:
     "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
   attachmentFormat: "この項目では選択したファイル形式を使用できません。",
+  restrictedAttachmentField:
+    "この項目には表示できない添付ファイルがあります。この項目を変更せずに、他の内容を編集してください。",
   attachmentUnavailable:
-    "利用できない添付ファイルがあります。再度アップロードしてから保存してください。",
+    "利用できないか、アクセス権のない添付ファイルがあります。選び直してから保存してください。",
   fileRecordNotFound: "ファイルの記録が見つかりません。",
   fileInUse: "このファイルは使用中です。すべての関連付けを解除してから削除してください。",
   filePendingCleanup: "このファイルはすでに削除待ちです。",
