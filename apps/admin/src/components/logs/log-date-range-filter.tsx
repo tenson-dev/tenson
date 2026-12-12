@@ -1,10 +1,19 @@
+import { FilterIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { DEFAULT_TIMEZONE } from "@workspace/shared/i18n";
+import { buttonVariants } from "@workspace/ui/components/button";
+import { CalendarMonths } from "@workspace/ui/components/calendar";
 import {
   addDays,
   DatePicker,
+  DatePickerClear,
+  DatePickerContent,
+  DatePickerPreset,
   type DatePickerPresetOption,
+  DatePickerTrigger,
   type DatePickerValue,
   endOfMonth,
+  formatDateRange,
   startOfMonth,
 } from "@workspace/ui/components/date-picker";
 import { useMemo, useState } from "react";
@@ -13,6 +22,7 @@ import { useLocale, useTimeZone, useTranslations } from "use-intl";
 import { toLocalDateInputValue, toLocalDayBoundaryIso } from "../../lib/date";
 
 export interface LogDateRangeFilterProps {
+  trigger?: { label: string; ariaLabel: string };
   startAt?: string;
   endAt?: string;
   endBefore?: string;
@@ -24,6 +34,7 @@ export interface LogDateRangeFilterProps {
 }
 
 export function LogDateRangeFilter({
+  trigger,
   startAt,
   endAt,
   endBefore,
@@ -41,8 +52,12 @@ export function LogDateRangeFilter({
     timezone,
   );
   const value: DatePickerValue = startDate && endDate ? [startDate, endDate] : null;
+  const range =
+    trigger && value
+      ? formatDateRange(value[0], value[1], locale, { dateStyle: "short" })
+      : undefined;
 
-  const presets = useMemo<readonly DatePickerPresetOption[]>(() => {
+  const presets = useMemo(() => {
     if (!openedAt) return [];
     const today = toLocalDateInputValue(openedAt, timezone);
     return [
@@ -50,7 +65,7 @@ export function LogDateRangeFilter({
       { label: t("recentDays", { days: 7 }), value: [addDays(today, -6), today] },
       { label: t("recentDays", { days: 30 }), value: [addDays(today, -29), today] },
       { label: t("thisMonth"), value: [startOfMonth(today), endOfMonth(today)] },
-    ];
+    ] satisfies DatePickerPresetOption[];
   }, [openedAt, timezone, t]);
 
   const handleValueChange = (next: DatePickerValue) => {
@@ -78,6 +93,45 @@ export function LogDateRangeFilter({
       size="sm"
       timeZone={timezone}
       value={value}
-    />
+    >
+      {trigger && (
+        <>
+          <div className="flex items-center gap-1">
+            <DatePickerTrigger
+              className={buttonVariants({
+                variant: "outline",
+                size: "sm",
+                className: "me-0 text-foreground",
+              })}
+              aria-label={range ? `${trigger.ariaLabel} ${range}` : trigger.ariaLabel}
+            >
+              <HugeiconsIcon
+                aria-hidden
+                icon={FilterIcon}
+                strokeWidth={2}
+                className="size-3.5 text-muted-foreground"
+              />
+              {trigger.label}
+              {range && (
+                <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-xs tabular-nums">
+                  {range}
+                </span>
+              )}
+            </DatePickerTrigger>
+            <DatePickerClear className="size-7" />
+          </div>
+          <DatePickerContent aria-label={trigger.ariaLabel}>
+            <CalendarMonths months={2} />
+            <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3">
+              {presets.map((preset) => (
+                <DatePickerPreset key={preset.label} value={preset.value}>
+                  {preset.label}
+                </DatePickerPreset>
+              ))}
+            </div>
+          </DatePickerContent>
+        </>
+      )}
+    </DatePicker>
   );
 }

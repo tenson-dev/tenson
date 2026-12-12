@@ -180,6 +180,7 @@ export function defineTableSearch<
   sortBy?: TSortBy;
   defaultSortBy?: TSortBy[number];
   defaultSortOrder?: "asc" | "desc";
+  defaultPageSize?: number;
   filters?: TFilters;
   columnFilters?: readonly (keyof TFilters & string)[];
 }): TableSearchDefinition<TSortBy[number], TFilters> {
@@ -190,6 +191,7 @@ export function defineTableSearch<
 
   const allowedSortBy = new Set<string>(config.sortBy ?? []);
   const defaultSortBy = config.defaultSortBy;
+  const defaultPageSize = config.defaultPageSize ?? DEFAULT_PAGE_SIZE;
   const defaultSortOrder: "asc" | "desc" = config.defaultSortOrder ?? "desc";
   const columnFilterKeys = config.columnFilters ?? [];
   const filterEntries = Object.entries(config.filters ?? {}) as Array<
@@ -204,7 +206,7 @@ export function defineTableSearch<
 
   function parse(raw: Record<string, unknown>): State {
     const page = parsePositiveInt(raw.page, DEFAULT_PAGE);
-    const pageSize = parsePositiveInt(raw.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+    const pageSize = parsePositiveInt(raw.pageSize, defaultPageSize, MAX_PAGE_SIZE);
     const sortBy = parseSortBy(raw.sortBy);
     const sortOrder: "asc" | "desc" =
       raw.sortOrder === "asc" ? "asc" : raw.sortOrder === "desc" ? "desc" : defaultSortOrder;
@@ -238,8 +240,8 @@ export function defineTableSearch<
       result.page = page;
     }
 
-    const pageSize = parsePositiveInt(record.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
-    if (pageSize !== DEFAULT_PAGE_SIZE) {
+    const pageSize = parsePositiveInt(record.pageSize, defaultPageSize, MAX_PAGE_SIZE);
+    if (pageSize !== defaultPageSize) {
       result.pageSize = pageSize;
     }
 

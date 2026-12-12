@@ -1,0 +1,227 @@
+import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import type { ApiComponents } from "@workspace/api-client";
+import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  FILE_ASSOCIATION_STATUS_VALUES,
+  PERMISSIONS,
+} from "@workspace/shared";
+import {
+  createActionsColumn,
+  DataTableColumnHeader,
+  DataTableFacetedFilter,
+  type DataTableColumnDefList,
+} from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
+import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { useTranslations } from "use-intl";
+
+import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
+import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { getAdminDocumentTitle } from "../../../i18n/document-title";
+import { $api } from "../../../lib/api";
+import { requirePermission, useHasPermission } from "../../../lib/authz";
+import { useAdminDateTime } from "../../../lib/date";
+import { requestControlledDownloadUrl, useControlledDownload } from "../../../lib/file-transfer";
+import { useAdminFormat } from "../../../lib/format";
+import {
+  defineTableSearch,
+  enumFilter,
+  isoDateFilter,
+  stringFilter,
+} from "../../../lib/table-search";
+
+type FileListItem = ApiComponents["schemas"]["FileListItem"];
+
+const badgeVariants = {
+  linked: "success",
+  unlinked: "secondary",
+  pending_cleanup: "warning",
+} as const;
+
+const filesTableSearch = defineTableSearch({
+  defaultPageSize: 10,
+  sortBy: ["createdAt"],
+  columnFilters: ["fileType", "associationStatus"],
+  filters: {
+    keyword: stringFilter,
+    fileType: enumFilter(ALLOWED_UPLOAD_EXTENSIONS),
+    associationStatus: enumFilter(FILE_ASSOCIATION_STATUS_VALUES),
+    startAt: isoDateFilter,
+    endBefore: isoDateFilter,
+  },
+});
+
+const fileTypes = ALLOWED_UPLOAD_EXTENSIONS.map((value) => ({
+  value,
+  label: value.slice(1).toUpperCase(),
+}));
+
+export const Route = createFileRoute("/_dashboard/system/files")({
+  validateSearch: (raw) => filesTableSearch.validateSearch({ ...raw, sortBy: "createdAt" }),
+  beforeLoad: requirePermission(PERMISSIONS.SYSTEM_FILE_LIST),
+  component: FilesPage,
+  head: ({ match }) => ({
+    meta: [{ title: getAdminDocumentTitle(match.context, "permissions.system:file:list") }],
+  }),
+});
+
+function FilesPage() {
+  const t = useTranslations("files");
+  const permissions = useTranslations("permissions");
+  const transfer = useTranslations("transfer");
+  const canDownload = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
+  const { download, pending } = useControlledDownload();
+  const formatDateTime = useAdminDateTime();
+  const { formatBytes } = useAdminFormat();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const { search, query, tableState, updateSearch } = filesTableSearch.createControls(
+    Route.useSearch(),
+    (update, replace) => {
+      void navigate({ search: update, replace });
+    },
+  );
+  const files = $api.useQuery("get", "/api/files", { params: { query } });
+  if (files.error?.code === "FORBIDDEN") return <Navigate to="/403" replace />;
+
+  const columns: DataTableColumnDefList<FileListItem> = [
+    {
+      id: "fileType",
+      accessorKey: "originalName",
+      header: t("name"),
+      enableSorting: false,
+      size: 252,
+      cell: ({ row: { original: file } }) => (
+        <div className="flex items-center gap-3">
+          <FileTypeIcon fileName={file.originalName} size={32} />
+          <div className="min-w-0">
+            <div className="truncate font-medium" title={file.originalName}>
+              {file.originalName}
+            </div>
+            <div className="text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "reference",
+      header: t("reference"),
+      enableSorting: false,
+      size: 168,
+      cell: ({ row }) => {
+        const { reference } = row.original;
+        if (!reference) return "—";
+        return (
+          <div>
+            <div className="truncate" title={reference.entityName}>
+              {reference.entityName}
+            </div>
+            <div className="truncate text-xs text-muted-foreground" title={reference.recordNo}>
+              {reference.recordNo}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: "associationStatus",
+      header: t("status"),
+      enableSorting: false,
+      size: 160,
+      cell: ({ row }) => {
+        const { associationStatus } = row.original;
+        return (
+          <DictBadge variant={badgeVariants[associationStatus]}>
+            {t(`states.${associationStatus}`)}
+          </DictBadge>
+        );
+      },
+    },
+    {
+      accessorKey: "uploaderName",
+      header: t("uploader"),
+      enableSorting: false,
+      size: 108,
+      cell: ({ row }) => (
+        <div className="truncate" title={row.original.uploaderName}>
+          {row.original.uploaderName}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "createdAt",
+      header: ({ column }) => <DataTableColumnHeader column={column} title={t("uploadedAt")} />,
+      meta: { label: t("uploadedAt") },
+      sortDescFirst: true,
+      size: 172,
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-muted-foreground">
+          {formatDateTime(row.original.createdAt, t("uploadDatePattern"))}
+        </span>
+      ),
+    },
+    createActionsColumn<FileListItem>({
+      maxInline: 1,
+      size: 116,
+      actions: [
+        {
+          id: "download",
+          label: transfer("download"),
+          hidden: ({ original }) => !canDownload || !original.canDownload,
+          disabled: pending,
+          onSelect: ({ original }) =>
+            download(original.id, async () => ({
+              data: await requestControlledDownloadUrl(original.id),
+            })),
+        },
+      ],
+    }),
+  ];
+
+  return (
+    <AdminPage description={t("description")} title={permissions(PERMISSIONS.SYSTEM_FILE_LIST)}>
+      <ServerDataTable
+        columns={columns}
+        data={files.data?.items}
+        defaultDensity="comfortable"
+        errorMessage={t("loadFailed")}
+        filters={
+          <>
+            <DataTableFacetedFilter
+              className="border-solid"
+              columnId="fileType"
+              options={fileTypes}
+              selectionMode="single"
+              showCounts={false}
+              title={t("fileType")}
+            />
+            <DataTableFacetedFilter
+              className="border-solid"
+              columnId="associationStatus"
+              options={FILE_ASSOCIATION_STATUS_VALUES.map((value) => ({
+                value,
+                label: t(`states.${value}`),
+              }))}
+              selectionMode="single"
+              showCounts={false}
+              title={t("associationStatus")}
+            />
+            <LogDateRangeFilter
+              endBefore={search.endBefore}
+              onChange={(patch) => updateSearch({ page: 1, ...patch })}
+              startAt={search.startAt}
+              trigger={{ label: t("uploadedAt"), ariaLabel: t("filterUploadedAt") }}
+            />
+          </>
+        }
+        getRowId={(row) => String(row.id)}
+        isError={files.isError}
+        loading={files.isPending}
+        onRetry={() => void files.refetch()}
+        searchAriaLabel={t("search")}
+        searchPlaceholder={t("searchPlaceholder")}
+        tableState={tableState}
+        total={files.data?.total}
+      />
+    </AdminPage>
+  );
+}

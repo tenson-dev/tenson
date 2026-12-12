@@ -143,6 +143,17 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     expect(jobLogOnlyTree[2]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
   });
 
+  it("only lists file management under System for a User with file list permission", () => {
+    const menus = (permissions: AuthzMe["permissions"]) =>
+      flattenAuthorizedMenus(adminMenu, makeAuthz({ permissions }), zh.shell.quickNavigation);
+    expect(menus([PERMISSIONS.SYSTEM_FILE_LIST])).toContainEqual(
+      expect.objectContaining({ to: "/system/files", label: "文件管理", group: "系统管理" }),
+    );
+    expect(
+      menus([PERMISSIONS.SYSTEM_FILE_UPLOAD, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]).map(({ to }) => to),
+    ).not.toContain("/system/files");
+  });
+
   it("includes Scheduled Job and Queue Board prefixes in shared AUDIT_ACTION_MODULES", () => {
     const values = AUDIT_ACTION_MODULES.map((item) => item.value);
     expect(values).toContain("monitor:job:");
