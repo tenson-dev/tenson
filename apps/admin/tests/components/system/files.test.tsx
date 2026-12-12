@@ -332,7 +332,9 @@ it("filters Today from local midnight to the next midnight across the spring Tim
   await waitForView(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
-  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="按上传时间筛选"]');
+  expect(host.querySelector('input[aria-label="开始日期"]')).not.toBeNull();
+  expect(host.querySelector('input[aria-label="结束日期"]')).not.toBeNull();
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="选择日期"]');
   expect(trigger).not.toBeNull();
   await act(async () => trigger!.click());
   const today = Array.from(document.querySelectorAll("button")).find(
