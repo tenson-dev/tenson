@@ -250,6 +250,26 @@ describe("Profile-scoped startup environment validation", () => {
     expect(workerEnv.fieldCryptoKeyRing).toBeUndefined();
   });
 
+  it("treats blank storage and encryption settings as absent only for Worker", () => {
+    const blank = {
+      ...BASE_API_ENV,
+      FIELD_ENCRYPTION_KEY: "",
+      FIELD_ENCRYPTION_KEY_VERSION: " ",
+      S3_ENDPOINT: "",
+      S3_REGION: " ",
+      S3_BUCKET: "",
+      S3_ACCESS_KEY: "",
+      S3_SECRET_KEY: "",
+    };
+    const worker = parseWorkerEnv(blank);
+    expect(worker.storage).toBeUndefined();
+    expect(worker.fieldCryptoKeyRing).toBeUndefined();
+    expect(worker.FIELD_ENCRYPTION_KEY_VERSION).toBe("v1");
+    expect(() => parseApiEnv(blank)).toThrow(/FIELD_ENCRYPTION_KEY/);
+    expect(() => parseApiEnv(blank)).toThrow(/S3_ENDPOINT/);
+    expect(() => parseWorkerEnv({ ...blank, S3_BUCKET: "uploads" })).toThrow(/S3_ENDPOINT/);
+  });
+
   it("parses optional S3 storage and Field Crypto key ring on Worker env when provided", () => {
     const workerEnv = parseWorkerEnv({
       NODE_ENV: "development",

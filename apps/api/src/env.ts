@@ -43,8 +43,18 @@ const httpUrlSchema = z.url({ protocol: /^https?$/ });
 const booleanTrueDefaultSchema = createBooleanStringSchema(true);
 const booleanFalseDefaultSchema = createBooleanStringSchema(false);
 
-function formatZodIssues(prefix: string, error: z.ZodError): Error {
-  return new Error(`${prefix}:\n${z.prettifyError(error)}`);
+function parseEnv<T>(
+  schema: z.ZodType<T>,
+  raw: Record<string, string | undefined>,
+  profile: string,
+): T {
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    throw new Error(
+      `Invalid ${profile} environment configuration:\n${z.prettifyError(result.error)}`,
+    );
+  }
+  return result.data;
 }
 
 const databaseEnvFields = {
@@ -140,16 +150,11 @@ const seedEnvFields = {
   ),
 };
 
-function resolveTurnstileCaptcha(data: {
-  CAPTCHA_PROVIDER: "none" | "turnstile" | "altcha";
-  TURNSTILE_SECRET_KEY: string;
-  TURNSTILE_SITE_KEY: string;
-}): { server: CaptchaConfig | null; publicConfig: PublicCaptchaConfig } {
-  if (data.CAPTCHA_PROVIDER === "none") {
-    return { server: null, publicConfig: { provider: "none", siteKey: null } };
-  }
+function resolveTurnstileCaptcha(
+  data: Pick<ApiEnv, "CAPTCHA_PROVIDER" | "TURNSTILE_SECRET_KEY" | "TURNSTILE_SITE_KEY">,
+): ApiEnv["captcha"] {
   const secretKey = data.TURNSTILE_SECRET_KEY.trim();
-  if (!secretKey) {
+  if (data.CAPTCHA_PROVIDER === "none" || !secretKey) {
     return { server: null, publicConfig: { provider: "none", siteKey: null } };
   }
   const siteKey = data.TURNSTILE_SITE_KEY.trim() || null;
@@ -159,49 +164,44 @@ function resolveTurnstileCaptcha(data: {
   };
 }
 
+type CryptoEnv = Pick<ApiEnv, keyof typeof cryptoEnvFields>;
+type StorageEnv = Pick<ApiEnv, keyof typeof storageEnvFields>;
+
+// Worker can start without object storage or field encryption. Empty environment
+// entries count as absent here, while API requires the configured values.
+function optionalWorkerField<T extends z.ZodType>(schema: T) {
+  return z.preprocess(emptyStringToUndefined, schema.optional());
+}
+
 const optionalWorkerCryptoEnvFields = {
-  FIELD_ENCRYPTION_KEY: z.preprocess(
-    emptyStringToUndefined,
-    z
-      .string()
-      .regex(HEX_64_PATTERN, "FIELD_ENCRYPTION_KEY must be a 64-character hex string")
-      .optional(),
-  ),
+  ...cryptoEnvFields,
+  FIELD_ENCRYPTION_KEY: optionalWorkerField(cryptoEnvFields.FIELD_ENCRYPTION_KEY),
   FIELD_ENCRYPTION_KEY_VERSION: z.preprocess(
     emptyStringToUndefined,
-    z
-      .string()
-      .regex(/^v[1-9]\d*$/, "FIELD_ENCRYPTION_KEY_VERSION must match v<N> (e.g. v1)")
-      .default("v1"),
+    cryptoEnvFields.FIELD_ENCRYPTION_KEY_VERSION,
   ),
-  FIELD_ENCRYPTION_LEGACY_KEYS: z.string().optional().default(""),
-  BLIND_INDEX_KEY: z
-    .string()
-    .refine(
-      (value) => value.trim().length === 0 || HEX_64_PATTERN.test(value.trim()),
-      "BLIND_INDEX_KEY must be empty or a 64-character hex string",
-    )
-    .optional()
-    .default(""),
 };
 
-const optionalWorkerStorageEnvFields = {
-  S3_ENDPOINT: z.preprocess(emptyStringToUndefined, z.url().optional()),
-  S3_REGION: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
-  S3_BUCKET: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
-  S3_ACCESS_KEY: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
-  S3_SECRET_KEY: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
-  S3_FORCE_PATH_STYLE: booleanTrueDefaultSchema,
-};
+const workerStorageConnection = z.object({
+  S3_ENDPOINT: optionalWorkerField(storageEnvFields.S3_ENDPOINT),
+  S3_REGION: optionalWorkerField(storageEnvFields.S3_REGION),
+  S3_BUCKET: optionalWorkerField(storageEnvFields.S3_BUCKET),
+  S3_ACCESS_KEY: optionalWorkerField(storageEnvFields.S3_ACCESS_KEY),
+  S3_SECRET_KEY: optionalWorkerField(storageEnvFields.S3_SECRET_KEY),
+});
+
+const storageKeys = workerStorageConnection.keyof().options;
+
+function hasWorkerStorage(data: WorkerEnv): data is WorkerEnv & StorageEnv {
+  return storageKeys.every((key) => !!data[key]);
+}
+
+function hasWorkerCrypto(data: WorkerEnv): data is WorkerEnv & CryptoEnv {
+  return !!data.FIELD_ENCRYPTION_KEY;
+}
 
 function validateFieldCryptoConfig(
-  data: {
-    NODE_ENV: "development" | "test" | "production";
-    FIELD_ENCRYPTION_KEY: string;
-    FIELD_ENCRYPTION_KEY_VERSION: string;
-    FIELD_ENCRYPTION_LEGACY_KEYS: string;
-    BLIND_INDEX_KEY: string;
-  },
+  data: CryptoEnv & Pick<ApiEnv, "NODE_ENV">,
   ctx: z.RefinementCtx,
 ): void {
   let parsedLegacyKeys: Record<string, string> = {};
@@ -281,20 +281,13 @@ export const workerEnvSchema = z
     ),
     ...mailEnvFields,
     ...optionalWorkerCryptoEnvFields,
-    ...optionalWorkerStorageEnvFields,
+    ...workerStorageConnection.shape,
+    S3_FORCE_PATH_STYLE: storageEnvFields.S3_FORCE_PATH_STYLE,
   })
   .superRefine((data, ctx) => {
-    const storageFields = [
-      ["S3_ENDPOINT", data.S3_ENDPOINT],
-      ["S3_REGION", data.S3_REGION],
-      ["S3_BUCKET", data.S3_BUCKET],
-      ["S3_ACCESS_KEY", data.S3_ACCESS_KEY],
-      ["S3_SECRET_KEY", data.S3_SECRET_KEY],
-    ] as const;
-    const anyStorageSet = storageFields.some(([, value]) => value !== undefined);
-    if (anyStorageSet) {
-      for (const [key, value] of storageFields) {
-        if (!value) {
+    if (storageKeys.some((key) => data[key] !== undefined)) {
+      for (const key of storageKeys) {
+        if (!data[key]) {
           ctx.addIssue({
             code: "custom",
             path: [key],
@@ -304,18 +297,7 @@ export const workerEnvSchema = z
       }
     }
 
-    if (data.FIELD_ENCRYPTION_KEY) {
-      validateFieldCryptoConfig(
-        {
-          NODE_ENV: data.NODE_ENV,
-          FIELD_ENCRYPTION_KEY: data.FIELD_ENCRYPTION_KEY,
-          FIELD_ENCRYPTION_KEY_VERSION: data.FIELD_ENCRYPTION_KEY_VERSION,
-          FIELD_ENCRYPTION_LEGACY_KEYS: data.FIELD_ENCRYPTION_LEGACY_KEYS,
-          BLIND_INDEX_KEY: data.BLIND_INDEX_KEY,
-        },
-        ctx,
-      );
-    }
+    if (hasWorkerCrypto(data)) validateFieldCryptoConfig(data, ctx);
   });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & {
@@ -323,22 +305,11 @@ export type WorkerEnv = z.infer<typeof workerEnvSchema> & {
   readonly fieldCryptoKeyRing?: FieldCryptoKeyRing;
 };
 
-export type MailEnv = Pick<
-  WorkerEnv,
-  | "MAIL_PROVIDER"
-  | "MAIL_FROM"
-  | "RESEND_API_KEY"
-  | "SMTP_HOST"
-  | "SMTP_PORT"
-  | "SMTP_SECURE"
-  | "SMTP_USER"
-  | "SMTP_PASS"
->;
-
-export type MailAlertEnv = MailEnv & Pick<WorkerEnv, "JOB_ALERT_EMAIL_TO">;
+export type MailAlertEnv = Pick<WorkerEnv, keyof typeof mailEnvFields>;
+export type MailEnv = Omit<MailAlertEnv, "JOB_ALERT_EMAIL_TO">;
 
 function validateAuthSecret(
-  data: { NODE_ENV: "development" | "test" | "production"; AUTH_SECRET: string },
+  data: Pick<ApiEnv, "NODE_ENV" | "AUTH_SECRET">,
   ctx: z.RefinementCtx,
 ): void {
   if (data.NODE_ENV === "production" && data.AUTH_SECRET === DEV_PLACEHOLDER_AUTH_SECRET) {
@@ -395,17 +366,7 @@ export const envSchema = z
       });
     }
 
-    validateFieldCryptoConfig(
-      {
-        NODE_ENV: data.NODE_ENV,
-        FIELD_ENCRYPTION_KEY: data.FIELD_ENCRYPTION_KEY,
-        FIELD_ENCRYPTION_KEY_VERSION: data.FIELD_ENCRYPTION_KEY_VERSION,
-        FIELD_ENCRYPTION_LEGACY_KEYS: data.FIELD_ENCRYPTION_LEGACY_KEYS,
-        BLIND_INDEX_KEY: data.BLIND_INDEX_KEY,
-      },
-      ctx,
-    );
-
+    validateFieldCryptoConfig(data, ctx);
     validateAuthSecret(data, ctx);
 
     if (data.CAPTCHA_PROVIDER === "altcha") {
@@ -442,12 +403,7 @@ export type ApiEnv = z.infer<typeof envSchema> & {
   readonly storage: ObjectStorageConfig;
 };
 
-function buildFieldCryptoKeyRingFromEnv(data: {
-  FIELD_ENCRYPTION_KEY: string;
-  FIELD_ENCRYPTION_KEY_VERSION: string;
-  FIELD_ENCRYPTION_LEGACY_KEYS: string;
-  BLIND_INDEX_KEY: string;
-}): FieldCryptoKeyRing {
+function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
   return createFieldCryptoKeyRing({
     primaryVersion: data.FIELD_ENCRYPTION_KEY_VERSION,
     primaryKeyHex: data.FIELD_ENCRYPTION_KEY,
@@ -459,14 +415,7 @@ function buildFieldCryptoKeyRingFromEnv(data: {
   });
 }
 
-function buildObjectStorageConfigFromEnv(data: {
-  S3_ENDPOINT: string;
-  S3_REGION: string;
-  S3_BUCKET: string;
-  S3_ACCESS_KEY: string;
-  S3_SECRET_KEY: string;
-  S3_FORCE_PATH_STYLE: boolean;
-}): ObjectStorageConfig {
+function buildObjectStorageConfigFromEnv(data: StorageEnv): ObjectStorageConfig {
   return {
     endpoint: data.S3_ENDPOINT,
     region: data.S3_REGION,
@@ -478,11 +427,7 @@ function buildObjectStorageConfigFromEnv(data: {
 }
 
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
-  const result = envSchema.safeParse(raw);
-  if (!result.success) {
-    throw formatZodIssues("Invalid API environment configuration", result.error);
-  }
-  const data = result.data;
+  const data = parseEnv(envSchema, raw, "API");
   const trustedProxyEntries = splitCommaSeparated(data.TRUSTED_PROXIES);
   const trustedOrigins = [data.APP_URL, ...data.TRUSTED_ORIGINS].map((url) => new URL(url).origin);
 
@@ -497,45 +442,16 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
 }
 
 export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerEnv {
-  const result = workerEnvSchema.safeParse(raw);
-  if (!result.success) {
-    throw formatZodIssues("Invalid Worker environment configuration", result.error);
-  }
-  const data = result.data;
-  const storage: ObjectStorageConfig | undefined =
-    data.S3_ENDPOINT && data.S3_REGION && data.S3_BUCKET && data.S3_ACCESS_KEY && data.S3_SECRET_KEY
-      ? buildObjectStorageConfigFromEnv({
-          S3_ENDPOINT: data.S3_ENDPOINT,
-          S3_REGION: data.S3_REGION,
-          S3_BUCKET: data.S3_BUCKET,
-          S3_ACCESS_KEY: data.S3_ACCESS_KEY,
-          S3_SECRET_KEY: data.S3_SECRET_KEY,
-          S3_FORCE_PATH_STYLE: data.S3_FORCE_PATH_STYLE,
-        })
-      : undefined;
-
-  const fieldCryptoKeyRing: FieldCryptoKeyRing | undefined = data.FIELD_ENCRYPTION_KEY
-    ? buildFieldCryptoKeyRingFromEnv({
-        FIELD_ENCRYPTION_KEY: data.FIELD_ENCRYPTION_KEY,
-        FIELD_ENCRYPTION_KEY_VERSION: data.FIELD_ENCRYPTION_KEY_VERSION,
-        FIELD_ENCRYPTION_LEGACY_KEYS: data.FIELD_ENCRYPTION_LEGACY_KEYS,
-        BLIND_INDEX_KEY: data.BLIND_INDEX_KEY,
-      })
-    : undefined;
-
+  const data = parseEnv(workerEnvSchema, raw, "Worker");
   return {
     ...data,
-    storage,
-    fieldCryptoKeyRing,
+    storage: hasWorkerStorage(data) ? buildObjectStorageConfigFromEnv(data) : undefined,
+    fieldCryptoKeyRing: hasWorkerCrypto(data) ? buildFieldCryptoKeyRingFromEnv(data) : undefined,
   };
 }
 
 export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {
-  const result = seedEnvSchema.safeParse(raw);
-  if (!result.success) {
-    throw formatZodIssues("Invalid Seed environment configuration", result.error);
-  }
-  const data = result.data;
+  const data = parseEnv(seedEnvSchema, raw, "Seed");
   return {
     ...data,
     superAdmin: {
