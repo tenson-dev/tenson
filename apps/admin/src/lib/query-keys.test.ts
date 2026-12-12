@@ -60,6 +60,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     const localizedKeys = [
       ["get", "/api/permissions"],
       ["get", "/api/files", { params: { query: { keyword: "HT-42" } } }],
+      ["get", "/api/files/{id}", { params: { path: { id: 7 } } }],
       ["get", "/api/dictionaries", { params: { query: { keyword: "search" } } }],
       ["get", "/api/monitor/jobs", { params: { query: { page: 3 } } }],
       ["get", "/api/monitor/jobs/handlers"],
@@ -86,14 +87,20 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     queryClient.clear();
   });
 
-  it("refreshes the file list after a record changes its attachments", async () => {
-    const queryClient = new QueryClient();
-    const key = ["get", "/api/files", { params: { query: { associationStatus: "unlinked" } } }];
-    queryClient.setQueryData(key, "cached");
-    await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.attachmentExamples);
-    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
-    queryClient.clear();
-  });
+  it.each(["attachmentExamples", "files"] as const)(
+    "refreshes file list and details after changes to %s",
+    async (scope) => {
+      const queryClient = new QueryClient();
+      const key = ["get", "/api/files", { params: { query: { associationStatus: "unlinked" } } }];
+      const detail = ["get", "/api/files/{id}", { params: { path: { id: 7 } } }];
+      queryClient.setQueryData(key, "cached");
+      queryClient.setQueryData(detail, "cached");
+      await invalidateQueryScope(queryClient, INVALIDATE_SCOPES[scope]);
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(detail)?.isInvalidated).toBe(true);
+      queryClient.clear();
+    },
+  );
 
   it("restarts an in-flight first fetch of localized Scheduled Jobs after a Locale change", async () => {
     const queryClient = new QueryClient();

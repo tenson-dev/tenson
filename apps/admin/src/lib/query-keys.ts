@@ -13,6 +13,10 @@ export const NOTICE_INBOX_DETAIL_QUERY_KEY = [
   "get",
   "/api/notices/inbox/{id}",
 ] as const satisfies ApiQueryKey;
+const files = [
+  ["get", "/api/files"],
+  ["get", "/api/files/{id}"],
+] as const satisfies readonly ApiQueryKey[];
 const noticeLists = [
   ["get", "/api/notices"],
   ["get", "/api/notices/{id}"],
@@ -67,10 +71,8 @@ export const INVALIDATE_SCOPES = {
   ],
   noticeLists,
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
-  attachmentExamples: [
-    ["get", "/api/attachment-examples/{recordNo}"],
-    ["get", "/api/files"],
-  ],
+  files,
+  attachmentExamples: [["get", "/api/attachment-examples/{recordNo}"], ...files],
   exports: [["get", "/api/exports"]],
   jobs: [
     ["get", "/api/monitor/jobs"],
@@ -82,7 +84,7 @@ export const INVALIDATE_SCOPES = {
   // Dictionary lookups keep the labels for all Locales and project them in the consumer.
   locale: [
     ["get", "/api/permissions"],
-    ["get", "/api/files"],
+    ...files,
     ["get", "/api/dictionaries"],
     ["get", "/api/monitor/jobs"],
     ["get", "/api/monitor/jobs/handlers"],

@@ -17,4 +17,18 @@ export default {
     pending_cleanup: "Pending cleanup",
   },
   loadFailed: "Could not load files",
+  details: "Details",
+  title: "File details",
+  department: "Department",
+  detailsDatePattern: "MMM d, yyyy, p",
+  loading: "Loading file details…",
+  references: "Linked records",
+  fieldName: "Linked field",
+  manageInRecord: "Manage attachments in the original record.",
+  openRecord: "Open original record {entityName} · {recordNo}",
+  downloadFile: "Download file",
+  unlinkedHint:
+    "This file is not linked to any record. It will be removed when its temporary storage period ends.",
+  cleanupHint: "This file has no linked records and is pending cleanup.",
+  detailsFailed: "Could not load file details",
 };

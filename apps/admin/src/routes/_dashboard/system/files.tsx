@@ -11,12 +11,16 @@ import {
   DataTableFacetedFilter,
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
-import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import {
+  FileAssociationBadge,
+  FileDetailSheet,
+} from "../../../components/system/file-detail-sheet";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
@@ -30,13 +34,7 @@ import {
   stringFilter,
 } from "../../../lib/table-search";
 
-type FileListItem = ApiComponents["schemas"]["FileListItem"];
-
-const badgeVariants = {
-  linked: "success",
-  unlinked: "secondary",
-  pending_cleanup: "warning",
-} as const;
+type FileRow = ApiComponents["schemas"]["FileListItem"] & { downloadPending: boolean };
 
 const filesTableSearch = defineTableSearch({
   defaultPageSize: 10,
@@ -67,6 +65,7 @@ export const Route = createFileRoute("/_dashboard/system/files")({
 
 function FilesPage() {
   const t = useTranslations("files");
+  const [fileId, setFileId] = useState<number>();
   const permissions = useTranslations("permissions");
   const transfer = useTranslations("transfer");
   const canDownload = useHasPermission(PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
@@ -81,9 +80,40 @@ function FilesPage() {
     },
   );
   const files = $api.useQuery("get", "/api/files", { params: { query } });
+  const downloadFile = useCallback(
+    (id: number) => download(id, async () => ({ data: await requestControlledDownloadUrl(id) })),
+    [download],
+  );
+  // 下载状态随行数据更新，保持操作列和原按钮稳定，Sheet 关闭时才能还原焦点。
+  const rows = useMemo(
+    () => files.data?.items.map((file) => ({ ...file, downloadPending: pending })),
+    [files.data?.items, pending],
+  );
+  const actions = useMemo(
+    () =>
+      createActionsColumn<FileRow>({
+        maxInline: 2,
+        size: 124,
+        actions: [
+          {
+            id: "details",
+            label: t("details"),
+            onSelect: ({ original }) => setFileId(original.id),
+          },
+          {
+            id: "download",
+            label: transfer("download"),
+            hidden: ({ original }) => !canDownload || !original.canDownload,
+            disabled: ({ original }) => original.downloadPending,
+            onSelect: ({ original }) => downloadFile(original.id),
+          },
+        ],
+      }),
+    [canDownload, downloadFile, t, transfer],
+  );
   if (files.error?.code === "FORBIDDEN") return <Navigate to="/403" replace />;
 
-  const columns: DataTableColumnDefList<FileListItem> = [
+  const columns: DataTableColumnDefList<FileRow> = [
     {
       id: "fileType",
       accessorKey: "originalName",
@@ -127,14 +157,7 @@ function FilesPage() {
       header: t("status"),
       enableSorting: false,
       size: 160,
-      cell: ({ row }) => {
-        const { associationStatus } = row.original;
-        return (
-          <DictBadge variant={badgeVariants[associationStatus]}>
-            {t(`states.${associationStatus}`)}
-          </DictBadge>
-        );
-      },
+      cell: ({ row }) => <FileAssociationBadge status={row.original.associationStatus} />,
     },
     {
       accessorKey: "uploaderName",
@@ -159,29 +182,14 @@ function FilesPage() {
         </span>
       ),
     },
-    createActionsColumn<FileListItem>({
-      maxInline: 1,
-      size: 116,
-      actions: [
-        {
-          id: "download",
-          label: transfer("download"),
-          hidden: ({ original }) => !canDownload || !original.canDownload,
-          disabled: pending,
-          onSelect: ({ original }) =>
-            download(original.id, async () => ({
-              data: await requestControlledDownloadUrl(original.id),
-            })),
-        },
-      ],
-    }),
+    actions,
   ];
 
   return (
     <AdminPage description={t("description")} title={permissions(PERMISSIONS.SYSTEM_FILE_LIST)}>
       <ServerDataTable
         columns={columns}
-        data={files.data?.items}
+        data={rows}
         defaultDensity="comfortable"
         errorMessage={t("loadFailed")}
         filters={
@@ -221,6 +229,12 @@ function FilesPage() {
         searchPlaceholder={t("searchPlaceholder")}
         tableState={tableState}
         total={files.data?.total}
+      />
+      <FileDetailSheet
+        fileId={fileId}
+        onClose={() => setFileId(undefined)}
+        onDownload={canDownload ? downloadFile : undefined}
+        downloadPending={pending}
       />
     </AdminPage>
   );

@@ -17,4 +17,18 @@ export default {
     pending_cleanup: "削除待ち",
   },
   loadFailed: "ファイル一覧を読み込めませんでした",
+  details: "詳細",
+  title: "ファイルの詳細",
+  department: "所属部署",
+  detailsDatePattern: "yyyy年M月d日 HH:mm",
+  loading: "ファイルの詳細を読み込んでいます…",
+  references: "関連レコード",
+  fieldName: "関連フィールド",
+  manageInRecord: "添付ファイルは元のレコードで管理してください。",
+  openRecord: "元のレコードを開く {entityName} · {recordNo}",
+  downloadFile: "ファイルをダウンロード",
+  unlinkedHint:
+    "このファイルはどのレコードにも関連付けられていません。一時保存期間が終了すると自動的に削除されます。",
+  cleanupHint: "関連レコードがないため、ファイルは削除待ちです。",
+  detailsFailed: "ファイルの詳細を読み込めませんでした",
 };

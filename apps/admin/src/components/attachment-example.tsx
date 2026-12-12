@@ -284,6 +284,8 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
                   {
                     fallbackError: t("deleteFailed"),
                     successMessage: t("deleted"),
+                    // 删除后即将离开该记录，只刷新文件管理，避免重新请求已删除的记录。
+                    invalidateKeys: INVALIDATE_SCOPES.files,
                     onSuccess: onDeleted,
                   },
                 )
