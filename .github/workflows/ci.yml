@@ -48,7 +48,7 @@ jobs:
       - name: 5. Locale catalog consistency
         run: |
           pnpm i18n:check
-          pnpm exec vitest run tooling/check-i18n.test.ts
+          pnpm exec vitest run tooling/tests
 
       - name: 6. Check workspace architecture
         run: pnpm exec vitest run tests/architecture

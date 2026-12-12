@@ -1,12 +1,21 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 
 import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { aroundAll, describe, expect, it } from "vitest";
 
-const REPO_ROOT = resolve(import.meta.dirname, "../..");
-const BIN_PATH = resolve(import.meta.dirname, "bin.mjs");
+const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
 
 const WIRED_FILES = [
   "packages/db/src/schema/index.ts",
@@ -39,14 +48,6 @@ function runCmd(cmd: string, args: string[]) {
   }
 }
 
-function removeDirIfEmpty(absDir: string) {
-  if (!existsSync(absDir)) return;
-  const entries = readdirSync(absDir);
-  if (entries.length === 0) {
-    rmSync(absDir, { recursive: true, force: true });
-  }
-}
-
 describe("Plop full-repo scaffold E2E", () => {
   // Both modules rewrite shared files. Reuse one checkout for independently timed
   // checks and restore it even if generation fails before the first test.
@@ -75,8 +76,29 @@ describe("Plop full-repo scaffold E2E", () => {
         throw new Error(`Scaffold fixture path already exists: ${path}`);
       }
     }
+    // 保留运行前就存在的空目录，生成失败时也只清理本次新增的目录。
+    const newDirectories = [
+      "apps/admin/src/routes/_dashboard/biz",
+      "apps/admin/src/components/biz",
+      "apps/admin/.tanstack/tmp",
+      "apps/admin/.tanstack",
+      "apps/api/dist",
+      "packages/api-client/src/generated",
+    ]
+      .map((path) => resolve(REPO_ROOT, path))
+      .filter((path) => !existsSync(path));
 
+    // OpenAPI 同步会重建 DB 和 Shared。保留原构建，避免生产入口继续加载示例模块。
+    const backupRoot = mkdtempSync(resolve(REPO_ROOT, "node_modules/.plop-e2e-"));
+    const builds = new Map<string, string | null>();
     try {
+      for (const pkg of ["db", "shared"]) {
+        const dist = resolve(REPO_ROOT, `packages/${pkg}/dist`);
+        const backup = existsSync(dist) ? resolve(backupRoot, pkg) : null;
+        if (backup) renameSync(dist, backup);
+        builds.set(dist, backup);
+      }
+
       const orderArgs = [
         BIN_PATH,
         "--name",
@@ -134,15 +156,18 @@ describe("Plop full-repo scaffold E2E", () => {
       runCmd("pnpm", ["openapi:sync"]);
       await runSuite();
     } finally {
+      for (const [dist, backup] of builds) {
+        rmSync(dist, { recursive: true, force: true });
+        if (backup) renameSync(backup, dist);
+      }
+      rmdirSync(backupRoot);
+
       for (const relPath of createdPaths) {
         const absPath = resolve(REPO_ROOT, relPath);
         if (existsSync(absPath)) {
           rmSync(absPath, { recursive: true, force: true });
         }
       }
-
-      removeDirIfEmpty(resolve(REPO_ROOT, "apps/admin/src/routes/_dashboard/biz"));
-      removeDirIfEmpty(resolve(REPO_ROOT, "apps/admin/src/components/biz"));
 
       for (const [relPath, original] of snapshots) {
         const absPath = resolve(REPO_ROOT, relPath);
@@ -153,6 +178,9 @@ describe("Plop full-repo scaffold E2E", () => {
         } else {
           writeFileSync(absPath, original, "utf8");
         }
+      }
+      for (const path of newDirectories) {
+        if (existsSync(path) && readdirSync(path).length === 0) rmdirSync(path);
       }
     }
   });
@@ -209,5 +237,9 @@ describe("Plop full-repo scaffold E2E", () => {
 
   it("passes the Admin tests with both generated modules", () => {
     runCmd("pnpm", ["--filter", "admin", "test"]);
+  });
+
+  it("respects workspace architecture boundaries with both generated modules", () => {
+    runCmd("pnpm", ["exec", "vitest", "run", "tests/architecture"]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkCatalogs } from "./check-i18n";
+import { checkCatalogs } from "../check-i18n";
 
 describe("Locale catalog consistency", () => {
   it("accepts language-specific plural options with the same ICU arguments", () => {

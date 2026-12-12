@@ -6,10 +6,10 @@ import { resolve } from "node:path";
 import { SUPPORTED_LOCALES } from "@workspace/shared/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { planModuleScaffold, scaffoldModule } from "./scaffolder";
+import { planModuleScaffold, scaffoldModule } from "../scaffolder";
 
-const REPO_ROOT = resolve(import.meta.dirname, "../..");
-const BIN_PATH = resolve(import.meta.dirname, "bin.mjs");
+const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
 
 const tempDirs: string[] = [];
 
