@@ -1,5 +1,4 @@
 export default {
-  filterUploadedAt: "Filter by upload date",
   search: "Search by file name or record number",
   searchPlaceholder: "File name or record number…",
   fileType: "File type",

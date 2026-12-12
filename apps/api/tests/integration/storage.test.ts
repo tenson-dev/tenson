@@ -340,7 +340,7 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
         .status,
     ).toBe(200);
 
-    // 9. Owner-only artifact (`export_artifact`) blocks even same-department colleagues
+    // Excel artifacts can only be signed by their business routes, even for the uploader.
     const storageService = createFileStorageService({
       db: harness.db,
       storage: rustfs.storage,
@@ -356,31 +356,11 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       body: Buffer.from("fake-xlsx-bytes", "utf8"),
     });
 
-    const colleagueExportRes = await userAColleague.session.request(
-      `/api/files/${privateExport.id}/download-url`,
-    );
-    expect(colleagueExportRes.status).toBe(403);
+    const exportPath = `/api/files/${privateExport.id}/download-url`;
+    expect((await userA.session.request(exportPath)).status).toBe(404);
+    expect((await userAColleague.session.request(exportPath)).status).toBe(404);
 
-    const ownerExportRes = await userA.session.request(
-      `/api/files/${privateExport.id}/download-url`,
-    );
-    expect(ownerExportRes.status).toBe(200);
-
-    // 10. Expired files cannot be downloaded (404)
-    const expiredFile = await storageService.createManagedFileFromStream({
-      originalName: "过期导出.xlsx",
-      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      extension: ".xlsx",
-      bizType: FILE_BIZ_TYPES.EXPORT_ARTIFACT,
-      deptId: userA.deptId,
-      createdBy: userA.userId,
-      expiresAt: new Date(Date.now() - 10_000),
-      body: Buffer.from("expired", "utf8"),
-    });
-    const expiredRes = await userA.session.request(`/api/files/${expiredFile.id}/download-url`);
-    expect(expiredRes.status).toBe(404);
-
-    // 11. Audit Log records upload presign, confirm, and controlled download actions
+    // Audit Log records upload presign, confirm, and controlled download actions
     const auditLogs = await harness.db
       .select({ action: schema.sysAuditLogs.action })
       .from(schema.sysAuditLogs)

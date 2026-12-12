@@ -1,5 +1,4 @@
 export default {
-  filterUploadedAt: "按上传时间筛选",
   search: "搜索文件名或业务单号",
   searchPlaceholder: "搜索文件名或业务单号…",
   fileType: "文件类型",
