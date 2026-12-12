@@ -6,6 +6,7 @@ import {
   FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES,
   FILE_STATUS_VALUES,
+  MANAGED_FILE_BIZ_TYPE_VALUES,
   validationMessage,
 } from "@workspace/shared";
 
@@ -71,6 +72,8 @@ export const listFilesQuerySchema = z.object({
 
 const managedFileSchema = z.object({
   id: z.number().int().positive(),
+  bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES),
+  expiresAt: z.string().nullable(),
   originalName: z.string(),
   sizeBytes: z.number().int().nonnegative(),
   uploaderName: z.string(),

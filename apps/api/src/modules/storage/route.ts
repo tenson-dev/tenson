@@ -26,7 +26,7 @@ const listFilesRoute = createRoute({
   method: "get",
   path: "/api/files",
   tags: ["Files"],
-  summary: "List visible business attachments",
+  summary: "List visible standalone files and business attachments",
   request: { query: listFilesQuerySchema },
   responses: {
     200: jsonResponse("Visible files and their business references", listFilesResponseSchema),

@@ -1,0 +1,64 @@
+import { CloudUploadIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { PERMISSIONS } from "@workspace/shared";
+import { Button } from "@workspace/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@workspace/ui/components/dialog";
+import { ScrollArea } from "@workspace/ui/components/scroll-area";
+import { useTranslations } from "use-intl";
+
+import { INVALIDATE_SCOPES, restartQueryScope } from "../../lib/query-keys";
+import { AttachmentField, useStandaloneUploadQueue } from "../attachment-field";
+import { Can } from "../can";
+
+export function FileUploadAction() {
+  const t = useTranslations("files");
+  return (
+    <Can permission={[PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_UPLOAD]}>
+      <Dialog>
+        <DialogTrigger render={<Button type="button" />}>
+          <HugeiconsIcon icon={CloudUploadIcon} aria-hidden="true" />
+          {t("upload")}
+        </DialogTrigger>
+        <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-xl">
+          <DialogHeader className="shrink-0 pr-8">
+            <DialogTitle>{t("upload")}</DialogTitle>
+            <DialogDescription>{t("uploadHint")}</DialogDescription>
+          </DialogHeader>
+          <UploadQueue />
+        </DialogContent>
+      </Dialog>
+    </Can>
+  );
+}
+
+function UploadQueue() {
+  const t = useTranslations("transfer");
+  const client = useQueryClient();
+  const field = useStandaloneUploadQueue(() => {
+    // Each confirmation commits independently, even when the dialog has closed.
+    void restartQueryScope(client, INVALIDATE_SCOPES.files);
+  });
+  return (
+    <>
+      <ScrollArea className="-mx-1 min-h-0 px-1">
+        <AttachmentField field={field} />
+      </ScrollArea>
+      <DialogFooter showCloseButton>
+        {field.queued > 0 && (
+          <Button type="button" onClick={field.start}>
+            {t("startUpload", { count: field.queued })}
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  );
+}

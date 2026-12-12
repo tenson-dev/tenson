@@ -3,7 +3,11 @@ export default {
   searchPlaceholder: "ファイル名・伝票番号で検索…",
   fileType: "ファイル形式",
   associationStatus: "関連付け状態",
-  description: "添付ファイルを検索し、関連する伝票や削除予定を確認できます。",
+  description:
+    "単独でアップロードしたファイルや添付ファイルを検索し、関連する伝票や削除予定を確認できます。",
+  upload: "ファイルをアップロード",
+  uploadHint:
+    "複数のファイルを選択できます。アップロードが完了したファイルは、レコードに関連付けなくても長期保存されます。",
   name: "ファイル名",
   reference: "関連レコード",
   status: "状態",
@@ -26,6 +30,7 @@ export default {
   manageInRecord: "添付ファイルは元のレコードで管理してください。",
   openRecord: "元のレコードを開く {entityName} · {recordNo}",
   downloadFile: "ファイルをダウンロード",
+  standaloneHint: "単独でアップロードしたファイルは、レコードに関連付けなくても長期保存されます。",
   unlinkedHint:
     "このファイルはどのレコードにも関連付けられていません。一時保存期間が終了すると自動的に削除されます。",
   cleanupHint: "関連レコードがないため、ファイルは削除待ちです。",

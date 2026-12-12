@@ -6230,7 +6230,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List visible business attachments */
+        /** List visible standalone files and business attachments */
         get: {
             parameters: {
                 query?: {
@@ -8118,6 +8118,9 @@ export interface components {
         };
         FileListItem: {
             id: number;
+            /** @enum {string} */
+            bizType: "general_attachment" | "standalone";
+            expiresAt: string | null;
             originalName: string;
             sizeBytes: number;
             uploaderName: string;
@@ -8132,6 +8135,9 @@ export interface components {
         };
         FileDetail: {
             id: number;
+            /** @enum {string} */
+            bizType: "general_attachment" | "standalone";
+            expiresAt: string | null;
             originalName: string;
             sizeBytes: number;
             uploaderName: string;
@@ -8170,7 +8176,7 @@ export interface components {
              * @default general_attachment
              * @enum {string}
              */
-            bizType: "general_attachment" | "user_avatar";
+            bizType: "general_attachment" | "standalone" | "user_avatar";
         };
         FileItem: {
             id: number;
@@ -8178,7 +8184,7 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             /** @enum {string} */
-            bizType: "general_attachment" | "user_avatar" | "export_artifact" | "import_error_report";
+            bizType: "general_attachment" | "standalone" | "user_avatar" | "export_artifact" | "import_error_report";
             /** @enum {string} */
             status: "pending" | "ready" | "cleaned";
             deptId: number;

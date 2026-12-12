@@ -7,7 +7,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@workspace/api-client";
-import { extractFileExtension, PERMISSIONS } from "@workspace/shared";
+import { extractFileExtension, FILE_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { Badge } from "@workspace/ui/components/badge";
@@ -222,7 +222,13 @@ function FileReferences({ file }: { file: FileDetail }) {
         </>
       ) : (
         <p className="text-muted-foreground">
-          {t(file.associationStatus === "unlinked" ? "unlinkedHint" : "cleanupHint")}
+          {t(
+            file.associationStatus === "pending_cleanup"
+              ? "cleanupHint"
+              : file.bizType === FILE_BIZ_TYPES.STANDALONE
+                ? "standaloneHint"
+                : "unlinkedHint",
+          )}
         </p>
       )}
     </section>

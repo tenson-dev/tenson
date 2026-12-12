@@ -157,6 +157,7 @@ export default {
   uploadRecordRemoved: "文件记录已被清理，无法确认落盘",
   uploadedFileMissing: "对象存储中未找到已上传的文件，请先完成直传后再确认",
   uploadedFileSizeLimit: "上传文件实际大小超出允许范围，已拒绝落盘",
+  uploadedFileTypeMismatch: "上传的文件类型与申请时不一致，请重新选择文件。",
   uploadedFileSizeMismatch: "上传文件实际字节大小（{actual}）与预签名声明（{expected}）不一致",
   downloadOwnerOnly: "仅文件发起人可下载该导出或错误报告文件",
   temporaryDownloadOwnerOnly: "仅上传者可下载暂存附件",

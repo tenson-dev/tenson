@@ -1,3 +1,4 @@
+import type { ClientUploadFileBizType } from "@workspace/shared";
 import { expect } from "vitest";
 
 import type { PresignUploadResponseDto } from "../../src/modules/storage";
@@ -7,12 +8,21 @@ export async function uploadAttachment(
   session: TestSession,
   contents: string,
   fileName = "材料.txt",
-  { mimeType = "text/plain", confirm = true }: { mimeType?: string; confirm?: boolean } = {},
+  {
+    mimeType = "text/plain",
+    confirm = true,
+    bizType,
+  }: {
+    mimeType?: string;
+    confirm?: boolean;
+    bizType?: ClientUploadFileBizType;
+  } = {},
 ) {
   const body = Buffer.from(contents);
   const presigned = await session.json("/api/files/presign-upload", "POST", {
     fileName,
     mimeType,
+    bizType,
     sizeBytes: body.length,
   });
   expect(presigned.status).toBe(201);

@@ -15,6 +15,8 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   type FileBizType,
+  hasPermissions,
+  PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
 } from "@workspace/shared";
@@ -93,6 +95,17 @@ function isOwnerOnlyBizType(bizType: FileBizType): boolean {
   );
 }
 
+// Both routes require upload permission. Only standalone uploads also need
+// access to file management, including on a retried confirmation.
+function requireUploadAccess(bizType: FileBizType, actor: AuthzSnapshot) {
+  if (
+    bizType === FILE_BIZ_TYPES.STANDALONE &&
+    !hasPermissions(actor.permissions, actor.isSuperAdmin, PERMISSIONS.SYSTEM_FILE_LIST)
+  ) {
+    throw DomainError.forbidden("errors.forbidden");
+  }
+}
+
 function assertConfirmable(file: schema.FileRow) {
   if (file.status === FILE_STATUSES.CLEANED) {
     throw DomainError.conflict("errors.uploadRecordRemoved");
@@ -141,6 +154,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       input: CreatePresignedUploadInput,
       actor: AuthzSnapshot,
     ): Promise<PresignUploadResponseDto> {
+      requireUploadAccess(input.bizType, actor);
       const validation = validateUploadFileMeta({
         fileName: input.fileName,
         mimeType: input.mimeType,
@@ -212,6 +226,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         throw DomainError.notFound("errors.fileRecordNotFound");
       }
 
+      requireUploadAccess(existing.bizType, actor);
       if (existing.createdBy !== actor.userId && !actor.isSuperAdmin) {
         throw DomainError.forbidden("errors.confirmOwnUpload");
       }
@@ -239,6 +254,14 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         });
       }
 
+      if (
+        existing.bizType === FILE_BIZ_TYPES.STANDALONE &&
+        head.contentType !== existing.mimeType
+      ) {
+        await storage.deleteObject(existing.objectKey).catch(() => undefined);
+        throw DomainError.badRequest("errors.uploadedFileTypeMismatch");
+      }
+
       let beforeSnapshot: ReturnType<typeof toFileAuditSnapshot> | null = null;
       const updated = await db.transaction(async (tx) => {
         const [locked] = await tx
@@ -264,7 +287,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .set({
             status: FILE_STATUSES.READY,
             sizeBytes: head.sizeBytes,
-            // Confirmation verifies the bytes. Only a business save makes an attachment permanent.
+            // Standalone files are permanent on confirmation. Local business
+            // attachments retain their original deadline until a record is saved.
             expiresAt:
               locked.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT ? locked.expiresAt : null,
           })

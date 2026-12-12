@@ -17,13 +17,19 @@ export type FileAssociationStatus = (typeof FILE_ASSOCIATION_STATUS_VALUES)[numb
 
 export const FILE_BIZ_TYPES = {
   GENERAL_ATTACHMENT: "general_attachment",
+  STANDALONE: "standalone",
   USER_AVATAR: "user_avatar",
   EXPORT_ARTIFACT: "export_artifact",
   IMPORT_ERROR_REPORT: "import_error_report",
 } as const;
 
-export const FILE_BIZ_TYPE_VALUES = [
+export const MANAGED_FILE_BIZ_TYPE_VALUES = [
   FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  FILE_BIZ_TYPES.STANDALONE,
+] as const;
+
+export const FILE_BIZ_TYPE_VALUES = [
+  ...MANAGED_FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES.USER_AVATAR,
   FILE_BIZ_TYPES.EXPORT_ARTIFACT,
   FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
@@ -36,7 +42,7 @@ export type FileBizType = (typeof FILE_BIZ_TYPE_VALUES)[number];
  * System-generated categories (`export_artifact`, `import_error_report`) are reserved for server workers.
  */
 export const CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES = [
-  FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
+  ...MANAGED_FILE_BIZ_TYPE_VALUES,
   FILE_BIZ_TYPES.USER_AVATAR,
 ] as const;
 
