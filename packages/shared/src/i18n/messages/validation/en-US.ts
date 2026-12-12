@@ -97,6 +97,8 @@ export default {
   captchaRequired: "Complete human verification first.",
   captchaSecurityRequired: "Complete human verification first.",
   resetLinkInvalid: "The reset link has expired or is invalid. Request a new one.",
+  attachmentExampleRecordNo:
+    "Use 1–64 letters (A–Z, a–z), numbers, underscores, or hyphens for the record number.",
   fileNameRequired: "Enter a file name.",
   mimeRequired: "Provide the file type.",
   fileNonempty: "The file must not be empty.",

@@ -60,6 +60,9 @@ export const PERMISSIONS = {
   SYSTEM_FILE_UPLOAD: "system:file:upload",
   SYSTEM_FILE_DOWNLOAD: "system:file:download",
 
+  EXAMPLE_ATTACHMENT_READ: "example:attachment:read",
+  EXAMPLE_ATTACHMENT_CREATE: "example:attachment:create",
+
   LOG: "log",
   LOG_AUDIT_LIST: "log:audit:list",
   LOG_LOGIN_LIST: "log:login:list",
@@ -422,6 +425,24 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     sortOrder: 80,
   },
   {
+    code: PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "查看附件示例记录",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 90,
+  },
+  {
+    code: PERMISSIONS.EXAMPLE_ATTACHMENT_CREATE,
+    parentCode: PERMISSIONS.SYSTEM,
+    name: "新建附件示例记录",
+    type: PERMISSION_TYPES.ACTION,
+    routeKey: null,
+    icon: null,
+    sortOrder: 100,
+  },
+  {
     code: PERMISSIONS.LOG,
     parentCode: null,
     name: "日志管理",
@@ -576,6 +597,7 @@ export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [
   { label: "系统设置", value: "system:setting:" },
   { label: "通知公告", value: "system:notice:" },
   { label: "文件存储", value: "system:file:" },
+  { label: "附件示例", value: "example:attachment:" },
   { label: "数据导出", value: "system:export:" },
   { label: "会话切换", value: "system:session:" },
   { label: "在线用户", value: "monitor:online:" },

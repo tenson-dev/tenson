@@ -1,3 +1,4 @@
+export * from "./attachment-example";
 export * from "./error";
 export * from "./password";
 export * from "./user-profile";
