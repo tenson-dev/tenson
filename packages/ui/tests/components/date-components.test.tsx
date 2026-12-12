@@ -62,6 +62,9 @@ describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => 
     expect(singleHtml).toContain('aria-label="选择日期"');
     expect(singleHtml).toContain('aria-label="清除日期"');
     expect(singleHtml).toContain('value="2026-12-06"');
+    expect(singleHtml.indexOf('data-slot="date-picker-input"')).toBeLessThan(
+      singleHtml.indexOf('data-slot="date-picker-trigger"'),
+    );
 
     const rangeHtml = renderToStaticMarkup(
       <DatePicker
@@ -79,6 +82,12 @@ describe("@workspace/ui Calendar, DateInput & DatePicker SSR and markup", () => 
     expect(rangeHtml).toContain('aria-label="开始日期"');
     expect(rangeHtml).toContain('aria-label="结束日期"');
     expect(rangeHtml).toContain('data-slot="date-picker-separator"');
+    expect(rangeHtml.indexOf('data-slot="date-picker-trigger"')).toBeLessThan(
+      rangeHtml.indexOf('aria-label="开始日期"'),
+    );
+    expect(rangeHtml.indexOf('aria-label="结束日期"')).toBeLessThan(
+      rangeHtml.indexOf('data-slot="date-picker-clear"'),
+    );
     expect(rangeHtml).toContain('name="startDate"');
     expect(rangeHtml).toContain('name="endDate"');
     expect(rangeHtml).toContain('data-slot="date-picker-presets"');
