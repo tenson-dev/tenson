@@ -1,6 +1,8 @@
 import { z } from "@hono/zod-openapi";
 import { validationMessage } from "@workspace/shared";
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
 export const configKeySchema = z
   .string()
   .trim()
@@ -41,12 +43,11 @@ export const systemConfigValueResponseSchema = z
   .openapi("SystemConfigValueResponse");
 
 export const listConfigsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   keyword: z.string().optional(),
   isBuiltin: z.enum(["true", "false"]).optional(),
   sortBy: z.enum(["id", "configKey", "name", "updatedAt"]).default("id"),
-  sortOrder: z.enum(["asc", "desc"]).default("asc"),
+  sortOrder: sortOrderSchema.default("asc"),
 });
 
 export const listConfigsResponseSchema = z

@@ -468,7 +468,13 @@ export function scaffoldModule(
   });
   const { context, files } = plan;
   const handlebars = getHandlebars();
-  const templateData = { ...context } as Record<string, unknown>;
+  const templateData = {
+    ...context,
+    createDefaults: context.fields.filter(
+      (field) => field.required && field.defaultValue !== undefined,
+    ),
+    booleanFilters: context.filterableFields.filter((field) => field.kind === "boolean"),
+  };
 
   const generated = files.map(({ locale, templateFile, outputPath }) => {
     const template = handlebars.compile(readFileSync(templateFile, "utf8"));

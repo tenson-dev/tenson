@@ -1,13 +1,14 @@
 import { z } from "@hono/zod-openapi";
 
+import { paginationQueryFields, sortOrderSchema } from "../../../lib/list-query";
+
 export const onlineSessionListQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   keyword: z.string().trim().max(100).optional(),
   deptId: z.coerce.number().int().positive().optional(),
   impersonatedOnly: z.enum(["true", "false"]).optional(),
   sortBy: z.enum(["createdAt", "expiresAt", "updatedAt"]).default("createdAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 export const sessionIdParamSchema = z.object({

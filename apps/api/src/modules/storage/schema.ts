@@ -10,6 +10,7 @@ import {
   validationMessage,
 } from "@workspace/shared";
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 import { ATTACHMENT_DETAIL_PATHS } from "../attachments/references";
 
 export const fileIdParamSchema = z.object({
@@ -59,8 +60,7 @@ export const fileItemSchema = z
   .openapi("FileItem");
 
 export const listFilesQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+  ...paginationQueryFields(10),
   keyword: z.string().trim().max(200).optional(),
   bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES).optional(),
   fileType: z.enum(ALLOWED_UPLOAD_EXTENSIONS).optional(),
@@ -68,7 +68,7 @@ export const listFilesQuerySchema = z.object({
   startAt: z.iso.datetime({ offset: true }).optional(),
   endBefore: z.iso.datetime({ offset: true }).optional(),
   sortBy: z.literal("createdAt").default("createdAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 const managedFileSchema = z.object({

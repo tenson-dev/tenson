@@ -8,6 +8,8 @@ import {
   type RichTextNode,
 } from "@workspace/shared";
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
 export const richTextMarkSchema = z
   .object({
     type: z.string(),
@@ -87,13 +89,12 @@ export const noticeInboxDetailSchema = z
   .openapi("NoticeInboxDetail");
 
 export const listNoticesQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   keyword: z.string().optional(),
   noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
   status: z.enum(NOTICE_STATUS_VALUES).optional(),
   sortBy: z.enum(["id", "title", "publishedAt", "createdAt", "updatedAt"]).default("updatedAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 export const listNoticesResponseSchema = z
@@ -133,8 +134,7 @@ export const listNoticeReadersResponseSchema = z
   .openapi("ListNoticeReadersResponse");
 
 export const listInboxNoticesQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(10),
+  ...paginationQueryFields(10),
   keyword: z.string().optional(),
   noticeType: z.enum(NOTICE_TYPE_VALUES).optional(),
   unreadOnly: z.enum(["true", "false"]).optional(),

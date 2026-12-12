@@ -13,6 +13,7 @@ import {
 } from "@workspace/shared";
 
 import { DomainError } from "../../lib/errors";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 import { logger } from "../../lib/observability";
 
 export const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone" as const;
@@ -85,14 +86,13 @@ export const userExportQuerySchema = z.strictObject({
   endAt: z.iso.datetime().optional(),
   endBefore: z.iso.datetime({ offset: true }).optional(),
   sortBy: z.enum(["createdAt", "name", "username"]).default("createdAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 export const userListQuerySchema = z.object({
   ...userExportQuerySchema.shape,
   deptId: z.coerce.number().int().positive().optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
 });
 
 export const userListResponseSchema = z

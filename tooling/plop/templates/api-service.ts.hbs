@@ -2,13 +2,14 @@ import {
   {{#if enableDataScope}}
   buildDataScopeFilter,
   type DataScopeColumns,
+  type DbSelectable,
   isDeptInDataScope,
   resolveDeptSubtreeFilter,
   {{/if}}
   type Database,
   schema,
   {{#if hasSearchableField}}
-  toContainsLikePattern,
+  matchesKeyword,
   {{/if}}
   {{#if enableDataScope}}
   withDataScope,
@@ -17,15 +18,20 @@ import {
 {{#if enableDataScope}}
 import type { AuthzSnapshot } from "@workspace/shared";
 {{/if}}
-import { and, asc, count, desc, eq{{#if hasSearchableField}}, ilike{{/if}}{{#if hasMultipleSearchableFields}}, or{{/if}}{{#if enableDataScope}}, sql, type SQL{{/if}} } from "drizzle-orm";
+import { and, asc, desc, eq{{#if enableDataScope}}, sql{{/if}} } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
+{{#if enableDataScope}}
+import type { DatabaseTransaction } from "../authz/service";
+{{/if}}
 import type {
-  {{#each enumFields}}
-  {{../pascalSingular}}{{pascalName}},
-  {{/each}}
+  create{{pascalSingular}}BodySchema,
+  delete{{pascalSingular}}ResponseSchema,
+  list{{pascalPlural}}QuerySchema,
   {{pascalSingular}}ItemDto,
+  update{{pascalSingular}}BodySchema,
 } from "./schema";
 
 {{#if enableDataScope}}
@@ -35,90 +41,59 @@ const {{upperSnakePlural}}_DATA_SCOPE_COLS: DataScopeColumns = {
 };
 {{/if}}
 
-export interface List{{pascalPlural}}Input {
-  page: number;
-  pageSize: number;
-  {{#if hasSearchableField}}
-  keyword?: string;
-  {{/if}}
-  {{#if enableDataScope}}
-  deptId?: number;
-  {{/if}}
-  {{#each filterableFields}}
-  {{#if (eq kind "enum")}}
-  {{name}}?: {{../pascalSingular}}{{pascalName}};
-  {{else if (eq kind "boolean")}}
+{{#if hasBooleanFilterField}}
+type BooleanFilters = {
+  {{#each booleanFilters}}
   {{name}}?: boolean;
-  {{/if}}
   {{/each}}
-  sortBy: {{{joinQuotedUnion sortableFieldNames}}};
-  sortOrder: "asc" | "desc";
-}
+};
 
-export interface Create{{pascalSingular}}Input {
-  {{#if enableDataScope}}
-  deptId?: number;
-  {{/if}}
-  {{#each fields}}
-  {{#if (eq kind "enum")}}
-  {{name}}{{#unless required}}?{{/unless}}: {{../pascalSingular}}{{pascalName}}{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "boolean")}}
-  {{name}}{{#unless required}}?{{/unless}}: boolean{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "number")}}
-  {{name}}{{#unless required}}?{{/unless}}: number{{#unless required}} | null{{/unless}};
-  {{else}}
-  {{name}}{{#unless required}}?{{/unless}}: string{{#unless required}} | null{{/unless}};
-  {{/if}}
-  {{/each}}
-}
+export type List{{pascalPlural}}Input = Omit<z.infer<typeof list{{pascalPlural}}QuerySchema>, keyof BooleanFilters> & BooleanFilters;
+{{else}}
+export type List{{pascalPlural}}Input = z.infer<typeof list{{pascalPlural}}QuerySchema>;
+{{/if}}
+export type Create{{pascalSingular}}Input = z.infer<typeof create{{pascalSingular}}BodySchema>;
+export type Update{{pascalSingular}}Input = z.infer<typeof update{{pascalSingular}}BodySchema>;
 
-export interface Update{{pascalSingular}}Input {
-  {{#if enableDataScope}}
-  deptId?: number;
-  {{/if}}
+const {{camelSingular}}Columns = {
+  id: schema.{{tableExport}}.id,
   {{#each fields}}
-  {{#if (eq kind "enum")}}
-  {{name}}?: {{../pascalSingular}}{{pascalName}}{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "boolean")}}
-  {{name}}?: boolean{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "number")}}
-  {{name}}?: number{{#unless required}} | null{{/unless}};
-  {{else}}
-  {{name}}?: string{{#unless required}} | null{{/unless}};
-  {{/if}}
-  {{/each}}
-}
-
-interface Raw{{pascalSingular}}Row {
-  id: {{#if idIsText}}string{{else}}number{{/if}};
-  {{#each fields}}
-  {{#if (eq kind "enum")}}
-  {{name}}: {{../pascalSingular}}{{pascalName}}{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "boolean")}}
-  {{name}}: boolean{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "number")}}
-  {{name}}: number{{#unless required}} | null{{/unless}};
-  {{else if (eq kind "datetime")}}
-  {{name}}: Date{{#unless required}} | null{{/unless}};
-  {{else}}
-  {{name}}: string{{#unless required}} | null{{/unless}};
-  {{/if}}
+  {{name}}: schema.{{../tableExport}}.{{name}},
   {{/each}}
   {{#if hasDeptId}}
-  deptId: number{{#unless deptIdRequired}} | null{{/unless}};
-  deptName?: string | null;
+  deptId: schema.{{tableExport}}.deptId,
   {{/if}}
   {{#if hasCreatedBy}}
-  createdBy: string | null;
-  createdByName?: string | null;
+  createdBy: schema.{{tableExport}}.createdBy,
   {{/if}}
   {{#if hasCreatedAt}}
-  createdAt: Date;
+  createdAt: schema.{{tableExport}}.createdAt,
   {{/if}}
   {{#if hasUpdatedAt}}
-  updatedAt: Date;
+  updatedAt: schema.{{tableExport}}.updatedAt,
   {{/if}}
-}
+};
+
+type Raw{{pascalSingular}}Row = Pick<typeof schema.{{tableExport}}.$inferSelect, keyof typeof {{camelSingular}}Columns>{{#if (or hasDeptId hasCreatedBy)}} & {
+  {{#if hasDeptId}}
+  deptName?: {{pascalSingular}}ItemDto["deptName"];
+  {{/if}}
+  {{#if hasCreatedBy}}
+  createdByName?: {{pascalSingular}}ItemDto["createdByName"];
+  {{/if}}
+}{{/if}};
+
+{{#if (or hasDeptId hasCreatedBy)}}
+const {{camelSingular}}Select = {
+  ...{{camelSingular}}Columns,
+  {{#if hasDeptId}}
+  deptName: schema.sysDepartments.name,
+  {{/if}}
+  {{#if hasCreatedBy}}
+  createdByName: schema.sysUsers.name,
+  {{/if}}
+};
+{{/if}}
 
 function to{{pascalSingular}}AuditSnapshot(row: Raw{{pascalSingular}}Row) {
   return {
@@ -128,7 +103,7 @@ function to{{pascalSingular}}AuditSnapshot(row: Raw{{pascalSingular}}Row) {
     {{#if required}}
     {{name}}: row.{{name}}.toISOString(),
     {{else}}
-    {{name}}: row.{{name}} ? row.{{name}}.toISOString() : null,
+    {{name}}: row.{{name}}?.toISOString() ?? null,
     {{/if}}
     {{else}}
     {{name}}: row.{{name}},
@@ -145,24 +120,11 @@ function to{{pascalSingular}}AuditSnapshot(row: Raw{{pascalSingular}}Row) {
 
 function to{{pascalSingular}}Dto(row: Raw{{pascalSingular}}Row): {{pascalSingular}}ItemDto {
   return {
-    id: row.id,
-    {{#each fields}}
-    {{#if (eq kind "datetime")}}
-    {{#if required}}
-    {{name}}: row.{{name}}.toISOString(),
-    {{else}}
-    {{name}}: row.{{name}} ? row.{{name}}.toISOString() : null,
-    {{/if}}
-    {{else}}
-    {{name}}: row.{{name}},
-    {{/if}}
-    {{/each}}
+    ...to{{pascalSingular}}AuditSnapshot(row),
     {{#if hasDeptId}}
-    deptId: row.deptId,
     deptName: row.deptName ?? null,
     {{/if}}
     {{#if hasCreatedBy}}
-    createdBy: row.createdBy,
     createdByName: row.createdByName ?? null,
     {{/if}}
     {{#if hasCreatedAt}}
@@ -174,24 +136,48 @@ function to{{pascalSingular}}Dto(row: Raw{{pascalSingular}}Row): {{pascalSingula
   };
 }
 
-function resolveSortColumn(sortBy: List{{pascalPlural}}Input["sortBy"]) {
-  switch (sortBy) {
-    {{#each sortableBusinessFields}}
-    case "{{name}}":
-      return schema.{{../tableExport}}.{{name}};
-    {{/each}}
-    {{#if hasCreatedAt}}
-    case "createdAt":
-      return schema.{{tableExport}}.createdAt;
-    {{/if}}
-    {{#if hasUpdatedAt}}
-    case "updatedAt":
-      return schema.{{tableExport}}.updatedAt;
-    {{/if}}
-    default:
-      return schema.{{tableExport}}.id;
+{{#if enableDataScope}}
+function inDataScope(actor: AuthzSnapshot) {
+  const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
+  return scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`;
+}
+
+async function lock{{pascalSingular}}(tx: DatabaseTransaction, id: {{pascalSingular}}ItemDto["id"], actor: AuthzSnapshot) {
+  const [lockedRow] = await tx
+    .select({
+      row: schema.{{tableExport}},
+      inScope: inDataScope(actor),
+    })
+    .from(schema.{{tableExport}})
+    .where(eq(schema.{{tableExport}}.id, id))
+    .for("update")
+    .limit(1);
+
+  if (!lockedRow) {
+    throw DomainError.notFound("errors.notFound");
+  }
+  if (!lockedRow.inScope) {
+    throw DomainError.forbidden("errors.recordOutsideDataScope");
+  }
+  return lockedRow.row;
+}
+
+async function assertTargetDepartment(db: DbSelectable, actor: AuthzSnapshot, deptId: number) {
+  const [dept] = await db
+    .select({ id: schema.sysDepartments.id })
+    .from(schema.sysDepartments)
+    .where(eq(schema.sysDepartments.id, deptId))
+    .limit(1);
+  if (!dept) {
+    throw DomainError.badRequest("errors.departmentNotFound");
+  }
+
+  const allowed = await isDeptInDataScope(db, actor, deptId, { allowOwnDeptForSelf: true });
+  if (!allowed) {
+    throw DomainError.forbidden("errors.departmentOutsideDataScope");
   }
 }
+{{/if}}
 
 export function create{{pascalSingular}}Service(db: Database) {
   async function hydrateRow(row: Raw{{pascalSingular}}Row): Promise<{{pascalSingular}}ItemDto> {
@@ -231,77 +217,37 @@ export function create{{pascalSingular}}Service(db: Database) {
 
   return {
     async list(input: List{{pascalPlural}}Input{{#if enableDataScope}}, actor: AuthzSnapshot{{/if}}) {
-      const conditions{{#if enableDataScope}}: SQL[]{{/if}} = [];
-
       {{#if enableDataScope}}
       const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
-      if (scopeFilter) {
-        conditions.push(scopeFilter);
-      }
-      if (input.deptId !== undefined) {
-        const deptFilter = await resolveDeptSubtreeFilter(
-          db,
-          schema.{{tableExport}}.deptId,
-          input.deptId,
-        );
-        if (!deptFilter) {
-          return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
-        }
-        conditions.push(deptFilter);
+      const deptFilter = input.deptId === undefined
+        ? undefined
+        : await resolveDeptSubtreeFilter(db, schema.{{tableExport}}.deptId, input.deptId);
+      if (deptFilter === null) {
+        return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
       }
       {{/if}}
-
-      {{#if hasSearchableField}}
-      if (input.keyword && input.keyword.trim().length > 0) {
-        const pattern = toContainsLikePattern(input.keyword);
-        {{#if hasMultipleSearchableFields}}
-        const keywordCond = or(
-          {{#each searchableFields}}
-          ilike(schema.{{../tableExport}}.{{name}}, pattern),
-          {{/each}}
-        );
-        if (keywordCond) {
-          conditions.push(keywordCond);
-        }
-        {{else}}
-        conditions.push(ilike(schema.{{tableExport}}.{{firstSearchableField}}, pattern));
+      const whereClause = and(
+        {{#if enableDataScope}}
+        scopeFilter,
+        deptFilter,
         {{/if}}
-      }
-      {{/if}}
+        {{#if hasSearchableField}}
+        matchesKeyword(input.keyword,
+          {{#each searchableFields}}
+          schema.{{../tableExport}}.{{name}},
+          {{/each}}
+        ),
+        {{/if}}
+        {{#each filterableFields}}
+        input.{{name}} !== undefined ? eq(schema.{{../tableExport}}.{{name}}, input.{{name}}) : undefined,
+        {{/each}}
+      );
+      const order = input.sortOrder === "asc" ? asc : desc;
 
-      {{#each filterableFields}}
-      if (input.{{name}} !== undefined) {
-        conditions.push(eq(schema.{{../tableExport}}.{{name}}, input.{{name}}));
-      }
-      {{/each}}
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const sortColumn = resolveSortColumn(input.sortBy);
-      const orderExpr = input.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
-
-      const [totalResult, rows] = await Promise.all([
-        db.select({ total: count() }).from(schema.{{tableExport}}).where(whereClause),
+      const [total, rows] = await Promise.all([
+        db.$count(schema.{{tableExport}}, whereClause),
         db
-          .select({
-            id: schema.{{tableExport}}.id,
-            {{#each fields}}
-            {{name}}: schema.{{../tableExport}}.{{name}},
-            {{/each}}
-            {{#if hasDeptId}}
-            deptId: schema.{{tableExport}}.deptId,
-            deptName: schema.sysDepartments.name,
-            {{/if}}
-            {{#if hasCreatedBy}}
-            createdBy: schema.{{tableExport}}.createdBy,
-            createdByName: schema.sysUsers.name,
-            {{/if}}
-            {{#if hasCreatedAt}}
-            createdAt: schema.{{tableExport}}.createdAt,
-            {{/if}}
-            {{#if hasUpdatedAt}}
-            updatedAt: schema.{{tableExport}}.updatedAt,
-            {{/if}}
-          })
+          .select({{camelSingular}}{{#if (or hasDeptId hasCreatedBy)}}Select{{else}}Columns{{/if}})
           .from(schema.{{tableExport}})
           {{#if hasDeptId}}
           .leftJoin(
@@ -313,46 +259,28 @@ export function create{{pascalSingular}}Service(db: Database) {
           .leftJoin(schema.sysUsers, eq(schema.{{tableExport}}.createdBy, schema.sysUsers.id))
           {{/if}}
           .where(whereClause)
-          .orderBy(orderExpr, desc(schema.{{tableExport}}.id))
+          .orderBy(order(schema.{{tableExport}}[input.sortBy]), desc(schema.{{tableExport}}.id))
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
       ]);
 
       return {
-        items: rows.map((row) => to{{pascalSingular}}Dto(row)),
-        total: Number(totalResult[0]?.total ?? 0),
+        items: rows.map(to{{pascalSingular}}Dto),
+        total,
         page: input.page,
         pageSize: input.pageSize,
       };
     },
 
     async getById(
-      id: {{#if idIsText}}string{{else}}number{{/if}},
+      id: {{pascalSingular}}ItemDto["id"],
       {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
     ): Promise<{{pascalSingular}}ItemDto> {
       {{#if enableDataScope}}
-      const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
       const [row] = await db
         .select({
-          id: schema.{{tableExport}}.id,
-          {{#each fields}}
-          {{name}}: schema.{{../tableExport}}.{{name}},
-          {{/each}}
-          {{#if hasDeptId}}
-          deptId: schema.{{tableExport}}.deptId,
-          deptName: schema.sysDepartments.name,
-          {{/if}}
-          {{#if hasCreatedBy}}
-          createdBy: schema.{{tableExport}}.createdBy,
-          createdByName: schema.sysUsers.name,
-          {{/if}}
-          {{#if hasCreatedAt}}
-          createdAt: schema.{{tableExport}}.createdAt,
-          {{/if}}
-          {{#if hasUpdatedAt}}
-          updatedAt: schema.{{tableExport}}.updatedAt,
-          {{/if}}
-          inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
+          ...{{camelSingular}}Select,
+          inScope: inDataScope(actor),
         })
         .from(schema.{{tableExport}})
         {{#if hasDeptId}}
@@ -400,19 +328,7 @@ export function create{{pascalSingular}}Service(db: Database) {
         throw DomainError.badRequest("errors.recordDepartmentRequired");
       }
 
-      const [dept] = await db
-        .select({ id: schema.sysDepartments.id })
-        .from(schema.sysDepartments)
-        .where(eq(schema.sysDepartments.id, targetDeptId))
-        .limit(1);
-      if (!dept) {
-        throw DomainError.badRequest("errors.departmentNotFound");
-      }
-
-      const allowed = await isDeptInDataScope(db, actor, targetDeptId, { allowOwnDeptForSelf: true });
-      if (!allowed) {
-        throw DomainError.forbidden("errors.departmentOutsideDataScope");
-      }
+      await assertTargetDepartment(db, actor, targetDeptId);
       {{/if}}
 
       {{#each uniqueFields}}
@@ -453,19 +369,7 @@ export function create{{pascalSingular}}Service(db: Database) {
           {{else}}
           {{name}}: input.{{name}} ? new Date(input.{{name}}) : null,
           {{/if}}
-          {{else if (eq kind "boolean")}}
-          {{#if required}}
-          {{name}}: input.{{name}},
-          {{else}}
-          {{name}}: input.{{name}} ?? null,
-          {{/if}}
-          {{else if (eq kind "number")}}
-          {{#if required}}
-          {{name}}: input.{{name}},
-          {{else}}
-          {{name}}: input.{{name}} ?? null,
-          {{/if}}
-          {{else if (eq kind "enum")}}
+          {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
           {{#if required}}
           {{name}}: input.{{name}},
           {{else}}
@@ -497,46 +401,16 @@ export function create{{pascalSingular}}Service(db: Database) {
     },
 
     async update(
-      id: {{#if idIsText}}string{{else}}number{{/if}},
+      id: {{pascalSingular}}ItemDto["id"],
       input: Update{{pascalSingular}}Input,
       {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
     ): Promise<{{pascalSingular}}ItemDto> {
       const result = await db.transaction(async (tx) => {
         {{#if enableDataScope}}
-        const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
-        const [lockedRow] = await tx
-          .select({
-            row: schema.{{tableExport}},
-            inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
-          })
-          .from(schema.{{tableExport}})
-          .where(eq(schema.{{tableExport}}.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!lockedRow) {
-          throw DomainError.notFound("errors.notFound");
-        }
-        if (!lockedRow.inScope) {
-          throw DomainError.forbidden("errors.recordOutsideDataScope");
-        }
-        const locked = lockedRow.row;
+        const locked = await lock{{pascalSingular}}(tx, id, actor);
 
         if (input.deptId !== undefined && input.deptId !== locked.deptId) {
-          const [dept] = await tx
-            .select({ id: schema.sysDepartments.id })
-            .from(schema.sysDepartments)
-            .where(eq(schema.sysDepartments.id, input.deptId))
-            .limit(1);
-          if (!dept) {
-            throw DomainError.badRequest("errors.departmentNotFound");
-          }
-          const allowed = await isDeptInDataScope(tx, actor, input.deptId, {
-            allowOwnDeptForSelf: true,
-          });
-          if (!allowed) {
-            throw DomainError.forbidden("errors.departmentOutsideDataScope");
-          }
+          await assertTargetDepartment(tx, actor, input.deptId);
         }
         {{else}}
         const [locked] = await tx
@@ -579,11 +453,7 @@ export function create{{pascalSingular}}Service(db: Database) {
             ...(input.{{name}} !== undefined
               ? { {{name}}: {{#if required}}new Date(input.{{name}}){{else}}input.{{name}} ? new Date(input.{{name}}) : null{{/if}} }
               : {}),
-            {{else if (eq kind "boolean")}}
-            ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
-            {{else if (eq kind "number")}}
-            ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
-            {{else if (eq kind "enum")}}
+            {{else if (or (eq kind "boolean") (eq kind "number") (eq kind "enum"))}}
             ...(input.{{name}} !== undefined ? { {{name}}: input.{{name}} } : {}),
             {{else}}
             ...(input.{{name}} !== undefined
@@ -623,36 +493,19 @@ export function create{{pascalSingular}}Service(db: Database) {
     },
 
     async remove(
-      id: {{#if idIsText}}string{{else}}number{{/if}},
+      id: {{pascalSingular}}ItemDto["id"],
       {{#if enableDataScope}}actor: AuthzSnapshot,{{/if}}
-    ): Promise<{ deleted: true; id: {{#if idIsText}}string{{else}}number{{/if}} }> {
+    ): Promise<z.infer<typeof delete{{pascalSingular}}ResponseSchema>> {
       {{#if enableDataScope}}
       const removed = await db.transaction(async (tx) => {
-        const scopeFilter = buildDataScopeFilter({{upperSnakePlural}}_DATA_SCOPE_COLS, actor);
-        const [lockedRow] = await tx
-          .select({
-            row: schema.{{tableExport}},
-            inScope: scopeFilter ? sql<boolean>`COALESCE((${scopeFilter}), false)` : sql<boolean>`true`,
-          })
-          .from(schema.{{tableExport}})
-          .where(eq(schema.{{tableExport}}.id, id))
-          .for("update")
-          .limit(1);
-
-        if (!lockedRow) {
-          throw DomainError.notFound("errors.notFound");
-        }
-        if (!lockedRow.inScope) {
-          throw DomainError.forbidden("errors.recordOutsideDataScope");
-        }
-
+        const locked = await lock{{pascalSingular}}(tx, id, actor);
         const [deleted] = await tx
           .delete(schema.{{tableExport}})
           .where(
             withDataScope(
               {{upperSnakePlural}}_DATA_SCOPE_COLS,
               actor,
-              eq(schema.{{tableExport}}.id, lockedRow.row.id),
+              eq(schema.{{tableExport}}.id, locked.id),
             ),
           )
           .returning();

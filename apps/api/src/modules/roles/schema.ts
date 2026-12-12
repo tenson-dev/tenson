@@ -2,6 +2,8 @@ import { z } from "@hono/zod-openapi";
 import { validationMessage } from "@workspace/shared";
 import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@workspace/shared";
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
 export const roleStatusSchema = z.enum(["active", "disabled"]);
 
 export const permissionCatalogItemSchema = z
@@ -45,12 +47,11 @@ export const roleOptionsResponseSchema = z
   .openapi("RoleOptionsResponse");
 
 export const roleListQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   keyword: z.string().trim().optional(),
   status: roleStatusSchema.optional(),
   sortBy: z.enum(["createdAt", "name", "code", "id"]).default("id"),
-  sortOrder: z.enum(["asc", "desc"]).default("asc"),
+  sortOrder: sortOrderSchema.default("asc"),
 });
 
 export const roleListResponseSchema = z

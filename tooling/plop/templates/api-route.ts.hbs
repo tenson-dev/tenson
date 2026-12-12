@@ -129,25 +129,16 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
       {{/if}}
       return c.json(
         await service.list(
+          {{#if hasBooleanFilterField}}
           {
-            page: query.page,
-            pageSize: query.pageSize,
-            {{#if hasSearchableField}}
-            keyword: query.keyword,
-            {{/if}}
-            {{#if enableDataScope}}
-            deptId: query.deptId,
-            {{/if}}
-            {{#each filterableFields}}
-            {{#if (eq kind "boolean")}}
+            ...query,
+            {{#each booleanFilters}}
             {{name}}: query.{{name}} === undefined ? undefined : query.{{name}} === "true",
-            {{else}}
-            {{name}}: query.{{name}},
-            {{/if}}
             {{/each}}
-            sortBy: query.sortBy,
-            sortOrder: query.sortOrder,
           },
+          {{else}}
+          query,
+          {{/if}}
           {{#if enableDataScope}}
           actor,
           {{/if}}

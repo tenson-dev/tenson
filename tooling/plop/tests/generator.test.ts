@@ -142,7 +142,7 @@ describe("Module Scaffolder programmatic interface", () => {
       resolve(tmpRoot, "apps/api/src/modules/work-orders/service.ts"),
       "utf8",
     );
-    expect(serviceSrc).toContain("toContainsLikePattern");
+    expect(serviceSrc).toContain("matchesKeyword");
     expect(serviceSrc).toContain("buildDataScopeFilter");
     expect(serviceSrc).toContain("withDataScope");
     expect(serviceSrc).toContain("isDeptInDataScope");

@@ -3,6 +3,8 @@ import { z } from "@hono/zod-openapi";
 import { validationMessage } from "@workspace/shared";
 {{/if}}
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
 {{#each enumFields}}
 export const {{../camelSingular}}{{pascalName}}Values = [{{{joinQuoted enumValues}}}] as const;
 {{/each}}
@@ -41,8 +43,7 @@ export const {{camelSingular}}ItemSchema = z
   .openapi("{{pascalSingular}}Item");
 
 export const list{{pascalPlural}}QuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   {{#if hasSearchableField}}
   keyword: z.string().optional(),
   {{/if}}
@@ -57,7 +58,7 @@ export const list{{pascalPlural}}QuerySchema = z.object({
   {{/if}}
   {{/each}}
   sortBy: z.enum([{{{joinQuoted sortableFieldNames}}}]).default("{{defaultSortBy}}"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 export const list{{pascalPlural}}ResponseSchema = z
@@ -69,16 +70,16 @@ export const list{{pascalPlural}}ResponseSchema = z
   })
   .openapi("List{{pascalPlural}}Response");
 
-export const create{{pascalSingular}}BodySchema = z
-  .object({
+// 创建时的默认值不能应用到 PATCH，省略字段表示保留原值。
+const {{camelSingular}}WriteSchema = z.object({
     {{#if enableDataScope}}
     deptId: z.number().int().positive().optional(),
     {{/if}}
     {{#each fields}}
     {{#if (eq kind "enum")}}
-    {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#if required}}{{#if defaultValue}}.default("{{defaultValue}}"){{/if}}{{else}}.nullable().optional(){{/if}},
+    {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "boolean")}}
-    {{name}}: z.boolean(){{#if required}}.default(false){{else}}.nullable().optional(){{/if}},
+    {{name}}: z.boolean(){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "number")}}
     {{name}}: z.number().int(){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "datetime")}}
@@ -89,30 +90,20 @@ export const create{{pascalSingular}}BodySchema = z
     {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(200, validationMessage("validation.scaffoldShortTextMax")){{#unless required}}.nullable().optional(){{/unless}},
     {{/if}}
     {{/each}}
-  })
-  .openapi("Create{{pascalSingular}}Request");
+});
 
-export const update{{pascalSingular}}BodySchema = z
-  .object({
-    {{#if enableDataScope}}
-    deptId: z.number().int().positive().optional(),
-    {{/if}}
-    {{#each fields}}
-    {{#if (eq kind "enum")}}
-    {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#unless required}}.nullable(){{/unless}}.optional(),
-    {{else if (eq kind "boolean")}}
-    {{name}}: z.boolean(){{#unless required}}.nullable(){{/unless}}.optional(),
-    {{else if (eq kind "number")}}
-    {{name}}: z.number().int(){{#unless required}}.nullable(){{/unless}}.optional(),
-    {{else if (eq kind "datetime")}}
-    {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable(){{/unless}}.optional(),
-    {{else if (eq kind "text")}}
-    {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(2000, validationMessage("validation.scaffoldLongTextMax")){{#unless required}}.nullable(){{/unless}}.optional(),
-    {{else}}
-    {{name}}: z.string().trim(){{#if required}}.min(1, validationMessage("validation.scaffoldFieldRequired")){{/if}}.max(200, validationMessage("validation.scaffoldShortTextMax")){{#unless required}}.nullable(){{/unless}}.optional(),
-    {{/if}}
+export const create{{pascalSingular}}BodySchema = {{camelSingular}}WriteSchema
+  {{#if createDefaults.length}}
+  .extend({
+    {{#each createDefaults}}
+    {{name}}: {{../camelSingular}}WriteSchema.shape.{{name}}.default({{#if (eq kind "enum")}}"{{defaultValue}}"{{else}}{{defaultValue}}{{/if}}),
     {{/each}}
   })
+  {{/if}}
+  .openapi("Create{{pascalSingular}}Request");
+
+export const update{{pascalSingular}}BodySchema = {{camelSingular}}WriteSchema
+  .partial()
   .openapi("Update{{pascalSingular}}Request");
 
 export const {{camelSingular}}IdParamSchema = z.object({

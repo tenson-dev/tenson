@@ -222,6 +222,24 @@ describe("Plop full-repo scaffold E2E", () => {
     expect(derivedService).toContain("buildDataScopeFilter");
   });
 
+  it("documents creation defaults without resetting omitted fields on PATCH", () => {
+    const document: unknown = JSON.parse(
+      readFileSync(resolve(REPO_ROOT, "apps/api/dist/openapi.json"), "utf8"),
+    );
+    const schemas = "components.schemas";
+    expect(document).toHaveProperty(`${schemas}.CreateScaffoldOrderRequest.required`, ["title"]);
+    expect(document).not.toHaveProperty(`${schemas}.UpdateScaffoldOrderRequest.required`);
+    for (const [field, value] of Object.entries({ status: "draft", isUrgent: false })) {
+      expect(document).toHaveProperty(
+        `${schemas}.CreateScaffoldOrderRequest.properties.${field}.default`,
+        value,
+      );
+      const update = `${schemas}.UpdateScaffoldOrderRequest.properties.${field}`;
+      expect(document).toHaveProperty(update);
+      expect(document).not.toHaveProperty(`${update}.default`);
+    }
+  });
+
   it("keeps all Locale catalogs consistent", () => {
     runCmd("pnpm", ["i18n:check"]);
   });

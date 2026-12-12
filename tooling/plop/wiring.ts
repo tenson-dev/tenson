@@ -2,6 +2,7 @@ import type { Locale } from "@workspace/shared/i18n";
 import ts from "typescript";
 
 import { buildModuleLabels, type LocalizedLabels } from "./localization";
+import { parseTsSource, unwrapExpression } from "./typescript-ast";
 
 export interface WiringContext {
   readonly kebabSingular: string;
@@ -21,22 +22,6 @@ export interface WiringContext {
   readonly tableExport: string;
   readonly rowTypeName: string;
   readonly newRowTypeName: string;
-}
-
-function parseTsSource(source: string, fileName = "target.ts"): ts.SourceFile {
-  return ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true);
-}
-
-function unwrapExpression(expr: ts.Expression): ts.Expression {
-  let current = expr;
-  while (
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isParenthesizedExpression(current)
-  ) {
-    current = current.expression;
-  }
-  return current;
 }
 
 function findVariableInitializer(sourceFile: ts.SourceFile, name: string): ts.Expression | null {
@@ -162,10 +147,8 @@ export function wirePermissionsFile(source: string, ctx: WiringContext): string 
       const parentProp = findObjectLiteralProperty(elem, "parentCode");
       const typeProp = findObjectLiteralProperty(elem, "type");
       const sortProp = findObjectLiteralProperty(elem, "sortOrder");
-      const sortNum =
-        sortProp && ts.isNumericLiteral(unwrapExpression(sortProp.initializer))
-          ? Number((unwrapExpression(sortProp.initializer) as ts.NumericLiteral).text)
-          : 0;
+      const sort = sortProp && unwrapExpression(sortProp.initializer);
+      const sortNum = sort && ts.isNumericLiteral(sort) ? Number(sort.text) : 0;
       entries.push({
         node: elem,
         codeExpr: codeProp ? codeProp.initializer.getText(sf).trim() : "",

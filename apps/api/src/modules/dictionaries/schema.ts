@@ -1,6 +1,8 @@
 import { z } from "@hono/zod-openapi";
 import { DICT_TAG_VARIANT_VALUES, validationMessage } from "@workspace/shared";
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
 const dictTranslationsSchema = z
   .strictObject({
     "en-US": z
@@ -70,12 +72,11 @@ export const dictPublicLookupResponseSchema = z
   .openapi("DictPublicLookupResponse");
 
 export const listDictTypesQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   keyword: z.string().optional(),
   status: z.enum(["active", "disabled"]).optional(),
   sortBy: z.enum(["id", "code", "name", "createdAt"]).default("id"),
-  sortOrder: z.enum(["asc", "desc"]).default("asc"),
+  sortOrder: sortOrderSchema.default("asc"),
 });
 
 export const listDictTypesResponseSchema = z

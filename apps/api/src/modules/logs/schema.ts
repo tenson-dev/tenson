@@ -1,10 +1,11 @@
 import { z } from "@hono/zod-openapi";
 
+import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
 const isoDateQuerySchema = z.union([z.iso.datetime({ offset: true }), z.iso.date()]);
 
 const logPageFields = {
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  ...paginationQueryFields(),
   keyword: z.string().trim().max(100).optional(),
 };
 
@@ -26,7 +27,7 @@ export const listAuditLogsQuerySchema = z.object({
   impersonatedOnly: z.enum(["true", "false"]).optional(),
   ...logTimeFields,
   sortBy: z.enum(["createdAt", "durationMs", "statusCode"]).default("createdAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 export const auditLogPayloadSchema = z
@@ -79,7 +80,7 @@ export const listLoginLogsQuerySchema = z.object({
   status: z.enum(["success", "failure"]).optional(),
   ...logTimeFields,
   sortBy: z.enum(["createdAt", "status"]).default("createdAt"),
-  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  sortOrder: sortOrderSchema.default("desc"),
 });
 
 export const loginLogItemSchema = z

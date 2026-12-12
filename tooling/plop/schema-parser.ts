@@ -9,6 +9,7 @@ import {
   type FieldKind,
   SYSTEM_COLUMN_NAMES,
 } from "./field-parser";
+import { parseTsSource, unwrapExpression } from "./typescript-ast";
 
 export interface ParsedColumnReference {
   readonly tableExport: string;
@@ -73,18 +74,6 @@ function hasExportModifier(node: ts.Node): boolean {
   if (!ts.canHaveModifiers(node)) return false;
   const modifiers = ts.getModifiers(node);
   return Boolean(modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword));
-}
-
-function unwrapExpression(expr: ts.Expression): ts.Expression {
-  let current = expr;
-  while (
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isParenthesizedExpression(current)
-  ) {
-    current = current.expression;
-  }
-  return current;
 }
 
 function extractStringLiteral(node: ts.Expression | undefined): string | null {
@@ -262,9 +251,9 @@ function parseColumnDefinition(
     enumValues = localPgEnums.get(rootName) ?? [];
   } else {
     const optionsArg = rootCall.arguments[1];
-    if (optionsArg && ts.isObjectLiteralExpression(unwrapExpression(optionsArg))) {
-      const obj = unwrapExpression(optionsArg) as ts.ObjectLiteralExpression;
-      for (const prop of obj.properties) {
+    const options = optionsArg && unwrapExpression(optionsArg);
+    if (options && ts.isObjectLiteralExpression(options)) {
+      for (const prop of options.properties) {
         if (
           ts.isPropertyAssignment(prop) &&
           ts.isIdentifier(prop.name) &&
@@ -475,7 +464,7 @@ export function parseDrizzleSchemaSource(
   filePath = "schema.ts",
   checker: ts.TypeChecker | null = null,
 ): ParsedTableInfo[] {
-  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.ES2022, true);
+  const sourceFile = parseTsSource(sourceText, filePath);
   return parseDrizzleSchemaAst(sourceFile, filePath, checker);
 }
 
