@@ -65,8 +65,8 @@ function OnlineSessionsPage() {
 
   const { search, query, tableState, updateSearch } = onlineTableSearch.createControls(
     rawSearch,
-    (update) => {
-      void navigate({ search: update });
+    (update, replace) => {
+      void navigate({ search: update, replace });
     },
   );
 

@@ -54,8 +54,8 @@ function SystemConfigsPage() {
   const canUpdateConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_UPDATE);
   const canDeleteConfig = useHasPermission(PERMISSIONS.SYSTEM_CONFIG_DELETE);
   const canReadSettings = useHasPermission(PERMISSIONS.SYSTEM_SETTING_READ);
-  const { query, tableState } = configsTableSearch.createControls(rawSearch, (update) => {
-    void navigate({ search: update });
+  const { query, tableState } = configsTableSearch.createControls(rawSearch, (update, replace) => {
+    void navigate({ search: update, replace });
   });
 
   const configsQuery = $api.useQuery("get", "/api/configs", {

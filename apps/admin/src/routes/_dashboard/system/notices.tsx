@@ -64,8 +64,8 @@ function NoticesPage() {
   const canUpdateNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_UPDATE);
   const canPublishNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_PUBLISH);
   const canDeleteNotice = useHasPermission(PERMISSIONS.SYSTEM_NOTICE_DELETE);
-  const { query, tableState } = noticesTableSearch.createControls(rawSearch, (update) => {
-    void navigate({ search: update });
+  const { query, tableState } = noticesTableSearch.createControls(rawSearch, (update, replace) => {
+    void navigate({ search: update, replace });
   });
 
   const noticesQuery = $api.useQuery("get", "/api/notices", {

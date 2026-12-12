@@ -68,9 +68,12 @@ function ScheduledJobsPage() {
   const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN);
   const canViewJobLogs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
 
-  const { search, query, tableState } = jobsTableSearch.createControls(rawSearch, (update) => {
-    void navigate({ search: update });
-  });
+  const { search, query, tableState } = jobsTableSearch.createControls(
+    rawSearch,
+    (update, replace) => {
+      void navigate({ search: update, replace });
+    },
+  );
 
   const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers");
   const jobsQuery = $api.useQuery("get", "/api/monitor/jobs", {

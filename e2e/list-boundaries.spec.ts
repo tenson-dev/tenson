@@ -77,3 +77,16 @@ test("新建公告使用公告类型字典的有效默认项", async ({ page }) 
   await page.getByRole("option", { name: "通知", exact: true }).click();
   await expect(type).toHaveText("通知");
 });
+
+test("失效页码回到最后一页并保留关键词和每页条数", async ({ page }) => {
+  await signIn(page.request);
+  await page.goto("/system/roles?keyword=super_admin&pageSize=10&page=2");
+  await expect(page.locator("tbody")).toContainText("super_admin");
+  await expect(page.locator('[data-slot="data-table-pagination-summary"]')).toContainText(
+    "共 1 条",
+  );
+  const params = new URL(page.url()).searchParams;
+  expect(params.has("page")).toBe(false);
+  expect(params.get("pageSize")).toBe("10");
+  expect(params.get("keyword")).toBe("super_admin");
+});

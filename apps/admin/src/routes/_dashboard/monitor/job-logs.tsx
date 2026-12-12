@@ -99,8 +99,8 @@ function JobLogsPage() {
   const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
   const { search, query, tableState, updateSearch } = jobLogsTableSearch.createControls(
     rawSearch,
-    (update) => {
-      void navigate({ search: update });
+    (update, replace) => {
+      void navigate({ search: update, replace });
     },
   );
 

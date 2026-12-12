@@ -12,6 +12,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
 
 import type { TableSearchTableState } from "../lib/table-search";
+import { usePageBounds } from "../lib/use-page-bounds";
 import { AdminDataTable } from "./admin-data-table";
 import { QueryErrorAlert } from "./query-error-alert";
 
@@ -84,7 +85,7 @@ export function ServerDataTable<TData extends object>({
   isError,
   errorMessage,
   onRetry,
-  tableState,
+  tableState: { onPageOverflow, ...tableState },
   getRowId,
   defaultColumnPinning,
   defaultDensity,
@@ -101,6 +102,13 @@ export function ServerDataTable<TData extends object>({
   pageSizeOptions,
   className,
 }: ServerDataTableProps<TData>) {
+  const { pageIndex, pageSize } = tableState.pagination;
+  const { correcting } = usePageBounds(
+    pageIndex + 1,
+    pageSize,
+    loading || isError ? undefined : total,
+    onPageOverflow,
+  );
   return (
     <div className={cn("min-w-0 space-y-3", className)}>
       {isError ? <QueryErrorAlert message={errorMessage} onRetry={onRetry} /> : null}
@@ -116,7 +124,7 @@ export function ServerDataTable<TData extends object>({
         enablePagination
         enableSorting={enableSorting}
         getRowId={getRowId}
-        loading={loading}
+        loading={loading || correcting}
         manualFiltering
         manualPagination
         manualSorting
@@ -145,7 +153,10 @@ export function ServerDataTable<TData extends object>({
         </DataTableToolbar>
 
         <DataTableContent />
-        <DataTablePagination pageSizeOptions={pageSizeOptions} />
+        <DataTablePagination
+          pageSizeOptions={pageSizeOptions}
+          showSummary={!loading && !correcting}
+        />
       </AdminDataTable>
     </div>
   );

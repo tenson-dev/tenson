@@ -326,8 +326,8 @@ function UsersPage() {
   const authz = useAuthz();
   const controls = useMemo(
     () =>
-      usersTableSearch.createControls(rawSearch, (update) => {
-        void navigate({ search: update });
+      usersTableSearch.createControls(rawSearch, (update, replace) => {
+        void navigate({ search: update, replace });
       }),
     [rawSearch, navigate],
   );

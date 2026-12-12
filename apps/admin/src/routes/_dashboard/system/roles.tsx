@@ -60,8 +60,8 @@ function RolesPage() {
   const authz = useAuthz();
   const canUpdateRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_UPDATE);
   const canDeleteRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_DELETE);
-  const { query, tableState } = rolesTableSearch.createControls(rawSearch, (update) => {
-    void navigate({ search: update });
+  const { query, tableState } = rolesTableSearch.createControls(rawSearch, (update, replace) => {
+    void navigate({ search: update, replace });
   });
 
   const rolesQuery = $api.useQuery("get", "/api/roles", {

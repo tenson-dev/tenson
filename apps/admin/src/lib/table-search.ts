@@ -62,6 +62,7 @@ export interface TableSearchTableState {
   onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
   onGlobalFilterChange: OnChangeFn<string>;
   onPaginationChange: OnChangeFn<PaginationState>;
+  onPageOverflow: (lastPage: number) => void;
   onSortingChange: OnChangeFn<SortingState>;
 }
 
@@ -156,6 +157,7 @@ export interface TableSearchDefinition<TSortBy extends string, TFilters extends 
       update: (
         current: SerializedTableSearch<TSortBy, TFilters>,
       ) => SerializedTableSearch<TSortBy, TFilters>,
+      replace?: boolean,
     ) => void,
   ) => {
     search: TableSearchState<TSortBy, TFilters>;
@@ -295,7 +297,7 @@ export function defineTableSearch<
 
   function createControls(
     rawSearch: Record<string, unknown>,
-    navigateSearch: (update: (current: Serialized) => Serialized) => void,
+    navigateSearch: (update: (current: Serialized) => Serialized, replace?: boolean) => void,
   ) {
     const search = parse(rawSearch);
 
@@ -360,6 +362,9 @@ export function defineTableSearch<
         onColumnFiltersChange,
         onGlobalFilterChange,
         onPaginationChange,
+        onPageOverflow: (page: number) => {
+          navigateSearch((current) => serialize({ ...parse(current), page }), true);
+        },
         onSortingChange,
       },
     };

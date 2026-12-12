@@ -15,6 +15,7 @@ import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useAdminDateTime } from "../../lib/date";
+import { usePageBounds } from "../../lib/use-page-bounds";
 import { DictTag } from "../dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
 import { preloadNoticePreview } from "../notice-preview-dialog";
@@ -49,7 +50,12 @@ export function NoticeInboxCard() {
   const items = inboxQuery.data?.items ?? [];
   const total = inboxQuery.data?.total ?? 0;
   const unreadCount = inboxQuery.data?.unreadCount ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
+  const { correcting, totalPages } = usePageBounds(
+    page,
+    INBOX_PAGE_SIZE,
+    inboxQuery.data?.total,
+    setPage,
+  );
 
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
@@ -63,9 +69,11 @@ export function NoticeInboxCard() {
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold tracking-tight">{t("inbox")}</h2>
-            <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
-              {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
-            </DictBadge>
+            {inboxQuery.data ? (
+              <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
+                {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
+              </DictBadge>
+            ) : null}
           </div>
         </div>
 
@@ -85,7 +93,7 @@ export function NoticeInboxCard() {
         </SegmentedControl>
       </div>
 
-      {inboxQuery.isPending ? (
+      {inboxQuery.isPending || correcting ? (
         <div className="space-y-2">
           <Skeleton className="h-18 w-full rounded-lg" />
           <Skeleton className="h-18 w-full rounded-lg" />

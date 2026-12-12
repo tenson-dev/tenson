@@ -67,8 +67,8 @@ function AuditLogsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, query, tableState, updateSearch } = auditTableSearch.createControls(
     rawSearch,
-    (update) => {
-      void navigate({ search: update });
+    (update, replace) => {
+      void navigate({ search: update, replace });
     },
   );
 
