@@ -142,7 +142,7 @@ export default {
     exportFileName: "Users.xlsx",
     exportFailed: "Could not export users.",
     exporting: "Exporting…",
-    exportExcel: "Export Excel",
+    exportFiltered: "Export filtered results",
     import: "Import users",
     create: "Add user",
     username: "Username",

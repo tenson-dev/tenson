@@ -13,6 +13,8 @@ export default {
   createdAt: "创建于 {date}",
   expiresIn: "有效期：{countdown}",
   users: "用户列表",
+  invalidRequest: "请检查导出条件后重试",
+  forbidden: "没有导出权限",
   pending: "排队中",
   processing: "生成中",
   completed: "已完成",
@@ -24,7 +26,6 @@ export default {
   remainingHoursMinutes: "剩余 {hours, number} 小时 {minutes, number} 分钟",
   remainingHours: "剩余 {hours, number} 小时",
   remainingMinutes: "剩余 {minutes, number} 分钟",
-  queued: "数据量较大，已转入后台导出。导出完成后会通知您，也可在「我的导出记录」查看和下载。",
   queuedWithCount:
     "数据量较大（约 {count, number} 条），已转入后台导出。导出完成后会通知您，也可在「我的导出记录」查看和下载。",
   completedNotification: "导出任务「{fileName}」已完成",

@@ -1,9 +1,6 @@
-import { Readable } from "node:stream";
-
 import { createRoute } from "@hono/zod-openapi";
-import { EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
+import { PERMISSIONS } from "@workspace/shared";
 
-import { getRequestPreferences } from "../../lib/i18n";
 import {
   errorResponses,
   appendSetCookies,
@@ -15,10 +12,8 @@ import {
 import type { ApiRuntime } from "../../lib/runtime";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
-import { XLSX_MIME_TYPE } from "../excel";
 import { createImportRoutes } from "../imports/route";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";
-import { buildAttachmentContentDisposition } from "../storage";
 import { createUserCreation } from "./creation";
 import { userImportDefinition } from "./import";
 import {
@@ -208,37 +203,6 @@ export function createUsersRoute(runtime: ApiRuntime) {
       return c.json(result, 200);
     },
   );
-
-  // Binary streaming Excel export remains on a native Hono route (ADR-0002), registered before `/api/users/{id}`.
-  router.use(
-    "/api/users/export",
-    ...runtime.protect({
-      permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-      rateTier: "mutation",
-      audit: "system:user:export",
-    }),
-  );
-  router.get("/api/users/export", async (c) => {
-    const actor = requireAuthzContext(c);
-    const result = await runtime.exportsModule.service.executeExport(
-      EXPORT_BIZ_TYPES.USERS,
-      c.req.query(),
-      actor,
-      getRequestPreferences(c),
-    );
-
-    if (result.mode === "async") {
-      return c.json({ mode: "async" as const, job: result.job }, 202);
-    }
-
-    const webStream = Readable.toWeb(result.stream) as ReadableStream<Uint8Array>;
-    return c.newResponse(webStream, 200, {
-      "Content-Type": XLSX_MIME_TYPE,
-      "Content-Disposition": buildAttachmentContentDisposition(result.fileName),
-      "Cache-Control": "no-store",
-      "X-Export-Total-Rows": String(result.totalRows),
-    });
-  });
 
   router.openapi(
     { ...getUserRoute, middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }) },

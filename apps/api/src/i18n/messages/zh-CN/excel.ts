@@ -63,7 +63,7 @@ export default {
   jobEnqueueFailed: "投递导出队列失败",
   jobTypeUnsupported: "不支持的导出业务类型：{type}",
   jobUserUnavailable: "发起人账号不存在或已停用，导出任务已终止",
-  jobPermissionRevoked: "发起人导出权限已撤销或缺少部门归属，导出任务已终止",
+  jobPermissionRevoked: "发起人导出权限已撤销或所属部门不可用，导出任务已终止",
   jobFiltersInvalid: "导出筛选参数已失效，无法执行",
   jobFailed: "导出任务执行失败",
 };

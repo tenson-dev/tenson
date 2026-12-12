@@ -20,9 +20,9 @@ import {
   type FileStorageService,
   type ObjectStorageClient,
 } from "../modules/storage";
-import { createUserExportDefinition } from "../modules/users/export";
 import { reconcileAndStartWorker } from "./bootstrap";
 import { createQueueRegistry } from "./bullmq";
+import { exportModules } from "./export-modules";
 import { logger } from "./observability";
 
 export interface StartBackgroundWorkersOptions {
@@ -99,9 +99,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     redis: deps.redis,
     fileStorage,
     eventHub,
-    registry: createExportDefinitionRegistry([
-      createUserExportDefinition({ db: deps.db, fieldCryptoKeyRing: deps.fieldCryptoKeyRing }),
-    ]),
+    registry: createExportDefinitionRegistry(
+      exportModules.map((item) => item.createDefinition(deps)),
+    ),
     settings,
     queueRegistry,
     syncExportMaxRows: deps.syncExportMaxRows,

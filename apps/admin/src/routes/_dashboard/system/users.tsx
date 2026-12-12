@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import type { ApiPaths } from "@workspace/api-client";
 import {
   DICT_CODES,
   PERMISSIONS,
@@ -71,6 +72,9 @@ const usersTableSearch = defineTableSearch({
     endBefore: isoDateFilter,
   },
 });
+
+type UserExportRequest =
+  ApiPaths["/api/users/export"]["post"]["requestBody"]["content"]["application/json"];
 
 type UserConfirmAction =
   | { kind: "status"; user: UserItem }
@@ -373,22 +377,16 @@ function UsersPage() {
   };
 
   const handleExportUsers = async () => {
+    const { page: _page, pageSize: _pageSize, ...filters } = query;
     await exportDownload.download({
       url: "/api/users/export",
-      query: {
-        keyword: query.keyword,
-        phone: query.phone,
-        deptId: query.deptId,
-        status: query.status,
-        startAt: query.startAt,
-        endAt: query.endAt,
-        endBefore: query.endBefore,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-      },
+      exportBody: {
+        filters,
+        rows: { kind: "filtered" },
+        columns: { kind: "standard" },
+      } satisfies UserExportRequest,
       fallbackFileName: tSystem("users.exportFileName"),
       errorPrefix: tSystem("users.exportFailed"),
-      supportAsyncExport: true,
     });
   };
 
@@ -411,7 +409,9 @@ function UsersPage() {
               type="button"
               variant="outline"
             >
-              {exportDownload.pending ? tSystem("users.exporting") : tSystem("users.exportExcel")}
+              {exportDownload.pending
+                ? tSystem("users.exporting")
+                : tSystem("users.exportFiltered")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.SYSTEM_USER_CREATE}>

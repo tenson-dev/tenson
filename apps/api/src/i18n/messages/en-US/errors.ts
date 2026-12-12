@@ -157,7 +157,6 @@ export default {
   cronPreviewUnavailable: "The upcoming run times could not be calculated.",
   exportDepartmentRequired: "You must belong to a department to start an export job.",
   exportTypeUnsupported: "The export type {type} is not supported.",
-  exportFiltersInvalid: "Some export filters are invalid.",
   exportJobNotFound: "Export job not found.",
   exportJobOwnerOnly: "Only the user who started the export can view or download this file.",
   exportJobInProgress: "The export is still being generated. Try again shortly.",

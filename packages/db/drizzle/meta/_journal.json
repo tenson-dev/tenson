@@ -155,6 +155,13 @@
       "when": 1797067323977,
       "tag": "0021_add_file_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797089392141,
+      "tag": "0022_export_request_scopes",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,7 @@ import type {
   ExportDownloadUrlResponseDto,
   ExportJobItemDto,
   ExportJobListResponseDto,
+  ExportRequest,
 } from "./schema";
 
 export function toExportJobItemDto(row: schema.ExportJobRow): ExportJobItemDto {
@@ -65,15 +66,10 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
   const syncExportMaxRows = options.syncExportMaxRows ?? DEFAULT_SYNC_EXPORT_MAX_ROWS;
 
   return {
-    /**
-     * Unified sync/async tabular export entry point backed by `ExportDefinitionRegistry`.
-     * Validates filters, counts visible rows under the actor's Data Scope, records ONE Audit Log
-     * diff, and branches cleanly between synchronous streaming (`<= syncExportMaxRows`) and
-     * durable Export Job acceptance (`> syncExportMaxRows`).
-     */
+    // 路由校验过的请求原样入库，后台每次执行时按同一声明复核。
     async executeExport(
       bizType: ExportBizType,
-      rawQuery: unknown,
+      request: ExportRequest<Record<string, unknown>>,
       actor: AuthzSnapshot,
       preferences: RegionalPreferences,
     ): Promise<ExecuteExportResult> {
@@ -82,32 +78,18 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         throw DomainError.badRequest("errors.exportTypeUnsupported", { type: bizType });
       }
 
-      const parsed = definition.filterSchema.safeParse(rawQuery);
-      if (!parsed.success) {
-        throw DomainError.badRequest("errors.exportFiltersInvalid");
-      }
-
-      const filters = parsed.data;
+      const { filters } = request;
       const total = await definition.countRows(filters, actor);
       const presentation = definition.presentation(preferences);
       const fileName = presentation.buildFileName();
-      const auditFilters = definition.summarizeFiltersForAudit
-        ? definition.summarizeFiltersForAudit(filters)
-        : filters;
+      const summary = { bizType, rows: request.rows.kind, columns: request.columns.kind };
 
       if (total > syncExportMaxRows) {
         if (actor.deptId === null) throw DomainError.forbidden("errors.exportDepartmentRequired");
-        const cleanedQueryParams: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(filters)) {
-          if (value !== undefined) {
-            cleanedQueryParams[key] = value;
-          }
-        }
-
         const job = toExportJobItemDto(
           await lifecycle.accept({
             bizType,
-            queryParams: cleanedQueryParams,
+            queryParams: request,
             fileName,
             totalRows: total,
             createdBy: actor.userId,
@@ -121,8 +103,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
             mode: "async",
             exportJobId: job.id,
             estimatedRows: total,
-            fileName,
-            filters: auditFilters,
+            ...summary,
           },
         });
 
@@ -147,8 +128,7 @@ export function createExportJobsService(options: ExportJobsServiceOptions) {
         after: {
           mode: "sync",
           totalRows: total,
-          fileName,
-          filters: auditFilters,
+          ...summary,
         },
       });
 

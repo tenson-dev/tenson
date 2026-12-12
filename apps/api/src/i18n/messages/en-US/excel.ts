@@ -69,7 +69,7 @@ export default {
   jobTypeUnsupported: "Unsupported export type: {type}",
   jobUserUnavailable: "The requester is missing or disabled. The export was cancelled.",
   jobPermissionRevoked:
-    "The requester lacks export permission or a department. The export was cancelled.",
+    "The requester lacks export permission or an active department. The export was cancelled.",
   jobFiltersInvalid: "The export filters are no longer valid",
   jobFailed: "The export job failed",
 };

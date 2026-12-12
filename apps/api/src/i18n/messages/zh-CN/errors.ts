@@ -141,7 +141,6 @@ export default {
   cronPreviewUnavailable: "无法预览触发时间",
   exportDepartmentRequired: "当前用户未绑定所属部门，无法发起异步导出任务",
   exportTypeUnsupported: "不支持的导出业务类型：{type}",
-  exportFiltersInvalid: "导出筛选参数非法",
   exportJobNotFound: "导出任务不存在",
   exportJobOwnerOnly: "仅任务发起人可查看或下载该导出文件",
   exportJobInProgress: "导出任务仍在后台生成中，请稍候",

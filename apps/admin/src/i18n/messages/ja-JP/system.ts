@@ -139,7 +139,7 @@ export default {
     exportFileName: "ユーザー一覧.xlsx",
     exportFailed: "ユーザーをエクスポートできませんでした。",
     exporting: "エクスポート中…",
-    exportExcel: "Excel にエクスポート",
+    exportFiltered: "絞り込み結果をエクスポート",
     import: "ユーザーをインポート",
     create: "ユーザーを追加",
     username: "ユーザー名",

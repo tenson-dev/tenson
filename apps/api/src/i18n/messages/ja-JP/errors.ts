@@ -153,7 +153,6 @@ export default {
   cronPreviewUnavailable: "実行予定日時を計算できませんでした。",
   exportDepartmentRequired: "エクスポートジョブを開始するには部門への所属が必要です。",
   exportTypeUnsupported: "エクスポートの種類「{type}」はサポートされていません。",
-  exportFiltersInvalid: "エクスポートの絞り込み条件が無効です。",
   exportJobNotFound: "エクスポートジョブが見つかりません。",
   exportJobOwnerOnly:
     "このファイルを表示またはダウンロードできるのは、エクスポートを開始したユーザーだけです。",

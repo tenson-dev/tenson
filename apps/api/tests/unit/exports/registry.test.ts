@@ -9,6 +9,7 @@ import {
   createExportDefinitionRegistry,
   defineExportDefinition,
 } from "../../../src/modules/exports/registry";
+import { exportRequestSchema } from "../../../src/modules/exports/schema";
 import { createExportJobsService } from "../../../src/modules/exports/service";
 
 const fakeActor: AuthzSnapshot = {
@@ -29,7 +30,9 @@ describe("ExportDefinitionRegistry", () => {
     const def = defineExportDefinition({
       bizType: EXPORT_BIZ_TYPES.USERS,
       permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-      filterSchema: z.object({ keyword: z.string().optional() }),
+      path: "/api/users/export",
+      tag: "Users",
+      requestSchema: exportRequestSchema(z.object({ keyword: z.string().optional() })),
       dictCodes: [],
       presentation: () => ({
         sheetName: "用户列表",
@@ -55,7 +58,11 @@ describe("ExportDefinitionRegistry", () => {
       id: 77,
       bizType: EXPORT_BIZ_TYPES.USERS,
       fileName: "users_async.xlsx",
-      queryParams: { keyword: "big" },
+      queryParams: {
+        filters: { keyword: "big" },
+        rows: { kind: "filtered" },
+        columns: { kind: "standard" },
+      },
       preferences: DEFAULT_REGIONAL_PREFERENCES,
       status: "pending" as const,
       totalRows: 12,
@@ -73,7 +80,9 @@ describe("ExportDefinitionRegistry", () => {
       defineExportDefinition({
         bizType: EXPORT_BIZ_TYPES.USERS,
         permission: PERMISSIONS.SYSTEM_USER_EXPORT,
-        filterSchema: z.object({ keyword: z.string().optional() }),
+        path: "/api/users/export",
+        tag: "Users",
+        requestSchema: exportRequestSchema(z.object({ keyword: z.string().optional() })),
         dictCodes: [],
         presentation: () => ({
           sheetName: "用户列表",
@@ -104,7 +113,7 @@ describe("ExportDefinitionRegistry", () => {
     // Sync path (2 <= 5)
     const syncResult = await service.executeExport(
       EXPORT_BIZ_TYPES.USERS,
-      { keyword: "small" },
+      { filters: { keyword: "small" }, rows: { kind: "filtered" }, columns: { kind: "standard" } },
       fakeActor,
       DEFAULT_REGIONAL_PREFERENCES,
     );
@@ -121,7 +130,7 @@ describe("ExportDefinitionRegistry", () => {
     // Async path (12 > 5)
     const asyncResult = await service.executeExport(
       EXPORT_BIZ_TYPES.USERS,
-      { keyword: "big" },
+      { filters: { keyword: "big" }, rows: { kind: "filtered" }, columns: { kind: "standard" } },
       fakeActor,
       DEFAULT_REGIONAL_PREFERENCES,
     );

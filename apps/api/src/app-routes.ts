@@ -1,5 +1,6 @@
 import type { RouteConfig } from "@hono/zod-openapi";
 
+import { exportModules } from "./lib/export-modules";
 import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
 import type { ApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
@@ -17,7 +18,11 @@ import { createConfigsRoute, configsRouteContracts } from "./modules/configs/rou
 import { createDepartmentsRoute, departmentsRouteContracts } from "./modules/departments/route";
 import { createDictionariesRoute, dictionariesRouteContracts } from "./modules/dictionaries/route";
 import { createEventsRoute, eventsRouteContracts } from "./modules/events/route";
-import { createExportsRoute, exportsRouteContracts } from "./modules/exports/route";
+import {
+  createExportContract,
+  createExportsRoute,
+  exportsRouteContracts,
+} from "./modules/exports/route";
 import {
   createHealthRoute,
   healthRouteContracts,
@@ -89,7 +94,13 @@ const routeGroups = [
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },
   { contracts: attachmentExampleRouteContracts, bind: createAttachmentExampleRoute },
-  { contracts: exportsRouteContracts, bind: createExportsRoute },
+  {
+    contracts: [
+      ...exportsRouteContracts,
+      ...exportModules.map(({ endpoint }) => createExportContract(endpoint)),
+    ],
+    bind: createExportsRoute,
+  },
   {
     contracts: eventsRouteContracts,
     bind: (runtime, options) => createEventsRoute(runtime, { heartbeatMs: options.sseHeartbeatMs }),
