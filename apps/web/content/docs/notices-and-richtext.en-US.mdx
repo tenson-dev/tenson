@@ -29,6 +29,14 @@ Withdraw a published Notice before correcting it. Withdrawal preserves its last 
 
 For edits, publication, withdrawal and deletion, pass the exact `updatedAt` from the Notice as the `expectedUpdatedAt` query parameter. If the Notice changed or its current status disallows the action, the API returns `409 Conflict`. Review the latest version before trying again.
 
+## Publication and withdrawal history
+
+The management list and preview show the creator and the latest publisher separately. Withdrawing a Notice adds the User who withdrew it and the withdrawal time. Edits preserve these details. After republication, both the inbox and the management view show the new publisher and publication time. The previous withdrawal remains in the Audit Log. All times use the viewer’s Time Zone.
+
+In Audit Logs, select the Notices module and compare `id`, `publicationNumber` and `status` before and after each change to verify who acted and when. Audit Logs follow the existing retention policy even after the Notice and its receipts are deleted.
+
+The migration restores an actor only when one successful Audit Log entry matches the Notice ID, publication time and state transition. Unknown names and times appear as “No record”.
+
 ## Inbox
 
 `GET /api/notices/inbox` lists only published Notices. Requests for details or read receipts on draft or withdrawn Notices return `404 Not Found`.

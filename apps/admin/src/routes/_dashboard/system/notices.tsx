@@ -108,16 +108,21 @@ function NoticesPage() {
       ),
       meta: { label: tSystem("notices.titleField") },
       cell: ({ row }) => (
-        <button
-          className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
-          onClick={() => preview(row.original)}
-          onFocus={preloadNoticePreview}
-          onPointerEnter={preloadNoticePreview}
-          title={row.original.title}
-          type="button"
-        >
-          {row.original.title}
-        </button>
+        <div className="grid justify-items-start gap-0.5">
+          <button
+            className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
+            onClick={() => preview(row.original)}
+            onFocus={preloadNoticePreview}
+            onPointerEnter={preloadNoticePreview}
+            title={row.original.title}
+            type="button"
+          >
+            {row.original.title}
+          </button>
+          <span className="text-xs text-muted-foreground">
+            {tNotice("createdBy", { name: row.original.createdByName ?? tNotice("noRecord") })}
+          </span>
+        </div>
       ),
     },
     {
@@ -150,18 +155,41 @@ function NoticesPage() {
         <DataTableColumnHeader column={column} title={tSystem("notices.publishedAt")} />
       ),
       meta: { label: tSystem("notices.publishedAt") },
-      cell: ({ row }) => (
+      cell: ({ row: { original: notice } }) => (
         <div className="space-y-0.5 text-xs text-muted-foreground">
-          <div>
-            {row.original.publishedAt
-              ? formatDateTime(row.original.publishedAt)
-              : tSystem("notices.notPublished")}
-          </div>
-          {row.original.createdByName ? (
-            <div className="text-[11px]">
-              {tSystem("notices.createdBy", { name: row.original.createdByName })}
-            </div>
-          ) : null}
+          {notice.status === NOTICE_STATUSES.DRAFT ? (
+            tSystem("notices.notPublished")
+          ) : (
+            <>
+              <div className="tabular-nums">
+                {notice.publishedAt ? formatDateTime(notice.publishedAt) : tNotice("noRecord")}
+              </div>
+              <div>
+                {tNotice("publishedBy", { name: notice.publishedByName ?? tNotice("noRecord") })}
+              </div>
+            </>
+          )}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "revokedAt",
+      header: tSystem("notices.revokedAt"),
+      enableSorting: false,
+      cell: ({ row: { original: notice } }) => (
+        <div className="space-y-0.5 text-xs text-muted-foreground">
+          {notice.status === NOTICE_STATUSES.REVOKED ? (
+            <>
+              <div className="tabular-nums">
+                {notice.revokedAt ? formatDateTime(notice.revokedAt) : tNotice("noRecord")}
+              </div>
+              <div>
+                {tNotice("revokedBy", { name: notice.revokedByName ?? tNotice("noRecord") })}
+              </div>
+            </>
+          ) : (
+            "—"
+          )}
         </div>
       ),
     },

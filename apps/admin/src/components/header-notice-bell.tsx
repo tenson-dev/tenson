@@ -128,7 +128,7 @@ export function HeaderNoticeBell() {
                     </p>
                   ) : null}
                   <div className="mt-1.5 text-[11px] text-muted-foreground">
-                    {formatDateTime(item.publishedAt)}
+                    {item.publishedAt ? formatDateTime(item.publishedAt) : t("noRecord")}
                   </div>
                 </button>
               ))
