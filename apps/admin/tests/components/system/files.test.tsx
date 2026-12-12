@@ -36,7 +36,8 @@ const fetchRequest = vi.hoisted(() => {
 });
 
 const root = createRootRoute();
-const agent = createAgent();
+let approveDeletion = false;
+const agent = createAgent({ allow: (step) => !step.confirm || approveDeletion });
 const dashboard = createRoute({ getParentRoute: () => root, id: "_dashboard" });
 const files = Route.update({
   path: "/system/files",
@@ -53,6 +54,7 @@ let mount: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  approveDeletion = false;
   vi.stubGlobal("fetch", fetchRequest.mockReset());
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.createElement("div");
@@ -999,4 +1001,42 @@ it("does not offer deletion when the current User lacks the delete Permission", 
   await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("下载"));
   expect(host.querySelector('tbody button[aria-haspopup="menu"]')).toBeNull();
   expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
+});
+
+it("requires a person's approval before an agent can confirm deletion of the named original", async () => {
+  const deletions: string[] = [];
+  fetchRequest.mockImplementation(async (input) => {
+    const request = input as Request;
+    if (request.method !== "DELETE") return list(deletions.length ? [] : [standalone]);
+    deletions.push(new URL(request.url).pathname);
+    return Response.json(
+      { id: standalone.id, associationStatus: "pending_cleanup" },
+      { status: 202 },
+    );
+  });
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
+  const menu = () => host.querySelector<HTMLButtonElement>('tbody button[aria-haspopup="menu"]');
+  await waitForView(() => expect(menu()).toBeTruthy());
+  await act(async () => menu()!.click());
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+  await waitForView(() =>
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      standalone.originalName,
+    ),
+  );
+  const confirm = async (allowed: boolean) => {
+    approveDeletion = allowed;
+    await act(async () => {
+      const result = await agent.act({ steps: [{ ref: "确认删除", action: "press" }] });
+      expect(result.ok, result.error?.message).toBe(allowed);
+    });
+  };
+  await confirm(false);
+  expect(deletions).toEqual([]);
+  const action = agent.snapshot().find((entry) => !entry.offPage && entry.label === "确认删除");
+  expect(action?.confirm).toContain(standalone.originalName);
+  expect(action?.confirm).toContain("无法撤销");
+  await confirm(true);
+  await waitForView(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  expect(deletions).toEqual(["/api/files/7"]);
 });
