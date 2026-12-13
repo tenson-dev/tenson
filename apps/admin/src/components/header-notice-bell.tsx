@@ -5,6 +5,7 @@ import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -66,8 +67,8 @@ export function HeaderNoticeBell() {
       </Button>
 
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md" side="right">
-          <SheetHeader className="border-b border-border/70 pb-4">
+        <SheetContent className="w-full sm:max-w-md" side="right">
+          <SheetHeader>
             <div className="flex items-center gap-2">
               <SheetTitle>{t("title")}</SheetTitle>
               <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
@@ -77,7 +78,7 @@ export function HeaderNoticeBell() {
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
 
-          <div className="space-y-2 p-4">
+          <SheetBody className="space-y-2">
             {inboxQuery.isPending ? (
               <div className="space-y-2">
                 <div className="h-16 animate-pulse rounded-lg bg-muted" />
@@ -128,7 +129,7 @@ export function HeaderNoticeBell() {
                 </button>
               ))
             )}
-          </div>
+          </SheetBody>
         </SheetContent>
       </Sheet>
 

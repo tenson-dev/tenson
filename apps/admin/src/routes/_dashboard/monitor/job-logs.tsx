@@ -18,6 +18,7 @@ import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -334,7 +335,7 @@ function JobLogsPage() {
       />
 
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+        <SheetContent className="w-full sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>
               {t("jobLogDetails")}
@@ -343,7 +344,7 @@ function JobLogsPage() {
             <SheetDescription>{t("jobLogDetailDescription")}</SheetDescription>
           </SheetHeader>
 
-          <div className="mt-4 space-y-4 px-1">
+          <SheetBody className="space-y-6">
             {detailQuery.isPending ? (
               <p className="text-xs text-muted-foreground">{t("loadingDetails")}</p>
             ) : detailQuery.isError ? (
@@ -353,7 +354,7 @@ function JobLogsPage() {
               />
             ) : detail ? (
               <>
-                <div className="grid gap-3 rounded-xl border bg-muted/20 p-4 text-xs sm:grid-cols-2">
+                <div className="grid gap-x-6 gap-y-4 rounded-xl border bg-muted/20 p-4 text-sm sm:grid-cols-2 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:items-start [&>div]:gap-1 [&>div>:first-child]:text-xs [&>div>:first-child]:font-normal">
                   <div>
                     <span className="text-muted-foreground">{t("jobLogJob")}</span>
                     <span className="font-medium">
@@ -362,9 +363,9 @@ function JobLogsPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground">{t("jobLogHandler")}</span>
-                    <code className="font-mono">{detail.handlerKey}</code>
+                    <code className="font-mono break-all">{detail.handlerKey}</code>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div>
                     <span className="text-muted-foreground">{t("jobLogStatus")}</span>
                     <DictTag code={DICT_CODES.JOB_STATUS} value={detail.status} />
                   </div>
@@ -374,7 +375,9 @@ function JobLogsPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground">{t("jobLogStartedAt")}</span>
-                    <span className="font-mono">{formatDateTime(detail.startedAt)}</span>
+                    <span className="font-mono break-words">
+                      {formatDateTime(detail.startedAt)}
+                    </span>
                   </div>
                   <div>
                     <span className="text-muted-foreground">{t("jobLogFinished")}</span>
@@ -387,15 +390,15 @@ function JobLogsPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium">{t("outputSummary")}</div>
+                <div className="space-y-2">
+                  <div className="text-sm font-medium">{t("outputSummary")}</div>
                   <pre className="max-h-48 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap">
                     {detail.resultSummary ?? t("noOutputSummary")}
                   </pre>
                 </div>
 
                 {detail.errorStack ? (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-destructive">
                         {t("errorStackRedacted")}
@@ -416,7 +419,7 @@ function JobLogsPage() {
                 ) : null}
               </>
             ) : null}
-          </div>
+          </SheetBody>
         </SheetContent>
       </Sheet>
     </AdminPage>

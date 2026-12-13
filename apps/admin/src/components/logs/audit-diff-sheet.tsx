@@ -2,6 +2,7 @@ import { isPlainRecord } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -104,8 +105,8 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
 
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl" side="right">
-        <SheetHeader className="border-b border-border/70 pb-4">
+      <SheetContent className="w-full sm:max-w-2xl" side="right">
+        <SheetHeader>
           <SheetTitle>
             {t("auditLogDetails")}
             {logId !== null ? ` #${logId}` : ""}
@@ -113,7 +114,7 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
           <SheetDescription>{t("auditDetailDescription")}</SheetDescription>
         </SheetHeader>
 
-        <div className="space-y-5 p-6 text-xs">
+        <SheetBody className="space-y-5 text-xs">
           {detailQuery.isPending ? (
             <div className="space-y-3">
               <Skeleton className="h-16 w-full rounded-lg" />
@@ -294,7 +295,7 @@ export function AuditDiffSheet({ logId, open, onOpenChange }: AuditDiffSheetProp
               ) : null}
             </>
           ) : null}
-        </div>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

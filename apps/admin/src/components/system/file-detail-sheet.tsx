@@ -77,7 +77,7 @@ export function FileDetailSheet({ fileId, onClose, ...download }: FileDetailShee
           initialFocus="content"
           className="outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-md"
         >
-          <SheetHeader className="shrink-0 border-b border-border/70 py-5 pr-14">
+          <SheetHeader>
             <SheetTitle>{t("title")}</SheetTitle>
           </SheetHeader>
           {fileId !== undefined && <FileDetailBody fileId={fileId} {...download} />}
@@ -150,7 +150,7 @@ function FileDetailBody({
       </ScrollArea>
       {file.canDownload && (
         <Can permission={PERMISSIONS.SYSTEM_FILE_DOWNLOAD}>
-          <SheetFooter className="shrink-0 border-t border-border/70 py-4 sm:items-end">
+          <SheetFooter className="sm:items-end">
             <Button disabled={downloadPending} onClick={() => onDownload(file.id)}>
               <HugeiconsIcon icon={Download04Icon} data-icon="inline-start" aria-hidden="true" />
               {t("downloadFile")}

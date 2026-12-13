@@ -118,8 +118,8 @@ export function HeaderExportCenter() {
 
       <Sheet onOpenChange={handleSheetOpenChange} open={sheetOpen}>
         <SheetContent className="w-full sm:max-w-md" side="right">
-          <SheetHeader className="border-b border-border/70 pb-4">
-            <div className="flex items-center justify-between gap-2 pr-6">
+          <SheetHeader>
+            <div className="-mt-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <SheetTitle>{t("title")}</SheetTitle>
                 {activeCount > 0 ? (
@@ -132,23 +132,19 @@ export function HeaderExportCenter() {
                 onClick={() => {
                   void exportsQuery.refetch();
                 }}
-                size="icon-xs"
+                className="bg-secondary"
+                size="icon-sm"
                 type="button"
                 variant="ghost"
               >
-                <HugeiconsIcon
-                  aria-hidden
-                  className="size-3.5"
-                  icon={RefreshIcon}
-                  strokeWidth={2}
-                />
+                <HugeiconsIcon aria-hidden className="size-4" icon={RefreshIcon} strokeWidth={2} />
               </Button>
             </div>
             <SheetDescription>{t("description")}</SheetDescription>
           </SheetHeader>
 
           <ScrollArea className="min-h-0 flex-1" key={page}>
-            <div className="space-y-2.5 p-4">
+            <div className="space-y-2.5 px-6 py-4">
               {exportsQuery.isPending || correcting ? (
                 <div className="space-y-2">
                   <div className="h-20 animate-pulse rounded-lg bg-muted" />
@@ -221,7 +217,7 @@ export function HeaderExportCenter() {
             </div>
           </ScrollArea>
           {totalPages > 1 && !correcting ? (
-            <SheetFooter className="flex-row items-center justify-between border-t p-4">
+            <SheetFooter className="flex-row items-center justify-between">
               <span className="text-xs text-muted-foreground tabular-nums">
                 {t("pagination", { page, totalPages })}
               </span>

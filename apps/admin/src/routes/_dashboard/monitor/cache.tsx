@@ -805,8 +805,8 @@ function CacheMonitorPage() {
 
       {/* Redacted value inspector sheet */}
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-        <SheetContent className="flex h-full w-full flex-col gap-0 p-0 sm:max-w-xl" side="right">
-          <SheetHeader className="border-b border-border/70 px-6 py-4">
+        <SheetContent className="w-full sm:max-w-xl" side="right">
+          <SheetHeader>
             <SheetTitle>{t("cacheKeyDetails")}</SheetTitle>
             <SheetDescription className="sr-only">{t("cacheKeyDetails")}</SheetDescription>
             {inspectTarget ? (

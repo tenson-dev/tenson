@@ -3,6 +3,7 @@ import type { ApiComponents } from "@workspace/api-client";
 import { DICT_CODES } from "@workspace/shared";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -35,8 +36,8 @@ export function LoginLogDetailSheet({ log, open, onOpenChange }: LoginLogDetailS
   const formatDateTime = useAdminDateTime();
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl" side="right">
-        <SheetHeader className="border-b border-border/70 pb-4">
+      <SheetContent className="w-full sm:max-w-xl" side="right">
+        <SheetHeader>
           <SheetTitle>
             {t("loginLogDetails")}
             {log ? ` #${log.id}` : ""}
@@ -45,7 +46,7 @@ export function LoginLogDetailSheet({ log, open, onOpenChange }: LoginLogDetailS
         </SheetHeader>
 
         {log ? (
-          <div className="space-y-4 p-6 text-xs">
+          <SheetBody className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3">
               <Field label={t("signInTime")}>{formatDateTime(log.createdAt)}</Field>
               <Field label={t("result")}>
@@ -84,7 +85,7 @@ export function LoginLogDetailSheet({ log, open, onOpenChange }: LoginLogDetailS
                 {log.userAgent ?? "-"}
               </div>
             </section>
-          </div>
+          </SheetBody>
         ) : null}
       </SheetContent>
     </Sheet>
