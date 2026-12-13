@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { createRedisJsonCache } from "../../lib/redis";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { REDIS_CACHE_NAMESPACES } from "../../lib/redis-namespaces";
 import {
   type AuditDiffCapture,
   recordAuditDiff,
@@ -127,7 +127,7 @@ function toDictItemAuditSnapshot(row: schema.DictItemRow, translations: DictTran
   };
 }
 
-export const DICT_CACHE_PREFIX = REDIS_KEY_PREFIXES.dict;
+export const DICT_CACHE_PREFIX = REDIS_CACHE_NAMESPACES.dict.prefix;
 const DICT_CACHE_TTL_SECONDS = 3600;
 const DICT_DISABLED_CACHE_TTL_SECONDS = 300;
 const DICT_CODE_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
@@ -172,7 +172,7 @@ export type UpdateDictItemInput = z.infer<typeof updateDictItemBodySchema>;
 export function createDictionaryService(db: Database, redis: Redis) {
   const dictCache = createRedisJsonCache<CachedDictItem[]>({
     redis,
-    prefix: DICT_CACHE_PREFIX,
+    ...REDIS_CACHE_NAMESPACES.dict,
     defaultTtlSeconds: DICT_CACHE_TTL_SECONDS,
     normalizeId: (code) => code.trim().toLowerCase(),
     isValid: isValidCachedDictItems,

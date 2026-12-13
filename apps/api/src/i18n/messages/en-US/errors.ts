@@ -67,6 +67,7 @@ export default {
     "You need department-level authority to grant or manage another user’s own-records Data Scope.",
   scopePermissions: "You cannot grant permissions you do not have: {permissions}",
   superAdminRoleProtected: "The built-in Super Admin role cannot be edited, disabled, or deleted.",
+  lastSuperAdmin: "At least one Super Admin must remain active.",
   superAdminImpersonation: "Super Admin users cannot be impersonated.",
   superAdminUserProtected: "Only a Super Admin can edit, disable, or delete a Super Admin user.",
   userOutsideDataScope: "The target user is outside your Data Scope.",

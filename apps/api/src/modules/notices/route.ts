@@ -205,7 +205,10 @@ export function createNoticesRoute(runtime: ApiRuntime) {
   });
 
   router.openapi(
-    { ...markInboxNoticeReadRoute, middleware: runtime.protect({ audit: "system:notice:read" }) },
+    {
+      ...markInboxNoticeReadRoute,
+      middleware: runtime.protect({ audit: "system:notice:read", blockImpersonation: true }),
+    },
     async (c) => {
       const { id } = c.req.valid("param");
       const userId = requireAuthContext(c).userId;

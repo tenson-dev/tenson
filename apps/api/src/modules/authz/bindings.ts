@@ -1,7 +1,8 @@
 import { type DbSelectable, schema } from "@workspace/db";
-import { SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@workspace/shared";
+import { and, count, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 
+import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "./service";
 
 export interface RoleBindingsDetail {
@@ -112,6 +113,36 @@ export async function findActiveSuperAdminUserIds(
       ),
     );
   return new Set(rows.map((row) => row.userId));
+}
+
+export async function assertSuperAdminRemains(
+  tx: DatabaseTransaction,
+  actor: AuthzSnapshot,
+  targetIds: readonly string[],
+  replacementRoleIds: readonly number[] = [],
+) {
+  // Target governance already forbids anyone else from modifying a Super Admin.
+  if (!actor.isSuperAdmin) return;
+
+  // Lock before either target User. Mutual removals touch different rows, and DELETE can
+  // also update the other User's createdBy. A separate statement sees the previous commit.
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('active-super-admin'))`);
+  const { sysUsers: users, sysUserRoles: bindings, sysRoles: roles } = schema;
+  const [remaining] = await tx
+    .select({ id: users.id })
+    .from(bindings)
+    .innerJoin(users, eq(users.id, bindings.userId))
+    .innerJoin(roles, eq(roles.id, bindings.roleId))
+    .where(
+      and(
+        eq(roles.code, SUPER_ADMIN_ROLE_CODE),
+        eq(roles.status, "active"),
+        eq(users.banned, false),
+        or(notInArray(users.id, [...targetIds]), inArray(roles.id, replacementRoleIds)),
+      ),
+    )
+    .limit(1);
+  if (!remaining) throw DomainError.conflict("errors.lastSuperAdmin");
 }
 
 /**

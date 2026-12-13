@@ -28,13 +28,15 @@ Administrative changes require Permission and Data Scope checks. Disabling a Use
 
 ## Origin, rate limits and Login Logs
 
-Hono checks `Origin` and Fetch Metadata against `APP_URL` and `TRUSTED_ORIGINS` for sign-in, sign-out and recovery. `TRUSTED_PROXIES` defines proxy CIDRs. Redis allows ten sign-in attempts per IP per minute by default. The API returns `429 RATE_LIMITED` with `Retry-After` on excess and `503 SERVICE_UNAVAILABLE` when counting fails.
+Hono checks the request origin for sign-in, sign-out, recovery and all Cookie Session writes, including the queue dashboard. See [API security](/en-US/docs/api-security). `TRUSTED_PROXIES` defines proxy CIDRs. Redis allows ten sign-in attempts per IP per minute by default. The API returns `429 RATE_LIMITED` with `Retry-After` on excess and `503 SERVICE_UNAVAILABLE` when counting fails.
 
 Turnstile checks `x-captcha-response` and returns 400 on missing or invalid input. `CAPTCHA_PROVIDER=none` disables checks. The reserved value `altcha` fails startup validation. Errors carry `requestId`. Invalid credentials return 401, disabled Users and untrusted origins return 403.
 
 `sys_login_logs` records username, matching ID, result, IP and User-Agent, including CAPTCHA failures. A successful login and its Session commit together before the cookie is issued.
 
 ## Impersonation
+
+During Impersonation you can read a Notice. Marking it as read returns `403` and leaves the target User’s receipt unchanged.
 
 A User with `system:user:impersonate` can start an audited one-hour Session for a target within their Data Scope. Nested Impersonation and targeting a Super Admin are prohibited. `session.impersonatedBy` identifies the operator in the API, banner and Audit Log.
 

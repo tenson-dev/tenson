@@ -18,7 +18,6 @@ import {
 import type { ApiRuntime } from "../../lib/runtime";
 import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
-import { createTrustedOriginMiddleware } from "../../middlewares/trusted-origin";
 import { usernameFieldSchema } from "../users/schema";
 import { currentSessionResponseSchema } from "./schema";
 
@@ -157,10 +156,10 @@ export const credentialAuthRouteContracts = [
 
 export function createCredentialAuthRoute(
   runtime: ApiRuntime,
-  options: { trustedOrigins?: readonly string[]; captcha?: CaptchaConfig | null },
+  options: { captcha?: CaptchaConfig | null },
 ) {
   const router = createOpenAPIApp();
-  const checkOrigin = createTrustedOriginMiddleware(options.trustedOrigins ?? []);
+  const checkOrigin = runtime.checkSessionOrigin;
   const audit = createAuditMiddlewareFactory({ db: runtime.db });
   const verifySignInCaptcha = createCaptchaMiddleware(options.captcha, async (c, reason) => {
     // CAPTCHA runs before credential validation. The Login Log only needs a valid username.

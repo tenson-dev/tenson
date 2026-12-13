@@ -108,7 +108,7 @@ const updateUserStatusRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Updated User status", userItemSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -120,7 +120,7 @@ const batchUserStatusRoute = createRoute({
   request: { body: requiredJsonBody(batchUserStatusBodySchema) },
   responses: {
     200: jsonResponse("Number of Users whose status changed", batchUserStatusResponseSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
@@ -159,7 +159,7 @@ const deleteUserRoute = createRoute({
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("Deleted User", deleteUserResponseSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 

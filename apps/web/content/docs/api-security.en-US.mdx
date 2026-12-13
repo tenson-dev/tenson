@@ -12,14 +12,23 @@ Protected routes use Hono middleware including `hono/request-id`, `hono/body-lim
 ```text
 Request
  → requestId & secureHeaders
+ → CORS (optional)
  → bodyLimit
+ → checkSessionOrigin
  → authMiddleware (Session, Impersonation, Authorization Snapshot)
+ → blockImpersonation (per route)
  → rateLimitMiddleware
  → requirePermission
  → idempotencyMiddleware
  → auditLog
  → Zod OpenAPI validation & route handler
 ```
+
+## Write origins and optional CORS
+
+Admin keeps its same-origin proxy. Credential endpoints and Cookie Session routes skip origin checks for `GET`, `HEAD` and `OPTIONS`. For writes, an explicit `Origin` must match `APP_URL` or `TRUSTED_ORIGINS`. Without it, `Sec-Fetch-Site: same-origin` passes and same-site or cross-site requests receive `403`. When Fetch Metadata is missing or set to `none`, the API checks the supplied `Referer` origin. CLI clients may omit all three headers.
+
+Leave `CORS_ALLOWED_ORIGINS` empty to disable CORS. Once enabled, `/api/*` handles preflight for listed origins and rejects unlisted cross-origin requests. Credentialed access also requires a match in `TRUSTED_ORIGINS`. Browser Cookie rules still apply.
 
 ## HTTP response headers
 

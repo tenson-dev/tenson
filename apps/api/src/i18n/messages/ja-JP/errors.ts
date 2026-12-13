@@ -63,6 +63,7 @@ export default {
     "他のユーザーに本人のみのデータ範囲を設定・管理するには、部門レベルの権限が必要です。",
   scopePermissions: "自身が持っていない権限は付与できません。対象: {permissions}",
   superAdminRoleProtected: "組み込みのスーパー管理者ロールは編集、無効化、削除できません。",
+  lastSuperAdmin: "有効なスーパー管理者が少なくとも 1 人必要です。",
   superAdminImpersonation: "スーパー管理者として代理ログインすることはできません。",
   superAdminUserProtected: "スーパー管理者を編集、無効化、削除できるのはスーパー管理者だけです。",
   userOutsideDataScope: "対象ユーザーは操作可能なデータ範囲外です。",

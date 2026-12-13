@@ -12,6 +12,7 @@ import {
   createRateLimitFactory,
   type RateLimitTier,
 } from "../middlewares/rate-limit";
+import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import {
   createSessionGovernanceService,
@@ -45,6 +46,7 @@ export interface ApiRuntime extends BackgroundRuntime {
   redis: Redis;
   authzService: AuthzService;
   sessionGovernance: SessionGovernanceService;
+  checkSessionOrigin: MiddlewareHandler<AppBindings>;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
   publicRateLimit: MiddlewareHandler<AppBindings>;
@@ -53,7 +55,7 @@ export interface ApiRuntime extends BackgroundRuntime {
   passwordRecoveryRateLimit: MiddlewareHandler<AppBindings>;
   /**
    * Builds a route's complete security middleware pipeline in the unbreakable canonical order:
-   * `Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
+   * `Session origin -> Session auth -> optional Impersonation guard -> tiered rate limit -> permissions -> Idempotency -> Audit Log`.
    */
   protect: (policy?: RouteSecurityPolicy) => MiddlewareHandler<AppBindings>[];
 }
@@ -61,6 +63,7 @@ export interface ApiRuntime extends BackgroundRuntime {
 export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
   authSecret: string;
   appUrl: string;
+  trustedOrigins?: readonly string[];
   mail?: MailNotificationAdapter;
   rateLimit?: ApiRateLimitConfig;
 }
@@ -89,10 +92,13 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     eventHub: background.eventHub,
     settings: background.settings,
   });
-  const authMiddleware = createAuthMiddleware({
-    sessionGovernance,
-    authzService,
-  });
+  const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
+  // A future verified Bearer identity can replace this entire Cookie Session chain.
+  // An Authorization header alone must never exempt a request that still uses a Cookie.
+  const cookieSession = [
+    checkSessionOrigin,
+    createAuthMiddleware({ sessionGovernance, authzService }),
+  ];
   const auditFactory = createAuditMiddlewareFactory({
     db: deps.db,
   });
@@ -110,13 +116,14 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
     redis: deps.redis,
     authzService,
     sessionGovernance,
+    checkSessionOrigin,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     publicRateLimit: generalRateLimitMiddleware,
     publicSensitiveRateLimit: sensitiveRateLimitMiddleware,
     loginRateLimit: rateLimitFactory("login"),
     passwordRecoveryRateLimit: rateLimitFactory("passwordRecovery"),
     protect(policy: RouteSecurityPolicy = {}) {
-      const middlewares: MiddlewareHandler<AppBindings>[] = [authMiddleware];
+      const middlewares: MiddlewareHandler<AppBindings>[] = [...cookieSession];
 
       if (policy.blockImpersonation) middlewares.push(blockImpersonation);
       middlewares.push(resolveRateLimit(policy.rateTier));

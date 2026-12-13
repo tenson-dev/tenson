@@ -28,13 +28,15 @@ icon: KeyRound
 
 ## オリジン、レート制限、ログイン履歴
 
-Hono はログイン、ログアウト、再設定時に `Origin` と Fetch Metadata を `APP_URL`、`TRUSTED_ORIGINS` と照合します。プロキシの CIDR は `TRUSTED_PROXIES` で指定します。Redis のログイン制限は既定で IP ごとに毎分 10 回です。超過時は `Retry-After` 付きの `429 RATE_LIMITED`、集計不能時は `503 SERVICE_UNAVAILABLE` を返します。
+Hono はログイン、ログアウト、パスワード再設定と、キューダッシュボードを含む Cookie セッションの全書き込みで送信元を確認します。[API セキュリティ](/ja-JP/docs/api-security)を参照してください。 プロキシの CIDR は `TRUSTED_PROXIES` で指定します。Redis のログイン制限は既定で IP ごとに毎分 10 回です。超過時は `Retry-After` 付きの `429 RATE_LIMITED`、集計不能時は `503 SERVICE_UNAVAILABLE` を返します。
 
 Turnstile は `x-captcha-response` を確認し、未指定または無効なら 400 を返します。`CAPTCHA_PROVIDER=none` で検証を無効にできます。予約値 `altcha` は起動時に拒否されます。エラーには `requestId` が含まれます。認証情報の誤りは 401、無効なユーザーや信頼できないオリジンは 403 です。
 
 `sys_login_logs` は CAPTCHA 失敗を含む結果、ユーザー名、該当 ID、IP、User-Agent を記録します。成功時はログとセッションを同時にコミットしてから Cookie を発行します。
 
 ## 代理ログイン
+
+代理ログイン中もお知らせを閲覧できます。既読にする操作は `403` を返し、対象ユーザーの既読記録は変わりません。
 
 `system:user:impersonate` を持つユーザーはデータ範囲内の対象に対し、監査付きで 1 時間の代理ログインを開始できます。多重の代理ログインと Super Admin への代理ログインは禁止です。`session.impersonatedBy` で API、バナー、監査ログに実行者を示します。
 

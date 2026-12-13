@@ -36,6 +36,7 @@ describe("Profile-scoped startup environment validation", () => {
     expect(parsed.NODE_ENV).toBe("development");
     expect(parsed.S3_FORCE_PATH_STYLE).toBe(true);
     expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    expect(parsed.CORS_ALLOWED_ORIGINS).toEqual([]);
     expect(parsed.trustedProxies).toEqual(["10.0.0.1", "172.16.0.0/12"]);
     expect(parsed.captcha).toEqual({
       server: { provider: "cloudflare-turnstile", secretKey: "turnstile-secret" },
@@ -85,6 +86,29 @@ describe("Profile-scoped startup environment validation", () => {
       "http://127.0.0.1:3000",
       "https://sso.example.com",
     ]);
+  });
+
+  it("accepts explicit HTTP(S) CORS origins independently of Cookie Session trust", () => {
+    const parsed = parseApiEnv({
+      ...BASE_API_ENV,
+      CORS_ALLOWED_ORIGINS: "https://APP.example.com:443/, http://localhost:4200",
+    });
+    expect(parsed.CORS_ALLOWED_ORIGINS).toEqual([
+      "https://app.example.com",
+      "http://localhost:4200",
+    ]);
+    expect(parsed.trustedOrigins).toEqual(["http://localhost:3000"]);
+    for (const origin of [
+      "*",
+      "https://*.example.com",
+      "https://example.com/path",
+      "file:///tmp",
+      "null",
+    ]) {
+      expect(() => parseApiEnv({ ...BASE_API_ENV, CORS_ALLOWED_ORIGINS: origin })).toThrow(
+        /CORS_ALLOWED_ORIGINS/,
+      );
+    }
   });
 
   it("rejects invalid APP_URL and additional origins", () => {

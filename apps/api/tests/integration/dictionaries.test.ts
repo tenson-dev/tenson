@@ -1,14 +1,16 @@
 import { schema, seedRbacCore } from "@workspace/db";
 import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from "@workspace/shared";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   listDictItemsResponseSchema,
   listDictTypesResponseSchema,
 } from "../../src/modules/dictionaries/schema";
 import { dictTypeCacheKey } from "../../src/modules/dictionaries/service";
+import { spyOnCacheInvalidation } from "../support/cache-invalidation";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
+import { pauseDatabaseRead } from "../support/pause-database-read";
 
 describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalidation & guards (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
@@ -25,8 +27,33 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
     await harness?.dispose();
   });
 
+  it("does not overwrite a new Dictionary with a lookup started before the update", async () => {
+    const code = "concurrent_lookup";
+    const type = await admin.json("/api/dictionaries", "POST", { code, name: "Concurrent" });
+    const { id } = (await type.json()) as { id: number };
+    const items = `/api/dictionaries/${id}/items`;
+    const item = await admin.json(items, "POST", { label: "Before", value: "one" });
+    const { id: itemId } = (await item.json()) as { id: number };
+    const path = `/api/dictionaries/by-code/${code}`;
+    const paused = pauseDatabaseRead(harness.pool, (sql) => sql.includes('from "sys_dict_data"'));
+    const inFlight = admin.request(path);
+    try {
+      await paused.started;
+      expect((await admin.json(`${items}/${itemId}`, "PATCH", { label: "After" })).status).toBe(
+        200,
+      );
+      expect(await (await admin.request(path)).json()).toMatchObject({
+        items: [{ label: "After" }],
+      });
+    } finally {
+      paused.release();
+    }
+    expect(await (await inFlight).json()).toMatchObject({ items: [{ label: "Before" }] });
+    expect(await (await admin.request(path)).json()).toMatchObject({ items: [{ label: "After" }] });
+  });
+
   it("reads seeded Dictionaries through Redis cache, invalidates immediately on writes, blocks non-empty deletion, and enforces uniqueness", async () => {
-    // 1. Seeded dictionary lookup populates Redis dict:type:sys_common_status
+    // 1. Seeded dictionary lookup populates Redis {dict}:type:sys_common_status
     const seededRes = await admin.request(`/api/dictionaries/by-code/${DICT_CODES.COMMON_STATUS}`);
     expect(seededRes.status).toBe(200);
     const seededPayload = (await seededRes.json()) as {
@@ -161,7 +188,7 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
     expect(delNonEmpty.status).toBe(409);
     expect(errorResponseSchema.parse(await delNonEmpty.json()).code).toBe(ERROR_CODES.CONFLICT);
 
-    // 7. Manual cache refresh clears all dict:type:* keys
+    // 7. Manual cache refresh clears all {dict}:type:* keys
     const refreshRes = await admin.json("/api/dictionaries/refresh-cache", "POST");
     expect(refreshRes.status).toBe(200);
     expect(
@@ -198,13 +225,13 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
         )
         .orderBy(audit.id);
     const idsAtInvalidation: Array<number | undefined> = [];
-    const originalDel = harness.redis.del.bind(harness.redis);
-    const outage = vi.spyOn(harness.redis, "del").mockImplementation(async (...args) => {
-      const keys = args.flat();
-      if (!keys.includes(dictTypeCacheKey(code))) return originalDel(keys);
-      idsAtInvalidation.push((await readChanges()).at(-1)?.id);
-      throw new Error("Simulated Dictionary cache outage");
-    });
+    const outage = spyOnCacheInvalidation(harness.redis).mockImplementation(
+      async (_count, _generation, ...keys) => {
+        expect(keys).toContain(dictTypeCacheKey(code));
+        idsAtInvalidation.push((await readChanges()).at(-1)?.id);
+        throw new Error("Simulated Dictionary cache outage");
+      },
+    );
 
     try {
       const path = "/api/dictionaries";

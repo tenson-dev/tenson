@@ -17,6 +17,7 @@ import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import {
+  assertSuperAdminRemains,
   loadAssignedRoles,
   loadRoleBindingsByRoleId,
   replaceUserRoleBindings,
@@ -150,6 +151,7 @@ export function createUserService(
     const banReason = !batch && input.banned ? input.banReason || null : null;
     const result = await authzService.withTransaction(
       async (tx, invalidate) => {
+        if (input.banned) await assertSuperAdminRemains(tx, actor, ids);
         const verified = await verifyTargetUsersGovernable(tx, ids, actor, { lock: true });
         // 跨页勾选后状态可能已变。批量操作只改变状态不同的 User，保留已有停用原因。
         const targets = batch ? verified.filter((user) => user.banned !== input.banned) : verified;
@@ -265,6 +267,9 @@ export function createUserService(
       const sealedPhone = input.phone === undefined ? undefined : phoneField.seal(input.phone);
       const { after } = await authzService.withTransaction(
         async (tx, invalidate) => {
+          if (input.roleIds !== undefined) {
+            await assertSuperAdminRemains(tx, actor, [input.id], input.roleIds);
+          }
           const target = await verifyTargetUserGovernable(tx, input.id, actor, { lock: true });
           const before = toUserDto(target, target.roles);
           const department =
@@ -379,6 +384,7 @@ export function createUserService(
 
       const { target, revoked } = await authzService.withTransaction(
         async (tx, invalidate) => {
+          await assertSuperAdminRemains(tx, actor, [input.targetId]);
           const governableTarget = await verifyTargetUserGovernable(tx, input.targetId, actor, {
             lock: true,
           });

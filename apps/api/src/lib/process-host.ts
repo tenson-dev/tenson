@@ -82,6 +82,7 @@ export async function startApiProcess(
     mail: createMailNotificationAdapterFromEnv(env),
     rateLimit: options.rateLimit,
     trustedOrigins: env.trustedOrigins,
+    corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS,
     captcha: env.captcha.server,
     captchaPublicConfig: env.captcha.publicConfig,
     fieldCryptoKeyRing: env.fieldCryptoKeyRing,

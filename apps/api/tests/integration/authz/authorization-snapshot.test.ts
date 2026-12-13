@@ -21,6 +21,7 @@ import {
   verifyTargetUserGovernable,
 } from "../../../src/modules/authz/service";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
+import { pauseDatabaseRead } from "../../support/pause-database-read";
 
 describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization Snapshot (Testcontainers PG 17 + Redis 7)", () => {
   let harness: ApiTestHarness;
@@ -139,7 +140,7 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect(me.username).toBe("admin");
     expect(me.authz).toEqual(authz);
 
-    // Verify Redis holds authz:user:{userId} snapshot
+    // Verify Redis holds {authz}:user:{userId} snapshot
     expect(await harness.redis.get(authzSnapshotKey(authz.userId))).toBeTruthy();
 
     expect((await adminSession.request("/api/test/perm-all")).status).toBe(200);
@@ -210,10 +211,22 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(200);
     expect((await viewerSession.request("/api/me")).status).toBe(200);
 
-    const revoke = await adminSession.json(rolePath, "PATCH", {
-      permissionCodes: [PERMISSIONS.SYSTEM_USER_UPDATE],
-    });
-    expect(revoke.status).toBe(200);
+    await harness.authzService.invalidateUser(regularUser.id);
+    const paused = pauseDatabaseRead(harness.pool, (sql) =>
+      sql.includes('from "sys_role_permissions"'),
+    );
+    const inFlight = harness.authzService.getSnapshot(regularUser.id);
+    try {
+      await paused.started;
+      const revoke = await adminSession.json(rolePath, "PATCH", {
+        permissionCodes: [PERMISSIONS.SYSTEM_USER_UPDATE],
+      });
+      expect(revoke.status).toBe(200);
+    } finally {
+      paused.release();
+    }
+    expect((await inFlight).permissions).toContain(PERMISSIONS.SYSTEM_USER_LIST);
+    expect(await harness.redis.get(authzSnapshotKey(regularUser.id))).toBeNull();
 
     expect((await viewerSession.request("/api/test/perm-any")).status).toBe(403);
     expect((await viewerSession.request("/api/test/perm-all")).status).toBe(403);

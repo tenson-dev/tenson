@@ -33,6 +33,8 @@ When no Role grants access, including an empty `CUSTOM` selection, the filter re
 
 Scoped tables require `dept_id BIGINT NOT NULL` and `created_by TEXT NOT NULL`. The reserved `super_admin` Role bypasses Permission and Data Scope checks. Other Users cannot grant Permissions they lack, change or disable a Super Admin, or impersonate one.
 
+At least one Super Admin must remain active. The API serializes checks for Role reassignment, suspension (including batches) and deletion within each transaction. Removing the last active Super Admin returns `409` and rolls back the change. Users still cannot disable or delete themselves.
+
 ### Editing a record with partially visible attachments
 
 An editor adds a local upload and a colleague's standalone file to the supporting documents on a record they created. Their Data Scope later narrows to `SELF`. They can still edit the record but can no longer see the colleague's file. The API returns only the visible file and lists `supplements` in `restrictedFields`. Omit `supplements` when editing other fields. Submitting the visible subset would replace the entire field, so the API rejects the request.
@@ -43,7 +45,7 @@ The colleague can also see their original without being able to read the record.
 
 The API uses `modules/authz/bindings.ts` to read and write User assignments, Role Permissions and custom Departments. The calling module passes its transaction to the binding functions so changes to a User or Role and its bindings commit or roll back together.
 
-Redis stores each User’s effective Permissions, Roles and Department path at `authz:user:{userId}`. The default `AUTHZ_SNAPSHOT_TTL_SECONDS` is 3600.
+Redis stores each User’s effective Permissions, Roles and Department path at `{authz}:user:{userId}`. The default `AUTHZ_SNAPSHOT_TTL_SECONDS` is 3600.
 
 When assignments, Permissions or subtrees change, `AuthzInvalidationQueue` collects affected `userId`, `roleId` and `deptPath` values. It deletes keys after commit so a rollback does not invalidate good data. The next request rebuilds the snapshot from PostgreSQL without ending the Session.
 

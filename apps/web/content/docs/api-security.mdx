@@ -14,14 +14,23 @@ status: updated
 ```text
 Request
   -> requestId & secureHeaders (全局，/reference 与 /api/monitor/queues 使用路径级专用 CSP)
+  -> CORS (可选)
   -> bodyLimit (按路由上限防超大载荷)
+  -> checkSessionOrigin
   -> authMiddleware (Session + 封禁/模拟操作者校验 + Authorization Snapshot)
+  -> blockImpersonation (按路由)
   -> rateLimitMiddleware (Redis 原子分级限流，按 userId / IP 隔离)
   -> requirePermission (声明式 Permission 校验)
   -> idempotencyMiddleware (Redis SET NX EX 原子防重提交)
   -> auditLog (异步非中断写审计 + 脱敏 Diff)
   -> Zod OpenAPI Validation & Route Handler
 ```
+
+## 写请求来源与可选 CORS
+
+后台沿用同源代理。除 `GET`、`HEAD`、`OPTIONS` 外，认证接口和 Cookie 会话接口会先检查 `Origin`，仅信任 `APP_URL` 和 `TRUSTED_ORIGINS`。缺少 `Origin` 时，`Sec-Fetch-Site: same-origin` 通过，同站子域和跨站请求返回 `403`。缺少该标头或值为 `none` 时，检查随请求提供的 `Referer` 来源。命令行客户端可以省略这三项标头。
+
+`CORS_ALLOWED_ORIGINS` 留空时关闭跨域访问。启用后，`/api/*` 为白名单来源处理预检，拒绝名单外的跨域请求。跨域使用 Cookie 还需把来源加入 `TRUSTED_ORIGINS`。浏览器仍执行原有 Cookie 限制。
 
 ## 1. 全局 HTTP 安全响应头（`secureHeaders`）
 

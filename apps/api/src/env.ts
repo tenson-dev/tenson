@@ -39,6 +39,13 @@ function splitCommaSeparated(value: string): string[] {
 }
 
 const httpUrlSchema = z.url({ protocol: /^https?$/ });
+const corsOriginSchema = httpUrlSchema
+  .transform((value) => new URL(value))
+  .refine(
+    (url) => url.href === `${url.origin}/` && !url.hostname.includes("*"),
+    "Expected an explicit HTTP(S) origin without credentials, path, query or fragment",
+  )
+  .transform((url) => url.origin);
 
 const booleanTrueDefaultSchema = createBooleanStringSchema(true);
 const booleanFalseDefaultSchema = createBooleanStringSchema(false);
@@ -87,6 +94,11 @@ const authCoreEnvFields = {
 };
 
 const apiHttpEnvFields = {
+  CORS_ALLOWED_ORIGINS: z
+    .string()
+    .default("")
+    .transform(splitCommaSeparated)
+    .pipe(z.array(corsOriginSchema)),
   TRUSTED_ORIGINS: z
     .string()
     .default("")

@@ -44,7 +44,7 @@ ADR-0008 により管理画面と API は `use-intl` v4 を採用しています
 
 `sys_translations` は `(entity_type, entity_id, locale)` ごとに一意の JSONB を保持します。`TRANSLATABLE_FIELDS` に `dict_type.name` と `dict_item.label` を登録します。中国語は基本テーブルに残し、空白の訳は除いて空の行を削除します。削除トランザクション内で `deleteByEntity` を呼びます。読取時は `NULLIF(btrim(...), '')` により必要に応じて原文を使います。
 
-Redis の `dict:type:{code}` に原文と訳文をまとめて保持します。`GET /api/dictionaries/by-code/{code}` は `label` と `labels` を返します。Excel は翻訳済みラベルと元の `value` の両方で照合できます。
+Redis の `{dict}:type:{code}` に原文と訳文をまとめて保持します。`GET /api/dictionaries/by-code/{code}` は `label` と `labels` を返します。Excel は翻訳済みラベルと元の `value` の両方で照合できます。
 
 ## 入力検証と API エラー
 

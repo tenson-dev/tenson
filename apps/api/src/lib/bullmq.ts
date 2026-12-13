@@ -6,7 +6,7 @@ import { REDIS_KEY_PREFIXES } from "./redis-namespaces";
 
 /**
  * BullMQ prepends `${prefix}:` to every internal key, aligning cleanly with
- * `REDIS_KEY_PREFIXES.bull` (`"bull:"`) in the canonical Redis namespace registry.
+ * `REDIS_KEY_PREFIXES.bull` (`"{bull}:"`) in the canonical Redis namespace registry.
  */
 export const BULLMQ_KEY_PREFIX = REDIS_KEY_PREFIXES.bull.replace(/:$/, "");
 

@@ -157,6 +157,7 @@ export interface ApiTestHarnessOptions extends Pick<AppDeps, "excel" | "permissi
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
   trustedOrigins?: string[];
+  corsAllowedOrigins?: string[];
   mail?: MailNotificationAdapter;
   /** Optional field crypto key ring override forwarded to `createAppWithRuntime`. */
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
@@ -357,6 +358,7 @@ export async function createApiTestHarness(
       appUrl: TEST_BASE_URL,
       mail,
       trustedOrigins,
+      corsAllowedOrigins: options.corsAllowedOrigins,
       captcha: options.captcha,
       captchaPublicConfig: options.captchaPublicConfig,
       fieldCryptoKeyRing,

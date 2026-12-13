@@ -14,8 +14,12 @@ _Avoid_: Account, member, employee, staff
 An active authenticated login instance of a **User** that can be inspected or immediately revoked.
 _Avoid_: Token, login state
 
+**Trusted Origin**:
+An HTTP(S) origin authorized to initiate credential requests and Cookie **Session** writes. The separate CORS allowlist controls which cross-origin clients can read API responses.
+_Avoid_: Trusted domain, CORS origin
+
 **Super Admin**:
-A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins.
+A privileged **User** holding the reserved super-administrator **Role** who bypasses **Permission** and **Data Scope** restrictions and cannot be modified, disabled, or impersonated by non-super-admins. At least one enabled **User** must retain the active **Super Admin** **Role**.
 _Avoid_: Root, admin, system user
 
 **Impersonation**:

@@ -19,6 +19,7 @@ import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "
 import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./lib/runtime";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
+import { createApiCorsMiddleware } from "./middlewares/trusted-origin";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
@@ -27,7 +28,7 @@ export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoK
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
   captcha?: CaptchaConfig | null;
-  trustedOrigins?: readonly string[];
+  corsAllowedOrigins?: readonly string[];
   trustedProxies?: string[];
   fieldCryptoKeyRing?: FieldCryptoKeyRing;
   sseHeartbeatMs?: number;
@@ -61,6 +62,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     redis: deps.redis,
     authSecret: deps.authSecret,
     appUrl: deps.appUrl,
+    trustedOrigins: deps.trustedOrigins,
     mail: deps.mail,
     fieldCryptoKeyRing,
     jobHandlerRegistry: deps.jobHandlerRegistry,
@@ -132,6 +134,13 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     ),
   );
 
+  if (deps.corsAllowedOrigins?.length) {
+    app.use(
+      "/api/*",
+      createApiCorsMiddleware(deps.appUrl, deps.corsAllowedOrigins, deps.trustedOrigins),
+    );
+  }
+
   const limitImport = bodyLimit({
     maxSize: MAX_IMPORT_BODY_SIZE_BYTES,
     onError: (c) =>
@@ -158,7 +167,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
     captchaPublicConfig: deps.captchaPublicConfig,
     captcha: deps.captcha,
-    trustedOrigins: deps.trustedOrigins,
     sseHeartbeatMs: deps.sseHeartbeatMs,
   });
 

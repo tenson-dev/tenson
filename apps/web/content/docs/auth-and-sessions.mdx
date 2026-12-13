@@ -32,13 +32,15 @@ icon: KeyRound
 
 ## 登录来源、限流与审计
 
-- **可信来源校验**覆盖登录、登出和密码找回。可信来源由 `APP_URL` 和可选的 `TRUSTED_ORIGINS` 决定。Hono 使用 `Origin` 与 Fetch Metadata 检查请求。
+- **可信来源校验**覆盖登录、登出、密码找回以及所有使用 Cookie 会话的写接口，包括队列看板。详见[请求来源与 CORS](/docs/api-security)。
 - **登录限流**按客户端 IP 在 Redis 中计数，默认每分钟 10 次。配置 `TRUSTED_PROXIES` 后，Hono 根据可信代理 CIDR 解析请求来源。超限返回 `429 RATE_LIMITED` 和 `Retry-After`。计数不可用时，登录请求返回 `503 SERVICE_UNAVAILABLE`。
 - **人机验证**由 Hono 按 `CAPTCHA_PROVIDER` 配置执行。启用 Turnstile 时，客户端在 `x-captcha-response` 请求头传递令牌，令牌缺失或无效时返回 `400 BAD_REQUEST`。`CAPTCHA_PROVIDER=none` 关闭验证，预留的 `altcha` 会在启动校验时被拒绝。
 - **认证错误**使用统一 API 错误结构并带有 `requestId`。凭证错误返回 `401 UNAUTHORIZED`。凭证正确但用户停用、或来源不受信任时，返回 `403 FORBIDDEN`。
 - **Login Log**（`sys_login_logs`）保留成功登录、凭证错误、用户停用及人机验证失败等记录，包含用户名、匹配的用户 ID、失败原因、客户端 IP 和 User-Agent。成功登录与 **Session** 写入在同一事务提交，提交后才签发 Cookie。
 
 ## 模拟登录（Impersonation）安全闭环
+
+模拟登录期间可以阅读公告，标记已读会返回 `403`。目标用户的阅读回执保持不变。
 
 当拥有 `system:user:impersonate` 权限的管理员需要排查特定用户视角下的页面或权限问题时，可发起受审计的 **Impersonation** 会话：
 

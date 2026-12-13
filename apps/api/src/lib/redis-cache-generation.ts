@@ -3,7 +3,7 @@ import type { Redis } from "ioredis";
 type Generations = [write: string, flush: string];
 type CacheLookup = [raw: string | null, ...generations: Generations];
 
-interface GenerationCommands extends Redis {
+export interface GenerationCommands extends Redis {
   readJsonCacheGeneration: (cacheKey: string, generationKey: string) => Promise<CacheLookup>;
   fillJsonCacheGeneration: (
     cacheKey: string,
@@ -47,7 +47,7 @@ export function createRedisCacheGeneration(redis: Redis, generationKey: string) 
     redis.defineCommand("invalidateJsonCacheGeneration", {
       lua: `
         redis.call('HINCRBY', KEYS[1], 'write', 1)
-        return redis.call('DEL', unpack(KEYS, 2))
+        return redis.call('UNLINK', unpack(KEYS, 2))
       `,
     });
   }

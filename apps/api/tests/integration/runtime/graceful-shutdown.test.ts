@@ -261,7 +261,10 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
 
     const child = spawn(process.execPath, ["--import", "tsx", realEntry], {
       cwd: apiDir,
-      env: buildChildEnv(harness, port, { TRUSTED_ORIGINS: `${additionalOrigin}/` }),
+      env: buildChildEnv(harness, port, {
+        TRUSTED_ORIGINS: `${additionalOrigin}/`,
+        CORS_ALLOWED_ORIGINS: additionalOrigin,
+      }),
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -285,6 +288,13 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
         }
       }, 25_000);
 
+      const preflight = await fetch(`${baseUrl}/api/auth/sign-in`, {
+        method: "OPTIONS",
+        headers: { origin: additionalOrigin, "access-control-request-method": "POST" },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe(additionalOrigin);
+      expect(preflight.headers.get("access-control-allow-credentials")).toBe("true");
       const cookie = await signInOverHttp(baseUrl, "admin", "Admin123!", additionalOrigin);
       const sseRes = await fetch(`${baseUrl}/api/events/stream`, {
         headers: { cookie },
