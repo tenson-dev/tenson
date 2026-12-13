@@ -3,6 +3,9 @@
   <h1>TanStack Admin</h1>
   <p><strong>Enterprise-grade RBAC Admin Platform Monorepo built with TanStack Start, Hono &amp; Drizzle</strong></p>
   <p>
+    <a href="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml"><img src="https://github.com/huanancaoo/tanstack-admin/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+    <a href="https://github.com/huanancaoo/tanstack-admin/releases"><img src="https://img.shields.io/github/v/release/huanancaoo/tanstack-admin?include_prereleases&amp;label=Release" alt="Release" /></a>
     <img src="https://img.shields.io/badge/Node.js-%3E%3D24.10-339933?logo=node.js&logoColor=white" alt="Node.js >= 24.10" />
     <img src="https://img.shields.io/badge/pnpm-11.25-F69220?logo=pnpm&logoColor=white" alt="pnpm 11" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
@@ -42,7 +45,7 @@
 
 - **Profile and regional preferences** let Users edit their profile, change their password, and manage signed-in devices. The admin console and API support Simplified Chinese, US English, and Japanese. Users can save their **Locale** and **Time Zone** for interface text, date filters, and export formatting.
 - **Table views** retain column visibility, order, width, and row density per **User** and table in the current browser.
-- **File and Excel workflows** support direct uploads and downloads through S3 presigned URLs, bulk **User** import, and streamed Excel export. BullMQ runs large exports asynchronously as **Export Jobs**.
+- **File and Excel workflows** support direct uploads and downloads through S3 presigned URLs, validated bulk **User** imports, and filtered or cross-page selected Excel exports. BullMQ runs large exports asynchronously as **Export Jobs**. See [Add Excel to a business list](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#add-excel-to-a-business-list).
 - **Scheduled Jobs and realtime events** let operators configure and manually trigger jobs and review their **Job Logs**. SSE delivers notifications for published **Notices**, completed exports, and revoked **Sessions**.
 - **Operations monitoring** shows active **Sessions**, server status, and Redis cache metrics. The API provides structured Pino logs and OpenTelemetry tracing. Both the API and admin console support Sentry error monitoring.
 
@@ -198,7 +201,7 @@ import { Button } from "@workspace/ui/components/button";
 
 ## Production Deployment
 
-The production Docker Compose stack serves the admin console over HTTPS through Caddy, which proxies `/api` requests on the same origin. PostgreSQL, Redis, and the bundled RustFS run on the internal Docker network. The project website and docs deploy independently as a static site. See the [deployment guide](./apps/web/content/docs/deployment.mdx).
+The production Docker Compose stack serves the admin console over HTTPS through Caddy, which proxies `/api` requests on the same origin. PostgreSQL, Redis, and the bundled RustFS run on the internal Docker network. The project website and docs deploy independently as a static site. See the [deployment guide](./apps/web/content/docs/deployment.en-US.mdx).
 
 ### 1. Configure the production environment
 
@@ -216,7 +219,7 @@ Direct uploads, previews and signed downloads use URLs generated from `S3_ENDPOI
 
 ### 2. Build images and migrate the database
 
-Run the standalone migration service before starting the API. If you are upgrading from the previous authentication implementation, read [database migration and password recovery](./apps/web/content/docs/deployment.mdx#旧库迁移与密码恢复) first.
+Run the standalone migration service before starting the API. If you are upgrading from the previous authentication implementation, read [database migration and password recovery](./apps/web/content/docs/deployment.en-US.mdx#migration-and-password-recovery) first.
 
 ```bash
 pnpm prod:config --quiet
@@ -263,3 +266,10 @@ Sign in at `APP_URL` and check `/api/health` on the same origin to verify the AP
   - [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · Shared Attachment References and Business Transactions
   - [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · File Retention and Cleanup by Source
   - [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · Independent Authorization for Files and Business Records
+
+## Contributing, Security & License
+
+- **Contributing**: Issues and pull requests are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) for local setup, conventions, and verification gates, and follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
+- **Security**: Do not report security vulnerabilities in public issues. Follow the private disclosure process in [SECURITY.md](./SECURITY.md).
+- **Changelog**: Release notes and notable changes are tracked in [CHANGELOG.md](./CHANGELOG.md).
+- **License**: Released under the [MIT License](./LICENSE).

@@ -1,7 +1,19 @@
 {
   "name": "web",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
+  "description": "Fumadocs marketing website and multilingual documentation site for TanStack Admin",
+  "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
+  "bugs": {
+    "url": "https://github.com/huanancaoo/tanstack-admin/issues"
+  },
+  "license": "MIT",
+  "author": "Alan Cao <huanan.caoo@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huanancaoo/tanstack-admin.git",
+    "directory": "apps/web"
+  },
   "type": "module",
   "sideEffects": false,
   "scripts": {

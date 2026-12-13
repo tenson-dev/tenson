@@ -24,3 +24,12 @@ todos.json
 # playwright
 playwright-report/
 test-results/
+
+# coverage & logs
+coverage/
+*.log
+
+# local tooling & agent state
+.remember/
+.vercel/
+.claude/settings.local.json

@@ -10,6 +10,14 @@ export const workspaceManifestPaths = globSync(
 
 interface Manifest {
   name: string;
+  version?: string;
+  description?: string;
+  license?: string;
+  author?: string | { name?: string; email?: string };
+  homepage?: string;
+  repository?: string | { type?: string; url?: string; directory?: string };
+  bugs?: string | { url?: string };
+  keywords?: string[];
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;

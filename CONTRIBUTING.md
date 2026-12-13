@@ -1,0 +1,58 @@
+# Contributing to TanStack Admin
+
+Thank you for your interest in contributing to **TanStack Admin**! This guide covers our workflow, conventions, and verification gates for both human contributors and AI-assisted pull requests.
+
+## Prerequisites
+
+- **Node.js** 24 LTS (`>= 24.10.0`)
+- **pnpm** `11.25.0` (managed via Corepack)
+- **Docker** (for local PostgreSQL 17, Redis 7, RustFS, and Testcontainers integration tests)
+
+## Getting Started
+
+1. Fork the repository and clone your fork.
+2. Copy `.env.example` to `.env` and install dependencies:
+
+```bash
+cp .env.example .env
+pnpm install
+```
+
+3. Start the local backing services, apply migrations, and seed initial data:
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+## Development Conventions
+
+- **Domain Glossary**: Follow the canonical terminology in [GLOSSARY.md](./GLOSSARY.md) (**User**, **Session**, **Department**, **Data Scope**, **Authorization Snapshot**, **Scheduled Job**, **Job Log**, etc.).
+- **Architecture Decisions**: Review relevant records in [docs/adr/](./docs/adr/) before changing architectural boundaries.
+- **Branch Naming**: For repository branches other than `main` and `develop`, use `<type>/<short-description>` (for example `feat/audit-export` or `fix/session-timeout`). External fork pull requests using default or web-editor `patch-*` branches are accepted by CI.
+- **Shared Dependencies**: Put shared dependency versions in `pnpm-workspace.yaml` under `catalog:`.
+- **OpenAPI Contract**: After changing API routes or Zod schemas, run `pnpm openapi:check` to keep `packages/api-client` in sync.
+- **Internationalization**: Keep `zh-CN`, `en-US`, and `ja-JP` catalogs in sync and verified via `pnpm i18n:check`.
+
+## Quality Gates Before Opening a PR
+
+Run the workspace checks locally before pushing:
+
+```bash
+pnpm check              # Formatting, type-aware lint, architecture, typecheck, and i18n
+pnpm openapi:check      # Verify OpenAPI 3.1 contract and generated SDK have zero drift
+pnpm test:unit          # Fast unit, component, architecture, and Plop tests (no Docker)
+pnpm test:integration   # API and DB integration tests (requires Docker)
+```
+
+## Pull Request Process
+
+1. Open an issue first for substantial features or architectural changes so we can align on scope.
+2. Fill out the pull request template with context, testing evidence, and any breaking changes.
+3. Ensure all CI jobs pass and address review feedback cleanly.
+
+## Code of Conduct
+
+All contributors are expected to follow our [Code of Conduct](./CODE_OF_CONDUCT.md).

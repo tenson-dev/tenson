@@ -1,0 +1,21 @@
+## Summary
+
+- What user-facing behavior or engineering invariant does this PR change?
+- Link related issue(s) or spec/ticket paths if applicable.
+
+## Checklist
+
+- [ ] Followed `AGENTS.md`, `GLOSSARY.md` domain terms, and relevant ADRs in `docs/adr/`
+- [ ] Synced `zh-CN`, `en-US`, and `ja-JP` translations (if user-facing copy changed)
+- [ ] Ran `pnpm openapi:check` (if API routes or Zod schemas changed)
+- [ ] Added or updated tests covering external behavior (not internal mocks)
+- [ ] Ran `pnpm check` and affected test suites locally
+
+## Verification
+
+List the exact commands run and their outcomes:
+
+```bash
+pnpm check
+pnpm test:unit
+```
