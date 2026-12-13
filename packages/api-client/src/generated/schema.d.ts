@@ -8250,6 +8250,7 @@ export interface components {
             userId: string;
             username: string;
             name: string;
+            userArchived: boolean;
             readAt: string;
         };
         CreateNoticeRequest: {

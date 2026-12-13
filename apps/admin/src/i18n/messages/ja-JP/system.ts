@@ -428,6 +428,7 @@ export default {
     noVisibleReaders: "閲覧できる範囲に既読者はいません。",
     readersLoadFailed: "既読の詳細を読み込めませんでした。もう一度お試しください。",
     readerCount: "既読者数",
+    archivedReader: "アーカイブ済み",
     numberOfReaders: "{count, number} 人",
     notPublished: "未公開",
     withdraw: "取り下げ",

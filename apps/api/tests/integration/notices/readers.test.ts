@@ -104,7 +104,13 @@ describe("Notice readers by publication", () => {
       total: 2,
       scopeLimited: true,
       items: [
-        { userId: viewer.id, username: "notice_viewer", name: "同名用户", readAt: firstReadAt },
+        {
+          userId: viewer.id,
+          username: "notice_viewer",
+          name: "同名用户",
+          userArchived: false,
+          readAt: firstReadAt,
+        },
       ],
     });
     expect(await (await viewer.session.request(`${path}&page=2`)).json()).toMatchObject({

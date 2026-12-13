@@ -43,9 +43,12 @@ export {
   DEPT_TREE_ADVISORY_LOCK_KEY,
   FILE_DATA_SCOPE_COLS,
   filterDeptIdsInDataScope,
+  type InvalidLtreePathEvent,
+  type InvalidLtreePathLogger,
   isDeptInDataScope,
   isSubtreeInDataScope,
   resolveDeptSubtreeFilter,
+  setInvalidLtreePathLogger,
   USER_DATA_SCOPE_COLS,
   withDataScope,
 } from "./data-scope";

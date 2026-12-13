@@ -138,8 +138,8 @@ API が `SIGTERM` または `SIGINT` を受け取ると、次の順で終了処�
 
 API や Worker の複数レプリカで PostgreSQL 接続が不足する場合は PgBouncer を使用できます。Drizzle は `SET LOCAL` を使わずに SQL でデータ範囲を絞り込みます。部門ツリーの更新はトランザクション単位の `pg_advisory_xact_lock` を使うため、通常の通信はトランザクションプーリングに対応します。
 
-- **移行処理**の `pg_advisory_lock` はセッション単位のため、PostgreSQL のプライマリに直接接続します。
-- 設定例は `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits` です。並行数に応じてレプリカごとの API 接続数を制限します。
+- **移行処理**の `pg_try_advisory_lock` はセッション単位のため、PostgreSQL のプライマリに直接接続します。`DB_MIGRATION_LOCK_TIMEOUT_MS` と `DB_MIGRATION_STATEMENT_TIMEOUT_MS` を組み合わせた非ブロッキングポーリングにより、`CREATE INDEX CONCURRENTLY` とのデッドロックを防ぎます。
+- 設定例は `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits` です。レプリカごとの接続数上限、各種タイムアウト、クラウド DB の TLS は `DB_POOL_MAX`、`DB_WORKER_POOL_MAX`、`DB_STATEMENT_TIMEOUT_MS`、`DB_LOCK_TIMEOUT_MS`、`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`、`DB_SSL_MODE` で調整できます。
 
 ## GitHub Actions CI/CD
 

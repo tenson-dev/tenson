@@ -14,6 +14,51 @@ import { sysFiles } from "./schema/files";
 
 export const DEPT_TREE_ADVISORY_LOCK_KEY = 738201941;
 
+export interface InvalidLtreePathEvent {
+  readonly context: string;
+  readonly pathPreview: string;
+  readonly pathLength: number;
+  readonly userId?: string;
+}
+
+export type InvalidLtreePathLogger = (event: InvalidLtreePathEvent) => void;
+
+const MAX_LOGGED_PATH_PREVIEW = 128;
+
+function defaultInvalidLtreePathLogger(event: InvalidLtreePathEvent): void {
+  process.stderr.write(
+    `${JSON.stringify({
+      level: "warn",
+      scope: "db:data-scope",
+      message: "Rejected malformed Department ltree path; failing closed",
+      ...event,
+    })}\n`,
+  );
+}
+
+let invalidLtreePathLogger: InvalidLtreePathLogger = defaultInvalidLtreePathLogger;
+
+export function setInvalidLtreePathLogger(customLogger?: InvalidLtreePathLogger): void {
+  invalidLtreePathLogger = customLogger ?? defaultInvalidLtreePathLogger;
+}
+
+function reportInvalidLtreePath(context: string, rawPath: string, userId?: string): void {
+  const pathPreview =
+    rawPath.length > MAX_LOGGED_PATH_PREVIEW
+      ? `${rawPath.slice(0, MAX_LOGGED_PATH_PREVIEW)}...`
+      : rawPath;
+  try {
+    invalidLtreePathLogger({
+      context,
+      pathPreview,
+      pathLength: rawPath.length,
+      ...(userId ? { userId } : {}),
+    });
+  } catch {
+    // Never let warning logging disrupt fail-closed Data Scope evaluation.
+  }
+}
+
 export type DbSelectable = Pick<Database, "select">;
 
 export interface DataScopeColumns {
@@ -40,6 +85,7 @@ export const FILE_DATA_SCOPE_COLS: DataScopeColumns = {
  */
 export function buildDeptSubtreeFilter(deptIdCol: PgColumn, rootPath: string): SQL {
   if (!isValidLtreePath(rootPath)) {
+    reportInvalidLtreePath("buildDeptSubtreeFilter", rootPath);
     return sql`1 = 0`;
   }
   return sql`${deptIdCol} IN (SELECT ${sysDepartments.id} FROM ${sysDepartments} WHERE ${sysDepartments.path} <@ ${rootPath}::ltree)`;
@@ -84,7 +130,15 @@ export function isSubtreeInDataScope(authz: AuthzSnapshot, targetRootPath: strin
   const hasSubtreeScope = authz.dataScopes.some(
     (rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD,
   );
-  if (hasSubtreeScope && isValidLtreePath(authz.deptPath)) {
+  if (hasSubtreeScope && authz.deptPath !== null) {
+    if (!isValidLtreePath(authz.deptPath)) {
+      reportInvalidLtreePath("isSubtreeInDataScope:actor", authz.deptPath, authz.userId);
+      return false;
+    }
+    if (!isValidLtreePath(targetRootPath)) {
+      reportInvalidLtreePath("isSubtreeInDataScope:target", targetRootPath, authz.userId);
+      return false;
+    }
     return isLtreeDescendantOrEqual(targetRootPath, authz.deptPath);
   }
   return false;
@@ -135,6 +189,8 @@ export function buildDataScopeFilter(
       case DATA_SCOPES.DEPT_AND_CHILD:
         if (isValidLtreePath(authz.deptPath)) {
           includeDeptAndChild = true;
+        } else if (authz.deptPath !== null) {
+          reportInvalidLtreePath("buildDataScopeFilter", authz.deptPath, authz.userId);
         }
         break;
       case DATA_SCOPES.SELF:
@@ -216,21 +272,24 @@ export async function filterDeptIdsInDataScope(
 
   const allowed = new Set(targetDeptIds.filter((id) => directIds.has(id)));
   const pending = new Set(targetDeptIds.filter((id) => !allowed.has(id)));
-  if (
-    pending.size > 0 &&
-    isValidLtreePath(authz.deptPath) &&
-    authz.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD)
-  ) {
-    const rows = await db
-      .select({ id: sysDepartments.id })
-      .from(sysDepartments)
-      .where(
-        and(
-          inArray(sysDepartments.id, [...pending]),
-          sql`${sysDepartments.path} <@ ${authz.deptPath}::ltree`,
-        ),
-      );
-    for (const { id } of rows) allowed.add(id);
+  const hasDeptAndChild = authz.dataScopes.some(
+    (rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD,
+  );
+  if (pending.size > 0 && hasDeptAndChild) {
+    if (isValidLtreePath(authz.deptPath)) {
+      const rows = await db
+        .select({ id: sysDepartments.id })
+        .from(sysDepartments)
+        .where(
+          and(
+            inArray(sysDepartments.id, [...pending]),
+            sql`${sysDepartments.path} <@ ${authz.deptPath}::ltree`,
+          ),
+        );
+      for (const { id } of rows) allowed.add(id);
+    } else if (authz.deptPath !== null) {
+      reportInvalidLtreePath("filterDeptIdsInDataScope", authz.deptPath, authz.userId);
+    }
   }
   return allowed;
 }

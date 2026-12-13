@@ -11,9 +11,9 @@ import { eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { expect, it } from "vitest";
 
-import { seedSystem } from "../../../src/lib/seed";
 import { createApiTestHarness, type TestSession } from "../../support/harness";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
+import { seedPreSoftDeleteSystem } from "../../support/legacy-seed";
 
 function reportPath(id: number) {
   return `/api/users/import/error-reports/${id}/download-url`;
@@ -72,8 +72,9 @@ it("retains the original owner and expiry of a legacy report without trusting it
   const { db, pool } = harness;
   try {
     await migrateTestDatabaseThrough(db, 22);
-    const { superAdminUserId, rootDepartment } = await seedSystem({
+    const { superAdminUserId, rootDepartment } = await seedPreSoftDeleteSystem({
       db,
+      pool,
       superAdmin: { password: "Admin123!" },
     });
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);

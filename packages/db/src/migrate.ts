@@ -14,6 +14,9 @@ const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../drizzle");
 const MIGRATIONS_SCHEMA = "drizzle";
 const MIGRATIONS_TABLE = "__drizzle_migrations";
 const CONCURRENT_DDL_RE = /\b(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX)\s+CONCURRENTLY\b/iu;
+const PER_STATEMENT_DIRECTIVE_RE = /--\s*drizzle-migration:\s*per-statement\b/iu;
+const CREATE_CONCURRENT_INDEX_NAME_RE =
+  /\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))/iu;
 const ADVISORY_LOCK_POLL_INTERVAL_MS = 50;
 
 export const DEFAULT_MIGRATION_LOCK_TIMEOUT_MS = 10_000;
@@ -83,7 +86,62 @@ export interface RunDatabaseMigrationsOptions {
 }
 
 function requiresNonTransactionalExecution(statements: readonly string[]): boolean {
-  return statements.some((stmt) => CONCURRENT_DDL_RE.test(stmt));
+  return statements.some(
+    (stmt) => CONCURRENT_DDL_RE.test(stmt) || PER_STATEMENT_DIRECTIVE_RE.test(stmt),
+  );
+}
+
+function extractConcurrentIndexName(statement: string): string | null {
+  const match = CREATE_CONCURRENT_INDEX_NAME_RE.exec(statement);
+  return match?.[1] ?? match?.[2] ?? null;
+}
+
+async function queryIndexValidity(
+  db: Database,
+  indexName: string,
+): Promise<{ exists: boolean; isValid: boolean; isReady: boolean }> {
+  const result = await db.execute<{ indisvalid: boolean; indisready: boolean }>(sql`
+    SELECT i.indisvalid, i.indisready
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = current_schema()
+      AND c.relname = ${indexName}
+    LIMIT 1
+  `);
+  const row = result.rows[0];
+  if (!row) {
+    return { exists: false, isValid: false, isReady: false };
+  }
+  return {
+    exists: true,
+    isValid: Boolean(row.indisvalid),
+    isReady: Boolean(row.indisready),
+  };
+}
+
+async function executeNonTransactionalStatement(db: Database, statement: string): Promise<void> {
+  const indexName = extractConcurrentIndexName(statement);
+  if (!indexName) {
+    await db.execute(sql.raw(statement));
+    return;
+  }
+
+  // A prior failed `CREATE [UNIQUE] INDEX CONCURRENTLY` leaves an INVALID catalog entry behind.
+  // `IF NOT EXISTS` would silently skip it on retry, so drop any invalid remnant before rebuilding.
+  const existing = await queryIndexValidity(db, indexName);
+  if (existing.exists && (!existing.isValid || !existing.isReady)) {
+    await db.execute(sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.identifier(indexName)}`);
+  }
+
+  await db.execute(sql.raw(statement));
+
+  const verified = await queryIndexValidity(db, indexName);
+  if (!verified.exists || !verified.isValid || !verified.isReady) {
+    throw new Error(
+      `Concurrent index "${indexName}" is not valid and ready after creation (exists=${verified.exists}, valid=${verified.isValid}, ready=${verified.isReady})`,
+    );
+  }
 }
 
 async function applyMigrationsToDb(db: Database, migrationsFolder: string): Promise<void> {
@@ -117,7 +175,7 @@ async function applyMigrationsToDb(db: Database, migrationsFolder: string): Prom
     if (requiresNonTransactionalExecution(migration.sql)) {
       for (const stmt of migration.sql) {
         if (stmt.trim().length > 0) {
-          await db.execute(sql.raw(stmt));
+          await executeNonTransactionalStatement(db, stmt);
         }
       }
       await db.execute(sql`
@@ -144,7 +202,7 @@ async function applyMigrationsToDb(db: Database, migrationsFolder: string): Prom
 /**
  * Programmatic migration helper for standalone migration CLI and integration test harnesses.
  * Never call this inside HTTP server or Worker startup code.
- * Supports both transactional DDL migrations and non-transactional `CONCURRENTLY` index migrations.
+ * Supports both transactional DDL migrations and non-transactional `CONCURRENTLY` / per-statement migrations.
  */
 export async function migrateDatabase(
   db: Database,
@@ -161,8 +219,9 @@ export interface RunDatabaseMigrationsResult {
 /**
  * Standalone production migration runner using only runtime `@workspace/db` dependencies
  * (no `drizzle-kit` required). Acquires a PostgreSQL session advisory lock on a dedicated
- * single-connection pool guarded by `lock_timeout` and `statement_timeout`, applies pending
- * migrations (including non-transactional `CONCURRENTLY` index builds), then unlocks and closes.
+ * single-connection pool via non-blocking `pg_try_advisory_lock` polling guarded by `lock_timeout`
+ * and `statement_timeout`, applies pending migrations (including non-transactional `CONCURRENTLY`
+ * index builds with invalid-index cleanup and post-build `indisvalid` verification), then unlocks and closes.
  */
 export async function runDatabaseMigrations(
   databaseUrl: string,

@@ -138,8 +138,8 @@ On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_peri
 
 When multiple API or Worker replicas put pressure on PostgreSQL connections, use PgBouncer. Drizzle applies Data Scope through stateless SQL filters without `SET LOCAL`. Department tree updates use transaction-level `pg_advisory_xact_lock`, so application traffic can use transaction pooling.
 
-- **Migrations** require a direct connection to the PostgreSQL primary because `pg_advisory_lock` is session-scoped.
-- Suggested settings are `pool_mode = transaction`, `max_client_conn = 1000`, `default_pool_size = 25` and `ignore_startup_parameters = extra_float_digits`. Limit the API pool per replica based on concurrency.
+- **Migrations** require a direct connection to the PostgreSQL primary because `pg_try_advisory_lock` is session-scoped. Non-blocking polling with `DB_MIGRATION_LOCK_TIMEOUT_MS` and `DB_MIGRATION_STATEMENT_TIMEOUT_MS` avoids deadlocks against `CREATE INDEX CONCURRENTLY`.
+- Suggested settings are `pool_mode = transaction`, `max_client_conn = 1000`, `default_pool_size = 25` and `ignore_startup_parameters = extra_float_digits`. Tune per-replica pool limits, timeouts, and managed TLS via `DB_POOL_MAX`, `DB_WORKER_POOL_MAX`, `DB_STATEMENT_TIMEOUT_MS`, `DB_LOCK_TIMEOUT_MS`, `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`, and `DB_SSL_MODE`.
 
 ## GitHub Actions CI/CD
 

@@ -437,6 +437,7 @@ export default {
     noVisibleReaders: "No readers are visible to you.",
     readersLoadFailed: "Could not load reader details. Please try again.",
     readerCount: "Readers",
+    archivedReader: "Archived",
     numberOfReaders: "{count, plural, one {# reader} other {# readers}}",
     notPublished: "Unpublished",
     withdraw: "Withdraw",

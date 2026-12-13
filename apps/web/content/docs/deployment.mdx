@@ -142,9 +142,9 @@ pnpm prod:up
 
 - **Transaction Pooling 天然兼容**：本平台采用应用层无状态 Drizzle **Data Scope** SQL 过滤（不依赖 `SET LOCAL` 会话变量），除发版前独立迁移外，业务流量可直接通过 PgBouncer `pool_mode = transaction` 转发。
 - **关键配置建议**：
-  - **独立迁移直连 PostgreSQL**：发版前独立迁移 CLI 使用会话级咨询锁（`pg_advisory_lock`），务必配置直连 PostgreSQL 主库地址，不经过 Transaction Pooling。
+  - **独立迁移直连 PostgreSQL**：发版前独立迁移 CLI 使用会话级非阻塞轮询咨询锁（`pg_try_advisory_lock` + `DB_MIGRATION_LOCK_TIMEOUT_MS` / `DB_MIGRATION_STATEMENT_TIMEOUT_MS`），兼容 `CREATE INDEX CONCURRENTLY` 并发建索引且不会与等待中的副本发生死锁，但仍须直连 PostgreSQL 主库地址、不经过 Transaction Pooling。
   - **组织树更新**：部门树写操作使用事务级咨询锁（`pg_advisory_xact_lock`），完全兼容 `pool_mode = transaction`。
-  - **建议参数**：PgBouncer 侧设置 `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits`；同时在 `apps/api` 连接池侧按单副本并发合理控制上限，避免单副本占用过多连接。
+  - **建议参数**：PgBouncer 侧设置 `pool_mode = transaction`、`max_client_conn = 1000`、`default_pool_size = 25`、`ignore_startup_parameters = extra_float_digits`；API 与 Worker 连接池可通过 `DB_POOL_MAX`、`DB_WORKER_POOL_MAX`、`DB_STATEMENT_TIMEOUT_MS`、`DB_LOCK_TIMEOUT_MS`、`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` 与 `DB_SSL_MODE` 按单副本并发和云库 TLS 要求精细调节。
 
 ## GitHub Actions CI/CD 质量门禁
 

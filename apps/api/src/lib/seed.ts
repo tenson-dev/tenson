@@ -40,24 +40,10 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
 
   const { superAdminUserId, createdSuperAdmin } = await options.db.transaction(async (tx) => {
     const users = schema.sysUsers;
-    // Upgrade-path tests may invoke seedSystem on pre-0025 schemas before `deleted_at` exists.
-    const deletedAtCheck = await tx.execute<{ exists: boolean }>(sql`
-      SELECT EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = current_schema()
-          AND table_name = 'sys_users'
-          AND column_name = 'deleted_at'
-      ) AS exists
-    `);
-    const hasDeletedAtColumn = Boolean(deletedAtCheck.rows[0]?.exists);
-    const identityMatch = or(
-      sql`lower(${users.username}) = ${username}`,
-      sql`lower(${users.email}) = ${email}`,
+    const identity = and(
+      isNull(users.deletedAt),
+      or(sql`lower(${users.username}) = ${username}`, sql`lower(${users.email}) = ${email}`),
     );
-    const identity = hasDeletedAtColumn
-      ? and(isNull(users.deletedAt), identityMatch)
-      : identityMatch;
     const findExisting = () =>
       tx
         .select({ id: users.id, deptId: users.deptId })
@@ -69,37 +55,20 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
     let [user] = await findExisting();
     let createdSuperAdmin = false;
     if (!user) {
-      const prepared = await prepareUserInsert({
-        id: randomUUID(),
-        email,
-        password,
-        name,
-        username,
-        deptId: core.rootDepartment.id,
-      });
-      if (hasDeletedAtColumn) {
-        [user] = await tx
-          .insert(users)
-          .values(prepared)
-          .onConflictDoNothing()
-          .returning({ id: users.id, deptId: users.deptId });
-      } else {
-        const inserted = await tx.execute<{ id: string; dept_id: number | null }>(sql`
-          INSERT INTO sys_users (id, name, email, username, password_hash, dept_id)
-          VALUES (
-            ${prepared.id},
-            ${prepared.name},
-            ${prepared.email},
-            ${prepared.username},
-            ${prepared.passwordHash},
-            ${prepared.deptId ?? null}
-          )
-          ON CONFLICT DO NOTHING
-          RETURNING id, dept_id
-        `);
-        const row = inserted.rows[0];
-        user = row ? { id: row.id, deptId: row.dept_id } : undefined;
-      }
+      [user] = await tx
+        .insert(users)
+        .values(
+          await prepareUserInsert({
+            id: randomUUID(),
+            email,
+            password,
+            name,
+            username,
+            deptId: core.rootDepartment.id,
+          }),
+        )
+        .onConflictDoNothing()
+        .returning({ id: users.id, deptId: users.deptId });
       createdSuperAdmin = Boolean(user);
       // Two Seed processes may both observe an empty table before the unique insert.
       if (!user) [user] = await findExisting();

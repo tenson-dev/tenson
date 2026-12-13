@@ -117,6 +117,7 @@ export const noticeReaderSchema = z
     userId: z.string(),
     username: z.string(),
     name: z.string(),
+    userArchived: z.boolean(),
     readAt: z.string(),
   })
   .openapi("NoticeReader");

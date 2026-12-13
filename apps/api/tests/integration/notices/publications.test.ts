@@ -9,7 +9,6 @@ import {
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { seedSystem } from "../../../src/lib/seed";
 import { listAuditLogsResponseSchema } from "../../../src/modules/logs/schema";
 import { noticeItemSchema, type NoticeItemDto } from "../../../src/modules/notices/schema";
 import { createNoticeService } from "../../../src/modules/notices/service";
@@ -19,6 +18,7 @@ import {
   type TestSession,
   waitForCondition,
 } from "../../support/harness";
+import { insertPreSoftDeleteUser, seedPreSoftDeleteSystem } from "../../support/legacy-seed";
 import { writeNoticeUrl } from "../../support/notices";
 
 function content(text: string): RichTextDoc {
@@ -421,11 +421,12 @@ describe("Notice publication receipts", () => {
     harness = await createApiTestHarness({ migrate: false });
     const { db, pool } = harness;
     await migrateTestDatabaseThrough(db, 19);
-    const { superAdminUserId: creator, rootDepartment } = await seedSystem({
+    const { superAdminUserId: creator, rootDepartment } = await seedPreSoftDeleteSystem({
       db,
+      pool,
       superAdmin: { password: "Admin123!" },
     });
-    const { id: publisher } = await harness.createUser({
+    const { id: publisher } = await insertPreSoftDeleteUser(pool, {
       username: "legacy_publisher",
       name: "发布人乙",
       email: "legacy@example.test",
@@ -505,7 +506,11 @@ describe("Notice publication receipts", () => {
     harness = await createApiTestHarness({ migrate: false });
     const { db, pool } = harness;
     await migrateTestDatabaseThrough(db, 18);
-    const { superAdminUserId } = await seedSystem({ db, superAdmin: { password: "Admin123!" } });
+    const { superAdminUserId } = await seedPreSoftDeleteSystem({
+      db,
+      pool,
+      superAdmin: { password: "Admin123!" },
+    });
     const publishedAt = "2026-01-01T11:12:13.456Z";
     const readAt = "2026-01-02T11:12:13.789Z";
     await pool.query(

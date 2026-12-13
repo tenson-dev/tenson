@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ApiComponents } from "@workspace/api-client";
 import { ERROR_CODES } from "@workspace/shared";
 import type { DataTableColumnDefList } from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import {
   Dialog,
   DialogContent,
@@ -56,7 +57,18 @@ export function NoticeReadersDialog({
   }, [queryClient, unavailable]);
 
   const columns: DataTableColumnDefList<ApiComponents["schemas"]["NoticeReader"]> = [
-    { accessorKey: "name", header: t("users.displayName") },
+    {
+      accessorKey: "name",
+      header: t("users.displayName"),
+      cell: ({ row }) => (
+        <span className="inline-flex items-center gap-1.5">
+          <span>{row.original.name}</span>
+          {row.original.userArchived ? (
+            <DictBadge variant="secondary">{t("notices.archivedReader")}</DictBadge>
+          ) : null}
+        </span>
+      ),
+    },
     { accessorKey: "username", header: t("users.loginUsername") },
     {
       accessorKey: "readAt",

@@ -286,6 +286,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
               userId: schema.sysNoticeReads.userId,
               username: schema.sysUsers.username,
               name: schema.sysUsers.name,
+              deletedAt: schema.sysUsers.deletedAt,
               readAt: schema.sysNoticeReads.readAt,
             })
             .from(schema.sysNoticeReads)
@@ -304,7 +305,11 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
             publicationNumber: notice.publicationNumber,
             readCount: notice.readCount,
             scopeLimited: scope !== undefined,
-            items: readers.map((reader) => ({ ...reader, readAt: reader.readAt.toISOString() })),
+            items: readers.map(({ deletedAt, readAt, ...reader }) => ({
+              ...reader,
+              userArchived: deletedAt !== null,
+              readAt: readAt.toISOString(),
+            })),
             total,
             page: input.page,
             pageSize: input.pageSize,

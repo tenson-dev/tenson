@@ -181,14 +181,42 @@
       "idx": 25,
       "version": "7",
       "when": 1797200000000,
-      "tag": "0025_db_constraints_triggers_and_user_soft_delete",
+      "tag": "0025_user_soft_delete_and_file_updated_at",
       "breakpoints": true
     },
     {
       "idx": 26,
       "version": "7",
-      "when": 1797200060000,
+      "when": 1797200010000,
       "tag": "0026_concurrent_fk_composite_and_user_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797200020000,
+      "tag": "0027_retire_legacy_user_unique_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797200030000,
+      "tag": "0028_login_logs_inet_ip",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797200040000,
+      "tag": "0029_sessions_inet_ip",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797200050000,
+      "tag": "0030_table_check_constraints_and_triggers",
       "breakpoints": true
     }
   ]

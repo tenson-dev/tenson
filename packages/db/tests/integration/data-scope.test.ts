@@ -1,17 +1,20 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
 import {
+  buildDataScopeFilter,
+  buildDeptSubtreeFilter,
   createDb,
   createDbPool,
   type Database,
-  buildDataScopeFilter,
   filterDeptIdsInDataScope,
+  type InvalidLtreePathEvent,
   isDeptInDataScope,
   isSubtreeInDataScope,
-  withDataScope,
   migrateDatabase,
   schema,
   seedRbacCore,
+  setInvalidLtreePathLogger,
+  withDataScope,
 } from "@workspace/db";
 import { type AuthzSnapshot, DATA_SCOPES, PERMISSIONS } from "@workspace/shared";
 import { and, eq } from "drizzle-orm";
@@ -416,26 +419,48 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
     ).rejects.toThrow();
   });
 
-  it("fails closed without PostgreSQL syntax errors when deptPath is malformed", async () => {
-    for (const badPath of ["1..invalid", "abc", "1.2.", "'; DROP TABLE sys_users; --"]) {
-      const malformed = makeSnapshot({
-        userId: "u_east",
-        deptId: east.id,
-        deptPath: badPath,
-        dataScopes: [
-          {
-            roleId: 99,
-            roleCode: "bad_subtree",
-            dataScope: DATA_SCOPES.DEPT_AND_CHILD,
-            customDeptIds: [],
-          },
-        ],
-      });
-      expect(await queryVisibleUserIds(malformed)).toEqual([]);
-      expect(isSubtreeInDataScope(malformed, east.path)).toBe(false);
-      await expect(filterDeptIdsInDataScope(db, malformed, [east.id, eastDev.id])).resolves.toEqual(
-        new Set(),
-      );
+  it("fails closed and logs a warning without PostgreSQL errors when deptPath is malformed or exceeds PostgreSQL ltree label bounds", async () => {
+    const warnings: InvalidLtreePathEvent[] = [];
+    setInvalidLtreePathLogger((event) => warnings.push(event));
+    try {
+      const oversizedLabel = "1".repeat(1_001);
+      for (const badPath of [
+        "1..invalid",
+        "abc",
+        "1.2.",
+        "'; DROP TABLE sys_users; --",
+        oversizedLabel,
+        `1.${oversizedLabel}`,
+      ]) {
+        const malformed = makeSnapshot({
+          userId: "u_east",
+          deptId: east.id,
+          deptPath: badPath,
+          dataScopes: [
+            {
+              roleId: 99,
+              roleCode: "bad_subtree",
+              dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+              customDeptIds: [],
+            },
+          ],
+        });
+        expect(await queryVisibleUserIds(malformed)).toEqual([]);
+        expect(isSubtreeInDataScope(malformed, east.path)).toBe(false);
+        await expect(
+          filterDeptIdsInDataScope(db, malformed, [east.id, eastDev.id]),
+        ).resolves.toEqual(new Set());
+
+        const directRows = await db
+          .select({ id: schema.sysUsers.id })
+          .from(schema.sysUsers)
+          .where(buildDeptSubtreeFilter(schema.sysUsers.deptId, badPath));
+        expect(directRows).toEqual([]);
+      }
+      expect(warnings.some((event) => event.pathLength === 1_001)).toBe(true);
+      expect(warnings.some((event) => event.context === "buildDeptSubtreeFilter")).toBe(true);
+    } finally {
+      setInvalidLtreePathLogger();
     }
   });
 });

@@ -6,6 +6,7 @@ import {
   createDbPool,
   type Database,
   type DbPool,
+  setInvalidLtreePathLogger,
   type SlowQueryEvent,
 } from "@workspace/db";
 import type { Redis } from "ioredis";
@@ -41,6 +42,12 @@ export function createBackingStores(config: {
   logger?: Logger;
 }): BackingStores {
   const log = config.logger ?? logger;
+  setInvalidLtreePathLogger((event) => {
+    log.warn(
+      { scope: "db:data-scope", ...event },
+      "Rejected malformed Department ltree path; failing closed",
+    );
+  });
   const onSlowQuery: DbPoolSlowQueryHandler | undefined =
     config.onSlowQuery ??
     (config.slowQueryThresholdMs !== undefined ? createSlowQueryHandler(log) : undefined);

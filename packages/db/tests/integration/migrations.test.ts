@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import {
@@ -289,6 +290,187 @@ describe("@workspace/db standalone production migration CLI", () => {
         .catch(() => undefined);
       blocker.release();
       await blockerPool.end();
+    }
+  });
+
+  it("recovers cleanly from failed concurrent unique index builds (username, email, Department path) without leaving invalid indexes or dropping legacy constraints early", async () => {
+    const adminPool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await adminPool.query("CREATE DATABASE retry_unique_upgrade");
+    } finally {
+      await adminPool.end();
+    }
+
+    const upgradeUrl = new URL(databaseUrl);
+    upgradeUrl.pathname = "/retry_unique_upgrade";
+    const pool = createDbPool(upgradeUrl.href, { max: 2 });
+    const db = createDb(pool);
+
+    try {
+      await migrateTestDatabaseThrough(db, 24);
+      // Seed three distinct legacy conflicts: case-insensitive username, case-insensitive email, and duplicate Department path.
+      await pool.query(`
+        INSERT INTO sys_departments (name, path) VALUES ('Root', '1');
+        INSERT INTO sys_departments (parent_id, name, path)
+        SELECT id, 'Child A', '1.2' FROM sys_departments WHERE path = '1';
+        INSERT INTO sys_departments (parent_id, name, path)
+        SELECT id, 'Child B', '1.2' FROM sys_departments WHERE path = '1';
+        INSERT INTO sys_users (id, name, email, username, password_hash)
+        VALUES
+          ('u-alpha-upper', 'Alpha Upper', 'alpha1@example.test', 'Alpha', 'hash'),
+          ('u-alpha-lower', 'Alpha Lower', 'alpha2@example.test', 'alpha', 'hash'),
+          ('u-email-upper', 'Email Upper', 'Shared@Example.Test', 'email_upper', 'hash'),
+          ('u-email-lower', 'Email Lower', 'shared@example.test', 'email_lower', 'hash');
+      `);
+
+      // 1. First migration attempt fails on case-insensitive username duplicate (23505).
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
+        cause: { code: "23505", constraint: "sys_users_active_username_uidx" },
+      });
+
+      // Legacy unique constraints must STILL be intact while 0026 has not succeeded!
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-exact-dup', 'Exact Dup', 'exact@example.test', 'Alpha', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_username_unique" });
+
+      // 2. Operator resolves username duplicate; retry fails next on case-insensitive email duplicate.
+      await pool.query(`UPDATE sys_users SET username = 'beta' WHERE id = 'u-alpha-lower'`);
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
+        cause: { code: "23505", constraint: "sys_users_active_email_uidx" },
+      });
+
+      // 3. Operator resolves email duplicate; retry fails next on duplicate Department path.
+      await pool.query(
+        `UPDATE sys_users SET email = 'unique_email@example.test' WHERE id = 'u-email-lower'`,
+      );
+      await expect(runDatabaseMigrations(upgradeUrl.href)).rejects.toMatchObject({
+        cause: { code: "23505", constraint: "sys_departments_path_uidx" },
+      });
+
+      // 4. Operator resolves Department path duplicate; retry cleans invalid index remnants and finishes cleanly.
+      await pool.query(`UPDATE sys_departments SET path = '1.3' WHERE name = 'Child B'`);
+      await runDatabaseMigrations(upgradeUrl.href);
+
+      // Verify all three unique indexes are valid & ready and actively enforce uniqueness.
+      const indexStates = await pool.query<{
+        relname: string;
+        indisvalid: boolean;
+        indisready: boolean;
+      }>(
+        `SELECT c.relname, i.indisvalid, i.indisready
+         FROM pg_index i
+         JOIN pg_class c ON c.oid = i.indexrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public'
+           AND c.relname = ANY($1::text[])
+         ORDER BY c.relname`,
+        [
+          [
+            "sys_departments_path_uidx",
+            "sys_users_active_email_uidx",
+            "sys_users_active_username_uidx",
+          ],
+        ],
+      );
+      expect(indexStates.rows).toEqual([
+        { relname: "sys_departments_path_uidx", indisvalid: true, indisready: true },
+        { relname: "sys_users_active_email_uidx", indisvalid: true, indisready: true },
+        { relname: "sys_users_active_username_uidx", indisvalid: true, indisready: true },
+      ]);
+
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-dup-ci-user', 'Dup User', 'new1@example.test', 'ALPHA', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_active_username_uidx" });
+
+      await expect(
+        pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash)
+           VALUES ('u-dup-ci-email', 'Dup Email', 'SHARED@EXAMPLE.TEST', 'new_user', 'hash')`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_users_active_email_uidx" });
+
+      await expect(
+        pool.query(
+          `INSERT INTO sys_departments (parent_id, name, path)
+           SELECT id, 'Dup Child', '1.2' FROM sys_departments WHERE path = '1'`,
+        ),
+      ).rejects.toMatchObject({ code: "23505", constraint: "sys_departments_path_uidx" });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("keeps reads on sys_users unblocked when another transaction holds a read lock on sys_login_logs during 0024 upgrade", async () => {
+    const adminPool = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await adminPool.query("CREATE DATABASE concurrent_lock_isolation");
+    } finally {
+      await adminPool.end();
+    }
+
+    const isolatedUrl = new URL(databaseUrl);
+    isolatedUrl.pathname = "/concurrent_lock_isolation";
+    const pool = createDbPool(isolatedUrl.href, { max: 4 });
+    const db = createDb(pool);
+
+    try {
+      await migrateTestDatabaseThrough(db, 24);
+      await pool.query(`
+        INSERT INTO sys_users (id, name, email, username, password_hash)
+        VALUES ('u-read-check', 'Read Check', 'read@example.test', 'read_check', 'hash');
+        INSERT INTO sys_login_logs (username, ip, status)
+        VALUES ('read_check', '198.51.100.1', 'success');
+      `);
+
+      const readerOnLogs = await pool.connect();
+      const readerOnUsers = await pool.connect();
+      try {
+        await readerOnLogs.query("BEGIN");
+        await readerOnLogs.query("SELECT id FROM sys_login_logs LIMIT 1");
+
+        const migrationPromise = runDatabaseMigrations(isolatedUrl.href, {
+          lockTimeoutMs: 15_000,
+          statementTimeoutMs: 30_000,
+        });
+
+        // Wait briefly until migration is waiting on sys_login_logs, then verify sys_users reads never block.
+        for (let i = 0; i < 20; i += 1) {
+          const waitCheck = await readerOnUsers.query<{ waiting: string }>(
+            `SELECT count(*)::text AS waiting
+             FROM pg_stat_activity
+             WHERE datname = 'concurrent_lock_isolation'
+               AND wait_event_type = 'Lock'`,
+          );
+          if (Number(waitCheck.rows[0]?.waiting ?? 0) > 0) {
+            break;
+          }
+          await delay(25);
+        }
+
+        await readerOnUsers.query("BEGIN");
+        await readerOnUsers.query("SET LOCAL lock_timeout = '200ms'");
+        const userRead = await readerOnUsers.query<{ id: string }>(
+          "SELECT id FROM sys_users LIMIT 1",
+        );
+        await readerOnUsers.query("COMMIT");
+        expect(userRead.rows).toEqual([{ id: "u-read-check" }]);
+
+        await readerOnLogs.query("COMMIT");
+        await migrationPromise;
+      } finally {
+        await readerOnLogs.query("ROLLBACK").catch(() => undefined);
+        await readerOnUsers.query("ROLLBACK").catch(() => undefined);
+        readerOnLogs.release();
+        readerOnUsers.release();
+      }
+    } finally {
+      await pool.end();
     }
   });
 });

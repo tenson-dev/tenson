@@ -407,6 +407,7 @@ export default {
     noVisibleReaders: "您的可见范围内暂无已读人员",
     readersLoadFailed: "加载已读详情失败，请重试。",
     readerCount: "已读人数",
+    archivedReader: "已归档",
     numberOfReaders: "{count, number} 人",
     notPublished: "未发布",
     withdraw: "撤回",

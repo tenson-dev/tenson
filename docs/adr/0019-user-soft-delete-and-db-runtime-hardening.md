@@ -1,0 +1,33 @@
+# ADR-0019: User Soft-Delete Archival and Database Runtime Hardening
+
+## Status
+
+Accepted
+
+## Context
+
+`sys_users` previously used hard deletion (`DELETE FROM sys_users`) with exact-case table-level `UNIQUE` constraints on `username` and `email`. In production, departing **Users** commonly own historical **Files**, **Export Jobs**, **Attachment References**, **Notice** read receipts, **Audit Logs**, and **Login Logs** backed by `ON DELETE RESTRICT` or audit foreign keys, causing hard deletes to fail or break historical traceability.
+
+At the same time, standalone database connections and migrations needed production resilience guarantees: idle client disconnect protection (`pool.on("error")`), configurable pool/timeout/TLS settings, bounded migration lock waits, non-blocking `CREATE INDEX CONCURRENTLY` retries that recover from `INVALID` index remnants, and single-table/non-cross-table DDL isolation.
+
+## Decision
+
+1. **User Soft-Delete Archival (`sys_users.deleted_at`)**
+   - Deleting a **User** sets `deleted_at = NOW()`, immediately revokes all active **Sessions** and password reset tokens, removes active **Role** bindings, and keeps the **User** row intact so all historical foreign keys remain valid and traceable.
+   - Case-insensitive uniqueness is enforced on active **Users** only (`deleted_at IS NULL`) via partial unique indexes `sys_users_active_username_uidx` (`lower(username)`) and `sys_users_active_email_uidx` (`lower(email)`), allowing future **Users** to reuse archived usernames and emails.
+   - Archived **Users** are excluded from sign-in, password recovery, **Session** validation, **Authorization Snapshot** loading, **Impersonation**, profile/preference updates, active user listings, exports, imports, and seeding.
+   - Historical views (**Audit Log**, **Login Log**, **File** list/detail, and **Notice** reader details) expose boolean archived indicators (`userArchived`, `impersonatedByArchived`, `uploaderArchived`) and render a secondary archived badge so operators can distinguish an archived **User** from a recreated **User** sharing the same name or username.
+   - Deleting a **Department** explicitly pre-checks active **Users**, archived **Users**, **Files**, and business attachment records before `DELETE`, returning semantic `409 Conflict` errors (`errors.departmentHasUsers`, `errors.departmentHasArchivedUsers`, `errors.departmentHasFiles`, `errors.departmentHasRecords`).
+
+2. **Database Pool, Migration, and `ltree` Hardening**
+   - `createDbPool` always attaches an `error` listener (defaulting to structured stderr JSON) so idle client terminations (RDS failover, PgBouncer reset, `pg_terminate_backend`) never crash Node.js processes, and supports configurable pool bounds, statement/lock/idle-in-transaction timeouts, TLS (`DB_SSL_MODE`, `DB_SSL_CA`, `DB_SSL_REJECT_UNAUTHORIZED`), slow-SQL truncation, read-only health probes, and transient `40001`/`40P01` retries (`withDatabaseRetry`).
+   - Standalone migrations (`packages/db/src/migrate.ts`) acquire the session advisory lock using non-blocking `pg_try_advisory_lock` polling bounded by `lock_timeout` so waiting migrators do not hold a backend snapshot that deadlocks (`40P01`) against `CREATE INDEX CONCURRENTLY`.
+   - Before executing any `CREATE [UNIQUE] INDEX CONCURRENTLY`, the migrator inspects `pg_index` and drops any leftover `INVALID` index of the same name (`indisvalid = false`), then verifies `indisvalid = true AND indisready = true` after creation. Legacy unique constraints are dropped only in a subsequent migration after new partial unique indexes are confirmed valid.
+   - Heavy column rewrites (`sys_login_logs.ip`, `sys_sessions.ip_address`) run in isolated single-table migrations, and table `CHECK` constraints use `NOT VALID` followed by non-blocking `VALIDATE CONSTRAINT` per statement so locks are never held across unrelated tables.
+   - `isValidLtreePath` enforces PostgreSQL 17 `ltree` label (`<= 1000` chars) and path (`<= 65535`) bounds; malformed paths fail closed (`1 = 0`) and emit a structured warning.
+
+## Consequences
+
+- Offboarding a **User** with historical records succeeds deterministically while preserving full auditability and allowing identity reuse.
+- Migrations remain compatible with zero-downtime rolling deployments and recover cleanly from duplicate-data failures without leaving invalid unique indexes behind.
+- Standalone migrations continue to require a direct primary PostgreSQL connection (bypassing PgBouncer transaction pooling) because `pg_try_advisory_lock` is session-scoped.

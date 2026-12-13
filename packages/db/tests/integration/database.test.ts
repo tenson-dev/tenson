@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer } from "@testcontainers/redis";
@@ -284,24 +285,40 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
     expect(receipts.map((row) => row.publicationNumber)).toEqual([1, 2]);
   });
 
-  it("handles idle pool errors without crashing, truncates oversized slow SQL, and retries transient deadlocks", async () => {
-    const poolErrors: string[] = [];
+  it("recovers from real PostgreSQL idle client termination, truncates oversized slow SQL, and retries transient deadlocks", async () => {
+    const poolErrorCodes: Array<string | undefined> = [];
     const slowSqls: string[] = [];
     const guardedPool = createDbPool(pgContainer.getConnectionUri(), {
       max: 1,
       slowQueryThresholdMs: 1,
       maxSlowQuerySqlLength: 32,
-      onPoolError: (error) => poolErrors.push(error.message),
+      onPoolError: (error) => poolErrorCodes.push((error as { code?: string }).code),
       onSlowQuery: ({ sql: querySql }) => slowSqls.push(querySql),
     });
+    const terminatorPool = createDbPool(pgContainer.getConnectionUri(), { max: 1 });
 
     try {
-      guardedPool.emit("error", new Error("simulated idle disconnect"), {} as never);
-      expect(poolErrors).toEqual(["simulated idle disconnect"]);
+      const pidResult = await guardedPool.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const idlePid = pidResult.rows[0]!.pid;
+
+      // Terminate the real idle PostgreSQL backend; pool.on("error") must receive 57P01 without crashing.
+      await terminatorPool.query("SELECT pg_terminate_backend($1)", [idlePid]);
+      for (let i = 0; i < 40 && poolErrorCodes.length === 0; i += 1) {
+        await delay(25);
+      }
+      expect(poolErrorCodes).toContain("57P01");
+
+      // Subsequent query opens a fresh connection and succeeds cleanly.
+      const recoveredQuery = await guardedPool.query<{ pid: number; ok: number }>(
+        "SELECT pg_backend_pid() AS pid, 1 AS ok",
+      );
+      expect(recoveredQuery.rows[0]?.ok).toBe(1);
+      expect(recoveredQuery.rows[0]?.pid).not.toBe(idlePid);
 
       await guardedPool.query(`SELECT pg_sleep(0.01) AS "${"x".repeat(80)}"`);
-      expect(slowSqls[0]).toContain("... [truncated ");
+      expect(slowSqls.some((entry) => entry.includes("... [truncated "))).toBe(true);
     } finally {
+      await terminatorPool.end();
       await guardedPool.end();
     }
 
@@ -329,7 +346,7 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
     expect(nonRetryAttempts).toBe(1);
   });
 
-  it("enforces SQL CHECK constraints, updated_at triggers, concurrent indexes, and User soft-delete uniqueness", async () => {
+  it("enforces SQL CHECK constraints, strictly advancing updated_at triggers, valid concurrent indexes, and User soft-delete uniqueness", async () => {
     await migrateDatabase(db);
 
     await expect(
@@ -344,17 +361,23 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       ),
     ).rejects.toMatchObject({ cause: { code: "23514" } });
 
-    // Verify database-level updated_at trigger advances timestamp even when UPDATE omits updated_at
+    // Verify database-level updated_at trigger strictly advances timestamp even when UPDATE omits updated_at
+    const pastTimestamp = new Date(Date.now() - 60_000);
     const [configRow] = await db
       .insert(schema.sysConfigs)
-      .values({ configKey: "trigger.test", name: "Trigger Test", configValue: "v1" })
+      .values({
+        configKey: "trigger.test",
+        name: "Trigger Test",
+        configValue: "v1",
+        updatedAt: pastTimestamp,
+      })
       .returning({ id: schema.sysConfigs.id, updatedAt: schema.sysConfigs.updatedAt });
     await db.execute(sql`UPDATE sys_configs SET config_value = 'v2' WHERE id = ${configRow!.id}`);
     const [afterUpdate] = await db
       .select({ updatedAt: schema.sysConfigs.updatedAt })
       .from(schema.sysConfigs)
       .where(eq(schema.sysConfigs.id, configRow!.id));
-    expect(afterUpdate!.updatedAt.getTime()).toBeGreaterThanOrEqual(configRow!.updatedAt.getTime());
+    expect(afterUpdate!.updatedAt.getTime()).toBeGreaterThan(configRow!.updatedAt.getTime());
 
     // Verify active case-insensitive partial unique indexes allow reusing archived usernames/emails
     await db.insert(schema.sysUsers).values({
@@ -387,22 +410,33 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       passwordHash: "unused-test-password-hash",
     });
 
-    // Verify key concurrent FK and composite indexes exist
-    const indexes = await pool.query<{ indexname: string }>(
-      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])`,
-      [
-        [
-          "sys_users_active_username_uidx",
-          "sys_users_active_email_uidx",
-          "sys_departments_path_uidx",
-          "sys_audit_logs_user_id_created_at_idx",
-          "sys_login_logs_username_created_at_idx",
-          "sys_sessions_user_id_expires_at_idx",
-          "sys_attachments_linked_by_idx",
-          "sys_export_jobs_file_id_idx",
-        ],
-      ],
+    // Verify key concurrent FK and composite indexes exist AND are valid/ready in pg_index
+    const expectedIndexes = [
+      "sys_attachments_linked_by_idx",
+      "sys_audit_logs_user_id_created_at_idx",
+      "sys_departments_path_uidx",
+      "sys_export_jobs_file_id_idx",
+      "sys_login_logs_username_created_at_idx",
+      "sys_sessions_user_id_expires_at_idx",
+      "sys_users_active_email_uidx",
+      "sys_users_active_username_uidx",
+    ];
+    const indexes = await pool.query<{
+      relname: string;
+      indisvalid: boolean;
+      indisready: boolean;
+    }>(
+      `SELECT c.relname, i.indisvalid, i.indisready
+       FROM pg_index i
+       JOIN pg_class c ON c.oid = i.indexrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND c.relname = ANY($1::text[])
+       ORDER BY c.relname`,
+      [expectedIndexes],
     );
-    expect(indexes.rows).toHaveLength(8);
+    expect(indexes.rows).toEqual(
+      expectedIndexes.map((relname) => ({ relname, indisvalid: true, indisready: true })),
+    );
   });
 });
