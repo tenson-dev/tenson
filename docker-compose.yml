@@ -89,7 +89,7 @@ services:
         if [ -n "$$APP_URL" ]; then
           jq -n '{rules: [{
             allowedOrigins: [(env.APP_URL | split("/")[:3] | join("/"))],
-            allowedMethods: ["PUT"],
+            allowedMethods: ["PUT", "GET"],
             allowedHeaders: ["Content-Type"]
           }]}' | rc bucket cors set "local/$$S3_BUCKET" -
         fi

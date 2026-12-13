@@ -12,7 +12,7 @@ export const server = setupServer(
         status: 204,
         headers: {
           "Access-Control-Allow-Origin": location.origin,
-          "Access-Control-Allow-Methods": "PUT",
+          "Access-Control-Allow-Methods": "PUT, GET",
           "Access-Control-Allow-Headers": "Content-Type",
         },
       }),

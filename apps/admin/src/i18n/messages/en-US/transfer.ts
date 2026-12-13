@@ -49,6 +49,8 @@ export default {
   uploaded: "Uploaded",
   gettingDownloadLink: "Preparing download…",
   controlledDownload: "Download",
+  preview: "Preview",
+  previewFile: "Preview {fileName}",
   downloadFile: "Download {fileName}",
   removeFile: "Remove {fileName}",
   download: "Download",

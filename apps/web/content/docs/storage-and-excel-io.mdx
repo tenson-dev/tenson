@@ -33,6 +33,12 @@ status: new
 
 导入工作簿通过 multipart 直接提交到业务接口。导出文件和错误报告由服务端通过 `createManagedFileFromStream` 登记、上传并发布，来源由服务端确定，不写入 `sys_attachments`。发布失败时只清理确认未发布的对象。删除未成功时保留待处理记录，到期后重试。
 
+### 文件预览
+
+在文件管理、业务表单和记录详情中点击文件名，或在文件选择器中点击「预览」。支持 JPG、JPEG、PNG、WebP、GIF、PDF、UTF-8 文本和 CSV。图片详情会自动加载原图，点击可放大。左右方向键切换同组中可预览的文件，Esc 关闭。PDF 可搜索已有文字，CSV 保留首行和前导零。浏览器读取完整文件，预览不等于缩略图传输。
+
+文件管理和选择器通过 `GET /api/files/{id}/preview-url` 申请地址，要求列表和下载权限。仅可用的独立文件和有可读引用的业务附件可预览。已保存的业务附件使用 `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url`，按原记录、字段引用和下载权限校验，无需文件管理菜单。表单中刚选择的本地文件直接读取本地内容。预览签发记为 `system:file:preview`，点击下载才申请下载地址。跨域部署时，私有桶还须允许来自 `APP_URL` 的 `GET` 请求。
+
 ## 运行业务附件示例
 
 在全新的本地目录里按[快速开始](/docs/getting-started)准备 Node.js、pnpm 和 Docker。从仓库根目录运行以下命令，启动 PostgreSQL、Redis、私有 RustFS 桶、API 和后台。
@@ -135,7 +141,7 @@ const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, act
 
 ### 3. 绑定表单和只读详情
 
-参考 `apps/admin/src/components/attachment-example.tsx` 的 `RecordDialog`。每个字段各调用一次 `useAttachmentField`。编辑时传入已保存文件和按记录、字段申请下载的 `downloadFor`，新建时省略 `saved`。用 `useAdminForm` 将各字段的初始值设为已保存的文件 ID 数组，字段类型为 `AttachmentValue`。用 `form.AppField` 和 `field.Control` 绑定标签、失焦及校验错误。
+参考 `apps/admin/src/components/attachment-example.tsx` 的 `RecordDialog`。每个字段各调用一次 `useAttachmentField`。编辑时传入已保存文件和按记录、字段申请预览和下载的 `accessFor`，新建时省略 `saved`。用 `useAdminForm` 将各字段的初始值设为已保存的文件 ID 数组，字段类型为 `AttachmentValue`。用 `form.AppField` 和 `field.Control` 绑定标签、失焦及校验错误。
 
 以下片段只渲染正文这个字段。`AttachmentField` 收到候选查询后显示共享 `FilePicker`。多选字段沿用相同接法，搜索或翻页不会丢失已选项。确认选择只更新草稿，取消或 Escape 会将焦点归还原按钮。
 
@@ -144,7 +150,7 @@ const rule = ATTACHMENT_EXAMPLE_FIELDS.body;
 const body = useAttachmentField({
   ...rule,
   onValueChange: (value) => form.setFieldValue("body", value),
-  saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
+  saved: record && { files: record.body, ...accessFor(record.recordNo, "body") },
 });
 
 if (record?.restrictedFields?.includes("body")) {
@@ -153,7 +159,7 @@ if (record?.restrictedFields?.includes("body")) {
       label={t("body")}
       files={record.body}
       restricted
-      requestDownload={downloadFor(record.recordNo, "body")}
+      {...accessFor(record.recordNo, "body")}
     />
   );
 }
@@ -187,7 +193,7 @@ return (
 
 提交前等待各字段的 `prepare()`。它会启动排队项并等待上传。任何字段返回 `null` 就停止本次提交，重试或移除失败项。失败项不计入显示数量，但保留重试名额。待移除项不占名额，撤销时若已满，先移除新选项。多文件字段可混排已保存和新选文件，更新只发送 `changed` 的字段和最终顺序。取消时卸载表单。每次编辑前重读记录，读取失败时不打开旧副本。
 
-只读详情用 `AttachmentList`，传入 `label`、`files`、`requestDownload`。只在点击下载时申请短期地址。表单、列表和 Sheet 共用 `FileTypeIcon`，按最后一个扩展名识别，忽略大小写。省略 `variant` 为内嵌式 `inset`，改成 `stacked` 将格式标记移到下方。图标不影响字段校验。
+只读详情用 `AttachmentList`，传入 `label`、`files`、`requestPreview`、`requestDownload`。只在点击下载时申请短期地址。表单、列表和 Sheet 共用 `FileTypeIcon`，按最后一个扩展名识别，忽略大小写。省略 `variant` 为内嵌式 `inset`，改成 `stacked` 将格式标记移到下方。图标不影响字段校验。
 
 ```tsx
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";

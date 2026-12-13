@@ -17,6 +17,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { PreviewName, storedPreview, useFilePreview } from "../../../components/file-preview";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
@@ -112,6 +113,9 @@ function FilesPage() {
     () => page?.items.map((file) => ({ ...file, downloadPending: pending })),
     [page?.items, pending],
   );
+  const preview = useFilePreview(
+    page?.items.map((file) => (file.canDownload ? storedPreview(file) : undefined)) ?? [],
+  );
   const actions = useMemo(
     () =>
       createActionsColumn<FileRow>({
@@ -156,9 +160,13 @@ function FilesPage() {
         <div className="flex items-center gap-3">
           <FileTypeIcon fileName={file.originalName} size={32} />
           <div className="min-w-0">
-            <div className="truncate font-medium" title={file.originalName}>
-              {file.originalName}
-            </div>
+            {preview.canPreview(file.id) ? (
+              <PreviewName name={file.originalName} onClick={() => preview.open(file.id)} />
+            ) : (
+              <div className="truncate font-medium" title={file.originalName}>
+                {file.originalName}
+              </div>
+            )}
             <div className="text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</div>
           </div>
         </div>
@@ -280,6 +288,7 @@ function FilesPage() {
         tableState={tableState}
         total={page?.total}
       />
+      {preview.dialog}
       <FileDetailSheet
         fileId={fileId}
         onClose={() => setFileId(undefined)}

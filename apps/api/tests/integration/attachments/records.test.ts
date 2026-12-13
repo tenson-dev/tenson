@@ -178,7 +178,7 @@ describe("Business record attachments", () => {
     expect((await save([])).status).toBe(409);
   });
 
-  it("attributes creation, download, replacement and deletion to both Users during Impersonation without recording the file or signed URL", async ({
+  it("attributes creation, preview, download, replacement and deletion to both Users during Impersonation without recording the file or signed URL", async ({
     admin,
     participant,
     harness,
@@ -201,6 +201,14 @@ describe("Business record attachments", () => {
     const created = await operator.json(records, "POST", { recordNo, supplements: [fileId] });
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: number };
+    const preview = await operator.request(
+      `${records}/${recordNo}/supplements/${fileId}/preview-url`,
+    );
+    expect(preview.status).toBe(200);
+    expect(
+      (await operator.request(`${records}/${recordNo}/body/${fileId}/preview-url`)).status,
+    ).toBe(404);
+    expect((await operator.request(`/api/files/${fileId}/preview-url`)).status).toBe(403);
     const download = await operator.request(
       `${records}/${recordNo}/supplements/${fileId}/download-url`,
     );
@@ -213,7 +221,7 @@ describe("Business record attachments", () => {
     expect(logs.status).toBe(200);
     const { items } = (await logs.json()) as { items: AuditLogItemDto[] };
     async function detail(action: string) {
-      const entry = items.find((item) => item.action === action);
+      const entry = items.find((item) => item.action === action && item.statusCode < 400);
       expect(entry).toMatchObject({
         userId: target.id,
         impersonatedBy: harness.seeded!.superAdminUserId,
@@ -228,6 +236,10 @@ describe("Business record attachments", () => {
       before: { supplements: [] },
       after: { id, recordNo, supplements: [fileId] },
     });
+    expect(await detail("system:file:preview")).toMatchObject({
+      after: { id: fileId, attachment: { recordNo, field: "supplements" } },
+    });
+    expect(items.filter((item) => item.action === "system:file:download")).toHaveLength(1);
     expect(await detail("system:file:download")).toMatchObject({ after: { id: fileId } });
     expect(await detail("example:attachment:update")).toMatchObject({
       before: { id, recordNo, supplements: [fileId] },

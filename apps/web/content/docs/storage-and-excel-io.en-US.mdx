@@ -31,6 +31,12 @@ The generic file endpoint never issues links for exports (`export_artifact`) or 
 
 Import workbooks go directly to the business endpoint as multipart. The server owns the source of export artifacts and error reports. It registers, uploads and publishes them through `createManagedFileFromStream` without writing to `sys_attachments`. On failure, it removes only objects confirmed to be unpublished. Failed deletions retain their pending rows for cleanup after expiry.
 
+### Preview files
+
+Click a file name in file management, a business form or a record, or choose Preview in the picker. Supported formats are JPG, JPEG, PNG, WebP, GIF, PDF, UTF-8 text and CSV. Image details load the original automatically. Click it to enlarge, use the arrow keys to move between supported files and press Esc to close. Search the text layer of a PDF or inspect CSV rows with leading zeros intact. The browser reads the entire file.
+
+File management and the picker use `GET /api/files/{id}/preview-url` with list and download permissions. Only available standalone files and business attachments with a readable reference qualify. For saved attachments, `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url` checks the record, field reference and download permission without requiring file management access. Newly chosen local files are read locally. Signing a preview records `system:file:preview`. Only the download button requests a download URL. For cross-origin storage, allow `GET` from the `APP_URL` origin.
+
 ## Run the attachment example
 
 Upload a file once in **File management** to use the original on several records. Use a local upload for an attachment that follows the record’s lifecycle. Follow [Getting started](/en-US/docs/getting-started) for Node.js, pnpm and Docker. Run these commands from the root of a fresh checkout to start PostgreSQL, Redis, a private RustFS bucket, the API and the admin app.
@@ -133,7 +139,7 @@ const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, act
 
 ### 3. Bind the form and read-only details
 
-See `RecordDialog` in `apps/admin/src/components/attachment-example.tsx`. Call `useAttachmentField` once per field. When editing, pass the saved files and the record- and field-specific `downloadFor` callback. Omit `saved` on creation. In `useAdminForm`, initialize each field as an `AttachmentValue` with the saved file IDs. Use `form.AppField` and `field.Control` to connect the label, blur handling and validation errors.
+See `RecordDialog` in `apps/admin/src/components/attachment-example.tsx`. Call `useAttachmentField` once per field. When editing, pass the saved files and the record- and field-specific `accessFor` callbacks. Omit `saved` on creation. In `useAdminForm`, initialize each field as an `AttachmentValue` with the saved file IDs. Use `form.AppField` and `field.Control` to connect the label, blur handling and validation errors.
 
 This snippet renders just the main document field. Passing `queryCandidates` to `AttachmentField` enables the shared `FilePicker`. Use the same pattern for multiple files. Selections survive searches and page changes. Confirmation updates only the draft. Cancel or Escape returns focus to the original button.
 
@@ -142,7 +148,7 @@ const rule = ATTACHMENT_EXAMPLE_FIELDS.body;
 const body = useAttachmentField({
   ...rule,
   onValueChange: (value) => form.setFieldValue("body", value),
-  saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
+  saved: record && { files: record.body, ...accessFor(record.recordNo, "body") },
 });
 
 if (record?.restrictedFields?.includes("body")) {
@@ -151,7 +157,7 @@ if (record?.restrictedFields?.includes("body")) {
       label={t("body")}
       files={record.body}
       restricted
-      requestDownload={downloadFor(record.recordNo, "body")}
+      {...accessFor(record.recordNo, "body")}
     />
   );
 }
@@ -185,7 +191,7 @@ return (
 
 Await each field's `prepare()` before submitting. It starts queued uploads and waits for completion. If any field returns `null`, stop and retry or remove failed files. Failed uploads keep a slot for retry but do not count toward the displayed total. Pending removals free slots. At capacity, remove a new selection before undoing a removal. Users can reorder new and saved files together. Submit the final order only for `changed` fields. Unmount the form on cancellation. Fetch the record before each edit and keep the editor closed if the request fails.
 
-Use `AttachmentList` with `label`, `files` and `requestDownload` for read-only details. Request short-lived URLs on click. The form, list and sheet share `FileTypeIcon`. It reads the final extension case-insensitively. The default `variant` is `inset`. Use `stacked` to put the label below the icon. This choice has no effect on validation.
+Use `AttachmentList` with `label`, `files`, `requestPreview` and `requestDownload` for read-only details. Request short-lived URLs on click. The form, list and sheet share `FileTypeIcon`. It reads the final extension case-insensitively. The default `variant` is `inset`. Use `stacked` to put the label below the icon. This choice has no effect on validation.
 
 ```tsx
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";

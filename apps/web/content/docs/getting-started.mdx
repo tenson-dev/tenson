@@ -48,7 +48,7 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
-本地 `rustfs-init` 为私有桶设置跨域规则，允许来自 `APP_URL` 的预签名 `PUT` 请求携带 `Content-Type`。请从该地址访问后台，并确保浏览器和 API 都能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 可更新本地桶规则并保留已有文件。
+本地 `rustfs-init` 为私有桶设置跨域规则，允许来自 `APP_URL` 的预签名 `PUT` 请求携带 `Content-Type`，并允许 `GET` 读取预览内容。请从该地址访问后台，并确保浏览器和 API 都能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 可更新本地桶规则并保留已有文件。
 
 `pnpm db:seed` 具有完全幂等性，会按顺序完成三项初始化：
 

@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { PERMISSIONS } from "@workspace/shared";
+import { FILE_SELECTION_PERMISSIONS, PERMISSIONS } from "@workspace/shared";
 
 import { getRequestPreferences } from "../../lib/i18n";
 import {
@@ -17,6 +17,7 @@ import {
   fileDownloadUrlResponseSchema,
   fileIdParamSchema,
   fileItemSchema,
+  filePreviewUrlResponseSchema,
   listFilesQuerySchema,
   listFilesResponseSchema,
   presignUploadBodySchema,
@@ -101,6 +102,20 @@ const getDownloadUrlRoute = createRoute({
   },
 });
 
+const getPreviewUrlRoute = createRoute({
+  method: "get",
+  path: "/api/files/{id}/preview-url",
+  tags: ["Files"],
+  summary: "Issue a preview URL for a readable file in file management",
+  request: {
+    params: fileIdParamSchema,
+  },
+  responses: {
+    200: jsonResponse("Controlled short-lived preview URL", filePreviewUrlResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
 export const storageRouteContracts = [
   listFilesRoute,
   getFileDetailRoute,
@@ -108,6 +123,7 @@ export const storageRouteContracts = [
   presignUploadRoute,
   confirmUploadRoute,
   getDownloadUrlRoute,
+  getPreviewUrlRoute,
 ];
 
 export function createStorageRoute(runtime: ApiRuntime) {
@@ -208,6 +224,24 @@ export function createStorageRoute(runtime: ApiRuntime) {
       const actor = requireAuthzContext(c);
       const { id } = c.req.valid("param");
       const result = await service.createControlledDownloadUrl(id, actor);
+      return c.json(result, 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...getPreviewUrlRoute,
+      middleware: runtime.protect({
+        permission: FILE_SELECTION_PERMISSIONS,
+        audit: "system:file:preview",
+        rateTier: "general",
+      }),
+    },
+    async (c) => {
+      const actor = requireAuthzContext(c);
+      const { id } = c.req.valid("param");
+      const result = await service.createControlledPreviewUrl(id, actor);
+      c.header("Cache-Control", "no-store");
       return c.json(result, 200);
     },
   );

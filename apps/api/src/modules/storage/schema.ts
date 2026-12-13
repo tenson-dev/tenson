@@ -76,6 +76,7 @@ const managedFileSchema = z.object({
   bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES),
   expiresAt: z.string().nullable(),
   originalName: z.string(),
+  mimeType: z.string(),
   sizeBytes: z.number().int().nonnegative(),
   uploaderName: z.string(),
   createdAt: z.string(),
@@ -96,7 +97,6 @@ export const fileListItemSchema = managedFileSchema
 
 export const fileDetailSchema = managedFileSchema
   .extend({
-    mimeType: z.string(),
     deptName: z.string(),
     referenceCount: z.number().int().nonnegative(),
     references: z.array(
@@ -120,6 +120,10 @@ export const listFilesResponseSchema = z
 export type ListFilesQuery = z.infer<typeof listFilesQuerySchema>;
 export type ListFilesResponse = z.infer<typeof listFilesResponseSchema>;
 export type FileDetail = z.infer<typeof fileDetailSchema>;
+
+export const filePreviewUrlResponseSchema = z
+  .object({ previewUrl: z.url() })
+  .openapi("FilePreviewUrlResponse");
 
 export const fileDownloadUrlResponseSchema = z
   .object({

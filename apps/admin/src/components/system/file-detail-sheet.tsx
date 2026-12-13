@@ -28,6 +28,7 @@ import { useAttachmentQueryOptions } from "../../lib/attachment-query";
 import { useAdminDateTime } from "../../lib/date";
 import { useAdminFormat } from "../../lib/format";
 import { Can } from "../can";
+import { FileDetailPreview } from "../file-preview";
 import { QueryErrorAlert } from "../query-error-alert";
 
 type FileDetail = ApiComponents["schemas"]["FileDetail"];
@@ -128,6 +129,7 @@ function FileDetailBody({
               </p>
             </div>
           </div>
+          <FileDetailPreview file={file} />
           <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
             <dt className="text-muted-foreground">{t("source")}</dt>
             <dd>{t(`sources.${file.bizType}`)}</dd>

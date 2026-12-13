@@ -79,6 +79,20 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "application/zip": [".zip"],
 } as const;
 
+const previewKinds = new Map<string, "image" | "pdf" | "text" | "csv">([
+  ["image/png", "image"],
+  ["image/jpeg", "image"],
+  ["image/webp", "image"],
+  ["image/gif", "image"],
+  ["application/pdf", "pdf"],
+  ["text/plain", "text"],
+  ["text/csv", "csv"],
+]);
+
+export function filePreviewKind(mimeType: string) {
+  return previewKinds.get(mimeType);
+}
+
 export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = Object.keys(
   ALLOWED_UPLOAD_MIME_EXTENSIONS,
 );

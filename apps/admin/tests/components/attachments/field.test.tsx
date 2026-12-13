@@ -397,6 +397,7 @@ it("reserves the failed replacement's slot for retry without counting it as a re
     saved: {
       files: [{ id: 31, originalName: "original.txt", sizeBytes: 2, mimeType: "text/plain" }],
       requestDownload: vi.fn(),
+      requestPreview: vi.fn(),
     },
   });
   select(textFile("revision.txt"));
@@ -573,6 +574,7 @@ it("keeps saved files downloadable until save and undoes a removal in its origin
           { id: 42, originalName: "second.txt", sizeBytes: 6, mimeType: "text/plain" },
         ],
         requestDownload,
+        requestPreview: vi.fn(),
       },
     },
     [PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
@@ -602,6 +604,7 @@ it("reorders saved and new files together, including a move while a confirmation
         { id: 42, originalName: "second.txt", sizeBytes: 6, mimeType: "text/plain" },
       ],
       requestDownload: vi.fn(),
+      requestPreview: vi.fn(),
     },
   });
   await click("下移 first.txt");
@@ -625,6 +628,7 @@ it("replaces the single saved file only on valid selection and reserves its slot
     saved: {
       files: [{ id: 31, originalName: "original.txt", sizeBytes: 2, mimeType: "text/plain" }],
       requestDownload: vi.fn(),
+      requestPreview: vi.fn(),
     },
   });
   select(textFile("invalid.exe"));
@@ -645,6 +649,7 @@ it("counts retained files against the multi-file limit and frees a slot on remov
     saved: {
       files: [{ id: 41, originalName: "saved.txt", sizeBytes: 2, mimeType: "text/plain" }],
       requestDownload: vi.fn(),
+      requestPreview: vi.fn(),
     },
   });
   select(textFile("one.txt"), textFile("two.txt"));

@@ -3,6 +3,25 @@
 import { type UiLanguage, uiLanguage, useUiLocale } from "./locale";
 
 const english = {
+  filePreview: {
+    loading: "Loading preview…",
+    error: "Could not preview this file",
+    retry: "Retry",
+    download: "Download file",
+    previous: "Previous file",
+    next: "Next file",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    rotate: "Rotate clockwise",
+    reset: "Reset view",
+    original: "Actual size",
+    previousPage: "Previous page",
+    nextPage: "Next page",
+    search: "Search PDF",
+    nextMatch: "Next match",
+    previousMatch: "Previous match",
+    noMatches: "No matches",
+  },
   calendar: {
     previous: "Previous month",
     next: "Next month",
@@ -103,6 +122,25 @@ type UiLabels = typeof english;
 const labelsByLanguage: Record<UiLanguage, UiLabels> = {
   en: english,
   ja: {
+    filePreview: {
+      loading: "プレビューを読み込み中…",
+      error: "ファイルをプレビューできません",
+      retry: "再試行",
+      download: "ファイルをダウンロード",
+      previous: "前のファイル",
+      next: "次のファイル",
+      zoomIn: "拡大",
+      zoomOut: "縮小",
+      rotate: "右に回転",
+      reset: "表示をリセット",
+      original: "実際のサイズ",
+      previousPage: "前のページ",
+      nextPage: "次のページ",
+      search: "PDF 内を検索",
+      nextMatch: "次の一致",
+      previousMatch: "前の一致",
+      noMatches: "一致なし",
+    },
     calendar: { previous: "前の月", next: "次の月", month: "月", year: "年" },
     datePicker: {
       date: "日付",
@@ -164,6 +202,25 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     combobox: { remove: "削除", show: "選択肢を表示", clear: "選択をクリア" },
   },
   zh: {
+    filePreview: {
+      loading: "正在加载预览…",
+      error: "文件预览失败",
+      retry: "重试",
+      download: "下载文件",
+      previous: "上一个文件",
+      next: "下一个文件",
+      zoomIn: "放大",
+      zoomOut: "缩小",
+      rotate: "顺时针旋转",
+      reset: "重置视图",
+      original: "原始大小",
+      previousPage: "上一页",
+      nextPage: "下一页",
+      search: "搜索 PDF",
+      nextMatch: "下一个匹配项",
+      previousMatch: "上一个匹配项",
+      noMatches: "无匹配结果",
+    },
     calendar: { previous: "上个月", next: "下个月", month: "月份", year: "年份" },
     datePicker: {
       date: "日期",

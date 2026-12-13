@@ -4,19 +4,19 @@ import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 
-import type { ControlledDownloadResult } from "../lib/file-transfer";
 import { useAdminFormat } from "../lib/format";
 import { AttachmentDownload } from "./attachment-field";
+import { type FileAccess, PreviewName, storedPreview, useFilePreview } from "./file-preview";
 
-interface AttachmentListProps {
+interface AttachmentListProps extends FileAccess {
   label: string;
   restricted?: boolean;
   files: readonly ApiComponents["schemas"]["AttachmentItem"][];
-  requestDownload: (fileId: number) => Promise<ControlledDownloadResult>;
 }
 
-export function AttachmentList({ label, files, requestDownload, restricted }: AttachmentListProps) {
+export function AttachmentList({ label, files, restricted, ...access }: AttachmentListProps) {
   const titleId = useId();
+  const preview = useFilePreview(files.map((file) => storedPreview(file, access)));
   const t = useTranslations("transfer");
   const { formatBytes } = useAdminFormat();
 
@@ -35,17 +35,22 @@ export function AttachmentList({ label, files, requestDownload, restricted }: At
             <li key={file.id} className="flex items-center gap-3 py-2 text-sm">
               <FileTypeIcon fileName={file.originalName} size={32} />
               <div className="min-w-0 flex-1">
-                <p className="font-medium wrap-anywhere">{file.originalName}</p>
+                {preview.canPreview(file.id) ? (
+                  <PreviewName name={file.originalName} onClick={() => preview.open(file.id)} />
+                ) : (
+                  <p className="font-medium wrap-anywhere">{file.originalName}</p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {extractFileExtension(file.originalName)?.slice(1).toUpperCase()} ·{" "}
                   {formatBytes(file.sizeBytes)}
                 </p>
               </div>
-              <AttachmentDownload file={file} requestDownload={requestDownload} />
+              <AttachmentDownload file={file} requestDownload={access.requestDownload} />
             </li>
           ))}
         </ul>
       )}
+      {preview.dialog}
     </section>
   );
 }

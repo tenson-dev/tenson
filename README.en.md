@@ -109,7 +109,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned `PUT` requests from the `APP_URL` origin. Both the browser and the API must be able to reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
+`pnpm infra:up` creates a private local RustFS bucket and configures CORS for presigned uploads (`PUT`) and previews (`GET`) from the `APP_URL` origin. Both the browser and the API must be able to reach `S3_ENDPOINT`. After changing the admin URL, rerun `pnpm infra:up` to replace the local bucket's CORS rules while keeping its objects.
 
 After signing in, open **Record attachments example** (`/examples/attachments`) from `/components`. Search for the record number in `/system/files`. See the [attachment guide](./apps/web/content/docs/storage-and-excel-io.en-US.mdx#run-the-attachment-example) for field rules, permissions, transactional saves and cleanup checks.
 
@@ -212,7 +212,7 @@ Create a production `.env` at the repository root and point `APP_DOMAIN` at the 
 | `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` | Separate random 64-character hexadecimal values for field encryption and blind indexes.                                                                                        |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Production credentials for object storage.                                                                                                                                     |
 
-Direct uploads and signed downloads use URLs generated from `S3_ENDPOINT`. These features require an HTTPS endpoint reachable by both the API and the browser. The bundled RustFS endpoint, `http://rustfs:9000`, is reachable only on the Compose network. For cross-origin uploads, configure object storage to allow `PUT` requests from the `APP_URL` origin.
+Direct uploads, previews and signed downloads use URLs generated from `S3_ENDPOINT`. These features require an HTTPS endpoint reachable by both the API and the browser. The bundled RustFS endpoint, `http://rustfs:9000`, is reachable only on the Compose network. For cross-origin uploads and previews, configure object storage to allow `PUT` and `GET` requests from the `APP_URL` origin.
 
 ### 2. Build images and migrate the database
 

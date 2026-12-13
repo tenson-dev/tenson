@@ -6834,6 +6834,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/{id}/preview-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issue a preview URL for a readable file in file management */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Controlled short-lived preview URL */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FilePreviewUrlResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attachment-examples/{field}/candidates": {
         parameters: {
             query?: never;
@@ -7212,6 +7295,91 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["FileDownloadUrlResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview an attachment of a readable example record */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    recordNo: string;
+                    field: "body" | "supplements";
+                    fileId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Controlled short-lived preview URL */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FilePreviewUrlResponse"];
                     };
                 };
                 /** @description Validation or domain rule error */
@@ -8588,6 +8756,7 @@ export interface components {
             bizType: "general_attachment" | "standalone";
             expiresAt: string | null;
             originalName: string;
+            mimeType: string;
             sizeBytes: number;
             uploaderName: string;
             createdAt: string;
@@ -8606,6 +8775,7 @@ export interface components {
             bizType: "general_attachment" | "standalone";
             expiresAt: string | null;
             originalName: string;
+            mimeType: string;
             sizeBytes: number;
             uploaderName: string;
             createdAt: string;
@@ -8613,7 +8783,6 @@ export interface components {
             associationStatus: "linked" | "unlinked" | "pending_cleanup";
             canDownload: boolean;
             canDelete: boolean;
-            mimeType: string;
             deptName: string;
             referenceCount: number;
             references: {
@@ -8664,6 +8833,10 @@ export interface components {
             createdBy: string;
             expiresAt: string | null;
             createdAt: string;
+        };
+        FilePreviewUrlResponse: {
+            /** Format: uri */
+            previewUrl: string;
         };
         FileCandidates: {
             items: components["schemas"]["FileCandidate"][];

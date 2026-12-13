@@ -10,7 +10,7 @@ import {
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { fileCandidatesSchema } from "../attachments/schema";
-import { fileDownloadUrlResponseSchema } from "../storage/schema";
+import { fileDownloadUrlResponseSchema, filePreviewUrlResponseSchema } from "../storage/schema";
 import { attachmentExample } from "./definition";
 import {
   attachmentDownloadParamSchema,
@@ -96,6 +96,18 @@ const downloadRoute = createRoute({
   },
 });
 
+const previewRoute = createRoute({
+  method: "get",
+  path: "/api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url",
+  tags: ["Attachment examples"],
+  summary: "Preview an attachment of a readable example record",
+  request: { params: attachmentDownloadParamSchema },
+  responses: {
+    200: jsonResponse("Controlled short-lived preview URL", filePreviewUrlResponseSchema),
+    ...errorResponses(400, 401, 403, 404, 409),
+  },
+});
+
 export const attachmentExampleRouteContracts = [
   listCandidatesRoute,
   createExampleRoute,
@@ -103,6 +115,7 @@ export const attachmentExampleRouteContracts = [
   updateExampleRoute,
   deleteExampleRoute,
   downloadRoute,
+  previewRoute,
 ];
 
 export function createAttachmentExampleRoute(runtime: ApiRuntime) {
@@ -188,6 +201,26 @@ export function createAttachmentExampleRoute(runtime: ApiRuntime) {
           attachment: { entityType: attachmentExample.entityType, recordNo, field },
         },
       );
+      return c.json(result, 200);
+    },
+  );
+  router.openapi(
+    {
+      ...previewRoute,
+      middleware: runtime.protect({
+        permission: [attachmentExample.readPermission, PERMISSIONS.SYSTEM_FILE_DOWNLOAD],
+        audit: "system:file:preview",
+        rateTier: "general",
+      }),
+    },
+    async (c) => {
+      const { recordNo, field, fileId } = c.req.valid("param");
+      const result = await runtime.fileStorage.createControlledPreviewUrl(
+        fileId,
+        requireAuthzContext(c),
+        { entityType: attachmentExample.entityType, recordNo, field },
+      );
+      c.header("Cache-Control", "no-store");
       return c.json(result, 200);
     },
   );

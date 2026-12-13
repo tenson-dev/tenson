@@ -34,6 +34,7 @@ import { AttachmentField, type AttachmentValue, useAttachmentField } from "./att
 import { AttachmentList } from "./attachment-list";
 import { Can } from "./can";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
+import type { FileAccess } from "./file-preview";
 import { QueryErrorAlert } from "./query-error-alert";
 import { AdminPage } from "./server-data-table";
 
@@ -46,11 +47,18 @@ type ExampleRecord = ApiComponents["schemas"]["AttachmentExampleDetail"];
 type FieldName = keyof typeof ATTACHMENT_EXAMPLE_FIELDS;
 const fieldNames = Object.keys(ATTACHMENT_EXAMPLE_FIELDS) as FieldName[];
 
-function downloadFor(recordNo: string, field: FieldName) {
-  return (fileId: number) =>
-    apiFetchClient.GET("/api/attachment-examples/{recordNo}/{field}/{fileId}/download-url", {
-      params: { path: { recordNo, field, fileId } },
-    });
+function accessFor(recordNo: string, field: FieldName): FileAccess {
+  return {
+    requestDownload: (fileId) =>
+      apiFetchClient.GET("/api/attachment-examples/{recordNo}/{field}/{fileId}/download-url", {
+        params: { path: { recordNo, field, fileId } },
+      }),
+    requestPreview: (fileId, signal) =>
+      apiFetchClient.GET("/api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url", {
+        params: { path: { recordNo, field, fileId } },
+        signal,
+      }),
+  };
 }
 
 const recordSchema = z.object({ recordNo: attachmentExampleRecordNoSchema });
@@ -100,7 +108,7 @@ function useExampleField(
   return useAttachmentField({
     ...ATTACHMENT_EXAMPLE_FIELDS[name],
     onValueChange,
-    saved: record && { files: record[name], requestDownload: downloadFor(record.recordNo, name) },
+    saved: record && { files: record[name], ...accessFor(record.recordNo, name) },
   });
 }
 
@@ -191,7 +199,7 @@ function RecordDialog({
                 label={t(name)}
                 files={record[name]}
                 restricted
-                requestDownload={downloadFor(record.recordNo, name)}
+                {...accessFor(record.recordNo, name)}
               />
             );
           }
@@ -369,7 +377,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
             label={t(name)}
             files={query.data[name]}
             restricted={query.data.restrictedFields?.includes(name)}
-            requestDownload={downloadFor(recordNo, name)}
+            {...accessFor(recordNo, name)}
           />
         ))}
       </CardContent>

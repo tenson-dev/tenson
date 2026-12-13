@@ -31,6 +31,12 @@ AWS SDK v3 で非公開バケットに接続します。ローカルでは Compo
 
 インポートするブックは multipart で業務 API へ直接送信します。エクスポートファイルとエラーレポートの作成元はサーバーが決定し、`createManagedFileFromStream` で登録、転送、公開します。`sys_attachments` には保存しません。公開に失敗した場合、未公開と確認できたオブジェクトだけを削除します。削除できなかった場合は未処理の行を残し、期限後に再試行します。
 
+### ファイルのプレビュー
+
+ファイル管理、業務フォーム、伝票詳細ではファイル名を、選択画面では「プレビュー」をクリックします。JPG、JPEG、PNG、WebP、GIF、PDF、UTF-8 テキスト、CSV に対応します。画像の詳細では原本を自動で読み込み、クリックで拡大できます。左右キーで対象ファイルを切り替え、Esc で閉じます。PDF 内の文字を検索でき、CSV の先頭行や先頭のゼロも保持します。ブラウザーはファイル全体を読み込みます。
+
+ファイル管理と選択画面の `GET /api/files/{id}/preview-url` には一覧とダウンロードの権限が必要です。利用可能な単独ファイルと、読み取り可能な参照がある業務添付ファイルが対象です。保存済みの添付ファイルは `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url` で伝票、フィールドの参照、ダウンロード権限を確認します。ファイル管理メニューの権限は不要です。選択直後のローカルファイルは端末上で読み込みます。プレビュー URL の発行は `system:file:preview` として記録し、ダウンロード URL はダウンロード時のみ発行します。別オリジンのストレージでは `APP_URL` からの `GET` を許可してください。
+
 ## 添付ファイルのサンプルを試す
 
 「ファイル管理」に一度アップロードすると、複数の伝票で元のファイルを再利用できます。特定の伝票にだけ必要なファイルは、フォームから直接アップロードします。[クイックスタート](/ja-JP/docs/getting-started)に沿って Node.js、pnpm、Docker を準備します。新しく取得したリポジトリのルートで次のコマンドを実行し、PostgreSQL、Redis、非公開の RustFS バケット、API、管理画面を起動します。
@@ -133,7 +139,7 @@ const result = await runtime.fileStorage.createControlledDownloadUrl(fileId, act
 
 ### 3. フォームと読み取り専用の詳細を接続する
 
-`apps/admin/src/components/attachment-example.tsx` の `RecordDialog` を参照します。各フィールドで `useAttachmentField` を 1 回ずつ呼びます。編集時は保存済みファイルと、伝票番号・フィールドを指定した `downloadFor` を渡します。新規作成時は `saved` を省略します。`useAdminForm` で各フィールドを `AttachmentValue` 型とし、保存済みファイル ID の配列を初期値に設定します。`form.AppField` と `field.Control` を使い、ラベル、フォーカスが外れたときの処理、検証エラーを関連付けます。
+`apps/admin/src/components/attachment-example.tsx` の `RecordDialog` を参照します。各フィールドで `useAttachmentField` を 1 回ずつ呼びます。編集時は保存済みファイルと、伝票番号・フィールドを指定した `accessFor` を渡します。新規作成時は `saved` を省略します。`useAdminForm` で各フィールドを `AttachmentValue` 型とし、保存済みファイル ID の配列を初期値に設定します。`form.AppField` と `field.Control` を使い、ラベル、フォーカスが外れたときの処理、検証エラーを関連付けます。
 
 次の例は本文フィールドだけを描画します。`AttachmentField` に候補検索を渡すと共通の `FilePicker` が表示されます。複数選択も同じ手順です。検索やページ移動後も選択を保持します。選択の確定は下書きだけを更新します。キャンセルまたは Escape で元のボタンにフォーカスが戻ります。
 
@@ -142,7 +148,7 @@ const rule = ATTACHMENT_EXAMPLE_FIELDS.body;
 const body = useAttachmentField({
   ...rule,
   onValueChange: (value) => form.setFieldValue("body", value),
-  saved: record && { files: record.body, requestDownload: downloadFor(record.recordNo, "body") },
+  saved: record && { files: record.body, ...accessFor(record.recordNo, "body") },
 });
 
 if (record?.restrictedFields?.includes("body")) {
@@ -151,7 +157,7 @@ if (record?.restrictedFields?.includes("body")) {
       label={t("body")}
       files={record.body}
       restricted
-      requestDownload={downloadFor(record.recordNo, "body")}
+      {...accessFor(record.recordNo, "body")}
     />
   );
 }
@@ -185,7 +191,7 @@ return (
 
 送信前に各フィールドの `prepare()` を待ちます。待機中のアップロードを開始し、完了まで待つ処理です。1 つでも `null` が返ったら送信を中止し、失敗した項目を再試行または削除します。失敗した項目は表示件数から除き、再試行用の枠を確保します。削除予定の項目は枠を使いません。上限に達していたら新しい選択を外してから元に戻します。保存済みのファイルと新しく選んだファイルをまとめて並べ替え、`changed` が真のフィールドだけを最終的な順番で送信します。キャンセル時はフォームをアンマウントします。編集のたびにレコードを取得し、取得できなければ編集画面を開きません。
 
-読み取り専用の詳細は `AttachmentList` に `label`、`files`、`requestDownload` を渡します。短期 URL はクリック時に取得します。フォーム、一覧、詳細パネルで共用する `FileTypeIcon` は最後の拡張子を大文字小文字の区別なく認識します。`variant` の既定値は内側に表示する `inset` です。`stacked` にすると形式のラベルが下に移ります。表示形式は入力検証に影響しません。
+読み取り専用の詳細は `AttachmentList` に `label`、`files`、`requestPreview`、`requestDownload` を渡します。短期 URL はクリック時に取得します。フォーム、一覧、詳細パネルで共用する `FileTypeIcon` は最後の拡張子を大文字小文字の区別なく認識します。`variant` の既定値は内側に表示する `inset` です。`stacked` にすると形式のラベルが下に移ります。表示形式は入力検証に影響しません。
 
 ```tsx
 import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";

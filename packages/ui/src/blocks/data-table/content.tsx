@@ -408,8 +408,8 @@ const resolveHeaderStyle = <TData extends RowData>(
     return {
       ...pinningStyle,
       display: "flex",
-      flex: "1 0 auto",
-      flexGrow: isResizingEnabled ? header.colSpan : undefined,
+      // A separate undefined flexGrow resets the shorthand to zero in the browser.
+      flex: `${isResizingEnabled ? header.colSpan : 1} 0 auto`,
       minWidth: width,
       width,
     };

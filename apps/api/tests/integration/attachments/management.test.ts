@@ -3,11 +3,47 @@ import { FILE_BIZ_TYPES, FILE_STATUSES, PERMISSIONS, type PermissionCode } from 
 import { eq, sql } from "drizzle-orm";
 import { describe, expect } from "vitest";
 
+import { filePreviewUrlResponseSchema } from "../../../src/modules/storage/schema";
 import { attachmentTest as it, records } from "../../support/attachments";
 import { uploadAttachment as upload } from "../../support/file-upload";
 import type { TestSession } from "../../support/harness";
 
 describe("File management queries and references", () => {
+  it("previews only available files in scope with download Permission", async ({
+    admin,
+    participant,
+  }) => {
+    const id = await upload(admin, "001,hello", "report.csv", {
+      mimeType: "text/csv",
+      bizType: "standalone",
+    });
+    const path = `/api/files/${id}/preview-url`;
+    const { session: reader } = await participant(
+      "preview_reader",
+      [PERMISSIONS.SYSTEM_FILE_LIST],
+      "ALL",
+    );
+    expect((await reader.request(path)).status).toBe(403);
+    const { session: other } = await participant("preview_other", [
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    ]);
+    expect((await other.request(path)).status).toBe(403);
+    const response = await admin.request(path);
+    expect(response.status).toBe(200);
+    const { previewUrl } = filePreviewUrlResponseSchema.parse(await response.json());
+    expect(await (await fetch(previewUrl)).text()).toBe("001,hello");
+    expect((await admin.json(`/api/files/${id}`, "DELETE")).status).toBe(202);
+    expect((await admin.request(path)).status).toBe(404);
+    const zip = await upload(admin, "zip", "archive.zip", {
+      mimeType: "application/zip",
+      bizType: "standalone",
+    });
+    expect((await admin.request(`/api/files/${zip}/preview-url`)).status).toBe(404);
+    const temp = await upload(admin, "temporary");
+    expect((await admin.request(`/api/files/${temp}/preview-url`)).status).toBe(404);
+  });
+
   it("keeps the file Department after a transfer and returns the localized field with the original record number", async ({
     admin,
     participant,
@@ -81,6 +117,7 @@ describe("File management queries and references", () => {
         {
           id: fileId,
           originalName: "临时.txt",
+          mimeType: "text/plain",
           bizType: "general_attachment",
           expiresAt: expect.any(String),
           sizeBytes: 13,

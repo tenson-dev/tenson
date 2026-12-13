@@ -101,6 +101,7 @@ async function renderList(permissions: AuthzMe["permissions"]) {
         { id: 2, originalName: "発注書.PDF", mimeType: "application/pdf", sizeBytes: 573 },
       ]}
       requestDownload={requestDownload}
+      requestPreview={vi.fn()}
     />,
     "ja-JP",
   );
@@ -199,7 +200,7 @@ it("requests the selected file only when the reader clicks download", async () =
   expect(requestDownload).not.toHaveBeenCalled();
   const button = agent
     .snapshot()
-    .find((item) => !item.offPage && item.label?.includes("発注書.PDF"));
+    .find((item) => !item.offPage && item.label === "発注書.PDF をダウンロード");
   expect(button).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: button!.ref, action: "press" }] });
@@ -222,6 +223,16 @@ it("opens the record by number without file management permission and downloads 
         ],
       }),
     ),
+    api.get("/api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url", ({ response }) =>
+      response(200).json({ previewUrl: "https://storage.example/preview" }),
+    ),
+    api.untyped.get(
+      "https://storage.example/preview",
+      () =>
+        new Response("Order summary", {
+          headers: { "Access-Control-Allow-Origin": location.origin },
+        }),
+    ),
     api.get(downloadPath, ({ response }) =>
       response(200).json(
         downloadUrlResponse(32, "offer.txt", "https://storage.example/offer", 203, "text/plain"),
@@ -238,9 +249,14 @@ it("opens the record by number without file management permission and downloads 
   expect(host.textContent).toMatch(/Main document.*main.pdf.*Supporting documents.*offer.txt/);
   expect(host.textContent).not.toContain("New record");
   expect(calls.map((r) => new URL(r.url).pathname)).toEqual(["/api/attachment-examples/HT-17"]);
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('button[aria-label*="offer.txt"]')!.click(),
+  await user.click(screen.getByRole("button", { name: "Preview offer.txt" }));
+  await screen.findByText("Order summary");
+  expect(calls.map((r) => new URL(r.url).pathname)).toContain(
+    "/api/attachment-examples/HT-17/supplements/32/preview-url",
   );
+  expect(links).toHaveLength(0);
+  await user.keyboard("{Escape}");
+  await act(async () => screen.getByRole("button", { name: "Download offer.txt" }).click());
   await waitFor(() =>
     expect(new URL(calls.at(-1)!.url).pathname).toBe(
       "/api/attachment-examples/HT-17/supplements/32/download-url",

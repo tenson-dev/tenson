@@ -9,6 +9,7 @@ import {
   validateUploadFileMeta,
 } from "@workspace/shared";
 import {
+  createActionsColumn,
   DataTableFacetedFilter,
   type DataTableColumnDefList,
   type DataTableRow,
@@ -38,6 +39,7 @@ import { useAdminDateTime } from "../lib/date";
 import { useAdminFormat } from "../lib/format";
 import { defineTableSearch, enumFilter, stringFilter } from "../lib/table-search";
 import { Can } from "./can";
+import { storedPreview, useFilePreview } from "./file-preview";
 import { ServerDataTable } from "./server-data-table";
 
 const pickerSearch = defineTableSearch({
@@ -169,6 +171,7 @@ function CandidateTable<TKey extends QueryKey>({
   const result = useQuery({ ...queryOptions(query), ...useAttachmentQueryOptions() });
   const loading = result.isPending || result.fetchStatus !== "idle";
   const page = !loading && result.isSuccess ? result.data : undefined;
+  const preview = useFilePreview(page?.items.map((file) => storedPreview(file)) ?? []);
   const rows: CandidateRow[] | undefined = page?.items.map((file) => {
     const metadata = validateUploadFileMeta({
       fileName: file.originalName,
@@ -210,6 +213,18 @@ function CandidateTable<TKey extends QueryKey>({
       size: 178,
       cell: ({ row }) => formatDateTime(row.original.createdAt, files("detailsDatePattern")),
     },
+    createActionsColumn<CandidateRow>({
+      size: 72,
+      maxInline: 1,
+      actions: [
+        {
+          id: "preview",
+          label: t("preview"),
+          hidden: ({ original }) => !preview.canPreview(original.id),
+          onSelect: ({ original }) => preview.open(original.id),
+        },
+      ],
+    }),
   ];
   const table = (
     <ServerDataTable
@@ -257,6 +272,7 @@ function CandidateTable<TKey extends QueryKey>({
           </RadioGroup>
         )}
       </ScrollArea>
+      {preview.dialog}
       <DialogFooter className="shrink-0 sm:items-center">
         <output
           className="min-w-0 flex-1 truncate text-muted-foreground"

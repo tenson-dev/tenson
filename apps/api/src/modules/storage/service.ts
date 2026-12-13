@@ -15,6 +15,7 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   type FileBizType,
+  filePreviewKind,
   hasPermissions,
   MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
@@ -180,11 +181,13 @@ export interface ControlledDownloadOptions {
   readonly skipAudit?: boolean;
 }
 
+type FileReadOptions = ControlledDownloadOptions & { readonly preview?: boolean };
+
 async function readDownloadFile(
   db: DbSelectable,
   fileId: number,
   actor: AuthzSnapshot,
-  downloadOptions: ControlledDownloadOptions,
+  downloadOptions: FileReadOptions,
 ) {
   const { sysFiles } = schema;
   const target = downloadOptions.attachment;
@@ -251,6 +254,16 @@ async function readDownloadFile(
   if (row.status !== FILE_STATUSES.READY || hasFileExpired(row)) {
     throw DomainError.notFound("errors.fileExpired");
   }
+  // File management exposes only standalone originals and readable, linked business attachments.
+  // A temporary upload can still be downloaded by its owner but has no managed preview.
+  if (
+    downloadOptions.preview &&
+    (!filePreviewKind(row.mimeType) ||
+      (row.bizType !== FILE_BIZ_TYPES.STANDALONE &&
+        !(row.bizType === FILE_BIZ_TYPES.GENERAL_ATTACHMENT && result.readable)))
+  ) {
+    throw DomainError.notFound("errors.fileRecordNotFound");
+  }
   return row;
 }
 
@@ -276,6 +289,59 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
     options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
+
+  async function signFile(
+    fileId: number,
+    actor: AuthzSnapshot,
+    downloadOptions: FileReadOptions,
+  ): Promise<FileDownloadUrlResponseDto> {
+    const target = downloadOptions.attachment;
+    const sign = (row: schema.FileRow) =>
+      storage.createPresignedDownloadUrl({
+        key: row.objectKey,
+        fileName: row.originalName,
+        contentType: row.mimeType,
+        expiresInSeconds: presignedUrlTtlSeconds,
+      });
+    const candidate = await readDownloadFile(db, fileId, actor, downloadOptions);
+    const { row, downloadUrl } =
+      candidate.bizType === FILE_BIZ_TYPES.STANDALONE
+        ? await db.transaction(async (tx) => {
+            // Deletion takes FOR UPDATE. Recheck scope and references in a fresh
+            // snapshot after waiting, then hold the shared lock through signing.
+            await tx
+              .select({ id: schema.sysFiles.id })
+              .from(schema.sysFiles)
+              .where(eq(schema.sysFiles.id, fileId))
+              .for("key share");
+            const row = await readDownloadFile(tx, fileId, actor, downloadOptions);
+            return { row, downloadUrl: await sign(row) };
+          })
+        : { row: candidate, downloadUrl: await sign(candidate) };
+
+    if (!downloadOptions.skipAudit) {
+      recordAuditDiff({
+        before: null,
+        after: {
+          id: row.id,
+          originalName: row.originalName,
+          bizType: row.bizType,
+          sizeBytes: row.sizeBytes,
+          ...(target && { attachment: target }),
+        },
+      });
+    }
+
+    return {
+      fileId: row.id,
+      fileName: row.originalName,
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      downloadUrl,
+      expiresInSeconds: presignedUrlTtlSeconds,
+      expiresAt: new Date(Date.now() + presignedUrlTtlSeconds * 1000).toISOString(),
+    };
+  }
 
   return {
     get isConfigured(): boolean {
@@ -454,57 +520,20 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       return { id: fileId, associationStatus: "pending_cleanup" as const };
     },
 
-    async createControlledDownloadUrl(
+    createControlledDownloadUrl(
       fileId: number,
       actor: AuthzSnapshot,
-      downloadOptions: ControlledDownloadOptions = {},
-    ): Promise<FileDownloadUrlResponseDto> {
-      const target = downloadOptions.attachment;
-      const sign = (row: schema.FileRow) =>
-        storage.createPresignedDownloadUrl({
-          key: row.objectKey,
-          fileName: row.originalName,
-          contentType: row.mimeType,
-          expiresInSeconds: presignedUrlTtlSeconds,
-        });
-      const candidate = await readDownloadFile(db, fileId, actor, downloadOptions);
-      const { row, downloadUrl } =
-        candidate.bizType === FILE_BIZ_TYPES.STANDALONE
-          ? await db.transaction(async (tx) => {
-              // Deletion takes FOR UPDATE. Recheck scope and references in a fresh
-              // snapshot after waiting, then hold the shared lock through signing.
-              await tx
-                .select({ id: schema.sysFiles.id })
-                .from(schema.sysFiles)
-                .where(eq(schema.sysFiles.id, fileId))
-                .for("key share");
-              const row = await readDownloadFile(tx, fileId, actor, downloadOptions);
-              return { row, downloadUrl: await sign(row) };
-            })
-          : { row: candidate, downloadUrl: await sign(candidate) };
-
-      if (!downloadOptions.skipAudit) {
-        recordAuditDiff({
-          before: null,
-          after: {
-            id: row.id,
-            originalName: row.originalName,
-            bizType: row.bizType,
-            sizeBytes: row.sizeBytes,
-            ...(target && { attachment: target }),
-          },
-        });
-      }
-
-      return {
-        fileId: row.id,
-        fileName: row.originalName,
-        mimeType: row.mimeType,
-        sizeBytes: row.sizeBytes,
-        downloadUrl,
-        expiresInSeconds: presignedUrlTtlSeconds,
-        expiresAt: new Date(Date.now() + presignedUrlTtlSeconds * 1000).toISOString(),
-      };
+      options: ControlledDownloadOptions = {},
+    ) {
+      return signFile(fileId, actor, options);
+    },
+    async createControlledPreviewUrl(
+      fileId: number,
+      actor: AuthzSnapshot,
+      attachment?: AttachmentTarget,
+    ) {
+      const { downloadUrl } = await signFile(fileId, actor, { preview: true, attachment });
+      return { previewUrl: downloadUrl };
     },
 
     /**

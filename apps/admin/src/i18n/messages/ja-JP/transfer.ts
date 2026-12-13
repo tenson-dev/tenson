@@ -50,6 +50,8 @@ export default {
   uploaded: "アップロード済み",
   gettingDownloadLink: "ダウンロードを準備中…",
   controlledDownload: "ダウンロード",
+  preview: "プレビュー",
+  previewFile: "{fileName} をプレビュー",
   downloadFile: "{fileName} をダウンロード",
   removeFile: "{fileName} を削除",
   download: "ダウンロード",

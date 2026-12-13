@@ -43,14 +43,21 @@ import {
 import { useAdminFormat } from "../lib/format";
 import { Can } from "./can";
 import { FilePicker, type FilePickerQuery } from "./file-picker";
+import {
+  type FileAccess,
+  localPreview,
+  managedFileAccess,
+  PreviewName,
+  storedPreview,
+  useFilePreview,
+} from "./file-preview";
 
 export type AttachmentValue = (number | File)[] | null;
 
 interface AttachmentOptions {
   readonly onValueChange?: (value: AttachmentValue) => void;
-  readonly saved?: {
+  readonly saved?: FileAccess & {
     readonly files: readonly ApiComponents["schemas"]["AttachmentItem"][];
-    readonly requestDownload: (fileId: number) => Promise<ControlledDownloadResult>;
   };
   readonly maxFiles: number;
   readonly allowedExtensions?: readonly string[];
@@ -61,7 +68,7 @@ type Saved = {
   id: string;
   status: "saved" | "pendingRemoval";
   file: ApiComponents["schemas"]["AttachmentItem"];
-  requestDownload: NonNullable<AttachmentOptions["saved"]>["requestDownload"];
+  access: FileAccess;
 };
 
 type Picked = Omit<Saved, "status"> & { status: "picked" };
@@ -129,7 +136,7 @@ function useFileQueue(
         id: `saved-${file.id}`,
         status: "saved" as const,
         file,
-        requestDownload: saved.requestDownload,
+        access: saved,
       })) ?? [],
   );
   const retainedIds = new Set(
@@ -195,7 +202,7 @@ function useFileQueue(
           id: `picked-${file.id}`,
           status: "picked",
           file,
-          requestDownload: requestFileDownload,
+          access: managedFileAccess,
         });
       }
     }
@@ -394,6 +401,19 @@ export function AttachmentField<TKey extends QueryKey>({
     return reason;
   }
   const { queued, standalone } = field;
+  const preview = useFilePreview(
+    standalone
+      ? []
+      : field.sortable.map((item) =>
+          isStored(item)
+            ? storedPreview(item.file, item.access)
+            : localPreview(
+                item.id,
+                item.file,
+                item.status === "uploaded" ? item.confirmed.id : undefined,
+              ),
+        ),
+  );
   return (
     <div className="min-w-0 space-y-2">
       <Can permission={PERMISSIONS.SYSTEM_FILE_UPLOAD}>
@@ -461,6 +481,7 @@ export function AttachmentField<TKey extends QueryKey>({
           const removing = status === "pendingRemoval";
           const confirmationFailed = item.status === "failed" && item.confirmationId !== undefined;
           const confirming = item.status === "uploading" && item.progress === "accepted";
+          const previewId = isStored(item) ? item.file.id : id;
           const fileName = isStored(item) ? item.file.originalName : item.file.name;
           const bytes = isStored(item) ? item.file.sizeBytes : item.file.size;
           const atLimit = removing && field.atCapacity;
@@ -470,9 +491,13 @@ export function AttachmentField<TKey extends QueryKey>({
               <FileTypeIcon fileName={fileName} size={32} />
               <div className="min-w-0 flex-1 basis-32">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="truncate font-medium" title={fileName}>
-                    {removing ? <s className="text-muted-foreground">{fileName}</s> : fileName}
-                  </span>
+                  {!removing && preview.canPreview(previewId) ? (
+                    <PreviewName name={fileName} onClick={() => preview.open(previewId)} />
+                  ) : (
+                    <span className="truncate font-medium" title={fileName}>
+                      {removing ? <s className="text-muted-foreground">{fileName}</s> : fileName}
+                    </span>
+                  )}
                   <DictBadge variant={statusVariants[status]}>
                     {t(
                       confirming
@@ -525,7 +550,10 @@ export function AttachmentField<TKey extends QueryKey>({
                   </>
                 )}
                 {isStored(item) && (
-                  <AttachmentDownload file={item.file} requestDownload={item.requestDownload} />
+                  <AttachmentDownload
+                    file={item.file}
+                    requestDownload={item.access.requestDownload}
+                  />
                 )}
                 {item.status === "uploaded" && (
                   <AttachmentDownload file={item.confirmed} requestDownload={requestFileDownload} />
@@ -568,6 +596,7 @@ export function AttachmentField<TKey extends QueryKey>({
           );
         })}
       </ul>
+      {preview.dialog}
       {field.items.some((item) => item.status === "pendingRemoval") && (
         <output className="flex items-start gap-2 text-xs text-muted-foreground">
           <HugeiconsIcon

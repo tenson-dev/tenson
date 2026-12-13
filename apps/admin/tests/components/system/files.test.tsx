@@ -139,6 +139,7 @@ const example: ApiComponents["schemas"]["FileListItem"] = {
   bizType: "general_attachment",
   expiresAt: null,
   originalName: "设备报价单.xlsx",
+  mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   sizeBytes: 1536,
   uploaderName: "林悦",
   createdAt: "2026-12-12T00:33:00.000Z",
@@ -1061,4 +1062,94 @@ it("requires a person's approval before an agent can confirm deletion of the nam
   await confirm(true);
   await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   expect(deletions).toEqual(["/api/files/7"]);
+});
+
+it("opens a preview only on demand and requests a new URL after an error, without a download", async () => {
+  const file = { ...example, originalName: "note.txt", mimeType: "text/plain", canDownload: true };
+  server.use(
+    api.get("/api/files", () => list([file])),
+    api.get(
+      "/api/files/{id}/preview-url",
+      () =>
+        Response.json(
+          {
+            code: "FORBIDDEN",
+            message: "无权限",
+            details: [{ message: "当前账号无法读取这个文件" }],
+          },
+          { status: 403 },
+        ),
+      {
+        once: true,
+      },
+    ),
+    api.get("/api/files/{id}/preview-url", ({ response }) =>
+      response(200).json({ previewUrl: "https://storage.example/7" }),
+    ),
+    api.untyped.get(
+      "https://storage.example/7",
+      () =>
+        new Response("preview content", {
+          headers: { "Access-Control-Allow-Origin": location.origin },
+        }),
+    ),
+  );
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  const open = await screen.findByRole("button", { name: "预览 note.txt" });
+  expect(paths()).toEqual(["/api/files"]);
+  await user.click(open);
+  await screen.findByText("当前账号无法读取这个文件");
+  await user.click(await screen.findByRole("button", { name: "重试" }));
+  await screen.findByText("preview content");
+  expect(calls.filter((r) => r.method === "GET").map((r) => new URL(r.url).pathname)).toEqual([
+    "/api/files",
+    "/api/files/7/preview-url",
+    "/api/files/7/preview-url",
+    "/7",
+  ]);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByText("preview content")).toBeNull());
+});
+
+it("does not request image bytes when file details are readable but download is unavailable", async () => {
+  const image = { ...example, originalName: "photo.png", mimeType: "image/png" };
+  server.use(
+    api.get("/api/files", () => list([image])),
+    api.get(filePath, () => Response.json({ ...details, ...image })),
+  );
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST]);
+  await user.click(await screen.findByRole("button", { name: "详情" }));
+  await waitFor(() => expect(dialog()?.textContent).toContain("供应链部"));
+  expect(screen.queryByRole("button", { name: "预览 photo.png" })).toBeNull();
+  expect(paths()).toEqual(["/api/files", "/api/files/7"]);
+});
+
+it("ignores late responses from a different file with the same name and closes when access changes", async () => {
+  const file = { ...example, originalName: "same.txt", mimeType: "text/plain", canDownload: true };
+  const first = Promise.withResolvers<Response>();
+  const storage = (body: string) =>
+    new Response(body, { headers: { "Access-Control-Allow-Origin": location.origin } });
+  server.use(
+    api.get("/api/files", () => list([file, { ...file, id: 8 }])),
+    api.get("/api/files/{id}/preview-url", ({ params, response }) =>
+      response(200).json({ previewUrl: "https://storage.example/" + params.id }),
+    ),
+    api.untyped.get("https://storage.example/7", () => first.promise),
+    api.untyped.get("https://storage.example/8", () => storage("selected file")),
+  );
+  const { refresh } = await renderFiles([
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+  ]);
+  const buttons = await screen.findAllByRole("button", { name: "预览 same.txt" });
+  await user.click(buttons[0]!);
+  await waitFor(() => expect(paths()).toContain("/7"));
+  await press("下一个文件");
+  await screen.findByText("selected file");
+  await act(async () => first.resolve(storage("stale file")));
+  expect(screen.queryByText("stale file")).toBeNull();
+  expect(screen.getByText("selected file")).toBeTruthy();
+  refresh({ permissions: [PERMISSIONS.SYSTEM_FILE_LIST] });
+  await waitFor(() => expect(screen.queryByText("selected file")).toBeNull());
+  expect(screen.queryByRole("button", { name: "预览 same.txt" })).toBeNull();
 });

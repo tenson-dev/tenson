@@ -109,7 +109,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm infra:up` 在本地 RustFS 创建私有桶，按 `APP_URL` 的来源写入预签名 `PUT` 所需的跨域规则。浏览器和 API 都要能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
+`pnpm infra:up` 在本地 RustFS 创建私有桶，允许 `APP_URL` 来源使用预签名 `PUT` 上传和 `GET` 预览。浏览器和 API 都要能访问 `S3_ENDPOINT`。更改后台地址后，重新运行 `pnpm infra:up` 会重设本地桶的跨域规则，保留已有对象。
 
 登录后从 `/components` 打开「业务附件示例」(`/examples/attachments`)，在 `/system/files` 按单号追溯。参见[业务附件接入指南](./apps/web/content/docs/storage-and-excel-io.mdx#运行业务附件示例)，了解字段规则、权限、事务内保存和回收验证。
 
@@ -212,7 +212,7 @@ import { Button } from "@workspace/ui/components/button";
 | `FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 分别生成 64 个十六进制字符的随机值，用于字段加密和盲索引。                                                             |
 | `S3_ACCESS_KEY`、`S3_SECRET_KEY`          | 对象存储的生产访问凭据。                                                                                               |
 
-文件直传和签名下载使用 `S3_ENDPOINT` 生成地址。这些功能需要 API 和浏览器都能访问的 HTTPS 端点。内置 RustFS 的默认地址 `http://rustfs:9000` 仅在 Compose 网络内可用。跨域直传时，在对象存储中允许来自 `APP_URL` 的 `PUT` 请求。
+文件直传、预览和签名下载使用 `S3_ENDPOINT` 生成地址。这些功能需要 API 和浏览器都能访问的 HTTPS 端点。内置 RustFS 的默认地址 `http://rustfs:9000` 仅在 Compose 网络内可用。跨域访问时，在对象存储中允许来自 `APP_URL` 的 `PUT` 和 `GET` 请求。
 
 ### 2. 构建镜像并迁移数据库
 

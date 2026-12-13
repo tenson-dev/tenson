@@ -68,6 +68,7 @@ function managedFile(db: Database, actor: AuthzSnapshot, readableReference: SQL)
       bizType: sql<(typeof MANAGED_FILE_BIZ_TYPE_VALUES)[number]>`${files.bizType}`.as("biz_type"),
       expiresAt: files.expiresAt,
       originalName: files.originalName,
+      mimeType: files.mimeType,
       sizeBytes: files.sizeBytes,
       uploaderName: users.name,
       createdAt: files.createdAt,
@@ -189,7 +190,7 @@ export async function getFileDetail(
   const file = managedFile(db, actor, isNotNull(visible.recordNo));
   const rows = await db
     .select({
-      metadata: { ...file.columns, mimeType: files.mimeType, deptName: departments.name },
+      metadata: { ...file.columns, deptName: departments.name },
       reference: {
         entityType: visible.entityType,
         recordNo: visible.recordNo,

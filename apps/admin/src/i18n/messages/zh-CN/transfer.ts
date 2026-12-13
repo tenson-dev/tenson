@@ -49,6 +49,8 @@ export default {
   uploaded: "已上传",
   gettingDownloadLink: "正在准备下载...",
   controlledDownload: "受控下载",
+  preview: "预览",
+  previewFile: "预览 {fileName}",
   downloadFile: "下载 {fileName}",
   removeFile: "移除 {fileName}",
   download: "下载",
