@@ -212,12 +212,10 @@ describe("Spec 03-01 — Org/RBAC schema, idempotent seed & Redis Authorization 
     expect((await viewerSession.request("/api/me")).status).toBe(200);
 
     await harness.authzService.invalidateUser(regularUser.id);
-    const paused = pauseDatabaseRead(harness.pool, (sql) =>
-      sql.includes('from "sys_role_permissions"'),
-    );
+    const paused = pauseDatabaseRead(harness.pool, PERMISSIONS.SYSTEM_USER_LIST);
     const inFlight = harness.authzService.getSnapshot(regularUser.id);
     try {
-      await paused.started;
+      await paused.waitForRead(inFlight);
       const revoke = await adminSession.json(rolePath, "PATCH", {
         permissionCodes: [PERMISSIONS.SYSTEM_USER_UPDATE],
       });

@@ -1,3 +1,5 @@
+import { schema } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -100,6 +102,12 @@ describe("Last active Super Admin", () => {
       const conflict = results.find((response) => response.status === 409)!;
       expect(await conflict.json()).toMatchObject({ messageKey: "errors.lastSuperAdmin" });
       const survivor = results[0]!.ok ? admin : second;
+      const activeAdmins = await harness.db
+        .select({ id: schema.sysUsers.id })
+        .from(schema.sysUsers)
+        .innerJoin(schema.sysUserRoles, eq(schema.sysUsers.id, schema.sysUserRoles.userId))
+        .where(and(eq(schema.sysUsers.banned, false), eq(schema.sysUserRoles.roleId, roleId)));
+      expect(activeAdmins).toEqual([{ id: results[0]!.ok ? adminId : secondId }]);
       expect(await (await survivor.request("/api/authz/me")).json()).toMatchObject({
         isSuperAdmin: true,
       });

@@ -94,6 +94,12 @@ describe("Optional API CORS allowlist", () => {
     await harness?.dispose();
   });
 
+  it("leaves ordinary OPTIONS requests to the application without preflight headers", async () => {
+    const response = await harness.app.request(profile, { method: "OPTIONS" });
+    expect(response.headers.has("access-control-allow-methods")).toBe(false);
+    expect(response.headers.has("access-control-allow-origin")).toBe(false);
+  });
+
   it("accepts an allowlisted preflight and rejects unlisted origins on preflight and actual requests", async () => {
     const preflight = (origin: string) =>
       harness.app.request(profile, {

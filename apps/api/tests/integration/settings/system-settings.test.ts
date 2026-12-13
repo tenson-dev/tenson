@@ -1,4 +1,4 @@
-import { schema, type DbPool } from "@workspace/db";
+import { schema } from "@workspace/db";
 import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@workspace/shared";
 import {
   defaultLocaleSetting,
@@ -68,10 +68,6 @@ function isSettingRead(command: unknown, parameters: unknown, key: string) {
     Array.isArray(parameters) &&
     parameters[0] === key
   );
-}
-
-function pauseSettingRead(pool: DbPool, key: string) {
-  return pauseDatabaseRead(pool, (command, parameters) => isSettingRead(command, parameters, key));
 }
 
 describe("System Setting management and runtime delivery", () => {
@@ -628,11 +624,11 @@ describe("System Setting management and runtime delivery", () => {
       expect((await admin.json(groupPath, "PATCH", { [key]: "Before invalidation" })).status).toBe(
         200,
       );
-      const generations = pauseSettingRead(harness.pool, key);
+      const paused = pauseDatabaseRead(harness.pool, "Before invalidation");
       const reading = anonymous.request(publicPath);
       const after = kind === "save" ? "Saved while reading" : "Edited before refresh";
       try {
-        await generations.started;
+        await paused.waitForRead(reading);
         if (kind === "save") {
           expect((await admin.json(groupPath, "PATCH", { [key]: after })).status).toBe(200);
         } else {
@@ -645,7 +641,7 @@ describe("System Setting management and runtime delivery", () => {
           ).toBe(200);
         }
       } finally {
-        generations.release();
+        paused.release();
         expect(await (await reading).json()).toMatchObject({ siteName: "Before invalidation" });
       }
       expect(
@@ -802,11 +798,11 @@ describe("System Setting management and runtime delivery", () => {
     ).toBe(201);
 
     expect((await admin.json(settingPath, "PATCH", { [key]: 12 })).status).toBe(200);
-    const paused = pauseSettingRead(harness.pool, key);
+    const paused = pauseDatabaseRead(harness.pool, key);
     const pending = anonymous.request(publicPath);
     const min = 20;
     try {
-      await paused.started;
+      await paused.waitForRead(pending);
       expect((await admin.json(settingPath, "PATCH", { [key]: min })).status).toBe(200);
     } finally {
       paused.release();

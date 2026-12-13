@@ -35,10 +35,10 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
     const item = await admin.json(items, "POST", { label: "Before", value: "one" });
     const { id: itemId } = (await item.json()) as { id: number };
     const path = `/api/dictionaries/by-code/${code}`;
-    const paused = pauseDatabaseRead(harness.pool, (sql) => sql.includes('from "sys_dict_data"'));
+    const paused = pauseDatabaseRead(harness.pool, "Before");
     const inFlight = admin.request(path);
     try {
-      await paused.started;
+      await paused.waitForRead(inFlight);
       expect((await admin.json(`${items}/${itemId}`, "PATCH", { label: "After" })).status).toBe(
         200,
       );

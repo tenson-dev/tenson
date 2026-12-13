@@ -1,37 +1,30 @@
-import type { DbPool } from "@workspace/db";
 import { vi } from "vitest";
 
-/** Hold a real PostgreSQL result until a concurrent writer has committed and invalidated Redis. */
-export function pauseDatabaseRead(
-  pool: DbPool,
-  matches: (sql: string, parameters: unknown) => boolean,
-) {
+// Drizzle uses the Promise overload. The callback overload of pg.Pool.query returns void.
+interface ReadPool {
+  query(statement: string | { text: string }, values?: unknown[]): Promise<{ rows: object[] }>;
+}
+
+/** Pause on the old value returned by PostgreSQL, independent of how Drizzle selects it. */
+export function pauseDatabaseRead(pool: ReadPool, oldValue: string) {
   const started = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   let paused = false;
-  const query = pool.query.bind(pool) as (...args: unknown[]) => unknown;
-  const mock = vi.spyOn(pool, "query").mockImplementation((...args: unknown[]) => {
-    const [command, parameters] = args;
-    const sql =
-      typeof command === "object" && command && "text" in command ? command.text : command;
-    const result = query(...args);
-    if (
-      !paused &&
-      typeof sql === "string" &&
-      sql.startsWith("select") &&
-      matches(sql, parameters)
-    ) {
+  const query = pool.query.bind(pool);
+  const mock = vi.spyOn(pool, "query").mockImplementation(async (...args) => {
+    const result = await query(...args);
+    if (!paused && result.rows.some((row) => Object.values(row).includes(oldValue))) {
       paused = true;
-      return Promise.resolve(result).then(async (rows) => {
-        started.resolve();
-        await resume.promise;
-        return rows;
-      });
+      started.resolve();
+      await resume.promise;
     }
     return result;
   });
   return {
-    started: started.promise,
+    async waitForRead(request: Promise<unknown>) {
+      await Promise.race([started.promise, request]);
+      if (!paused) throw new Error("Request completed without reading the expected database value");
+    },
     release() {
       resume.resolve();
       mock.mockRestore();
