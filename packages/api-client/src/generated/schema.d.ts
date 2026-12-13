@@ -8428,9 +8428,11 @@ export interface components {
             userId: string | null;
             userName: string | null;
             username: string | null;
+            userArchived: boolean;
             impersonatedBy: string | null;
             impersonatedByName: string | null;
             impersonatedByUsername: string | null;
+            impersonatedByArchived: boolean;
             sessionId: string | null;
             action: string;
             method: string;
@@ -8463,6 +8465,7 @@ export interface components {
             username: string;
             userId: string | null;
             userName: string | null;
+            userArchived: boolean;
             /** @enum {string} */
             status: "success" | "failure";
             failReason: string | null;
@@ -8768,6 +8771,7 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             uploaderName: string;
+            uploaderArchived: boolean;
             createdAt: string;
             /** @enum {string} */
             associationStatus: "linked" | "unlinked";
@@ -8787,6 +8791,7 @@ export interface components {
             mimeType: string;
             sizeBytes: number;
             uploaderName: string;
+            uploaderArchived: boolean;
             createdAt: string;
             /** @enum {string} */
             associationStatus: "linked" | "unlinked";

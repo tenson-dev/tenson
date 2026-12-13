@@ -67,6 +67,7 @@ function managedFile(db: Database, actor: AuthzSnapshot, readableReference: SQL)
       mimeType: files.mimeType,
       sizeBytes: files.sizeBytes,
       uploaderName: users.name,
+      uploaderArchived: sql<boolean>`${users.deletedAt} IS NOT NULL`.as("uploader_archived"),
       createdAt: files.createdAt,
       associationStatus: status.as("association_status"),
       canDelete: sql<boolean>`${canDelete} and ${standalone} and not ${linked}`.as("can_delete"),

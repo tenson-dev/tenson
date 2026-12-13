@@ -430,11 +430,18 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       translations: { name: " " },
     });
 
+    await expect(
+      harness.db.execute(sql`
+        INSERT INTO sys_translations (entity_type, entity_id, locale, translations)
+        VALUES ('dict_type', ${String(fallback.id)}, 'zh-CN', '{"name":"unsupported-default-name"}')
+      `),
+    ).rejects.toMatchObject({
+      cause: { code: "23514", constraint: "sys_translations_non_default_locale_chk" },
+    });
+
     await harness.db.execute(sql`
       INSERT INTO sys_translations (entity_type, entity_id, locale, translations)
-      VALUES
-        ('dict_type', ${String(fallback.id)}, 'zh-CN', '{"name":"unsupported-default-name"}'),
-        ('dict_type', ${String(fallback.id)}, 'fr-FR', '{"name":"unsupported-foreign-name"}')
+      VALUES ('dict_type', ${String(fallback.id)}, 'fr-FR', '{"name":"unsupported-foreign-name"}')
     `);
 
     const listCodes = async (locale: string, keyword: string, page = 1, pageSize = 10) => {

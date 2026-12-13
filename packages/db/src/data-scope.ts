@@ -1,4 +1,9 @@
-import { type AuthzSnapshot, DATA_SCOPES, isLtreeDescendantOrEqual } from "@workspace/shared";
+import {
+  type AuthzSnapshot,
+  DATA_SCOPES,
+  isLtreeDescendantOrEqual,
+  isValidLtreePath,
+} from "@workspace/shared";
 import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
@@ -31,8 +36,12 @@ export const FILE_DATA_SCOPE_COLS: DataScopeColumns = {
 /**
  * Builds a type-safe SQL predicate matching rows whose `deptIdCol` falls anywhere inside
  * the Department `ltree` subtree rooted at `rootPath` (inclusive).
+ * Fails closed (`1 = 0`) if `rootPath` is not a valid integer-ID `ltree` path.
  */
 export function buildDeptSubtreeFilter(deptIdCol: PgColumn, rootPath: string): SQL {
+  if (!isValidLtreePath(rootPath)) {
+    return sql`1 = 0`;
+  }
   return sql`${deptIdCol} IN (SELECT ${sysDepartments.id} FROM ${sysDepartments} WHERE ${sysDepartments.path} <@ ${rootPath}::ltree)`;
 }
 
@@ -75,7 +84,7 @@ export function isSubtreeInDataScope(authz: AuthzSnapshot, targetRootPath: strin
   const hasSubtreeScope = authz.dataScopes.some(
     (rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD,
   );
-  if (hasSubtreeScope && authz.deptPath && authz.deptPath.length > 0) {
+  if (hasSubtreeScope && isValidLtreePath(authz.deptPath)) {
     return isLtreeDescendantOrEqual(targetRootPath, authz.deptPath);
   }
   return false;
@@ -124,7 +133,7 @@ export function buildDataScopeFilter(
         }
         break;
       case DATA_SCOPES.DEPT_AND_CHILD:
-        if (authz.deptPath !== null && authz.deptPath.length > 0) {
+        if (isValidLtreePath(authz.deptPath)) {
           includeDeptAndChild = true;
         }
         break;
@@ -209,7 +218,7 @@ export async function filterDeptIdsInDataScope(
   const pending = new Set(targetDeptIds.filter((id) => !allowed.has(id)));
   if (
     pending.size > 0 &&
-    authz.deptPath &&
+    isValidLtreePath(authz.deptPath) &&
     authz.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD)
   ) {
     const rows = await db

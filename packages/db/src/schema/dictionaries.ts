@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   integer,
   pgTable,
   text,
@@ -10,17 +11,21 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const sysDictTypes = pgTable("sys_dict_types", {
-  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-  code: text("code").notNull().unique(),
-  name: text("name").notNull(),
-  status: text("status", { enum: ["active", "disabled"] })
-    .notNull()
-    .default("active"),
-  remark: text("remark"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const sysDictTypes = pgTable(
+  "sys_dict_types",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    status: text("status", { enum: ["active", "disabled"] })
+      .notNull()
+      .default("active"),
+    remark: text("remark"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("sys_dict_types_status_chk", sql`${table.status} IN ('active', 'disabled')`)],
+);
 
 export const sysDictData = pgTable(
   "sys_dict_data",
@@ -46,6 +51,11 @@ export const sysDictData = pgTable(
     uniqueIndex("sys_dict_data_single_default_uidx")
       .on(table.dictTypeId)
       .where(sql`${table.isDefault} = true`),
+    check("sys_dict_data_status_chk", sql`${table.status} IN ('active', 'disabled')`),
+    check(
+      "sys_dict_data_tag_variant_chk",
+      sql`${table.tagVariant} IN ('default', 'secondary', 'success', 'warning', 'destructive', 'info')`,
+    ),
   ],
 );
 

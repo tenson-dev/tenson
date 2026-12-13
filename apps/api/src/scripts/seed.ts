@@ -5,7 +5,7 @@ import { seedSystem } from "../lib/seed";
 
 async function main() {
   const env = loadAndParseSeedEnv();
-  const pool = createDbPool(env.DATABASE_URL);
+  const pool = createDbPool(env.DATABASE_URL, env.dbPool);
 
   try {
     const result = await seedSystem({

@@ -12,7 +12,7 @@ import {
   createInitialPasswordSchema,
   SESSION_REVOKE_REASONS,
 } from "@workspace/shared";
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -241,15 +241,18 @@ export function createUserService(
             .select({ username: schema.sysUsers.username, email: schema.sysUsers.email })
             .from(schema.sysUsers)
             .where(
-              or(
-                eq(schema.sysUsers.username, normalizedUsername),
-                eq(schema.sysUsers.email, normalizedEmail),
+              and(
+                isNull(schema.sysUsers.deletedAt),
+                or(
+                  sql`lower(${schema.sysUsers.username}) = ${normalizedUsername}`,
+                  sql`lower(${schema.sysUsers.email}) = ${normalizedEmail}`,
+                ),
               ),
             );
-          if (conflicts.some(({ username }) => username === normalizedUsername)) {
+          if (conflicts.some(({ username }) => username.toLowerCase() === normalizedUsername)) {
             throw DomainError.conflict("errors.usernameTaken", { username: normalizedUsername });
           }
-          if (conflicts.some(({ email }) => email === normalizedEmail)) {
+          if (conflicts.some(({ email }) => email.toLowerCase() === normalizedEmail)) {
             throw DomainError.conflict("errors.emailTaken", { email: normalizedEmail });
           }
           throw DomainError.conflict("errors.duplicateResource");
@@ -283,11 +286,16 @@ export function createUserService(
                   targetUserId: target.id,
                 });
 
-          if (normalizedEmail && normalizedEmail !== target.email) {
+          if (normalizedEmail && normalizedEmail !== target.email.toLowerCase()) {
             const [duplicate] = await tx
               .select({ id: schema.sysUsers.id })
               .from(schema.sysUsers)
-              .where(eq(schema.sysUsers.email, normalizedEmail));
+              .where(
+                and(
+                  isNull(schema.sysUsers.deletedAt),
+                  sql`lower(${schema.sysUsers.email}) = ${normalizedEmail}`,
+                ),
+              );
             if (duplicate) {
               throw DomainError.conflict("errors.emailTakenByAnother", { email: normalizedEmail });
             }
@@ -383,17 +391,21 @@ export function createUserService(
             lock: true,
           });
           const revoked = await sessionGovernance.revokeSessionsForUsers(tx, [governableTarget.id]);
-          const [deleted] = await tx
-            .delete(schema.sysUsers)
+          await sessionGovernance.deleteResetTokensForUsers(tx, [governableTarget.id]);
+          await replaceUserRoleBindings(tx, governableTarget.id, []);
+          const archivedAt = new Date();
+          const [archived] = await tx
+            .update(schema.sysUsers)
+            .set({ deletedAt: archivedAt, updatedAt: archivedAt })
             .where(
               withDataScope(
                 USER_DATA_SCOPE_COLS,
                 actor,
-                eq(schema.sysUsers.id, governableTarget.id),
+                and(eq(schema.sysUsers.id, governableTarget.id), isNull(schema.sysUsers.deletedAt)),
               ),
             )
             .returning({ id: schema.sysUsers.id });
-          if (!deleted) throw DomainError.forbidden("errors.userOutsideDataScope");
+          if (!archived) throw DomainError.forbidden("errors.userOutsideDataScope");
           invalidate.user(governableTarget.id);
           return { target: toUserDto(governableTarget, governableTarget.roles), revoked };
         },

@@ -5,9 +5,11 @@ import {
   bigint,
   boolean,
   index,
+  inet,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { sysDepartments } from "./departments";
@@ -17,8 +19,8 @@ export const sysUsers = pgTable(
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    email: text("email").notNull().unique(),
-    username: text("username").notNull().unique(),
+    email: text("email").notNull(),
+    username: text("username").notNull(),
     passwordHash: text("password_hash").notNull(),
     banned: boolean("banned").notNull().default(false),
     banReason: text("ban_reason"),
@@ -32,10 +34,20 @@ export const sysUsers = pgTable(
     createdBy: text("created_by").references((): AnyPgColumn => sysUsers.id, {
       onDelete: "set null",
     }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("sys_users_active_username_uidx")
+      .on(sql`lower(${table.username})`)
+      .where(sql`${table.deletedAt} IS NULL`),
+    uniqueIndex("sys_users_active_email_uidx")
+      .on(sql`lower(${table.email})`)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index("sys_users_deleted_at_idx")
+      .on(table.deletedAt)
+      .where(sql`${table.deletedAt} IS NOT NULL`),
     index("sys_users_dept_id_idx").on(table.deptId),
     index("sys_users_created_by_idx").on(table.createdBy),
     index("sys_users_phone_hash_idx")
@@ -50,7 +62,7 @@ export const sysSessions = pgTable(
     id: text("id").primaryKey(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     tokenHash: text("token_hash").notNull().unique(),
-    ipAddress: text("ip_address"),
+    ipAddress: inet("ip_address"),
     userAgent: text("user_agent"),
     userId: text("user_id")
       .notNull()
@@ -67,6 +79,7 @@ export const sysSessions = pgTable(
   },
   (table) => [
     index("sys_sessions_user_id_idx").on(table.userId),
+    index("sys_sessions_user_id_expires_at_idx").on(table.userId, table.expiresAt),
     index("sys_sessions_impersonated_by_idx")
       .on(table.impersonatedBy)
       .where(sql`${table.impersonatedBy} IS NOT NULL`),

@@ -128,6 +128,10 @@ export default {
   deleteRootDepartment: "ルート部門を削除することはできません。",
   departmentHasChildren: "この部門を削除する前に、子部門を削除するか移動してください。",
   departmentHasUsers: "この部門を削除する前に、所属ユーザーを別の部門に割り当ててください。",
+  departmentHasArchivedUsers:
+    "この部門はアーカイブ済みユーザーから参照されているため削除できません。",
+  departmentHasFiles: "この部門は保存済みファイルから参照されているため削除できません。",
+  departmentHasRecords: "この部門は業務レコードから参照されているため削除できません。",
   revokeCurrentSession: "現在使用しているセッションを強制終了することはできません。",
   revokeSelf: "自分自身を強制ログアウトすることはできません。",
   revokeUserWithCurrentSession:

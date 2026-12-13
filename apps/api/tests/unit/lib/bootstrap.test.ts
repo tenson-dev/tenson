@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import { createOpenApiDocument } from "../../../src/app-routes";
-import { installGracefulShutdown } from "../../../src/lib/bootstrap";
+import { installGracefulShutdown, installProcessCrashHandlers } from "../../../src/lib/bootstrap";
 
 describe("Backend process host & static OpenAPI assembly", () => {
   it("enforces canonical shutdown order (markDraining -> HTTP server -> runtime -> flushTelemetry -> backing stores -> exit) and ignores duplicate signals", async () => {
@@ -147,6 +147,26 @@ describe("Backend process host & static OpenAPI assembly", () => {
       expect(Object.keys(doc.paths ?? {})).toContain("/api/events/stream");
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("routes unhandledRejection and uncaughtException into a single fatal callback", () => {
+    const emitter = new EventEmitter();
+    const fatalOrigins: string[] = [];
+    const handle = installProcessCrashHandlers({
+      logPrefix: "[test]",
+      processTarget: emitter as unknown as Pick<NodeJS.Process, "on" | "off">,
+      onFatal: (_error, origin) => {
+        fatalOrigins.push(origin);
+      },
+    });
+
+    try {
+      emitter.emit("unhandledRejection", new Error("boom-promise"));
+      emitter.emit("uncaughtException", new Error("boom-sync"));
+      expect(fatalOrigins).toEqual(["unhandledRejection"]);
+    } finally {
+      handle.uninstall();
     }
   });
 });

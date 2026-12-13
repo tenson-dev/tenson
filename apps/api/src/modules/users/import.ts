@@ -11,7 +11,7 @@ import {
   validationMessage,
 } from "@workspace/shared";
 import { passwordMinLengthSetting } from "@workspace/shared/settings";
-import { asc, inArray } from "drizzle-orm";
+import { and, asc, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -229,17 +229,27 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
         db
           .select({ username: schema.sysUsers.username })
           .from(schema.sysUsers)
-          .where(inArray(schema.sysUsers.username, candidates("username"))),
+          .where(
+            and(
+              isNull(schema.sysUsers.deletedAt),
+              inArray(sql`lower(${schema.sysUsers.username})`, candidates("username")),
+            ),
+          ),
         db
           .select({ email: schema.sysUsers.email })
           .from(schema.sysUsers)
-          .where(inArray(schema.sysUsers.email, candidates("email"))),
+          .where(
+            and(
+              isNull(schema.sysUsers.deletedAt),
+              inArray(sql`lower(${schema.sysUsers.email})`, candidates("email")),
+            ),
+          ),
       ]);
     const deptById = new Map(departments.map((dept) => [dept.id, dept]));
     const byName = Map.groupBy(departments, (dept) => dept.name.trim().toLowerCase());
     const roleByCode = new Map(roles.map((role) => [role.code.trim().toLowerCase(), role]));
-    const existingUsernames = new Set(usernames.map(({ username }) => username));
-    const existingEmails = new Set(emails.map(({ email }) => email));
+    const existingUsernames = new Set(usernames.map(({ username }) => username.toLowerCase()));
+    const existingEmails = new Set(emails.map(({ email }) => email.toLowerCase()));
     const rowSchema = createUserImportRowSchema(min);
 
     return async ({ cells }, report) => {

@@ -29,7 +29,12 @@ export const sysAuditLogs = pgTable(
   (table) => [
     index("sys_audit_logs_created_at_idx").on(table.createdAt),
     index("sys_audit_logs_user_id_idx").on(table.userId),
+    index("sys_audit_logs_user_id_created_at_idx").on(table.userId, table.createdAt),
     index("sys_audit_logs_action_idx").on(table.action),
+    index("sys_audit_logs_action_created_at_idx").on(table.action, table.createdAt),
+    index("sys_audit_logs_session_id_idx")
+      .on(table.sessionId)
+      .where(sql`${table.sessionId} IS NOT NULL`),
     index("sys_audit_logs_impersonated_by_idx")
       .on(table.impersonatedBy)
       .where(sql`${table.impersonatedBy} IS NOT NULL`),

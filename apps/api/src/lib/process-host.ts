@@ -16,6 +16,7 @@ import {
   type CloseableHttpServer,
   createBackingStores,
   installGracefulShutdown,
+  installProcessCrashHandlers,
 } from "./bootstrap";
 import { createMailNotificationAdapterFromEnv } from "./mail";
 import { configureLogger, logger, shutdownObservability } from "./observability";
@@ -68,6 +69,7 @@ export async function startApiProcess(
   const stores = createBackingStores({
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
+    dbPool: env.dbPool,
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
@@ -99,14 +101,24 @@ export async function startApiProcess(
   const server = serve(
     {
       fetch: app.fetch,
+      hostname: env.API_HOST,
       port: env.API_PORT,
     },
     (info) => {
-      const url = `http://localhost:${info.port}`;
-      logger.info({ scope: logPrefix, port: info.port, url }, `api listening on ${url}`);
+      const host = env.API_HOST === "0.0.0.0" ? "localhost" : env.API_HOST;
+      const url = `http://${host}:${info.port}`;
+      logger.info(
+        { scope: logPrefix, host: env.API_HOST, port: info.port, url },
+        `api listening on ${url}`,
+      );
       options.onReady?.({ port: info.port, url });
     },
   );
+  if ("headersTimeout" in server) {
+    server.headersTimeout = env.HTTP_HEADERS_TIMEOUT_MS;
+    server.keepAliveTimeout = env.HTTP_KEEP_ALIVE_TIMEOUT_MS;
+    server.requestTimeout = env.HTTP_REQUEST_TIMEOUT_MS;
+  }
 
   const lifecycle = installGracefulShutdown({
     markDraining,
@@ -124,10 +136,21 @@ export async function startApiProcess(
     exit: options.exit,
   });
 
+  const crashHandlers = installProcessCrashHandlers({
+    logPrefix,
+    processTarget: options.signalTarget,
+    onFatal: () => {
+      void lifecycle.shutdown(1);
+    },
+  });
+
   return {
     server,
     shutdown: lifecycle.shutdown,
-    uninstall: lifecycle.uninstall,
+    uninstall() {
+      crashHandlers.uninstall();
+      lifecycle.uninstall();
+    },
   };
 }
 
@@ -148,6 +171,7 @@ export async function startWorkerProcess(
   const stores = createBackingStores({
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
+    dbPool: env.dbPool,
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
@@ -180,8 +204,19 @@ export async function startWorkerProcess(
     exit: options.exit,
   });
 
+  const crashHandlers = installProcessCrashHandlers({
+    logPrefix,
+    processTarget: options.signalTarget,
+    onFatal: () => {
+      void lifecycle.shutdown(1);
+    },
+  });
+
   return {
     shutdown: lifecycle.shutdown,
-    uninstall: lifecycle.uninstall,
+    uninstall() {
+      crashHandlers.uninstall();
+      lifecycle.uninstall();
+    },
   };
 }

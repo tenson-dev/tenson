@@ -148,6 +148,7 @@ export default {
   httpStatus429: "429 限流",
   httpStatus500: "500 服务异常",
   impersonatedBy: "模拟操作者：{name}",
+  archivedUser: "已归档",
   impersonatedUser: "被模拟用户：",
   impersonatingActor: "真实操作者：",
   impersonationOnly: "仅看模拟登录",

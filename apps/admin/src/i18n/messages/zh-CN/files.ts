@@ -14,6 +14,7 @@ export default {
   name: "文件名称",
   reference: "关联业务",
   uploader: "上传人",
+  archivedUploader: "已归档",
   uploadedAt: "上传时间",
   uploadDatePattern: "M月d日 HH:mm",
   states: {

@@ -132,6 +132,11 @@ export default {
   deleteRootDepartment: "The root department cannot be deleted.",
   departmentHasChildren: "Remove or move the child departments before deleting this department.",
   departmentHasUsers: "Reassign the department’s users before deleting it.",
+  departmentHasArchivedUsers:
+    "This department is still referenced by archived users and cannot be deleted.",
+  departmentHasFiles: "This department is still referenced by stored files and cannot be deleted.",
+  departmentHasRecords:
+    "This department is still referenced by business records and cannot be deleted.",
   revokeCurrentSession: "You cannot force the current session to sign out.",
   revokeSelf: "You cannot force yourself to sign out.",
   revokeUserWithCurrentSession:

@@ -30,9 +30,11 @@ const auditSummary = {
   userId: audit.userId,
   userName: actor.name,
   username: actor.username,
+  userArchived: sql<boolean>`${actor.deletedAt} IS NOT NULL`,
   impersonatedBy: audit.impersonatedBy,
   impersonatedByName: impersonator.name,
   impersonatedByUsername: impersonator.username,
+  impersonatedByArchived: sql<boolean>`${impersonator.deletedAt} IS NOT NULL`,
   sessionId: audit.sessionId,
   action: audit.action,
   method: audit.method,
@@ -117,7 +119,13 @@ export function createLogsService(db: Database) {
       input: ListLoginLogsInput,
     ): Promise<z.infer<typeof listLoginLogsResponseSchema>> {
       const whereClause = and(
-        matchesKeyword(input.keyword, login.username, login.ip, login.failReason, users.name),
+        matchesKeyword(
+          input.keyword,
+          login.username,
+          sql`host(${login.ip})`,
+          login.failReason,
+          users.name,
+        ),
         input.status ? eq(login.status, input.status) : undefined,
         timestampRange(login.createdAt, input),
       );
@@ -129,6 +137,7 @@ export function createLogsService(db: Database) {
           username: login.username,
           userId: login.userId,
           userName: users.name,
+          userArchived: sql<boolean>`${users.deletedAt} IS NOT NULL`,
           status: login.status,
           failReason: login.failReason,
           ip: login.ip,

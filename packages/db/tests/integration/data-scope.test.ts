@@ -415,4 +415,27 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
       }),
     ).rejects.toThrow();
   });
+
+  it("fails closed without PostgreSQL syntax errors when deptPath is malformed", async () => {
+    for (const badPath of ["1..invalid", "abc", "1.2.", "'; DROP TABLE sys_users; --"]) {
+      const malformed = makeSnapshot({
+        userId: "u_east",
+        deptId: east.id,
+        deptPath: badPath,
+        dataScopes: [
+          {
+            roleId: 99,
+            roleCode: "bad_subtree",
+            dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+            customDeptIds: [],
+          },
+        ],
+      });
+      expect(await queryVisibleUserIds(malformed)).toEqual([]);
+      expect(isSubtreeInDataScope(malformed, east.path)).toBe(false);
+      await expect(filterDeptIdsInDataScope(db, malformed, [east.id, eastDev.id])).resolves.toEqual(
+        new Set(),
+      );
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import { type Database, type FieldCryptoKeyRing, schema } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -42,7 +42,7 @@ export function createMeProfileService(db: Database, fieldCryptoKeyRing: FieldCr
             phoneHash: sealed?.hash,
             updatedAt: new Date(),
           })
-          .where(eq(schema.sysUsers.id, userId))
+          .where(and(eq(schema.sysUsers.id, userId), isNull(schema.sysUsers.deletedAt)))
           .returning({
             name: schema.sysUsers.name,
             phoneEncrypted: schema.sysUsers.phoneEncrypted,

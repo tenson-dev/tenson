@@ -377,15 +377,41 @@ export async function createApiTestHarness(
       : null;
     const createUser: ApiTestHarness["createUser"] = async ({ password, ...input }) => {
       const id = randomUUID();
-      await db.insert(schema.sysUsers).values(
-        await prepareUserInsert({
-          ...input,
-          id,
-          username: input.username.trim().toLowerCase(),
-          email: input.email.trim().toLowerCase(),
-          password,
-        }),
-      );
+      const prepared = await prepareUserInsert({
+        ...input,
+        id,
+        username: input.username.trim().toLowerCase(),
+        email: input.email.trim().toLowerCase(),
+        password,
+      });
+      try {
+        await db.insert(schema.sysUsers).values(prepared);
+      } catch (error) {
+        // Legacy migration tests may call createUser on pre-0025 schemas lacking `deleted_at`.
+        const pgCode = (error as { cause?: { code?: string }; code?: string })?.cause?.code;
+        if (pgCode !== "42703") {
+          throw error;
+        }
+        await pool.query(
+          `INSERT INTO sys_users (id, name, email, username, password_hash, banned, ban_reason, dept_id, phone_encrypted, phone_hash, locale, timezone, created_by)
+           VALUES ($1, $2, $3, $4, $5, COALESCE($6, false), $7, $8, $9, $10, COALESCE($11, 'zh-CN'), COALESCE($12, 'Asia/Shanghai'), $13)`,
+          [
+            prepared.id,
+            prepared.name,
+            prepared.email,
+            prepared.username,
+            prepared.passwordHash,
+            prepared.banned ?? null,
+            prepared.banReason ?? null,
+            prepared.deptId ?? null,
+            prepared.phoneEncrypted ?? null,
+            prepared.phoneHash ?? null,
+            prepared.locale ?? null,
+            prepared.timezone ?? null,
+            prepared.createdBy ?? null,
+          ],
+        );
+      }
       return { id };
     };
 

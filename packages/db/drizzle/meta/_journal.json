@@ -176,6 +176,20 @@
       "when": 1797092177157,
       "tag": "0024_export_job_error_code",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0025_db_constraints_triggers_and_user_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797200060000,
+      "tag": "0026_concurrent_fk_composite_and_user_indexes",
+      "breakpoints": true
     }
   ]
 }

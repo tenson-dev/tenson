@@ -300,13 +300,38 @@ export function createDepartmentService(db: Database, authzService: AuthzService
           }
 
           const [assignedUser] = await tx
-            .select({ id: schema.sysUsers.id })
+            .select({ id: schema.sysUsers.id, deletedAt: schema.sysUsers.deletedAt })
             .from(schema.sysUsers)
             .where(eq(schema.sysUsers.deptId, id))
+            .orderBy(sql`${schema.sysUsers.deletedAt} NULLS FIRST`)
             .limit(1);
 
           if (assignedUser) {
-            throw DomainError.conflict("errors.departmentHasUsers");
+            throw DomainError.conflict(
+              assignedUser.deletedAt === null
+                ? "errors.departmentHasUsers"
+                : "errors.departmentHasArchivedUsers",
+            );
+          }
+
+          const [attachedFile] = await tx
+            .select({ id: schema.sysFiles.id })
+            .from(schema.sysFiles)
+            .where(eq(schema.sysFiles.deptId, id))
+            .limit(1);
+
+          if (attachedFile) {
+            throw DomainError.conflict("errors.departmentHasFiles");
+          }
+
+          const [exampleRecord] = await tx
+            .select({ id: schema.attachmentExamples.id })
+            .from(schema.attachmentExamples)
+            .where(eq(schema.attachmentExamples.deptId, id))
+            .limit(1);
+
+          if (exampleRecord) {
+            throw DomainError.conflict("errors.departmentHasRecords");
           }
 
           const before = toDepartmentDto(dept);

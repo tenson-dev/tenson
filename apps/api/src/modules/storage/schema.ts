@@ -84,6 +84,7 @@ const managedFileSchema = z.object({
   mimeType: z.string(),
   sizeBytes: z.number().int().nonnegative(),
   uploaderName: z.string(),
+  uploaderArchived: z.boolean(),
   createdAt: z.string(),
   associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES),
   canDownload: z.boolean(),

@@ -7,12 +7,21 @@ export type TreeNode<T extends FlatTreeRecord> = T & {
   children: TreeNode<T>[];
 };
 
+const LTREE_INTEGER_PATH_RE = /^\d+(?:\.\d+)*$/u;
+
+/**
+ * Validates that a string is a canonical integer-ID PostgreSQL `ltree` path (`1`, `1.2`, `1.2.3`).
+ */
+export function isValidLtreePath(path: string | null | undefined): path is string {
+  return typeof path === "string" && LTREE_INTEGER_PATH_RE.test(path);
+}
+
 /**
  * Pure ltree containment check matching PostgreSQL `descendantPath::ltree <@ ancestorPath::ltree`
  * for integer-ID ltree paths (`1`, `1.2`, `1.2.3`).
  */
 export function isLtreeDescendantOrEqual(descendantPath: string, ancestorPath: string): boolean {
-  if (!descendantPath || !ancestorPath) return false;
+  if (!isValidLtreePath(descendantPath) || !isValidLtreePath(ancestorPath)) return false;
   return descendantPath === ancestorPath || descendantPath.startsWith(`${ancestorPath}.`);
 }
 

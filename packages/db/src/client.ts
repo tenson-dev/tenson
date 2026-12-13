@@ -1,235 +1,38 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { type HealthCheckResult, measureHealthCheck } from "@workspace/shared";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool, type PoolClient, type PoolConfig } from "pg";
+import type { Pool } from "pg";
 
 import * as schema from "./schema/index";
 
-export type DbPool = Pool;
+export {
+  type CreateDbPoolConfig,
+  createDbPool,
+  type DbPool,
+  type DbSslMode,
+  type DbSslOptions,
+  DEFAULT_DB_CONNECTION_TIMEOUT_MS,
+  DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DEFAULT_DB_IDLE_TIMEOUT_MS,
+  DEFAULT_DB_LOCK_TIMEOUT_MS,
+  DEFAULT_DB_POOL_MAX,
+  DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+  DEFAULT_SLOW_QUERY_SQL_MAX_LENGTH,
+  resolveDbSslConfig,
+  type SlowQueryEvent,
+  truncateSqlForLog,
+} from "./pool";
+
 export type DatabaseHealthResult = HealthCheckResult;
 
-export interface SlowQueryEvent {
-  readonly durationMs: number;
-  readonly thresholdMs: number;
-  readonly sql: string;
-}
+const HEALTH_CHECK_TIMEOUT_MS = 3_000;
+const RETRYABLE_PG_ERROR_CODES = new Set(["40001", "40P01"]);
 
-export interface CreateDbPoolConfig extends Omit<PoolConfig, "connectionString"> {
-  readonly slowQueryThresholdMs?: number;
-  readonly onSlowQuery?: (event: SlowQueryEvent) => void;
-}
-
-const poolQueryScope = new AsyncLocalStorage<boolean>();
-const instrumentedClients = new WeakSet<object>();
-
-function extractSqlText(firstArg: unknown): string {
-  if (typeof firstArg === "string") {
-    return firstArg;
-  }
-  if (
-    firstArg &&
-    typeof firstArg === "object" &&
-    "text" in firstArg &&
-    typeof (firstArg as { text?: unknown }).text === "string"
-  ) {
-    return (firstArg as { text: string }).text;
-  }
-  return "[unknown sql]";
-}
-
-function isSubmittable(arg: unknown): arg is {
-  submit: unknown;
-  once?: (event: string, listener: () => void) => unknown;
-} {
-  return (
-    Boolean(arg) &&
-    typeof arg === "object" &&
-    typeof (arg as { submit?: unknown }).submit === "function"
-  );
-}
-
-function isPromiseLike(value: unknown): value is Promise<unknown> {
-  return Boolean(value) && typeof (value as { then?: unknown }).then === "function";
-}
-
-function isEventEmitterLike(value: unknown): value is {
-  once: (event: string, listener: () => void) => unknown;
-} {
-  return Boolean(value) && typeof (value as { once?: unknown }).once === "function";
-}
-
-function executeWithSlowQueryTiming(
-  target: object,
-  originalQuery: (...args: unknown[]) => unknown,
-  args: unknown[],
-  thresholdMs: number,
-  onSlowQuery: (event: SlowQueryEvent) => void,
-): unknown {
-  const sql = extractSqlText(args[0]);
-  const startNs = process.hrtime.bigint();
-  let reported = false;
-
-  const reportIfSlow = () => {
-    if (reported) return;
-    reported = true;
-    const durationMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
-    if (durationMs >= thresholdMs) {
-      try {
-        onSlowQuery({
-          durationMs: Math.round(durationMs * 100) / 100,
-          thresholdMs,
-          sql,
-        });
-      } catch {
-        // Never disrupt DB queries if slow-query reporting throws.
-      }
-    }
-  };
-
-  const lastArg = args.at(-1);
-  if (typeof lastArg === "function") {
-    const callback = lastArg as (...cbArgs: unknown[]) => unknown;
-    // A reused socket can complete this query in the context that opened the connection.
-    const wrappedCallback = AsyncLocalStorage.bind(function wrappedQueryCallback(
-      this: unknown,
-      ...cbArgs: unknown[]
-    ) {
-      reportIfSlow();
-      return callback.apply(this, cbArgs);
-    });
-    try {
-      return originalQuery.apply(target, args.with(-1, wrappedCallback));
-    } catch (error) {
-      reportIfSlow();
-      throw error;
-    }
-  }
-
-  let result: unknown;
-  try {
-    result = originalQuery.apply(target, args);
-  } catch (error) {
-    reportIfSlow();
-    throw error;
-  }
-
-  if (isSubmittable(args[0]) && isEventEmitterLike(result)) {
-    const report = AsyncLocalStorage.bind(reportIfSlow);
-    result.once("end", report);
-    result.once("error", report);
-    return result;
-  }
-
-  if (isPromiseLike(result)) {
-    return result.then(
-      (resolved) => {
-        reportIfSlow();
-        return resolved;
-      },
-      (error: unknown) => {
-        reportIfSlow();
-        throw error;
-      },
-    );
-  }
-
-  reportIfSlow();
-  return result;
-}
-
-function instrumentPoolClient(
-  client: PoolClient,
-  thresholdMs: number,
-  onSlowQuery: (event: SlowQueryEvent) => void,
-): void {
-  if (instrumentedClients.has(client)) {
-    return;
-  }
-  instrumentedClients.add(client);
-
-  const originalClientQuery = client.query.bind(client) as (...args: unknown[]) => unknown;
-  (client as unknown as { query: (...args: unknown[]) => unknown }).query =
-    function wrappedClientQuery(...args: unknown[]) {
-      if (poolQueryScope.getStore() === true) {
-        return originalClientQuery(...args);
-      }
-      return executeWithSlowQueryTiming(
-        client,
-        originalClientQuery,
-        args,
-        thresholdMs,
-        onSlowQuery,
-      );
-    };
-}
-
-function attachSlowQueryHook(
-  pool: Pool,
-  thresholdMs: number,
-  onSlowQuery: (event: SlowQueryEvent) => void,
-): void {
-  const originalPoolConnect = pool.connect.bind(pool) as (...args: unknown[]) => unknown;
-  const originalPoolQuery = pool.query.bind(pool) as (...args: unknown[]) => unknown;
-
-  (pool as unknown as { connect: (...args: unknown[]) => unknown }).connect =
-    function wrappedPoolConnect(...args: unknown[]) {
-      const callback =
-        typeof args[0] === "function" ? (args[0] as (...cbArgs: unknown[]) => void) : null;
-      if (callback) {
-        const snapshot = AsyncLocalStorage.snapshot();
-        return originalPoolConnect(
-          (err: unknown, client: PoolClient | undefined, done: unknown) => {
-            if (!err && client) {
-              instrumentPoolClient(client, thresholdMs, onSlowQuery);
-            }
-            snapshot(() => callback(err, client, done));
-          },
-        );
-      }
-
-      const result = originalPoolConnect(...args);
-      if (isPromiseLike(result)) {
-        return result.then((client) => {
-          if (client && typeof client === "object") {
-            instrumentPoolClient(client as PoolClient, thresholdMs, onSlowQuery);
-          }
-          return client;
-        });
-      }
-      return result;
-    };
-
-  // Suppress duplicate timing only while pg dispatches to its client. Queries started by
-  // the caller's completion callback are independent and must be timed again.
-  const dispatch = (...args: unknown[]) => poolQueryScope.run(true, originalPoolQuery, ...args);
-  (pool as unknown as { query: (...args: unknown[]) => unknown }).query = function wrappedPoolQuery(
-    ...args: unknown[]
-  ) {
-    return executeWithSlowQueryTiming(pool, dispatch, args, thresholdMs, onSlowQuery);
-  };
-}
-
-export function createDbPool(connectionString: string, config?: CreateDbPoolConfig): Pool {
-  const { slowQueryThresholdMs, onSlowQuery, ...poolConfig } = config ?? {};
-  const pool = new Pool({
-    connectionString,
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-    ...poolConfig,
-  });
-
-  if (
-    onSlowQuery &&
-    typeof slowQueryThresholdMs === "number" &&
-    Number.isFinite(slowQueryThresholdMs) &&
-    slowQueryThresholdMs > 0
-  ) {
-    attachSlowQueryHook(pool, slowQueryThresholdMs, onSlowQuery);
-  }
-
-  return pool;
+export interface DatabaseRetryOptions {
+  readonly maxAttempts?: number;
+  readonly baseDelayMs?: number;
+  readonly onRetry?: (error: Error, attempt: number, delayMs: number) => void;
 }
 
 export function createDb(pool: Pool) {
@@ -237,9 +40,69 @@ export function createDb(pool: Pool) {
 }
 
 export type Database = ReturnType<typeof createDb>;
+export type DatabaseTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type DbClient = Database | DatabaseTransaction;
 
-export function checkDatabaseHealth(pool: Pool): Promise<DatabaseHealthResult> {
+function extractPgErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const candidate = error as { code?: unknown; cause?: unknown };
+  if (typeof candidate.code === "string") return candidate.code;
+  if (candidate.cause) return extractPgErrorCode(candidate.cause);
+  return undefined;
+}
+
+export function isRetryableDatabaseError(error: unknown): boolean {
+  const code = extractPgErrorCode(error);
+  return code !== undefined && RETRYABLE_PG_ERROR_CODES.has(code);
+}
+
+/**
+ * Retries transient PostgreSQL serialization (`40001`) and deadlock (`40P01`) failures with
+ * bounded jittered exponential backoff. Callers must ensure `fn` is safe to re-execute.
+ */
+export async function withDatabaseRetry<T>(
+  fn: (attempt: number) => Promise<T>,
+  options: DatabaseRetryOptions = {},
+): Promise<T> {
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+  const baseDelayMs = Math.max(1, options.baseDelayMs ?? 25);
+
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fn(attempt);
+    } catch (error) {
+      if (attempt >= maxAttempts || !isRetryableDatabaseError(error)) {
+        throw error;
+      }
+      const jitter = Math.floor(Math.random() * baseDelayMs);
+      const waitMs = baseDelayMs * 2 ** (attempt - 1) + jitter;
+      options.onRetry?.(error instanceof Error ? error : new Error(String(error)), attempt, waitMs);
+      await delay(waitMs);
+    }
+  }
+}
+
+export function checkDatabaseHealth(
+  pool: Pool,
+  timeoutMs = HEALTH_CHECK_TIMEOUT_MS,
+): Promise<DatabaseHealthResult> {
   return measureHealthCheck(async () => {
-    await pool.query("SELECT 1");
+    const client = await pool.connect();
+    let inTransaction = false;
+    try {
+      await client.query("BEGIN READ ONLY");
+      inTransaction = true;
+      await client.query(`SET LOCAL statement_timeout = ${Math.max(100, Math.trunc(timeoutMs))}`);
+      await client.query("SELECT 1");
+      await client.query("COMMIT");
+      inTransaction = false;
+    } catch (error) {
+      if (inTransaction) {
+        await client.query("ROLLBACK").catch(() => undefined);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
   });
 }

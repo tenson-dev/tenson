@@ -154,6 +154,7 @@ export default {
   httpStatus429: "429 Too many requests",
   httpStatus500: "500 Server error",
   impersonatedBy: "Impersonated by {name}",
+  archivedUser: "Archived",
   impersonatedUser: "Impersonated user: ",
   impersonatingActor: "Actor: ",
   impersonationOnly: "Impersonation only",

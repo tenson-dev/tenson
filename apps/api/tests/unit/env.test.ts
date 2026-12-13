@@ -343,4 +343,47 @@ describe("Profile-scoped startup environment validation", () => {
       }),
     ).toThrow(/SEED_SUPER_ADMIN_PASSWORD/);
   });
+
+  it("resolves database pool capacity, timeouts, SSL options, and HTTP timeouts by process role", () => {
+    const apiEnv = parseApiEnv({
+      ...BASE_API_ENV,
+      API_HOST: "127.0.0.1",
+      HTTP_HEADERS_TIMEOUT_MS: "45000",
+      HTTP_KEEP_ALIVE_TIMEOUT_MS: "70000",
+      HTTP_REQUEST_TIMEOUT_MS: "90000",
+      DB_POOL_MAX: "25",
+      DB_POOL_MIN: "3",
+      DB_STATEMENT_TIMEOUT_MS: "15000",
+      DB_LOCK_TIMEOUT_MS: "5000",
+      DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: "30000",
+      DB_SSL_MODE: "verify-full",
+      DB_SSL_CA: "-----BEGIN CERTIFICATE-----\\nTEST\\n-----END CERTIFICATE-----",
+    });
+
+    expect(apiEnv.API_HOST).toBe("127.0.0.1");
+    expect(apiEnv.HTTP_HEADERS_TIMEOUT_MS).toBe(45_000);
+    expect(apiEnv.HTTP_KEEP_ALIVE_TIMEOUT_MS).toBe(70_000);
+    expect(apiEnv.HTTP_REQUEST_TIMEOUT_MS).toBe(90_000);
+    expect(apiEnv.dbPool).toMatchObject({
+      max: 25,
+      min: 3,
+      statement_timeout: 15_000,
+      lock_timeout: 5_000,
+      idle_in_transaction_session_timeout: 30_000,
+      ssl: {
+        rejectUnauthorized: true,
+        ca: "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----",
+      },
+    });
+
+    const workerEnv = parseWorkerEnv({
+      DATABASE_URL: BASE_API_ENV.DATABASE_URL,
+      REDIS_URL: BASE_API_ENV.REDIS_URL,
+      DB_POOL_MAX: "25",
+      DB_WORKER_POOL_MAX: "8",
+      DB_SSL_MODE: "disable",
+    });
+    expect(workerEnv.dbPool.max).toBe(8);
+    expect(workerEnv.dbPool.ssl).toBe(false);
+  });
 });

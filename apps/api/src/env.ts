@@ -1,7 +1,15 @@
 import {
+  type CreateDbPoolConfig,
   createFieldCryptoKeyRing,
+  DEFAULT_DB_CONNECTION_TIMEOUT_MS,
+  DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DEFAULT_DB_IDLE_TIMEOUT_MS,
+  DEFAULT_DB_LOCK_TIMEOUT_MS,
+  DEFAULT_DB_POOL_MAX,
+  DEFAULT_DB_STATEMENT_TIMEOUT_MS,
   type FieldCryptoKeyRing,
   parseLegacyEncryptionKeys,
+  resolveDbSslConfig,
 } from "@workspace/db";
 import { USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import { z } from "zod";
@@ -57,9 +65,33 @@ function parseEnv<T>(
   return result.data;
 }
 
+function optionalIntField(min: number, max?: number) {
+  let schema = z.coerce.number().int().min(min);
+  if (max !== undefined) schema = schema.max(max);
+  return z.preprocess(emptyStringToUndefined, schema.optional());
+}
+
+function optionalBooleanField() {
+  return z.preprocess(emptyStringToUndefined, z.union([z.boolean(), z.stringbool()]).optional());
+}
+
 const databaseEnvFields = {
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.url(),
+  DB_POOL_MAX: optionalIntField(1, 200),
+  DB_WORKER_POOL_MAX: optionalIntField(1, 200),
+  DB_POOL_MIN: optionalIntField(0, 100),
+  DB_IDLE_TIMEOUT_MS: optionalIntField(0, 3_600_000),
+  DB_CONNECTION_TIMEOUT_MS: optionalIntField(100, 120_000),
+  DB_STATEMENT_TIMEOUT_MS: optionalIntField(0, 3_600_000),
+  DB_LOCK_TIMEOUT_MS: optionalIntField(0, 600_000),
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: optionalIntField(0, 3_600_000),
+  DB_SSL_MODE: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(["disable", "require", "verify-full"]).optional(),
+  ),
+  DB_SSL_CA: z.string().trim().optional().default(""),
+  DB_SSL_REJECT_UNAUTHORIZED: optionalBooleanField(),
 };
 const baseEnvFields = { ...databaseEnvFields, REDIS_URL: z.url() };
 
@@ -92,7 +124,20 @@ const apiHttpEnvFields = {
     .default("")
     .transform(splitCommaSeparated)
     .pipe(z.array(httpUrlSchema)),
+  API_HOST: z.preprocess(emptyStringToUndefined, z.string().trim().min(1).default("0.0.0.0")),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  HTTP_HEADERS_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1_000).max(600_000).default(60_000),
+  ),
+  HTTP_KEEP_ALIVE_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1_000).max(600_000).default(65_000),
+  ),
+  HTTP_REQUEST_TIMEOUT_MS: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(0).max(3_600_000).default(120_000),
+  ),
   CAPTCHA_PROVIDER: z.enum(["none", "turnstile", "altcha"]).default("turnstile"),
   TURNSTILE_SECRET_KEY: z.string().optional().default(""),
   TURNSTILE_SITE_KEY: z.string().optional().default(""),
@@ -192,11 +237,13 @@ const workerStorageConnection = z.object({
 
 const storageKeys = workerStorageConnection.keyof().options;
 
-function hasWorkerStorage(data: WorkerEnv): data is WorkerEnv & StorageEnv {
+type RawWorkerEnv = z.infer<typeof workerEnvSchema>;
+
+function hasWorkerStorage(data: RawWorkerEnv): data is RawWorkerEnv & StorageEnv {
   return storageKeys.every((key) => !!data[key]);
 }
 
-function hasWorkerCrypto(data: WorkerEnv): data is WorkerEnv & CryptoEnv {
+function hasWorkerCrypto(data: RawWorkerEnv): data is RawWorkerEnv & CryptoEnv {
   return !!data.FIELD_ENCRYPTION_KEY;
 }
 
@@ -301,6 +348,7 @@ export const workerEnvSchema = z
   });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema> & {
+  readonly dbPool: CreateDbPoolConfig;
   readonly storage?: ObjectStorageConfig;
   readonly fieldCryptoKeyRing?: FieldCryptoKeyRing;
 };
@@ -337,6 +385,7 @@ export const seedEnvSchema = z
   });
 
 export type SeedEnv = z.infer<typeof seedEnvSchema> & {
+  readonly dbPool: CreateDbPoolConfig;
   readonly superAdmin: {
     readonly username: string;
     readonly email: string;
@@ -393,6 +442,7 @@ export const envSchema = z
   });
 
 export type ApiEnv = z.infer<typeof envSchema> & {
+  readonly dbPool: CreateDbPoolConfig;
   readonly trustedOrigins: string[];
   readonly trustedProxies: string[] | undefined;
   readonly captcha: {
@@ -402,6 +452,36 @@ export type ApiEnv = z.infer<typeof envSchema> & {
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly storage: ObjectStorageConfig;
 };
+
+type DbPoolEnv = Pick<ApiEnv, keyof typeof databaseEnvFields>;
+
+function buildDbPoolConfigFromEnv(
+  data: DbPoolEnv,
+  role: "api" | "worker" | "seed",
+): CreateDbPoolConfig {
+  const defaultMax = role === "seed" ? 2 : role === "worker" ? 5 : DEFAULT_DB_POOL_MAX;
+  const max =
+    role === "worker"
+      ? (data.DB_WORKER_POOL_MAX ?? data.DB_POOL_MAX ?? defaultMax)
+      : (data.DB_POOL_MAX ?? defaultMax);
+  const ssl = resolveDbSslConfig({
+    mode: data.DB_SSL_MODE,
+    ca: data.DB_SSL_CA || undefined,
+    rejectUnauthorized: data.DB_SSL_REJECT_UNAUTHORIZED,
+  });
+
+  return {
+    max,
+    ...(data.DB_POOL_MIN !== undefined ? { min: Math.min(data.DB_POOL_MIN, max) } : {}),
+    idleTimeoutMillis: data.DB_IDLE_TIMEOUT_MS ?? DEFAULT_DB_IDLE_TIMEOUT_MS,
+    connectionTimeoutMillis: data.DB_CONNECTION_TIMEOUT_MS ?? DEFAULT_DB_CONNECTION_TIMEOUT_MS,
+    statement_timeout: data.DB_STATEMENT_TIMEOUT_MS ?? DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+    lock_timeout: data.DB_LOCK_TIMEOUT_MS ?? DEFAULT_DB_LOCK_TIMEOUT_MS,
+    idle_in_transaction_session_timeout:
+      data.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS ?? DEFAULT_DB_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    ...(ssl !== undefined ? { ssl } : {}),
+  };
+}
 
 function buildFieldCryptoKeyRingFromEnv(data: CryptoEnv): FieldCryptoKeyRing {
   return createFieldCryptoKeyRing({
@@ -433,6 +513,7 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
 
   return {
     ...data,
+    dbPool: buildDbPoolConfigFromEnv(data, "api"),
     trustedOrigins: Array.from(new Set(trustedOrigins)),
     trustedProxies: trustedProxyEntries.length > 0 ? trustedProxyEntries : undefined,
     captcha: resolveTurnstileCaptcha(data),
@@ -445,6 +526,7 @@ export function parseWorkerEnv(raw: Record<string, string | undefined>): WorkerE
   const data = parseEnv(workerEnvSchema, raw, "Worker");
   return {
     ...data,
+    dbPool: buildDbPoolConfigFromEnv(data, "worker"),
     storage: hasWorkerStorage(data) ? buildObjectStorageConfigFromEnv(data) : undefined,
     fieldCryptoKeyRing: hasWorkerCrypto(data) ? buildFieldCryptoKeyRingFromEnv(data) : undefined,
   };
@@ -454,6 +536,7 @@ export function parseSeedEnv(raw: Record<string, string | undefined>): SeedEnv {
   const data = parseEnv(seedEnvSchema, raw, "Seed");
   return {
     ...data,
+    dbPool: buildDbPoolConfigFromEnv(data, "seed"),
     superAdmin: {
       username: data.SEED_SUPER_ADMIN_USERNAME,
       email: data.SEED_SUPER_ADMIN_EMAIL,

@@ -6,8 +6,10 @@ import {
   SCHEDULED_JOB_STATUS_VALUES,
   SCHEDULED_JOB_STATUSES,
 } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import {
   bigint,
+  check,
   index,
   integer,
   jsonb,
@@ -44,6 +46,8 @@ export const sysJobs = pgTable(
     uniqueIndex("sys_jobs_builtin_key_uidx").on(table.builtinKey),
     index("sys_jobs_status_idx").on(table.status),
     index("sys_jobs_handler_key_idx").on(table.handlerKey),
+    index("sys_jobs_created_by_idx").on(table.createdBy),
+    check("sys_jobs_status_chk", sql`${table.status} IN ('enabled', 'paused')`),
   ],
 );
 
@@ -69,6 +73,11 @@ export const sysJobLogs = pgTable(
   (table) => [
     index("sys_job_logs_job_id_started_at_idx").on(table.jobId, table.startedAt),
     index("sys_job_logs_status_started_at_idx").on(table.status, table.startedAt),
+    check("sys_job_logs_trigger_type_chk", sql`${table.triggerType} IN ('SCHEDULED', 'MANUAL')`),
+    check(
+      "sys_job_logs_status_chk",
+      sql`${table.status} IN ('pending', 'running', 'success', 'failed')`,
+    ),
   ],
 );
 

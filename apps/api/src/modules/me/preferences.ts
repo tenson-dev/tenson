@@ -1,6 +1,6 @@
 import { type Database, schema } from "@workspace/db";
 import type { StoredRegionalPreferences } from "@workspace/shared/i18n";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import { recordAuditDiff } from "../../middlewares/audit";
@@ -9,7 +9,7 @@ export function createMePreferencesService(db: Database) {
   return {
     async update(userId: string, preferences: Partial<StoredRegionalPreferences>) {
       const fields = { locale: schema.sysUsers.locale, timezone: schema.sysUsers.timezone };
-      const byUserId = eq(schema.sysUsers.id, userId);
+      const byUserId = and(eq(schema.sysUsers.id, userId), isNull(schema.sysUsers.deletedAt));
       const diff = await db.transaction(async (tx) => {
         // Serialize partial writes so the Audit Log reflects committed values across devices.
         const [before] = await tx

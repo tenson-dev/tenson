@@ -90,13 +90,14 @@ export function createExportJobsWorker(
         const [creator] = await db
           .select({
             banned: schema.sysUsers.banned,
+            deletedAt: schema.sysUsers.deletedAt,
             departmentStatus: schema.sysDepartments.status,
           })
           .from(schema.sysUsers)
           .leftJoin(schema.sysDepartments, eq(schema.sysUsers.deptId, schema.sysDepartments.id))
           .where(eq(schema.sysUsers.id, row.createdBy))
           .limit(1);
-        if (!creator || creator.banned) {
+        if (!creator || creator.banned || creator.deletedAt !== null) {
           await lifecycle.fail(row.id, t("excel.jobUserUnavailable"));
           return;
         }

@@ -4,8 +4,10 @@ import {
   NOTICE_TYPE_VALUES,
   type RichTextDoc,
 } from "@workspace/shared";
+import { sql } from "drizzle-orm";
 import {
   bigint,
+  check,
   index,
   integer,
   jsonb,
@@ -34,7 +36,15 @@ export const sysNotices = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("sys_notices_status_published_at_idx").on(table.status, table.publishedAt)],
+  (table) => [
+    index("sys_notices_status_published_at_idx").on(table.status, table.publishedAt),
+    index("sys_notices_published_by_idx").on(table.publishedBy),
+    index("sys_notices_revoked_by_idx").on(table.revokedBy),
+    index("sys_notices_created_by_idx").on(table.createdBy),
+    index("sys_notices_updated_at_idx").on(table.updatedAt),
+    check("sys_notices_notice_type_chk", sql`${table.noticeType} IN ('notice', 'announcement')`),
+    check("sys_notices_status_chk", sql`${table.status} IN ('draft', 'published', 'revoked')`),
+  ],
 );
 
 export const sysNoticeReads = pgTable(

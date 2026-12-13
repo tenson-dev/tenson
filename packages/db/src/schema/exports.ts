@@ -4,7 +4,17 @@ import {
   EXPORT_JOB_STATUSES,
 } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
-import { bigint, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
 import { sysFiles } from "./files";
@@ -36,6 +46,12 @@ export const sysExportJobs = pgTable(
   (table) => [
     index("sys_export_jobs_created_by_created_at_idx").on(table.createdBy, table.createdAt),
     index("sys_export_jobs_status_expires_at_idx").on(table.status, table.expiresAt),
+    index("sys_export_jobs_file_id_idx").on(table.fileId),
+    check("sys_export_jobs_biz_type_chk", sql`char_length(btrim(${table.bizType})) > 0`),
+    check(
+      "sys_export_jobs_status_chk",
+      sql`${table.status} IN ('pending', 'processing', 'completed', 'failed', 'expired')`,
+    ),
   ],
 );
 

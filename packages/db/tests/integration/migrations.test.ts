@@ -3,7 +3,13 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { createDb, createDbPool, runDatabaseMigrations, schema } from "@workspace/db";
+import {
+  createDb,
+  createDbPool,
+  MIGRATION_ADVISORY_LOCK_KEY,
+  runDatabaseMigrations,
+  schema,
+} from "@workspace/db";
 import { migrateTestDatabaseThrough } from "@workspace/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -267,5 +273,22 @@ describe("@workspace/db standalone production migration CLI", () => {
     const missingEnvRun = await runNodeScript(cliArgs, { DATABASE_URL: "" }, "/tmp");
     expect(missingEnvRun.code).toBe(1);
     expect(missingEnvRun.stderr).toContain("DATABASE_URL is required");
+  });
+
+  it("aborts fast with lock_timeout when another session holds the migration advisory lock", async () => {
+    const blockerPool = createDbPool(databaseUrl, { max: 1 });
+    const blocker = await blockerPool.connect();
+    try {
+      await blocker.query("SELECT pg_advisory_lock($1)", [MIGRATION_ADVISORY_LOCK_KEY]);
+      await expect(
+        runDatabaseMigrations(databaseUrl, { lockTimeoutMs: 150 }),
+      ).rejects.toMatchObject({ code: "55P03" });
+    } finally {
+      await blocker
+        .query("SELECT pg_advisory_unlock($1)", [MIGRATION_ADVISORY_LOCK_KEY])
+        .catch(() => undefined);
+      blocker.release();
+      await blockerPool.end();
+    }
   });
 });

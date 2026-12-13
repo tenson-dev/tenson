@@ -4,7 +4,7 @@ import { type Database, schema } from "@workspace/db";
 import { createNewPasswordSchema, ERROR_CODES, USER_PASSWORD_MAX_LENGTH } from "@workspace/shared";
 import type { RegionalPreferences } from "@workspace/shared/i18n";
 import { siteNameSetting } from "@workspace/shared/settings";
-import { and, eq, gt, lt, lte, notExists, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
@@ -64,7 +64,12 @@ export function createSessionAuthentication(options: {
     const userId = db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.username, username.trim().toLowerCase()));
+      .where(
+        and(
+          sql`lower(${users.username}) = ${username.trim().toLowerCase()}`,
+          isNull(users.deletedAt),
+        ),
+      );
     await db.insert(schema.sysLoginLogs).values({
       username,
       userId: sql`(${userId})`,
@@ -137,16 +142,18 @@ export function createSessionAuthentication(options: {
           user: {
             ...sessionUser,
             banned: users.banned,
+            deletedAt: users.deletedAt,
             locale: users.locale,
             timezone: users.timezone,
           },
           operatorBanned: operator.banned,
+          operatorDeletedAt: operator.deletedAt,
         })
         .from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
         .leftJoin(operator, eq(operator.id, sessions.impersonatedBy))
         .where(and(eq(sessions.tokenHash, tokenHash), activeSession()));
-      if (!record) return { session: null, renew: undefined };
+      if (!record || record.user.deletedAt !== null) return { session: null, renew: undefined };
 
       const now = new Date();
       const renewalDue =
@@ -165,7 +172,9 @@ export function createSessionAuthentication(options: {
         session: {
           authContext: toCurrentSessionDto(record),
           banned: record.user.banned,
-          operatorBanned: record.session.impersonatedBy !== null && record.operatorBanned !== false,
+          operatorBanned:
+            record.session.impersonatedBy !== null &&
+            (record.operatorBanned !== false || record.operatorDeletedAt !== null),
           preferences: { locale: record.user.locale, timezone: record.user.timezone },
         },
         renew,
@@ -181,7 +190,12 @@ export function createSessionAuthentication(options: {
       const [credential] = await db
         .select({ id: users.id, passwordHash: users.passwordHash })
         .from(users)
-        .where(eq(users.username, username.trim().toLowerCase()));
+        .where(
+          and(
+            sql`lower(${users.username}) = ${username.trim().toLowerCase()}`,
+            isNull(users.deletedAt),
+          ),
+        );
       if (!(await verifyPassword(password, credential?.passwordHash)) || !credential) {
         return rejectSignIn(input, invalidCredentials);
       }
@@ -192,12 +206,14 @@ export function createSessionAuthentication(options: {
             user: sessionUser,
             passwordHash: users.passwordHash,
             banned: users.banned,
+            deletedAt: users.deletedAt,
           })
           .from(users)
           .where(eq(users.id, credential.id))
           .for("update");
         // Verify against the same credential that existed before a concurrent change or reset.
-        if (!locked || locked.passwordHash !== credential.passwordHash) return invalidCredentials;
+        if (!locked || locked.deletedAt !== null || locked.passwordHash !== credential.passwordHash)
+          return invalidCredentials;
         if (locked.banned) return bannedUser;
 
         const issued = await insertSession(tx, authSecret, {
@@ -259,7 +275,12 @@ export function createSessionAuthentication(options: {
         const [user] = await tx
           .select({ id: users.id, email: users.email, banned: users.banned })
           .from(users)
-          .where(eq(users.email, email.trim().toLowerCase()))
+          .where(
+            and(
+              sql`lower(${users.email}) = ${email.trim().toLowerCase()}`,
+              isNull(users.deletedAt),
+            ),
+          )
           .for("update");
         if (!user || user.banned) return null;
 
@@ -301,11 +322,12 @@ export function createSessionAuthentication(options: {
       const revoked = await db.transaction(async (tx) => {
         // Both issuance and consumption lock User before touching the reset token rows.
         const [user] = await tx
-          .select({ banned: users.banned })
+          .select({ banned: users.banned, deletedAt: users.deletedAt })
           .from(users)
           .where(eq(users.id, candidate.userId))
           .for("update");
-        if (!user || user.banned) throw DomainError.badRequest("errors.resetTokenInvalid");
+        if (!user || user.banned || user.deletedAt !== null)
+          throw DomainError.badRequest("errors.resetTokenInvalid");
 
         const [used] = await tx
           .delete(resetTokens)

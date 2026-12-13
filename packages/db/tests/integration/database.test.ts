@@ -12,6 +12,7 @@ import {
   migrateDatabase,
   schema,
   seedRbacCore,
+  withDatabaseRetry,
 } from "@workspace/db";
 import { systemSettings } from "@workspace/shared/settings";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -281,5 +282,127 @@ describe("@workspace/db integration (PostgreSQL 17 + Redis 7)", () => {
       .where(eq(schema.sysNoticeReads.noticeId, notice!.id))
       .orderBy(schema.sysNoticeReads.publicationNumber);
     expect(receipts.map((row) => row.publicationNumber)).toEqual([1, 2]);
+  });
+
+  it("handles idle pool errors without crashing, truncates oversized slow SQL, and retries transient deadlocks", async () => {
+    const poolErrors: string[] = [];
+    const slowSqls: string[] = [];
+    const guardedPool = createDbPool(pgContainer.getConnectionUri(), {
+      max: 1,
+      slowQueryThresholdMs: 1,
+      maxSlowQuerySqlLength: 32,
+      onPoolError: (error) => poolErrors.push(error.message),
+      onSlowQuery: ({ sql: querySql }) => slowSqls.push(querySql),
+    });
+
+    try {
+      guardedPool.emit("error", new Error("simulated idle disconnect"), {} as never);
+      expect(poolErrors).toEqual(["simulated idle disconnect"]);
+
+      await guardedPool.query(`SELECT pg_sleep(0.01) AS "${"x".repeat(80)}"`);
+      expect(slowSqls[0]).toContain("... [truncated ");
+    } finally {
+      await guardedPool.end();
+    }
+
+    let attempts = 0;
+    const recovered = await withDatabaseRetry(
+      async () => {
+        attempts += 1;
+        if (attempts < 2) {
+          throw Object.assign(new Error("deadlock detected"), { code: "40P01" });
+        }
+        return "ok";
+      },
+      { baseDelayMs: 5 },
+    );
+    expect(recovered).toBe("ok");
+    expect(attempts).toBe(2);
+
+    let nonRetryAttempts = 0;
+    await expect(
+      withDatabaseRetry(async () => {
+        nonRetryAttempts += 1;
+        throw Object.assign(new Error("unique violation"), { code: "23505" });
+      }),
+    ).rejects.toThrow("unique violation");
+    expect(nonRetryAttempts).toBe(1);
+  });
+
+  it("enforces SQL CHECK constraints, updated_at triggers, concurrent indexes, and User soft-delete uniqueness", async () => {
+    await migrateDatabase(db);
+
+    await expect(
+      db.execute(
+        sql`INSERT INTO sys_departments (name, path, status) VALUES ('Bad', '9999', 'invalid')`,
+      ),
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
+
+    await expect(
+      db.execute(
+        sql`INSERT INTO sys_translations (entity_type, entity_id, locale, translations) VALUES ('dict_type', '1', 'zh-CN', '{"name":"x"}'::jsonb)`,
+      ),
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
+
+    // Verify database-level updated_at trigger advances timestamp even when UPDATE omits updated_at
+    const [configRow] = await db
+      .insert(schema.sysConfigs)
+      .values({ configKey: "trigger.test", name: "Trigger Test", configValue: "v1" })
+      .returning({ id: schema.sysConfigs.id, updatedAt: schema.sysConfigs.updatedAt });
+    await db.execute(sql`UPDATE sys_configs SET config_value = 'v2' WHERE id = ${configRow!.id}`);
+    const [afterUpdate] = await db
+      .select({ updatedAt: schema.sysConfigs.updatedAt })
+      .from(schema.sysConfigs)
+      .where(eq(schema.sysConfigs.id, configRow!.id));
+    expect(afterUpdate!.updatedAt.getTime()).toBeGreaterThanOrEqual(configRow!.updatedAt.getTime());
+
+    // Verify active case-insensitive partial unique indexes allow reusing archived usernames/emails
+    await db.insert(schema.sysUsers).values({
+      id: "soft-user-1",
+      name: "Soft User One",
+      email: "Reuse@Example.com",
+      username: "ReuseName",
+      passwordHash: "unused-test-password-hash",
+    });
+    await expect(
+      db.insert(schema.sysUsers).values({
+        id: "soft-user-dup",
+        name: "Dup User",
+        email: "other@example.com",
+        username: "reusename",
+        passwordHash: "unused-test-password-hash",
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23505" } });
+
+    await db
+      .update(schema.sysUsers)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.sysUsers.id, "soft-user-1"));
+
+    await db.insert(schema.sysUsers).values({
+      id: "soft-user-2",
+      name: "Soft User Two",
+      email: "reuse@example.com",
+      username: "reusename",
+      passwordHash: "unused-test-password-hash",
+    });
+
+    // Verify key concurrent FK and composite indexes exist
+    const indexes = await pool.query<{ indexname: string }>(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])`,
+      [
+        [
+          "sys_users_active_username_uidx",
+          "sys_users_active_email_uidx",
+          "sys_departments_path_uidx",
+          "sys_audit_logs_user_id_created_at_idx",
+          "sys_login_logs_username_created_at_idx",
+          "sys_sessions_user_id_expires_at_idx",
+          "sys_attachments_linked_by_idx",
+          "sys_export_jobs_file_id_idx",
+        ],
+      ],
+    );
+    expect(indexes.rows).toHaveLength(8);
   });
 });

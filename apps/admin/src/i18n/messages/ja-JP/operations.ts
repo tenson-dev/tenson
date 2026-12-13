@@ -152,6 +152,7 @@ export default {
   httpStatus429: "429 リクエスト過多",
   httpStatus500: "500 サーバーエラー",
   impersonatedBy: "代理操作者：{name}",
+  archivedUser: "アーカイブ済み",
   impersonatedUser: "代理ログイン先：",
   impersonatingActor: "操作者：",
   impersonationOnly: "代理ログインのみ",

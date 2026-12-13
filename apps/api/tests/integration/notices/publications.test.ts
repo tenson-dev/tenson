@@ -519,12 +519,25 @@ describe("Notice publication receipts", () => {
       "INSERT INTO sys_notice_reads (notice_id, user_id, read_at) VALUES (41, $1, $2), (43, $1, $2)",
       [superAdminUserId, readAt],
     );
+    const subscriber = harness.redis.duplicate();
+    const publishedDuringUpgrade: string[] = [];
+    subscriber.on("message", (_channel, message) => {
+      publishedDuringUpgrade.push(message);
+    });
+    await subscriber.subscribe(harness.eventHub.channels.broadcast);
+    try {
+      await migrateDatabase(db);
+      await migrateDatabase(db);
+      expect(publishedDuringUpgrade).toEqual([]);
+    } finally {
+      await subscriber.unsubscribe(harness.eventHub.channels.broadcast).catch(() => undefined);
+      await subscriber.quit().catch(() => undefined);
+    }
+
     const admin = await harness.signIn("admin", "Admin123!");
     const events = await admin.openSseStream();
     try {
       await events.nextRealtimeEvent(REALTIME_EVENT_TYPES.CONNECTED);
-      await migrateDatabase(db);
-      await migrateDatabase(db);
       expect(await (await admin.request("/api/notices/inbox")).json()).toMatchObject({
         items: [
           {

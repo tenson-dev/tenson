@@ -140,7 +140,12 @@ function FileDetailBody({
               />
             </dd>
             <dt className="text-muted-foreground">{t("uploader")}</dt>
-            <dd>{file.uploaderName}</dd>
+            <dd className="flex flex-wrap items-center gap-1.5">
+              <span>{file.uploaderName}</span>
+              {file.uploaderArchived ? (
+                <DictBadge variant="secondary">{t("archivedUploader")}</DictBadge>
+              ) : null}
+            </dd>
             <dt className="text-muted-foreground">{t("department")}</dt>
             <dd>{file.deptName}</dd>
             <dt className="text-muted-foreground">{t("uploadedAt")}</dt>

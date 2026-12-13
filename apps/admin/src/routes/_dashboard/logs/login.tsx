@@ -6,6 +6,7 @@ import {
   DataTableColumnHeader,
   type DataTableColumnDefList,
 } from "@workspace/ui/blocks/data-table";
+import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -86,7 +87,12 @@ function LoginLogsPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <div className="space-y-0.5">
-          <div className="font-medium">{row.original.username}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium">{row.original.username}</span>
+            {row.original.userArchived ? (
+              <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
+            ) : null}
+          </div>
           {row.original.userName ? (
             <div className="text-[11px] text-muted-foreground">{row.original.userName}</div>
           ) : null}
