@@ -8,27 +8,24 @@ export default {
     general_attachment: "Business attachment",
   },
   associationStatus: "Link status",
-  description:
-    "Find standalone files and attachments and check their linked records and cleanup status.",
+  description: "Find standalone files and business attachments and see which records use them.",
   upload: "Upload files",
   uploadHint: "Select one or more files. Uploaded files are kept even without a linked record.",
   name: "File name",
   reference: "Linked record",
-  status: "Status",
   uploader: "Uploaded by",
   uploadedAt: "Uploaded at",
   uploadDatePattern: "MMM d, p",
   states: {
     linked: "Linked",
     unlinked: "Unlinked",
-    pending_cleanup: "Pending cleanup",
   },
   loadFailed: "Could not load files",
   deleteFile: "Delete file",
   deleteDescription:
-    "You will no longer be able to select “{name}” or get new download links. The original will be permanently deleted during cleanup. This cannot be undone.",
+    "Delete “{name}”? You will no longer be able to select this file or get new download links. This cannot be undone.",
   deleteFailed: "Could not delete the file.",
-  pendingCleanup: "File pending cleanup",
+  deleted: "File deleted",
   details: "Details",
   title: "File details",
   department: "Department",
@@ -43,6 +40,5 @@ export default {
   inUseHint: "This file is in use. Unlink it from all records before deleting it.",
   unlinkedHint:
     "This temporary file expires on {expiresAt}. It will be removed if it is still unlinked then.",
-  cleanupHint: "This file has no linked records and is pending cleanup.",
   detailsFailed: "Could not load file details",
 };

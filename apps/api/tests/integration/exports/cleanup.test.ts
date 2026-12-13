@@ -579,11 +579,10 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         expect((await admin.json(`/api/files/${file.id}`, "DELETE")).status).toBe(404);
       }
       expect(await exists(denied)).toBe(true);
-      expect(await (await admin.request(`/api/files/${denied.id}`)).json()).toMatchObject({
-        associationStatus: "pending_cleanup",
-        canDownload: false,
-        canDelete: false,
-      });
+      // A storage failure must not bring a deleted file or a detached attachment back.
+      for (const file of [denied, detached, abandoned]) {
+        expect((await admin.request(`/api/files/${file.id}`)).status).toBe(404);
+      }
       expect(partial.resultSummary).toContain("扫描文件 7 个");
       expect(partial.resultSummary).toContain("跳过 0 个");
       expect(partial.resultSummary).toContain("标记文件已清理 4 条");

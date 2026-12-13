@@ -37,23 +37,23 @@ Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use t
 
 ## Architecture decisions
 
-| ADR  | Decision                                                                                                     |
-| ---- | ------------------------------------------------------------------------------------------------------------ |
-| 0001 | Separate Hono API behind the same-origin admin proxy.                                                        |
-| 0002 | Export `openapi.json` via `@hono/zod-openapi` and generate static `.d.ts` types with explicit response DTOs. |
-| 0004 | Use `ltree` and GiST for Departments. Apply `buildDataScopeFilter` to reads and writes, denying by default.  |
-| 0005 | Define `PERMISSION_CATALOG` in shared code and use static, typed TanStack routes.                            |
-| 0006 | Deliver a single-tenant core first. Reserve `tenant_id` and PostgreSQL RLS for SaaS.                         |
-| 0007 | Prerender Fumadocs MDX with TanStack Start, Vite and React 19. Export `llms.txt`.                            |
-| 0008 | Admin and the API share preferences with per-request translation.                                            |
-| 0009 | Use the effective Time Zone for display, filters and Excel. Schedule Cron in UTC.                            |
-| 0010 | Store Entity Translations in `sys_translations` and originals in the base table.                             |
-| 0011 | Authenticate via Hono and Argon2id. PostgreSQL stores Sessions and credential digests.                       |
-| 0012 | Declare typed System Settings and defaults in code. Store only overrides in System Configs.                  |
-| 0013 | <span id="adr-0013">Define Excel imports and exports separately. Commit validated batches atomically.</span> |
-| 0014 | <span id="adr-0014">Only owners with current module permission can get export or error report links.</span>  |
-| 0015 | <span id="adr-0015">Commit the record and its ordered attachment references in one transaction.</span>       |
-| 0016 | <span id="adr-0016">After the last reference is removed, only business attachments expire.</span>            |
-| 0017 | <span id="adr-0017">Check file and record access separately. Hidden references block deletion.</span>        |
+| ADR  | Decision                                                                                                                                             |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0001 | Separate Hono API behind the same-origin admin proxy.                                                                                                |
+| 0002 | Export `openapi.json` via `@hono/zod-openapi` and generate static `.d.ts` types with explicit response DTOs.                                         |
+| 0004 | Use `ltree` and GiST for Departments. Apply `buildDataScopeFilter` to reads and writes, denying by default.                                          |
+| 0005 | Define `PERMISSION_CATALOG` in shared code and use static, typed TanStack routes.                                                                    |
+| 0006 | Deliver a single-tenant core first. Reserve `tenant_id` and PostgreSQL RLS for SaaS.                                                                 |
+| 0007 | Prerender Fumadocs MDX with TanStack Start, Vite and React 19. Export `llms.txt`.                                                                    |
+| 0008 | Admin and the API share preferences with per-request translation.                                                                                    |
+| 0009 | Use the effective Time Zone for display, filters and Excel. Schedule Cron in UTC.                                                                    |
+| 0010 | Store Entity Translations in `sys_translations` and originals in the base table.                                                                     |
+| 0011 | Authenticate via Hono and Argon2id. PostgreSQL stores Sessions and credential digests.                                                               |
+| 0012 | Declare typed System Settings and defaults in code. Store only overrides in System Configs.                                                          |
+| 0013 | <span id="adr-0013">Define Excel imports and exports separately. Commit validated batches atomically.</span>                                         |
+| 0014 | <span id="adr-0014">Only owners with current module permission can get export or error report links.</span>                                          |
+| 0015 | <span id="adr-0015">Commit the record and its ordered attachment references in one transaction.</span>                                               |
+| 0016 | <span id="adr-0016">When the last link is removed, business attachments leave file management immediately. Standalone files remain available.</span> |
+| 0017 | <span id="adr-0017">Check file and record access separately. Hidden references block deletion.</span>                                                |
 
 [Run the attachment example](/en-US/docs/storage-and-excel-io#run-the-attachment-example) with two Users. Have one upload a file and the other link it to two records. Compare what each User can see and which files remain after both records are deleted.

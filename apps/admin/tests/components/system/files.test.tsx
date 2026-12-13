@@ -175,13 +175,6 @@ it("lists ten files per page, newest first, with only the visible record and loc
           associationStatus: "unlinked",
           reference: null,
         },
-        {
-          ...example,
-          id: 9,
-          originalName: "作废.txt",
-          associationStatus: "pending_cleanup",
-          reference: null,
-        },
       ]),
     ),
   );
@@ -214,7 +207,15 @@ it("lists ten files per page, newest first, with only the visible record and loc
   ]);
   expect(host.querySelector("tbody")?.textContent).not.toContain("下载");
   expect(rows[1]?.slice(1, 4)).toEqual(["独立上传", "—", "未关联"]);
-  expect(rows[2]?.slice(1, 4)).toEqual(["业务附件", "—", "待清理"]);
+  expect(host.querySelector("thead")?.textContent).toContain("关联状态");
+});
+
+it("offers only linked and unlinked as File Association Status filters", async () => {
+  server.use(api.get("/api/files", () => list()));
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST]);
+  await user.click(await screen.findByRole("button", { name: "关联状态" }));
+  const states = await screen.findAllByRole("menuitemradio");
+  expect(states.map((state) => state.textContent)).toEqual(["已关联", "未关联"]);
 });
 
 it("requests the original only when Download is pressed on an authorized linked row", async () => {
@@ -228,13 +229,6 @@ it("requests the original only when Download is pressed on an authorized linked 
           id: 9,
           originalName: "draft.pdf",
           associationStatus: "unlinked",
-          reference: null,
-        },
-        {
-          ...example,
-          id: 10,
-          originalName: "old.pdf",
-          associationStatus: "pending_cleanup",
           reference: null,
         },
       ]),
@@ -259,9 +253,7 @@ it("requests the original only when Download is pressed on an authorized linked 
     ],
     { locale: "en-US" },
   );
-  await waitFor(() =>
-    expect(host.querySelector("tbody")?.textContent).toContain("Pending cleanup"),
-  );
+  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("draft.pdf"));
   expect(paths()).toEqual(["/api/files"]);
   const downloads = agent.snapshot().filter((item) => !item.offPage && item.label === "Download");
   expect(downloads).toHaveLength(1);
@@ -459,13 +451,7 @@ async function press(label: string) {
 it("refreshes the file list when returning immediately after deleting the last linked record", async () => {
   let deleted = false;
   server.use(
-    api.get("/api/files", () =>
-      list(
-        deleted
-          ? [{ ...example, associationStatus: "pending_cleanup", reference: null }]
-          : [example],
-      ),
-    ),
+    api.get("/api/files", () => list(deleted ? [] : [example])),
     api.delete(recordPath, ({ response }) => {
       deleted = true;
       return response(200).json({ id: 31, recordNo: "HT-2026-0186" });
@@ -502,7 +488,8 @@ it("refreshes the file list when returning immediately after deleting the last l
   await act(async () => {
     await router.navigate({ to: "/system/files" });
   });
-  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  await waitFor(() => expect(host.textContent).toContain("共 0 条记录"));
+  expect(host.textContent).not.toContain(example.originalName);
   expect(host.textContent).not.toContain("HT-2026-0186");
 });
 
@@ -824,39 +811,34 @@ it.each([
   },
 );
 
-it.each([
-  ["unlinked", "尚未关联"],
-  ["pending_cleanup", "等待清理"],
-] as const)(
-  "explains %s files without a record link or download",
-  async (associationStatus, reason) => {
-    const expiresAt = "2026-12-13T00:33:00.000Z";
-    server.use(
-      api.get("/api/files", () =>
-        list([{ ...example, associationStatus, expiresAt, reference: null }]),
-      ),
-      api.get(filePath, ({ response }) =>
-        response(200).json({
-          ...details,
-          associationStatus,
-          expiresAt,
-          references: [],
-          referenceCount: 0,
-        }),
-      ),
-    );
-    await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
-    await waitFor(() =>
-      expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
-    );
-    await press("详情");
-    await waitFor(() => expect(dialog()?.textContent).toContain(reason));
-    expect(dialog()?.textContent).toContain("关联记录0");
-    expect(dialog()?.querySelector("a")).toBeNull();
-    expect(dialog()?.textContent).not.toContain("下载文件");
-    expect(dialog()?.textContent).not.toContain("原业务记录");
-  },
-);
+it("explains an unlinked Business Attachment without a record link or download", async () => {
+  const associationStatus = "unlinked";
+  const expiresAt = "2026-12-13T00:33:00.000Z";
+  server.use(
+    api.get("/api/files", () =>
+      list([{ ...example, associationStatus, expiresAt, reference: null }]),
+    ),
+    api.get(filePath, ({ response }) =>
+      response(200).json({
+        ...details,
+        associationStatus,
+        expiresAt,
+        references: [],
+        referenceCount: 0,
+      }),
+    ),
+  );
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
+  await waitFor(() =>
+    expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
+  );
+  await press("详情");
+  await waitFor(() => expect(dialog()?.textContent).toContain("尚未关联"));
+  expect(dialog()?.textContent).toContain("关联记录0");
+  expect(dialog()?.querySelector("a")).toBeNull();
+  expect(dialog()?.textContent).not.toContain("下载文件");
+  expect(dialog()?.textContent).not.toContain("原业务记录");
+});
 
 it.each([
   [403, "FORBIDDEN", "无权查看文件"],
@@ -962,14 +944,7 @@ it("keeps deletion in the row menu without download Permission and retires only 
           associationStatus: "linked",
           canDelete: false,
         },
-        retired
-          ? {
-              ...standalone,
-              associationStatus: "pending_cleanup",
-              canDelete: false,
-              expiresAt: example.createdAt,
-            }
-          : standalone,
+        ...(retired ? [] : [standalone]),
       ]),
     ),
   );
@@ -1013,8 +988,11 @@ it("keeps deletion in the row menu without download Permission and retires only 
   );
   expect(buttons).toHaveLength(2);
   expect(buttons.every((button) => button.disabled)).toBe(true);
-  pending.resolve(Response.json({ id: 7, associationStatus: "pending_cleanup" }, { status: 202 }));
-  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  pending.resolve(Response.json({ id: 7 }, { status: 202 }));
+  await waitFor(() => expect(host.textContent).toContain("共 2 条"));
+  expect(host.querySelector("tbody")?.textContent).not.toContain(standalone.originalName);
+  expect(host.querySelector("tbody")?.textContent).toContain("使用中.xlsx");
+  await screen.findByText("文件已删除");
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   expect(more()).toHaveLength(0);
   expect(requests).toHaveLength(1);
@@ -1034,7 +1012,7 @@ it("requires a person's approval before an agent can confirm deletion of the nam
     api.get("/api/files", () => list(deletions.length ? [] : [standalone])),
     api.delete(filePath, ({ request, response }) => {
       deletions.push(new URL(request.url).pathname);
-      return response(202).json({ id: standalone.id, associationStatus: "pending_cleanup" });
+      return response(202).json({ id: standalone.id });
     }),
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);

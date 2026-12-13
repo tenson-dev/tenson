@@ -26,7 +26,7 @@ export const FILE_STATUS_VALUES = [
 
 export type FileStatus = (typeof FILE_STATUS_VALUES)[number];
 
-export const FILE_ASSOCIATION_STATUS_VALUES = ["linked", "unlinked", "pending_cleanup"] as const;
+export const FILE_ASSOCIATION_STATUS_VALUES = ["linked", "unlinked"] as const;
 export type FileAssociationStatus = (typeof FILE_ASSOCIATION_STATUS_VALUES)[number];
 
 export const FILE_BIZ_TYPES = {

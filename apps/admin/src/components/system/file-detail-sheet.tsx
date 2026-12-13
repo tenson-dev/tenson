@@ -36,7 +36,6 @@ type FileDetail = ApiComponents["schemas"]["FileDetail"];
 const badgeVariants = {
   linked: "success",
   unlinked: "secondary",
-  pending_cleanup: "warning",
 } as const;
 
 export function FileAssociationBadge({
@@ -233,13 +232,11 @@ function FileReferences({ file }: { file: FileDetail }) {
       )}
       {!linked && (
         <p className="text-muted-foreground">
-          {file.associationStatus === "pending_cleanup"
-            ? t("cleanupHint")
-            : file.bizType === FILE_BIZ_TYPES.STANDALONE
-              ? t("standaloneHint")
-              : t("unlinkedHint", {
-                  expiresAt: formatDateTime(file.expiresAt, t("detailsDatePattern")),
-                })}
+          {file.bizType === FILE_BIZ_TYPES.STANDALONE
+            ? t("standaloneHint")
+            : t("unlinkedHint", {
+                expiresAt: formatDateTime(file.expiresAt, t("detailsDatePattern")),
+              })}
         </p>
       )}
     </section>

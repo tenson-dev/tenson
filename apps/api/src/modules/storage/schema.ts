@@ -85,9 +85,7 @@ const managedFileSchema = z.object({
   canDelete: z.boolean(),
 });
 
-export const fileDeletionSchema = z
-  .object({ id: z.number().int().positive(), associationStatus: z.literal("pending_cleanup") })
-  .openapi("FileDeletion");
+export const fileDeletionSchema = managedFileSchema.pick({ id: true }).openapi("FileDeletion");
 
 const fileReferenceSchema = z.object({ entityName: z.string(), recordNo: z.string() });
 

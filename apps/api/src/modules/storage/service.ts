@@ -500,11 +500,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
               eq(files.id, fileId),
               eq(files.bizType, FILE_BIZ_TYPES.STANDALONE),
               eq(files.status, FILE_STATUSES.READY),
+              isNull(files.expiresAt),
             ),
           )
           .for("update");
         if (!file) throw DomainError.notFound("errors.fileRecordNotFound");
-        if (file.expiresAt !== null) throw DomainError.conflict("errors.filePendingCleanup");
 
         // A save can commit a new reference while this request waits on the file.
         // Check all references in a fresh statement after locking the file.
@@ -517,7 +517,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         return { before: fileMetadata(file), after: fileMetadata(retired) };
       });
       recordAuditDiff(diff);
-      return { id: fileId, associationStatus: "pending_cleanup" as const };
+      return { id: fileId };
     },
 
     createControlledDownloadUrl(

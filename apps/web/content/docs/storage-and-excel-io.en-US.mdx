@@ -15,6 +15,8 @@ AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S
 
 ### File source and retention
 
+**Link status** is either **Linked** or **Unlinked**. Any reference counts, including one the current User cannot read. Deleted and expired files leave the list, search results and totals immediately. Their details return 404 even while storage cleanup is still running.
+
 Two files marked **Unlinked** can have different lifetimes. Under [ADR-0016](/en-US/docs/architecture#adr-0016), check the [file source](/en-US/docs/api-and-conventions#files-and-attachments), references and expiry together. A `ready` status confirms the upload without specifying how long the file will be kept.
 
 | Event                            | Standalone upload (`standalone`)                               | Local upload (`general_attachment`)                                          |
@@ -22,10 +24,10 @@ Two files marked **Unlinked** can have different lifetimes. Under [ADR-0016](/en
 | Confirmed before saving a record | Kept indefinitely and available for download and reuse         | Kept for 24 hours from the upload request. Only the uploader can download it |
 | Cancel or fail to save           | Original and existing links stay intact                        | Existing links stay intact. New uploads keep their original deadline         |
 | Save a record                    | Add a link and keep the original file, uploader and Department | Link the current User's unexpired, unlinked upload and clear its deadline    |
-| Remove the final link            | Unlinked and available for reuse                               | Pending cleanup. No new download URLs                                        |
+| Remove the final link            | Unlinked and available for reuse                               | Leaves file management immediately. No new URLs                              |
 | Manual deletion                  | Available only when no links exist anywhere                    | Manage links from the record                                                 |
 
-`GET /api/files/{id}/download-url` requires `system:file:download`. Standalone files use the original uploader and Department for Data Scope. Linked local attachments require a readable reference. Unconfirmed, expired, pending cleanup and cleaned files cannot receive new links. Existing signed URLs retain their original expiration. Permanent legacy files and avatars retain their Data Scope rules. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
+`GET /api/files/{id}/download-url` requires `system:file:download`. Standalone files use the original uploader and Department for Data Scope. Linked local attachments require a readable reference. Unconfirmed, expired and deleted files cannot receive new links. Existing signed URLs retain their original expiration. Permanent legacy files and avatars retain their Data Scope rules. Signed GET URLs use `content-disposition` with RFC 5987 filenames.
 
 The generic file endpoint never issues links for exports (`export_artifact`) or import error reports (`import_error_report`). Only the initiating User can download them through the module's own endpoint with its export or import Permission. No file management Permission is required.
 
@@ -66,8 +68,8 @@ Sign in as two ordinary Users in different Departments using separate browser co
 3. Create `HT-2026-0187`. Select A, cancel, then select it again and save. Cancellation adds no link. After saving, A has one row with two visible records in the editor’s detail panel. Record numbers are case-sensitive and allow 1–64 ASCII letters, digits, underscores or hyphens after trimming.
 4. As the uploader, open A. It shows **Linked** with no record numbers, summary, fields, count or links. Searching for either record number returns no results. The delete action is hidden and a delete request returns 409.
 5. As the editor, remove A from the first record and undo the removal. Check the original, then remove it again and save. The second record still downloads A.
-6. Delete both records and run cleanup as described below. A and B are unlinked and selectable. The object for C is gone.
-7. As the uploader, confirm deletion of A in its row menu. The file immediately shows **Pending cleanup**. It leaves the picker and no longer receives download URLs. Run cleanup again. A disappears from the list and the bucket. B remains available.
+6. Delete both records. A and B are unlinked and selectable. C immediately leaves file management. Run cleanup and verify that the object for C is gone.
+7. As the uploader, confirm deletion of A in its row menu. The page shows **File deleted**. A disappears from the list and picker immediately. Its details return 404 and new preview and download URLs are unavailable. Run cleanup again and verify that A is gone from storage and B remains available.
 
 ### File and record visibility
 
@@ -75,7 +77,7 @@ In step 4 the uploader's `SELF` scope includes A and excludes both records creat
 
 Each request uses the current Authorization Snapshot. Requesting and confirming a standalone upload requires both `system:file:list` and `system:file:upload`. Local uploads require only upload permission. The requesting User needs a Department. The uploader or Super Admin can confirm.
 
-- `GET /api/files` and `GET /api/files/{id}` require list permission. Standalone files follow file Data Scope. Linked local attachments require a readable record. Only the uploader and Super Admin see temporary local attachments and local attachments pending cleanup. Searches by number, summaries and counts include only readable records. Combine source, type, link status and date filters. Dates use the current Time Zone, converted to UTC with inclusive `startAt` and exclusive `endBefore`.
+- `GET /api/files` and `GET /api/files/{id}` require list permission. Standalone files follow file Data Scope. Linked local attachments require a readable record. Only the uploader and Super Admin see unlinked local attachments before their temporary deadline. Searches by number, summaries and counts include only readable records. Combine source, type, link status and date filters. Dates use the current Time Zone, converted to UTC with inclusive `startAt` and exclusive `endBefore`.
 - Selecting and adding a standalone file requires list and download permissions, file Data Scope, an enabled field and permission to create or update the target record within its own Data Scope. Upload permission is optional for reuse. Keeping an existing link in its field needs no new selection. Moving it to another field or record requires fresh authorization.
 - Reading a record requires `example:attachment:read` and record Data Scope. File management access is optional. `GET /api/attachment-examples/{recordNo}/{field}/{fileId}/download-url` also checks download permission and an actual link to that field. Reading a record does not expand the Data Scope of a standalone file.
 - `DELETE /api/files/{id}` requires list and delete permissions and file Data Scope. Any link, including one hidden from the caller, blocks deletion even for a Super Admin.
@@ -201,7 +203,7 @@ import { FileTypeIcon } from "@workspace/ui/blocks/file-type-icon";
 
 ### 4. Verify detachment and cleanup
 
-`sys_files` tracks source and storage status. `sys_attachments` records the record key, field, order and linking User (`linked_by`). Removing the last link sets `expires_at` to the removal time only for local attachments. Standalone files enter pending cleanup only after the delete request returns 202. Cleanup rechecks source, pending status and all links under lock.
+`sys_files` tracks source and storage status. `sys_attachments` records the record key, field, order and linking User (`linked_by`). Removing the last link sets `expires_at` to the removal time only for local attachments. Deleting a standalone file removes it from file management immediately. The API returns 202 and the file ID. Before removing the object, the job rechecks source, expiry and all links under lock.
 
 Inspect metadata only in the isolated local database. Substitute the actual file IDs. The confirmation response uses `expiresAt` for the file retention deadline, which is `null` for a confirmed standalone file. The presign response uses `expiresAt` for the upload URL deadline.
 
@@ -212,7 +214,7 @@ WHERE id IN (11, 12, 13, 14)
 ORDER BY id;
 ```
 
-As a User with permission to manage jobs, find `cleanup-expired-exports` at `/monitor/jobs` and choose **Run now**. Inspect scanned, skipped, successful and failed counts at `/monitor/job-logs`. A cleaned file disappears from the list, has `sys_files.status` set to `cleaned` and is absent under its `object_key` in RustFS. A rejected download alone cannot prove deletion.
+As a User with permission to manage jobs, find `cleanup-expired-exports` at `/monitor/jobs` and choose **Run now**. Inspect scanned, skipped, successful and failed counts at `/monitor/job-logs`. After cleanup, verify that `sys_files.status` is `cleaned` and the object is absent under its `object_key` in RustFS. A rejected download alone cannot prove deletion.
 
 Keep the admin app running in a separate terminal. Set `E2E_BASE_URL`, `E2E_ADMIN_USERNAME` and `E2E_ADMIN_PASSWORD` if needed. Run the last two commands only with isolated PostgreSQL, Redis and private RustFS. The seven-step test interrupts the first direct upload of B and runs instance-wide cleanup twice. It verifies bytes before cleanup, then checks that the same signed URLs return 404. The last command reruns bucket initialization for the current Compose project.
 

@@ -9,9 +9,7 @@ import { attachmentTest as it, records } from "../../support/attachments";
 import { uploadAttachment as upload } from "../../support/file-upload";
 
 describe("Standalone file deletion", () => {
-  it("immediately retires a standalone file, preserving only existing download URLs until cleanup", async ({
-    admin,
-  }) => {
+  it("removes a Standalone File from file management before storage cleanup", async ({ admin }) => {
     const name = "retire-me.txt";
     const id = await upload(admin, "original bytes", name, { bizType: "standalone" });
     const path = `/api/files/${id}`;
@@ -19,22 +17,14 @@ describe("Standalone file deletion", () => {
     const { downloadUrl } = (await signed.json()) as FileDownloadUrlResponseDto;
     const accepted = await admin.json(path, "DELETE");
     expect(accepted.status).toBe(202);
-    expect(await accepted.json()).toEqual({ id, associationStatus: "pending_cleanup" });
-    const pending = {
-      id,
-      associationStatus: "pending_cleanup",
-      canDownload: false,
-      canDelete: false,
-      expiresAt: expect.any(String),
-    };
-    expect(await (await admin.request(path)).json()).toMatchObject(pending);
-    const list = await admin.request(
-      `/api/files?keyword=${name}&associationStatus=pending_cleanup`,
-    );
-    expect(await list.json()).toMatchObject({ total: 1, items: [pending] });
+    expect((await admin.request(path)).status).toBe(404);
+    const list = await admin.request(`/api/files?keyword=${name}`);
+    expect(await list.json()).toMatchObject({ total: 0, items: [] });
+    expect(await accepted.json()).toEqual({ id });
+    expect((await admin.request(`${path}/preview-url`)).status).toBe(404);
     expect((await admin.request(`${path}/download-url`)).status).toBe(404);
     expect((await admin.json(`${path}/confirm`, "POST")).status).toBe(404);
-    expect((await admin.json(path, "DELETE")).status).toBe(409);
+    expect((await admin.json(path, "DELETE")).status).toBe(404);
     expect(await (await fetch(downloadUrl)).text()).toBe("original bytes");
   });
 
@@ -49,11 +39,7 @@ describe("Standalone file deletion", () => {
       .update(schema.sysFiles)
       .set({ expiresAt: new Date(Date.now() + 60_000) })
       .where(eq(schema.sysFiles.id, id));
-    expect(await (await admin.request(path)).json()).toMatchObject({
-      associationStatus: "pending_cleanup",
-      canDownload: false,
-      canDelete: false,
-    });
+    expect((await admin.request(path)).status).toBe(404);
     expect((await admin.request(`${path}/download-url`)).status).toBe(404);
     expect((await admin.json(`${path}/confirm`, "POST")).status).toBe(404);
   });

@@ -9,27 +9,25 @@ export default {
   },
   associationStatus: "関連付け状態",
   description:
-    "単独でアップロードしたファイルや添付ファイルを検索し、関連する伝票や削除予定を確認できます。",
+    "単独でアップロードしたファイルや業務添付ファイルを検索し、関連する伝票を確認できます。",
   upload: "ファイルをアップロード",
   uploadHint:
     "複数のファイルを選択できます。アップロードが完了したファイルは、レコードに関連付けなくても長期保存されます。",
   name: "ファイル名",
   reference: "関連レコード",
-  status: "状態",
   uploader: "登録者",
   uploadedAt: "アップロード日時",
   uploadDatePattern: "M月d日 HH:mm",
   states: {
     linked: "関連付け済み",
     unlinked: "未関連付け",
-    pending_cleanup: "削除待ち",
   },
   loadFailed: "ファイル一覧を読み込めませんでした",
   deleteFile: "ファイルを削除",
   deleteDescription:
-    "「{name}」を削除すると、このファイルの選択や新しいダウンロードリンクの取得ができなくなります。元のファイルは後で完全に削除されます。この操作は取り消せません。",
+    "「{name}」を削除しますか？削除後はこのファイルを選択したり、新しいダウンロードリンクを取得したりできません。この操作は取り消せません。",
   deleteFailed: "ファイルを削除できませんでした。",
-  pendingCleanup: "ファイルは削除待ちになりました。",
+  deleted: "ファイルを削除しました。",
   details: "詳細",
   title: "ファイルの詳細",
   department: "所属部署",
@@ -44,6 +42,5 @@ export default {
   inUseHint: "このファイルは使用中です。削除するには、すべての関連付けを解除してください。",
   unlinkedHint:
     "このファイルの一時保存期限は{expiresAt}です。期限までにレコードに関連付けない場合は自動的に削除されます。",
-  cleanupHint: "関連レコードがないため、ファイルは削除待ちです。",
   detailsFailed: "ファイルの詳細を読み込めませんでした",
 };

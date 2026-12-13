@@ -202,7 +202,7 @@ function FilesPage() {
     },
     {
       accessorKey: "associationStatus",
-      header: t("status"),
+      header: t("associationStatus"),
       enableSorting: false,
       size: 140,
       cell: ({ row }) => <FileAssociationBadge status={row.original.associationStatus} />,
@@ -304,7 +304,7 @@ function FilesPage() {
           onConfirm={({ id }, run) =>
             run((api) => api.DELETE("/api/files/{id}", { params: { path: { id } } }), {
               fallbackError: t("deleteFailed"),
-              successMessage: t("pendingCleanup"),
+              successMessage: t("deleted"),
               invalidateKeys: INVALIDATE_SCOPES.files,
             })
           }

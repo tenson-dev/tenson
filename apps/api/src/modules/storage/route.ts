@@ -52,10 +52,10 @@ const deleteFileRoute = createRoute({
   method: "delete",
   path: "/api/files/{id}",
   tags: ["Files"],
-  summary: "Schedule an unreferenced standalone file for cleanup",
+  summary: "Delete an unreferenced standalone file",
   request: { params: fileIdParamSchema },
   responses: {
-    202: jsonResponse("File pending cleanup", fileDeletionSchema),
+    202: jsonResponse("File removed from file management", fileDeletionSchema),
     ...errorResponses(400, 401, 403, 404, 409),
   },
 });

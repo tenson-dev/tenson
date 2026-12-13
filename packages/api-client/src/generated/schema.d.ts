@@ -6402,7 +6402,7 @@ export interface paths {
                     keyword?: string;
                     bizType?: "general_attachment" | "standalone";
                     fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
-                    associationStatus?: "linked" | "unlinked" | "pending_cleanup";
+                    associationStatus?: "linked" | "unlinked";
                     startAt?: string;
                     endBefore?: string;
                     sortBy?: "createdAt";
@@ -6528,7 +6528,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Schedule an unreferenced standalone file for cleanup */
+        /** Delete an unreferenced standalone file */
         delete: {
             parameters: {
                 query?: never;
@@ -6540,7 +6540,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description File pending cleanup */
+                /** @description File removed from file management */
                 202: {
                     headers: {
                         [name: string]: unknown;
@@ -8761,7 +8761,7 @@ export interface components {
             uploaderName: string;
             createdAt: string;
             /** @enum {string} */
-            associationStatus: "linked" | "unlinked" | "pending_cleanup";
+            associationStatus: "linked" | "unlinked";
             canDownload: boolean;
             canDelete: boolean;
             reference: {
@@ -8780,7 +8780,7 @@ export interface components {
             uploaderName: string;
             createdAt: string;
             /** @enum {string} */
-            associationStatus: "linked" | "unlinked" | "pending_cleanup";
+            associationStatus: "linked" | "unlinked";
             canDownload: boolean;
             canDelete: boolean;
             deptName: string;
@@ -8795,8 +8795,6 @@ export interface components {
         };
         FileDeletion: {
             id: number;
-            /** @enum {string} */
-            associationStatus: "pending_cleanup";
         };
         PresignUploadResponse: {
             fileId: number;

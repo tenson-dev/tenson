@@ -359,38 +359,23 @@ describe("File management queries and references", () => {
       reference: null,
       canDownload: false,
     };
-    const pending = {
-      id: expired,
-      associationStatus: "pending_cleanup",
-      reference: null,
-      canDownload: false,
-    };
-    expect(await list(owner.session)).toMatchObject({ total: 2, items: [pending, active] });
-    expect(await list(admin)).toMatchObject({ total: 2, items: [pending, active] });
-    expect(await list(coworker.session)).toMatchObject({ total: 0, items: [] });
-    expect(await list(owner.session, "pending_cleanup")).toMatchObject({
-      total: 1,
-      items: [pending],
-    });
-    expect(await list(admin, "unlinked")).toMatchObject({
-      total: 1,
-      items: [active],
-    });
-    for (const { id, associationStatus } of [active, pending]) {
-      const path = `/api/files/${id}`;
-      for (const user of [owner.session, admin]) {
-        const detail = await user.request(path);
-        expect(detail.status).toBe(200);
-        expect(await detail.json()).toMatchObject({
-          id,
-          associationStatus,
-          references: [],
-          referenceCount: 0,
-          canDownload: false,
-        });
-      }
-      expect((await coworker.session.request(path)).status).toBe(404);
+    for (const user of [owner.session, admin]) {
+      expect(await list(user)).toMatchObject({ total: 1, items: [active] });
+      expect(await list(user, "unlinked")).toMatchObject({ total: 1, items: [active] });
+      const detail = await user.request(`/api/files/${fresh}`);
+      expect(detail.status).toBe(200);
+      expect(await detail.json()).toMatchObject({
+        id: fresh,
+        associationStatus: "unlinked",
+        canDownload: false,
+        references: [],
+        referenceCount: 0,
+      });
+      expect((await user.request(`/api/files/${expired}`)).status).toBe(404);
     }
+    expect(await list(coworker.session)).toMatchObject({ total: 0, items: [] });
+    expect((await coworker.session.request(`/api/files/${fresh}`)).status).toBe(404);
+    expect((await admin.request("/api/files?associationStatus=pending_cleanup")).status).toBe(400);
     for (const { id } of excluded) {
       expect((await owner.session.request(`/api/files/${id}`)).status).toBe(404);
     }

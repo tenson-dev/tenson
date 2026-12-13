@@ -414,10 +414,7 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
       await deleteRecord(second);
       await openRecord(first);
       await deleteRecord(first);
-      expect(await details(stock)).toMatchObject({
-        associationStatus: "pending_cleanup",
-        canDownload: false,
-      });
+      expect((await editor.request.get(`${files}/${stock}`)).status()).toBe(404);
       await runCleanup(admin);
       expect((await fetch(url)).status).toBe(404);
       expect((await editor.request.get(`${files}/${stock}`)).status()).toBe(404);
@@ -453,8 +450,10 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
       );
       await confirm.getByRole("button", { name: "确认删除" }).click();
       expect((await accepted).status()).toBe(202);
-      await expect(row(pdf)).toContainText("待清理");
-      await expect(row(pdf).getByRole("button", { name: "下载" })).toHaveCount(0);
+      await expect(row(csv)).toBeVisible();
+      await expect(row(pdf)).toHaveCount(0);
+      expect((await owner.request.get(path)).status()).toBe(404);
+      expect((await owner.request.get(`${path}/preview-url`)).status()).toBe(404);
       expect((await owner.request.get(`${path}/download-url`)).status()).toBe(404);
       expect(await candidates()).toMatchObject({ total: 1, items: [{ id: prices }] });
       await runCleanup(admin);

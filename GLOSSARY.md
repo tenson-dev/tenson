@@ -108,6 +108,14 @@ _Avoid_: Upload control, file picker
 An ordered link from one record's **Attachment Field** to a **File**. The **User** who created the link can differ from the original uploader.
 _Avoid_: File copy, upload
 
+**File Association Status**:
+A **File** in file management is linked if any **Attachment Reference** exists, even if the **User** cannot see it. It is unlinked when none exist.
+_Avoid_: File status, retention status
+
+**Pending Cleanup**:
+An internal retention stage for a deleted or expired **File** awaiting removal from storage. The **File** has already left file management.
+_Avoid_: Unlinked, recycle bin
+
 ### Excel Import & Export
 
 **Import Definition**:

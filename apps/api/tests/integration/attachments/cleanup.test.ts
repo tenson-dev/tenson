@@ -67,14 +67,10 @@ describe("Attachment cleanup", () => {
       linkedBy: harness.seeded!.superAdminUserId,
       sortOrder: 0,
     });
-    await storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) });
+    const result = await storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) });
+    expect(result).toMatchObject({ skippedFileCount: 1, deletedObjectCount: 0 });
     expect(await (await fetch(downloadUrl)).text()).toBe("hidden reference");
-    expect(await (await admin.request(path)).json()).toMatchObject({
-      id,
-      canDelete: false,
-      canDownload: false,
-      references: [],
-    });
+    expect((await admin.request(path)).status).toBe(404);
   });
 
   it("keeps a committed attachment through cleanup and rejects a save while its object is being deleted", async ({
