@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { fireEvent } from "@testing-library/react";
 import { DataTable, type DataTableViewState } from "@workspace/ui/blocks/data-table";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -131,13 +132,9 @@ describe("DataTable view commits", () => {
     expect(field).not.toBeNull();
     await act(async () => {
       field.focus();
-      // Bypass React's value tracker so the event represents a browser edit.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "500");
-      field.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, data: "500" }));
     });
-    await act(async () => {
-      field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
-    });
+    fireEvent.input(field, { target: { value: "500" }, composed: true, data: "500" });
+    fireEvent.keyDown(field, { key: "Enter" });
 
     expect(width()).toBe("240");
     expect(commit).toHaveBeenCalledOnce();

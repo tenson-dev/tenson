@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { schema } from "@workspace/db";
 import {
   DATA_SCOPES,
@@ -367,7 +369,7 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
             row.status === JOB_LOG_STATUSES.SUCCESS,
         );
       }, 10_000);
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await delay(400);
 
       const scheduledLogs = await harness.db
         .select()
@@ -416,7 +418,7 @@ describe("Spec 07-02 — BullMQ Worker execution, manual trigger, retries/timeou
           .where(eq(schema.sysJobLogs.handlerKey, "unregistered.shell"));
         return rows.some((row) => row.status === JOB_LOG_STATUSES.FAILED);
       }, 10_000);
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await delay(350);
       const unregisteredLogs = await harness.db
         .select()
         .from(schema.sysJobLogs)

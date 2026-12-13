@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { z } from "zod";
 
 import { startApiProcess } from "../../src/lib/process-host";
@@ -16,7 +18,7 @@ jobHandlerRegistry.register(
     payloadHint: '{"delayMs": 700}',
     async execute(payload) {
       process.stdout.write(`__SHUTDOWN_TEST_JOB_STARTED__\n`);
-      await new Promise((resolve) => setTimeout(resolve, payload.delayMs));
+      await delay(payload.delayMs);
       return { summary: "completed-during-shutdown" };
     },
   }),

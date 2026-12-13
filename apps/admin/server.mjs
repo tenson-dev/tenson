@@ -1,10 +1,10 @@
+import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { fileURLToPath } from "node:url";
 
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
@@ -145,21 +145,8 @@ export function createAdminProdServer(options) {
   }
 
   async function writeWebResponse(webResponse, res) {
-    const headers = {};
-    const setCookies =
-      typeof webResponse.headers.getSetCookie === "function"
-        ? webResponse.headers.getSetCookie()
-        : [];
-
-    for (const [key, value] of webResponse.headers.entries()) {
-      if (key.toLowerCase() === "set-cookie") continue;
-      headers[key] = value;
-    }
-    if (setCookies.length > 0) {
-      headers["set-cookie"] = setCookies;
-    }
-
-    res.writeHead(webResponse.status, headers);
+    res.setHeaders(webResponse.headers);
+    res.writeHead(webResponse.status);
 
     if (!webResponse.body) {
       res.end();
@@ -315,23 +302,18 @@ export function createAdminProdServer(options) {
     signalTarget.off("SIGINT", onSigint);
   }
 
-  function listen() {
-    return new Promise((resolveListen, rejectListen) => {
-      server.once("error", rejectListen);
-      server.listen(port, host, () => {
-        server.off("error", rejectListen);
-        const address = server.address();
-        boundPort = address && typeof address !== "string" ? address.port : port;
-        logStdout({
-          level: "info",
-          scope: "admin:ssr",
-          host,
-          port: boundPort,
-          message: `admin SSR server listening on http://${host}:${boundPort}`,
-        });
-        resolveListen({ host, port: boundPort });
-      });
+  async function listen() {
+    await once(server.listen(port, host), "listening");
+    const address = server.address();
+    boundPort = address && typeof address !== "string" ? address.port : port;
+    logStdout({
+      level: "info",
+      scope: "admin:ssr",
+      host,
+      port: boundPort,
+      message: `admin SSR server listening on http://${host}:${boundPort}`,
     });
+    return { host, port: boundPort };
   }
 
   return {
@@ -369,9 +351,6 @@ async function runMain() {
   await prodServer.listen();
 }
 
-const isMainModule =
-  Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (isMainModule) {
+if (import.meta.main) {
   await runMain();
 }

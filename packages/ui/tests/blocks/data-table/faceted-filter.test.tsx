@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { fireEvent } from "@testing-library/react";
 import {
   type ColumnFiltersState,
   DataTable,
@@ -213,23 +214,11 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
     expect(emptyNode.textContent).toBe("");
     expect(emptyNode.hasAttribute("data-empty")).toBe(false);
 
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-        input,
-        "non-existent-job",
-      );
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    fireEvent.input(input, { target: { value: "non-existent-job" } });
     expect(emptyNode.hasAttribute("data-empty")).toBe(true);
     expect(emptyNode.textContent).toContain("No results found");
 
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-        input,
-        "Job 8",
-      );
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    fireEvent.input(input, { target: { value: "Job 8" } });
 
     const visibleItems = Array.from(
       document.querySelectorAll<HTMLElement>('[role="option"]'),

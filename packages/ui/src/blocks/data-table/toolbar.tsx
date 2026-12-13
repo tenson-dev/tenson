@@ -8,9 +8,10 @@ import {
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { LiteDebouncer } from "@tanstack/pacer-lite";
 import type { RowData } from "@tanstack/react-table";
 import { cn } from "cn";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { Button } from "../../components/button";
@@ -164,35 +165,25 @@ export const DataTableSearchInput = ({
   }
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const debouncer = useMemo(
+    () =>
+      new LiteDebouncer(
+        (next: string, emit: (value: string) => void) => {
+          setDraft((prev) => ({ ...prev, emitted: next }));
+          emit(next);
+        },
+        { wait: debounceMs },
+      ),
+    [debounceMs],
+  );
   const value = syncedDraft.value;
 
-  // Cancel pending debounced emissions only on genuine external resets (not on self-emitted echoes).
-  useEffect(() => {
-    if (syncedDraft.externalResets > 0 && timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, [syncedDraft.externalResets]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    },
-    [],
-  );
+  // A delayed echo from the URL must not cancel a more recent edit.
+  useEffect(() => debouncer.cancel, [debouncer, syncedDraft.externalResets]);
 
   const handleValueChange = (nextValue: string, immediate = false) => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-
     if (debounceMs <= 0 || immediate) {
+      debouncer.cancel();
       setDraft((prev) => ({
         ...prev,
         base: externalValue,
@@ -209,11 +200,7 @@ export const DataTableSearchInput = ({
       value: nextValue,
     }));
 
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      setDraft((prev) => ({ ...prev, emitted: nextValue }));
-      onValueChange(nextValue);
-    }, debounceMs);
+    debouncer.maybeExecute(nextValue, onValueChange);
   };
 
   return (

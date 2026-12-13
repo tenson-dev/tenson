@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { serverMonitorResponseSchema } from "../../../src/modules/monitor/server/schema";
@@ -63,7 +65,7 @@ describe("Spec 06-04 — Server Monitor telemetry, throttling & RBAC", () => {
       now: () => clock,
       collector: async () => {
         collectCalls += 1;
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await delay(25);
         return {
           collectedAt: new Date(clock).toISOString(),
           host: {

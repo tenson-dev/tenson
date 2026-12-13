@@ -1,5 +1,16 @@
 import { defineConfig } from "oxlint";
 
+const adminRestrictedImports = [
+  {
+    name: "sonner",
+    message: "禁止引入 sonner，请统一使用 @workspace/ui/components/toast",
+  },
+  {
+    name: "recharts",
+    message: "禁止引入 recharts，请统一使用 @workspace/ui/blocks/chart（ECharts）",
+  },
+];
+
 export default defineConfig({
   plugins: ["typescript", "react", "react-perf", "jsx-a11y", "import", "unicorn"],
   options: {
@@ -21,6 +32,14 @@ export default defineConfig({
     "packages/db/drizzle/**",
   ],
   rules: {
+    "prefer-object-has-own": "error",
+    "unicorn/prefer-array-find": "error",
+    "unicorn/prefer-array-flat-map": "error",
+    "unicorn/prefer-date-now": "error",
+    "unicorn/prefer-import-meta-properties": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/prefer-object-from-entries": "error",
+    "unicorn/prefer-set-has": "error",
     "typescript/no-deprecated": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
@@ -52,21 +71,7 @@ export default defineConfig({
     {
       files: ["apps/admin/{src,tests}/**/*.{ts,tsx}"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              {
-                name: "sonner",
-                message: "禁止引入 sonner，请统一使用 @workspace/ui/components/toast",
-              },
-              {
-                name: "recharts",
-                message: "禁止引入 recharts，请统一使用 @workspace/ui/blocks/chart（ECharts）",
-              },
-            ],
-          },
-        ],
+        "no-restricted-imports": ["error", { paths: adminRestrictedImports }],
         "react/forbid-elements": [
           "error",
           {
@@ -142,6 +147,24 @@ export default defineConfig({
       files: ["apps/admin/tests/**/*.test.{ts,tsx}"],
       rules: {
         "react/forbid-elements": "off",
+      },
+    },
+    {
+      files: ["apps/admin/tests/components/**/*.{ts,tsx}"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...adminRestrictedImports,
+              {
+                name: "react-dom/client",
+                importNames: ["createRoot"],
+                message: "Admin 组件测试请使用 @testing-library/react 的 render。",
+              },
+            ],
+          },
+        ],
       },
     },
   ],

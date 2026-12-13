@@ -265,10 +265,7 @@ export function resolveDefaultLogLevel(raw = process.env.LOG_LEVEL): LogLevel {
 }
 
 function sanitizeErrorRecord(error: Error): Record<string, unknown> {
-  const ownProps: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(error)) {
-    ownProps[key] = value;
-  }
+  const ownProps = Object.fromEntries(Object.entries(error));
   const redactedOwnProps =
     Object.keys(ownProps).length > 0
       ? (redactSensitiveData(ownProps) as Record<string, unknown>)

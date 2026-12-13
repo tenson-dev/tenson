@@ -26,20 +26,15 @@ beforeEach(() => bindTestRegionalPreferences());
 
 describe("createConfirmActionController lifecycle invariants", () => {
   it("locks dismissal while pending, blocks double-confirm, and closes on 2xx", async () => {
-    let resolveResponse!: (res: Response) => void;
-    let markFetchStarted!: () => void;
-    const fetchStarted = new Promise<void>((resolve) => {
-      markFetchStarted = resolve;
-    });
+    const { promise: response, resolve: resolveResponse } = Promise.withResolvers<Response>();
+    const { promise: fetchStarted, resolve: markFetchStarted } = Promise.withResolvers<void>();
     const seenKeys: string[] = [];
 
     const fetchMock: typeof fetch = vi.fn(async (input) => {
       const req = input instanceof Request ? input : new Request(input);
       seenKeys.push(req.headers.get("Idempotency-Key") ?? "");
       markFetchStarted();
-      return new Promise<Response>((resolve) => {
-        resolveResponse = resolve;
-      });
+      return response;
     });
 
     const { ports, successes, invalidated } = createTestPorts(fetchMock);

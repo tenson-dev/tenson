@@ -3,6 +3,7 @@ import { dirname, resolve, sep } from "node:path";
 
 import ts from "typescript";
 
+import { standardLibraryError } from "./standard-library";
 import { projectConfig, repoPath } from "./typescript";
 import { allowedPackages, dependencyError, packages, repoRoot } from "./workspaces";
 
@@ -19,22 +20,23 @@ const projects = new Map(
 );
 
 export function sourceFiles() {
-  return [...projects.keys()].flatMap((dir) =>
-    globSync(
-      [
-        "src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
-        "tests/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
-        "server.mjs",
-      ],
-      {
-        cwd: resolve(repoRoot, dir),
-        exclude: ["**/routeTree.gen.ts", "src/generated/schema.d.ts"],
-      },
-    ).map((name) => ({
-      file: dir + "/" + name.split(sep).join("/"),
-      text: readFileSync(resolve(repoRoot, dir, name), "utf8"),
-    })),
-  );
+  const source = "**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}";
+  const patterns = [...projects.keys()].flatMap((dir) => [
+    `${dir}/{src,tests}/${source}`,
+    `${dir}/server.mjs`,
+  ]);
+  return globSync([...patterns, `tooling/${source}`], {
+    cwd: repoRoot,
+    exclude: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/routeTree.gen.ts",
+      "**/src/generated/schema.d.ts",
+    ],
+  }).map((name) => ({
+    file: name.split(sep).join("/"),
+    text: readFileSync(resolve(repoRoot, name), "utf8"),
+  }));
 }
 
 function isModuleSpecifier(node: ts.StringLiteralLike) {
@@ -57,17 +59,13 @@ function importError(file: string, dir: string, specifier: string) {
     .slice(0, specifier.startsWith("@") ? 2 : 1)
     .join("/");
   const target = packages.get(name);
-  const test = file.startsWith(dir + "/tests/");
+  const test = file.startsWith(dir + "/tests/") || file.startsWith("tooling/tests/");
   if (!specifier.startsWith(".") && target?.dir !== dir) {
-    const reason = dependencyError(dir, name, test);
+    const usage = test ? "test" : file.startsWith("tooling/") ? "tool" : "runtime";
+    const reason = dependencyError(dir, name, usage);
     if (reason) return reason;
   }
-  if (
-    !test &&
-    (specifier === "@workspace/db/testing" ||
-      name === "testcontainers" ||
-      name.startsWith("@testcontainers/"))
-  ) {
+  if (!test && specifier === "@workspace/db/testing") {
     return "测试工具只能由 tests 引用";
   }
   if (target) {
@@ -89,6 +87,7 @@ function importError(file: string, dir: string, specifier: string) {
   ) {
     return "迁移由 packages/db 独立执行";
   }
+  if (file.startsWith("tooling/")) return;
   const { options, cache } = projects.get(dir)!;
   // 普通外部依赖已按包名检查，只有路径和 tsconfig 别名需要查询文件系统。
   if (
@@ -150,6 +149,8 @@ export function checkSource(file: string, text: string) {
     problems.push(`${file}:${line + 1} — ${error}`);
   }
   function visit(node: ts.Node) {
+    const standard = standardLibraryError(file, node);
+    if (standard) report(node, standard);
     if (ts.isStringLiteralLike(node) && isModuleSpecifier(node)) {
       const specifier = node.text.split("?")[0]!;
       const locale = file.match(/^apps\/(?:api|admin)\/src\/i18n\/messages\/([^/]+)\//u)?.[1];

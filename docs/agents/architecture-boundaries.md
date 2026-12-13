@@ -18,6 +18,8 @@
 
 - `tests/architecture/workspaces.ts` 定义依赖方向。变更边界时同步上表与矩阵，增删依赖后更新 `pnpm-lock.yaml`。构建、样式和测试工具放在 `devDependencies`，`@workspace/tsconfig` 仅供开发使用。
 - `pnpm architecture:check` 并行运行根目录与应用的架构测试，无需 Docker。清单与源码导入共用依赖矩阵。跨包使用公开导出，生产代码与测试实现分开。
+- `@testing-library/*`、`msw`、`openapi-msw` 和 `eventsource-parser` 仅供测试使用。`pluralize`、`change-case` 和 `ts-morph` 归 `tooling/plop`。这些库都声明在 `devDependencies` 中。防抖统一使用 `@tanstack/pacer-lite`。
+- 通用写法由 `oxlint.config.ts` 约束。需要结合运行环境或文件用途判断的写法由 `tests/architecture/standard-library.ts` 检查，扫描范围包括应用、包的源码及测试、Admin SSR 入口和 `tooling/`。新增规则时在 `source.test.ts` 同时覆盖违规与合法写法。
 - TypeScript 检查 API 模块内的 Zod 契约、Drizzle 行类型和 Admin 的 OpenAPI 组件。对至少两个字段的手写导出对象，按字段集合和双向可赋值性筛选。同名或已确认的业务别名重复时阻断，其他同形类型仅提示核对。动态导入和 Tailwind 类名只检查能静态识别的写法。
 - `pnpm check` 包含格式、零警告 Lint、架构、类型和三语词条检查。`pre-push` 将这五项与 `pnpm openapi:check` 并行执行。
 - 本地 Git 钩子在创建分支和提交时检查名称，架构测试复查当前分支。CI 校验 PR 来源分支。直接推送 `develop` 仅执行快速检查。PR 与 `main` 通过 `pnpm test` 运行架构测试。

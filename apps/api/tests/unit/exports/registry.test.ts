@@ -1,3 +1,5 @@
+import { buffer } from "node:stream/consumers";
+
 import type { Database } from "@workspace/db";
 import { type AuthzSnapshot, EXPORT_BIZ_TYPES, PERMISSIONS } from "@workspace/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@workspace/shared/i18n";
@@ -135,11 +137,7 @@ describe("ExportDefinitionRegistry", () => {
     expect(syncResult.mode).toBe("sync");
     if (syncResult.mode === "sync") {
       expect(syncResult.totalRows).toBe(2);
-      const chunks: Buffer[] = [];
-      for await (const chunk of syncResult.stream) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-      expect(Buffer.concat(chunks).byteLength).toBeGreaterThan(100);
+      expect((await buffer(syncResult.stream)).byteLength).toBeGreaterThan(100);
     }
 
     const visible = await service.executeExport(
@@ -153,10 +151,8 @@ describe("ExportDefinitionRegistry", () => {
       DEFAULT_REGIONAL_PREFERENCES,
     );
     if (visible.mode !== "sync") throw new Error("Expected a synchronous workbook");
-    const chunks: Buffer[] = [];
-    for await (const chunk of visible.stream) chunks.push(Buffer.from(chunk));
     expect(
-      await parseXlsxResponse(new Response(new Uint8Array(Buffer.concat(chunks)))),
+      await parseXlsxResponse(new Response(new Uint8Array(await buffer(visible.stream)))),
     ).toMatchObject({
       headers: ["姓名", "编号"],
       rows: [

@@ -90,9 +90,8 @@ function executeWithSlowQueryTiming(
   const lastArg = args.at(-1);
   if (typeof lastArg === "function") {
     const callback = lastArg as (...cbArgs: unknown[]) => unknown;
-    const patchedArgs = [...args];
     // A reused socket can complete this query in the context that opened the connection.
-    patchedArgs[patchedArgs.length - 1] = AsyncLocalStorage.bind(function wrappedQueryCallback(
+    const wrappedCallback = AsyncLocalStorage.bind(function wrappedQueryCallback(
       this: unknown,
       ...cbArgs: unknown[]
     ) {
@@ -100,7 +99,7 @@ function executeWithSlowQueryTiming(
       return callback.apply(this, cbArgs);
     });
     try {
-      return originalQuery.apply(target, patchedArgs);
+      return originalQuery.apply(target, args.with(-1, wrappedCallback));
     } catch (error) {
       reportIfSlow();
       throw error;

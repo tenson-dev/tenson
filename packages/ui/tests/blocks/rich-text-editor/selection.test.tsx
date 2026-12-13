@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { fireEvent } from "@testing-library/react";
 import {
   RichTextEditorContent,
   RichTextEditorRoot,
@@ -58,10 +59,7 @@ async function openDialog(label: string) {
 
 async function submitAddress(url: string, action: string) {
   const input = document.querySelector<HTMLInputElement>('input[inputmode="url"]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, url);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  fireEvent.input(input, { target: { value: url } });
   const button = Array.from(document.querySelectorAll("button")).find(
     (item) => item.textContent?.trim() === action,
   );

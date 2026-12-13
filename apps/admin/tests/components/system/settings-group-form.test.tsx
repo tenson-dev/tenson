@@ -6,6 +6,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
+import { cleanup, render, fireEvent, screen } from "@testing-library/react";
 import {
   defineSetting,
   defineSettingGroup,
@@ -15,7 +16,6 @@ import {
   siteNameSetting,
 } from "@workspace/shared/settings";
 import { type ComponentProps, act } from "react";
-import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -84,11 +84,6 @@ const items: ComponentProps<typeof SettingsGroupForm>["items"] = [
   },
 ];
 
-function changeValue(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 async function renderGroup(
   canUpdate = true,
   initialItems = items,
@@ -101,31 +96,24 @@ async function renderGroup(
   );
   vi.stubGlobal("fetch", fetch);
 
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
   const messages = await loadAdminMessages("en-US");
   const queryClient = new QueryClient();
 
-  const renderItems = (currentItems: typeof items) =>
-    act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <RouterContextProvider router={router}>
-            <IntlProvider locale="en-US" messages={messages}>
-              <SettingsGroupForm canUpdate={canUpdate} group={definition} items={currentItems} />
-            </IntlProvider>
-          </RouterContextProvider>
-        </QueryClientProvider>,
-      );
-    });
-
-  await renderItems(initialItems);
+  const form = (currentItems: typeof items) => (
+    <QueryClientProvider client={queryClient}>
+      <RouterContextProvider router={router}>
+        <IntlProvider locale="en-US" messages={messages}>
+          <SettingsGroupForm canUpdate={canUpdate} group={definition} items={currentItems} />
+        </IntlProvider>
+      </RouterContextProvider>
+    </QueryClientProvider>
+  );
+  const { container, rerender } = render(form(initialItems));
 
   return {
     container,
     fetch,
-    renderItems,
+    renderItems: (currentItems: typeof items) => rerender(form(currentItems)),
     invalidate,
     input: (key: string) =>
       container.querySelector<HTMLInputElement>(`#${CSS.escape("setting-" + key)}`)!,
@@ -135,13 +123,9 @@ async function renderGroup(
         .querySelector(`#${CSS.escape("setting-" + key)}`)
         ?.closest('[data-slot="field"]')
         ?.querySelector<HTMLButtonElement>("button[aria-label]"),
-    resetGroup: () =>
-      [...container.querySelectorAll("button")].find(
-        (button) => button.textContent === "Restore group defaults",
-      ),
-    close: async () => {
-      await act(async () => root.unmount());
-      container.remove();
+    resetGroup: () => screen.queryByRole("button", { name: "Restore group defaults" }),
+    close: () => {
+      cleanup();
       queryClient.clear();
     },
   };
@@ -160,7 +144,7 @@ describe("System Settings group form", () => {
       expect(view.input(secret.key).placeholder).toContain("Configured");
       expect(view.save().disabled).toBe(true);
 
-      await act(async () => changeValue(view.input(name), "  North Star  "));
+      fireEvent.input(view.input(name), { target: { value: "  North Star  " } });
       await act(async () => view.save().click());
 
       expect(view.fetch).toHaveBeenCalledOnce();
@@ -170,19 +154,19 @@ describe("System Settings group form", () => {
       await expect(request.json()).resolves.toEqual({ [name]: "North Star" });
       expect(view.invalidate).toHaveBeenCalledOnce();
     } finally {
-      await view.close();
+      view.close();
     }
   });
 
   it("shows a field validation error before sending an invalid change", async () => {
     const view = await renderGroup();
     try {
-      await act(async () => changeValue(view.input(name), " "));
+      fireEvent.input(view.input(name), { target: { value: " " } });
       await act(async () => view.save().click());
       expect(view.input(name).getAttribute("aria-invalid")).toBe("true");
       expect(view.fetch).not.toHaveBeenCalled();
     } finally {
-      await view.close();
+      view.close();
     }
   });
 
@@ -192,8 +176,8 @@ describe("System Settings group form", () => {
     );
     const view = await renderGroup(true, currentItems);
     try {
-      await act(async () => changeValue(view.input(name), "New brand draft"));
-      await act(async () => changeValue(view.input(secret.key), "New private draft"));
+      fireEvent.input(view.input(name), { target: { value: "New brand draft" } });
+      fireEvent.input(view.input(secret.key), { target: { value: "New private draft" } });
 
       const reset = view.resetItem(name);
       expect(reset?.textContent).toBe("Restore default");
@@ -208,13 +192,13 @@ describe("System Settings group form", () => {
       await expect(request.json()).resolves.toEqual({ keys: [name] });
       expect(view.invalidate).toHaveBeenCalledOnce();
 
-      await view.renderItems(items);
+      view.renderItems(items);
       expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
       expect(view.input(secret.key).value).toBe("New private draft");
       expect(view.resetItem(name)).toBeNull();
       expect(view.save().disabled).toBe(false);
     } finally {
-      await view.close();
+      view.close();
     }
   });
 
@@ -226,7 +210,7 @@ describe("System Settings group form", () => {
         (button) => button.textContent === label,
       );
     try {
-      await act(async () => changeValue(view.input(name), "Pending site change"));
+      fireEvent.input(view.input(name), { target: { value: "Pending site change" } });
       await act(async () => view.resetGroup()!.click());
       expect(alert()?.textContent).toContain("Restore this group's defaults?");
       expect(view.fetch).not.toHaveBeenCalled();
@@ -251,7 +235,7 @@ describe("System Settings group form", () => {
       expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
       expect(view.save().disabled).toBe(true);
     } finally {
-      await view.close();
+      view.close();
     }
   });
 
@@ -277,13 +261,13 @@ describe("System Settings group form", () => {
       expect(view.container.textContent).toContain("never");
       expect(view.input(audit.key).value).toBe("180");
 
-      await act(async () => changeValue(view.input(exportDays.key), "366"));
+      fireEvent.input(view.input(exportDays.key), { target: { value: "366" } });
       await act(async () => view.save().click());
       expect(view.input(exportDays.key).getAttribute("aria-invalid")).toBe("true");
       expect(view.fetch).not.toHaveBeenCalled();
 
-      await act(async () => changeValue(view.input(exportDays.key), "14"));
-      await act(async () => changeValue(view.input(audit.key), "0"));
+      fireEvent.input(view.input(exportDays.key), { target: { value: "14" } });
+      fireEvent.input(view.input(audit.key), { target: { value: "0" } });
       await act(async () => view.save().click());
       expect(view.fetch).toHaveBeenCalledOnce();
       const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
@@ -291,7 +275,7 @@ describe("System Settings group form", () => {
       expect(new URL(request.url).pathname).toBe("/api/settings/retention");
       await expect(request.json()).resolves.toEqual({ [exportDays.key]: 14, [audit.key]: 0 });
     } finally {
-      await view.close();
+      view.close();
     }
   });
 
@@ -302,10 +286,10 @@ describe("System Settings group form", () => {
       expect(view.input(secret.key).disabled).toBe(true);
       expect(view.save()).toBeNull();
       expect(view.resetItem(secret.key)).toBeNull();
-      expect(view.resetGroup()).toBeUndefined();
+      expect(view.resetGroup()).toBeNull();
       expect(view.fetch).not.toHaveBeenCalled();
     } finally {
-      await view.close();
+      view.close();
     }
   });
 });

@@ -10,8 +10,8 @@ export function reconcileDataTableColumnOrder(
   order: readonly string[],
 ): ColumnOrderState {
   const movableIds = new Set(columns.filter((column) => column.movable).map((column) => column.id));
-  const savedIds = new Set(order.filter((id) => movableIds.has(id)));
-  const orderedIds = [...savedIds, ...[...movableIds].filter((id) => !savedIds.has(id))];
+  const savedIds = order.filter((id) => movableIds.has(id));
+  const orderedIds = [...new Set([...savedIds, ...movableIds])];
   let next = 0;
 
   // Fill only movable slots so a saved order cannot dislodge any anchored column.

@@ -6,8 +6,8 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
+import { cleanup, render as renderView, fireEvent } from "@testing-library/react";
 import { act, type ReactElement } from "react";
-import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -29,24 +29,18 @@ async function saveEdit(
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(saved));
   vi.stubGlobal("fetch", fetch);
   const messages = await loadAdminMessages("en-US");
-  const root = createRoot(document.createElement("div"));
   try {
-    await act(async () =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <RouterContextProvider router={router}>
-            <IntlProvider locale="en-US" messages={messages}>
-              {dialog}
-            </IntlProvider>
-          </RouterContextProvider>
-        </QueryClientProvider>,
-      ),
+    renderView(
+      <QueryClientProvider client={client}>
+        <RouterContextProvider router={router}>
+          <IntlProvider locale="en-US" messages={messages}>
+            {dialog}
+          </IntlProvider>
+        </RouterContextProvider>
+      </QueryClientProvider>,
     );
     const input = document.querySelector<HTMLInputElement>(selector)!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    fireEvent.input(input, { target: { value } });
     await act(async () =>
       document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.click(),
     );
@@ -55,7 +49,7 @@ async function saveEdit(
     expect(request.method).toBe("PATCH");
     return { path: new URL(request.url).pathname, body: await request.json() };
   } finally {
-    await act(async () => root.unmount());
+    cleanup();
     client.clear();
   }
 }

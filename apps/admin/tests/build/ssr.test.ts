@@ -1,28 +1,18 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, it } from "vitest";
 
 async function allocateFreePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close(() => reject(new Error("Failed to allocate port")));
-        return;
-      }
-      const { port } = address;
-      server.close((err) => {
-        if (err) reject(err);
-        else resolvePort(port);
-      });
-    });
-  });
+  await using server = createServer();
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+  return address.port;
 }
 
 describe("apps/admin standalone production SSR server (server.mjs)", () => {
@@ -79,7 +69,7 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
         } catch {
           // Wait for listener
         }
-        await new Promise((r) => setTimeout(r, 100));
+        await delay(100);
       }
       expect(ready).toBe(true);
 

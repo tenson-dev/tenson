@@ -16,6 +16,7 @@ catalog:
   ioredis: ^6.1.1
   react: ^19.3.1
   react-dom: ^19.3.1
+  "@tanstack/pacer-lite": ^0.1.1
   "@tanstack/react-query": ^5.108.4
   "@tanstack/react-router": 1.170.46
   "@tanstack/react-start": 1.170.0
@@ -35,6 +36,8 @@ catalog:
   "@testcontainers/postgresql": ^12.2.2
   "@testcontainers/redis": ^12.2.2
   testcontainers: ^12.2.2
+  "@testing-library/dom": ^10.4.2
+  "@testing-library/react": ^16.3.3
   "@types/node": 24.10.0
   "@types/react": ^19
   "@types/react-dom": ^19

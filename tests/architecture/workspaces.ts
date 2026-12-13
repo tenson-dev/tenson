@@ -35,17 +35,46 @@ export const allowedPackages: Record<string, readonly string[]> = {
   "packages/ui": [],
 };
 
-export function dependencyError(dir: string, name: string, dev = false) {
+const testLibraries = new Set(["msw", "openapi-msw", "eventsource-parser", "testcontainers"]);
+const plopLibraries = new Set(["change-case", "pluralize", "@types/pluralize", "ts-morph"]);
+const alternatives = new Map([
+  ["debounce", "@tanstack/pacer-lite"],
+  ["lodash.debounce", "@tanstack/pacer-lite"],
+  ["use-debounce", "@tanstack/pacer-lite"],
+  ["camelcase", "change-case"],
+  ["snake-case", "change-case"],
+  ["pascal-case", "change-case"],
+  ["inflection", "pluralize"],
+]);
+
+export function dependencyError(
+  dir: string,
+  name: string,
+  usage: "runtime" | "devDependencies" | "test" | "tool" = "runtime",
+) {
+  const preferred = alternatives.get(name);
+  if (preferred) return `请统一使用 ${preferred}`;
+  if (plopLibraries.has(name) && (dir !== "tooling/plop" || usage === "runtime"))
+    return "代码生成依赖归 tooling/plop 的 devDependencies";
+  if (
+    usage !== "test" &&
+    usage !== "devDependencies" &&
+    (testLibraries.has(name) ||
+      name.startsWith("@testing-library/") ||
+      name.startsWith("@testcontainers/"))
+  )
+    return "测试工具仅供 tests 使用，依赖放入 devDependencies";
   if (dir !== "packages/db" && (name === "pg" || name === "drizzle-kit"))
     return "数据库驱动与迁移工具归 packages/db";
   const allowed = allowedPackages[dir];
   if (!allowed) return;
-  if (dev && name === "@workspace/tsconfig") return;
+  if (usage !== "runtime" && name === "@workspace/tsconfig") return;
   if (name.startsWith("@workspace/") || packages.has(name)) {
     if (!allowed.includes(name)) return `内部依赖只允许 ${allowed.join(", ") || "当前包"}`;
   }
   if (!["apps/api", "packages/db"].includes(dir) && ["drizzle-orm", "ioredis"].includes(name)) {
     return "数据库和缓存依赖归 apps/api 与 packages/db";
   }
-  if (dir === "packages/shared" && !dev && name !== "zod") return "同构工具只依赖 zod";
+  if (dir === "packages/shared" && usage === "runtime" && name !== "zod")
+    return "同构工具只依赖 zod";
 }

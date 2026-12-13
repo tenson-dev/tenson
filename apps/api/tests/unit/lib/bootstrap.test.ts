@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -27,7 +28,7 @@ describe("Backend process host & static OpenAPI assembly", () => {
       },
       async closeRuntime() {
         events.push("runtime.close:start");
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await delay(10);
         events.push("runtime.close:done");
       },
       async flushTelemetry() {
@@ -79,7 +80,7 @@ describe("Backend process host & static OpenAPI assembly", () => {
 
     try {
       emitter.emit("SIGTERM");
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await delay(100);
       expect(exitCodes).toEqual([1]);
     } finally {
       handle.uninstall();

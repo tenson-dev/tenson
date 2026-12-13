@@ -1,5 +1,6 @@
 "use client";
 
+import { LiteDebouncer } from "@tanstack/pacer-lite";
 import * as React from "react";
 
 import { useCascadeSelectState } from "./context";
@@ -313,9 +314,6 @@ export function useCascadeSelectLoader<T = unknown>({
   const failed = React.useRef(new Set<string>());
   /** Every node the loader has seen, so a level key can name its own node. */
   const known = React.useRef(new Map<string, CascadeSelectNode<T>>());
-  const timers = React.useRef<{
-    prefetch: ReturnType<typeof setTimeout> | null;
-  }>({ prefetch: null });
   /** Bumped by a `loadKey` change, so responses from before it are dropped. */
   const epoch = React.useRef(0);
 
@@ -496,6 +494,11 @@ export function useCascadeSelectLoader<T = unknown>({
     [abortKey],
   );
 
+  // Highlight changes run during layout. Always defer the load until the pointer settles.
+  const [prefetchDelay] = React.useState(
+    () => new LiteDebouncer((load: () => void) => load(), { wait: PREFETCH_DELAY }),
+  );
+  React.useEffect(() => prefetchDelay.cancel, [prefetchDelay]);
   const prefetchNode = React.useCallback(
     (node: CascadeSelectNode<T> | null | undefined) => {
       const { prefetch: on, getChildren: loader, store: current } = latestRef.current;
@@ -504,16 +507,9 @@ export function useCascadeSelectLoader<T = unknown>({
       if (!node.hasChildren) return;
       if (current.states.has(node.value)) return;
 
-      const holder = timers.current;
-      if (holder.prefetch) clearTimeout(holder.prefetch);
-      // A TIMEOUT, not a direct call: `onItemHighlighted` fires from a layout
-      // effect, where a synchronous setState is a render-phase cascade.
-      holder.prefetch = setTimeout(() => {
-        holder.prefetch = null;
-        ensureLevel(node.value, "prefetch");
-      }, PREFETCH_DELAY);
+      prefetchDelay.maybeExecute(() => ensureLevel(node.value, "prefetch"));
     },
-    [latestRef, ensureLevel],
+    [latestRef, prefetchDelay, ensureLevel],
   );
 
   const runSearch = React.useCallback(
@@ -622,11 +618,7 @@ export function useCascadeSelectLoader<T = unknown>({
     }
     inflight.current.clear();
 
-    const holder = timers.current;
-    if (holder.prefetch) {
-      clearTimeout(holder.prefetch);
-      holder.prefetch = null;
-    }
+    prefetchDelay.cancel();
     if (keys.length === 0) return;
 
     setStore((prev) => {
@@ -646,7 +638,7 @@ export function useCascadeSelectLoader<T = unknown>({
       return states ? { ...prev, states } : prev;
     });
     setSearch((prev) => (prev?.loading ? { ...prev, loading: false } : prev));
-  }, []);
+  }, [prefetchDelay]);
 
   // A `loadKey` change drops everything. Declared BEFORE the level effect, so
   // a reset always lands before the levels are asked for again.
@@ -669,27 +661,21 @@ export function useCascadeSelectLoader<T = unknown>({
     failed.current.clear();
     known.current.clear();
 
-    const holder = timers.current;
-    if (holder.prefetch) {
-      clearTimeout(holder.prefetch);
-      holder.prefetch = null;
-    }
+    prefetchDelay.cancel();
 
     setStore(createStore);
     setSearch(null);
-  }, [loadKey]);
+  }, [loadKey, prefetchDelay]);
 
   // Closing the popup aborts the panel's requests but does NOT drop the cache:
   // reopening onto an already-loaded level is the point of keeping it.
   React.useEffect(() => {
     if (enabled) return;
-    if (controllers.current.size === 0) return;
     cancelPanel();
   }, [enabled, cancelPanel]);
 
   React.useEffect(() => {
     const active = controllers.current;
-    const holder = timers.current;
     const pending = inflight.current;
     const ids = requestIds.current;
     const tried = attempted.current;
@@ -705,7 +691,6 @@ export function useCascadeSelectLoader<T = unknown>({
       ids.clear();
       tried.clear();
       parked.clear();
-      if (holder.prefetch) clearTimeout(holder.prefetch);
     };
   }, []);
 
@@ -735,12 +720,13 @@ export function useCascadeSelectLoader<T = unknown>({
       setSearch((prev) => (prev === null ? prev : null));
       return undefined;
     }
-    const timer = setTimeout(() => runSearch(trimmed), searchDebounce);
+    const searchDelay = new LiteDebouncer(runSearch, { wait: searchDebounce });
+    searchDelay.maybeExecute(trimmed);
     return () => {
-      clearTimeout(timer);
+      searchDelay.cancel();
       abortKey(SEARCH_KEY);
     };
-  }, [hasSearch, enabled, trimmed, searchDebounce, abortKey, runSearch]);
+  }, [hasSearch, enabled, trimmed, runSearch, searchDebounce, abortKey]);
 
   // Opening is the retry point for a failed resolve: un-ask it here, and the
   // values pass below, which also re-runs on `enabled`, asks again.

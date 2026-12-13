@@ -1,5 +1,3 @@
-import { pathToFileURL } from "node:url";
-
 import { type MessageFormatElement, parse, TYPE } from "@formatjs/icu-messageformat-parser";
 
 import adminEn from "../apps/admin/src/i18n/messages/en-US";
@@ -81,7 +79,7 @@ export function checkCatalogs(
   return problems;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const problems = [
     ...checkCatalogs("shared", sharedMessages),
     ...checkCatalogs("web", webMessages),

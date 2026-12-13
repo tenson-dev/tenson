@@ -1,3 +1,4 @@
+import { LiteDebouncer } from "@tanstack/pacer-lite";
 import { useSelector } from "@tanstack/react-form";
 import {
   CRON_PRESETS,
@@ -10,7 +11,7 @@ import {
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
 import { Button } from "@workspace/ui/components/button";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
@@ -78,12 +79,11 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
   const trimmedCron = cronExpression.trim();
   const [debouncedCron, setDebouncedCron] = useState(trimmedCron);
 
+  const previewDelay = useMemo(() => new LiteDebouncer(setDebouncedCron, { wait: 250 }), []);
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedCron(trimmedCron);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [trimmedCron]);
+    previewDelay.maybeExecute(trimmedCron);
+    return previewDelay.cancel;
+  }, [trimmedCron, previewDelay]);
 
   const cronPreviewQuery = $api.useQuery(
     "get",

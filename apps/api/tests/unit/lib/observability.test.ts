@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { trace } from "@opentelemetry/api";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
@@ -204,7 +205,7 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
           expectedTraceId = span.spanContext().traceId;
           expectedSpanId = span.spanContext().spanId;
           log.info("inside-active-span");
-          await new Promise((r) => setTimeout(r, 35));
+          await delay(35);
           span.end();
         },
       );
@@ -214,7 +215,7 @@ describe("Observability unit tests (env discovery, logger redaction/context, tel
       fastPg.end();
 
       const slowRedis = tracer.startSpan("redis.slow", { attributes: { "db.system": "redis" } });
-      await new Promise((r) => setTimeout(r, 35));
+      await delay(35);
       slowRedis.end();
 
       await handle.flush();

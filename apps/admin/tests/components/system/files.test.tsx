@@ -7,6 +7,15 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import {
+  act,
+  fireEvent,
+  cleanup,
+  render as renderView,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
 import type { ApiComponents } from "@workspace/api-client";
 import { PERMISSIONS } from "@workspace/shared";
@@ -14,8 +23,6 @@ import type { Locale } from "@workspace/shared/i18n";
 import { publicSettingsDefaults } from "@workspace/shared/settings";
 import { Toaster } from "@workspace/ui/components/toast";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -28,12 +35,10 @@ import { Route } from "@/routes/_dashboard/system/files";
 import { captureDownloads } from "../../support/downloads";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-// 静态客户端在模块初始化时读取 fetch。保留真实路由、权限守卫及表格，仅替换 HTTP 响应。
-const fetchRequest = vi.hoisted(() => {
-  const fetch = vi.fn<typeof globalThis.fetch>();
-  vi.stubGlobal("fetch", fetch);
-  return fetch;
-});
+const { api, server, calls, presignedUpload } = await vi.hoisted(
+  () => import("../../support/api-server"),
+);
+let user: ReturnType<typeof userEvent.setup>;
 
 const root = createRootRoute();
 let approveDeletion = false;
@@ -50,22 +55,18 @@ const record = AttachmentRoute.update({
 } as Parameters<typeof AttachmentRoute.update>[0]);
 const routeTree = root.addChildren([dashboard.addChildren([files, record]), forbidden]);
 
-let mount: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 
 beforeEach(() => {
   approveDeletion = false;
-  vi.stubGlobal("fetch", fetchRequest.mockReset());
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  user = userEvent.setup();
   host = document.createElement("div");
   document.body.append(host);
-  mount = createRoot(host);
   return bindTestRegionalPreferences();
 });
 
-afterEach(async () => {
-  await act(async () => mount.unmount());
-  host.remove();
+afterEach(() => {
+  cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -108,29 +109,29 @@ async function renderFiles(
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   await router.load();
-  const show = (snapshot: AuthzMe) =>
-    act(async () =>
-      mount.render(
-        <QueryClientProvider client={client}>
-          <AuthzProvider initialAuthz={snapshot}>
-            <UiLocaleProvider locale={locale}>
-              <IntlProvider locale={locale} messages={messages} timeZone={timezone}>
-                <RouterProvider router={router} />
-                <Toaster />
-              </IntlProvider>
-            </UiLocaleProvider>
-          </AuthzProvider>
-        </QueryClientProvider>,
-      ),
-    );
-  await show(authz);
-  return { router, refresh: (snapshot: Partial<AuthzMe>) => show({ ...authz, ...snapshot }) };
+  const view = (snapshot: AuthzMe) => (
+    <QueryClientProvider client={client}>
+      <AuthzProvider initialAuthz={snapshot}>
+        <UiLocaleProvider locale={locale}>
+          <IntlProvider locale={locale} messages={messages} timeZone={timezone}>
+            <RouterProvider router={router} />
+            <Toaster />
+          </IntlProvider>
+        </UiLocaleProvider>
+      </AuthzProvider>
+    </QueryClientProvider>
+  );
+  const { rerender } = renderView(view(authz), { container: host });
+  return {
+    router,
+    refresh: (snapshot: Partial<AuthzMe>) => rerender(view({ ...authz, ...snapshot })),
+  };
 }
 
 it("redirects a User without list permission to /403 before requesting any files", async () => {
   await renderFiles([PERMISSIONS.EXAMPLE_ATTACHMENT_READ, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   expect(host.textContent).toBe("403");
-  expect(fetchRequest).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
 });
 
 const example: ApiComponents["schemas"]["FileListItem"] = {
@@ -147,6 +148,10 @@ const example: ApiComponents["schemas"]["FileListItem"] = {
   canDelete: false,
 };
 
+const filePath = "/api/files/{id}";
+const downloadPath = "/api/files/{id}/download-url";
+const recordPath = "/api/attachment-examples/{recordNo}";
+const paths = () => calls.map((r) => new URL(r.url).pathname);
 function list(items = [example]) {
   return Response.json({
     page: 1,
@@ -156,41 +161,34 @@ function list(items = [example]) {
   } satisfies ApiComponents["schemas"]["ListFilesResponse"]);
 }
 
-async function waitForView(assertion: () => void) {
-  await vi.waitFor(async () => {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    assertion();
-  });
-}
-
 it("lists ten files per page, newest first, with only the visible record and local upload time", async () => {
-  fetchRequest.mockImplementation(async () =>
-    list([
-      example,
-      {
-        ...example,
-        id: 8,
-        bizType: "standalone",
-        originalName: "补充.pdf",
-        associationStatus: "unlinked",
-        reference: null,
-      },
-      {
-        ...example,
-        id: 9,
-        originalName: "作废.txt",
-        associationStatus: "pending_cleanup",
-        reference: null,
-      },
-    ]),
+  server.use(
+    api.get("/api/files", () =>
+      list([
+        example,
+        {
+          ...example,
+          id: 8,
+          bizType: "standalone",
+          originalName: "补充.pdf",
+          associationStatus: "unlinked",
+          reference: null,
+        },
+        {
+          ...example,
+          id: 9,
+          originalName: "作废.txt",
+          associationStatus: "pending_cleanup",
+          reference: null,
+        },
+      ]),
+    ),
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ]);
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
-  const request = new URL((fetchRequest.mock.calls[0]![0] as Request).url);
+  const request = new URL(calls[0]!.url);
   expect(request.pathname).toBe("/api/files");
   expect(Object.fromEntries(request.searchParams)).toEqual({
     page: "1",
@@ -220,12 +218,9 @@ it("lists ten files per page, newest first, with only the visible record and loc
 
 it("requests the original only when Download is pressed on an authorized linked row", async () => {
   const links = captureDownloads();
-  const paths: string[] = [];
-  fetchRequest.mockImplementation(async (request) => {
-    const path = new URL((request as Request).url).pathname;
-    paths.push(path);
-    if (path === "/api/files") {
-      return list([
+  server.use(
+    api.get("/api/files", () =>
+      list([
         { ...example, canDownload: true },
         {
           ...example,
@@ -241,18 +236,20 @@ it("requests the original only when Download is pressed on an authorized linked 
           associationStatus: "pending_cleanup",
           reference: null,
         },
-      ]);
-    }
-    return Response.json({
-      fileId: 7,
-      fileName: example.originalName,
-      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      sizeBytes: 1536,
-      downloadUrl: "https://storage.example/quote",
-      expiresAt: "2026-12-12T00:38:00.000Z",
-      expiresInSeconds: 300,
-    } satisfies ApiComponents["schemas"]["FileDownloadUrlResponse"]);
-  });
+      ]),
+    ),
+    api.get(downloadPath, ({ response }) =>
+      response(200).json({
+        fileId: 7,
+        fileName: example.originalName,
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        sizeBytes: 1536,
+        downloadUrl: "https://storage.example/quote",
+        expiresAt: "2026-12-12T00:38:00.000Z",
+        expiresInSeconds: 300,
+      } satisfies ApiComponents["schemas"]["FileDownloadUrlResponse"]),
+    ),
+  );
   await renderFiles(
     [
       PERMISSIONS.SYSTEM_FILE_LIST,
@@ -261,17 +258,17 @@ it("requests the original only when Download is pressed on an authorized linked 
     ],
     { locale: "en-US" },
   );
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain("Pending cleanup"),
   );
-  expect(paths).toEqual(["/api/files"]);
+  expect(paths()).toEqual(["/api/files"]);
   const downloads = agent.snapshot().filter((item) => !item.offPage && item.label === "Download");
   expect(downloads).toHaveLength(1);
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: downloads[0]!.ref, action: "press" }] });
     expect(result.ok, result.error?.message).toBe(true);
   });
-  expect(paths).toEqual(["/api/files", "/api/files/7/download-url"]);
+  expect(paths()).toEqual(["/api/files", "/api/files/7/download-url"]);
   expect(links.map((link) => link.href)).toEqual(["https://storage.example/quote"]);
   expect(links[0]?.relList.contains("noopener")).toBe(true);
   expect(links[0]?.relList.contains("noreferrer")).toBe(true);
@@ -279,16 +276,18 @@ it("requests the original only when Download is pressed on an authorized linked 
 
 it("restores a page with a file source, type, status and local dates and preserves them when searching by record number", async () => {
   const requested: URLSearchParams[] = [];
-  fetchRequest.mockImplementation(async (request) => {
-    const { searchParams } = new URL((request as Request).url);
-    requested.push(searchParams);
-    return Response.json({
-      page: Number(searchParams.get("page")),
-      pageSize: 10,
-      total: 12,
-      items: [example],
-    });
-  });
+  server.use(
+    api.get("/api/files", ({ request, response }) => {
+      const { searchParams } = new URL(request.url);
+      requested.push(searchParams);
+      return response(200).json({
+        page: Number(searchParams.get("page")),
+        pageSize: 10,
+        total: 12,
+        items: [example],
+      });
+    }),
+  );
   const { router } = await renderFiles(
     [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
     {
@@ -298,7 +297,7 @@ it("restores a page with a file source, type, status and local dates and preserv
         "?page=2&bizType=general_attachment&fileType=.xlsx&associationStatus=linked&startAt=2026-03-08T05:00:00.000Z&endBefore=2026-03-09T04:00:00.000Z",
     },
   );
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   expect(host.textContent).toContain("ファイル管理");
@@ -326,7 +325,7 @@ it("restores a page with a file source, type, status and local dates and preserv
       expect(router.state.location.search).toMatchObject({ keyword: "HT-2026" }),
     );
   });
-  await waitForView(() =>
+  await waitFor(() =>
     expect(Object.fromEntries(requested.at(-1)!)).toEqual({
       page: "1",
       pageSize: "10",
@@ -346,17 +345,19 @@ it("keeps the selected file source when filtering Today across the spring Time Z
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-03-09T02:00:00Z"));
   const requested: URLSearchParams[] = [];
-  fetchRequest.mockImplementation(async (request) => {
-    requested.push(new URL((request as Request).url).searchParams);
-    return list([{ ...example, bizType: "standalone" }]);
-  });
+  server.use(
+    api.get("/api/files", ({ request }) => {
+      requested.push(new URL(request.url).searchParams);
+      return list([{ ...example, bizType: "standalone" }]);
+    }),
+  );
   const { router } = await renderFiles(
     [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
     {
       timezone: "America/New_York",
     },
   );
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   const source = agent.snapshot().find((item) => !item.offPage && item.label === "文件来源");
@@ -370,7 +371,7 @@ it("keeps the selected file source when filtering Today across the spring Time Z
   ).find((item) => item.textContent === "独立上传");
   expect(standalone).toBeDefined();
   await act(async () => standalone!.click());
-  await waitForView(() =>
+  await waitFor(() =>
     expect(router.state.location.search).toMatchObject({ bizType: "standalone" }),
   );
   expect(host.querySelector('input[aria-label="开始日期"]')).not.toBeNull();
@@ -383,7 +384,7 @@ it("keeps the selected file source when filtering Today across the spring Time Z
   );
   expect(today).toBeDefined();
   await act(async () => today!.click());
-  await waitForView(() =>
+  await waitFor(() =>
     expect(Object.fromEntries(requested.at(-1)!)).toMatchObject({
       bizType: "standalone",
       startAt: "2026-03-08T05:00:00.000Z",
@@ -393,21 +394,26 @@ it("keeps the selected file source when filtering Today across the spring Time Z
 });
 
 it("shows access denied when the server has already revoked a previously granted file list permission", async () => {
-  fetchRequest.mockImplementation(async () =>
-    Response.json({ code: "FORBIDDEN", message: "无权访问" }, { status: 403 }),
+  server.use(
+    api.get("/api/files", () =>
+      Response.json({ code: "FORBIDDEN", message: "无权访问" }, { status: 403 }),
+    ),
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST]);
-  await waitForView(() => expect(host.textContent).toBe("403"));
+  await waitFor(() => expect(host.textContent).toBe("403"));
 });
 
 it("hides cached files and totals until the same search has been authorized again", async () => {
   const next = Promise.withResolvers<Response>();
-  fetchRequest.mockResolvedValueOnce(list()).mockReturnValueOnce(next.promise);
+  server.use(
+    api.get("/api/files", () => list(), { once: true }),
+    api.get("/api/files", () => next.promise),
+  );
   const { router } = await renderFiles(
     [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
     { search: "?keyword=HT" },
   );
-  await waitForView(() => expect(host.textContent).toContain("HT-2026-0186"));
+  await waitFor(() => expect(host.textContent).toContain("HT-2026-0186"));
   expect(host.textContent).toContain("共 1 条");
   await act(async () => {
     await router.navigate({ to: "/examples/attachments" });
@@ -419,17 +425,20 @@ it("hides cached files and totals until the same search has been authorized agai
   expect(host.textContent).not.toContain(example.originalName);
   expect(host.textContent).not.toContain("共 1 条");
   await act(async () => next.resolve(list([])));
-  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
+  await waitFor(() => expect(host.textContent).toContain("共 0 条记录"));
 });
 
 it("reports a failed query separately from an empty result after retrying", async () => {
-  fetchRequest
-    .mockImplementationOnce(async () =>
-      Response.json({ code: "SERVICE_UNAVAILABLE", message: "临时不可用" }, { status: 503 }),
-    )
-    .mockImplementation(async () => list([]));
+  server.use(
+    api.get(
+      "/api/files",
+      () => Response.json({ code: "SERVICE_UNAVAILABLE", message: "临时不可用" }, { status: 503 }),
+      { once: true },
+    ),
+    api.get("/api/files", () => list([])),
+  );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST]);
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("文件列表加载失败"),
   );
   expect(host.textContent).not.toContain("暂无数据");
@@ -437,65 +446,62 @@ it("reports a failed query separately from an empty result after retrying", asyn
   const retry = host.querySelector<HTMLButtonElement>('[role="alert"] button');
   expect(retry?.textContent).toBe("重试");
   await act(async () => retry!.click());
-  await waitForView(() => expect(host.textContent).toContain("暂无数据"));
+  await waitFor(() => expect(host.textContent).toContain("暂无数据"));
   expect(host.textContent).toContain("共 0 条记录");
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
 async function press(label: string) {
-  const button = Array.from(document.querySelectorAll("button")).find(
-    (item) => item.textContent === label,
-  );
-  expect(button).toBeDefined();
-  await act(async () => button!.click());
+  await user.click(screen.getByRole("button", { name: label }));
 }
 
 it("refreshes the file list when returning immediately after deleting the last linked record", async () => {
   let deleted = false;
-  fetchRequest.mockImplementation(async (input) => {
-    const request = input as Request;
-    if (new URL(request.url).pathname === "/api/files") {
-      return list(
+  server.use(
+    api.get("/api/files", () =>
+      list(
         deleted
           ? [{ ...example, associationStatus: "pending_cleanup", reference: null }]
           : [example],
-      );
-    }
-    if (request.method === "DELETE") {
+      ),
+    ),
+    api.delete(recordPath, ({ response }) => {
       deleted = true;
-      return Response.json({ id: 31, recordNo: "HT-2026-0186" });
-    }
-    return Response.json({
-      id: 31,
-      recordNo: "HT-2026-0186",
-      body: [],
-      supplements: [
-        {
-          id: 7,
-          originalName: example.originalName,
-          sizeBytes: 1536,
-          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        },
-      ],
-    });
-  });
+      return response(200).json({ id: 31, recordNo: "HT-2026-0186" });
+    }),
+    api.get(recordPath, ({ response }) =>
+      response(200).json({
+        id: 31,
+        recordNo: "HT-2026-0186",
+        body: [],
+        supplements: [
+          {
+            id: 7,
+            originalName: example.originalName,
+            sizeBytes: 1536,
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          },
+        ],
+      }),
+    ),
+  );
   const { router } = await renderFiles([
     PERMISSIONS.SYSTEM_FILE_LIST,
     PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
     PERMISSIONS.EXAMPLE_ATTACHMENT_DELETE,
   ]);
-  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
+  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
   await act(async () => {
     await router.navigate({ to: "/examples/attachments", search: { recordNo: "HT-2026-0186" } });
   });
-  await waitForView(() => expect(host.textContent).toContain("删除"));
+  await waitFor(() => expect(host.textContent).toContain("删除"));
   await press("删除");
   await press("确认删除");
-  await waitForView(() => expect(host.textContent).not.toContain("HT-2026-0186"));
+  await waitFor(() => expect(host.textContent).not.toContain("HT-2026-0186"));
   await act(async () => {
     await router.navigate({ to: "/system/files" });
   });
-  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
   expect(host.textContent).not.toContain("HT-2026-0186");
 });
 
@@ -524,7 +530,7 @@ const details: ApiComponents["schemas"]["FileDetail"] = {
 };
 
 function dialog() {
-  return document.querySelector('[role="dialog"]');
+  return screen.queryByRole("dialog");
 }
 
 it("refreshes the selected file search after standalone upload and keeps the original available without a record", async () => {
@@ -539,27 +545,32 @@ it("refreshes the selected file search after standalone upload and keeps the ori
   } as const;
   let uploaded = false;
   const queries: URLSearchParams[] = [];
-  fetchRequest.mockImplementation(async (input) => {
-    const url = new URL((input as Request).url);
-    if (url.pathname === "/api/files") {
-      queries.push(url.searchParams);
+  server.use(
+    api.get("/api/files", ({ request }) => {
+      queries.push(new URL(request.url).searchParams);
       return list(uploaded ? [file] : []);
-    }
-    if (url.pathname === "/api/files/presign-upload") {
-      return Response.json({ fileId: 7, uploadUrl: "https://storage.example/7", headers: {} });
-    }
-    if (url.pathname === "/api/files/7/confirm") {
+    }),
+    api.post("/api/files/presign-upload", ({ response }) => response(201).json(presignedUpload(7))),
+    api.post("/api/files/{id}/confirm", ({ response }) => {
       uploaded = true;
-      return Response.json({ ...file, status: "ready", mimeType: "text/plain" });
-    }
-    return Response.json({
-      ...details,
-      ...file,
-      mimeType: "text/plain",
-      referenceCount: 0,
-      references: [],
-    });
-  });
+      return response(200).json({
+        ...file,
+        status: "ready",
+        mimeType: "text/plain",
+        deptId: 1,
+        createdBy: "reader",
+      });
+    }),
+    api.get(filePath, ({ response }) =>
+      response(200).json({
+        ...details,
+        ...file,
+        mimeType: "text/plain",
+        referenceCount: 0,
+        references: [],
+      }),
+    ),
+  );
   vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
     Object.defineProperty(this, "status", { value: 200 });
     this.dispatchEvent(new Event("load"));
@@ -572,20 +583,17 @@ it("refreshes the selected file search after standalone upload and keeps the ori
     ],
     { search: "?keyword=guide&fileType=.txt&associationStatus=unlinked" },
   );
-  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
+  await waitFor(() => expect(host.textContent).toContain("共 0 条记录"));
   const search = router.state.location.href;
   await press("上传文件");
   const input = dialog()!.querySelector<HTMLInputElement>('input[type="file"]')!;
-  const selection = new DataTransfer();
-  selection.items.add(new File(["guide"], file.originalName, { type: "text/plain" }));
-  await act(async () => {
-    input.files = selection.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+  fireEvent.change(input, {
+    target: { files: [new File(["guide"], file.originalName, { type: "text/plain" })] },
   });
   await press("开始上传（1）");
-  await waitForView(() => expect(dialog()?.textContent).toContain("已上传"));
-  await press("关闭");
-  await waitForView(() =>
+  await waitFor(() => expect(dialog()?.textContent).toContain("已上传"));
+  await user.click(screen.getByText("关闭", { selector: "button" }));
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(file.originalName),
   );
   expect(router.state.location.href).toBe(search);
@@ -595,22 +603,23 @@ it("refreshes the selected file search after standalone upload and keeps the ori
     associationStatus: "unlinked",
   });
   await press("详情");
-  await waitForView(() => expect(dialog()?.textContent).toContain("长期保留"));
+  await waitFor(() => expect(dialog()?.textContent).toContain("长期保留"));
   expect(dialog()?.textContent).toContain("下载文件");
   expect(dialog()?.textContent).not.toContain("暂存");
 });
 
 it("shows a linked standalone file without a record count or link when no reference is readable", async () => {
   const file = { ...example, bizType: "standalone", reference: null, canDownload: true } as const;
-  fetchRequest.mockImplementation(async (input) =>
-    new URL((input as Request).url).pathname === "/api/files"
-      ? list([file])
-      : Response.json({ ...details, ...file, references: [], referenceCount: 0 }),
+  server.use(
+    api.get("/api/files", () => list([file])),
+    api.get(filePath, ({ response }) =>
+      response(200).json({ ...details, ...file, references: [], referenceCount: 0 }),
+    ),
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
-  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
+  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
   await press("详情");
-  await waitForView(() => expect(dialog()?.textContent).toContain("已关联"));
+  await waitFor(() => expect(dialog()?.textContent).toContain("已关联"));
   expect(dialog()?.textContent).toContain("文件来源独立上传");
   expect(dialog()?.textContent).toContain("文件仍在使用，解除所有关联后才能删除");
   expect(dialog()?.textContent).toContain("下载文件");
@@ -622,49 +631,48 @@ it("reauthorizes both the visible list and open Sheet when only Data Scope chang
   const permissions = [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ];
   const role = { roleId: 1, roleCode: "reader", customDeptIds: [] };
   let narrowed = false;
-  fetchRequest.mockImplementation(async (input) => {
-    const path = new URL((input as Request).url).pathname;
-    if (path === "/api/files") return list(narrowed ? [] : [example]);
-    return narrowed
-      ? Response.json({ code: "NOT_FOUND", message: "找不到文件" }, { status: 404 })
-      : Response.json(details);
-  });
+  server.use(
+    api.get("/api/files", () => list(narrowed ? [] : [example])),
+    api.get(filePath, ({ response }) =>
+      narrowed
+        ? Response.json({ code: "NOT_FOUND", message: "找不到文件" }, { status: 404 })
+        : response(200).json(details),
+    ),
+  );
   const { refresh } = await renderFiles(permissions, {
     dataScopes: [{ ...role, dataScope: "ALL" }],
   });
-  await waitForView(() => expect(host.textContent).toContain("HT-2026-0186"));
+  await waitFor(() => expect(host.textContent).toContain("HT-2026-0186"));
   await press("详情");
-  await waitForView(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
+  await waitFor(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
   narrowed = true;
-  await refresh({ dataScopes: [{ ...role, dataScope: "SELF" }] });
-  await waitForView(() => expect(host.textContent).toContain("共 0 条记录"));
-  await waitForView(() => expect(dialog()?.textContent).toContain("找不到文件"));
+  refresh({ dataScopes: [{ ...role, dataScope: "SELF" }] });
+  await waitFor(() => expect(host.textContent).toContain("共 0 条记录"));
+  await waitFor(() => expect(dialog()?.textContent).toContain("找不到文件"));
   expect(document.body.textContent).not.toContain("HT-2026-0186");
   expect(document.body.textContent).not.toContain(example.originalName);
 });
 
 it("opens the selected file in a Sheet with the file Department and the User’s local upload time", async () => {
-  const paths: string[] = [];
-  fetchRequest.mockImplementation(async (request) => {
-    const path = new URL((request as Request).url).pathname;
-    paths.push(path);
-    return path === "/api/files" ? list() : Response.json(details);
-  });
+  server.use(
+    api.get("/api/files", () => list()),
+    api.get(filePath, ({ response }) => response(200).json(details)),
+  );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ], {
     timezone: "America/New_York",
   });
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
-  expect(paths).toEqual(["/api/files"]);
+  expect(paths()).toEqual(["/api/files"]);
   const button = agent.snapshot().find((item) => !item.offPage && item.label === "详情");
   expect(button).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: button!.ref, action: "press" }] });
     expect(result.ok, result.error?.message).toBe(true);
   });
-  await waitForView(() => expect(dialog()?.textContent).toContain("供应链部"));
-  expect(paths).toEqual(["/api/files", "/api/files/7"]);
+  await waitFor(() => expect(dialog()?.textContent).toContain("供应链部"));
+  expect(paths()).toEqual(["/api/files", "/api/files/7"]);
   expect(dialog()?.textContent).toMatch(
     /文件详情.*设备报价单\.xlsx.*XLSX.*1\.50 KB.*已关联.*林悦.*供应链部.*2026-12-11 19:33/,
   );
@@ -674,17 +682,18 @@ it("opens the selected file in a Sheet with the file Department and the User’s
 it.each(["123", "1e3"])(
   "opens the linked record with its exact string number %s",
   async (recordNo) => {
-    fetchRequest.mockImplementation(async (request) => {
-      const path = new URL((request as Request).url).pathname;
-      if (path === "/api/files")
-        return list([{ ...example, reference: { entityName: "示例单据", recordNo } }]);
-      if (path === "/api/files/7")
-        return Response.json({
+    server.use(
+      api.get("/api/files", () =>
+        list([{ ...example, reference: { entityName: "示例单据", recordNo } }]),
+      ),
+      api.get(filePath, ({ response }) =>
+        response(200).json({
           ...details,
-          references: [{ ...details.references[0], recordNo }],
-        });
-      if (path === "/api/attachment-examples/" + recordNo) {
-        return Response.json({
+          references: [{ ...details.references[0]!, recordNo }],
+        }),
+      ),
+      api.get(recordPath, ({ response }) =>
+        response(200).json({
           id: 31,
           recordNo,
           body: [],
@@ -696,23 +705,22 @@ it.each(["123", "1e3"])(
               mimeType: details.mimeType,
             },
           ],
-        });
-      }
-      throw new Error(path);
-    });
+        }),
+      ),
+    );
     await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ]);
-    await waitForView(() =>
+    await waitFor(() =>
       expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
     );
     await press("详情");
-    await waitForView(() => expect(dialog()?.textContent).toContain("关联记录1"));
+    await waitFor(() => expect(dialog()?.textContent).toContain("关联记录1"));
     expect(dialog()?.textContent).toContain("补充材料");
     expect(dialog()?.textContent).toContain("原业务记录");
     const link = dialog()?.querySelector("a");
     expect(link?.textContent).toContain(recordNo);
     expect(link?.textContent).toContain("示例单据");
     await act(async () => link!.click());
-    await waitForView(() => expect(host.querySelector("h2")?.textContent).toBe(recordNo));
+    await waitFor(() => expect(host.querySelector("h2")?.textContent).toBe(recordNo));
     expect(host.textContent).toContain(example.originalName);
     expect(host.textContent).not.toContain("编辑");
   },
@@ -720,72 +728,71 @@ it.each(["123", "1e3"])(
 
 it("returns focus to Details after closing and reads the next file without changing the table search", async () => {
   const next = { ...example, id: 8, originalName: "第二份.xlsx" };
-  fetchRequest.mockImplementation(async (request) => {
-    const path = new URL((request as Request).url).pathname;
-    if (path === "/api/files") return list([example, next]);
-    return Response.json(
-      path === "/api/files/7" ? details : { ...details, id: 8, originalName: next.originalName },
-    );
-  });
+  server.use(
+    api.get("/api/files", () => list([example, next])),
+    api.get(filePath, ({ params, response }) =>
+      response(200).json(
+        Number(params.id) === 7 ? details : { ...details, id: 8, originalName: next.originalName },
+      ),
+    ),
+  );
   const { router } = await renderFiles(
     [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.EXAMPLE_ATTACHMENT_READ],
     {
       search: "?keyword=HT&fileType=.xlsx&associationStatus=linked&sortOrder=asc",
     },
   );
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(next.originalName),
   );
   const search = router.state.location.href;
   const [first, second] = host.querySelectorAll<HTMLButtonElement>("tbody button");
   first!.focus();
   await act(async () => first!.click());
-  await waitForView(() => expect(dialog()?.textContent).toContain(example.originalName));
+  await waitFor(() => expect(dialog()?.textContent).toContain(example.originalName));
   await press("关闭");
-  await waitForView(() => expect(document.activeElement === first).toBe(true));
+  await waitFor(() => expect(document.activeElement === first).toBe(true));
   expect(router.state.location.href).toBe(search);
   second!.focus();
   await act(async () => second!.click());
-  await waitForView(() => expect(dialog()?.textContent).toContain(next.originalName));
+  await waitFor(() => expect(dialog()?.textContent).toContain(next.originalName));
   expect(dialog()?.textContent).not.toContain(example.originalName);
 });
 
 it("requests a download only from the authorized Sheet action and restores row focus afterwards", async () => {
   const links = captureDownloads();
-  const paths: string[] = [];
-  fetchRequest.mockImplementation(async (request) => {
-    const path = new URL((request as Request).url).pathname;
-    paths.push(path);
-    if (path === "/api/files") return list([{ ...example, canDownload: true }]);
-    if (path === "/api/files/7") return Response.json({ ...details, canDownload: true });
-    return Response.json({
-      fileId: 7,
-      fileName: example.originalName,
-      mimeType: details.mimeType,
-      sizeBytes: 1536,
-      downloadUrl: "https://storage.example/sheet",
-      expiresAt: "2026-12-12T00:38:00.000Z",
-      expiresInSeconds: 300,
-    } satisfies ApiComponents["schemas"]["FileDownloadUrlResponse"]);
-  });
+  server.use(
+    api.get("/api/files", () => list([{ ...example, canDownload: true }])),
+    api.get(filePath, ({ response }) => response(200).json({ ...details, canDownload: true })),
+    api.get(downloadPath, ({ response }) =>
+      response(200).json({
+        fileId: 7,
+        fileName: example.originalName,
+        mimeType: details.mimeType,
+        sizeBytes: 1536,
+        downloadUrl: "https://storage.example/sheet",
+        expiresAt: "2026-12-12T00:38:00.000Z",
+        expiresInSeconds: 300,
+      } satisfies ApiComponents["schemas"]["FileDownloadUrlResponse"]),
+    ),
+  );
   await renderFiles([
     PERMISSIONS.SYSTEM_FILE_LIST,
     PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
     PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
   ]);
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   const button = host.querySelector<HTMLButtonElement>("tbody button")!;
-  button.focus();
-  await press("详情");
-  await waitForView(() => expect(dialog()?.textContent).toContain("下载文件"));
-  expect(paths).toEqual(["/api/files", "/api/files/7"]);
+  await user.click(button);
+  await waitFor(() => expect(dialog()?.textContent).toContain("下载文件"));
+  expect(paths()).toEqual(["/api/files", "/api/files/7"]);
   await press("下载文件");
-  expect(paths.at(-1)).toBe("/api/files/7/download-url");
+  expect(paths().at(-1)).toBe("/api/files/7/download-url");
   expect(links.map((item) => item.href)).toEqual(["https://storage.example/sheet"]);
   await press("关闭");
-  await waitForView(() => expect(document.activeElement === button).toBe(true));
+  await waitFor(() => expect(document.activeElement === button).toBe(true));
 });
 
 it.each([
@@ -801,15 +808,16 @@ it.each([
       expiresAt: "2026-12-13T00:33:00.000Z",
       reference: null,
     } as const;
-    fetchRequest.mockImplementation(async (input) =>
-      new URL((input as Request).url).pathname === "/api/files"
-        ? list([file])
-        : Response.json({ ...details, ...file, references: [], referenceCount: 0 }),
+    server.use(
+      api.get("/api/files", () => list([file])),
+      api.get(filePath, ({ response }) =>
+        response(200).json({ ...details, ...file, references: [], referenceCount: 0 }),
+      ),
     );
     await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST], { locale, timezone });
-    await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain(source));
+    await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain(source));
     await press(label);
-    await waitForView(() => expect(dialog()?.textContent).toContain(example.originalName));
+    await waitFor(() => expect(dialog()?.textContent).toContain(example.originalName));
     expect(dialog()?.textContent).toContain(source);
     expect(dialog()?.textContent).toContain(deadline);
   },
@@ -822,23 +830,26 @@ it.each([
   "explains %s files without a record link or download",
   async (associationStatus, reason) => {
     const expiresAt = "2026-12-13T00:33:00.000Z";
-    fetchRequest.mockImplementation(async (input) =>
-      new URL((input as Request).url).pathname === "/api/files"
-        ? list([{ ...example, associationStatus, expiresAt, reference: null }])
-        : Response.json({
-            ...details,
-            associationStatus,
-            expiresAt,
-            references: [],
-            referenceCount: 0,
-          }),
+    server.use(
+      api.get("/api/files", () =>
+        list([{ ...example, associationStatus, expiresAt, reference: null }]),
+      ),
+      api.get(filePath, ({ response }) =>
+        response(200).json({
+          ...details,
+          associationStatus,
+          expiresAt,
+          references: [],
+          referenceCount: 0,
+        }),
+      ),
     );
     await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
-    await waitForView(() =>
+    await waitFor(() =>
       expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
     );
     await press("详情");
-    await waitForView(() => expect(dialog()?.textContent).toContain(reason));
+    await waitFor(() => expect(dialog()?.textContent).toContain(reason));
     expect(dialog()?.textContent).toContain("关联记录0");
     expect(dialog()?.querySelector("a")).toBeNull();
     expect(dialog()?.textContent).not.toContain("下载文件");
@@ -854,67 +865,70 @@ it.each([
   "clears prior links and downloads when reauthorization fails with %s",
   async (status, code, message) => {
     const next = Promise.withResolvers<Response>();
-    fetchRequest
-      .mockResolvedValueOnce(list([{ ...example, canDownload: true }]))
-      .mockResolvedValueOnce(Response.json({ ...details, canDownload: true }))
-      .mockReturnValueOnce(next.promise)
-      .mockResolvedValueOnce(Response.json(details));
+    server.use(
+      api.get("/api/files", () => list([{ ...example, canDownload: true }])),
+      api.get(filePath, ({ response }) => response(200).json({ ...details, canDownload: true }), {
+        once: true,
+      }),
+      api.get(filePath, () => next.promise, { once: true }),
+      api.get(filePath, ({ response }) => response(200).json(details)),
+    );
     await renderFiles([
       PERMISSIONS.SYSTEM_FILE_LIST,
       PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
       PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
     ]);
-    await waitForView(() =>
+    await waitFor(() =>
       expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
     );
     await press("详情");
-    await waitForView(() => expect(dialog()?.textContent).toContain("下载文件"));
+    await waitFor(() => expect(dialog()?.textContent).toContain("下载文件"));
     await press("关闭");
     await press("详情");
     expect(dialog()?.textContent).not.toContain("HT-2026-0186");
     expect(dialog()?.textContent).not.toContain("下载文件");
     next.resolve(Response.json({ code, message }, { status }));
-    await waitForView(() =>
+    await waitFor(() =>
       expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(message),
     );
     expect(dialog()?.querySelector("a")).toBeNull();
     expect(dialog()?.textContent).not.toContain("下载文件");
     await press("重试");
-    await waitForView(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
+    await waitFor(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
     expect(dialog()?.textContent).not.toContain("下载文件");
   },
 );
 
 it("keeps other row downloads disabled while a Sheet download is pending, without losing the original focus", async () => {
   const pending = Promise.withResolvers<Response>();
-  fetchRequest
-    .mockResolvedValueOnce(
+  server.use(
+    api.get("/api/files", () =>
       list([
         { ...example, canDownload: true },
         { ...example, id: 8, originalName: "第二份.xlsx", canDownload: true },
       ]),
-    )
-    .mockResolvedValueOnce(Response.json({ ...details, canDownload: true }))
-    .mockReturnValueOnce(pending.promise);
+    ),
+    api.get(filePath, ({ response }) => response(200).json({ ...details, canDownload: true })),
+    api.get(downloadPath, () => pending.promise),
+  );
   await renderFiles([
     PERMISSIONS.SYSTEM_FILE_LIST,
     PERMISSIONS.EXAMPLE_ATTACHMENT_READ,
     PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
   ]);
-  await waitForView(() =>
+  await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   const button = host.querySelector<HTMLButtonElement>("tbody button")!;
-  button.focus();
-  await press("详情");
-  await waitForView(() => expect(dialog()?.textContent).toContain("下载文件"));
+  await user.click(button);
+  await waitFor(() => expect(dialog()?.textContent).toContain("下载文件"));
   await press("下载文件");
   await press("关闭");
   const other = () =>
     host.querySelector<HTMLButtonElement>("tbody tr:last-child button:last-child");
-  await waitForView(() => expect(other()?.disabled).toBe(true));
+  await waitFor(() => expect(other()?.disabled).toBe(true));
   pending.resolve(Response.json({ code: "FORBIDDEN", message: "无权下载" }, { status: 403 }));
-  await waitForView(() => expect(other()?.disabled).toBe(false));
+  await waitFor(() => expect(other()?.disabled).toBe(false));
   expect(document.activeElement === button).toBe(true);
 });
 
@@ -930,36 +944,37 @@ it("keeps deletion in the row menu without download Permission and retires only 
   const pending = Promise.withResolvers<Response>();
   const requests: Request[] = [];
   let retired = false;
-  fetchRequest.mockImplementation(async (input) => {
-    const request = input as Request;
-    if (request.method === "DELETE") {
+  server.use(
+    api.delete(filePath, async ({ request }) => {
       requests.push(request);
       const response = await pending.promise;
       retired = true;
       return response;
-    }
-    return list([
-      { ...example, id: 8, originalName: "附件.xlsx" },
-      {
-        ...standalone,
-        id: 9,
-        originalName: "使用中.xlsx",
-        associationStatus: "linked",
-        canDelete: false,
-      },
-      retired
-        ? {
-            ...standalone,
-            associationStatus: "pending_cleanup",
-            canDelete: false,
-            expiresAt: example.createdAt,
-          }
-        : standalone,
-    ]);
-  });
+    }),
+    api.get("/api/files", () =>
+      list([
+        { ...example, id: 8, originalName: "附件.xlsx" },
+        {
+          ...standalone,
+          id: 9,
+          originalName: "使用中.xlsx",
+          associationStatus: "linked",
+          canDelete: false,
+        },
+        retired
+          ? {
+              ...standalone,
+              associationStatus: "pending_cleanup",
+              canDelete: false,
+              expiresAt: example.createdAt,
+            }
+          : standalone,
+      ]),
+    ),
+  );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
   const more = () => host.querySelectorAll<HTMLButtonElement>('tbody button[aria-haspopup="menu"]');
-  await waitForView(() => expect(more()).toHaveLength(1));
+  await waitFor(() => expect(more()).toHaveLength(1));
   const trigger = more()[0]!;
   expect(trigger.closest("tr")?.textContent).toContain(standalone.originalName);
   expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
@@ -976,7 +991,7 @@ it("keeps deletion in the row menu without download Permission and retires only 
       });
       expect(result.ok, result.error?.message).toBe(true);
     });
-    await waitForView(() =>
+    await waitFor(() =>
       expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
         standalone.originalName,
       ),
@@ -985,11 +1000,11 @@ it("keeps deletion in the row menu without download Permission and retires only 
   await open();
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("无法撤销");
   await press("取消");
-  await waitForView(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   expect(requests).toHaveLength(0);
   await open();
   await press("确认删除");
-  await waitForView(() => expect(requests).toHaveLength(1));
+  await waitFor(() => expect(requests).toHaveLength(1));
   expect(new URL(requests[0]!.url).pathname).toBe("/api/files/7");
   expect(requests[0]!.headers.has("Idempotency-Key")).toBe(true);
   const buttons = Array.from(
@@ -998,37 +1013,35 @@ it("keeps deletion in the row menu without download Permission and retires only 
   expect(buttons).toHaveLength(2);
   expect(buttons.every((button) => button.disabled)).toBe(true);
   pending.resolve(Response.json({ id: 7, associationStatus: "pending_cleanup" }, { status: 202 }));
-  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
+  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("待清理"));
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   expect(more()).toHaveLength(0);
   expect(requests).toHaveLength(1);
 });
 
 it("does not offer deletion when the current User lacks the delete Permission", async () => {
-  fetchRequest.mockImplementation(async () => list([{ ...standalone, canDownload: true }]));
+  server.use(api.get("/api/files", () => list([{ ...standalone, canDownload: true }])));
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
-  await waitForView(() => expect(host.querySelector("tbody")?.textContent).toContain("下载"));
+  await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("下载"));
   expect(host.querySelector('tbody button[aria-haspopup="menu"]')).toBeNull();
   expect(host.querySelector("tbody")?.textContent).not.toContain("删除");
 });
 
 it("requires a person's approval before an agent can confirm deletion of the named original", async () => {
   const deletions: string[] = [];
-  fetchRequest.mockImplementation(async (input) => {
-    const request = input as Request;
-    if (request.method !== "DELETE") return list(deletions.length ? [] : [standalone]);
-    deletions.push(new URL(request.url).pathname);
-    return Response.json(
-      { id: standalone.id, associationStatus: "pending_cleanup" },
-      { status: 202 },
-    );
-  });
+  server.use(
+    api.get("/api/files", () => list(deletions.length ? [] : [standalone])),
+    api.delete(filePath, ({ request, response }) => {
+      deletions.push(new URL(request.url).pathname);
+      return response(202).json({ id: standalone.id, associationStatus: "pending_cleanup" });
+    }),
+  );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
   const menu = () => host.querySelector<HTMLButtonElement>('tbody button[aria-haspopup="menu"]');
-  await waitForView(() => expect(menu()).toBeTruthy());
+  await waitFor(() => expect(menu()).toBeTruthy());
   await act(async () => menu()!.click());
   await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
-  await waitForView(() =>
+  await waitFor(() =>
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
       standalone.originalName,
     ),
@@ -1046,6 +1059,6 @@ it("requires a person's approval before an agent can confirm deletion of the nam
   expect(action?.confirm).toContain(standalone.originalName);
   expect(action?.confirm).toContain("无法撤销");
   await confirm(true);
-  await waitForView(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+  await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
   expect(deletions).toEqual(["/api/files/7"]);
 });

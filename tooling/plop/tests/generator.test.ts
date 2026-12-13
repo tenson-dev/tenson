@@ -82,6 +82,28 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(context.filterableFieldNames).toEqual(["state", "enabled"]);
   });
 
+  it.each([
+    ["warehouses", "warehouse", "warehouses"],
+    ["salesAnalysis", "sales-analysis", "sales-analyses"],
+    ["departmentChild", "department-child", "department-children"],
+    ["productSeries", "product-series", "product-series"],
+  ])("derives the resource and collection names for %s", (name, singular, plural) => {
+    const { context } = planModuleScaffold(
+      {
+        name,
+        group: "biz",
+        label: "测试",
+        labelEn: "Test",
+        labelJa: "テスト",
+        fields: "title:string",
+      },
+      { targetRoot: REPO_ROOT },
+    );
+    expect(context.kebabSingular).toBe(singular);
+    expect(context.kebabPlural).toBe(plural);
+    expect(context.permissionPrefix).toBe("biz:" + singular);
+  });
+
   it("generates a full Data-Scope module in-process, wires integration files idempotently, and emits zero forbidden UI elements", () => {
     const tmpRoot = createTempRepoFixture();
     const formatSpy = vi.fn();

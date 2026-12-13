@@ -1,6 +1,6 @@
+import { render, cleanup } from "@testing-library/react";
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,17 +8,12 @@ import { LogDateRangeFilter } from "@/components/logs/log-date-range-filter";
 import messages from "@/i18n/messages/zh-CN";
 
 describe("<LogDateRangeFilter/> timeZone alignment", () => {
-  const roots: Root[] = [];
-
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   });
 
   afterEach(() => {
-    for (const root of roots.splice(0)) {
-      act(() => root.unmount());
-    }
-    document.body.innerHTML = "";
+    cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -43,18 +38,11 @@ describe("<LogDateRangeFilter/> timeZone alignment", () => {
       vi.setSystemTime(new Date("2026-12-12T01:30:00.000Z"));
 
       const onChange = vi.fn();
-      const container = document.createElement("div");
-      document.body.append(container);
-      const root = createRoot(container);
-      roots.push(root);
-
-      act(() => {
-        root.render(
-          <IntlProvider locale="zh-CN" timeZone={timeZone} messages={messages}>
-            <LogDateRangeFilter onChange={onChange} />
-          </IntlProvider>,
-        );
-      });
+      const { container } = render(
+        <IntlProvider locale="zh-CN" timeZone={timeZone} messages={messages}>
+          <LogDateRangeFilter onChange={onChange} />
+        </IntlProvider>,
+      );
 
       const trigger = container.querySelector<HTMLButtonElement>(
         '[data-slot="date-picker-trigger"]',

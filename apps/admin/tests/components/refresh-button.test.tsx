@@ -1,43 +1,25 @@
 // @vitest-environment happy-dom
 
-import { act, type ComponentProps } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { render, cleanup, screen, fireEvent } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RefreshButton } from "@/components/refresh-button";
 import { loadAdminMessages } from "@/i18n/messages";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let root: Root | null = null;
-let container: HTMLDivElement | null = null;
-
-afterEach(() => {
-  act(() => root?.unmount());
-  container?.remove();
-  root = null;
-  container = null;
-});
-
+afterEach(cleanup);
 async function renderButton(
   props: ComponentProps<typeof RefreshButton>,
   locale: "zh-CN" | "en-US" | "ja-JP" = "en-US",
 ): Promise<HTMLButtonElement> {
   const messages = await loadAdminMessages(locale);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  act(() => {
-    root!.render(
-      <IntlProvider locale={locale} messages={messages} timeZone="UTC">
-        <RefreshButton {...props} />
-      </IntlProvider>,
-    );
-  });
-  const button = container.querySelector("button");
-  if (!button) throw new Error("RefreshButton did not render a button");
-  return button;
+  render(
+    <IntlProvider locale={locale} messages={messages} timeZone="UTC">
+      <RefreshButton {...props} />
+    </IntlProvider>,
+  );
+  return screen.getByRole<HTMLButtonElement>("button");
 }
 
 describe("RefreshButton", () => {
@@ -49,7 +31,7 @@ describe("RefreshButton", () => {
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("aria-busy")).toBeNull();
 
-    act(() => button.click());
+    fireEvent.click(button);
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -69,7 +51,7 @@ describe("RefreshButton", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
     expect(button.querySelector("svg")?.getAttribute("class")).toContain("animate-spin");
 
-    act(() => button.click());
+    fireEvent.click(button);
     expect(onRefresh).not.toHaveBeenCalled();
   });
 });

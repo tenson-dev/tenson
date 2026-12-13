@@ -2,6 +2,20 @@ import { expect, it } from "vitest";
 
 import { allowedPackages, dependencyError, manifests, packages } from "./workspaces";
 
+it("keeps test and generator libraries out of application dependencies", () => {
+  for (const name of ["@testing-library/react", "msw", "openapi-msw", "eventsource-parser"]) {
+    expect(dependencyError("apps/admin", name)).toBeDefined();
+    expect(dependencyError("apps/admin", name, "devDependencies")).toBeUndefined();
+  }
+  for (const name of ["pluralize", "change-case", "ts-morph"]) {
+    expect(dependencyError("apps/admin", name, "devDependencies")).toBeDefined();
+    expect(dependencyError("tooling/plop", name)).toBeDefined();
+    expect(dependencyError("tooling/plop", name, "devDependencies")).toBeUndefined();
+  }
+  expect(dependencyError("packages/ui", "lodash.debounce")).toBeDefined();
+  expect(dependencyError("packages/ui", "@tanstack/pacer-lite")).toBeUndefined();
+});
+
 it("keeps the workspace dependency matrix aligned with the application and package directories", () => {
   expect(
     manifests
@@ -16,7 +30,6 @@ it("enforces dependency direction, catalog versions and tool ownership", () => {
     "tailwindcss",
     "@tailwindcss/vite",
     "shadcn",
-    "testcontainers",
     "vitest",
     "drizzle-kit",
     "typescript",
@@ -38,10 +51,10 @@ it("enforces dependency direction, catalog versions and tool ownership", () => {
       const dev = section === "devDependencies";
       for (const [dep, version] of Object.entries(pkg[section] ?? {})) {
         const location = `${file} ${section}.${dep}`;
-        const reason = dependencyError(dir, dep, dev);
+        const reason = dependencyError(dir, dep, dev ? "devDependencies" : "runtime");
         if (reason) errors.push(`${location} — ${reason}`);
         if (version === "latest") errors.push(`${location} — 指定版本或使用 catalog:`);
-        if (!dev && (devOnly.has(dep) || dep.startsWith("@testcontainers/"))) {
+        if (!dev && devOnly.has(dep)) {
           errors.push(`${location} — 移至 devDependencies`);
         }
         if (version.startsWith("workspace:")) {

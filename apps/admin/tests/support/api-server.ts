@@ -1,0 +1,43 @@
+import type { ApiPaths, ApiComponents } from "@workspace/api-client";
+import { setupServer } from "msw/node";
+import { createOpenApiHttp } from "openapi-msw";
+import { afterAll, afterEach } from "vitest";
+
+export const api = createOpenApiHttp<ApiPaths>({ baseUrl: location.origin });
+export const server = setupServer(
+  api.untyped.options(
+    "https://storage.example/:id",
+    () =>
+      new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": location.origin,
+          "Access-Control-Allow-Methods": "PUT",
+          "Access-Control-Allow-Headers": "Content-Type",
+        },
+      }),
+  ),
+);
+export const calls: Request[] = [];
+
+// openapi-fetch captures fetch when the Admin client is imported.
+server.listen({ onUnhandledFrame: "error" });
+server.events.on("request:start", ({ request }) => {
+  calls.push(request);
+});
+afterEach(() => {
+  server.resetHandlers();
+  calls.length = 0;
+});
+afterAll(() => server.close());
+
+export function presignedUpload(fileId: number): ApiComponents["schemas"]["PresignUploadResponse"] {
+  return {
+    fileId,
+    uploadUrl: `https://storage.example/${fileId}`,
+    headers: {},
+    method: "PUT",
+    expiresAt: "2026-12-12T00:38:00.000Z",
+    expiresInSeconds: 300,
+  };
+}

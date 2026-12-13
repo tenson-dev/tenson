@@ -17,11 +17,9 @@ export async function withTimeout<T>(
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
   const taskPromise = Promise.resolve().then(() => task(controller.signal));
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      timedOut = true;
       const timeoutError = createTimeoutError(timeoutMs);
       controller.abort(timeoutError);
       reject(timeoutError);
@@ -33,10 +31,6 @@ export async function withTimeout<T>(
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);
-    }
-    if (timedOut) {
-      // Absorb late rejections from aborted tasks so Node never emits unhandledRejection.
-      void taskPromise.catch(() => undefined);
     }
   }
 }

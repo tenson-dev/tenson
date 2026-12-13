@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type * as ReactRouter from "@tanstack/react-router";
+import { cleanup, render as renderView } from "@testing-library/react";
 import { toast } from "@workspace/ui/components/toast";
 import { act, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,18 +27,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 function render(client: QueryClient, children: ReactNode) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  act(() =>
-    root.render(
-      <QueryClientProvider client={client}>
-        <IntlProvider locale="zh-CN" messages={messages} timeZone="UTC">
-          {children}
-        </IntlProvider>
-      </QueryClientProvider>,
-    ),
+  return renderView(
+    <QueryClientProvider client={client}>
+      <IntlProvider locale="zh-CN" messages={messages} timeZone="UTC">
+        {children}
+      </IntlProvider>
+    </QueryClientProvider>,
   );
-  return { container, unmount: () => act(() => root.unmount()) };
 }
 
 const first = { id: 7, publicationNumber: 1, isRead: false };
@@ -48,6 +43,7 @@ describe("Notice inbox updates", () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   beforeEach(() => bindTestRegionalPreferences());
   afterEach(() => {
+    cleanup();
     client.clear();
     vi.clearAllMocks();
     vi.unstubAllGlobals();

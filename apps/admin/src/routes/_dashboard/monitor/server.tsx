@@ -354,11 +354,7 @@ function ServerMonitorPage() {
   );
 
   const trendOption = useMemo<EChartsCoreOption>(() => {
-    const labels = trendHistory.map((item) => {
-      const formatted = formatDateTime(item.collectedAt);
-      const parts = formatted.split(" ");
-      return parts[parts.length - 1] ?? formatted;
-    });
+    const labels = trendHistory.map((item) => formatDateTime(item.collectedAt, "pp"));
     return {
       tooltip: {
         trigger: "axis",

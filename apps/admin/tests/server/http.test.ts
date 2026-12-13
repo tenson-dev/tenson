@@ -1,9 +1,10 @@
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAdminProdServer } from "../../server.mjs";
 
@@ -28,6 +29,39 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
     writeFileSync(join(root, "secret.txt"), "OUTSIDE_CLIENT_ROOT");
     return { root, clientDir };
   }
+
+  it("announces a single successful start after a failed listen and forwards separate cookies", async () => {
+    const host = "127.0.0.1";
+    await using blocker = createServer();
+    await once(blocker.listen(0, host), "listening");
+    const address = blocker.address();
+    if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+    const cookies = ["a=1; Path=/", "b=2; Expires=Wed, 21 Oct 2037 07:28:00 GMT"];
+    const app = createAdminProdServer({
+      clientDistDir: createTempStaticFixture().clientDir,
+      host,
+      port: address.port,
+      installSignals: false,
+      fetchHandler: () =>
+        new Response("ok", {
+          headers: cookies.map((value): [string, string] => ["Set-Cookie", value]),
+        }),
+    });
+    await using server = app.server;
+    using log = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await expect(app.listen()).rejects.toMatchObject({ code: "EADDRINUSE" });
+    await once(blocker.close(), "close");
+    const { port } = await app.listen();
+    expect(server.listening).toBe(true);
+    expect(
+      log.mock.calls.filter(([line]) => String(line).includes("admin SSR server listening")),
+    ).toHaveLength(1);
+    const response = await fetch("http://" + host + ":" + port, {
+      headers: { connection: "close" },
+    });
+    expect(response.headers.getSetCookie()).toEqual(cookies);
+    expect(await response.text()).toBe("ok");
+  });
 
   it("enforces static asset caching, blocks .map probes, traversal, null bytes, and malformed URIs", async () => {
     const { clientDir } = createTempStaticFixture();

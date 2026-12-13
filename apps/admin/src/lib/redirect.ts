@@ -32,29 +32,30 @@ export function sanitizeRedirectTarget(raw: unknown, fallback = "/"): string {
     return fallback;
   }
 
-  try {
-    const parsed = new URL(trimmed, INTERNAL_DUMMY_ORIGIN);
-    if (
-      parsed.origin !== INTERNAL_DUMMY_ORIGIN ||
-      !parsed.pathname.startsWith("/") ||
-      parsed.pathname.startsWith("//")
-    ) {
-      return fallback;
-    }
-
-    const normalizedPath = parsed.pathname.toLowerCase();
-    if (normalizedPath === "/login" || normalizedPath.startsWith("/login/")) {
-      return fallback;
-    }
-
-    const result = `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    const verified = new URL(result, INTERNAL_DUMMY_ORIGIN);
-    if (verified.origin !== INTERNAL_DUMMY_ORIGIN || verified.pathname.startsWith("//")) {
-      return fallback;
-    }
-
-    return result;
-  } catch {
+  const parsed = URL.parse(trimmed, INTERNAL_DUMMY_ORIGIN);
+  if (
+    !parsed ||
+    parsed.origin !== INTERNAL_DUMMY_ORIGIN ||
+    !parsed.pathname.startsWith("/") ||
+    parsed.pathname.startsWith("//")
+  ) {
     return fallback;
   }
+
+  const normalizedPath = parsed.pathname.toLowerCase();
+  if (normalizedPath === "/login" || normalizedPath.startsWith("/login/")) {
+    return fallback;
+  }
+
+  const result = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  const verified = URL.parse(result, INTERNAL_DUMMY_ORIGIN);
+  if (
+    !verified ||
+    verified.origin !== INTERNAL_DUMMY_ORIGIN ||
+    verified.pathname.startsWith("//")
+  ) {
+    return fallback;
+  }
+
+  return result;
 }

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render as renderView, screen, waitFor } from "@testing-library/react";
 import type { ApiComponents } from "@workspace/api-client";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,50 +25,37 @@ const notice = { id: 12, title: "放假安排", publicationNumber: 2 };
 type ReaderPage = ApiComponents["schemas"]["ListNoticeReadersResponse"];
 
 describe("Notice reader details", () => {
-  let host: HTMLDivElement;
-  let root: ReturnType<typeof createRoot>;
   let client: QueryClient;
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
     client = new QueryClient();
     return bindTestRegionalPreferences();
   });
 
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    host.remove();
+  afterEach(() => {
+    cleanup();
     client.clear();
     vi.unstubAllGlobals();
   });
 
-  async function openDialog(response: (url: URL) => ReaderPage) {
+  function openDialog(response: (url: URL) => ReaderPage) {
     fetchReaders.mockImplementation(async (request) =>
       Response.json(response(new URL(request.url))),
     );
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={client}>
-          <UiLocaleProvider locale="zh-CN">
-            <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Tokyo">
-              <NoticeReadersDialog notice={notice} onClose={() => {}} />
-            </IntlProvider>
-          </UiLocaleProvider>
-        </QueryClientProvider>,
-      );
-    });
+    renderView(
+      <QueryClientProvider client={client}>
+        <UiLocaleProvider locale="zh-CN">
+          <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Tokyo">
+            <NoticeReadersDialog notice={notice} onClose={() => {}} />
+          </IntlProvider>
+        </UiLocaleProvider>
+      </QueryClientProvider>,
+    );
   }
 
-  async function waitForDialog(text: string) {
-    await vi.waitFor(async () => {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(text);
-    });
+  function waitForDialog(text: string) {
+    return waitFor(() => expect(screen.getByRole("dialog").textContent).toContain(text));
   }
 
   it.each([
@@ -76,7 +64,7 @@ describe("Notice reader details", () => {
   ] as const)(
     "distinguishes zero visible readers when %i Users confirmed",
     async (readCount, empty) => {
-      await openDialog(() => ({
+      openDialog(() => ({
         publicationNumber: 2,
         readCount,
         total: 0,
@@ -100,7 +88,7 @@ describe("Notice reader details", () => {
       name: `读者 ${index}`,
       readAt: "2026-01-02T20:12:13.000Z",
     }));
-    await openDialog((url) => {
+    openDialog((url) => {
       requests.push(url);
       const page = Number(url.searchParams.get("page"));
       const pageSize = Number(url.searchParams.get("pageSize"));

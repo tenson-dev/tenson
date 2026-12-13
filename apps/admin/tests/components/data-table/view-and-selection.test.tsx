@@ -6,10 +6,10 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { render as renderView, cleanup, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { UiLocaleProvider } from "@workspace/ui/lib/locale";
 import { act, createRef } from "react";
-import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -113,7 +113,6 @@ function SelectableTable({
 
 describe("AdminDataTable view and selection lifecycle", () => {
   let container: HTMLDivElement;
-  let root: Root | undefined;
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -122,10 +121,8 @@ describe("AdminDataTable view and selection lifecycle", () => {
     document.body.append(container);
   });
 
-  afterEach(async () => {
-    await act(async () => root?.unmount());
-    root = undefined;
-    container.remove();
+  afterEach(() => {
+    cleanup();
     window.localStorage.clear();
     vi.unstubAllGlobals();
   });
@@ -137,21 +134,18 @@ describe("AdminDataTable view and selection lifecycle", () => {
   const selected = () => container.querySelector("output")?.textContent;
 
   it("selects only available rows, keeps their latest values across pages and clears on changed filters", async () => {
-    const mount = createRoot(container);
-    root = mount;
     const render = (data: (typeof alice)[], params: Record<string, unknown> = {}) =>
-      act(async () =>
-        mount.render(
-          <UiLocaleProvider locale="zh-CN">
-            <SelectableTable data={data} params={params} />
-          </UiLocaleProvider>,
-        ),
+      renderView(
+        <UiLocaleProvider locale="zh-CN">
+          <SelectableTable data={data} params={params} />
+        </UiLocaleProvider>,
+        { container },
       );
     const selectPage = () =>
       act(async () =>
         container.querySelector<HTMLButtonElement>('thead [role="checkbox"]')!.click(),
       );
-    await render([alice, protectedUser]);
+    render([alice, protectedUser]);
     const labels = agent
       .snapshot()
       .filter((item) => !item.offPage)
@@ -169,13 +163,13 @@ describe("AdminDataTable view and selection lifecycle", () => {
     expect(container.querySelector('thead [role="checkbox"]')?.getAttribute("aria-checked")).toBe(
       "true",
     );
-    await render([bob], { page: 2 });
+    render([bob], { page: 2 });
     expect(selected()).toBe("Alice");
     await selectPage();
     expect(selected()).toBe("Alice,Bob");
-    await render([{ ...alice, name: "Updated" }, protectedUser], { pageSize: 10, sortBy: "name" });
+    render([{ ...alice, name: "Updated" }, protectedUser], { pageSize: 10, sortBy: "name" });
     expect(selected()).toBe("Updated,Bob");
-    await render([{ ...bob, protected: true }], { page: 2 });
+    render([{ ...bob, protected: true }], { page: 2 });
     expect(selected()).toBe("Updated");
     expect(window.localStorage.length).toBe(0);
     for (const params of [
@@ -184,7 +178,7 @@ describe("AdminDataTable view and selection lifecycle", () => {
       { deptId: 4 },
       {},
     ]) {
-      await render([alice, protectedUser], params);
+      render([alice, protectedUser], params);
       expect(selected()).toBeUndefined();
       await selectPage();
       expect(selected()).toBe("Alice");
@@ -192,14 +186,12 @@ describe("AdminDataTable view and selection lifecycle", () => {
   });
 
   it("removes only a committed row by stable ID even after the page has refreshed without it", async () => {
-    const mount = createRoot(container);
-    root = mount;
-    await act(async () => mount.render(<SelectableTable data={[alice, bob]} />));
+    const { rerender } = renderView(<SelectableTable data={[alice, bob]} />, { container });
     await act(async () =>
       container.querySelector<HTMLButtonElement>('thead [role="checkbox"]')!.click(),
     );
     expect(selected()).toBe("Alice,Bob");
-    await act(async () => mount.render(<SelectableTable data={[bob]} />));
+    rerender(<SelectableTable data={[bob]} />);
     expect(selected()).toBe("Alice,Bob");
     await act(async () => selectionRef.current!.removeRow(alice.id));
     expect(selected()).toBe("Bob");
@@ -209,9 +201,7 @@ describe("AdminDataTable view and selection lifecycle", () => {
     const initial = { userId: "first", sessionId: "s1", impersonatedBy: null };
     const router = makeRouter(initial, SelectableTable);
     await router.load();
-    const mount = createRoot(container);
-    root = mount;
-    await act(async () => mount.render(<RouterProvider router={router} />));
+    renderView(<RouterProvider router={router} />, { container });
     for (const session of [
       { userId: "second", sessionId: "s2", impersonatedBy: null },
       { userId: "second", sessionId: "s3", impersonatedBy: "first" },
@@ -235,11 +225,7 @@ describe("AdminDataTable view and selection lifecycle", () => {
     if (openOptions.getAttribute("aria-expanded") !== "true")
       await act(async () => openOptions.click());
 
-    const option = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) => button.textContent === label,
-    );
-    expect(option).toBeDefined();
-    await act(async () => option!.click());
+    await act(async () => screen.getByText(label, { selector: "button" }).click());
   }
 
   it("hydrates the default markup, restores without rewriting, stores after mouseup and removes on reset", async () => {
@@ -252,9 +238,7 @@ describe("AdminDataTable view and selection lifecycle", () => {
     const onRecoverableError = vi.fn();
     const warn = vi.spyOn(console, "error");
     try {
-      await act(async () => {
-        root = hydrateRoot(container, <Table />, { onRecoverableError });
-      });
+      renderView(<Table />, { container, hydrate: true, onRecoverableError });
       expect(onRecoverableError).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     } finally {
@@ -300,9 +284,7 @@ describe("AdminDataTable view and selection lifecycle", () => {
     const router = makeRouter(operator);
     await router.load();
     const app = <RouterProvider router={router} />;
-    const mount = createRoot(container);
-    root = mount;
-    await act(async () => mount.render(app));
+    renderView(app, { container });
     expect(density()).toBe("comfortable");
 
     async function useSession(session: Parameters<typeof makeRouter>[0]) {

@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import {
   createDb,
   createDbPool,
@@ -176,13 +178,6 @@ function closeHttpServer(server: CloseableHttpServer, timeoutMs: number): Promis
   });
 }
 
-function delayMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    timer.unref?.();
-  });
-}
-
 /**
  * Installs idempotent SIGTERM/SIGINT graceful shutdown handlers enforcing canonical teardown order:
  * 1. Mark health probe `draining` (503) and wait optional `drainDelayMs`
@@ -240,7 +235,7 @@ export function installGracefulShutdown(options: GracefulShutdownOptions): {
           const preCloseDelayMs = options.drainDelayMs ?? 0;
           if (preCloseDelayMs > 0) {
             currentStage = "drain_delay";
-            await delayMs(preCloseDelayMs);
+            await delay(preCloseDelayMs, undefined, { ref: false });
           }
 
           const serverClosed = options.server

@@ -162,13 +162,8 @@ describe("UserImportDialog and ImportController", () => {
   });
 
   it("guards against synchronous double-submit, locks closing while pending, and handles malformed JSON / network TypeError", async () => {
-    let resolveFetch: ((res: Response) => void) | null = null;
-    const fetchSpy = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
-        }),
-    );
+    const { promise, resolve: resolveFetch } = Promise.withResolvers<Response>();
+    const fetchSpy = vi.fn(() => promise);
     const notifyError = vi.fn();
 
     const controller = createImportController({
@@ -188,7 +183,7 @@ describe("UserImportDialog and ImportController", () => {
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
 
     // Resolve with malformed 422 JSON to confirm defensive JSON parsing
-    resolveFetch!(new Response("<html>502 Bad Gateway</html>", { status: 422 }));
+    resolveFetch(new Response("<html>502 Bad Gateway</html>", { status: 422 }));
     const firstOutcome = await first;
     expect(firstOutcome.kind).toBe("error");
     expect(controller.canClose()).toBe(true);

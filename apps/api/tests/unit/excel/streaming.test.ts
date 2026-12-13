@@ -1,4 +1,5 @@
 import { PassThrough } from "node:stream";
+import { buffer } from "node:stream/consumers";
 
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
@@ -20,12 +21,8 @@ async function collectStreamToBuffer(
   writeFn: (stream: PassThrough) => Promise<unknown>,
 ): Promise<Buffer> {
   const stream = new PassThrough();
-  const chunks: Buffer[] = [];
-  stream.on("data", (chunk: Buffer | Uint8Array) => {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  });
-  await writeFn(stream);
-  return Buffer.concat(chunks);
+  const [workbook] = await Promise.all([buffer(stream), writeFn(stream)]);
+  return workbook;
 }
 
 describe("declarative ExcelJS streaming engine and bidirectional Dictionary translator", () => {

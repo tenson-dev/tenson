@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render as renderView, fireEvent, screen } from "@testing-library/react";
 import type { ApiPaths } from "@workspace/api-client";
 import { XLSX_MIME_TYPE } from "@workspace/shared";
-import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { Toaster } from "@workspace/ui/components/toast";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -56,24 +56,19 @@ it.each([
       errorReportUploadFailed: failed,
     };
     vi.stubGlobal("fetch", async () => Response.json(result, { status: 422 }));
-    const root = createRoot(document.createElement("div"));
     try {
-      await act(async () =>
-        root.render(
-          <QueryClientProvider client={new QueryClient()}>
-            <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
-              <UserImportDialog onOpenChange={() => {}} open />
-            </IntlProvider>
-          </QueryClientProvider>,
-        ),
+      renderView(
+        <QueryClientProvider client={new QueryClient()}>
+          <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
+            <UserImportDialog onOpenChange={() => {}} open />
+            <Toaster />
+          </IntlProvider>
+        </QueryClientProvider>,
       );
-      const dialog = document.querySelector('[role="dialog"]')!;
+      const dialog = screen.getByRole("dialog");
       const file = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
-      const upload = new DataTransfer();
-      upload.items.add(new File(["workbook"], "users.xlsx", { type: XLSX_MIME_TYPE }));
-      await act(async () => {
-        file.files = upload.files;
-        file.dispatchEvent(new Event("change", { bubbles: true }));
+      fireEvent.change(file, {
+        target: { files: [new File(["workbook"], "users.xlsx", { type: XLSX_MIME_TYPE })] },
       });
       await act(async () =>
         dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(),
@@ -85,7 +80,7 @@ it.each([
       expect(text.includes("下载错误报告")).toBe(id !== null);
       expect(text.includes("错误报告暂不可用")).toBe(failed);
     } finally {
-      await act(async () => root.unmount());
+      cleanup();
     }
   },
 );

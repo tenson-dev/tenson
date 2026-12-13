@@ -1,4 +1,7 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { parseRealtimeEvent, type RealtimeEvent, type RealtimeEventType } from "@workspace/shared";
+import { createParser } from "eventsource-parser";
 import { expect } from "vitest";
 
 export interface ParsedSseChunk {
@@ -9,13 +12,17 @@ export interface ParsedSseChunk {
 }
 
 /**
- * Stateful SSE frame reader preserving leftover chunk bytes across consecutive reads
+ * Queue events and heartbeat comments in wire order across consecutive reads
  * so multi-event bursts arriving in a single TCP/stream chunk are never dropped.
  */
 export class SseStreamReader {
   private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
   private readonly decoder = new TextDecoder();
-  private buffer = "";
+  private readonly pending: ParsedSseChunk[] = [];
+  private readonly parser = createParser({
+    onEvent: (event) => this.pending.push(event),
+    onComment: (comment) => this.pending.push({ comment }),
+  });
 
   constructor(body: ReadableStream<Uint8Array>) {
     this.reader = body.getReader();
@@ -24,30 +31,12 @@ export class SseStreamReader {
   async nextChunk(timeoutMs = 5_000): Promise<ParsedSseChunk> {
     const deadline = Date.now() + timeoutMs;
     while (true) {
-      const separatorIdx = this.buffer.indexOf("\n\n");
-      if (separatorIdx !== -1) {
-        const rawBlock = this.buffer.slice(0, separatorIdx);
-        this.buffer = this.buffer.slice(separatorIdx + 2);
-        const chunk: ParsedSseChunk = {};
-        for (const rawLine of rawBlock.split("\n")) {
-          const line = rawLine.replace(/\r$/, "");
-          if (line.startsWith(":")) {
-            chunk.comment = line.slice(1).trim();
-          } else if (line.startsWith("event:")) {
-            chunk.event = line.slice("event:".length).trim();
-          } else if (line.startsWith("data:")) {
-            const piece = line.slice("data:".length).trimStart();
-            chunk.data = chunk.data ? `${chunk.data}\n${piece}` : piece;
-          } else if (line.startsWith("id:")) {
-            chunk.id = line.slice("id:".length).trim();
-          }
-        }
-        return chunk;
-      }
+      const chunk = this.pending.shift();
+      if (chunk) return chunk;
 
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
-        throw new Error(`Timed out waiting for SSE frame (buffer=${JSON.stringify(this.buffer)})`);
+        throw new Error("Timed out waiting for SSE frame");
       }
 
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,7 +52,7 @@ export class SseStreamReader {
       if (result.done) {
         throw new Error("SSE stream ended unexpectedly");
       }
-      this.buffer += this.decoder.decode(result.value, { stream: true });
+      this.parser.feed(this.decoder.decode(result.value, { stream: true }));
     }
   }
 
@@ -145,7 +134,7 @@ export async function waitForCondition(
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await delay(25);
   }
   expect(await predicate()).toBe(true);
 }
