@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -6,12 +6,14 @@ import { describe, expect, it } from "vitest";
 import { i18n, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
+import { normalizeBasePath, withBasePath } from "@/lib/base-path";
 import { appName, docsRoute, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
 import { expectSearchIndex } from "../support/search";
 
 const PUBLIC_OUTPUT_DIR = path.join(WEB_ROOT, ".output/public");
+const configuredBasePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
 function readOutput(file: string) {
   return readFileSync(path.join(PUBLIC_OUTPUT_DIR, file), "utf8");
@@ -45,7 +47,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(sidebar).toBeDefined();
       const links = Array.from(sidebar?.matchAll(/href="([^"]+)"/g) ?? [], (match) => match[1]);
       const pages = getSource().source.getPages(locale);
-      expect(links).toEqual(docUrls(locale));
+      expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
       const index = readOutput(base + "/llms.txt");
       const full = readOutput(base + "/llms-full.txt");
       for (const page of pages) {
@@ -88,5 +90,49 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(overview).toContain("### 快速上手");
     expect(overview).toContain("[快速开始](/docs/getting-started)");
     expect(overview).not.toMatch(/<\/?Cards?\b/);
+  });
+
+  it("resolves every root-relative asset and navigation URL against the configured base path", () => {
+    for (const htmlFile of [
+      "index.html",
+      "docs/index.html",
+      "en-US/docs/index.html",
+      "ja-JP/docs/index.html",
+    ]) {
+      const html = readOutput(htmlFile);
+      const refs = Array.from(html.matchAll(/(?:href|src)="(\/[^"]*)"/g), (match) => match[1]!);
+      expect(refs.length, htmlFile).toBeGreaterThan(0);
+
+      for (const ref of new Set(refs)) {
+        if (configuredBasePath) {
+          expect(
+            ref === configuredBasePath || ref.startsWith(`${configuredBasePath}/`),
+            `${htmlFile} unprefixed ref: ${ref}`,
+          ).toBe(true);
+        }
+        const stripped = (configuredBasePath ? ref.slice(configuredBasePath.length) : ref)
+          .split("#")[0]!
+          .split("?")[0]!
+          .replace(/^\/+/u, "");
+        const targetExists =
+          stripped === ""
+            ? existsSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"))
+            : existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)) ||
+              existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped, "index.html"));
+        expect(targetExists, `${htmlFile} missing target for ${ref}`).toBe(true);
+      }
+    }
+
+    if (configuredBasePath) {
+      const jsFiles = readdirSync(path.join(PUBLIC_OUTPUT_DIR, "assets")).filter((file) =>
+        file.endsWith(".js"),
+      );
+      const staticFnChunk = jsFiles
+        .map((file) => readOutput(path.join("assets", file)))
+        .find((content) => content.includes("/__tsr/staticServerFnCache/"));
+      expect(staticFnChunk).toBeDefined();
+      const escapedBasePath = configuredBasePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(staticFnChunk).toMatch(new RegExp(`fetch\\(["'\`]${escapedBasePath}["'\`]\\+`, "u"));
+    }
   });
 });

@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "description": "Drizzle ORM schema, PostgreSQL migrations, ltree Data Scope filters, and field-level crypto",
+  "keywords": [
+    "data-scope",
+    "drizzle-orm",
+    "encryption",
+    "ltree",
+    "migrations",
+    "postgresql"
+  ],
   "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
   "bugs": {
     "url": "https://github.com/huanancaoo/tanstack-admin/issues"

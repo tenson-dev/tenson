@@ -6,6 +6,7 @@ import { statusBadgesPlugin } from "fumadocs-core/source/status-badges";
 import { createElement } from "react";
 
 import { i18n, type Locale, localeFromPath, prefix } from "@/i18n/config";
+import { stripBasePath } from "@/lib/base-path";
 
 import { docs } from "./docs";
 import { docsRoute } from "./shared";
@@ -59,7 +60,7 @@ ${await page.data.getText("processed")}`,
 });
 
 export async function serveLlmsDocument(request: Request): Promise<Response> {
-  const path = new URL(request.url).pathname;
+  const path = stripBasePath(new URL(request.url).pathname);
   const locale = localeFromPath(path);
   // Fumadocs 的索引按语言取树，单篇 Markdown 则按完整页面 URL 查找。
   const file = path.endsWith(".txt") ? path.slice(prefix(locale).length) : path;

@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "Fumadocs marketing website and multilingual documentation site for TanStack Admin",
+  "keywords": [
+    "documentation",
+    "fumadocs",
+    "i18n",
+    "static-site",
+    "tanstack-start"
+  ],
   "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
   "bugs": {
     "url": "https://github.com/huanancaoo/tanstack-admin/issues"

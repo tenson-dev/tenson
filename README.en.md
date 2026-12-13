@@ -121,12 +121,12 @@ After signing in, open **Record attachments example** (`/examples/attachments`) 
 
 ### Local Endpoints
 
-| Service                      | URL                             | Notes                                         |
-| :--------------------------- | :------------------------------ | :-------------------------------------------- |
-| Admin Console (`apps/admin`) | http://localhost:3000           | Enterprise admin dashboard                    |
-| API Reference (`apps/api`)   | http://localhost:3001/reference | Scalar OpenAPI 3.1 interactive docs           |
-| Docs Site (`apps/web`)       | http://localhost:3002/docs      | Full architecture and developer documentation |
-| RustFS Console               | http://localhost:9001           | Local S3-compatible object storage UI         |
+| Service                      | URL                              | Notes                                         |
+| :--------------------------- | :------------------------------- | :-------------------------------------------- |
+| Admin Console (`apps/admin`) | http://localhost:3000            | Enterprise admin dashboard                    |
+| API Reference (`apps/api`)   | http://localhost:3001/reference  | Scalar OpenAPI 3.1 interactive docs           |
+| Docs Site (`apps/web`)       | http://localhost:3002/en-US/docs | Full architecture and developer documentation |
+| RustFS Console               | http://localhost:9001            | Local S3-compatible object storage UI         |
 
 > [!NOTE]
 > After seeding a fresh local development database, the default **Super Admin** has username `admin` and password `Aa123456!`.

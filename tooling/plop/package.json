@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "AST-powered full-stack business module generator for TanStack Admin",
+  "keywords": [
+    "code-generator",
+    "monorepo",
+    "plop",
+    "scaffolding",
+    "ts-morph"
+  ],
   "homepage": "https://github.com/huanancaoo/tanstack-admin#readme",
   "bugs": {
     "url": "https://github.com/huanancaoo/tanstack-admin/issues"

@@ -20,18 +20,24 @@ const types = [
 const FORK_DEFAULT_BRANCHES = new Set(["main", "master", "develop"]);
 const GITHUB_WEB_PATCH_BRANCH_RE = /^patch-\d+$/u;
 const SINGLE_SEGMENT_FORK_BRANCH_RE = /^[a-z0-9][a-z0-9._-]*$/iu;
+const DEPENDABOT_BRANCH_RE = /^dependabot\/[a-z0-9._-]+(?:\/[a-z0-9._-]+)+$/iu;
 
 export interface BranchCheckOptions {
   isExternalFork?: boolean;
 }
 
+interface PullRequestRepoRef {
+  fork?: boolean;
+  full_name?: string;
+}
+
 interface PullRequestEventPayload {
   pull_request?: {
     head?: {
-      repo?: {
-        fork?: boolean;
-        full_name?: string;
-      } | null;
+      repo?: PullRequestRepoRef | null;
+    };
+    base?: {
+      repo?: PullRequestRepoRef | null;
     };
   };
 }
@@ -42,9 +48,13 @@ export function isExternalForkEvent(
 ): boolean {
   const headRepo = payload?.pull_request?.head?.repo;
   if (!headRepo) return false;
-  if (headRepo.fork === true) return true;
-  if (repository && headRepo.full_name && headRepo.full_name !== repository) return true;
-  return false;
+
+  const targetRepo = payload?.pull_request?.base?.repo?.full_name ?? repository;
+  if (headRepo.full_name && targetRepo) {
+    return headRepo.full_name.toLowerCase() !== targetRepo.toLowerCase();
+  }
+
+  return headRepo.fork === true;
 }
 
 export function isExternalForkPullRequest(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -58,17 +68,21 @@ export function isExternalForkPullRequest(env: NodeJS.ProcessEnv = process.env):
   }
 }
 
-export function currentBranch() {
+export function currentBranch(env: NodeJS.ProcessEnv = process.env) {
   // PR 检出的是合并引用，分支名以来源分支为准。分离 HEAD 时本地没有分支可校验。
   return (
-    process.env.GITHUB_HEAD_REF ||
-    process.env.GITHUB_REF_NAME ||
+    env.GITHUB_HEAD_REF ||
+    env.GITHUB_REF_NAME ||
     execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim()
   );
 }
 
 export function branchNameError(branch: string, options: BranchCheckOptions = {}) {
   if (branch === "main" || branch === "develop") return;
+
+  if (!branch.includes("..") && DEPENDABOT_BRANCH_RE.test(branch)) {
+    return;
+  }
 
   if (options.isExternalFork) {
     if (
@@ -91,6 +105,12 @@ export function branchNameError(branch: string, options: BranchCheckOptions = {}
   );
 }
 
+export function currentBranchError(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const branch = currentBranch(env);
+  if (!branch) return undefined;
+  return branchNameError(branch, { isExternalFork: isExternalForkPullRequest(env) });
+}
+
 function check(branch: string, options: BranchCheckOptions = {}) {
   const error = branchNameError(branch, options);
   if (error) {
@@ -102,8 +122,11 @@ function check(branch: string, options: BranchCheckOptions = {}) {
 if (import.meta.main) {
   const phase = process.argv[2];
   if (!phase) {
-    const branch = currentBranch();
-    if (branch) check(branch, { isExternalFork: isExternalForkPullRequest() });
+    const error = currentBranchError();
+    if (error) {
+      console.error(error);
+      process.exitCode = 1;
+    }
   } else if (phase === "prepared") {
     // 仅检查新建的本地分支，不干扰删除旧分支及同步远端引用。
     for (const line of readFileSync(0, "utf8").split("\n")) {

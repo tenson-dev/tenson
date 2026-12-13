@@ -12,6 +12,7 @@ import { ArrowUpRight, Check, Languages, Menu, Moon, Search, ShieldCheck, Sun } 
 import { useRef } from "react";
 
 import { useSite } from "@/i18n/site";
+import { stripBasePath } from "@/lib/base-path";
 import { appName, localApiReferenceUrl, localAdminUrl } from "@/lib/shared";
 
 export function Brand() {
@@ -64,7 +65,7 @@ export function SiteHeader() {
   const { base, t, labels } = useSite();
   const { resolvedTheme, setTheme } = useTheme();
   const { setOpenSearch } = useSearchContext();
-  const path = useLocation({ select: (l) => l.pathname });
+  const path = useLocation({ select: (l) => stripBasePath(l.pathname) });
   const menu = useRef<HTMLElement>(null);
   const closeMenu = () => menu.current?.hidePopover();
   const links = [

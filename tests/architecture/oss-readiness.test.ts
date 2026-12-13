@@ -26,7 +26,28 @@ const FORBIDDEN_TRACKED_PREFIXES = [
   ".claude/settings.local.json",
 ] as const;
 
+const COVERAGE_DIR_RE = /(?:^|\/)coverage\//u;
+const LOG_FILE_RE = /\.log$/iu;
+const FORMAL_SCRATCH_PATH_RE =
+  /^\.scratch\/[a-z0-9][a-z0-9-]*\/(?:spec\.md|map\.md|issues\/\d{2}-[a-z0-9-]+\.md|(?:design|evidence)\/[a-zA-Z0-9._-]+\.(?:png|webp|jpg|jpeg|svg))$/u;
+
+const SEMVER_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const PINNED_ACTION_RE = /^[^@\s]+@[0-9a-f]{40}$/u;
+
+export function findForbiddenTrackedFiles(files: readonly string[]): string[] {
+  return files.filter((file) => {
+    if (FORBIDDEN_TRACKED_PREFIXES.some((prefix) => file === prefix || file.startsWith(prefix))) {
+      return true;
+    }
+    if (COVERAGE_DIR_RE.test(file) || LOG_FILE_RE.test(file)) {
+      return true;
+    }
+    if (file.startsWith(".scratch/") && !FORMAL_SCRATCH_PATH_RE.test(file)) {
+      return true;
+    }
+    return false;
+  });
+}
 
 describe("Open-source baseline and repository hygiene", () => {
   it("ships required open-source governance and GitHub community files", () => {
@@ -40,11 +61,10 @@ describe("Open-source baseline and repository hygiene", () => {
     }
   });
 
-  it("keeps package metadata consistent across the root and every workspace manifest", () => {
+  it("keeps package metadata and keywords consistent across the root and every workspace manifest", () => {
     const rootManifest = manifests.find(({ file }) => file === "package.json")?.pkg;
     expect(rootManifest?.license).toBe("MIT");
-    expect(rootManifest?.version).toMatch(/^\d+\.\d+\.\d+$/u);
-    expect(rootManifest?.keywords?.length).toBeGreaterThan(0);
+    expect(rootManifest?.version).toMatch(SEMVER_VERSION_RE);
 
     for (const { file, dir, pkg } of manifests) {
       expect(pkg.license, `${file} license`).toBe(rootManifest?.license);
@@ -52,6 +72,11 @@ describe("Open-source baseline and repository hygiene", () => {
       expect(pkg.description?.trim().length, `${file} description`).toBeGreaterThan(0);
       expect(pkg.author, `${file} author`).toBeDefined();
       expect(pkg.homepage, `${file} homepage`).toMatch(/^https:\/\//u);
+      expect(Array.isArray(pkg.keywords) && pkg.keywords.length > 0, `${file} keywords`).toBe(true);
+      expect(
+        pkg.keywords?.every((kw) => typeof kw === "string" && kw.trim().length > 0),
+        `${file} keywords entries`,
+      ).toBe(true);
 
       const bugsUrl = typeof pkg.bugs === "string" ? pkg.bugs : pkg.bugs?.url;
       expect(bugsUrl, `${file} bugs.url`).toMatch(/^https:\/\//u);
@@ -64,7 +89,7 @@ describe("Open-source baseline and repository hygiene", () => {
     }
   });
 
-  it("ignores local agent/tooling state and keeps forbidden assets out of the repository", () => {
+  it("ignores local agent/tooling state and blocks forbidden tracked artifacts including coverage, logs, and private scratch drafts", () => {
     const gitignore = readFileSync(resolve(repoRoot, ".gitignore"), "utf8");
     for (const entry of [
       ".remember/",
@@ -81,13 +106,36 @@ describe("Open-source baseline and repository hygiene", () => {
       expect(dockerignore).toContain(entry);
     }
 
+    expect(
+      findForbiddenTrackedFiles([
+        ".remember/memory.md",
+        ".vercel/project.json",
+        ".claude/settings.local.json",
+        "coverage/summary.json",
+        "apps/api/coverage/lcov.info",
+        "apps/admin/debug.log",
+        ".scratch/private-note.md",
+        ".scratch/my-feature/draft.txt",
+        ".scratch/01-foundation-and-openapi-pipeline/spec.md",
+        ".scratch/01-foundation-and-openapi-pipeline/issues/01-workspace-toolchain-and-catalog.md",
+        ".scratch/file-attachments/evidence/file-list.png",
+        "README.md",
+      ]),
+    ).toEqual([
+      ".remember/memory.md",
+      ".vercel/project.json",
+      ".claude/settings.local.json",
+      "coverage/summary.json",
+      "apps/api/coverage/lcov.info",
+      "apps/admin/debug.log",
+      ".scratch/private-note.md",
+      ".scratch/my-feature/draft.txt",
+    ]);
+
     const tracked = execFileSync("git", ["ls-files"], { cwd: repoRoot, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
-    const forbiddenTracked = tracked.filter((file) =>
-      FORBIDDEN_TRACKED_PREFIXES.some((prefix) => file === prefix || file.startsWith(prefix)),
-    );
-    expect(forbiddenTracked).toEqual([]);
+    expect(findForbiddenTrackedFiles(tracked)).toEqual([]);
   });
 
   it("keeps relative Markdown links in README.md and README.en.md valid and locale-aligned", () => {
