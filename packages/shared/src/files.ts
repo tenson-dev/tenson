@@ -65,7 +65,7 @@ export type ClientUploadFileBizType = (typeof CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES
 export const DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_PRESIGNED_URL_TTL_SECONDS = 5 * 60;
 
-export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
+const commonUploadMimeExtensions = {
   "image/png": [".png"],
   "image/jpeg": [".jpg", ".jpeg"],
   "image/webp": [".webp"],
@@ -77,6 +77,14 @@ export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
   "application/vnd.ms-excel": [".xls"],
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
   "application/zip": [".zip"],
+} as const;
+
+// File management and business attachments can add formats without changing avatar uploads.
+export const ALLOWED_UPLOAD_MIME_EXTENSIONS = {
+  ...commonUploadMimeExtensions,
+  "application/msword": [".doc"],
+  "application/vnd.ms-powerpoint": [".ppt"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
 } as const;
 
 const previewKinds = new Map<string, "image" | "pdf" | "text" | "csv">([
@@ -93,18 +101,20 @@ export function filePreviewKind(mimeType: string) {
   return previewKinds.get(mimeType);
 }
 
-export const ALLOWED_UPLOAD_MIME_TYPES: readonly string[] = Object.keys(
-  ALLOWED_UPLOAD_MIME_EXTENSIONS,
-);
-
 export const ALLOWED_UPLOAD_EXTENSIONS = Object.freeze([
   ...new Set(Object.values(ALLOWED_UPLOAD_MIME_EXTENSIONS).flat()),
 ]);
 
-export const FILE_UPLOAD_ACCEPT_ATTRIBUTE: string = [
-  ...ALLOWED_UPLOAD_MIME_TYPES,
-  ...ALLOWED_UPLOAD_EXTENSIONS,
-].join(",");
+export function uploadMimeExtensionsFor(bizType: ClientUploadFileBizType) {
+  return bizType === FILE_BIZ_TYPES.USER_AVATAR
+    ? commonUploadMimeExtensions
+    : ALLOWED_UPLOAD_MIME_EXTENSIONS;
+}
+
+export function fileUploadAcceptAttribute(bizType: ClientUploadFileBizType) {
+  const formats = uploadMimeExtensionsFor(bizType);
+  return [...Object.keys(formats), ...new Set(Object.values(formats).flat())].join(",");
+}
 
 const CONTROL_CHARS_RE = /[\p{Cc}\p{Cf}]/gu;
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]+/g;

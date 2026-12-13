@@ -6,9 +6,11 @@ test("用户状态字典和字典项保留编辑入口，隐藏删除入口", as
   await signIn(page.request);
   await page.goto("/system/dictionaries?keyword=sys_user_status");
 
-  const directory = page.getByRole("complementary").filter({ hasText: "sys_user_status" });
-  await expect(directory.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
-  await expect(directory.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "复制字典编码", exact: true })).toHaveText(
+    "sys_user_status",
+  );
+  await expect(page.getByRole("button", { name: "编辑字典", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
   for (const value of ["active", "disabled"]) {
     const row = page.getByRole("row").filter({ hasText: value });
     await expect(row.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();

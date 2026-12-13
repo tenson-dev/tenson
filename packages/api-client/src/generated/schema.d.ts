@@ -6401,7 +6401,7 @@ export interface paths {
                     pageSize?: number;
                     keyword?: string;
                     bizType?: "general_attachment" | "standalone";
-                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx";
                     associationStatus?: "linked" | "unlinked";
                     startAt?: string;
                     endBefore?: string;
@@ -6931,7 +6931,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     keyword?: string;
-                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip";
+                    fileType?: ".png" | ".jpg" | ".jpeg" | ".webp" | ".gif" | ".pdf" | ".txt" | ".csv" | ".xlsx" | ".xls" | ".docx" | ".zip" | ".doc" | ".ppt" | ".pptx";
                     recordNo?: string;
                 };
                 header?: never;

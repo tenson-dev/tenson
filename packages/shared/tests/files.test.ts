@@ -1,6 +1,10 @@
 import {
+  ATTACHMENT_EXAMPLE_FIELDS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   extractFileExtension,
+  FILE_BIZ_TYPES,
+  fileUploadAcceptAttribute,
+  filePreviewKind,
   PERMISSION_CATALOG,
   PERMISSIONS,
   sanitizeFileName,
@@ -14,20 +18,44 @@ it("keeps deletion outside the file list subtree when granting file management a
 });
 
 describe("shared file upload validation and filename sanitization", () => {
-  it("accepts allowlisted MIME types with matching extensions", () => {
-    const res = validateUploadFileMeta({
-      fileName: "季度报表.xlsx",
-      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      sizeBytes: 4096,
-    });
-
-    expect(res).toEqual({
-      ok: true,
-      normalizedFileName: "季度报表.xlsx",
-      normalizedMimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      extension: ".xlsx",
-    });
-  });
+  it.each([
+    [".doc", "application/msword", true],
+    [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", true],
+    [".xls", "application/vnd.ms-excel", false],
+    [".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false],
+    [".ppt", "application/vnd.ms-powerpoint", false],
+    [".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", false],
+  ] as const)(
+    "accepts %s only with its Office MIME type and in eligible fields",
+    (extension, mimeType, body) => {
+      const fileName = "季度报表" + extension.toUpperCase();
+      const meta = { fileName, mimeType, sizeBytes: 4096 };
+      expect(validateUploadFileMeta(meta)).toEqual({
+        ok: true,
+        normalizedFileName: fileName,
+        normalizedMimeType: mimeType,
+        extension,
+      });
+      expect(fileUploadAcceptAttribute(FILE_BIZ_TYPES.GENERAL_ATTACHMENT).split(",")).toEqual(
+        expect.arrayContaining([extension, mimeType]),
+      );
+      expect(ATTACHMENT_EXAMPLE_FIELDS.supplements.allowedExtensions).toContain(extension);
+      expect(
+        ATTACHMENT_EXAMPLE_FIELDS.body.allowedExtensions.some((ext) => ext === extension),
+      ).toBe(body);
+      expect(filePreviewKind(mimeType)).toBeUndefined();
+      const wrongExtension = extension.endsWith("x") ? extension.slice(0, -1) : extension + "x";
+      expect(
+        validateUploadFileMeta({ ...meta, fileName: "report" + wrongExtension }),
+      ).toMatchObject({
+        ok: false,
+        messageKey: "validation.uploadExtensionMismatch",
+      });
+      expect(validateUploadFileMeta({ ...meta, mimeType: "application/octet-stream" }).ok).toBe(
+        false,
+      );
+    },
+  );
 
   it("keeps the final extension and whole Unicode characters when shortening an upload name", () => {
     const stem = "a".repeat(195);

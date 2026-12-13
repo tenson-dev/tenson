@@ -20,6 +20,7 @@ import {
   MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
   sanitizeFileName,
+  uploadMimeExtensionsFor,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import {
@@ -357,6 +358,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         mimeType: input.mimeType,
         sizeBytes: input.sizeBytes,
         maxSizeBytes: maxUploadSizeBytes,
+        allowedMimeExtensions: uploadMimeExtensionsFor(input.bizType),
       });
 
       if (!validation.ok) {
