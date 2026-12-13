@@ -12,6 +12,41 @@ import { attachmentTest as it, records } from "../../support/attachments";
 import { uploadAttachment as upload } from "../../support/file-upload";
 
 describe("Business record attachments", () => {
+  it("rejects a stale attachment selection without expiring the first editor's File", async ({
+    admin,
+    harness,
+  }) => {
+    const recordNo = "HT-CONCURRENT";
+    const first = await upload(admin, "first");
+    const second = await upload(admin, "second");
+    const path = records + "/" + recordNo;
+    expect((await admin.json(records, "POST", { recordNo, supplements: [] })).status).toBe(201);
+    expect((await admin.json(path, "PATCH", { supplements: [first] })).status).toBe(400);
+    expect(
+      (await admin.json(path, "PATCH", { expected: { body: [] }, supplements: [first] })).status,
+    ).toBe(400);
+    const save = (id: number) =>
+      admin.json(path, "PATCH", { expected: { supplements: [] }, supplements: [id] });
+    expect((await save(first)).status).toBe(200);
+    expect((await save(second)).status).toBe(409);
+    expect(await (await admin.request(path)).json()).toMatchObject({
+      supplements: [{ id: first }],
+    });
+    const [file] = await harness.db
+      .select({ expiresAt: schema.sysFiles.expiresAt })
+      .from(schema.sysFiles)
+      .where(eq(schema.sysFiles.id, first));
+    expect(file?.expiresAt).toBeNull();
+    const retry = await admin.json(path, "PATCH", {
+      expected: { supplements: [first] },
+      supplements: [first, second],
+    });
+    expect(retry.status).toBe(200);
+    expect(await (await admin.request(path)).json()).toMatchObject({
+      supplements: [{ id: first }, { id: second }],
+    });
+  });
+
   it("opens the saved record by number with both same-named files in the submitted order", async ({
     admin,
   }) => {
@@ -215,7 +250,14 @@ describe("Business record attachments", () => {
     expect(download.status).toBe(200);
     const revised = await upload(operator, "replacement");
     const path = `${records}/${recordNo}`;
-    expect((await operator.json(path, "PATCH", { supplements: [revised] })).status).toBe(200);
+    expect(
+      (
+        await operator.json(path, "PATCH", {
+          expected: { supplements: [fileId] },
+          supplements: [revised],
+        })
+      ).status,
+    ).toBe(200);
     expect((await operator.json(path, "DELETE")).status).toBe(200);
     const logs = await admin.request(`/api/logs/audit?impersonatedOnly=true&userId=${target.id}`);
     expect(logs.status).toBe(200);
@@ -356,18 +398,30 @@ describe("Business record attachments", () => {
     );
     const created = await admin.json(records, "POST", { recordNo, body: [a], supplements: [b, c] });
     expect(created.status).toBe(201);
-    expect((await admin.json(detail, "PATCH", { supplements: [c, b] })).status).toBe(200);
+    expect(
+      (
+        await admin.json(detail, "PATCH", {
+          expected: { supplements: [b, c] },
+          supplements: [c, b],
+        })
+      ).status,
+    ).toBe(200);
     expect(await (await admin.request(detail)).json()).toMatchObject({
       body: [{ id: a }],
       supplements: [{ id: c }, { id: b }],
     });
-    expect((await admin.json(detail, "PATCH", { body: [revised] })).status).toBe(200);
+    expect(
+      (await admin.json(detail, "PATCH", { expected: { body: [a] }, body: [revised] })).status,
+    ).toBe(200);
     expect(await (await admin.request(detail)).json()).toMatchObject({
       body: [{ id: revised }],
       supplements: [{ id: c }, { id: b }],
     });
     expect((await admin.request(`/api/files/${a}/download-url`)).status).toBe(404);
-    expect((await admin.json(detail, "PATCH", { supplements: [] })).status).toBe(200);
+    expect(
+      (await admin.json(detail, "PATCH", { expected: { supplements: [c, b] }, supplements: [] }))
+        .status,
+    ).toBe(200);
     expect(await (await admin.request(detail)).json()).toMatchObject({
       body: [{ id: revised }],
       supplements: [],
@@ -415,7 +469,9 @@ describe("Business record attachments", () => {
     });
     const hiddenDownload = `${hidden}/supplements/${fileId}/download-url`;
     expect((await owner.request(hidden)).status).toBe(404);
-    expect((await owner.json(visible, "PATCH", { body: [] })).status).toBe(200);
+    expect(
+      (await owner.json(visible, "PATCH", { expected: { body: [fileId] }, body: [] })).status,
+    ).toBe(200);
     expect((await owner.request(`/api/files/${fileId}/download-url`)).status).toBe(403);
     const cleanup = () => storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) });
     await cleanup();
@@ -463,7 +519,11 @@ describe("Business record attachments", () => {
     expect(created.status).toBe(201);
     const original = await (await session.request(detail)).json();
     const replace = (body: number[]) =>
-      session.json(detail, "PATCH", { body, supplements: [c, b] });
+      session.json(detail, "PATCH", {
+        expected: { body: [a], supplements: [b, c] },
+        body,
+        supplements: [c, b],
+      });
     expect((await replace([])).status).toBe(403);
     expect((await session.json(detail, "DELETE")).status).toBe(403);
 

@@ -126,12 +126,12 @@ function RecordDialog({
   const canUpload = useHasPermission(PERMISSIONS.SYSTEM_FILE_UPLOAD);
   const canSelect = useHasPermission(FILE_SELECTION_PERMISSIONS);
   const action = useApiAction();
-  const initial = (name: FieldName): AttachmentValue => record?.[name].map(({ id }) => id) ?? [];
+  const initial = (name: FieldName) => record?.[name].map(({ id }) => id) ?? [];
   const form = useAdminForm({
     defaultValues: {
       recordNo: record?.recordNo ?? "",
-      body: initial("body"),
-      supplements: initial("supplements"),
+      body: initial("body") as AttachmentValue,
+      supplements: initial("supplements") as AttachmentValue,
     },
     ...formValidation(editSchema),
     onSubmit: async ({ value }): Promise<void> => {
@@ -147,6 +147,10 @@ function RecordDialog({
             ? api.PATCH("/api/attachment-examples/{recordNo}", {
                 params: { path: { recordNo } },
                 body: {
+                  expected: {
+                    ...(fields.body.changed && { body: initial("body") }),
+                    ...(fields.supplements.changed && { supplements: initial("supplements") }),
+                  },
                   ...(fields.body.changed && { body }),
                   ...(fields.supplements.changed && { supplements }),
                 },
@@ -327,7 +331,7 @@ function RecordDetail({ recordNo, onDeleted }: { recordNo: string; onDeleted: ()
               variant="outline"
               size="sm"
               onClick={async () => {
-                // 提交的是整个字段的最终顺序。每次编辑前重读，避免用旧列表覆盖他人新增的附件。
+                // 以本次打开时的记录为基准。编辑期间后台刷新不能改变提交时的预期顺序。
                 const latest = await query.refetch();
                 if (latest.isSuccess) setEditing(latest.data);
               }}

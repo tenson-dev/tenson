@@ -33,7 +33,9 @@ function isHealthResponse(value: unknown): value is HealthResponse {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Partial<HealthResponse>;
   return (
-    (candidate.status === "ok" || candidate.status === "degraded") &&
+    (candidate.status === "ok" ||
+      candidate.status === "degraded" ||
+      candidate.status === "draining") &&
     typeof candidate.timestamp === "string" &&
     typeof candidate.checks?.database?.ok === "boolean" &&
     typeof candidate.checks?.redis?.ok === "boolean"
@@ -100,8 +102,12 @@ function DashboardHomePage() {
     }
   };
 
-  const health: HealthResponse | undefined =
-    healthQuery.data ?? (isHealthResponse(healthQuery.error) ? healthQuery.error : undefined);
+  // 刷新失败时查询仍保留上一次成功数据，不能用它报告当前服务健康。
+  const health = healthQuery.isError
+    ? isHealthResponse(healthQuery.error)
+      ? healthQuery.error
+      : undefined
+    : healthQuery.data;
 
   const departmentLabel =
     authz?.deptName ?? (session.deptId != null ? String(session.deptId) : t("unassigned"));

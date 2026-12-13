@@ -62,7 +62,7 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     expect(viewPhoneRoleRes.status).toBe(201);
     const viewPhoneRole = (await viewPhoneRoleRes.json()) as { id: number };
 
-    const phoneA = "13812348888";
+    const phoneA = "+8613812348888";
     const phoneB = "13998765432";
 
     // Create User in Dept A with phone
@@ -70,7 +70,7 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
       username: "alice_east",
       name: "爱丽丝",
       email: "alice_east@example.com",
-      phone: "138-1234-8888",
+      phone: "+86 138-1234-8888",
       password: "AlicePassword123!",
       deptId: deptA.id,
       roleIds: [noViewPhoneRole.id],
@@ -82,7 +82,7 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
       phone?: unknown;
       phoneEncrypted?: unknown;
     };
-    expect(userA.phoneMasked).toBe("138****8888");
+    expect(userA.phoneMasked).toBe("+86138****8888");
     expect(userA.phone).toBeUndefined();
     expect(userA.phoneEncrypted).toBeUndefined();
 
@@ -126,7 +126,9 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     expect(rawUserA?.phoneHash).not.toContain(phoneA);
 
     // 2. Blind-index exact search via both `phone` param and `keyword` param finds User A
-    const searchByPhoneRes = await adminSession.request(`/api/users?phone=${phoneA}`);
+    const searchByPhoneRes = await adminSession.request(
+      `/api/users?phone=${encodeURIComponent(phoneA)}`,
+    );
     expect(searchByPhoneRes.status).toBe(200);
     const searchByPhoneBody = (await searchByPhoneRes.json()) as {
       items: Array<{ id: string; phoneMasked: string | null }>;
@@ -134,9 +136,11 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     };
     expect(searchByPhoneBody.total).toBe(1);
     expect(searchByPhoneBody.items[0]?.id).toBe(userA.id);
-    expect(searchByPhoneBody.items[0]?.phoneMasked).toBe("138****8888");
+    expect(searchByPhoneBody.items[0]?.phoneMasked).toBe("+86138****8888");
 
-    const searchByKeywordRes = await adminSession.request(`/api/users?keyword=${phoneA}`);
+    const searchByKeywordRes = await adminSession.request(
+      `/api/users?keyword=${encodeURIComponent(phoneA)}`,
+    );
     expect(searchByKeywordRes.status).toBe(200);
     const searchByKeywordBody = (await searchByKeywordRes.json()) as {
       items: Array<{ id: string }>;
@@ -145,10 +149,19 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     expect(searchByKeywordBody.total).toBe(1);
     expect(searchByKeywordBody.items[0]?.id).toBe(userA.id);
 
+    // A local number stored without a calling code must not match phone searches.
+    for (const key of ["keyword", "phone"]) {
+      const local = await adminSession.request(`/api/users?${key}=${phoneB}`);
+      expect(await local.json()).toMatchObject({ total: 0 });
+    }
+
     // 3. Data Scope enforcement on blind-index phone search:
-    // Dept A auditor searching for Dept B's phone MUST see 0 results (cannot probe cross-dept phones)
+    // A User in Dept B cannot find a User in Dept A by international number.
     const auditorSession = await harness.signIn("auditor_east", "AuditorPassword123!");
-    const crossDeptSearchRes = await auditorSession.request(`/api/users?phone=${phoneB}`);
+    const otherSession = await harness.signIn("bob_south", "BobPassword123!");
+    const crossDeptSearchRes = await otherSession.request(
+      `/api/users?phone=${encodeURIComponent(phoneA)}`,
+    );
     expect(crossDeptSearchRes.status).toBe(200);
     const crossDeptSearchBody = (await crossDeptSearchRes.json()) as {
       items: unknown[];
@@ -178,7 +191,7 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     expect(revealBody).toEqual({
       id: userA.id,
       phone: phoneA,
-      phoneMasked: "138****8888",
+      phoneMasked: "+86138****8888",
     });
 
     // Update User A's phone and verify masked Diff & zero plaintext in sys_audit_logs
@@ -207,13 +220,13 @@ describe("Spec 05-03 — Encrypted User Phone, Blind Index Search, Masking & Aud
     expect(viewPhoneLog).toBeDefined();
     expect(viewPhoneLog?.payload?.meta).toEqual({
       targetUserId: userA.id,
-      phoneMasked: "138****8888",
+      phoneMasked: "+86138****8888",
     });
 
     const userUpdateLog = auditRows.find((row) => row.action === "system:user:update");
     expect((userUpdateLog?.payload?.request as { phone?: string })?.phone).toBe(REDACTED_VALUE);
     expect((userUpdateLog?.payload?.before as { phoneMasked?: string })?.phoneMasked).toBe(
-      "138****8888",
+      "+86138****8888",
     );
     expect((userUpdateLog?.payload?.after as { phoneMasked?: string })?.phoneMasked).toBe(
       "137****9999",

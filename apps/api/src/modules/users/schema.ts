@@ -11,10 +11,19 @@ import {
   USER_STATUS_VALUES,
   validationMessage,
 } from "@workspace/shared";
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 
 import { DomainError } from "../../lib/errors";
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
 import { logger } from "../../lib/observability";
+
+// Excel 和列表检索没有地区选择器，禁止按界面语言推断区号。
+export function isInternationalPhoneNumber(value: string) {
+  const normalized = normalizePhoneNumber(value);
+  if (!normalized.startsWith("+") || !isValidPhoneNumber(normalized)) return false;
+  const phone = parsePhoneNumberFromString(normalized, { extract: false });
+  return phone?.number === normalized && phone.isValid();
+}
 
 export const USER_PHONE_BLIND_INDEX_CONTEXT = "user.phone" as const;
 

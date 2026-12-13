@@ -9,6 +9,14 @@ import { uploadAttachment as upload } from "../../support/file-upload";
 import type { TestSession } from "../../support/harness";
 
 describe("File management queries and references", () => {
+  it("finds an uploaded file by its entire 255-character name", async ({ admin }) => {
+    const originalName = "a".repeat(251) + ".txt";
+    const id = await upload(admin, "x", originalName, { bizType: "standalone" });
+    const result = await admin.request("/api/files?keyword=" + originalName);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ total: 1, items: [{ id, originalName }] });
+  });
+
   it("previews only available files in scope with download Permission", async ({
     admin,
     participant,

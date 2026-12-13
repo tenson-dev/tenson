@@ -63,6 +63,7 @@ export default {
     [PERMISSIONS.MONITOR_JOB_LOG_LIST]: "Job logs",
   } satisfies Record<PermissionCode, string>,
   auditModules: {
+    "me:": "Personal center",
     "system:user:": "Users",
     "system:role:": "Roles",
     "system:dept:": "Departments",

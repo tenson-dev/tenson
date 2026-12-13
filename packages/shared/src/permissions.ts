@@ -630,6 +630,7 @@ export interface AuditActionModuleOption {
  * Admin Audit Log filter UI, aligned with `PERMISSION_CATALOG` labels.
  */
 export const AUDIT_ACTION_MODULES: readonly AuditActionModuleOption[] = [
+  { label: "个人中心", value: "me:" },
   { label: "用户管理", value: "system:user:" },
   { label: "角色管理", value: "system:role:" },
   { label: "部门管理", value: "system:dept:" },

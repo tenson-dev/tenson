@@ -31,7 +31,7 @@ export default {
   usernameDescription: "登录用户名（3-30 位字母、数字、下划线、点或连字符，全站唯一）",
   nameDescription: "用户显示姓名（1-100 个字符）",
   emailDescription: "电子邮箱地址（全站唯一）",
-  phoneDescription: "联系手机号（选填，7-20 位数字，支持国际区号 +）",
+  phoneDescription: "选填。请使用文本格式，填写以 + 开头、含国际区号的完整手机号。",
   passwordDescription: "初始登录密码（{min}-{max} 位字符）",
   departmentDescription:
     "归属部门名称或部门 ID（须为您当前数据范围内存在的启用状态部门；同名部门请填写部门 ID）",

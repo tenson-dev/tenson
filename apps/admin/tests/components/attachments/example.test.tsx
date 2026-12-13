@@ -491,7 +491,9 @@ it("reopens the latest record after cancel so removing an original file retains 
     dialog()!.querySelector<HTMLButtonElement>('button[aria-label="移除 original.txt"]')!.click(),
   );
   await press("保存修改");
-  await waitFor(() => expect(updates).toEqual([{ supplements: [22] }]));
+  await waitFor(() =>
+    expect(updates).toEqual([{ expected: { supplements: [21, 22] }, supplements: [22] }]),
+  );
   await waitFor(() => expect(dialog()).toBeNull());
   expect(host.textContent).toContain("added.txt");
 });
@@ -569,7 +571,10 @@ it("cancels an edit without a write and submits only the cleared field again aft
   expect(screen.queryByRole("dialog")?.textContent).toContain("待移除");
   await press("保存修改");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(requests).toEqual([{ body: [] }, { body: [] }]);
+  expect(requests).toEqual([
+    { expected: { body: [21] }, body: [] },
+    { expected: { body: [21] }, body: [] },
+  ]);
   expect(host.textContent).not.toContain("main.txt");
   expect(host.textContent).toContain("other.txt");
 });
@@ -1036,7 +1041,9 @@ it("retries a mixed edit without replacing saved attachments, re-uploading confi
   await waitFor(() => expect(dialog.textContent).toContain("已上传"));
   await press("保存修改");
   await waitFor(() => expect(document.body.textContent).toContain("请重新选择后再保存"));
-  expect(writes).toEqual([{ supplements: [21, 22, 31, 47, 32] }]);
+  expect(writes).toEqual([
+    { expected: { supplements: [21, 22] }, supplements: [21, 22, 31, 47, 32] },
+  ]);
   await click("移除 原件.csv");
   await click("移除 失效.csv");
   await open(2);
@@ -1049,7 +1056,7 @@ it("retries a mixed edit without replacing saved attachments, re-uploading confi
   await click("移除 原件.csv");
   await press("保存修改");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(writes[1]).toEqual({ supplements: [22, 31, 47, 33] });
+  expect(writes[1]).toEqual({ expected: { supplements: [21, 22] }, supplements: [22, 31, 47, 33] });
   expect(presignedNames).toEqual(["quote.txt"]);
   expect(calls.filter((request) => request.method === "PUT")).toHaveLength(1);
   expect(host.textContent).toMatch(/保留\.csv.*报价\.csv.*quote\.txt.*新版\.csv/);
@@ -1117,7 +1124,7 @@ it("keeps partially visible fields read-only while replacing the main document",
   await waitFor(() => expect(dialog.textContent).toContain("待移除"));
   expect(dialog.textContent).toContain("revision.pdf");
   await press("保存修改");
-  await waitFor(() => expect(writes).toEqual([{ body: [11] }]));
+  await waitFor(() => expect(writes).toEqual([{ expected: { body: [10] }, body: [11] }]));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(host.textContent).toContain("visible.pdf");
   expect(host.textContent).toContain("revision.pdf");

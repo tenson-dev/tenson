@@ -7202,7 +7202,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Replace submitted fields only. An empty array clears a field. */
+        /** Replace submitted fields only if their ordered IDs still match expected. An empty array clears a field. */
         patch: {
             parameters: {
                 query?: never;
@@ -7256,6 +7256,15 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8870,6 +8879,11 @@ export interface components {
         UpdateAttachmentExampleRequest: {
             body?: number[];
             supplements?: number[];
+            /** @description Ordered file IDs when editing began, for each submitted field. */
+            expected: {
+                body?: number[];
+                supplements?: number[];
+            };
         };
         ExportJobListResponse: {
             items: components["schemas"]["ExportJobItem"][];

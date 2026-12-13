@@ -7,6 +7,7 @@ import {
   FILE_BIZ_TYPES,
   FILE_STATUS_VALUES,
   MANAGED_FILE_BIZ_TYPE_VALUES,
+  MAX_FILE_NAME_LENGTH,
   validationMessage,
 } from "@workspace/shared";
 
@@ -26,7 +27,11 @@ export const fileIdParamSchema = z.object({
 
 export const presignUploadBodySchema = z
   .object({
-    fileName: z.string().trim().min(1, validationMessage("validation.fileNameRequired")).max(255),
+    fileName: z
+      .string()
+      .trim()
+      .min(1, validationMessage("validation.fileNameRequired"))
+      .max(MAX_FILE_NAME_LENGTH),
     mimeType: z.string().trim().min(1, validationMessage("validation.mimeRequired")).max(128),
     sizeBytes: z.number().int().positive(validationMessage("validation.fileNonempty")),
     bizType: z.enum(CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES).default(FILE_BIZ_TYPES.GENERAL_ATTACHMENT),
@@ -61,7 +66,7 @@ export const fileItemSchema = z
 
 export const listFilesQuerySchema = z.object({
   ...paginationQueryFields(10),
-  keyword: z.string().trim().max(200).optional(),
+  keyword: z.string().trim().max(MAX_FILE_NAME_LENGTH).optional(),
   bizType: z.enum(MANAGED_FILE_BIZ_TYPE_VALUES).optional(),
   fileType: z.enum(ALLOWED_UPLOAD_EXTENSIONS).optional(),
   associationStatus: z.enum(FILE_ASSOCIATION_STATUS_VALUES).optional(),

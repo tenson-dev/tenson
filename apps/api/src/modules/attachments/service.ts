@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   buildDataScopeFilter,
   type DbSelectable,
@@ -28,14 +30,16 @@ interface AttachmentEntity {
   readonly fields: Readonly<Record<string, AttachmentFieldRule>>;
 }
 
+type AttachmentSelections = Partial<Record<string, readonly number[]>>;
+
 /** Call inside the business transaction, after creating or locking the scoped record. */
 export async function syncAttachments(
   tx: DatabaseTransaction,
   entity: AttachmentEntity,
   entityId: string,
-  fields: Partial<Record<string, readonly number[]>>,
+  fields: AttachmentSelections,
   actor: AuthzSnapshot,
-  operation: "save" | "deleteRecord" = "save",
+  operation: "create" | "deleteRecord" | { expected: AttachmentSelections },
 ) {
   const selections = Object.entries(fields).map(([field, ids]) => {
     const rule = entity.fields[field];
@@ -60,7 +64,9 @@ export async function syncAttachments(
   const ids = [
     ...new Set([...previous.map(({ fileId }) => fileId), ...selections.flatMap(({ ids }) => ids)]),
   ];
-  if (!ids.length) return before;
+  // The record lock serializes saves. Compare only submitted fields, including their order.
+  const stale = typeof operation === "object" && !isDeepStrictEqual(operation.expected, before);
+  if (!ids.length && !stale) return before;
 
   // Save in ID order, excluding other saves, deletion and cleanup. NO KEY UPDATE
   // also lets standalone downloads hold KEY SHARE without rejecting a valid save.
@@ -97,13 +103,14 @@ export async function syncAttachments(
   // A submitted field replaces its entire ordered set. Only deleting the
   // business record can detach links the editor was unable to see.
   if (
-    operation === "save" &&
+    operation !== "deleteRecord" &&
     previous.some(({ fileId }) => {
       const { file, inScope } = byId.get(fileId)!;
       return file.bizType === FILE_BIZ_TYPES.STANDALONE && !inScope;
     })
   )
     throw DomainError.forbidden("errors.restrictedAttachmentField");
+  if (stale) throw DomainError.conflict("errors.attachmentSelectionChanged");
   const canSelect = hasPermissions(
     actor.permissions,
     actor.isSuperAdmin,

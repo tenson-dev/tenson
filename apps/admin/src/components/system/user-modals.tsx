@@ -21,7 +21,7 @@ import { z } from "zod";
 
 import { $api } from "../../lib/api";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { changedFields, formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
 import { QueryErrorAlert } from "../query-error-alert";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
@@ -256,34 +256,34 @@ function EditUserDialogBody({
     onClose();
   });
 
+  const initial = {
+    name: target.name,
+    email: target.email,
+    deptId: target.deptId,
+    roleIds: [...target.roleIds],
+  };
   const form = useAdminForm({
-    defaultValues: {
-      name: target.name,
-      email: target.email,
-      phone: "",
-      clearPhone: false,
-      deptId: target.deptId as number | null,
-      roleIds: [...target.roleIds],
-    },
+    defaultValues: { ...initial, phone: "", clearPhone: false },
     ...formValidation(editUserSchema),
     onSubmit: async ({ value }) => {
       if (value.deptId === null) return;
-      const deptId = value.deptId;
+      const { name, email, deptId, roleIds, phone, clearPhone } = value;
+      const changes = changedFields(initial, {
+        name: name.trim(),
+        email: email.trim(),
+        deptId,
+        roleIds,
+      });
+      const body = {
+        ...changes,
+        ...(clearPhone ? { phone: null } : phone.trim() ? { phone: phone.trim() } : {}),
+      };
+      if (!Object.keys(body).length) return onClose();
       await action.run(
         (api) =>
           api.PATCH("/api/users/{id}", {
             params: { path: { id: target.id } },
-            body: {
-              name: value.name.trim(),
-              email: value.email.trim(),
-              ...(value.clearPhone
-                ? { phone: null }
-                : value.phone.trim()
-                  ? { phone: value.phone.trim() }
-                  : {}),
-              deptId,
-              roleIds: value.roleIds,
-            },
+            body,
           }),
         {
           fallbackError: tSystem("users.updateFailed"),

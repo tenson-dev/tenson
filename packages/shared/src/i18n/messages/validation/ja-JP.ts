@@ -33,6 +33,7 @@ export default {
   emailInvalid: "有効なメールアドレスを入力してください。",
   emailPrompt: "有効なメールアドレスを入力してください。",
   phoneInvalid: "有効な電話番号を入力してください。",
+  internationalPhone: "+ と国番号を含む電話番号を入力してください。",
   phoneFormat: "電話番号は 7～20 桁の数字で入力してください。先頭に + を付けることもできます。",
   phoneMax: "電話番号は 32 文字以内で入力してください。",
   usernameRequired: "ユーザー名を入力してください。",
@@ -98,6 +99,7 @@ export default {
   resetLinkInvalid: "再設定リンクが無効です。もう一度リクエストしてください。",
   attachmentExampleRecordNo:
     "伝票番号は半角英数字、アンダースコア、ハイフンで 1～64 文字にしてください。",
+  attachmentExpectedFields: "変更する各添付項目について、編集前のファイル一覧を指定してください。",
   attachmentExampleBodyMax: "本文にはファイルを 1 件まで添付できます。",
   attachmentExampleSupplementsMax: "補足資料にはファイルを 5 件まで添付できます。",
   attachmentUploadFailed: "アップロードに失敗した添付ファイルを再試行するか、削除してください。",

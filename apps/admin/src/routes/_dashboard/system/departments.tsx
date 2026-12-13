@@ -61,7 +61,10 @@ function DepartmentsPage() {
   const canDeleteDept = useHasPermission(PERMISSIONS.SYSTEM_DEPT_DELETE);
   const { departments, tree: treeOptions, query: departmentsQuery } = useDepartmentTree();
 
-  const [expanded, setExpanded] = useState<ExpandedState>(true);
+  const [treeExpanded, setTreeExpanded] = useState<ExpandedState>(true);
+  const [searchExpanded, setSearchExpanded] = useState<ExpandedState>(true);
+  const expanded = keyword ? searchExpanded : treeExpanded;
+  const setExpanded = keyword ? setSearchExpanded : setTreeExpanded;
   const [createParentId, setCreateParentId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<DepartmentItem | null>(null);
@@ -78,10 +81,11 @@ function DepartmentsPage() {
         node.path.toLowerCase().includes(normalized),
     );
   }, [treeOptions, keyword]);
-  const effectiveExpanded: ExpandedState = keyword.trim().length > 0 ? true : expanded;
 
   const updateKeyword = (value: string) => {
     const nextKeyword = value.trim();
+    // 新搜索展示全部匹配路径，清空搜索时恢复原树的展开状态。
+    if (nextKeyword !== keyword) setSearchExpanded(true);
     void navigate({ search: nextKeyword ? { keyword: nextKeyword } : {} });
   };
 
@@ -241,7 +245,8 @@ function DepartmentsPage() {
         enableExpanding
         enablePagination={false}
         enableSorting={false}
-        expanded={effectiveExpanded}
+        expanded={expanded}
+        tableOptions={{ autoResetExpanded: false }}
         getRowId={(row) => String(row.id)}
         getSubRows={(row) => (row.children.length > 0 ? row.children : undefined)}
         loading={departmentsQuery.isPending}

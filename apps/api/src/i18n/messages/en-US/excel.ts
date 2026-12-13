@@ -33,7 +33,7 @@ export default {
   nameDescription: "The user's display name (1–100 characters).",
   emailDescription: "A unique email address for the user.",
   phoneDescription:
-    "Optional phone number with 7–20 digits, optionally starting with an international + prefix.",
+    "Optional. Use text format and enter the full phone number with + and the country calling code.",
   passwordDescription: "The initial sign-in password ({min}–{max} characters).",
   departmentDescription:
     "Enter the name or ID of an active department in your data scope. Use the ID if several departments share the name.",

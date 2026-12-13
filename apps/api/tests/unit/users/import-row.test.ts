@@ -9,7 +9,7 @@ describe("User import rows", () => {
       username: "  Alice_01 ",
       name: "爱丽丝",
       email: "ALICE@Example.com",
-      phone: "13812345678",
+      phone: "+86 138 1234 5678",
       password: "Password123!",
       dept: "研发部",
       roleCodes: "dept_viewer，operator、dept_viewer",
@@ -17,6 +17,7 @@ describe("User import rows", () => {
     });
     expect(valid.success).toBe(true);
     if (valid.success) {
+      expect(valid.data.phone).toBe("+8613812345678");
       expect(valid.data.username).toBe("alice_01");
       expect(valid.data.email).toBe("alice@example.com");
       expect(valid.data.roleCodes).toEqual(["dept_viewer", "operator"]);

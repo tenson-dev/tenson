@@ -533,7 +533,9 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       expect((await readFile(detached.id)).status).toBe(FILE_STATUSES.READY);
       expect(await exists(detached)).toBe(true);
       const beforeDetach = Date.now();
-      expect((await admin.json(path, "PATCH", { body: [] })).status).toBe(200);
+      expect(
+        (await admin.json(path, "PATCH", { expected: { body: [detached.id] }, body: [] })).status,
+      ).toBe(200);
       const expiry = (await readFile(detached.id)).expiresAt!.getTime();
       expect(expiry).toBeGreaterThanOrEqual(beforeDetach);
       expect(expiry).toBeLessThanOrEqual(Date.now());

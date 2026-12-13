@@ -51,4 +51,4 @@ status: updated
 
 - `packages/db/src/crypto.ts` は毎回新しい 12 バイトの IV、16 バイトのタグ、バージョンの AAD を使い、base64url の `v{N}:<iv>:<authTag>:<ciphertext>` で保存します。
 - `FIELD_ENCRYPTION_KEY_VERSION` の初期値は `v1` です。`FIELD_ENCRYPTION_KEY` は 16 進数 64 桁です。`FIELD_ENCRYPTION_LEGACY_KEYS` に読取用の旧鍵を `v1:<64-hex>,v2:<64-hex>` で指定します。本番は仮の鍵を拒否します。本番と鍵の更新時には `computeBlindIndex` が用途別 HMAC-SHA256 に使う `BLIND_INDEX_KEY` が必要です。
-- `phone_encrypted` と索引付きの `phone_hash` を保存し、`UserItem` は `phoneMasked` のみ返します。`GET /api/users` は `phone` または `keyword` の完全な番号をデータ範囲内で照合します。`GET /api/users/{id}/phone` は `system:user:view-phone` とデータ範囲を検証し、マスク値だけを監査し、`staleTime: 0, gcTime: 0` を使います。
+- `phone_encrypted` と索引付きの `phone_hash` を保存し、`UserItem` は `phoneMasked` のみ返します。`GET /api/users` は `phone` または `keyword` で `+` と国番号を含む完全な電話番号のみをデータ範囲内で照合します。`GET /api/users/{id}/phone` は `system:user:view-phone` とデータ範囲を検証し、マスク値だけを監査し、`staleTime: 0, gcTime: 0` を使います。

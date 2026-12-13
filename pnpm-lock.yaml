@@ -405,6 +405,9 @@ importers:
       ioredis:
         specifier: 'catalog:'
         version: 6.1.1(supports-color@10.2.2)
+      libphonenumber-js:
+        specifier: ^1.13.18
+        version: 1.13.18
       nodemailer:
         specifier: ^10.6.3
         version: 10.6.3

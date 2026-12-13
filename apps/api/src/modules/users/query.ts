@@ -18,6 +18,7 @@ import { loadAssignedRoles } from "../authz/bindings";
 import { type loadUserRecord, userRecordFields } from "../authz/service";
 import {
   createUserPhoneField,
+  isInternationalPhoneNumber,
   type UserItemDto,
   type userExportQuerySchema,
   type userListQuerySchema,
@@ -82,6 +83,10 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     };
   }
 
+  function internationalPhoneHash(input: string) {
+    return isInternationalPhoneNumber(input) ? phoneField.blindIndex(input) : null;
+  }
+
   async function resolveUserFilterQuery(
     input: UserFilterInput,
     actor: AuthzSnapshot,
@@ -107,7 +112,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     }
 
     if (input.phone?.trim()) {
-      const phoneHash = phoneField.blindIndex(input.phone);
+      const phoneHash = internationalPhoneHash(input.phone);
       if (!phoneHash) {
         return { empty: true };
       }
@@ -115,7 +120,7 @@ export function createUserQueryRepo(db: Database, fieldCryptoKeyRing: FieldCrypt
     }
 
     const keyword = input.keyword?.trim();
-    const keywordPhoneHash = keyword ? phoneField.blindIndex(keyword) : undefined;
+    const keywordPhoneHash = keyword ? internationalPhoneHash(keyword) : undefined;
     const whereClause = and(
       ...conditions,
       or(

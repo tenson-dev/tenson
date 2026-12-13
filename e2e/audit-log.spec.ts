@@ -15,3 +15,19 @@ test("操作审计支持筛选 202 已受理", async ({ page }) => {
   expect((await filtered).ok()).toBe(true);
   await expect(page).toHaveURL(/statusCode=202/);
 });
+
+test("个人中心操作可以按模块筛选", async ({ page }) => {
+  await signIn(page.request);
+  await page.goto("/logs/audit");
+  await waitForTableReady(page);
+  await page.getByRole("button", { name: "操作模块", exact: true }).click();
+  const moduleOption = page.getByRole("option", { name: "个人中心", exact: true });
+  await expect(moduleOption).toBeVisible();
+  const response = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/logs/audit" &&
+      new URL(r.url()).searchParams.get("action") === "me:",
+  );
+  await moduleOption.click();
+  expect((await response).ok()).toBe(true);
+});

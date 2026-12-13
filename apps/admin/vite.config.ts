@@ -12,6 +12,9 @@ const sentryOrg = process.env.SENTRY_ORG?.trim();
 const sentryProject = process.env.SENTRY_PROJECT?.trim();
 const sentryRelease = process.env.SENTRY_RELEASE?.trim() || process.env.VITE_SENTRY_RELEASE?.trim();
 
+// 这两个入口会逐个导入全部图标和日期函数。开发时预打包，构建时按需裁剪，
+// 避免 SSR 首次登录请求逐一加载数千个模块。
+const ssrBundledDeps = ["@hugeicons/core-free-icons", "date-fns"];
 const plugins: PluginOption[] = [tailwindcss(), tanstackStart(), viteReact()];
 
 if (sentryAuthToken && sentryOrg && sentryProject) {
@@ -30,10 +33,13 @@ if (sentryAuthToken && sentryOrg && sentryProject) {
 }
 
 export default defineConfig({
+  // CSV 解析器只由预览 Worker 引用。预先优化，避免首次打开 CSV 时开发服务器刷新整个页面。
+  optimizeDeps: { include: ["@workspace/ui > papaparse"] },
   resolve: { tsconfigPaths: true },
-  // 两个包的入口会逐个导入全部图标和日期函数。构建期裁剪，避免 SSR 首次请求遍历数千个模块。
-  ssr: { noExternal: ["@hugeicons/core-free-icons", "date-fns"] },
-  environments: { ssr: { build: { target: "node24" } } },
+  ssr: { noExternal: ssrBundledDeps },
+  environments: {
+    ssr: { optimizeDeps: { include: ssrBundledDeps }, build: { target: "node24" } },
+  },
   build: {
     sourcemap: "hidden",
   },

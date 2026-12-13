@@ -7,7 +7,7 @@ import {
   type ScheduledJobStatus,
 } from "@workspace/shared";
 import type { Locale } from "@workspace/shared/i18n";
-import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 
 import { DomainError, extractPgErrorCode } from "../../lib/errors";
 import { logger } from "../../lib/observability";
@@ -105,7 +105,7 @@ export function createScheduledJobService(deps: {
 
   async function hydrateJobs(
     rows: schema.ScheduledJobRow[],
-    locale: Locale,
+    handlers: ReturnType<JobHandlerRegistry["listDescriptors"]>,
   ): Promise<ScheduledJobItemDto[]> {
     const creatorIds = Array.from(
       new Set(rows.map((row) => row.createdBy).filter((id): id is string => Boolean(id))),
@@ -121,9 +121,7 @@ export function createScheduledJobService(deps: {
       }
     }
 
-    const handlersByKey = new Map(
-      registry.listDescriptors(locale).map((item) => [item.handlerKey, item]),
-    );
+    const handlersByKey = new Map(handlers.map((item) => [item.handlerKey, item]));
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -149,7 +147,7 @@ export function createScheduledJobService(deps: {
     row: schema.ScheduledJobRow,
     locale: Locale,
   ): Promise<ScheduledJobItemDto> {
-    const [dto] = await hydrateJobs([row], locale);
+    const [dto] = await hydrateJobs([row], registry.listDescriptors(locale));
     if (!dto) {
       throw new Error("Failed to hydrate Scheduled Job row");
     }
@@ -234,13 +232,23 @@ export function createScheduledJobService(deps: {
     },
 
     async listJobs(input: ListScheduledJobsInput, locale: Locale) {
+      const handlers = registry.listDescriptors(locale);
+      const keyword = input.keyword?.trim().toLowerCase();
+      const matchingKeys = keyword
+        ? handlers
+            .filter(({ name }) => name.toLowerCase().includes(keyword))
+            .map(({ handlerKey }) => handlerKey)
+        : [];
       const whereClause = and(
-        matchesKeyword(
-          input.keyword,
-          schema.sysJobs.name,
-          schema.sysJobs.jobGroup,
-          schema.sysJobs.handlerKey,
-          schema.sysJobs.remark,
+        or(
+          matchesKeyword(
+            input.keyword,
+            schema.sysJobs.name,
+            schema.sysJobs.jobGroup,
+            schema.sysJobs.handlerKey,
+            schema.sysJobs.remark,
+          ),
+          matchingKeys.length ? inArray(schema.sysJobs.handlerKey, matchingKeys) : undefined,
         ),
         input.jobGroup ? eq(schema.sysJobs.jobGroup, input.jobGroup) : undefined,
         input.status ? eq(schema.sysJobs.status, input.status) : undefined,
@@ -261,7 +269,7 @@ export function createScheduledJobService(deps: {
       ]);
 
       return {
-        items: await hydrateJobs(rows, locale),
+        items: await hydrateJobs(rows, handlers),
         total,
         page: input.page,
         pageSize: input.pageSize,

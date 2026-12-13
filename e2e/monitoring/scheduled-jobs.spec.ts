@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn, waitForTableReady } from "../helpers/fixtures";
+import { createRunNamespace, signIn, waitForTableReady } from "../helpers/fixtures";
 
 test("定时任务的操作列在各档密度下都保留按钮两侧的内边距", async ({ page }) => {
   await signIn(page.request);
@@ -88,4 +88,44 @@ test("任务分组和日志筛选使用完整的定时任务选项", async ({ pa
   await page.getByRole("option", { name: "模拟任务002" }).click();
   expect((await filtered).ok()).toBe(true);
   await expect(page).toHaveURL(/jobId=2/);
+});
+
+test("只保存备注时保留另一窗口刚暂停的调度", async ({ page }) => {
+  await signIn(page.request);
+  const name = "例行检查-" + createRunNamespace().suffix;
+  const created = await page.request.post("/api/monitor/jobs", {
+    data: {
+      name,
+      handlerKey: "system.health-check",
+      jobGroup: "ops",
+      cronExpression: "0 10 * * 1",
+      status: "enabled",
+      retryAttempts: 1,
+    },
+  });
+  await expect(created).toBeOK();
+  const { id } = (await created.json()) as { id: number };
+  const path = "/api/monitor/jobs/" + id;
+  try {
+    await page.goto("/monitor/jobs");
+    await waitForTableReady(page);
+    await page.getByPlaceholder("搜索任务名称、分组、处理器或备注…").fill("系统健康巡检");
+    await expect(page).toHaveURL((url) => url.searchParams.get("keyword") === "系统健康巡检");
+    const row = page.getByRole("row").filter({ hasText: name });
+    await row.getByRole("button", { name: "行操作" }).click();
+    await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "备注" }).fill("维护中");
+    await expect(
+      await page.request.patch(path + "/status", { data: { status: "paused" } }),
+    ).toBeOK();
+    await dialog.getByRole("button", { name: "保存修改" }).click();
+    await expect(dialog).toBeHidden();
+    const list = await page.request.get("/api/monitor/jobs", { params: { keyword: name } });
+    expect(await list.json()).toMatchObject({
+      items: [{ id, status: "paused", nextRunAt: null, remark: "维护中" }],
+    });
+  } finally {
+    await expect(await page.request.delete(path)).toBeOK();
+  }
 });

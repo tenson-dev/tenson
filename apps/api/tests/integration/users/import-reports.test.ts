@@ -34,7 +34,7 @@ async function duplicateUsernameForm(username: string, deptId: number) {
       "Private User",
       "unavailable@example.test",
       "Hidden123!",
-      "13812345678",
+      "+8613812345678",
       String(deptId),
     ],
   ]);

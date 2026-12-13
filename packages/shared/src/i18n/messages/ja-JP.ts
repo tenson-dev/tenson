@@ -63,6 +63,7 @@ export default {
     [PERMISSIONS.MONITOR_JOB_LOG_LIST]: "ジョブログ",
   } satisfies Record<PermissionCode, string>,
   auditModules: {
+    "me:": "プロフィールと設定",
     "system:user:": "ユーザー管理",
     "system:role:": "ロール管理",
     "system:dept:": "部門管理",

@@ -171,6 +171,8 @@ export default {
   invalidAttachmentSelection:
     "Check the attachment count and select each file only once per field.",
   attachmentFormat: "This field does not support the selected file format.",
+  attachmentSelectionChanged:
+    "These attachments have changed. Close and reopen the editor to review the latest files before saving.",
   restrictedAttachmentField:
     "Some attachments are hidden. Leave this field unchanged when editing the record.",
   attachmentUnavailable:

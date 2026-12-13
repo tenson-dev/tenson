@@ -64,6 +64,7 @@ export function createAttachmentExampleService(db: Database) {
           String(record.id),
           fields,
           actor,
+          "create",
         );
         return { record, before };
       });
@@ -71,7 +72,11 @@ export function createAttachmentExampleService(db: Database) {
       return record;
     },
 
-    async update(recordNo: string, fields: UpdateAttachmentExample, actor: AuthzSnapshot) {
+    async update(
+      recordNo: string,
+      { expected, ...fields }: UpdateAttachmentExample,
+      actor: AuthzSnapshot,
+    ) {
       const { record, before } = await db.transaction(async (tx) => {
         const [record] = await tx
           .select(summary)
@@ -85,6 +90,7 @@ export function createAttachmentExampleService(db: Database) {
           String(record.id),
           fields,
           actor,
+          { expected },
         );
         return { record, before };
       });

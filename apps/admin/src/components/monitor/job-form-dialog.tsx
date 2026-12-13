@@ -18,10 +18,12 @@ import { $api } from "../../lib/api";
 import { useAdminDateTime } from "../../lib/date";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
-import { useDialogFormAction } from "../admin-form";
+import { changedFields, useDialogFormAction } from "../admin-form";
 import {
   type JobHandlerDescriptor,
   type ScheduledJobItem,
+  buildJobFormInitialValues,
+  buildJobSubmitBody,
   useJobFormDraft,
 } from "./job-form-draft";
 
@@ -53,9 +55,15 @@ function JobFormDialogBody({ open, editing, handlers, onOpenChange }: JobFormDia
     useJobFormDraft(editing, handlers, async (body) => {
       const actionOptions = { invalidateKeys: INVALIDATE_SCOPES.jobs };
       if (editing) {
+        const initial = buildJobFormInitialValues(editing, handlers);
+        const patch = changedFields(buildJobSubmitBody(initial), body);
+        if (!Object.keys(patch).length) return onOpenChange(false);
         await action.run(
           (api) =>
-            api.PATCH("/api/monitor/jobs/{id}", { params: { path: { id: editing.id } }, body }),
+            api.PATCH("/api/monitor/jobs/{id}", {
+              params: { path: { id: editing.id } },
+              body: patch,
+            }),
           {
             ...actionOptions,
             fallbackError: t("updateScheduledJobFailed"),

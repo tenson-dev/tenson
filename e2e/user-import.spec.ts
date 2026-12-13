@@ -116,7 +116,7 @@ for (const labels of locales) {
         namespace.userBUsername,
         namespace.userBName,
         namespace.userBEmail,
-        "13811112222",
+        "+8613811112222",
         namespace.userPassword,
         String(await fixtures.getRootDepartmentId()),
       ]);

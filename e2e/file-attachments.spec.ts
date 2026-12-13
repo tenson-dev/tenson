@@ -288,3 +288,38 @@ test("从表单调整补充材料顺序，取消时恢复，保存后按新顺�
     await expect(await page.request.delete(`/api/attachment-examples/${recordNo}`)).toBeOK();
   }
 });
+
+test("同一字段的旧编辑窗口不能覆盖另一窗口刚追加的文件", async ({ page, context }) => {
+  await signIn(page.request);
+  const recordNo = "CONCURRENT-" + createRunNamespace().suffix;
+  const path = "/api/attachment-examples/" + recordNo;
+  await expect(
+    await page.request.post("/api/attachment-examples", { data: { recordNo, supplements: [] } }),
+  ).toBeOK();
+  const other = await context.newPage();
+  try {
+    for (const [editor, name] of [
+      [page, "甲.txt"],
+      [other, "乙.txt"],
+    ] as const) {
+      await editor.goto("/examples/attachments?recordNo=" + recordNo);
+      await editor.getByRole("button", { name: "编辑", exact: true }).click();
+      const field = editor.getByRole("dialog").getByRole("group", { name: /补充材料/ });
+      await choose(editor, field, [{ name, mimeType: "text/plain", buffer: Buffer.from(name) }]);
+      await expect(field.getByText(name, { exact: true })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "保存修改" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await other.getByRole("button", { name: "保存修改" }).click();
+    await expect(other.getByText(/此栏附件已被修改/)).toBeVisible();
+    await expect(other.getByRole("dialog")).toBeVisible();
+    await other.getByRole("button", { name: "取消", exact: true }).click();
+    await other.getByRole("button", { name: "编辑", exact: true }).click();
+    await expect(other.getByRole("dialog")).toContainText("甲.txt");
+    const current = await page.request.get(path);
+    expect(await current.json()).toMatchObject({ supplements: [{ originalName: "甲.txt" }] });
+  } finally {
+    await other.close();
+    await expect(await page.request.delete(path)).toBeOK();
+  }
+});

@@ -473,7 +473,10 @@ function UsersPage() {
         deptTreeOptions={deptTreeOptions}
         onClose={() => setEditTarget(null)}
         target={editTarget}
-        onSaved={removeSelectedUser}
+        onSaved={(id) => {
+          removeSelectedUser(id);
+          if (id === authz?.userId) void router.invalidate();
+        }}
       />
 
       <ResetPasswordDialog

@@ -118,7 +118,7 @@ export function fileUploadAcceptAttribute(bizType: ClientUploadFileBizType) {
 
 const CONTROL_CHARS_RE = /[\p{Cc}\p{Cf}]/gu;
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]+/g;
-const MAX_FILE_NAME_LENGTH = 200;
+export const MAX_FILE_NAME_LENGTH = 255;
 
 /**
  * Extracts a safe basename suitable for metadata storage and RFC 5987 `Content-Disposition` headers.

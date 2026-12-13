@@ -21,8 +21,20 @@ export const createAttachmentExampleSchema = attachmentFields
   .extend({ recordNo: attachmentExampleRecordNoSchema })
   .openapi("CreateAttachmentExampleRequest");
 
-export const updateAttachmentExampleSchema = attachmentFields
-  .partial()
+const changedFields = attachmentFields.partial();
+export const updateAttachmentExampleSchema = changedFields
+  .extend({
+    expected: changedFields.describe(
+      "Ordered file IDs when editing began, for each submitted field.",
+    ),
+  })
+  .refine(
+    ({ expected, ...fields }) =>
+      Object.keys(fields).length > 0 &&
+      Object.keys(fields).length === Object.keys(expected).length &&
+      Object.keys(fields).every((name) => Object.hasOwn(expected, name)),
+    validationMessage("validation.attachmentExpectedFields"),
+  )
   .openapi("UpdateAttachmentExampleRequest");
 
 export const recordNoParamSchema = z.object({

@@ -107,6 +107,41 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     await rustfs?.stop();
   });
 
+  it("requires an explicit country calling code in Excel and looks up only complete international numbers", async () => {
+    const admin = await harness.signIn("admin", "Admin123!");
+    async function submit(phone: string) {
+      const data = await createXlsxBuffer(IMPORT_HEADERS, [
+        [
+          "intl_user",
+          "号码测试",
+          "intl_user@example.test",
+          phone,
+          "IntlPass123!",
+          String(harness.seeded!.rootDepartment.id),
+        ],
+      ]);
+      return admin.request("/api/users/import", {
+        method: "POST",
+        body: buildMultipartUpload("phones.xlsx", data),
+      });
+    }
+    for (const invalid of ["13800138000", "+99913800138000", "+86"]) {
+      const rejected = await submit(invalid);
+      expect(rejected.status).toBe(422);
+      expect(await rejected.json()).toMatchObject({ errors: [{ field: "phone" }] });
+    }
+    expect((await submit("+8613800138000")).status).toBe(200);
+    for (const key of ["phone", "keyword"]) {
+      const search = async (value: string) =>
+        (await admin.request("/api/users?" + key + "=" + encodeURIComponent(value))).json();
+      expect(await search("+86 138 0013 8000")).toMatchObject({
+        total: 1,
+        items: [{ username: "intl_user" }],
+      });
+      expect(await search("13800138000")).toMatchObject({ total: 0 });
+    }
+  });
+
   it("accepts exactly one multipart workbook, rejecting unsupported conflict policies and repeated file fields", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
     const workbook = await createXlsxBuffer(IMPORT_HEADERS, []);
@@ -317,7 +352,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         "imp_valid_should_rollback",
         "应回滚用户",
         "imp_valid_rb@example.com",
-        "13811112222",
+        "+8613811112222",
         "SecretPass123!",
         deptA.name,
         "dept_member",
@@ -339,7 +374,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         "imp_oob_dept",
         "越权部门用户",
         "imp_oob@example.com",
-        "13900001111",
+        "+8613900001111",
         "SecretPass123!",
         deptB.name,
         "",
@@ -489,7 +524,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         "imp_ok_alice",
         "导入爱丽丝",
         "imp_ok_alice@example.com",
-        "13866667777",
+        "+8613866667777",
         "AlicePass123!",
         deptA.name,
         "dept_member",
@@ -536,8 +571,8 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     const revealRes = await importerSession.request(`/api/users/${aliceDb!.id}/phone`);
     expect(revealRes.status).toBe(200);
     expect((await revealRes.json()) as { phone: string }).toMatchObject({
-      phone: "13866667777",
-      phoneMasked: "138****7777",
+      phone: "+8613866667777",
+      phoneMasked: "+86138****7777",
     });
 
     // Verify disabled imported User has `banned === true`
@@ -600,7 +635,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
     const workbook = await createXlsxBuffer(
       [...IMPORT_HEADERS, "辅助列"],
       [
-        ["valid_report", "Valid", "valid_report@example.com", "13900001111", "Valid123!", dept],
+        ["valid_report", "Valid", "valid_report@example.com", "+8613900001111", "Valid123!", dept],
         [],
         ...invalid,
       ],
@@ -711,6 +746,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
       expect(workbook.sheetNames).toEqual([dataSheet, guide]);
       expect(workbook.firstSheetRows[0]?.[0]).toBe(firstHeader);
       expect(workbook.secondSheetText).toContain(statusLabel);
+      expect(workbook.examples[3]).toBe("+8613800138000");
       expect(workbook.examples.at(-1)).toBe("active");
     }
 
@@ -920,7 +956,7 @@ describe("Spec 08-04 — User Excel import template, atomic Zod/RBAC validation,
         name,
         name,
         name + "@example.com",
-        "13800138999",
+        "+8613800138999",
         "Private123!",
         String(index === 0 ? deptId : otherDeptId),
       ]),

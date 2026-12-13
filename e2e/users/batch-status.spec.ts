@@ -139,7 +139,9 @@ test("用户管理按跨页勾选的有效目标批量启停，取消和失败�
     await expect(page).toHaveURL(/deptId=/);
     await expect(clear).toBeHidden();
     await row("b").click();
-    await page.getByPlaceholder("搜索用户名、姓名、邮箱或完整手机号…").fill(second!.username);
+    await page
+      .getByPlaceholder("搜索用户名、姓名、邮箱或含国际区号的完整手机号…")
+      .fill(second!.username);
     await expect(page).toHaveURL(new RegExp("keyword=" + second!.username));
     await expect(clear).toBeHidden();
     await row("b").click();

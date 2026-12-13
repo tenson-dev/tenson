@@ -41,6 +41,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Switch } from "@workspace/ui/components/switch";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { cn } from "@workspace/ui/lib/utils";
+import diff from "microdiff";
 import { type ComponentProps, type ReactNode, Suspense, useEffect, useId, useRef } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
@@ -610,6 +611,16 @@ export function formValidation<T>(schema: T) {
     validationLogic,
     validators: { onDynamic: schema },
   };
+}
+
+// PATCH 按顶层字段替换。嵌套值即使只改了一项，也要提交该字段的完整新值。
+export function changedFields<T extends object, U extends T>(initial: T, current: U): Partial<U> {
+  const patch: Partial<U> = {};
+  for (const { path } of diff(initial, current)) {
+    const key = path[0] as keyof U;
+    patch[key] = current[key];
+  }
+  return patch;
 }
 
 export function useDialogFormAction(onSaved: () => void) {

@@ -62,7 +62,12 @@ describe("Standalone files shared across Departments", () => {
       items: [{ id }],
     });
     expect(await (await owner.request(file)).json()).toMatchObject({ canDelete: true });
-    const save = () => editor.json(record, "PATCH", { body: [id], supplements: [] });
+    const save = () =>
+      editor.json(record, "PATCH", {
+        expected: { body: [], supplements: [local] },
+        body: [id],
+        supplements: [],
+      });
     const remove = () => owner.json(file, "DELETE");
     const download = `${record}/body/${id}/download-url`;
     return { owner, editor, roleId, id, file, local, save, remove, download };
@@ -295,7 +300,9 @@ describe("Standalone files shared across Departments", () => {
       total: 1,
       items: [{ id }],
     });
-    expect((await editor.json(record, "PATCH", { body: [id] })).status).toBe(200);
+    expect(
+      (await editor.json(record, "PATCH", { expected: { body: [] }, body: [id] })).status,
+    ).toBe(200);
     expect(await (await fetch(await downloadUrl(editor, download))).text()).toBe("shared original");
     const localUrl = await downloadUrl(editor, `${record}/supplements/${local}/download-url`);
     const listOnly = withoutUpload.filter((code) => code !== PERMISSIONS.SYSTEM_FILE_DOWNLOAD);
@@ -319,7 +326,11 @@ describe("Standalone files shared across Departments", () => {
     });
     // Maintaining an existing reference needs only record access. Removing
     // both last references in one save must retire only the local upload.
-    const detach = await editor.json(record, "PATCH", { body: [], supplements: [] });
+    const detach = await editor.json(record, "PATCH", {
+      expected: { body: [id], supplements: [local] },
+      body: [],
+      supplements: [],
+    });
     expect(detach.status).toBe(200);
     expect(
       await storage.purgeExpiredFiles({ now: new Date(), exportCutoff: new Date(0) }),
@@ -381,7 +392,9 @@ describe("Standalone files shared across Departments", () => {
       body: [],
       restrictedFields: ["body"],
     });
-    expect((await editor.json(linked, "PATCH", { body: [] })).status).toBe(403);
+    expect((await editor.json(linked, "PATCH", { expected: { body: [] }, body: [] })).status).toBe(
+      403,
+    );
     expect(await (await admin.request(linked)).json()).toMatchObject({ body: [{ id }] });
   });
 });

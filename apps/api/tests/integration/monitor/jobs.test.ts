@@ -169,6 +169,18 @@ describe("Spec 07-01 — Scheduled Job CRUD, allowlist registry, BullMQ Job Sche
     let schedulers = await queue.getJobSchedulers();
     expect(schedulers.some((entry) => entry.pattern === "*/10 * * * *")).toBe(true);
 
+    for (const [locale, keyword] of [
+      ["zh-CN", "系统健康巡检"],
+      ["en-US", "SYSTEM HEALTH"],
+      ["ja-JP", "ヘルスチェック"],
+    ] as const) {
+      const results = await viewer.request(
+        "/api/monitor/jobs?keyword=" + encodeURIComponent(keyword) + "&jobGroup=ops",
+        { headers: { "accept-language": locale } },
+      );
+      expect(await results.json()).toMatchObject({ items: [{ id: created.id }], total: 1 });
+    }
+
     // Verify ILIKE wildcard escaping on list search
     const literalPercentRes = await viewer.request(
       `/api/monitor/jobs?keyword=${encodeURIComponent("100%")}`,

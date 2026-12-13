@@ -306,7 +306,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
       await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible();
       await expect(page.locator("tbody tr").first()).toBeVisible();
 
-      const searchInput = page.getByPlaceholder("搜索用户名、姓名、邮箱或完整手机号…");
+      const searchInput = page.getByPlaceholder("搜索用户名、姓名、邮箱或含国际区号的完整手机号…");
       await searchInput.fill(ns.userAUsername);
       await expect(page).toHaveURL(new RegExp(`keyword=${ns.userAUsername}`));
 
@@ -360,7 +360,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
       await expect(page.locator("tbody tr").first()).toBeVisible();
 
       // 4a. Filtered single-row export -> synchronous .xlsx stream download (<= SYNC_EXPORT_MAX_ROWS).
-      const searchInput = page.getByPlaceholder("搜索用户名、姓名、邮箱或完整手机号…");
+      const searchInput = page.getByPlaceholder("搜索用户名、姓名、邮箱或含国际区号的完整手机号…");
       await searchInput.fill(ns.userAUsername);
       await expect(page).toHaveURL(new RegExp(`keyword=${ns.userAUsername}`));
       await expect(page.getByText(/共 1 条/)).toBeVisible();

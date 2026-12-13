@@ -5,7 +5,7 @@ import {
   DICT_CODES,
   formatValidationIssue,
   nameFieldSchema,
-  optionalPhoneInputSchema,
+  normalizePhoneNumber,
   PERMISSIONS,
   USER_PASSWORD_MAX_LENGTH,
   validationMessage,
@@ -18,7 +18,7 @@ import { DomainError } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import type { ImportDefinition } from "../imports/service";
 import { createUserCreation, loadUserCreationPolicy, type UserCreationInput } from "./creation";
-import { emailFieldSchema, usernameFieldSchema } from "./schema";
+import { emailFieldSchema, isInternationalPhoneNumber, usernameFieldSchema } from "./schema";
 
 function normalizeIdentity(value: string) {
   return value.trim().toLowerCase();
@@ -33,7 +33,14 @@ export function createUserImportRowSchema(min: number) {
     username: usernameFieldSchema.transform(normalizeIdentity),
     name: nameFieldSchema,
     email: z.string().trim().pipe(emailFieldSchema).transform(normalizeIdentity),
-    phone: optionalPhoneInputSchema.transform((value) => (value === "" ? null : value)),
+    phone: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === "" || isInternationalPhoneNumber(value),
+        validationMessage("validation.internationalPhone"),
+      )
+      .transform((value) => (value === "" ? null : normalizePhoneNumber(value))),
     password: createInitialPasswordSchema(min),
     dept: z.string().trim().min(1, validationMessage("validation.departmentMissing")),
     roleCodes: z
@@ -183,7 +190,7 @@ export const userImportDefinition: ImportDefinition<UserImportKey, UserCreationI
         username: { description: t("excel.usernameDescription"), example: "zhangsan" },
         name: { description: t("excel.nameDescription"), example: t("excel.exampleName") },
         email: { description: t("excel.emailDescription"), example: "zhangsan@example.com" },
-        phone: { description: t("excel.phoneDescription"), example: "13800138000" },
+        phone: { description: t("excel.phoneDescription"), example: "+8613800138000" },
         password: {
           description: t("excel.passwordDescription", { min, max: USER_PASSWORD_MAX_LENGTH }),
           example: "InitPass123!".padEnd(min, "x"),

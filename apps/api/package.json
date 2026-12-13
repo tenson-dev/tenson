@@ -52,6 +52,7 @@
     "hono": "catalog:",
     "hono-pino": "^0.10.3",
     "ioredis": "catalog:",
+    "libphonenumber-js": "^1.13.18",
     "nodemailer": "^10.6.3",
     "p-limit": "^7.3.3",
     "pino": "^10.4.0",

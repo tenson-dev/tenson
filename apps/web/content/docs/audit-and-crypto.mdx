@@ -63,5 +63,5 @@ status: updated
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 落盘存储       | `user` 表扩展 `phone_encrypted TEXT` 与 `phone_hash TEXT`（局部索引 `user_phone_hash_idx`），原始列绝无明文                                                                                                           |
 | 列表与详情     | `UserItem` 仅返回掩码 `phoneMasked`（如 `138****8888`），不返回明文、`phoneEncrypted` 或 `phoneHash`                                                                                                                  |
-| 精确检索       | `GET /api/users` 支持 `phone` 参数或在 `keyword` 输入完整手机号命中 `phone_hash`，严格与五级 **Data Scope** 求交                                                                                                      |
+| 精确检索       | `GET /api/users` 支持 `phone` 参数或在 `keyword` 输入带 `+` 和国际区号的完整手机号命中 `phone_hash`，严格与五级 **Data Scope** 求交                                                                                   |
 | 明文查看审计   | `GET /api/users/{id}/phone` 双重校验 `system:user:view-phone` 与 **Data Scope**，强制写 `system:user:view-phone` 审计日志（审计载荷仅记录 `phoneMasked`）；前端弹窗禁用 React Query 缓存（`staleTime: 0, gcTime: 0`） |

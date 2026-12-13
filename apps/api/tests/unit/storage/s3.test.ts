@@ -35,7 +35,7 @@ describe("S3 object key generation and Content-Disposition formatting", () => {
   });
 
   it("keeps a usable extension in the download header when an emoji crosses the length limit", () => {
-    const header = buildAttachmentContentDisposition("a".repeat(199) + "📄.pdf");
-    expect(parseContentDisposition(header).parameters.filename).toBe("a".repeat(196) + ".pdf");
+    const header = buildAttachmentContentDisposition("a".repeat(254) + "📄.pdf");
+    expect(parseContentDisposition(header).parameters.filename).toBe("a".repeat(251) + ".pdf");
   });
 });

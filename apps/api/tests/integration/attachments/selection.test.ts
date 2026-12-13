@@ -52,7 +52,9 @@ describe("Selecting and saving existing files", () => {
       supplements: [pptx, ppt],
     });
     expect(saved.status).toBe(201);
-    expect((await admin.json(detail, "PATCH", { body: [ppt] })).status).toBe(400);
+    expect(
+      (await admin.json(detail, "PATCH", { expected: { body: [doc] }, body: [ppt] })).status,
+    ).toBe(400);
     expect(await (await admin.request(detail)).json()).toMatchObject({
       body: [{ id: doc, originalName: "office.DOC" }],
       supplements: [
@@ -97,7 +99,9 @@ describe("Selecting and saving existing files", () => {
           .from(attachmentExamples)
           .where(eq(attachmentExamples.id, id))
           .for("update");
-        await syncAttachments(tx, disabled, String(id), { supplements: [original] }, actor);
+        await syncAttachments(tx, disabled, String(id), { supplements: [original] }, actor, {
+          expected: { supplements: [local] },
+        });
       }),
     ).rejects.toMatchObject(invalid);
     expect(await (await admin.request(`${records}/${recordNo}`)).json()).toMatchObject({
@@ -153,12 +157,23 @@ describe("Selecting and saving existing files", () => {
       [archive],
       [a, local, b, next, atLimit, extra],
     ]) {
-      const rejected = await admin.json(detail, "PATCH", { body: [next], supplements });
+      const rejected = await admin.json(detail, "PATCH", {
+        expected: { body: [], supplements: [b, local, a] },
+        body: [next],
+        supplements,
+      });
       expect(rejected.status).toBe(400);
       expect(await read()).toEqual(before);
     }
     const ordered = [a, next, local, atLimit, b];
-    expect((await admin.json(detail, "PATCH", { supplements: ordered })).status).toBe(200);
+    expect(
+      (
+        await admin.json(detail, "PATCH", {
+          expected: { supplements: [b, local, a] },
+          supplements: ordered,
+        })
+      ).status,
+    ).toBe(200);
     expect(await read()).toMatchObject({ supplements: ordered.map((id) => ({ id })) });
     expect((await admin.json(detail, "DELETE")).status).toBe(200);
     for (const id of [a, b, atLimit]) {
@@ -309,7 +324,9 @@ describe("Selecting and saving existing files", () => {
     });
     const first = `${records}/HT-BOOK-1`;
     const second = `${records}/HT-BOOK-2`;
-    expect((await session.json(first, "PATCH", { body: [] })).status).toBe(200);
+    expect(
+      (await session.json(first, "PATCH", { expected: { body: [id] }, body: [] })).status,
+    ).toBe(200);
     expect((await session.request(`${first}/body/${id}/download-url`)).status).toBe(404);
     expect((await session.request(`${second}/supplements/${id}/download-url`)).status).toBe(404);
     const signed = await session.request(`${second}/body/${id}/download-url`);
@@ -373,7 +390,14 @@ describe("Selecting and saving existing files", () => {
     const hidden = await upload(admin, "private", "restricted.txt", { bizType: "standalone" });
     const saved = await session.json(records, "POST", { recordNo, supplements: [local] });
     expect(saved.status).toBe(201);
-    expect((await admin.json(detail, "PATCH", { supplements: [local, hidden] })).status).toBe(200);
+    expect(
+      (
+        await admin.json(detail, "PATCH", {
+          expected: { supplements: [local] },
+          supplements: [local, hidden],
+        })
+      ).status,
+    ).toBe(200);
     const open = async () => (await session.request(detail)).json();
     const download = `${detail}/supplements/${hidden}/download-url`;
     const restricted = await open();
@@ -385,10 +409,16 @@ describe("Selecting and saving existing files", () => {
     expect(JSON.stringify(restricted)).not.toContain("restricted.txt");
     expect((await session.request(download)).status).toBe(403);
     expect((await session.request(`${detail}/supplements/${local}/download-url`)).status).toBe(200);
-    const replace = await session.json(detail, "PATCH", { body: [body], supplements: [local] });
+    const replace = await session.json(detail, "PATCH", {
+      expected: { body: [], supplements: [local] },
+      body: [body],
+      supplements: [local],
+    });
     expect(replace.status).toBe(403);
     expect(await open()).toEqual(restricted);
-    expect((await session.json(detail, "PATCH", { body: [body] })).status).toBe(200);
+    expect(
+      (await session.json(detail, "PATCH", { expected: { body: [] }, body: [body] })).status,
+    ).toBe(200);
     expect(await (await admin.request(detail)).json()).toMatchObject({
       body: [{ id: body }],
       supplements: [{ id: local }, { id: hidden }],
@@ -396,9 +426,14 @@ describe("Selecting and saving existing files", () => {
     const role = `/api/roles/${roleId}`;
     expect((await admin.json(role, "PATCH", { dataScope: "ALL" })).status).toBe(200);
     expect((await session.request(download)).status).toBe(200);
-    expect((await session.json(detail, "PATCH", { supplements: [hidden, local] })).status).toBe(
-      200,
-    );
+    expect(
+      (
+        await session.json(detail, "PATCH", {
+          expected: { supplements: [local, hidden] },
+          supplements: [hidden, local],
+        })
+      ).status,
+    ).toBe(200);
     expect(await open()).toMatchObject({ supplements: [{ id: hidden }, { id: local }] });
     expect((await admin.json(role, "PATCH", { dataScope: "SELF" })).status).toBe(200);
     expect((await session.json(detail, "DELETE")).status).toBe(200);
@@ -432,7 +467,12 @@ describe("Selecting and saving existing files", () => {
         .status,
     ).toBe(201);
     const before = await (await admin.request(detail)).json();
-    const patch = (id: number) => session.json(detail, "PATCH", { body: [id], supplements: [] });
+    const patch = (id: number) =>
+      session.json(detail, "PATCH", {
+        expected: { body: [original], supplements: [local] },
+        body: [id],
+        supplements: [],
+      });
     for (const missing of [PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]) {
       const role = `/api/roles/${roleId}`;
       const query = `${records}/body/candidates?recordNo=${recordNo}&keyword=revision.txt`;
@@ -446,7 +486,10 @@ describe("Selecting and saving existing files", () => {
       const rejected = await patch(replacement);
       expect(rejected.status).toBe(403);
       expect(await rejected.json()).toMatchObject({ messageKey: "errors.attachmentUnavailable" });
-      expect((await session.json(detail, "PATCH", { body: [original] })).status).toBe(200);
+      expect(
+        (await session.json(detail, "PATCH", { expected: { body: [original] }, body: [original] }))
+          .status,
+      ).toBe(200);
       expect((await session.request(`${detail}/body/${original}/download-url`)).status).toBe(
         missing === PERMISSIONS.SYSTEM_FILE_DOWNLOAD ? 403 : 200,
       );
@@ -476,7 +519,11 @@ describe("Selecting and saving existing files", () => {
       .update(schema.sysFiles)
       .set({ expiresAt: new Date() })
       .where(eq(schema.sysFiles.id, replacement));
-    const unavailable = await admin.json(detail, "PATCH", { body: [replacement], supplements: [] });
+    const unavailable = await admin.json(detail, "PATCH", {
+      expected: { body: [original], supplements: [local] },
+      body: [replacement],
+      supplements: [],
+    });
     expect(unavailable.status).toBe(400);
     expect(await (await admin.request(detail)).json()).toEqual(before);
     expect(

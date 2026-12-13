@@ -169,6 +169,8 @@ export default {
   invalidAttachmentSelection:
     "添付ファイル数を確認してください。同じ項目で同じファイルを複数回選択できません。",
   attachmentFormat: "この項目では選択したファイル形式を使用できません。",
+  attachmentSelectionChanged:
+    "この項目の添付ファイルが変更されました。編集画面を開き直し、最新のファイルを確認してから保存してください。",
   restrictedAttachmentField:
     "この項目には表示できない添付ファイルがあります。この項目を変更せずに、他の内容を編集してください。",
   attachmentUnavailable:

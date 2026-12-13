@@ -33,6 +33,7 @@ export default {
   emailInvalid: "Enter a valid email address.",
   emailPrompt: "Enter a valid email address.",
   phoneInvalid: "Enter a valid phone number.",
+  internationalPhone: "Enter the full phone number with + and the country calling code.",
   phoneFormat: "Enter a valid phone number with 7 to 20 digits and an optional + prefix.",
   phoneMax: "The phone number must contain at most 32 characters.",
   usernameRequired: "Enter a username.",
@@ -99,6 +100,7 @@ export default {
   resetLinkInvalid: "The reset link has expired or is invalid. Request a new one.",
   attachmentExampleRecordNo:
     "Use 1–64 letters (A–Z, a–z), numbers, underscores, or hyphens for the record number.",
+  attachmentExpectedFields: "Provide the original file list for each attachment field you change.",
   attachmentExampleBodyMax: "The main document allows up to 1 attachment.",
   attachmentExampleSupplementsMax: "Supporting documents allow up to 5 attachments.",
   attachmentUploadFailed: "Retry or remove the attachments that failed to upload.",

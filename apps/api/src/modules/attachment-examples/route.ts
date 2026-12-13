@@ -64,11 +64,12 @@ const updateExampleRoute = createRoute({
   method: "patch",
   path: "/api/attachment-examples/{recordNo}",
   tags: ["Attachment examples"],
-  summary: "Replace submitted fields only. An empty array clears a field.",
+  summary:
+    "Replace submitted fields only if their ordered IDs still match expected. An empty array clears a field.",
   request: { params: recordNoParamSchema, body: requiredJsonBody(updateAttachmentExampleSchema) },
   responses: {
     200: jsonResponse("Updated example record", attachmentExampleSchema),
-    ...errorResponses(400, 401, 403, 404),
+    ...errorResponses(400, 401, 403, 404, 409),
   },
 });
 
