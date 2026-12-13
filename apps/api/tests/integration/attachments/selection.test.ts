@@ -12,6 +12,66 @@ import { attachmentTest as it, records } from "../../support/attachments";
 import { uploadAttachment as upload } from "../../support/file-upload";
 
 describe("Selecting and saving existing files", () => {
+  it("filters Office originals by field and downloads saved documents in order", async ({
+    admin,
+  }) => {
+    const recordNo = "OFFICE-09";
+    const detail = `${records}/${recordNo}`;
+    const doc = await upload(admin, "contract", "office.DOC", {
+      bizType: "standalone",
+      mimeType: "application/msword",
+    });
+    const ppt = await upload(admin, "slides", "office.ppt", {
+      bizType: "standalone",
+      mimeType: "application/vnd.ms-powerpoint",
+    });
+    const pptx = await upload(admin, "revision", "office.pptx", {
+      mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+    for (const [extension, id] of [
+      [".doc", doc],
+      [".ppt", ppt],
+      [".pptx", pptx],
+    ] as const) {
+      const query = `?keyword=office&fileType=${extension}`;
+      expect(await (await admin.request(`/api/files${query}`)).json()).toMatchObject({
+        total: 1,
+        items: [{ id }],
+      });
+      for (const field of ["body", "supplements"]) {
+        const eligible = id === doc || (id === ppt && field === "supplements");
+        const response = await admin.request(`${records}/${field}/candidates${query}`);
+        expect(await response.json()).toMatchObject(
+          eligible ? { total: 1, items: [{ id }] } : { total: 0, items: [] },
+        );
+      }
+    }
+    const saved = await admin.json(records, "POST", {
+      recordNo,
+      body: [doc],
+      supplements: [pptx, ppt],
+    });
+    expect(saved.status).toBe(201);
+    expect((await admin.json(detail, "PATCH", { body: [ppt] })).status).toBe(400);
+    expect(await (await admin.request(detail)).json()).toMatchObject({
+      body: [{ id: doc, originalName: "office.DOC" }],
+      supplements: [
+        { id: pptx, originalName: "office.pptx" },
+        { id: ppt, originalName: "office.ppt" },
+      ],
+    });
+    for (const [field, id, contents] of [
+      ["body", doc, "contract"],
+      ["supplements", pptx, "revision"],
+      ["supplements", ppt, "slides"],
+    ] as const) {
+      const signed = await admin.request(`${detail}/${field}/${id}/download-url`);
+      expect(signed.status).toBe(200);
+      const { downloadUrl } = (await signed.json()) as FileDownloadUrlResponseDto;
+      expect(await (await fetch(downloadUrl)).text()).toBe(contents);
+    }
+  });
+
   it("rejects both candidate queries and new references when a field disables file selection", async ({
     admin,
     harness,

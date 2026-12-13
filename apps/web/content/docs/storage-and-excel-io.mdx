@@ -15,6 +15,8 @@ status: new
 2. 浏览器直接向私有桶发起 `PUT`。
 3. `POST /api/files/{id}/confirm` 核对对象和字节数，独立文件还要核对存储的 MIME。确认成功后状态为 `ready`，并记录 **Audit Log**。两种来源未确认的上传都从申请时起计 24 小时，逾期不能确认。重复确认不改变期限或恢复已删除文件。
 
+文件管理支持上传 Word（DOC、DOCX）、Excel（XLS、XLSX）和 PowerPoint（PPT、PPTX）原件。扩展名必须与 MIME 类型匹配。Office 文档可按权限下载，不提供在线预览。
+
 ### 文件来源与留存
 
 「关联状态」只有「已关联」和「未关联」，取决于是否存在业务引用，包括当前用户无权查看的引用。删除或到期后，文件立即从列表、搜索结果和总数中移除，详情返回 404。后台回收原件的进度不影响这些结果。
@@ -90,10 +92,10 @@ pnpm dev
 
 在 `packages/shared/src/schemas/attachment-example.ts` 查看 `ATTACHMENT_EXAMPLE_FIELDS`。前后端共用 `maxFiles`、`maxSizeBytes` 和 `allowedExtensions`。字段只能收紧全局 20 MiB 上限及扩展名与 MIME 对应规则。
 
-| 字段                   | 数量 | 每个文件上限 | 允许的扩展名                                              |
-| ---------------------- | ---- | ------------ | --------------------------------------------------------- |
-| 正文 `body`            | 0–1  | 5 MiB        | PDF、DOCX、TXT                                            |
-| 补充材料 `supplements` | 0–5  | 10 MiB       | PDF、DOCX、XLSX、XLS、PNG、JPG、JPEG、WEBP、GIF、TXT、CSV |
+| 字段                   | 数量 | 每个文件上限 | 允许的扩展名                                                              |
+| ---------------------- | ---- | ------------ | ------------------------------------------------------------------------- |
+| 正文 `body`            | 0–1  | 5 MiB        | PDF、DOC、DOCX、TXT                                                       |
+| 补充材料 `supplements` | 0–5  | 10 MiB       | PDF、DOC、DOCX、XLS、XLSX、PPT、PPTX、PNG、JPG、JPEG、WEBP、GIF、TXT、CSV |
 
 示例的两个字段都启用了 `allowFileSelection`。要让正文既能本地上传也能选择已有文件，补充材料只接受本地上传，可以在自己的业务定义中共享以下规则。
 

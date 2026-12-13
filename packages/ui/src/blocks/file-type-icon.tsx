@@ -13,6 +13,8 @@ import {
   Pdf02Icon,
   Png01Icon,
   Png02Icon,
+  Ppt01Icon,
+  Ppt02Icon,
   Txt01Icon,
   Txt02Icon,
   Xls01Icon,
@@ -36,6 +38,11 @@ const imageColor = "text-purple-600 dark:text-purple-400";
 const jpeg = { stacked: Jpg01Icon, inset: Jpg02Icon, color: imageColor };
 const word = { stacked: Doc01Icon, inset: Doc02Icon, color: "text-blue-600 dark:text-blue-400" };
 const excel = { stacked: Xls01Icon, inset: Xls02Icon, color: "text-green-700 dark:text-green-400" };
+const powerpoint = {
+  stacked: Ppt01Icon,
+  inset: Ppt02Icon,
+  color: "text-orange-700 dark:text-orange-400",
+};
 const plain = { stacked: FileEmpty02Icon, inset: FileEmpty02Icon, color: "text-muted-foreground" };
 
 // Format labels belong to the artwork. WebP has no labeled pair in Hugeicons.
@@ -45,6 +52,8 @@ const formats = new Map([
   ["docx", word],
   ["xls", excel],
   ["xlsx", excel],
+  ["ppt", powerpoint],
+  ["pptx", powerpoint],
   ["csv", { stacked: Csv01Icon, inset: Csv02Icon, color: "text-teal-700 dark:text-teal-400" }],
   ["txt", { stacked: Txt01Icon, inset: Txt02Icon, color: "text-muted-foreground" }],
   ["zip", { stacked: Zip01Icon, inset: Zip02Icon, color: "text-amber-700 dark:text-amber-400" }],
