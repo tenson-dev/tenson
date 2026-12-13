@@ -8,6 +8,7 @@ import {
   FILE_BIZ_TYPES,
   MAX_EXPORT_SELECTED_IDS,
   type TranslateValidation,
+  uploadMimeExtensionsFor,
   validateUploadFileMeta,
 } from "@workspace/shared";
 import { toast } from "@workspace/ui/components/toast";
@@ -325,6 +326,7 @@ export async function uploadControlledFile(
     mimeType: file.type,
     sizeBytes: file.size,
     maxSizeBytes,
+    allowedMimeExtensions: uploadMimeExtensionsFor(bizType),
   });
   if (!metaCheck.ok) {
     throw new Error(translateValidation(metaCheck.messageKey, metaCheck.messageParams));

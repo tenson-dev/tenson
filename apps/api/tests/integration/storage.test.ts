@@ -129,6 +129,20 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     });
     expect(badMimeRes.status).toBe(400);
 
+    for (const [fileName, mimeType] of [
+      ["report.doc", "application/msword"],
+      ["slides.ppt", "application/vnd.ms-powerpoint"],
+      ["slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ]) {
+      const avatar = await adminSession.json("/api/files/presign-upload", "POST", {
+        fileName,
+        mimeType,
+        bizType: FILE_BIZ_TYPES.USER_AVATAR,
+        sizeBytes: 1024,
+      });
+      expect(avatar.status).toBe(400);
+    }
+
     const mismatchRes = await adminSession.json("/api/files/presign-upload", "POST", {
       fileName: "trojan.exe",
       mimeType: "image/png",

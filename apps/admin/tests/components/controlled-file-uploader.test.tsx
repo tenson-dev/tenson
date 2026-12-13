@@ -20,7 +20,11 @@ const translateValidation = createTranslator({ locale: "zh-CN", messages });
 beforeEach(() => bindTestRegionalPreferences());
 
 describe("ControlledFileUploader and three-step presigned upload orchestration", () => {
-  it("renders SSR markup cleanly using @workspace/ui FileInput primitives", () => {
+  it.each([
+    [FILE_BIZ_TYPES.GENERAL_ATTACHMENT, true],
+    [FILE_BIZ_TYPES.STANDALONE, true],
+    [FILE_BIZ_TYPES.USER_AVATAR, false],
+  ] as const)("offers the allowed formats for %s", (bizType, acceptsPresentation) => {
     const queryClient = new QueryClient();
     const html = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
@@ -37,7 +41,7 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
           }}
         >
           <IntlProvider locale="zh-CN" messages={messages} timeZone="Asia/Shanghai">
-            <ControlledFileUploader />
+            <ControlledFileUploader bizType={bizType} />
           </IntlProvider>
         </AuthzProvider>
       </QueryClientProvider>,
@@ -45,25 +49,35 @@ describe("ControlledFileUploader and three-step presigned upload orchestration",
 
     expect(html).toContain("拖放文件至此处");
     expect(html).toContain("选择文件");
+    const accepted = /accept="([^"]+)"/.exec(html)?.[1]?.split(",");
+    expect(accepted).toContain(".png");
+    expect(accepted?.includes(".pptx")).toBe(acceptsPresentation);
   });
 
-  it("rejects disallowed MIME types client-side before issuing presign API requests", async () => {
-    const postSpy = vi.fn();
-    const putSpy = vi.fn();
-    const badFile = new File(["#!/bin/sh"], "script.sh", { type: "application/x-sh" });
+  it.each([
+    [FILE_BIZ_TYPES.GENERAL_ATTACHMENT, "script.sh", "application/x-sh"],
+    [FILE_BIZ_TYPES.USER_AVATAR, "slides.ppt", "application/vnd.ms-powerpoint"],
+  ] as const)(
+    "rejects disallowed MIME types for %s before presign",
+    async (bizType, name, type) => {
+      const postSpy = vi.fn();
+      const putSpy = vi.fn();
+      const badFile = new File(["data"], name, { type });
 
-    await expect(
-      uploadControlledFile({
-        translateValidation,
-        file: badFile,
-        api: { POST: postSpy } as never,
-        transport: { putObject: putSpy },
-      }),
-    ).rejects.toThrow("不支持的文件 MIME 类型");
+      await expect(
+        uploadControlledFile({
+          translateValidation,
+          bizType,
+          file: badFile,
+          api: { POST: postSpy } as never,
+          transport: { putObject: putSpy },
+        }),
+      ).rejects.toThrow("不支持的文件 MIME 类型");
 
-    expect(postSpy).not.toHaveBeenCalled();
-    expect(putSpy).not.toHaveBeenCalled();
-  });
+      expect(postSpy).not.toHaveBeenCalled();
+      expect(putSpy).not.toHaveBeenCalled();
+    },
+  );
 
   it("executes presign -> direct PUT -> confirm in strict sequence", async () => {
     const file = new File(["hello world"], "readme.txt", { type: "text/plain" });

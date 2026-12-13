@@ -13,7 +13,7 @@ AWS SDK v3 connects to a private bucket. Local Compose runs RustFS. Configure `S
 2. The browser uploads directly to the private bucket with PUT.
 3. `POST /api/files/{id}/confirm` verifies existence and byte count. It also checks the stored MIME type for standalone files. Confirmation sets `ready` and writes an Audit Log. Both upload types expire if unconfirmed 24 hours after the request. Confirming again cannot extend a deadline or restore a deleted file.
 
-File Management accepts Word (DOC, DOCX), Excel (XLS, XLSX) and PowerPoint (PPT, PPTX) files. The extension must match the MIME type. Users with download permission can download the originals. Online preview is unavailable for Office files.
+File Management accepts Word (DOC, DOCX), Excel (XLS, XLSX) and PowerPoint (PPT, PPTX) files. The extension must match the MIME type. Users can download originals they’re authorized to access. Online preview is unavailable for Office files.
 
 ### File source and retention
 

@@ -2,7 +2,7 @@ import {
   type ClientUploadFileBizType,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   FILE_BIZ_TYPES,
-  FILE_UPLOAD_ACCEPT_ATTRIBUTE,
+  fileUploadAcceptAttribute,
   PERMISSIONS,
 } from "@workspace/shared";
 import { DictBadge } from "@workspace/ui/blocks/dict-badge";
@@ -123,7 +123,7 @@ export function ControlledFileUploader({
   return (
     <div className="space-y-3">
       <FileInput
-        accept={FILE_UPLOAD_ACCEPT_ATTRIBUTE}
+        accept={fileUploadAcceptAttribute(bizType)}
         disabled={disabled || uploading}
         maxSize={maxSizeBytes}
         multiple={multiple}

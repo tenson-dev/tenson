@@ -2,7 +2,8 @@ import {
   ATTACHMENT_EXAMPLE_FIELDS,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   extractFileExtension,
-  FILE_UPLOAD_ACCEPT_ATTRIBUTE,
+  FILE_BIZ_TYPES,
+  fileUploadAcceptAttribute,
   filePreviewKind,
   PERMISSION_CATALOG,
   PERMISSIONS,
@@ -35,7 +36,7 @@ describe("shared file upload validation and filename sanitization", () => {
         normalizedMimeType: mimeType,
         extension,
       });
-      expect(FILE_UPLOAD_ACCEPT_ATTRIBUTE.split(",")).toEqual(
+      expect(fileUploadAcceptAttribute(FILE_BIZ_TYPES.GENERAL_ATTACHMENT).split(",")).toEqual(
         expect.arrayContaining([extension, mimeType]),
       );
       expect(ATTACHMENT_EXAMPLE_FIELDS.supplements.allowedExtensions).toContain(extension);
