@@ -1801,7 +1801,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an empty Dictionary */
+        /** Delete an empty custom Dictionary */
         delete: {
             parameters: {
                 query?: never;
@@ -2073,7 +2073,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a Dictionary Item and invalidate parent Dictionary cache */
+        /** Delete a Dictionary Item from a custom Dictionary and invalidate its cache */
         delete: {
             parameters: {
                 query?: never;
@@ -2115,6 +2115,15 @@ export interface paths {
                 };
                 /** @description Resource not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

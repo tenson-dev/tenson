@@ -3,6 +3,10 @@ import { DICT_CODES, DICT_TAG_VARIANTS, ERROR_CODES, errorResponseSchema } from 
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import {
+  listDictItemsResponseSchema,
+  listDictTypesResponseSchema,
+} from "../../src/modules/dictionaries/schema";
 import { dictTypeCacheKey } from "../../src/modules/dictionaries/service";
 import { type ApiTestHarness, createApiTestHarness, type TestSession } from "../support/harness";
 
@@ -541,6 +545,31 @@ describe("Spec 04-02 — Dictionary & Dictionary Item CRUD, Redis cache invalida
       ]),
     );
   });
+
+  it.each(Object.values(DICT_CODES))(
+    "protects the built-in Dictionary %s and its Dictionary Items from deletion even by a Super Admin",
+    async (code) => {
+      const list = await admin.request(`/api/dictionaries?keyword=${code}`);
+      const { items: types } = listDictTypesResponseSchema.parse(await list.json());
+      const dictionary = types.find((type) => type.code === code);
+      if (!dictionary) throw new Error(`Missing seeded Dictionary ${code}`);
+      const path = `/api/dictionaries/${dictionary.id}`;
+      const itemsPath = `${path}/items`;
+      const { items } = listDictItemsResponseSchema.parse(
+        await (await admin.request(itemsPath)).json(),
+      );
+      expect(items.length).toBeGreaterThan(0);
+
+      for (const target of [...items.map((item) => `${itemsPath}/${item.id}`), path]) {
+        const response = await admin.json(target, "DELETE");
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({
+          messageKey: "errors.builtinDictionaryProtected",
+        });
+      }
+      expect(await (await admin.request(itemsPath)).json()).toEqual({ items });
+    },
+  );
 
   it("restricts built-in values while retaining valid defaults and excluding unsupported stored items", async () => {
     for (const [code, value] of [

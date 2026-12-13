@@ -302,7 +302,8 @@ export default {
     itemDescription: "辞書：{name}（<code>{value}</code>）",
     saveItem: "辞書項目を保存",
     editItemTitle: "辞書項目を編集：{label}",
-    builtinValues: "組み込み辞書のコードは {values} に固定されています。表示名は編集できます。",
+    builtinValues:
+      "辞書の値は {values} に固定されています。表示ラベルは編集できます。組み込み辞書とその項目は削除できません。",
     noticeDefault:
       "有効な既定項目は新規のお知らせに適用されます。既存のお知らせの種類は変わりません。",
     defaultHint: "既定の指定は辞書にのみ記録され、業務上の状態や絞り込み条件には影響しません。",

@@ -250,7 +250,7 @@ function DictionariesPage() {
                       </div>
                     </button>
 
-                    <div className="mt-2 flex items-center justify-end gap-1 border-t border-border/50 pt-1.5">
+                    <div className="mt-2 flex items-center justify-end gap-1 border-t border-border/50 pt-1.5 empty:hidden">
                       <Can permission={PERMISSIONS.SYSTEM_DICT_UPDATE}>
                         <Button
                           onClick={() => {
@@ -264,17 +264,19 @@ function DictionariesPage() {
                           {tSystem("common.edit")}
                         </Button>
                       </Can>
-                      <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
-                        <Button
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => deleteConfirm.request({ kind: "type", target: dict })}
-                          size="xs"
-                          type="button"
-                          variant="ghost"
-                        >
-                          {tSystem("common.delete")}
-                        </Button>
-                      </Can>
+                      {getBuiltinDictValues(dict.code) === undefined && (
+                        <Can permission={PERMISSIONS.SYSTEM_DICT_DELETE}>
+                          <Button
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => deleteConfirm.request({ kind: "type", target: dict })}
+                            size="xs"
+                            type="button"
+                            variant="ghost"
+                          >
+                            {tSystem("common.delete")}
+                          </Button>
+                        </Can>
+                      )}
                     </div>
                   </div>
                 );
@@ -421,7 +423,7 @@ function DictionariesPage() {
                                   id: "delete",
                                   label: tSystem("common.delete"),
                                   menuIcon: rowActionIcons.delete,
-                                  hidden: !canDeleteDict,
+                                  hidden: !canDeleteDict || builtinValues !== undefined,
                                   destructive: true,
                                   onSelect: (target) =>
                                     deleteConfirm.request({

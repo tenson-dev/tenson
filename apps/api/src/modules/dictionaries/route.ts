@@ -97,7 +97,7 @@ const deleteDictTypeRoute = createRoute({
   method: "delete",
   path: "/api/dictionaries/{id}",
   tags: ["Dictionaries"],
-  summary: "Delete an empty Dictionary",
+  summary: "Delete an empty custom Dictionary",
   request: { params: dictTypeIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Dictionary", deleteDictEntityResponseSchema),
@@ -151,11 +151,11 @@ const deleteDictItemRoute = createRoute({
   method: "delete",
   path: "/api/dictionaries/{typeId}/items/{itemId}",
   tags: ["Dictionaries"],
-  summary: "Delete a Dictionary Item and invalidate parent Dictionary cache",
+  summary: "Delete a Dictionary Item from a custom Dictionary and invalidate its cache",
   request: { params: dictItemIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Dictionary Item", deleteDictEntityResponseSchema),
-    ...errorResponses(401, 403, 404),
+    ...errorResponses(401, 403, 404, 409),
   },
 });
 

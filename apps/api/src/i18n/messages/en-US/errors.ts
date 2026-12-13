@@ -91,6 +91,7 @@ export default {
   dictionaryNotFound: "Dictionary not found.",
   dictionaryCodeExists: "The dictionary code {code} already exists.",
   dictionaryNotEmpty: "Delete all items in this dictionary before deleting the dictionary.",
+  builtinDictionaryProtected: "Built-in dictionaries and their items cannot be deleted.",
   dictionaryValueUnsupported: "This built-in dictionary only accepts {values}.",
   dictionaryValueExists: "The value {value} already exists in this dictionary.",
   dictionaryItemNotFound: "Dictionary item not found.",

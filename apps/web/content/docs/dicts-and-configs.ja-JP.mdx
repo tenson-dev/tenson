@@ -9,7 +9,9 @@ status: updated
 
 `/system/dictionaries` で状態ラベルと選択肢を管理します。`sys_dict_types` は `^[a-z][a-z0-9_]{1,63}$` に一致する一意の `code`、名前、有効状態、備考を持ちます。`sys_dict_data` では `ON DELETE RESTRICT`、`(dict_type_id, value)` の一意制約、部分インデックス `sys_dict_data_single_default_uidx` を使います。
 
-項目が残る辞書の削除は 409 になります。既定項目を設定するときは親を `FOR UPDATE` でロックして以前の既定値を同時に解除します。
+組み込み辞書とその項目は削除できず、管理画面に削除ボタンは表示されません。カスタム辞書を削除するには、先にすべての項目を削除してください。組み込み辞書やその項目、項目が残っているカスタム辞書を削除しようとすると、API は `409 Conflict` を返します。
+
+既定項目を設定するときは親を `FOR UPDATE` でロックして以前の既定値を同時に解除します。
 
 ログイン済みユーザーは `GET /api/dictionaries/by-code/{code}` を利用できます。Redis は `dict:type:{code}` に有効項目を 3600 秒、無効な辞書を 300 秒保存し、不正・未登録コードは保存しません。書き込み後はコミット後にキーを削除します。`POST /api/dictionaries/refresh-cache` には `system:dict:refresh` が必要で、`SCAN` と一括 `UNLINK` を使います。
 

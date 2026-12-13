@@ -308,7 +308,8 @@ export default {
     itemDescription: "Dictionary: {name} (<code>{value}</code>)",
     saveItem: "Save dictionary item",
     editItemTitle: "Edit dictionary item: {label}",
-    builtinValues: "Built-in codes are fixed to {values}. You can edit their labels.",
+    builtinValues:
+      "Values are fixed to {values}. You can edit labels, but you cannot delete this built-in dictionary or its items.",
     noticeDefault:
       "An active default applies to new notices only. Existing notices keep their type.",
     defaultHint:

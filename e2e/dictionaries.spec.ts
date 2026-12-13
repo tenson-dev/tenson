@@ -2,6 +2,20 @@ import { expect, test } from "@playwright/test";
 
 import { signIn } from "./helpers/fixtures";
 
+test("用户状态字典和字典项保留编辑入口，隐藏删除入口", async ({ page }) => {
+  await signIn(page.request);
+  await page.goto("/system/dictionaries?keyword=sys_user_status");
+
+  const directory = page.getByRole("complementary").filter({ hasText: "sys_user_status" });
+  await expect(directory.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
+  await expect(directory.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
+  for (const value of ["active", "disabled"]) {
+    const row = page.getByRole("row").filter({ hasText: value });
+    await expect(row.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
+    await expect(row.getByRole("button", { name: "行操作" })).toHaveCount(0);
+  }
+});
+
 test("指定第二页的字典时只加载该字典，并在编辑时使用同一字典项", async ({ page }) => {
   await signIn(page.request);
   const response = await page.request.get("/api/dictionaries", {

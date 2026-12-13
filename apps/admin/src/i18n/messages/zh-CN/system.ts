@@ -287,7 +287,7 @@ export default {
     itemDescription: "所属字典：{name}（<code>{value}</code>）",
     saveItem: "保存字典项",
     editItemTitle: "编辑字典项：{label}",
-    builtinValues: "内置字典的编码固定为 {values}，可编辑显示文字。",
+    builtinValues: "字典值固定为 {values}，可编辑显示标签。内置字典及其字典项不能删除。",
     noticeDefault: "启用的默认项用于新建公告，不改变已有公告的类型。",
     defaultHint: "默认标记只记录字典偏好，不改变业务状态或筛选条件。",
     createItem: "新增字典项",

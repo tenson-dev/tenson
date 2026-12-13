@@ -49,6 +49,15 @@ async function lockDictionary(tx: DatabaseTransaction, id: number) {
   return dictionary;
 }
 
+async function lockDictionaryForDeletion(tx: DatabaseTransaction, id: number) {
+  const dictionary = await lockDictionary(tx, id);
+  // Business modules depend on the parent code and its items, even when the Dictionary is disabled.
+  if (getBuiltinDictValues(dictionary.code)) {
+    throw DomainError.conflict("errors.builtinDictionaryProtected");
+  }
+  return dictionary;
+}
+
 async function assertDictionaryValue(
   tx: DatabaseTransaction,
   dictionary: schema.DictTypeRow,
@@ -399,7 +408,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
 
     async removeType(id: number): Promise<{ deleted: true; id: number }> {
       const { code, before } = await db.transaction(async (tx) => {
-        const locked = await lockDictionary(tx, id);
+        const locked = await lockDictionaryForDeletion(tx, id);
 
         const [child] = await tx
           .select({ id: schema.sysDictData.id })
@@ -575,7 +584,7 @@ export function createDictionaryService(db: Database, redis: Redis) {
 
     async removeItem(dictTypeId: number, itemId: number): Promise<{ deleted: true; id: number }> {
       const { code, before } = await db.transaction(async (tx) => {
-        const parent = await lockDictionary(tx, dictTypeId);
+        const parent = await lockDictionaryForDeletion(tx, dictTypeId);
 
         const [deleted] = await tx
           .delete(schema.sysDictData)
