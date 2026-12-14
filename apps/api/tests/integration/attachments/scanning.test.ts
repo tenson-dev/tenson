@@ -1,7 +1,8 @@
 import { text } from "node:stream/consumers";
 
 import { schema } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import type { ClientUploadFileBizType } from "@workspace/shared";
+import { eq, sql } from "drizzle-orm";
 import { expect } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
@@ -20,6 +21,7 @@ it("isolates confirmed uploads until the Worker releases clean Files or quaranti
   const release = Promise.withResolvers<void>();
   const scanned: string[] = [];
   const retry = Promise.withResolvers<void>();
+  const detection = Promise.withResolvers<void>();
   const harness = await createApiTestHarness({
     seed: true,
     objectStorage: createS3ObjectStorageClient(rustfs.config),
@@ -33,17 +35,22 @@ it("isolates confirmed uploads until the Worker releases clean Files or quaranti
           await retry.promise;
         }
         await release.promise;
-        return sample === "flagged" ? "infected" : "clean";
+        if (sample === "flagged") {
+          await detection.promise;
+          return "infected";
+        }
+        return "clean";
       },
     },
   });
   onTestFinished(async () => {
     release.resolve();
     retry.resolve();
+    detection.resolve();
     await harness.dispose();
   });
   const admin = await harness.signIn("admin", "Admin123!");
-  const reserve = async (sample: string, bizType: "standalone" | "general_attachment") => {
+  const reserve = async (sample: string, bizType: ClientUploadFileBizType) => {
     const id = await uploadAttachment(admin, sample, sample + ".txt", { bizType, confirm: false });
     const path = `/api/files/${id}`;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -77,11 +84,24 @@ it("isolates confirmed uploads until the Worker releases clean Files or quaranti
     expect((await admin.request(path + "/preview-url")).status).toBe(409);
     expect((await save(id)).status).toBe(400);
   }
-  await harness.db
-    .update(schema.sysFiles)
-    .set({ expiresAt: new Date(0) })
-    .where(eq(schema.sysFiles.id, stale.id));
-  release.resolve();
+  // Expire the File after the Worker starts publishing, while it is waiting on the row lock.
+  await harness.db.transaction(async (tx) => {
+    await tx
+      .select({ id: schema.sysFiles.id })
+      .from(schema.sysFiles)
+      .where(eq(schema.sysFiles.id, stale.id))
+      .for("update");
+    release.resolve();
+    await waitForCondition(async () => {
+      const result = await tx.execute(sql`select 1 from pg_stat_activity
+          where datname = current_database() and pg_backend_pid() = any(pg_blocking_pids(pid))`);
+      return result.rows.length > 0;
+    }, 5000);
+    await tx
+      .update(schema.sysFiles)
+      .set({ expiresAt: sql`clock_timestamp()` })
+      .where(eq(schema.sysFiles.id, stale.id));
+  });
   const status = async (id: number) => {
     const [file] = await harness.db
       .select()
@@ -89,6 +109,12 @@ it("isolates confirmed uploads until the Worker releases clean Files or quaranti
       .where(eq(schema.sysFiles.id, id));
     return file!;
   };
+  await waitForCondition(() => scanned.includes("flagged"), 5000);
+  await harness.db
+    .update(schema.sysFiles)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(schema.sysFiles.id, flagged.id));
+  detection.resolve();
   await waitForCondition(async () => (await status(flagged.id)).status === "quarantined", 8000);
   // The first attempt failed. An in-flight retry still grants no file access.
   await waitForCondition(() => scanned.filter((value) => value === "temporary").length === 2, 8000);

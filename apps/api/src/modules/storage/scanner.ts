@@ -1,7 +1,7 @@
 import type { Readable } from "node:stream";
 
 import { type Database, schema } from "@workspace/db";
-import { FILE_BIZ_TYPES, FILE_STATUSES } from "@workspace/shared";
+import { FILE_STATUSES } from "@workspace/shared";
 import { Worker } from "bullmq";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -17,6 +17,7 @@ import {
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
 import type { ObjectStorageClient } from "./s3";
+import { releasedUploadState, UPLOAD_TTL_MS } from "./service";
 
 export interface FileScanner {
   scan: (content: Readable, signal: AbortSignal) => Promise<"clean" | "infected">;
@@ -49,25 +50,31 @@ async function scanFile({ db, storage, scanner }: ScanDependencies, id: number) 
     }
   });
 
-  // Recheck status and deadline at publication. A delayed result must never undo cleanup.
-  if (verdict === "clean") {
-    await db
-      .update(files)
-      .set({
-        status: FILE_STATUSES.READY,
-        expiresAt: file.bizType === FILE_BIZ_TYPES.STANDALONE ? null : file.expiresAt,
-      })
-      .where(pending);
-    return;
+  if (verdict !== "clean" && verdict !== "infected") {
+    throw new Error("File scanner returned no verdict");
   }
-  if (verdict !== "infected") throw new Error("File scanner returned no verdict");
   await db.transaction(async (tx) => {
-    const [quarantined] = await tx
-      .update(files)
-      .set({ status: FILE_STATUSES.QUARANTINED, expiresAt: new Date() })
-      .where(pending)
-      .returning({ id: files.id, status: files.status });
-    if (!quarantined) return;
+    // Waiting for another writer can outlast the deadline. Read the clock after taking the lock.
+    const [current] = await tx.select().from(files).where(eq(files.id, id)).for("update");
+    if (!current) return;
+    if (verdict === "clean") {
+      if (current.status !== FILE_STATUSES.PENDING_SCAN) return;
+      await tx
+        .update(files)
+        .set(releasedUploadState(current))
+        .where(and(eq(files.id, id), gt(files.expiresAt, sql`statement_timestamp()`)));
+      return;
+    }
+
+    // A detection still needs an audit entry if the deadline elapsed or cleanup won the lock.
+    // Never move a retired File back out of cleanup.
+    if (current.status === FILE_STATUSES.QUARANTINED) return;
+    const retired =
+      current.status === FILE_STATUSES.CLEANED || current.status === FILE_STATUSES.PENDING_CLEANUP;
+    const status = retired ? current.status : FILE_STATUSES.QUARANTINED;
+    if (!retired) {
+      await tx.update(files).set({ status, expiresAt: new Date() }).where(eq(files.id, id));
+    }
     // The Worker acts on its own behalf. Store only identifiers, never content or scanner output.
     await tx.insert(schema.sysAuditLogs).values({
       action: "system:file:quarantine",
@@ -76,8 +83,8 @@ async function scanFile({ db, storage, scanner }: ScanDependencies, id: number) 
       statusCode: 200,
       durationMs: Date.now() - started,
       payload: {
-        before: { id, status: file.status },
-        after: quarantined,
+        before: { id, status: current.status },
+        after: { id, status },
         meta: { createdBy: file.createdBy },
       },
     });
@@ -90,7 +97,12 @@ export function startFileScanWorker(
   const queueName = QUEUE_NAMES.FILE_SCANS;
   const queue = createBullMQQueue<{ fileId: number }>(deps.redis, queueName, {
     queueRegistry: deps.queueRegistry,
-    defaultJobOptions: { attempts: 3, backoff: { type: "exponential", delay: 2000 } },
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 2000 },
+      // Keep a failed job ID through the upload deadline so dispatch cannot reset its retry budget.
+      removeOnFail: { age: UPLOAD_TTL_MS / 1000 },
+    },
   });
   const worker = new Worker<{ fileId: number }>(
     queueName,

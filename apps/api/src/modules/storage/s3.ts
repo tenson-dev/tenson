@@ -286,13 +286,8 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
     },
 
     async deleteObject(key: string): Promise<void> {
-      try {
-        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-      } catch (error) {
-        if (!isS3NotFoundError(error)) {
-          throw error;
-        }
-      }
+      // S3 acknowledges an absent key. A missing bucket is a failed compensation.
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
 
     async deleteObjects(

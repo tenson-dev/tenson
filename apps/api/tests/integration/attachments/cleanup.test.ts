@@ -90,6 +90,10 @@ describe("Attachment cleanup", () => {
     const failed = createFileStorageService({ db: harness.db, storage: missingBucket });
     const errors = vi.spyOn(logger, "error");
     try {
+      // A missing bucket is a storage failure even for a single compensating deletion.
+      await expect(missingBucket.deleteObject("missing.txt")).rejects.toMatchObject({
+        name: "NoSuchBucket",
+      });
       expect(await failed.purgeExpiredFiles(input)).toMatchObject({
         failedFileCount: 1,
         updatedFileCount: 0,

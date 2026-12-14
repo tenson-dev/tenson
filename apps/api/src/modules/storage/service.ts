@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import {
   type AuthzSnapshot,
+  CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES,
   DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES,
   DEFAULT_PRESIGNED_URL_TTL_SECONDS,
   FILE_BIZ_TYPES,
@@ -17,7 +18,6 @@ import {
   type FileBizType,
   filePreviewKind,
   hasPermissions,
-  MANAGED_FILE_BIZ_TYPE_VALUES,
   PERMISSIONS,
   sanitizeFileName,
   validateUploadFileMeta,
@@ -62,7 +62,15 @@ import type {
   PresignUploadResponseDto,
 } from "./schema";
 
-const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Both immediate confirmation and a clean scan start the same source-based retention policy.
+export function releasedUploadState(file: Pick<schema.FileRow, "bizType" | "expiresAt">) {
+  return {
+    status: FILE_STATUSES.READY,
+    expiresAt: file.bizType === FILE_BIZ_TYPES.STANDALONE ? null : file.expiresAt,
+  };
+}
 
 export class ManagedFileUploadError extends Error {}
 
@@ -121,7 +129,7 @@ function toFileItemDto(row: schema.FileRow): FileItemDto {
 }
 
 function isClientUpload(bizType: FileBizType) {
-  return MANAGED_FILE_BIZ_TYPE_VALUES.some((type) => type === bizType);
+  return CLIENT_UPLOAD_FILE_BIZ_TYPE_VALUES.some((type) => type === bizType);
 }
 
 function isExcelArtifact(bizType: FileBizType): boolean {
@@ -130,7 +138,7 @@ function isExcelArtifact(bizType: FileBizType): boolean {
   );
 }
 
-// Both routes require upload permission. Only standalone uploads also need
+// All upload routes require upload permission. Only standalone uploads also need
 // access to file management, including on a retried confirmation.
 function requireUploadAccess(bizType: FileBizType, actor: AuthzSnapshot) {
   if (
@@ -468,12 +476,16 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           : DomainError.badRequest("errors.uploadedFileTypeMismatch"));
       if (error) {
         // Retire the reservation before cleanup so confirmation cannot publish a rejected object.
-        await db
+        const [retired] = await db
           .update(schema.sysFiles)
           .set({ status: FILE_STATUSES.PENDING_CLEANUP, expiresAt: new Date() })
           .where(
             and(eq(schema.sysFiles.id, fileId), eq(schema.sysFiles.status, FILE_STATUSES.PENDING)),
-          );
+          )
+          .returning();
+        if (retired) {
+          recordAuditDiff({ before: fileMetadata(existing), after: fileMetadata(retired) });
+        }
         throw error;
       }
 
@@ -496,14 +508,12 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
 
         const [saved] = await tx
           .update(schema.sysFiles)
-          .set({
-            status: options.scanUploads ? FILE_STATUSES.PENDING_SCAN : FILE_STATUSES.READY,
-            // Until release, even a Standalone File must expire if the scan never succeeds.
-            expiresAt:
-              !options.scanUploads && locked.bizType === FILE_BIZ_TYPES.STANDALONE
-                ? null
-                : locked.expiresAt,
-          })
+          // Awaiting a verdict preserves the upload deadline for both sources.
+          .set(
+            options.scanUploads
+              ? { status: FILE_STATUSES.PENDING_SCAN }
+              : releasedUploadState(locked),
+          )
           .where(eq(schema.sysFiles.id, locked.id))
           .returning();
 

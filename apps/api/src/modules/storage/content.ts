@@ -30,10 +30,13 @@ export async function matchesUploadContent(
 
   // Text and CSV have no fixed signature. A range may end midway through a UTF-8 character.
   if (file.mimeType !== "text/plain" && file.mimeType !== "text/csv") return false;
-  const text = new TextDecoder().decode(bytes, { stream: file.sizeBytes > bytes.length });
-  return (
-    !text.includes("\0") &&
-    !text.includes("\uFFFD") &&
-    !/^\s*<(?:!doctype\s+html|html|svg|script|\?xml)\b/i.test(text)
-  );
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
+      stream: file.sizeBytes > bytes.length,
+    });
+  } catch {
+    return false;
+  }
+  return !text.includes("\0") && !/^\s*<(?:!doctype\s+html|html|svg|script|\?xml)\b/i.test(text);
 }

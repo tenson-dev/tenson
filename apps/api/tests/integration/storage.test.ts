@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { createServer, request } from "node:http";
+
 import { schema } from "@workspace/db";
 import {
   DATA_SCOPES,
@@ -35,8 +38,36 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     await rustfs?.stop();
   });
 
-  it("signs browser URLs for the public host while using the internal endpoint for S3 operations", async () => {
-    const publicEndpoint = "https://files.example.com";
+  it("signs browser URLs for the public host while using the internal endpoint for S3 operations", async ({
+    onTestFinished,
+  }) => {
+    // Preserve the browser Host so RustFS verifies the signature for the public endpoint.
+    const methods: string[] = [];
+    const proxy = createServer((incoming, outgoing) => {
+      methods.push(incoming.method!);
+      const upstream = request(
+        rustfs.config.endpoint,
+        {
+          method: incoming.method,
+          path: incoming.url,
+          headers: incoming.headers,
+        },
+        (response) => {
+          outgoing.writeHead(response.statusCode!, response.headers);
+          response.pipe(outgoing);
+        },
+      );
+      upstream.on("error", (error) => outgoing.destroy(error));
+      incoming.pipe(upstream);
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    onTestFinished(() => {
+      proxy.close();
+    });
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    const publicEndpoint = `http://127.0.0.1:${address.port}`;
     const client = createS3ObjectStorageClient({ ...rustfs.config, publicEndpoint });
     const dual = await createApiTestHarness({ seed: true, objectStorage: client });
     try {
@@ -47,12 +78,12 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
         sizeBytes: 4,
         bizType: "standalone",
       });
-      const { fileId, uploadUrl } = (await result.json()) as PresignUploadResponseDto;
+      const { fileId, uploadUrl, headers } = (await result.json()) as PresignUploadResponseDto;
       const upload = new URL(uploadUrl);
       expect(upload.origin).toBe(publicEndpoint);
       expect(upload.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toContain("host");
-      const key = upload.pathname.slice(("/" + client.bucket + "/").length);
-      await client.putObject({ key, body: "test", contentType: "text/plain" });
+      const put = await fetch(upload, { method: "PUT", headers, body: "test" });
+      expect(put.status).toBe(200);
       const path = `/api/files/${fileId}`;
       expect((await user.json(`${path}/confirm`, "POST")).status).toBe(200);
       for (const action of ["download", "preview"]) {
@@ -61,7 +92,12 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
         const url = new URL(payload[`${action}Url`]!);
         expect(url.origin).toBe(publicEndpoint);
         expect(url.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toContain("host");
+        const downloaded = await fetch(url);
+        expect(downloaded.status).toBe(200);
+        expect(await downloaded.text()).toBe("test");
       }
+      // Confirmation's HEAD and ranged GET must use the internal endpoint.
+      expect(methods).toEqual(["PUT", "GET", "GET"]);
     } finally {
       await dual.dispose();
     }

@@ -7,7 +7,7 @@ A presigned upload can finish before its content is safe to use. **Standalone Fi
 - Sign the browser endpoint and require an exact length, media type and create-only PUT. The server reads the same private object through its internal endpoint. Replacing a confirmed object would invalidate both checks and scan results.
 - Compare stored metadata and a bounded prefix with the declared format. Reject mismatches into **Pending Cleanup**. Without a scanner, release valid uploads at confirmation.
 - With a scanner, commit **Pending Scan** first. The Worker discovers committed rows and schedules scans with stable job IDs. This lets a Worker recover work after a restart without a transaction spanning PostgreSQL and Redis.
-- Only an explicit clean result for a still-pending, unexpired **File** permits release. A detection creates a **Quarantined File** and an **Audit Log** entry in the same transaction. Errors leave the file inaccessible for retry until its original deadline.
+- Only an explicit clean result for a still-pending, unexpired **File** permits release. A detection creates a **Quarantined File** and an **Audit Log** entry in the same transaction. The Worker attempts a scan up to three times. If all attempts fail, the file stays inaccessible until its original deadline makes it eligible for cleanup.
 
 ## Consequences
 

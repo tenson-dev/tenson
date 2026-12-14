@@ -124,6 +124,19 @@ describe("Standalone file upload and download", () => {
     expect((await session.request(`/api/files/${id}`)).status).toBe(403);
   });
 
+  it("accepts UTF-8 text containing a replacement character and a split character at the header boundary", async ({
+    admin,
+  }) => {
+    const text = "�" + "a".repeat(64 * 1024 - 4) + "界";
+    const id = await upload(admin, text, "notes.txt", { bizType: "standalone" });
+    expect((await admin.request(`/api/files/${id}/download-url`)).status).toBe(200);
+
+    const invalid = await upload(admin, Uint8Array.of(0xe4, 0xb8), "truncated.txt", {
+      confirm: false,
+    });
+    expect((await admin.json(`/api/files/${invalid}/confirm`, "POST")).status).toBe(400);
+  });
+
   it("rejects mismatched contents from both upload sources and schedules removal", async ({
     admin,
     storage,
@@ -193,6 +206,18 @@ describe("Standalone file upload and download", () => {
       expect(rejected.status).toBe(400);
       expect(await rejected.json()).toMatchObject({ code: "VALIDATION_ERROR", messageKey });
       expect((await admin.request(path)).status).toBe(404);
+      const { items } = (await (await admin.request("/api/logs/audit")).json()) as {
+        items: AuditLogItemDto[];
+      };
+      const entry = items.find((log) => log.path === path + "/confirm");
+      expect(entry).toMatchObject({ statusCode: 400, hasDiff: true });
+      const detail = await admin.request(`/api/logs/audit/${entry!.id}`);
+      expect(await detail.json()).toMatchObject({
+        payload: {
+          before: { id, status: "pending" },
+          after: { id, status: "pending_cleanup" },
+        },
+      });
     }
   });
 
