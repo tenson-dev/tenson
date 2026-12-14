@@ -150,6 +150,11 @@ Direct pushes to `develop` run only `quality-gates`. This job runs `pnpm archite
 - `quality-gates` checks the branch name, formatting, type-aware lint, OpenAPI drift, types and translation catalogs. It then runs `pnpm test:scaffold-e2e` in isolation to verify the generated modules.
 - `unit-and-integration-tests` runs `pnpm build`, then `pnpm test:build --concurrency=1` against the Admin and Web artifacts. It runs workspace, repository and tooling tests with `pnpm test --concurrency=1`, including Testcontainers, graceful shutdown and migration CLI checks.
 - `e2e` starts PostgreSQL, Redis, RustFS and Mailpit and runs `pnpm db:migrate` and `pnpm db:seed`. It starts the same-origin services with `pnpm --filter api dev:e2e` and `pnpm --filter admin dev`, waits for a successful health check and runs `pnpm test:e2e`. Failures retain traces and reports.
-- `docker-images` validates the production configuration with Docker Compose, then builds the API and Admin images in sequence. It verifies that both run as non-root users and checks the migration CLI and Admin server entry points.
+- `docker-images` validates the production configuration with Docker Compose, builds the API and Admin images in sequence, verifies non-root execution and entry points, and runs independent Trivy CRITICAL/HIGH scans on both images.
 
 On pushes to `main`, `sentry-source-maps` rebuilds API and Admin and uploads release source maps only if all four jobs pass and Sentry credentials are configured.
+
+### Security scanning & release prerequisites
+
+- **Security workflow (`.github/workflows/security.yml`)**: Runs `pnpm audit --audit-level=high`, Gitleaks secret scanning, and CodeQL SAST. Pull request runs request read-only `security-events: read`, while default-branch and scheduled runs request `security-events: write`. Receiving CodeQL alerts requires a public repository or GitHub Advanced Security / Code Security on a private repository.
+- **Release workflow (`.github/workflows/release.yml`)**: On strict SemVer 2.0.0 tag pushes (for example `v0.1.0`), pins all validation, multi-arch GHCR builds, GitHub Release creation, and static docs deployment to the same immutable commit SHA. Automated GitHub Pages deployment requires **Settings → Pages → Source: GitHub Actions** (available on public repositories, or private repositories on GitHub Pro, Team, or Enterprise plans).

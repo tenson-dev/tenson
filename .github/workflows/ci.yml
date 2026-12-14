@@ -168,7 +168,7 @@ jobs:
           ADMIN_PID=$!
           trap 'kill $API_PID $ADMIN_PID 2>/dev/null || true' EXIT
 
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -sf http://localhost:3000/api/health >/dev/null; then
               break
             fi
@@ -251,6 +251,8 @@ jobs:
           docker run --rm --entrypoint test tanstack-admin/admin:ci -f /app/apps/admin/server.mjs
 
       - name: Scan API image for CRITICAL/HIGH CVEs (Trivy)
+        id: trivy-api
+        continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: tanstack-admin/api:ci
@@ -261,6 +263,9 @@ jobs:
           severity: CRITICAL,HIGH
 
       - name: Scan Admin image for CRITICAL/HIGH CVEs (Trivy)
+        id: trivy-admin
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: tanstack-admin/admin:ci
@@ -269,6 +274,14 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+
+      - name: Enforce Trivy image vulnerability gate
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ steps.trivy-api.outcome }}" != "success" ] || [ "${{ steps.trivy-admin.outcome }}" != "success" ]; then
+            echo "Trivy scan failed: api=${{ steps.trivy-api.outcome }}, admin=${{ steps.trivy-admin.outcome }}" >&2
+            exit 1
+          fi
 
       # Check credential availability here so a skipped upload takes no extra runner.
       - name: Check Sentry SourceMap upload configuration

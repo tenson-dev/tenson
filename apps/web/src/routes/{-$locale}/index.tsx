@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { ArrowDown, ArrowRight, ArrowUpRight, GitBranch } from "lucide-react";
 
@@ -15,6 +14,7 @@ import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
 import { appName, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
+import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
 
 const directory = createServerFn({ method: "GET" })
   .validator((locale: Locale) => locale)

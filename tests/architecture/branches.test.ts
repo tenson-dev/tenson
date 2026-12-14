@@ -14,21 +14,29 @@ it("checks the current task branch using the same external-fork event logic as t
   expect(currentBranchError()).toBeUndefined();
 });
 
-it("accepts the two long-lived branches, Dependabot branches, and task branches named by work type", () => {
-  for (const branch of [
-    "main",
-    "develop",
-    "feat/edit",
-    "refactor/user-list",
-    "release/1.2.0",
-    "dependabot/npm_and_yarn/lodash-4.17.21",
-    "dependabot/github_actions/actions/checkout-4",
-  ]) {
+it("accepts the two long-lived branches and task branches named by work type", () => {
+  for (const branch of ["main", "develop", "feat/edit", "refactor/user-list", "release/1.2.0"]) {
     expect(branchNameError(branch)).toBeUndefined();
   }
 });
 
-it("rejects agent prefixes, unknown work types, invalid Dependabot paths, and missing or nested descriptions with bilingual guidance", () => {
+it("accepts Dependabot branches only for automated Dependabot pull request events", () => {
+  for (const branch of [
+    "dependabot/npm_and_yarn/lodash-4.17.21",
+    "dependabot/github_actions/actions/checkout-4",
+  ]) {
+    expect(branchNameError(branch)).toContain("<type>/<short-description>");
+    expect(branchNameError(branch, { allowDependabot: true })).toBeUndefined();
+  }
+
+  for (const branch of ["dependabot/single", "dependabot/npm_and_yarn/../bad"]) {
+    expect(branchNameError(branch, { allowDependabot: true })).toContain(
+      "<type>/<short-description>",
+    );
+  }
+});
+
+it("rejects agent prefixes, unknown work types, local Dependabot paths, and missing or nested descriptions with bilingual guidance", () => {
   for (const branch of [
     "codex/edit",
     "assistant/feat/edit",
@@ -37,6 +45,7 @@ it("rejects agent prefixes, unknown work types, invalid Dependabot paths, and mi
     "fix/",
     "docs/a/b",
     "patch-1",
+    "dependabot/npm_and_yarn/pnpm",
     "dependabot/single",
     "dependabot/npm_and_yarn/../bad",
   ]) {
@@ -46,7 +55,7 @@ it("rejects agent prefixes, unknown work types, invalid Dependabot paths, and mi
   }
 });
 
-it("tolerates standard default, web-editor patch, and single-segment branches from external fork PRs", () => {
+it("tolerates actual fork default branches, web-editor patch, and single-segment branches from external fork PRs", () => {
   for (const branch of [
     "main",
     "master",
@@ -59,7 +68,14 @@ it("tolerates standard default, web-editor patch, and single-segment branches fr
     expect(branchNameError(branch, { isExternalFork: true })).toBeUndefined();
   }
 
-  for (const branch of ["codex/edit", "assistant/feat/edit", "docs/a/b"]) {
+  expect(
+    branchNameError("stable/current", {
+      isExternalFork: true,
+      forkDefaultBranch: "stable/current",
+    }),
+  ).toBeUndefined();
+
+  for (const branch of ["stable/current", "codex/edit", "assistant/feat/edit", "docs/a/b"]) {
     expect(branchNameError(branch, { isExternalFork: true })).toContain(
       "<type>/<short-description>",
     );
@@ -105,7 +121,7 @@ it("distinguishes external fork PRs from same-repo PRs even when the repository 
   expect(isExternalForkEvent(undefined, "huanancaoo/tanstack-admin")).toBe(false);
 });
 
-it("applies external-fork tolerance consistently via GITHUB_EVENT_PATH while still rejecting same-repo non-conforming branches", () => {
+it("applies external-fork default branch and Dependabot PR tolerance via GITHUB_EVENT_PATH while rejecting same-repo exceptions", () => {
   const dir = mkdtempSync(join(tmpdir(), "branch-check-"));
   try {
     const externalEventPath = join(dir, "external-fork.json");
@@ -113,7 +129,14 @@ it("applies external-fork tolerance consistently via GITHUB_EVENT_PATH while sti
       externalEventPath,
       JSON.stringify({
         pull_request: {
-          head: { repo: { fork: true, full_name: "contributor/tanstack-admin" } },
+          user: { login: "contributor" },
+          head: {
+            repo: {
+              fork: true,
+              full_name: "contributor/tanstack-admin",
+              default_branch: "stable/current",
+            },
+          },
           base: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } },
         },
       }),
@@ -121,6 +144,7 @@ it("applies external-fork tolerance consistently via GITHUB_EVENT_PATH while sti
 
     expect(
       currentBranchError({
+        GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
         GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
         GITHUB_HEAD_REF: "patch-1",
@@ -129,9 +153,41 @@ it("applies external-fork tolerance consistently via GITHUB_EVENT_PATH while sti
 
     expect(
       currentBranchError({
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_EVENT_PATH: externalEventPath,
+        GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
+        GITHUB_HEAD_REF: "stable/current",
+      }),
+    ).toBeUndefined();
+
+    expect(
+      currentBranchError({
+        GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: externalEventPath,
         GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
         GITHUB_HEAD_REF: "main",
+      }),
+    ).toBeUndefined();
+
+    const dependabotEventPath = join(dir, "dependabot-pr.json");
+    writeFileSync(
+      dependabotEventPath,
+      JSON.stringify({
+        pull_request: {
+          user: { login: "dependabot[bot]" },
+          head: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } },
+          base: { repo: { fork: false, full_name: "huanancaoo/tanstack-admin" } },
+        },
+      }),
+    );
+
+    expect(
+      currentBranchError({
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_EVENT_PATH: dependabotEventPath,
+        GITHUB_ACTOR: "dependabot[bot]",
+        GITHUB_REPOSITORY: "huanancaoo/tanstack-admin",
+        GITHUB_HEAD_REF: "dependabot/npm_and_yarn/pnpm-11.25.0",
       }),
     ).toBeUndefined();
 
@@ -140,7 +196,14 @@ it("applies external-fork tolerance consistently via GITHUB_EVENT_PATH while sti
       sameForkRepoEventPath,
       JSON.stringify({
         pull_request: {
-          head: { repo: { fork: true, full_name: "contributor/tanstack-admin" } },
+          user: { login: "contributor" },
+          head: {
+            repo: {
+              fork: true,
+              full_name: "contributor/tanstack-admin",
+              default_branch: "stable/current",
+            },
+          },
           base: { repo: { fork: true, full_name: "contributor/tanstack-admin" } },
         },
       }),
@@ -148,9 +211,19 @@ it("applies external-fork tolerance consistently via GITHUB_EVENT_PATH while sti
 
     expect(
       currentBranchError({
+        GITHUB_EVENT_NAME: "pull_request",
         GITHUB_EVENT_PATH: sameForkRepoEventPath,
         GITHUB_REPOSITORY: "contributor/tanstack-admin",
         GITHUB_HEAD_REF: "patch-1",
+      }),
+    ).toContain("<type>/<short-description>");
+
+    expect(
+      currentBranchError({
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_EVENT_PATH: sameForkRepoEventPath,
+        GITHUB_REPOSITORY: "contributor/tanstack-admin",
+        GITHUB_HEAD_REF: "dependabot/npm_and_yarn/pnpm",
       }),
     ).toContain("<type>/<short-description>");
   } finally {

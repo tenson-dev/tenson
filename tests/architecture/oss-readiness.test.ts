@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { STRICT_SEMVER_RE, validateReleaseMetadata } from "../../tooling/validate-release";
 import { manifests, repoRoot } from "./workspaces";
 
 const REQUIRED_OSS_FILES = [
@@ -31,7 +32,6 @@ const LOG_FILE_RE = /\.log$/iu;
 const FORMAL_SCRATCH_PATH_RE =
   /^\.scratch\/[a-z0-9][a-z0-9-]*\/(?:spec\.md|map\.md|issues\/\d{2}-[a-z0-9-]+\.md|(?:design|evidence)\/[a-zA-Z0-9._-]+\.(?:png|webp|jpg|jpeg|svg))$/u;
 
-const SEMVER_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const PINNED_ACTION_RE = /^[^@\s]+@[0-9a-f]{40}$/u;
 
 export function findForbiddenTrackedFiles(files: readonly string[]): string[] {
@@ -64,7 +64,7 @@ describe("Open-source baseline and repository hygiene", () => {
   it("keeps package metadata and keywords consistent across the root and every workspace manifest", () => {
     const rootManifest = manifests.find(({ file }) => file === "package.json")?.pkg;
     expect(rootManifest?.license).toBe("MIT");
-    expect(rootManifest?.version).toMatch(SEMVER_VERSION_RE);
+    expect(rootManifest?.version).toMatch(STRICT_SEMVER_RE);
 
     for (const { file, dir, pkg } of manifests) {
       expect(pkg.license, `${file} license`).toBe(rootManifest?.license);
@@ -97,12 +97,24 @@ describe("Open-source baseline and repository hygiene", () => {
       ".claude/settings.local.json",
       "coverage/",
       "*.log",
+      ".scratch/*",
+      "!.scratch/*/spec.md",
+      "!.scratch/*/issues/[0-9][0-9]-*.md",
     ]) {
       expect(gitignore).toContain(entry);
     }
 
     const dockerignore = readFileSync(resolve(repoRoot, ".dockerignore"), "utf8");
-    for (const entry of [".remember", ".vercel", "*.log"]) {
+    for (const entry of [
+      ".remember",
+      "**/.remember",
+      ".vercel",
+      "**/.vercel",
+      "coverage",
+      "**/coverage",
+      "*.log",
+      "**/*.log",
+    ]) {
       expect(dockerignore).toContain(entry);
     }
 
@@ -115,6 +127,7 @@ describe("Open-source baseline and repository hygiene", () => {
         "apps/api/coverage/lcov.info",
         "apps/admin/debug.log",
         ".scratch/private-note.md",
+        ".scratch/设计笔记.md",
         ".scratch/my-feature/draft.txt",
         ".scratch/01-foundation-and-openapi-pipeline/spec.md",
         ".scratch/01-foundation-and-openapi-pipeline/issues/01-workspace-toolchain-and-catalog.md",
@@ -129,11 +142,12 @@ describe("Open-source baseline and repository hygiene", () => {
       "apps/api/coverage/lcov.info",
       "apps/admin/debug.log",
       ".scratch/private-note.md",
+      ".scratch/设计笔记.md",
       ".scratch/my-feature/draft.txt",
     ]);
 
-    const tracked = execFileSync("git", ["ls-files"], { cwd: repoRoot, encoding: "utf8" })
-      .split("\n")
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })
+      .split("\0")
       .filter(Boolean);
     expect(findForbiddenTrackedFiles(tracked)).toEqual([]);
   });
@@ -181,5 +195,85 @@ describe("Open-source baseline and repository hygiene", () => {
         expect(target, `${workflow} unpinned action: ${target}`).toMatch(PINNED_ACTION_RE);
       }
     }
+
+    const releaseWorkflow = readFileSync(
+      resolve(repoRoot, ".github/workflows/release.yml"),
+      "utf8",
+    );
+    expect(releaseWorkflow).not.toContain("ref: ${{ github.ref }}");
+    expect(releaseWorkflow).toContain("ref: ${{ github.sha }}");
+    expect(releaseWorkflow).toContain("ref: ${{ needs.validate-release.outputs.commit }}");
+    expect(releaseWorkflow).toContain("node tooling/validate-release.ts");
+    expect(releaseWorkflow).toContain("pnpm --filter web test:build");
+
+    const securityWorkflow = readFileSync(
+      resolve(repoRoot, ".github/workflows/security.yml"),
+      "utf8",
+    );
+    expect(securityWorkflow).toContain("codeql-pr:");
+    expect(securityWorkflow).toContain("security-events: read");
+  });
+
+  it("enforces strict SemVer 2.0.0 tags, manifest alignment, and non-empty release notes", () => {
+    const changelog = `# Changelog
+
+## [0.1.0] - 2026-12-13
+
+- Initial open-source baseline.
+
+## [0.2.0-rc.1] - 2026-12-20
+
+- Release candidate.
+
+## [0.3.0] - 2026-12-25
+`;
+
+    expect(validateReleaseMetadata({ tag: "v0.1.0", packageVersion: "0.1.0", changelog })).toEqual({
+      tag: "v0.1.0",
+      version: "0.1.0",
+      prerelease: false,
+      notes: "- Initial open-source baseline.\n",
+    });
+
+    expect(
+      validateReleaseMetadata({ tag: "v0.2.0-rc.1", packageVersion: "0.2.0-rc.1", changelog }),
+    ).toEqual({
+      tag: "v0.2.0-rc.1",
+      version: "0.2.0-rc.1",
+      prerelease: true,
+      notes: "- Release candidate.\n",
+    });
+
+    for (const badTag of [
+      "v00.1.0",
+      "v0.01.0",
+      "v0.1.00",
+      "v0.1.0-rc..1",
+      "v0.1.0-01",
+      "v0.1.0-",
+      "0.1.0",
+    ]) {
+      expect(
+        () =>
+          validateReleaseMetadata({
+            tag: badTag,
+            packageVersion: badTag.replace(/^v/u, ""),
+            changelog: `## [${badTag.replace(/^v/u, "")}]\n\n- note\n`,
+          }),
+        badTag,
+      ).toThrow(/Invalid SemVer 2\.0\.0 release tag/u);
+    }
+
+    expect(() =>
+      validateReleaseMetadata({ tag: "v0.1.0", packageVersion: "0.1.1", changelog }),
+    ).toThrow(/does not match package\.json version/u);
+
+    expect(() =>
+      validateReleaseMetadata({ tag: "v0.3.0", packageVersion: "0.3.0", changelog }),
+    ).toThrow(/missing a non-empty section/u);
+
+    expect(() =>
+      validateReleaseMetadata({ tag: "v0.4.0", packageVersion: "0.4.0", changelog }),
+    ).toThrow(/missing a non-empty section/u);
   });
 });

@@ -6,6 +6,7 @@
     "NODE_ENV",
     "CI",
     "GITHUB_ACTIONS",
+    "GITHUB_ACTOR",
     "GITHUB_EVENT_NAME",
     "GITHUB_EVENT_PATH",
     "GITHUB_HEAD_REF",

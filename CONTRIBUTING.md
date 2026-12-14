@@ -53,6 +53,11 @@ pnpm test:integration   # API and DB integration tests (requires Docker)
 2. Fill out the pull request template with context, testing evidence, and any breaking changes.
 3. Ensure all CI jobs pass and address review feedback cleanly.
 
+## GitHub Hosting Prerequisites (Maintainers & Forks)
+
+- **GitHub Pages (Docs Site)**: Publishing static docs in `.github/workflows/release.yml` requires GitHub Pages to be enabled in **Settings → Pages → Build and deployment → Source: GitHub Actions**. GitHub Pages is available on public repositories or private repositories on GitHub Pro, Team, or Enterprise plans.
+- **GitHub Code Scanning (CodeQL)**: Uploading SARIF results in `.github/workflows/security.yml` requires GitHub Code Scanning to be enabled on the repository. Code Scanning is available free on public repositories and requires GitHub Advanced Security / Code Security on private repositories.
+
 ## Code of Conduct
 
 All contributors are expected to follow our [Code of Conduct](./CODE_OF_CONDUCT.md).

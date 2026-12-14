@@ -19,6 +19,48 @@ function readOutput(file: string) {
   return readFileSync(path.join(PUBLIC_OUTPUT_DIR, file), "utf8");
 }
 
+function extractRootRelativeMarkdownLinks(markdown: string): string[] {
+  const links: string[] = [];
+  let fence: string | null = null;
+  for (const line of markdown.split("\n")) {
+    const trimmed = line.trimStart();
+    const fenceMatch = /^(`{3,}|~{3,})/u.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      if (!fence) {
+        fence = marker[0]!;
+      } else if (marker[0] === fence) {
+        fence = null;
+      }
+      continue;
+    }
+    if (fence) continue;
+    for (const match of line.matchAll(/\]\((\/(?!\/)[^)\s]+)\)/gu)) {
+      if (match[1]) links.push(match[1]);
+    }
+  }
+  return links;
+}
+
+function expectOutputRefResolves(sourceFile: string, ref: string) {
+  if (configuredBasePath) {
+    expect(
+      ref === configuredBasePath || ref.startsWith(`${configuredBasePath}/`),
+      `${sourceFile} unprefixed ref: ${ref}`,
+    ).toBe(true);
+  }
+  const stripped = (configuredBasePath ? ref.slice(configuredBasePath.length) : ref)
+    .split("#")[0]!
+    .split("?")[0]!
+    .replace(/^\/+/u, "");
+  const targetExists =
+    stripped === ""
+      ? existsSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"))
+      : existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)) ||
+        existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped, "index.html"));
+  expect(targetExists, `${sourceFile} missing target for ${ref}`).toBe(true);
+}
+
 describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
 
@@ -50,12 +92,34 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
       const index = readOutput(base + "/llms.txt");
       const full = readOutput(base + "/llms-full.txt");
+      const indexLinks = extractRootRelativeMarkdownLinks(index);
+      expect(indexLinks).toEqual(
+        docUrls(locale).map((url) => withBasePath(`${url}.md`, configuredBasePath)),
+      );
+      for (const href of indexLinks) {
+        expectOutputRefResolves(base + "/llms.txt", href);
+      }
+
+      const fullLinks = extractRootRelativeMarkdownLinks(full);
+      expect(fullLinks.length).toBeGreaterThan(0);
+      for (const href of new Set(fullLinks)) {
+        expectOutputRefResolves(base + "/llms-full.txt", href);
+      }
+
       for (const page of pages) {
         expect(sidebar).toContain(page.data.title);
         expect(readOutput(page.url + "/index.html")).toContain(lang);
-        expect(readOutput(page.url + ".md")).toContain(page.data.title);
-        expect(index).toContain(page.url + ".md");
-        expect(full).toContain(page.data.title);
+        const pageMarkdown = readOutput(page.url + ".md");
+        expect(pageMarkdown).toContain(
+          `# ${page.data.title} (${withBasePath(page.url, configuredBasePath)})`,
+        );
+        for (const href of new Set(extractRootRelativeMarkdownLinks(pageMarkdown))) {
+          expectOutputRefResolves(page.url + ".md", href);
+        }
+        expect(index).toContain(withBasePath(`${page.url}.md`, configuredBasePath));
+        expect(full).toContain(
+          `# ${page.data.title} (${withBasePath(page.url, configuredBasePath)})`,
+        );
       }
     },
   );
@@ -88,7 +152,9 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
 
     const overview = readOutput("docs.md");
     expect(overview).toContain("### 快速上手");
-    expect(overview).toContain("[快速开始](/docs/getting-started)");
+    expect(overview).toContain(
+      `[快速开始](${withBasePath("/docs/getting-started", configuredBasePath)})`,
+    );
     expect(overview).not.toMatch(/<\/?Cards?\b/);
   });
 
@@ -104,24 +170,15 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(refs.length, htmlFile).toBeGreaterThan(0);
 
       for (const ref of new Set(refs)) {
-        if (configuredBasePath) {
-          expect(
-            ref === configuredBasePath || ref.startsWith(`${configuredBasePath}/`),
-            `${htmlFile} unprefixed ref: ${ref}`,
-          ).toBe(true);
-        }
-        const stripped = (configuredBasePath ? ref.slice(configuredBasePath.length) : ref)
-          .split("#")[0]!
-          .split("?")[0]!
-          .replace(/^\/+/u, "");
-        const targetExists =
-          stripped === ""
-            ? existsSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"))
-            : existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)) ||
-              existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped, "index.html"));
-        expect(targetExists, `${htmlFile} missing target for ${ref}`).toBe(true);
+        expectOutputRefResolves(htmlFile, ref);
       }
     }
+
+    const staticCacheDir = path.join(PUBLIC_OUTPUT_DIR, "__tsr/staticServerFnCache");
+    expect(existsSync(staticCacheDir)).toBe(true);
+    expect(
+      readdirSync(staticCacheDir).filter((file) => file.endsWith(".json")).length,
+    ).toBeGreaterThan(0);
 
     if (configuredBasePath) {
       const jsFiles = readdirSync(path.join(PUBLIC_OUTPUT_DIR, "assets")).filter((file) =>
@@ -131,8 +188,8 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
         .map((file) => readOutput(path.join("assets", file)))
         .find((content) => content.includes("/__tsr/staticServerFnCache/"));
       expect(staticFnChunk).toBeDefined();
-      const escapedBasePath = configuredBasePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      expect(staticFnChunk).toMatch(new RegExp(`fetch\\(["'\`]${escapedBasePath}["'\`]\\+`, "u"));
+      const assetsBundle = jsFiles.map((file) => readOutput(path.join("assets", file))).join("\n");
+      expect(assetsBundle).toContain(configuredBasePath);
     }
   });
 });

@@ -247,7 +247,7 @@ Sign in at `APP_URL` and check `/api/health` on the same origin to verify the AP
 
 ## Documentation & ADRs
 
-- **Documentation Site**: Run `pnpm dev:web` and visit http://localhost:3002/docs for in-depth guides covering setup, auth & sessions, org tree & RBAC / Data Scope, system config & notices, and audit & API security.
+- **Documentation Site**: Run `pnpm dev:web` and visit http://localhost:3002/en-US/docs for in-depth guides covering setup, auth & sessions, org tree & RBAC / Data Scope, system config & notices, and audit & API security.
 - **Domain Glossary**: [GLOSSARY.md](./GLOSSARY.md)
 - **Architecture Decision Records (ADRs)**:
   - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · Standalone API & Admin Same-Origin Boundary

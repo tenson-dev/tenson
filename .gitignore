@@ -33,3 +33,15 @@ coverage/
 .remember/
 .vercel/
 .claude/settings.local.json
+
+# local scratch drafts (keep formal .scratch/<feature>/{spec,map,issues,design,evidence} trackable)
+.scratch/*
+!.scratch/*/
+.scratch/*/*
+!.scratch/*/spec.md
+!.scratch/*/map.md
+!.scratch/*/issues/
+.scratch/*/issues/*
+!.scratch/*/issues/[0-9][0-9]-*.md
+!.scratch/*/design/
+!.scratch/*/evidence/

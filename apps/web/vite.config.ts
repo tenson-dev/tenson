@@ -3,33 +3,12 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
-import { defineConfig, type Plugin, runnerImport } from "vite";
+import { defineConfig, runnerImport } from "vite";
 
 import { i18n, normalizeBasePath, prefix } from "./src/i18n/config.ts";
 import type * as sourceModule from "./src/lib/source";
 
 const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
-
-function prefixStaticServerFnFetch(prefixPath: string): Plugin | null {
-  if (!prefixPath) return null;
-  return {
-    name: "prefix-static-server-fn-fetch",
-    enforce: "pre",
-    transform(code, id) {
-      if (
-        this.environment?.name === "client" &&
-        id.includes("@tanstack/start-static-server-functions") &&
-        code.includes('return fetch(url, { method: "GET" })')
-      ) {
-        return code.replace(
-          'return fetch(url, { method: "GET" })',
-          `return fetch(${JSON.stringify(prefixPath)} + url, { method: "GET" })`,
-        );
-      }
-      return undefined;
-    },
-  };
-}
 
 const { docsLlms, source } = (
   await runnerImport<typeof sourceModule>("./src/lib/source.ts", {
@@ -55,7 +34,6 @@ export default defineConfig({
     port: 3002,
   },
   plugins: [
-    prefixStaticServerFnFetch(basePath),
     fumadocsMdx(),
     tailwindcss(),
     tanstackStart({

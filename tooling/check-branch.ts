@@ -24,15 +24,21 @@ const DEPENDABOT_BRANCH_RE = /^dependabot\/[a-z0-9._-]+(?:\/[a-z0-9._-]+)+$/iu;
 
 export interface BranchCheckOptions {
   isExternalFork?: boolean;
+  forkDefaultBranch?: string;
+  allowDependabot?: boolean;
 }
 
 interface PullRequestRepoRef {
   fork?: boolean;
   full_name?: string;
+  default_branch?: string;
 }
 
 interface PullRequestEventPayload {
   pull_request?: {
+    user?: {
+      login?: string;
+    } | null;
     head?: {
       repo?: PullRequestRepoRef | null;
     };
@@ -40,6 +46,20 @@ interface PullRequestEventPayload {
       repo?: PullRequestRepoRef | null;
     };
   };
+}
+
+const PULL_REQUEST_EVENTS = new Set(["pull_request", "pull_request_target"]);
+
+function readPullRequestEvent(
+  env: NodeJS.ProcessEnv = process.env,
+): PullRequestEventPayload | undefined {
+  const eventPath = env.GITHUB_EVENT_PATH;
+  if (!eventPath || !existsSync(eventPath)) return undefined;
+  try {
+    return JSON.parse(readFileSync(eventPath, "utf8")) as PullRequestEventPayload;
+  } catch {
+    return undefined;
+  }
 }
 
 export function isExternalForkEvent(
@@ -57,15 +77,32 @@ export function isExternalForkEvent(
   return headRepo.fork === true;
 }
 
-export function isExternalForkPullRequest(env: NodeJS.ProcessEnv = process.env): boolean {
-  const eventPath = env.GITHUB_EVENT_PATH;
-  if (!eventPath || !existsSync(eventPath)) return false;
-  try {
-    const payload = JSON.parse(readFileSync(eventPath, "utf8")) as PullRequestEventPayload;
-    return isExternalForkEvent(payload, env.GITHUB_REPOSITORY);
-  } catch {
-    return false;
+export function externalForkDefaultBranch(
+  payload: PullRequestEventPayload | null | undefined,
+  repository?: string,
+): string | undefined {
+  if (!isExternalForkEvent(payload, repository)) return undefined;
+  const defaultBranch = payload?.pull_request?.head?.repo?.default_branch?.trim();
+  return defaultBranch || undefined;
+}
+
+export function isDependabotPullRequest(
+  payload: PullRequestEventPayload | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const eventName = env.GITHUB_EVENT_NAME;
+  if (!eventName || !PULL_REQUEST_EVENTS.has(eventName)) return false;
+
+  const authorLogin = payload?.pull_request?.user?.login?.toLowerCase();
+  if (authorLogin) {
+    return authorLogin === "dependabot[bot]";
   }
+
+  return env.GITHUB_ACTOR?.toLowerCase() === "dependabot[bot]";
+}
+
+export function isExternalForkPullRequest(env: NodeJS.ProcessEnv = process.env): boolean {
+  return isExternalForkEvent(readPullRequestEvent(env), env.GITHUB_REPOSITORY);
 }
 
 export function currentBranch(env: NodeJS.ProcessEnv = process.env) {
@@ -80,12 +117,13 @@ export function currentBranch(env: NodeJS.ProcessEnv = process.env) {
 export function branchNameError(branch: string, options: BranchCheckOptions = {}) {
   if (branch === "main" || branch === "develop") return;
 
-  if (!branch.includes("..") && DEPENDABOT_BRANCH_RE.test(branch)) {
+  if (options.allowDependabot && !branch.includes("..") && DEPENDABOT_BRANCH_RE.test(branch)) {
     return;
   }
 
   if (options.isExternalFork) {
     if (
+      (options.forkDefaultBranch && branch === options.forkDefaultBranch) ||
       FORK_DEFAULT_BRANCHES.has(branch) ||
       GITHUB_WEB_PATCH_BRANCH_RE.test(branch) ||
       SINGLE_SEGMENT_FORK_BRANCH_RE.test(branch)
@@ -108,7 +146,13 @@ export function branchNameError(branch: string, options: BranchCheckOptions = {}
 export function currentBranchError(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const branch = currentBranch(env);
   if (!branch) return undefined;
-  return branchNameError(branch, { isExternalFork: isExternalForkPullRequest(env) });
+  const payload = readPullRequestEvent(env);
+  const isExternalFork = isExternalForkEvent(payload, env.GITHUB_REPOSITORY);
+  return branchNameError(branch, {
+    isExternalFork,
+    forkDefaultBranch: externalForkDefaultBranch(payload, env.GITHUB_REPOSITORY),
+    allowDependabot: isDependabotPullRequest(payload, env),
+  });
 }
 
 function check(branch: string, options: BranchCheckOptions = {}) {

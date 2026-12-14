@@ -18,14 +18,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      commit: ${{ github.sha }}
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
-      - name: Checkout tagged release commit
+      - name: Checkout immutable release commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
 
       - name: Setup Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -36,35 +37,7 @@ jobs:
         id: meta
         env:
           REF_NAME: ${{ github.ref_name }}
-        run: |
-          export TAG="$REF_NAME"
-          export VERSION="${TAG#v}"
-          node -e '
-            const fs = require("node:fs");
-            const tag = process.env.TAG;
-            const version = process.env.VERSION;
-            if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(tag)) {
-              throw new Error(`Invalid release tag: ${tag}`);
-            }
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            if (pkg.version !== version) {
-              throw new Error(`Tag version ${version} does not match package.json version ${pkg.version}`);
-            }
-            const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
-            const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const match = changelog.match(new RegExp(`^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|(?![\\s\\S]))`, "m"));
-            if (!match || !match[1].trim()) {
-              throw new Error(`CHANGELOG.md is missing a non-empty section for [${version}]`);
-            }
-            fs.writeFileSync("release-notes.md", match[1].trim() + "\n", "utf8");
-          '
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [[ "$VERSION" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: node tooling/validate-release.ts
 
       - name: Upload extracted release notes
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -94,10 +67,10 @@ jobs:
             image: ghcr.io/${{ github.repository_owner }}/tanstack-admin-admin
             release-arg: VITE_SENTRY_RELEASE
     steps:
-      - name: Checkout tagged release commit
+      - name: Checkout validated release commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.validate-release.outputs.commit }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
@@ -154,6 +127,7 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ needs.validate-release.outputs.tag }}
+          target_commitish: ${{ needs.validate-release.outputs.commit }}
           name: TanStack Admin ${{ needs.validate-release.outputs.tag }}
           body_path: release-notes.md
           prerelease: ${{ needs.validate-release.outputs.prerelease == 'true' }}
@@ -172,10 +146,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout tagged release commit
+      - name: Checkout validated release commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.validate-release.outputs.commit }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -199,6 +173,11 @@ jobs:
           VITE_ADMIN_URL: ${{ vars.DOCS_ADMIN_URL }}
           VITE_API_REFERENCE_URL: ${{ vars.DOCS_API_REFERENCE_URL }}
         run: pnpm --filter web build
+
+      - name: Verify prerendered docs site with Pages base path
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: pnpm --filter web test:build
 
       - name: Upload static docs artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3

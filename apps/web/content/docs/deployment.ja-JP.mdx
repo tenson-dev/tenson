@@ -150,6 +150,11 @@ API や Worker の複数レプリカで PostgreSQL 接続が不足する場合�
 - `quality-gates` はブランチ名、書式、型情報を使った Lint、OpenAPI の差分、型、翻訳を確認します。続いて `pnpm test:scaffold-e2e` を単独で実行し、生成後のモジュールを検証します。
 - `unit-and-integration-tests` は `pnpm build` の後、`pnpm test:build --concurrency=1` で Admin と Web の成果物を検証します。次に `pnpm test --concurrency=1` で各ワークスペース、リポジトリ、ツールのテストを順番に実行します。Testcontainers を使った結合テスト、正常終了とマイグレーション CLI の検証も含みます。
 - `e2e` は PostgreSQL、Redis、RustFS、Mailpit を起動し、`pnpm db:migrate` と `pnpm db:seed` を実行します。`pnpm --filter api dev:e2e` と `pnpm --filter admin dev` で同一オリジンのサービスを起動し、ヘルスチェック後に `pnpm test:e2e` を実行します。失敗時はトレースとレポートを保存します。
-- `docker-images` は Docker Compose で本番設定を検証し、API と Admin のイメージを順にビルドします。両方が非 root ユーザーで動作することを確認し、マイグレーション CLI と Admin サーバーのエントリーポイントを検証します。
+- `docker-images` は Docker Compose で本番設定を検証し、API と Admin のイメージを順にビルドします。非 root ユーザーとエントリーポイントを確認した上で、両方のイメージに対して独立した Trivy の CRITICAL/HIGH 脆弱性スキャンを実行します。
 
 `main` へのプッシュ時に 4 つのジョブがすべて成功し、Sentry の認証情報が設定されている場合に限り、`sentry-source-maps` が API と Admin を再ビルドし、リリース用のソースマップをアップロードします。
+
+### セキュリティスキャンと自動リリースの前提条件
+
+- **セキュリティワークフロー（`.github/workflows/security.yml`）**：`pnpm audit --audit-level=high`、Gitleaks シークレット検出、CodeQL SAST を実行します。プルリクエストでは読み取り専用の `security-events: read` を使用し、デフォルトブランチや定期実行でのみ `security-events: write` を要求します。CodeQL アラートの受信には、公開リポジトリまたはプライベートリポジトリでの GitHub Advanced Security / Code Security が必要です。
+- **リリースワークフロー（`.github/workflows/release.yml`）**：厳格な SemVer 2.0.0 タグ（例：`v0.1.0`）のプッシュ時に、検証・マルチアーキテクチャ GHCR ビルド・GitHub Release 作成・静的ドキュメント配信をすべて同一のコミット SHA に固定します。GitHub Pages の自動デプロイには **Settings → Pages → Source: GitHub Actions** の有効化が必要です（公開リポジトリ、または GitHub Pro / Team / Enterprise プランのプライベートリポジトリで利用可能）。

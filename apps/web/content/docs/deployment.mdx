@@ -155,6 +155,11 @@ pnpm prod:up
 - `quality-gates` 检查分支名、格式、类型感知 Lint、OpenAPI 契约、类型和三语词条，再独立运行 `pnpm test:scaffold-e2e` 验证生成后的模块。
 - `unit-and-integration-tests` 先运行 `pnpm build`，再执行 `pnpm test:build --concurrency=1` 验证 Admin 和 Web 产物。随后通过 `pnpm test --concurrency=1` 串行运行各工作区、仓库架构和工具测试，包含真实容器、优雅停机和迁移 CLI 验证。
 - `e2e` 准备 PostgreSQL、Redis、RustFS 和 Mailpit，执行 `pnpm db:migrate` 与 `pnpm db:seed`。随后用 `pnpm --filter api dev:e2e` 和 `pnpm --filter admin dev` 启动同源服务，健康检查通过后执行 `pnpm test:e2e`。失败时保留报告与跟踪记录。
-- `docker-images` 直接用 Docker Compose 校验生产配置，依次构建 API 和 Admin 镜像，验证两者都以非 root 用户运行，并检查迁移 CLI 和 Admin 服务入口。
+- `docker-images` 直接用 Docker Compose 校验生产配置，依次构建 API 和 Admin 镜像，验证两者都以非 root 用户运行、检查迁移 CLI 和 Admin 服务入口，并分别执行两套镜像的 Trivy 高危漏洞扫描。
 
 仅当推送到 `main`、四个作业全部通过且已配置 Sentry 凭据时，`sentry-source-maps` 才会重新构建 API 和 Admin 并上传该版本的 SourceMap。
+
+### 安全扫描与自动发布前置条件
+
+- **安全扫描工作流（`.github/workflows/security.yml`）**：运行依赖漏洞审计（`pnpm audit --audit-level=high`）、Gitleaks 密钥扫描与 CodeQL 静态分析。PR 事件下 CodeQL 仅申请只读权限，推送与定时任务才申请 `security-events: write`。在 GitHub 上接收 CodeQL 告警要求仓库为公开仓库，或在私有仓库启用 GitHub Advanced Security / Code Security。
+- **发布工作流（`.github/workflows/release.yml`）**：推送严格符合 SemVer 2.0.0 的版本标签（如 `v0.1.0`）时锁定同一事件提交 SHA，校验 `package.json` 与 `CHANGELOG.md`，构建多架构 GHCR 镜像、创建 GitHub Release 并部署静态文档站。自动部署 GitHub Pages 要求仓库在 **Settings → Pages** 将发布来源设为 **GitHub Actions**（公开仓库免费可用，私有仓库需 GitHub Pro / Team / Enterprise 套餐）。

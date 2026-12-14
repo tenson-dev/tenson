@@ -34,3 +34,4 @@ Please include:
 
 - Never commit `.env` files, real `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, S3 keys, or SMTP credentials.
 - Production deployments must set strong unique secrets, serve traffic over HTTPS behind a reverse proxy, and isolate PostgreSQL, Redis, and object storage on a private network.
+- Automated CodeQL SAST uploads in `.github/workflows/security.yml` require GitHub Code Scanning (free on public repositories, or GitHub Advanced Security / Code Security on private repositories). Pull request runs use read-only `security-events: read` permissions, while default-branch and scheduled runs request `security-events: write`.

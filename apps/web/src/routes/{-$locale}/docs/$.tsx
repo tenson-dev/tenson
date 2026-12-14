@@ -1,6 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import {
@@ -24,6 +23,7 @@ import { withBasePath } from "@/lib/base-path";
 import { docs, type DocStatus } from "@/lib/docs";
 import { appName, localAdminUrl, localApiReferenceUrl } from "@/lib/shared";
 import type { DocNavigation } from "@/lib/source";
+import { staticFunctionMiddleware } from "@/lib/static-fn-middleware";
 
 export const Route = createFileRoute("/{-$locale}/docs/$")({
   component: Page,
